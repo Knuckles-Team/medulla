@@ -47,3 +47,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T039 [US7] MEDULLA-SCM-R016.3 The published artifact matches the engine build
 - [ ] T040 [US3] MEDULLA-SCM-R009.1 RevertChangeset restores the tree and is idempotent
 - [ ] T042 [US1] MEDULLA-SCM-R852.1 model the subsystem in the planned model file, prove `scm/changeset_identity_is_content` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_changeset_identity.py::test_same_content_is_same_changeset` (planned).
+- [ ] T042 [US1] MEDULLA-SCM-R020.1 Draft record and its served methods
+- [ ] T043 [US1] MEDULLA-SCM-R020.2 Accept chosen hunks as one changeset
+- [ ] T044 [US1] MEDULLA-SCM-R020.3 Preview the impact of a draft without running gates
+- [ ] T045 [US1] MEDULLA-SCM-R020.4 Run the native gates over a draft tree
+- [ ] T046 [US1] MEDULLA-SCM-R020.5 Read a tree through a draft overlay

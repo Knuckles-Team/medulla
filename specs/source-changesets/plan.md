@@ -190,6 +190,9 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 #### 2026-12-13: the revert carries the citations of the changeset it inverts
 
 - `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-h-ingest-served/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
+#### 2026-12-17: draft changesets for the editor
+
+A draft is a mutable graph node, not a branch commit, so it stays off the chain and adds no second log. Hunks come from the existing line diff (`diff_chunks`) and stale checks from `merge_lines` through `merge_file`. Accept builds one ordinary `SubmitChangesetRequest`. Data model and state machine: [data-model.md](data-model.md).
 
 #### 2026-12-05: gates, embeddings and releases inside the engine
 
@@ -225,6 +228,7 @@ none
 - `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest-served/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
 - `Method::ReadTree` and the history methods → the same route file → `source_tree.rs::read_tree` and `source_history.rs` → `crates/medulla-compute-assemble/src/source_tree.rs::tree_at` and `source_history.rs`.
 - `Method::SubmitSymbolEdit` → the same route file → `source_symbol_edit.rs::handle_submit_symbol_edit` → `project_symbol_edit` (`crates/medulla-compute-assemble/src/source_symbol_edit.rs:145`) → `verify_roundtrip` → `accept`.
+- `Method::SubmitDraft`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` → the same route file → `submit_draft.rs::handle_*` (planned) → `accept_hunks` in `crates/medulla-h-ingest/src/source_draft.rs` (planned) → `merge_file` (`MEDULLA-BRANCH-MERGE-R010`) and `accept`; `PreviewImpact` and `RunDraftGates` call `select_gates` and `run_native_gate` (R015.3, R015.2).
 - Obsolete path to delete: the planned `gate_verdicts` field of `Changeset`.
 
 ## Cross-repo seams
@@ -234,3 +238,4 @@ none
 - Run provenance: `MEDULLA-SCM-R012` provides, `MERISTEM-SCM-R001` consumes. Contract: [harness-run-provenance.md](contracts/harness-run-provenance.md).
 
 - Gate catalog (contract: [gate-catalog.md](contracts/gate-catalog.md)): `MEDULLA-SCM-R015.1` consumes the gate catalog a `PIPE` row owns; `ARBORA` serves gate status over the door; `MERISTEM` runs `Tool` gates in its sandbox (R015.7). The owner rows are listed in research.md and are filed in their repositories before R015 builds.
+- Draft changesets: `MEDULLA-SCM-R020.1` to `.5` provide, `ARBORA-OPS-R995.1` and `ARBORA-OPS-R995.8` consume, and the editor review rows `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` reach them only through arbora. Contract: [ide-drafts.md](contracts/ide-drafts.md).

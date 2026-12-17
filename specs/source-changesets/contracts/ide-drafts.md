@@ -1,0 +1,50 @@
+# Seam: draft changesets for the editor review view
+
+Governing spec: [spec.md](../spec.md).
+
+Provider: medulla MEDULLA-SCM-R020
+Provider: medulla MEDULLA-SCM-R020.1
+Provider: medulla MEDULLA-SCM-R020.2
+Provider: medulla MEDULLA-SCM-R020.3
+Provider: medulla MEDULLA-SCM-R020.4
+Provider: medulla MEDULLA-SCM-R020.5
+Consumer: arbora ARBORA-OPS-R995.1
+Consumer: arbora ARBORA-OPS-R995.8
+Consumer: arbora-ide IDE-EDITOR-R003.1
+Consumer: arbora-ide IDE-EDITOR-R003.2
+
+The editor reaches these methods only through the served `workspace.changeset.*` operations of arbora. It never calls the engine itself.
+
+## Wire shape
+
+| Direction | Method | Request | Answer |
+|---|---|---|---|
+| arbora to medulla | `SubmitDraft` | `{repo, branch, base_rev, message, reason, spec_rows, files[{path, op, base_blob, proposed_blob, mode}], run_trace_id?, idempotency_key}` | `DraftChangeset` |
+| arbora to medulla | `GetDraft` | `{draft_id}` | `DraftChangeset` and `withheld` count |
+| arbora to medulla | `DiscardDraft` | `{draft_id, hunk_ids?}` | `DraftChangeset` |
+| arbora to medulla | `AcceptHunks` | `{draft_id, hunk_ids, message, idempotency_key}` | the `Changeset` and the updated `DraftChangeset` |
+| arbora to medulla | `PreviewImpact` | `{draft_id, hunk_ids?}` | `{callers, tests, spec_rows, gates, truncated, withheld}` |
+| arbora to medulla | `RunDraftGates` | `{draft_id, hunk_ids?}` | the gate verdict records of MEDULLA-SCM-R008 |
+| arbora to medulla | `ReadTree` | the request of MEDULLA-SCM-R004 plus `draft_id?` | entries with `draft` and `stale` flags |
+
+The draft `state` is one of `Open`, `Accepted`, `Discarded` and `Stale`. A hunk `status` is one of `Proposed`, `Stale` and `Applied`. File bytes travel through the blob methods of MEDULLA-SCM-R001, never in these requests.
+
+## Refusal codes
+
+- `DRAFT_NOT_FOUND`: the draft is absent or belongs to another tenant.
+- `DRAFT_STATE_ILLEGAL`: the event is not legal in the draft state.
+- `HUNK_STALE{hunk_ids, head}`: a chosen hunk no longer merges on the head. Nothing lands.
+- `PATH_WRITE_DENIED` and `PATH_READ_DENIED`: a hunk path lacks the grant of MEDULLA-SCM-R007.
+- `AGENT_RUN_TRACE_MISSING` and `RUN_TRACE_UNKNOWN`: the checks of MEDULLA-SCM-R012.
+- `REVISION_NOT_ON_CHAIN`, `CHANGESET_INVALID`, `BLOB_NOT_FOUND` and `SOURCE_CONFLICT`: the existing codes of the accept path.
+
+## Authoritative types
+
+- `DraftChangeset`, `Hunk`, `HunkStatus`, `DraftState` and the request structs in `crates/medulla-source-types/src/source_draft.rs` (planned).
+- `split_hunks` and `apply_hunks` in `crates/medulla-compute-assemble/src/line_merge.rs`, over `diff_chunks` and `merge_lines`.
+
+## Test vectors
+
+- `tests/test_scm_draft_served.py::test_draft_accept_lands_one_changeset` holds the journey vector.
+- `tests/test_scm_draft_served.py::test_accept_hunks_rebases_rest_and_refuses_stale` holds the stale vector.
+- Arbora and the editor prove their calls against the same requests and refusal codes.

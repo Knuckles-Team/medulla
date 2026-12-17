@@ -216,6 +216,9 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - Triage read: `crates/medulla-h-decide-base/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
 - Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
+- Workspace kind: `crates/medulla-source-types/src/lifecycle.rs:101` (`LifecycleKind`) is the closed kind set that MEDULLA-SDLC-R040.1 extends.
+- Workspace facts: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:399` (`SourceIngest`) carries the batches of MEDULLA-SDLC-R040.2; the connector pack contract of MEDULLA-TYPED-PACKS-R102 types them.
+- Workspace trace: `crates/medulla-core/src/lifecycle/trace.rs:18` (`lifecycle_trace`) walks the edges that MEDULLA-SDLC-R040.2 adds.
 
 ## Assumptions
 
@@ -223,11 +226,12 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
 - A-3: A `Depends:` line below a row was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell, merged with the short-form IDs the cell already held.
 - A-4: A failure-mode cell cites only rows of this spec. Status: decided D-4. Decision: cells that need another spec's row name the nearest row of this spec.
+- A-5: The host owns process state and the engine owns the stored workspace state. Status: decided D-7. Decision: the host reports events and the engine applies them through one machine.
 
 ## Gap sweep
 
-- crud: MEDULLA-SDLC-R002.7, MEDULLA-SDLC-R002.8, MEDULLA-SDLC-R003.2
-- consumers: MEDULLA-SDLC-R031, MEDULLA-SDLC-R019.17
+- crud: MEDULLA-SDLC-R002.7, MEDULLA-SDLC-R002.8, MEDULLA-SDLC-R003.2, MEDULLA-SDLC-R040.1
+- consumers: MEDULLA-SDLC-R031, MEDULLA-SDLC-R019.17, MEDULLA-SDLC-R040
 - config: MEDULLA-SDLC-R004.7, MEDULLA-SDLC-R006.7
 - docs: MEDULLA-SDLC-R020.1
 - observability: MEDULLA-SDLC-R006.5, MEDULLA-SDLC-R003.5
@@ -238,7 +242,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 
 ## Contradictions
 
-- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14
 - cross-repo-index: none found; every foreign `Depends:` ID of this spec is in the cross-repository row index or in this repository's specs
 - constitution: none found; the benches of MEDULLA-SDLC-R005.6 and MEDULLA-SDLC-R006.6 are absent, but each row still names its budget and bench, as article R-III asks
 - ecosystem-boundaries: none found; research and pull-request calls reach connectors through arbora, for example MEDULLA-SDLC-R016.3 and MEDULLA-SDLC-R017.8
@@ -255,6 +259,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - C-11: MEDULLA-SDLC-R030.3 names the events Fire and File. The code's `DefectEvent` has one event per edge, and the served path maps `TRANSITION_REFUSED` to `DEFECT_TRANSITION_ILLEGAL`. Resolution: decided D-3.
 - C-12: MEDULLA-SDLC-R006.7 says `resolve_policy` is `pub(super)` today. The function already lives in the decision policy crate. Resolution: resolved `crates/medulla-decision-policy/src/policy.rs:93`.
 - C-13: MEDULLA-SDLC-R007 calls the scanners pre-commit hooks. Four of the five hooks run only in the manual stage. MEDULLA-SDLC-R009 projects under `IndexRepository`, not `SourceIngest`. Resolution: decided D-3.
+- C-14: MEDULLA-SDLC-R040.1 stores no Absent state, while the host lifecycle lists Absent. Resolution: decided D-7.
 
 ## Decisions
 
@@ -264,12 +269,15 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - D-4: A failure-mode cell names a row of this spec or an `n/a` reason. The spec standard resolves only those references.
 - D-5: The stray `Depends:` line below MEDULLA-SDLC-R014.6.2 repeated the list of MEDULLA-SDLC-R014.6. That list stays with MEDULLA-SDLC-R014.6, its rollup.
 - D-6: A cell with no guard in the code says `n/a: no guard exists` and names its contradiction. It never cites a row that does not cover the failure.
+- D-7: A workspace record starts at Provisioning, because no record exists before the first fact. The host state Absent is the lack of a record.
 
 ## Alternatives
 
 - Rewrite each disagreeing row to match the code. Rejected: that changes a specified behaviour without its owner.
 - Drop the stray `Depends:` lines. Rejected: they carried the author's dependency graph.
 - Invent codes for uncoded refusals. Rejected: a `Refuses:` code must exist in the engine tables or the row text.
+- Keep workspace state only in the connector. Rejected: the trace from a workspace to its verdicts needs one graph record.
+- Add a new store for workspaces. Rejected: the lifecycle kinds and the ingest path already hold the record.
 
 ## Review
 

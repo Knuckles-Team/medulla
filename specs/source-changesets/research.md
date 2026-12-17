@@ -56,7 +56,11 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - Symbol edits: `crates/medulla-compute-assemble/src/source_symbol_edit.rs:145` (`project_symbol_edit`) and `crates/medulla-enrich/src/symbol_edit_verify.rs:109` (`verify_roundtrip`).
 - Simulation harness: `tests/integration.rs:286` mounts `tests/simulation/source_changesets.rs`, row MEDULLA-SCM-R011.
 - Task machine: `crates/medulla-observe/src/machine/task.rs:174` (`TaskState::apply`), row MEDULLA-SCM-R015.6.
-- Planned and absent: the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
+- Draft diff and merge: `crates/medulla-compute-assemble/src/line_merge.rs:66` (`diff_chunks`) and `:111` (`merge_lines`), adapted by MEDULLA-BRANCH-MERGE-R010, back MEDULLA-SCM-R020.1 and MEDULLA-SCM-R020.2.
+- Draft grants and run checks: `crates/medulla-source-types/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
+- Draft tree overlay and impact: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) backs MEDULLA-SCM-R020.5; MEDULLA-SCM-R015.3 and MEDULLA-SCM-R015.2 back MEDULLA-SCM-R020.3 and MEDULLA-SCM-R020.4.
+- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-h-ingest/src/source_changeset.rs:485` (`accept`) lands the changeset.
+- Planned and absent: the draft rows MEDULLA-SCM-R020.1 to MEDULLA-SCM-R020.5 name files that do not exist yet; so do the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
 
 ## Assumptions
 
@@ -64,22 +68,24 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - A-2: The path grants of `SetPathGrant` are the one authorization source for path reads. Status: resolved-by-fact `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs:709`. Decision: `ListPathGrants` decodes the same rows.
 - A-3: The gate rows describe target behaviour that the code does not hold yet. Status: decided D-6. Decision: clauses state the row text, and status stays computed.
 - A-4: A refusal code may appear in a row before the code emits it. Status: decided D-8. Decision: the planned codes stay in the rows that own them.
+- A-5: A draft is mutable, so it cannot be a branch commit. Status: decided D-10. Decision: a draft is a graph node written through the mutation gateway.
+- A-6: The line merge detects every stale hunk through overlapping line ranges. Status: resolved-by-fact `crates/medulla-compute-assemble/src/line_merge.rs:111`. Decision: no second staleness check exists.
 
 ## Gap sweep
 
-- crud: MEDULLA-SCM-R007.1
-- consumers: MEDULLA-SCM-R851
+- crud: MEDULLA-SCM-R007.1, MEDULLA-SCM-R020.1
+- consumers: MEDULLA-SCM-R851, MEDULLA-SCM-R020
 - config: MEDULLA-SCM-R004
 - docs: n/a: the spec adds no public documentation page, and method docs come from the generated method list
 - observability: MEDULLA-SCM-R015.6
 - security-privacy: MEDULLA-SCM-R007.1
-- performance: MEDULLA-SCM-R013.7
+- performance: MEDULLA-SCM-R013.7, MEDULLA-SCM-R020.2
 - deploy: n/a: the methods ship inside the engine binary, with no new service or deployment unit
 - non-goals: n/a: tiered read caches stay out of scope until one engine cannot serve the agent read rate
 
 ## Contradictions
 
-- same-repo: C-1 to C-10
+- same-repo: C-1 to C-10, C-12
 - cross-repo-index: none found; `ARBORA-OPS-R848.4`, `ARBORA-OPS-R851`, `MERISTEM-SCM-R001`, `MERISTEM-SCM-R002` and `PIPE-GATES-R004` exist and match the seams in plan.md
 - constitution: C-11
 - ecosystem-boundaries: none found; the engine stores and decides, and the sandbox run stays with meristem (MEDULLA-SCM-R015.7)
@@ -94,6 +100,7 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - C-9: MEDULLA-SCM-R013.6 stores a refusal code as a verdict. A refused edit never lands, so the stored verdict is always `confirmed`. MEDULLA-SCM-R013.7 benches `prepare`, not the handler. Resolution: decided D-2.
 - C-10: rows MEDULLA-SCM-R002, MEDULLA-SCM-R003, MEDULLA-SCM-R006, MEDULLA-SCM-R007 and MEDULLA-SCM-R009 hold their own behaviour and have children. They listed prerequisites, not children. Children MEDULLA-SCM-R006.1 and MEDULLA-SCM-R007.1 listed their parent. Resolution: decided D-7.
 - C-11: constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. Most leaf rows state none. Resolution: decided D-9.
+- C-12: MEDULLA-SCM-R020.2 lands hunks that were proposed against an older base, while MEDULLA-SCM-R003 rebases whole path sets. Resolution: decided D-10.
 
 ## Decisions
 
@@ -106,12 +113,16 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - D-7: the standard counts every row with children as a rollup parent. A rollup parent lists its children, and a child never lists its parent. So MEDULLA-SCM-R002, MEDULLA-SCM-R003, MEDULLA-SCM-R006, MEDULLA-SCM-R007 and MEDULLA-SCM-R009 now list their children. Each child lists the parent prerequisites it needs. MEDULLA-SCM-R002.1 drops MEDULLA-SCM-R010, because the import lane runs after the trailers.
 - D-8: planned codes such as `GATE_UNKNOWN` and `FOOTPRINT_BOUND_EXCEEDED` stay in their rows until the code adds them.
 - D-9: four rows state budgets today. MEDULLA-SCM-R005.2 and MEDULLA-SCM-R013.7 state a latency and a memory budget. MEDULLA-SCM-R015.9 states a latency bound only. MEDULLA-SCM-R006.2 states a storage bound only. Only `benches/source_symbol_edit.rs` exists; the other three benches are planned. Every other leaf row lacks budgets, which is a gap against R-III. Each delivering change adds its row's budgets and bench at plan time.
+- D-10: A draft is a graph node, accept reuses `merge_file` and `accept`, and a stale hunk lands nothing. The accept path of MEDULLA-SCM-R003 stays the one write path.
 
 ## Alternatives
 
 - Rewrite rows to match the code. Rejected: a row keeps its target, and gaps stay visible as contradictions.
 - Split each behaviour parent into a rollup and a new child row. Rejected: it renumbers rows that tests and seams already cite.
 - A separate gate verdict store. Rejected: verdicts are sealed records of MEDULLA-SCM-R008, with no second store.
+- Store a draft as a side branch of the commit chain. Rejected: a draft changes state, and the chain is append-only.
+- Add a hunk applier and a second staleness check in the draft code. Rejected: the line merge of MEDULLA-BRANCH-MERGE-R008 already decides overlap.
+- Let an agent write a changeset and ask for a revert. Rejected: a proposal would write source before a person reviews it.
 
 ## Review
 

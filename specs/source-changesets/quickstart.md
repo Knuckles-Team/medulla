@@ -30,3 +30,9 @@ Run the seeded simulation:
 ```text
 SIM_SEEDS=16 cargo test --test source_changesets
 ```
+
+The draft journey of `MEDULLA-SCM-R020` runs against a loopback engine. It submits a draft, accepts two of three hunks and reads the tree:
+
+```bash
+uv run pytest tests/test_scm_draft_served.py::test_draft_accept_lands_one_changeset
+```

@@ -9,7 +9,7 @@ References: [MEDULLA-SCM](../source-changesets/spec.md), [MEDULLA-REPO-INGEST](.
 Cross-repo IDs: `ARBORA-OPS-R853` and `ARBORA-OPS-R896` serve the lifecycle and artifact operations. `PIPE-GATES-R004` and
 `PIPE-CONNSPEC-R009` publish gate verdicts and read the derived status. `PIPE-RELEASE-R025` computes release plans. `MERISTEM-SCM-R002` applies
 graph-native edits inside a run. `ARBORA-OPS-R896.7` to `R896.13`, `MERISTEM-SCM-R012`, `SCION-SCM-R003`, `CONN-GITHUB-AGENT-CONNECTOR-CONTENT-R007`,
-`CONN-GITLAB-API-R004` and `PIPE-GATES-R016.116.1` consume the delivery rows of R019. Each owner files its own row.
+`CONN-GITLAB-API-R004` and `PIPE-GATES-R016.116.1` consume the delivery rows of R019. Each owner files its own row. `CONN-WORKSPACE-CONNECTOR-HOST-R005.1` consumes the workspace rows of R040.
 Public provenance: operator decision on graph-driven development and release planning.
 
 ## User Scenarios & Testing
@@ -83,6 +83,16 @@ An owner lets the platform deliver open rows as pull requests. The engine opens 
 - A fourth automated review round of one reviewer is not addressed.
 - A restart never repeats an outside effect that has no receipt.
 
+### User Story 7 - Workspaces are graph records (Priority: P2)
+
+The user is an owner who opens a project in the editor. The outcome is that the engine holds one record for each workspace and traces it to its drafts, changesets and gate verdicts.
+
+**Acceptance Scenarios**:
+
+1. **Given** a workspace host that reports a new workspace, **When** the batch lands, **Then** the engine stores one record in the state Provisioning.
+2. **Given** a stored workspace in the state Stopped, **When** the host reports a resume, **Then** the engine refuses `WORKSPACE_STATE_ILLEGAL`.
+3. **Given** a workspace with one accepted draft, **When** a person traces the workspace, **Then** the trace reaches the changeset and its gate verdicts.
+
 ## Requirements
 
 - **FR-001**: The engine stores the nine lifecycle record kinds and the closed edge set. Rows: `MEDULLA-SDLC-R001`.
@@ -100,6 +110,7 @@ An owner lets the platform deliver open rows as pull requests. The engine opens 
 - **FR-013**: Release bundle plans ingest as records. Rows: `MEDULLA-SDLC-R018`.
 - **FR-014**: The engine records each autonomous delivery and routes its feedback. It decides review rounds, merge arming and supersession. Rows: `MEDULLA-SDLC-R019`.
 - **FR-015**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-SDLC-R030`, `MEDULLA-SDLC-R030.1`, `MEDULLA-SDLC-R030.2`.
+- **FR-016**: The engine stores one record for each workspace, drives its states and trust through two explicit machines and traces it to drafts, changesets and verdicts. Rows: `MEDULLA-SDLC-R040`.
 - **SC-001**: A rebuild of every derived edge from the changeset log reproduces the edge set byte for byte. Rows: `MEDULLA-SDLC-R001.5`.
 - **SC-002**: The derived requirement states equal the output of the shared status generator on the same revision. Rows: `MEDULLA-SDLC-R005.5`.
 - **SC-003**: A one-file spec change re-ingests in under 1 s, and a full spec set in under 30 s. Rows: `MEDULLA-SDLC-R014.2`.
@@ -155,5 +166,6 @@ views (the UIs) and incident correlation (MEDULLA-UNIFIED-DATA-PLANE-R760).
 | FR-012 | `MEDULLA-SDLC-R012.8` | plan.md "Project mode" | T-012 |  |
 | FR-013 | `MEDULLA-SDLC-R018` | plan.md "Spec artifact graph" | T-013 |  |
 | FR-014 | `MEDULLA-SDLC-R019` | plan.md "Autonomous delivery" | T-014 |  |
+| FR-016 | `MEDULLA-SDLC-R040` | plan.md "Workspace records" | T-016 |  |
 
 A question that blocks a row carries the marker `[NEEDS CLARIFICATION: <question>]` in `spec.md`. No marker is open.

@@ -57,3 +57,44 @@ The derived stage is not a record. `derive_stage` computes it on each read (R019
 ## Row-level spec vocabulary (R014.10)
 
 A spec row is a `:Requirement`. Its computed state is a `:RowStatus` (`:SpecifiedStatus`, `:LandedStatus`, `:VerifiedStatus`). A row links to rows it needs by `dependsOnRow`. It links to the provider and consumer `:SeamSide` of each seam. It links to its `:BoundTest` by `boundTest`, and by `verifiedBy` when the test file exists. It links to each `:Commit` by `implementedByCommit`. A `:Commit` carries one `commitHash`. A row links to its `:RefusalCode`, `:ShapeStatement` and `:GlossaryTerm` records. Every new class extends a class that rolls up to the core.
+
+## Workspace records (R040)
+
+`Workspace` extends `bfo:0000031`. The kind `workspace` joins `LifecycleKind`. The closed fields are `schema_version`, `id`, `tenant`, `repo`, `branch`, `location_kind`, `location_machine`, `principal`, `trust`, `state`, `drafts`, `seq` and `updated_at`. The edges `checkoutOf`, `onBranch`, `atLocation`, `ownedBy`, `holdsDraft` and `acceptedFrom` join the closed edge set.
+
+## State machine: workspace
+
+Owner: `WorkspaceMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `state`.
+
+| From | Event | To |
+|---|---|---|
+| Provisioning | Provisioned | Ready |
+| Provisioning | ProvisionFailed | Failed |
+| Ready | IdleTimeout | Suspended |
+| Suspended | Resumed | Ready |
+| Suspended | ResumeFailed | Failed |
+| Ready | HostLost | Failed |
+| Failed | RetryRequested | Provisioning |
+| Ready | CloseRequested | Stopped |
+| Suspended | CloseRequested | Stopped |
+| Failed | CloseRequested | Stopped |
+
+Initial: Provisioning (set by the first fact of a workspace; the host state Absent is never stored)
+Terminal: Stopped
+Refusal: WORKSPACE_STATE_ILLEGAL
+Illegal pairs: Provisioning+Resumed, Provisioning+IdleTimeout, Provisioning+HostLost, Provisioning+CloseRequested, Ready+Provisioned, Ready+Resumed, Suspended+IdleTimeout, Failed+Resumed, Stopped+any event
+
+## State machine: workspace-trust
+
+Owner: `WorkspaceTrustMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `trust`.
+
+| From | Event | To |
+|---|---|---|
+| Untrusted | TrustGranted | Trusted |
+| Trusted | TrustRevoked | Untrusted |
+| Trusted | HostChanged | Untrusted |
+
+Initial: Untrusted
+Terminal: none; trust moves both ways
+Refusal: WORKSPACE_STATE_ILLEGAL
+Illegal pairs: Untrusted+TrustRevoked, Untrusted+HostChanged, Trusted+TrustGranted
