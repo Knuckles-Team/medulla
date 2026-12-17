@@ -182,9 +182,10 @@ fn budget_hint_requires_bound_session_and_never_bypasses_server_cap() {
 #[test]
 fn profile_remote_fragment_has_redacted_golden_output_and_provenance() {
     use medulla_exec_incremental::budget::FederationBudget;
-    use medulla_federation_engine::federation_opt::{
-        EstimateProvenance, FederationSession, FetchStrategy, FragmentTrace,
+    use medulla_federation_engine::federation_opt::trace::{
+        EstimateProvenance, FetchStrategy, FragmentTrace,
     };
+    use medulla_federation_engine::federation_opt::FederationSession;
     let (view, semantic) = fixture();
     let session = FederationSession::new(FederationBudget::default());
     session.record(FragmentTrace {

@@ -1113,7 +1113,8 @@ mod tests {
         unnamed.originator = "agent:indexer".into();
         intent.payload = rmp_serde::to_vec_named(&unnamed).expect("the named row encodes");
         intent.key = unnamed.enrich_envelope_id();
-        assert!(decode_follow_on(&intent).expect("the named row decodes"));
+        let decoded = decode_follow_on(&intent).expect("the named row decodes");
+        assert_eq!(decoded.originator, "agent:indexer");
     }
 
     // spec: MEDULLA-PLACEMENT-R790.3
