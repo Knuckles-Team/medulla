@@ -71,10 +71,13 @@ pub fn report_of(
         ready: blockers.is_empty(),
         graphs,
         blockers,
+        warmups: Vec::new(),
     }
 }
 
 /// The report of the process-wide readiness registry.
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
-    report_of(crate::readiness().snapshot(), lock_busy)
+    let mut report = report_of(crate::readiness().snapshot(), lock_busy);
+    report.warmups = crate::warmups().snapshot();
+    report
 }

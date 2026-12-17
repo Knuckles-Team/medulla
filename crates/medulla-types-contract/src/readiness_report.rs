@@ -60,4 +60,38 @@ pub struct ReadinessReport {
     pub graphs: Vec<GraphReadiness>,
     /// The blockers, ascending by graph name; a process blocker comes first.
     pub blockers: Vec<Blocker>,
+    /// The one-time background work the process runs after it starts, ascending by name. A
+    /// warm-up that is still running does not make the engine not ready: it names work whose
+    /// result later calls wait for, so a slow first call is attributable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warmups: Vec<Warmup>,
+}
+
+/// One background warm-up of the process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct Warmup {
+    /// What is being warmed, for example `owl_core`.
+    pub name: String,
+    /// The stored text of the component's own typed fill state: `idle`, `filling`, `ready` or
+    /// `failed`. The wire key stays `state` (MEDULLA-CONTRACT-R063): this report renders the
+    /// text of a state that lives above this crate, so the field is named for the text.
+    #[serde(rename = "state")]
+    pub state_text: String,
+    /// Unix milliseconds the warm-up began; 0 when it has not.
+    pub since_unix_ms: u64,
+    /// How long it took once ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u64>,
+    /// Calls waiting for it right now.
+    pub waiting: u64,
+    /// Calls that waited for it, since the process started.
+    pub waited_calls: u64,
+    /// Milliseconds those calls waited in total.
+    pub waited_ms: u64,
+    /// Calls that stopped waiting at the wait limit.
+    pub gave_up: u64,
+    /// The refusal when it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
