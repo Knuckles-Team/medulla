@@ -100,13 +100,18 @@ pub async fn try_handle_gateway(
 
     // MEDULLA-IDENTITY-R727.1: a node a verified writer creates carries the writer's tenant and
     // owner before it is applied, so the live graph and the durable batch agree on the stamp.
-    let method = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_one(
+    // MEDULLA-IDENTITY-R760.6 (amendment 2026-12-17): the stamp is CREATE-AWARE — a node the
+    // authoritative graph already holds keeps its stored `_owner_id`, so a member's
+    // upsert/merge onto the owner's stored row is not injected with `_owner_id=member` and
+    // the R760.4 authority guard does not refuse the merge as conferring authority.
+    let method = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_one_create_aware(
         method,
         &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
             principal: caller,
             tenant: tenant_scope,
             owner: gateway_owner_stamp(caller, isolation),
         },
+        &|node_id: &str| core.has_node(node_id),
     );
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
