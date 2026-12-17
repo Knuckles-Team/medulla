@@ -236,3 +236,165 @@ fn a_staged_write_of_any_syntax_is_judged_as_the_rows_it_changes() {
     });
     refuse_governance_delta(&base, &operations, false).unwrap();
 }
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn every_label_form_a_reader_could_accept_is_governed() {
+    // An RDF load folds `rdf:type <iri>` into `type` as the whole IRI; a label may carry a
+    // different case or stray whitespace; a `labels` array lists several. The guard
+    // recognises each, judged by what a reader that resolved them would accept.
+    let rows = [
+        serde_json::json!({"type": "http://example.org/schema#ApprovalRule"}),
+        serde_json::json!({"type": "urn:example:ApprovalRule"}),
+        serde_json::json!({"type": "<http://example.org/ApprovalRule>"}),
+        serde_json::json!({"node_type": "approvalrule"}),
+        serde_json::json!({"label": "  ApprovalRule \t"}),
+        serde_json::json!({"labels": ["Note", " approvalRULE "]}),
+        serde_json::json!({"type": "Note", "labels": ["http://x/y#ApprovalRule"]}),
+    ];
+    for row in rows {
+        refused(&add("any-node", row.clone()), "ApprovalRule");
+        refused(
+            &Method::CreateNodeIfAbsent {
+                node_id: "any-node".into(),
+                properties_msgpack: msgpack(row.clone()),
+            },
+            "ApprovalRule",
+        );
+        refused(
+            &Method::CompareAndSetNodeFields {
+                node_id: "note-1".into(),
+                conditions_msgpack: msgpack(serde_json::json!({})),
+                updates_msgpack: msgpack(row),
+            },
+            "ApprovalRule",
+        );
+    }
+    // An id written as an RDF subject in angle brackets, or in another case, is the same id.
+    for id in [
+        "<approval-rule:t:op>",
+        "APPROVAL-RULE:t:op",
+        " approval-rule:t:op",
+    ] {
+        refused(
+            &add(id, serde_json::json!({"type": "Note"})),
+            "ApprovalRule",
+        );
+    }
+    // A different word or free text classifies nothing.
+    for row in [
+        serde_json::json!({"type": "ApprovalRules"}),
+        serde_json::json!({"type": "http://x/NotApprovalRule"}),
+        serde_json::json!({"type": "Note", "text": "ApprovalRule approval-rule:x"}),
+    ] {
+        refuse_governance_write(&add("n", row), &stored(), false).unwrap();
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn an_edge_that_attaches_to_redirects_from_or_removes_from_a_record_is_refused() {
+    let edge = |source: &str, target: &str| Method::AddEdge {
+        source_id: source.into(),
+        target_id: target.into(),
+        properties_msgpack: msgpack(serde_json::json!({"relationship": "approvedBy"})),
+    };
+    // By id, even when no such row exists yet (an edge may name an endpoint that is created).
+    refused(&edge("playbook-run:t:p:r", "note-1"), "PlaybookRun");
+    refused(&edge("note-1", "approval-receipt:t:a1"), "ApprovalReceipt");
+    // By the stored row's label, whatever its id.
+    refused(&edge("note-1", "rule-1"), "ApprovalRule");
+    refused(
+        &Method::RemoveEdge {
+            source_id: "rule-1".into(),
+            target_id: "note-1".into(),
+            relationship: None,
+        },
+        "ApprovalRule",
+    );
+    // Inside a batch.
+    let batch = |operations: serde_json::Value| Method::BatchUpdate {
+        operations_msgpack: msgpack(operations),
+    };
+    refused(
+        &batch(serde_json::json!([
+            {"op": "add_edge", "source": "note-1", "target": "rule-1",
+             "properties": {"relationship": "x"}},
+        ])),
+        "ApprovalRule",
+    );
+    // An edge between ordinary rows is unchanged.
+    refuse_governance_write(&edge("note-1", "note-2"), &stored(), false).unwrap();
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn clearing_a_graph_that_holds_a_record_is_refused() {
+    let with_record = crate::graph::GraphCore::new();
+    with_record.add_node("n".into(), props(serde_json::json!({"type": "Note"})));
+    with_record.add_node(
+        "spent".into(),
+        props(serde_json::json!({"type": "http://x/ApprovalSpend"})),
+    );
+    let error = refuse_governance_clear(&Method::ClearGraph, &with_record, false).unwrap_err();
+    assert!(
+        error.starts_with("POLICY_DENIED") && error.contains("ApprovalSpend"),
+        "{error}"
+    );
+    refuse_governance_clear(&Method::ClearGraph, &with_record, true).unwrap();
+    let plain = crate::graph::GraphCore::new();
+    plain.add_node("n".into(), props(serde_json::json!({"type": "Note"})));
+    refuse_governance_clear(&Method::ClearGraph, &plain, false).unwrap();
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn a_segment_of_a_large_load_is_judged_as_the_rows_it_writes() {
+    let segment = |change: Box<dyn FnOnce(&crate::graph::GraphCore)>| {
+        let (_, operations) = staged_delta(change);
+        let delta = crate::graph_delta::GraphRowDelta::between(
+            &crate::graph::GraphCore::new().snapshot(),
+            &{
+                let core = crate::graph::GraphCore::new();
+                for operation in &operations {
+                    if let Method::AddNode {
+                        node_id,
+                        properties_msgpack,
+                    } = operation
+                    {
+                        core.add_node(node_id.clone(), properties_msgpack.clone());
+                    }
+                }
+                core.snapshot()
+            },
+        )
+        .unwrap();
+        delta.to_msgpack().unwrap()
+    };
+    let forged = segment(Box::new(|c| {
+        c.add_node(
+            "x".into(),
+            props(serde_json::json!({"type": "http://x/ApprovalReceipt"})),
+        );
+    }));
+    let error = refuse_governance_segment(&forged, &stored(), false).unwrap_err();
+    assert!(
+        error.starts_with("POLICY_DENIED") && error.contains("ApprovalReceipt"),
+        "{error}"
+    );
+    refuse_governance_segment(&forged, &stored(), true).unwrap();
+    let ordinary = segment(Box::new(|c| {
+        c.add_node("note-9".into(), props(serde_json::json!({"type": "Note"})));
+    }));
+    refuse_governance_segment(&ordinary, &stored(), false).unwrap();
+    // A removal of a stored record is judged by its row as well as by its id.
+    let blob = receipt();
+    assert!(refuse_governance_removal("some-id", &blob, false).is_err());
+    refuse_governance_removal("some-id", &blob, true).unwrap();
+    refuse_governance_removal(
+        "note-1",
+        &msgpack(serde_json::json!({"type": "Note"})),
+        false,
+    )
+    .unwrap();
+}

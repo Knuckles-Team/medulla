@@ -646,7 +646,9 @@ pub async fn apply_consensus_participant_commit(
                 participant.write_set,
                 &ResultPayload::Bool(true),
             )
-            .with_attempt_nonce(authority.attempt_nonce),
+            .with_attempt_nonce(authority.attempt_nonce)
+            // Judged by the coordinator's `commit_recoverable_slices`, which proposed it.
+            .with_governance_writer(true),
         )
         .await?;
         true

@@ -1246,6 +1246,122 @@ async fn test_served_change_envelope_admits_document_text_and_codes_refusals() {
     assert_ok(&admitted);
 }
 
+/// MEDULLA-IDENTITY-R760.8: an envelope's mutation is a client-supplied batch of row writes, so
+/// an agent cannot land a governance record through a change envelope draft; the System
+/// identity lands the same envelope.
+// spec: MEDULLA-IDENTITY-R760.8
+#[cfg(all(feature = "redb", feature = "security"))]
+#[tokio::test]
+async fn test_served_change_envelope_cannot_carry_a_governance_record() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = multi_tenant_state().await;
+    let tenant = test_claims("system").tenant;
+    let apply = |id: u64, agent: &str, properties: serde_json::Value| {
+        let draft =
+            medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+                &tenant, properties,
+            );
+        request(
+            id,
+            "__commons__",
+            Some(agent),
+            Method::ApplyChangeEnvelopeDraft {
+                draft: Box::new(draft),
+            },
+        )
+    };
+    let forged = serde_json::json!({"type": "ApprovalRule", "approvalRequiredRole": "agent"});
+    let refused = dispatch_on_heap(&state, apply(340, "worker1", forged.clone())).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(
+        text.contains("POLICY_DENIED") && text.contains("ApprovalRule"),
+        "{refused:?}"
+    );
+    let core = state
+        .read()
+        .await
+        .registry
+        .get("__commons__")
+        .unwrap()
+        .core
+        .clone();
+    assert!(core.get_node_properties("doc:1").is_none(), "no row landed");
+    assert_ok(&dispatch_on_heap(&state, apply(341, "system", forged)).await);
+}
+
+/// MEDULLA-IDENTITY-R760.8: a transaction is judged as the writes it commits, so an agent
+/// cannot stage a receipt and commit it.
+// spec: MEDULLA-IDENTITY-R760.8
+#[cfg(all(feature = "redb", feature = "security"))]
+#[tokio::test]
+async fn txn_commit_cannot_carry_a_governance_record() {
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let state = multi_tenant_state().await;
+    let began = dispatch_on_heap(
+        &state,
+        request(
+            350,
+            "__commons__",
+            Some("worker1"),
+            Method::BeginTxn {
+                graph: None,
+                isolation: None,
+            },
+        ),
+    )
+    .await;
+    let Some(ResultPayload::String(txn)) = began.result else {
+        panic!("BeginTxn must return a txn id, got {:?}", began.error);
+    };
+    let staged = dispatch_on_heap(
+        &state,
+        request(
+            351,
+            "__commons__",
+            Some("worker1"),
+            Method::TxnAddNode {
+                txn_id: txn.clone(),
+                node_id: "approval-receipt:t:forged".into(),
+                properties_msgpack: node_props(
+                    serde_json::json!({"type": "ApprovalReceipt", "status": "ready"}),
+                ),
+                graph: None,
+            },
+        ),
+    )
+    .await;
+    assert!(matches!(staged.result, Some(ResultPayload::Bool(true))));
+    let committed = dispatch_on_heap(
+        &state,
+        request(
+            352,
+            "__commons__",
+            Some("worker1"),
+            Method::Commit {
+                txn_id: txn,
+                idempotency_key: Some("governance-forgery".into()),
+            },
+        ),
+    )
+    .await;
+    let text = committed.refusal_text().unwrap_or_default();
+    assert!(
+        text.contains("POLICY_DENIED") && text.contains("ApprovalReceipt"),
+        "{committed:?}"
+    );
+    let core = state
+        .read()
+        .await
+        .registry
+        .get("__commons__")
+        .unwrap()
+        .core
+        .clone();
+    assert!(core
+        .get_node_properties("approval-receipt:t:forged")
+        .is_none());
+}
+
 // ── Query federation / foreign sources (CONCEPT:MEDULLA-KG.query.query-federation, Lane P) ───────
 
 /// Stand up the REMOTE engine (B) the query-federation tests read from: a

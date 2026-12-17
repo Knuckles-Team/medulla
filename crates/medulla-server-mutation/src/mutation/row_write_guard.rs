@@ -19,16 +19,15 @@ const ASSIGNMENT_PAGE: usize = 100_000;
 
 /// Refuse a generic node write that forges authority or changes a node the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
+    // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
+    // admin capability does not stand for it, so this runs before the privileged shortcut,
+    // and a write with no verified caller is not a System write: it fails closed.
+    let system = writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    medulla_kernel::governance_guard::refuse_governance_write(method, ctx.core.as_ref(), system)?;
+    medulla_kernel::governance_guard::refuse_governance_clear(method, ctx.core.as_ref(), system)?;
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
-    // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
-    // admin capability does not stand for it, so this runs before the privileged shortcut.
-    medulla_kernel::governance_guard::refuse_governance_write(
-        method,
-        ctx.core.as_ref(),
-        writes_as_system(ctx, caller),
-    )?;
     let privileged = ctx.isolation.is_system(caller) || ctx.isolation.has_admin_capability(caller);
     if privileged {
         return Ok(());
@@ -120,28 +119,32 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
 /// Every write that is not a routed row method (a query or SPARQL update, an RDF load, an
 /// ingest, a graph import, a handler-applied node) commits as the row delta between the
 /// base and the staged image, so judging the delta judges what is written, whatever syntax
-/// produced it. A write with no verified caller is an engine-internal commit and a
-/// replicated apply was authorised on the leader; neither is judged here.
+/// produced it. A replicated apply was authorised on the leader and is not judged again; a
+/// write with no verified caller is judged as a writer that is not System.
 pub(super) fn refuse_staged_governance_writes(
     ctx: &MutationCtx<'_>,
     base: &medulla_graph_core::graph::GraphSnapshot,
     operations: &[Method],
 ) -> Result<(), String> {
-    let Some(caller) = ctx.caller else {
-        return Ok(());
-    };
     if super::consensus_apply_is_authorized() {
         return Ok(());
     }
     medulla_kernel::governance_guard::refuse_governance_delta(
         base,
         operations,
-        writes_as_system(ctx, caller),
+        writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous),
     )
 }
 
 /// Whether the writer is the process itself: a registered System identity, or the one owner
 /// of an explicit anonymous local store (the server-set origin, never a caller-supplied key).
-fn writes_as_system(ctx: &MutationCtx<'_>, caller: &str) -> bool {
-    ctx.anonymous || ctx.isolation.is_system(caller)
+/// A write with no verified caller is neither, so it is judged as any other writer is.
+///
+/// The one place every governance judgement asks this question.
+pub fn writer_is_system(
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+    caller: Option<&str>,
+    anonymous: bool,
+) -> bool {
+    anonymous || caller.is_some_and(|caller| isolation.is_system(caller))
 }
