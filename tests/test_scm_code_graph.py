@@ -204,6 +204,7 @@ async def _scenario(graph: str) -> None:
 
 
 # spec: MEDULLA-SCM-R006
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-SCM-R006")
 def test_one_file_change_updates_only_its_symbols():
     asyncio.run(_scenario(f"scm-code-graph-{uuid.uuid4().hex[:8]}"))

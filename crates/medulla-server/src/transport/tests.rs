@@ -734,6 +734,7 @@ async fn a_peer_close_between_frames_is_told_apart_from_an_idle_deadline() {
 
 /// MEDULLA-DURABLE-KERNEL-R006.8: a client waiting for a reply is not idle, and its
 /// idle clock starts only when that reply is queued.
+// spec: MEDULLA-DURABLE-KERNEL-R006.8
 #[tokio::test(start_paused = true)]
 async fn a_request_in_flight_holds_the_idle_deadline_and_restarts_it() {
     let limits = frame_test_limits();
@@ -761,6 +762,7 @@ async fn a_request_in_flight_holds_the_idle_deadline_and_restarts_it() {
 }
 
 /// MEDULLA-DURABLE-KERNEL-R006.8: the next request after a long one is still read.
+// spec: MEDULLA-DURABLE-KERNEL-R006.8
 #[tokio::test(start_paused = true)]
 async fn a_request_sent_after_a_long_dispatch_is_served_on_the_same_connection() {
     use tokio::io::AsyncWriteExt;

@@ -12,6 +12,13 @@ Seam 2: a SPARQL-style axiom UPDATE (DELETE+INSERT effect) is visible to BOTH a 
         OWL reasoning pass AND a hybrid vector retrieve over the changed set.
 """
 
+import os
+import re
+import time
+from pathlib import Path
+
+import pytest
+
 RDF_TYPE = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>"
 SUBCLASS = "<http://www.w3.org/2000/01/rdf-schema#subClassOf>"
 
@@ -92,3 +99,54 @@ def test_sparql_update_then_hybrid_retrieve(clean_graph):
     assert any(row["id"] == "<http://ex/rex>" for row in out), (
         "the re-parented node must still be vector-discoverable after the update"
     )
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _engine_log_lines(marker: str) -> list[str]:
+    """The session engine's log lines holding ``marker``, terminal colouring removed."""
+    log_path = Path(os.environ["GRAPH_SERVICE_SOCKET"]).with_name("engine.log")
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+    plain = (_ANSI.sub("", line) for line in text.splitlines())
+    return [line for line in plain if marker in line]
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R608.7")
+def test_owl_reason_logs_a_start_line_and_a_finish_line_with_the_elapsed_time(
+    clean_graph,
+):
+    """One served OwlReason adds one start line and one finish line to the engine log.
+
+    The finish line carries the elapsed milliseconds and whether the compute
+    completed; neither line carries a class name, an IRI or a triple.
+    """
+    gc = clean_graph
+    started_before = len(_engine_log_lines("owl_reason started"))
+    finished_before = len(_engine_log_lines("owl_reason finished"))
+    gc.rdf.icv_configure(
+        "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+        "@prefix ex: <http://ex/> .\n"
+        "ex:NoOpShape a sh:NodeShape ; sh:targetClass ex:UnusedByThisTest .\n"
+    )
+    gc.rdf.add_triples(
+        ntriples=f"<http://ex/rex> {RDF_TYPE} <http://ex/Dog> .\n"
+        f"<http://ex/Dog> {SUBCLASS} <http://ex/Animal> .\n"
+    )
+    result = gc.rdf.owl_reason(target_class="http://ex/Animal")
+    assert "<http://ex/rex>" in {row[0] for row in result.get("instances", [])}
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        started = _engine_log_lines("owl_reason started")
+        finished = _engine_log_lines("owl_reason finished")
+        if len(started) > started_before and len(finished) > finished_before:
+            break
+        time.sleep(0.2)
+    assert len(started) == started_before + 1, started
+    assert len(finished) == finished_before + 1, finished
+    assert re.search(r"nodes=\d+", started[-1]), started[-1]
+    assert re.search(r"elapsed_ms=\d+", finished[-1]), finished[-1]
+    assert "completed=true" in finished[-1], finished[-1]
+    for line in (started[-1], finished[-1]):
+        assert "http://ex/" not in line, line

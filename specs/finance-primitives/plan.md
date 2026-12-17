@@ -126,3 +126,8 @@ none
 - Banking risk calculations: `MEDULLA-FINANCE-PRIMITIVES-R901` provides, `ARBORA-DATA-MARKET-R003.14`, `SCION-FINANCE-SOURCES-R904` and `EMERALD-OPS-R013` consume. Contract: [banking-risk-operations.md](contracts/banking-risk-operations.md).
 
 - Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).
+
+## Withdrawn verification evidence
+
+- `MEDULLA-FINANCE-PRIMITIVES-R002.1`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
+- `MEDULLA-FINANCE-PRIMITIVES-R009.2`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.

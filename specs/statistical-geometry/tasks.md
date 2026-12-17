@@ -7,3 +7,4 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
 - [ ] T003 [US2] MEDULLA-STATISTICAL-GEOMETRY-R001.3 Build the orthogonal Procrustes registration with fit recording and the threshold refusal.
 - [ ] T004 [US1] MEDULLA-STATISTICAL-GEOMETRY-R001.4 Build the geometry-ontology shape sweep and its graph records.
 - [ ] T005 [US3] MEDULLA-STATISTICAL-GEOMETRY-R001.5 Build the falsification ledger record type with its claim links and refusal paths.
+- [ ] T006 [US1] MEDULLA-STATISTICAL-GEOMETRY-R001 Statistical geometry rollup: open until R001.1 to R001.5 are built and bound

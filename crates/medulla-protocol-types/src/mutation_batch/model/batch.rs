@@ -82,7 +82,7 @@ pub struct MutationBatch {
     /// `GraphType::Tenant` rule of the lifecycle row writer. Never read at runtime for a
     /// graph whose type is not `Tenant` -- an owner on another graph type is a record, not
     /// an access grant.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_owner_tenant: Option<String>,
 }
 
