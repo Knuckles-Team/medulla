@@ -58,7 +58,7 @@ def _stage_clauses(report: dict) -> list[str]:
 def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
     _seed_outside(outside_postgres_dsn)
     _seed_rows(clean_graph)
-    clean_graph.register_foreign_source(
+    clean_graph.query.register_foreign_source(
         SOURCE,
         {
             "Sql": {
@@ -70,7 +70,7 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
         },
     )
 
-    report = clean_graph.uql(
+    report = clean_graph.query.uql(
         f"PROFILE MATCH (:Row) |> FOREIGN SCAN '{SOURCE}' JOIN |> WHERE k = 'hit' "
         "|> RETURN id"
     )
