@@ -15,7 +15,6 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
-medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
@@ -115,7 +114,6 @@ test-support = ["redb", "medulla-isolation/test-support", "medulla-agent-types/t
 
 [dev-dependencies]
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
-medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway", features = ["query", "decide"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }

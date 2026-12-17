@@ -8,6 +8,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 // MEDULLA-ENGINE-PARITY-R002.1, R004.1 — the pure footprint decisions.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod occ;

@@ -17,7 +17,6 @@ name = "medulla_viz_kernels"
 # ColumnStore-backed one (mirrors how `medulla-viz-export::reduce`'s existing
 # `decimate_minmax`/`density_grid` already take plain `&[f64]`, not a store).
 [dependencies]
-medulla-viz-core = { path = "../medulla-viz-core" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
@@ -29,7 +28,7 @@ default = []
 # No-op marker mirroring the sibling viz crates' own `viz` feature -- the facade's
 # `viz-kernels` feature is the actual on/off switch for whether this crate links
 # into a given medulla-engine build.
-viz = ["medulla-viz-core/viz"]
+viz = []
 [[bench]]
 name = "kernels_bench"
 path = "benches/kernels_bench.rs"

@@ -5,3 +5,6 @@
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;

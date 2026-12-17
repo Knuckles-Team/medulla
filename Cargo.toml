@@ -86,8 +86,6 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 
 # One version for a dependency several members declare, so a bump is one edit.
 [workspace.dependencies]
-medulla-protocol-types-result-contract = { path = "crates/medulla-protocol-types-result-contract" }
-medulla-storage-recovery = { path = "crates/medulla-storage-recovery" }
 medulla-h-graph-ops = { path = "crates/medulla-h-graph-ops" }
 medulla-server-api-knob-config = { path = "crates/medulla-server-api-knob-config" }
 medulla-h-jobs-executor-quality = { path = "crates/medulla-h-jobs-executor-quality" }
@@ -96,9 +94,6 @@ medulla-federation-engine = { path = "crates/medulla-federation-engine" }
 medulla-exec-incremental = { path = "crates/medulla-exec-incremental" }
 medulla-persistence-auxiliary-stores = { path = "crates/medulla-persistence-auxiliary-stores" }
 medulla-persistence-shardops = { path = "crates/medulla-persistence-shardops" }
-medulla-reasoner-datalog = { path = "crates/medulla-reasoner-datalog" }
-medulla-graph-schema-sources = { path = "crates/medulla-graph-schema-sources" }
-medulla-graph-durable-tier = { path = "crates/medulla-graph-durable-tier" }
 # Held on 4.1: redb 4.3+ (a) no longer locks in `FileBackend::new`, which the
 # store-upgrade exclusive-lock proof relies on, and (b) grows an existing store
 # file on a plain open/close, changing the physical census the semantic-owner

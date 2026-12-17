@@ -66,7 +66,6 @@ medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
-medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["shacl"] }
 medulla-server-mutation = { path = "../medulla-server-mutation" }

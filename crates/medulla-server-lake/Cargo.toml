@@ -41,7 +41,6 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 
 sha1 = { version = "0.10", optional = true }
 
-argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 
 async-trait = { version = "0.1", optional = true }
 
@@ -74,7 +73,7 @@ policy_export = ["security"]
 query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-types/query", "medulla-query-types/query"]
 redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-blob/redb"]
 redis-wire = ["kv", "server", "medulla-server-api/redis-wire"]
-security = ["oidc", "dep:sha1", "dep:argon2", "redb", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-types/security"]
+security = ["oidc", "dep:sha1", "redb", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-types/security"]
 server = ["dep:async-trait", "medulla-kernel/server", "medulla-server-api/server"]
 stomp-wire = ["server", "medulla-server-api/stomp-wire"]
 streaming = ["server", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]

@@ -14,7 +14,6 @@ path = "src/lib.rs"
 [dependencies]
 parking_lot = "0.12"
 tracing = { version = "0.1" }
-medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-kvcache = { path = "../medulla-kvcache", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
@@ -23,4 +22,3 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 result-cache = ["dep:medulla-kvcache"]
 
 [dev-dependencies]
-medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
