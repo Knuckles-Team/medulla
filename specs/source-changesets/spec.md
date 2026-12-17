@@ -4,7 +4,7 @@ Component: source changesets
 Part: eg.scm — Source changesets
 
 Owner: Medulla (`EG`). Sole owner.
-Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side), `ARBORA-OPS-R995.1` and `ARBORA-OPS-R995.8` (workspace operations), `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` (review view). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
+Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side), `ARBORA-OPS-R996.1` and `ARBORA-OPS-R996.8` (workspace operations), `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` (review view). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
 
 ## User outcome
 
