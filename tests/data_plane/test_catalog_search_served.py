@@ -626,10 +626,11 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
         "} ORDER BY DESC(?score) ?asset LIMIT %d OFFSET %d"
     )
     try:
-        # Every tenth asset matches by name, every fiftieth also by description; the
-        # rest never match. Each batch binds its assets to one connector: R106.1 and
-        # R106.2 require every connector-backed asset to name its connector, carry the
-        # pack digest and the owner_missing flag, and serve one owl:Class.
+        # Every tenth asset matches by name, every five hundredth also by
+        # description; the rest never match. Each batch binds its assets to one
+        # connector: R106.1 and R106.2 require every connector-backed asset to
+        # name its connector, carry the pack digest and the owner_missing flag,
+        # and serve one owl:Class.
         for start in range(0, _ASSET_COUNT, 1_000):
             lines = [
                 f"@prefix cat: <{_CATALOG}> .\n",
@@ -652,7 +653,7 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
                     f'cp:digest "{(index % 16):x}{"0" * 63}" ; '
                     f"cp:servesClass <urn:medulla:class:batch-{start:05d}>"
                 )
-                if index % 50 == 0:
+                if index % 500 == 0:
                     lines.append(f' ; dct:description "ledgerfact detail {index}"')
                 lines.append(" .\n")
             client.rdf.add_triples(turtle="".join(lines))
