@@ -1,6 +1,8 @@
 # Seam: link contracts mint the shared key nodes
 
 Provider: scion-sdk SCION-SOURCE-INGEST-R926
+Provider: scion-sdk SCION-SOURCE-INGEST-R926.22
+Consumer: medulla MEDULLA-CQ-XSRC-R031
 Consumer: medulla MEDULLA-CQ-XSRC-R005.7
 
 ## Wire shape

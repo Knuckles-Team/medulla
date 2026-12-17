@@ -2,15 +2,16 @@
 
 Provider: arbora ARBORA-OPS-R070
 Provider: arbora ARBORA-OPS-R070.1
+Provider: arbora ARBORA-OPS-R070.2
 Consumer: medulla MEDULLA-DECISION-ENGINE-R704.8
 
 ## Wire shape
 
-The host serves one confirmation-receipt operation per proposed write (the order-proposal confirmation pattern of `ARBORA-OPS-R070`, generalized to any operation). `MEDULLA-DECISION-ENGINE-R704.8` reads the receipt state when a destructive step of a tested, approved playbook executes: with a per-run receipt the step executes; without one the step stays a proposal. Non-destructive steps of such a playbook need no per-run receipt. The engine never mints a receipt.
+The host serves one confirmation-receipt operation per proposed write (the order-proposal confirmation pattern of `ARBORA-OPS-R070`, generalized to any operation). `MEDULLA-DECISION-ENGINE-R704.8` reads the receipt state when a step executes. An irreversible step (delete, prune, wipe, remove data, revoke, overwrite without a backup, or anything that moves money) always needs a per-run receipt. A recoverable step (restart, stop and start, reboot, scale, reload, reopen a tunnel) needs none inside an `AutoRunnable` playbook whose approval names that operation, the target scope and a run limit; outside such a playbook it needs a receipt. The effect class comes from the served operation, and an undeclared operation is irreversible. The engine never mints a receipt.
 
 ## Refusal codes
 
-`APPROVAL_REQUIRED` when a write step has no receipt; `PLAYBOOK_EVALUATE_ONLY` (`MEDULLA-DECISION-ENGINE-R704.4`) keeps the untested-playbook refusal.
+`APPROVAL_REQUIRED` when a step that needs a receipt has none; `PLAYBOOK_SCOPE_EXCEEDED` when a run would pass the approved limit; `PLAYBOOK_EVALUATE_ONLY` (`MEDULLA-DECISION-ENGINE-R704.4`) keeps the untested-playbook refusal.
 
 ## Authoritative types
 
