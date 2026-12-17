@@ -24037,6 +24037,7 @@ class MethodSparqlParams(BaseModel):
     base_iri: str | None = None
     default_graph_uris: list[str] = Field(default_factory=list)
     explain: bool | None = None
+    graph: str | None = None
     graph_media_type: str | None = None
     latency_class: LatencyClass | None = None
     named_graph_uris: list[str] = Field(default_factory=list)
