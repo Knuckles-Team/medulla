@@ -177,7 +177,10 @@ def test_dashboard_report_saved_query_and_template_register_with_reads_and_usage
     saved = "urn:medulla:asset:stored-query:sales-by-region%3A1"
     saved_node = f"<{saved}>"
     found = solution_values(admin.rdf.sparql(f"SELECT ?c WHERE {{ <{saved}> a ?c }}"))
-    assert [row["c"].strip("<>") for row in found] == [f"{CATALOG}SavedQueryAsset"]
+    # The parent `cat:Asset` typing is materialised beside the concrete class (RDFS).
+    assert sorted(row["c"].strip("<>") for row in found) == sorted(
+        [f"{CATALOG}SavedQueryAsset", f"{CATALOG}Asset"]
+    )
     source = solution_values(
         admin.rdf.sparql(f"SELECT ?s WHERE {{ <{saved}> <{CATALOG}sourceRecord> ?s }}")
     )
