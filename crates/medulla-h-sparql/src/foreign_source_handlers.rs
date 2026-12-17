@@ -136,8 +136,10 @@ async fn write_contract(
                 request_id: req_id,
                 principal: target.principal,
             },
-            target.tenant_scope,
-            target.graph,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: target.tenant_scope,
+                graph: target.graph,
+            },
             &batch_id,
             vec![method],
             &ResultPayload::Bool(true),

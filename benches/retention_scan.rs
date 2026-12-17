@@ -78,8 +78,10 @@ async fn commit(
             request_id: 0,
             principal: Some("bench:retention-scan"),
         },
-        medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-        GRAPH,
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: GRAPH,
+        },
         batch_id,
         vec![method],
         &ResultPayload::Bool(true),

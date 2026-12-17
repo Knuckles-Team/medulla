@@ -377,8 +377,10 @@ async fn apply_authorized_slices(
                         request_id: req_id,
                         principal: Some(principal),
                     },
-                    slice.tenant.as_str(),
-                    &slice.graph_name,
+                    medulla_server_mutation::mutation_batch::CommitScope {
+                        tenant: slice.tenant.as_str(),
+                        graph: &slice.graph_name,
+                    },
                     &child_id,
                     slice.methods.clone(),
                     &ResultPayload::Bool(true),

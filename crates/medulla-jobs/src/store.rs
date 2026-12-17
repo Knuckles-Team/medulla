@@ -1002,16 +1002,15 @@ impl JobStore {
         // only the unconstrained queue and the capability/pool/region anchors the
         // worker supplied, then merge the first eligible row from each ordered
         // range. Jobs whose anchor the worker cannot satisfy are never decoded.
-        let selected = select_ready_for_worker(
-            &write,
+        let terms = ClaimTerms {
             worker_capabilities,
-            &capabilities,
+            capabilities: &capabilities,
             now_ms,
             quota,
             family,
-            only_job,
             declared_only,
-        )?;
+        };
+        let selected = select_ready_for_worker(&write, &terms, only_job)?;
         let Some(mut job) = selected else {
             if let Some(batch) = reconcile_batch {
                 self.mutations.commit(write, &batch).map_err(redb_err)?;
@@ -2486,35 +2485,23 @@ fn placement_anchor(job: &AnalyticsJob) -> String {
 
 fn select_ready_for_worker(
     wtx: &AdmittedMutation<'_, JobsOwner>,
-    worker_capabilities: &[String],
-    capabilities: &BTreeSet<&str>,
-    now_ms: i64,
-    quota: TenantJobQuota,
-    family: ClaimFamily,
+    terms: &ClaimTerms<'_>,
     only_job: Option<&str>,
-    declared_only: bool,
 ) -> Result<Option<AnalyticsJob>> {
     // MEDULLA-DURABLE-KERNEL-R101.7.1: a declared-only claimant never seeks the
     // unconstrained queue, so a job that declares no capability is never decoded.
-    let mut anchors = if declared_only {
+    let mut anchors = if terms.declared_only {
         BTreeSet::new()
     } else {
         BTreeSet::from([UNCONSTRAINED_CAPABILITY_ANCHOR.to_string()])
     };
     anchors.extend(
-        worker_capabilities
+        terms
+            .worker_capabilities
             .iter()
             .map(|value| capability_index_key(value)),
     );
 
-    let terms = ClaimTerms {
-        worker_capabilities,
-        capabilities,
-        now_ms,
-        quota,
-        family,
-        declared_only,
-    };
     let ready = wtx
         .open_read_table(JOB_READY_BY_CAPABILITY)
         .map_err(redb_err)?;
@@ -2538,7 +2525,7 @@ fn select_ready_for_worker(
                 continue;
             };
             let job = decode_job(value.value())?;
-            if !job_ready_for_claim(wtx, &job, &anchor, &terms)? {
+            if !job_ready_for_claim(wtx, &job, &anchor, terms)? {
                 continue;
             }
             let order = (rank, created_at_ms, job_id.to_string());

@@ -4,7 +4,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
 
 use super::{
     commit_finalize, commit_mutation_body_replay_response, compile_batch_and_encode_result,
@@ -169,23 +169,23 @@ pub(super) async fn commit_staged_with_receipt(
         Err(response) => return *response,
     };
     let committed = match persistence
-        .commit_mutation_batch_state(
-            fname,
-            &batch,
-            state_msgpack,
-            Some(&result),
-            created_at_ms,
+        .commit_mutation_batch_state(StagedStateCommit {
+            graph_fname: fname,
+            batch: &batch,
+            authoritative_state_msgpack: state_msgpack,
+            result_msgpack: Some(&result),
+            committed_at_ms: created_at_ms,
             // The ORIGINAL method's policy-audited answer, captured before
             // `compile_methods` erased its identity into an opaque state receipt
             // (see `redb_store::commit_mutation_batch_inner`'s doc comment).
             // `TouchNodes` is the standing durable-but-unaudited example.
-            plan.audited,
+            audited: plan.audited,
             // The ORIGINAL method's identity for the same reason: the staged delta
             // re-expresses its graph writes as row operations, and the durable row
             // applier judges the same-as guard against this origin, so the approval's
             // own `owl:sameAs` edge commits (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
-            medulla_kernel::same_as_guard::approval_origin(method),
-        )
+            origin_method: medulla_kernel::same_as_guard::approval_origin(method),
+        })
         .await
     {
         Ok(committed) => committed,

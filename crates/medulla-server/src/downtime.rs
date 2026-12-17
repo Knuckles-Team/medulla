@@ -580,8 +580,10 @@ async fn record_selection(
                 request_id: 0,
                 principal: Some(&principal),
             },
-            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-            COMMONS,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: COMMONS,
+            },
             &batch_id,
             methods,
             &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
