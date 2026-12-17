@@ -97,10 +97,10 @@ source distribution builds the extension modules and carries no server.
 ## Architecture
 
 <p align="center">
-  <a href="https://knuckles-team.github.io/architecture/#eg">
+  <a href="https://knuckles-team.github.io/architecture/#node=eg">
   <img src="https://raw.githubusercontent.com/Knuckles-Team/medulla/main/docs/assets/runtime-architecture.svg" alt="People use browser, terminal, desktop, or messaging clients. Arbora serves clients. Meristem coordinates agents. Medulla stores knowledge. Connectors synchronize source systems." width="960">
   </a>
-  <br><a href="https://knuckles-team.github.io/architecture/#eg">Explore the live architecture</a>
+  <br><a href="https://knuckles-team.github.io/architecture/#node=eg">Explore the live architecture</a>
 </p>
 
 <p align="center">

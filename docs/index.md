@@ -56,7 +56,7 @@ authority, durability, audit, CDC, and transaction properties.
   <figcaption>Medulla is the durable authority at the base of the shared runtime.</figcaption>
 </figure>
 
-<p><a href="https://knuckles-team.github.io/architecture/#eg">Explore the live architecture</a>.</p>
+<p><a href="https://knuckles-team.github.io/architecture/#node=eg">Explore the live architecture</a>.</p>
 
 <div class="site-ownership">
   <div class="site-ownership__grid">
