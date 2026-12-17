@@ -151,3 +151,4 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T141 MEDULLA-SDLC-R019.16 Typed merge-arming request
 - [ ] T142 MEDULLA-SDLC-R019.17 Served answer to a delivery question
 - [ ] T150 [US1] MEDULLA-SDLC-R031 The Python profile mirrors the defect, triage, spec-status and lifecycle-trace request shapes.
+- [ ] T151 [US1] MEDULLA-SDLC-R032 The development skill carries the guardrails and the deep references.
