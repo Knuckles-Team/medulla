@@ -158,6 +158,13 @@ async def test_a_dataset_write_runs_the_catalog_guards_on_every_graph() -> None:
     graph_a, graph_b = (f"{EX}g/{run}/{name}" for name in "ab")
     writer = f"catalog-dataset-writer-{run}"
     _grant_write(writer, [graph_a, graph_b])
+    # A connection does not create its graph: both graphs are created up front.
+    creator = await _connect(graph_a)
+    try:
+        for graph in (graph_a, graph_b):
+            await creator.tenants.create(graph)
+    finally:
+        await creator.close()
     for graph in (graph_a, graph_b):
         target = await _connect(graph, agent_id=writer)
         try:
