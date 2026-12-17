@@ -219,7 +219,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 
 ## Assumptions
 
-- A-1: A row whose code refuses nothing coded says `Refuses: none`. Status: resolved-by-fact `crates/medulla-core-lifecycle/src/lifecycle/status.rs`. Decision: `derive_spec_status` has no error path, so MEDULLA-SDLC-R005.2 refuses nothing.
+- A-1: A row whose code refuses nothing coded says `Refuses: none`. Status: resolved-by-fact `crates/medulla-core-lifecycle/src/lifecycle/status.rs:111`. Decision: `derive_spec_status` has no error path, so MEDULLA-SDLC-R005.2 refuses nothing.
 - A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
 - A-3: A `Depends:` line below a row was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell, merged with the short-form IDs the cell already held.
 - A-4: A failure-mode cell cites only rows of this spec. Status: decided D-4. Decision: cells that need another spec's row name the nearest row of this spec.

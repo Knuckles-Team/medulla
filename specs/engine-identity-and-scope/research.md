@@ -136,7 +136,7 @@ A principal with graph write can therefore change or remove a node it cannot rea
 
 ## Assumptions
 
-- A-1: The arbora issuer is one entry of the engine trust list, not a second verifier. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/oidc.rs`. Decision: `MEDULLA-IDENTITY-R001` wires the one list, and its entry holds the service-only kind.
+- A-1: The arbora issuer is one entry of the engine trust list, not a second verifier. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/oidc.rs:307` (`IssuerTrustList`, the ordered multi-issuer list of MEDULLA-IDENTITY-R001). Decision: `MEDULLA-IDENTITY-R001` wires the one list, and its entry holds the service-only kind.
 - A-2: One engine serves one tenant per door, and sharing across engines goes through arbora federation. Status: resolved-by-fact `MEDULLA-IDENTITY-R727.1`. Decision: the retired rows `R727.2` to `R727.4` stay retired.
 - A-3: A refusal clause names the code the caller receives on the wire. Status: decided D-4. Decision: an internal error type that maps to a wire code is not a refusal code of the row.
 - A-4: A commons share keeps no copy. Status: decided D-1. Decision: `MEDULLA-IDENTITY-R023.13.7` holds, and the copy text of `R023.13.2` is historical.

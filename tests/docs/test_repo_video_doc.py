@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.no_engine
 
@@ -96,9 +97,15 @@ def test_the_video_source_is_a_privacy_surface() -> None:
 
 
 def test_the_pages_deploy_opts_into_the_video_render() -> None:
-    text = PAGES.read_text(encoding="utf-8")
-    assert "pages_pipeline.yml@main" in text
-    assert "repo_video_enabled: true" in text
+    workflow = yaml.safe_load(PAGES.read_text(encoding="utf-8"))
+    calls = [
+        job
+        for job in workflow["jobs"].values()
+        if str(job.get("uses", "")).endswith("pages_pipeline.yml@main")
+    ]
+    assert calls, "no job calls pages_pipeline.yml@main"
+    for job in calls:
+        assert job["with"]["repo_video_enabled"] is True
 
 
 def test_the_readme_links_the_rendered_video() -> None:

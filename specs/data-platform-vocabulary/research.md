@@ -31,7 +31,7 @@
 
 ## Assumptions
 
-- A-1: The vocabulary loads once per process from compiled-in text. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: no migration path; a new binary replaces the whole core set.
+- A-1: The vocabulary loads once per process from compiled-in text. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:489`. Decision: no migration path; a new binary replaces the whole core set.
 - A-2: The data-platform shapes run on the enforcing write path. Status: resolved-by-fact `crates/medulla-server-api/src/icv_guard.rs:273`. Decision: shape rows state the guard rejection as their outcome.
 - A-3: A shape violation of this module has no stable refusal code. Status: decided D-1. Decision: shape rows write `Refuses: none.` and the outcome names the guard rejection.
 - A-4: Fixtures reach production only through the approved-mapping attach path. Status: decided D-2. Decision: fixture rows name the attach refusal codes, and the gap is C-3.
