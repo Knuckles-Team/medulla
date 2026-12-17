@@ -30,8 +30,8 @@ use super::*;
 
 const GRAPH: &str = "placement";
 pub(super) const CPU_HEADROOM: u64 = 4_000;
-/// Memory headroom in bytes; a ledger cell holds at most
-/// `MAX_CAPACITY_AMOUNT` (10^9) units, so the fixture stays under it.
+/// Memory headroom in bytes; a ledger cell holds at most `MAX_CAPACITY_AMOUNT` units, so the
+/// fixture stays under it.
 const MEMORY_HEADROOM: u64 = 512 << 20;
 
 /// `(ha, volumes, max replicas, relative cost)` per registered target.

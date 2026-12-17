@@ -94,6 +94,10 @@ repos:
   # transition table and tests for every legal and illegal transition. Blocking: any finding fails the
   # commit and the push (MEDULLA-CONTRACT-R063).
   - id: state-machine-shape
+    # The check reads the whole tree, not the staged files (the shared hook's own definition), so
+    # running it at commit and at push repeats no file-scoped work (MEDULLA-CONTRACT-R075.6).
+    pass_filenames: false
+    always_run: true
     stages: [pre-commit, pre-push]
 - repo: https://github.com/jendrikseipp/vulture
   rev: b0f67ba0044693aa9ec0d38fe460590facc98004 # v2.16

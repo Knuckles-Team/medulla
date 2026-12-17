@@ -479,6 +479,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RegisterForeignSource",
         &["DISCOVERY_UNREACHABLE", "DISCOVERY_CONTRACT_WRITE_FAILED"],
     ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.2: an acceleration policy that declares a hot-subset
+    // predicate for a source without the copy capability is refused before discovery.
+    ("RegisterForeignSource", &["COPY_CAPABILITY_MISSING"]),
     // MEDULLA-ENGINE-PARITY-R014.2: a feed key naming a plan view that is not defined.
     ("CdcRead", &["MATVIEW_UNKNOWN"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.5.1: an out-of-range search capability.

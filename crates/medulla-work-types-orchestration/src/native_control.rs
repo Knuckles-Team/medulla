@@ -24,7 +24,11 @@ pub const MAX_CAPACITY_MUTATION_BATCH: usize = 16;
 pub const MAX_CAPACITY_RECLAIM_BATCH: usize = 128;
 pub const MAX_CAPACITY_STATUS_ROWS: usize = 128;
 pub const MAX_CAPACITY_ID_BYTES: usize = 512;
-pub const MAX_CAPACITY_AMOUNT: u64 = 1_000_000_000;
+/// The most one capacity cell or one demand may hold. A cell counts the unit of its resource
+/// class (CPU milliseconds, memory bytes); the downtime memory cell must hold the whole window
+/// budget, whose knob `downtime.window_memory_bytes` ranges up to 64 GiB (MEDULLA-DURABLE-KERNEL-R101.2),
+/// so the bound is that top of range, not a count that a 2 GiB default would exceed.
+pub const MAX_CAPACITY_AMOUNT: u64 = 64 << 30;
 pub const MAX_CAPACITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 /// The longest `reason` of a `RevokeCapacity` request, in characters (MEDULLA-PLACEMENT-R786.7).
 pub const MAX_CAPACITY_REVOKE_REASON_CHARS: usize = 200;
