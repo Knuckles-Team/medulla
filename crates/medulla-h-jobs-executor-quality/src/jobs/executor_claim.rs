@@ -80,6 +80,10 @@ pub async fn execute_claim(
     let worker_ref = claim.lease.worker_ref.clone();
     let epoch = claim.lease.epoch;
     let job_id = claim.job.job_id.clone();
+    // RCA-federated F13: the INFO job-activity claim line (the run line logs at the
+    // analytical executor, the publish line in `publish_staged_result`) so the next
+    // latency run can attribute a job's timeline instead of answering from silence.
+    tracing::info!(job_id = %job_id, "analytics job claim executing");
     let staged = if matches!(&claim.job.state, JobState::Publishing { .. }) {
         claim.job
     } else {

@@ -365,6 +365,7 @@ pub(super) async fn sparql_response(
         graph_media_type: None,
         default_graph_uris: Vec::new(),
         named_graph_uris: Vec::new(),
+        graph: None,
     };
     let handler_ctx = TryHandleContext {
         req_id: ctx.req_id,

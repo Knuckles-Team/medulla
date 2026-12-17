@@ -79,20 +79,25 @@ impl Lifecycle {
 
     /// Run `future` as a background loop that ends when the token stops. A future dropped at
     /// the stop releases what it holds at its next wait point.
+    ///
+    /// The loop is named after its spawn site (`loop@file:line:column`), so a lock it holds
+    /// reads `task:loop@...` in the lock log and not `task:unattributed`.
+    #[track_caller]
     pub fn spawn_until_stopped<F>(&self, future: F) -> tokio::task::JoinHandle<()>
     where
         F: Future<Output = ()> + Send + 'static,
     {
         let claim = self.enter();
         let lifecycle = self.clone();
-        tokio::spawn(async move {
+        let name = format!("loop@{}", std::panic::Location::caller());
+        tokio::spawn(crate::spawn::with_task_name(name, async move {
             let _claim = claim;
             tokio::select! {
                 biased;
                 () = lifecycle.stopped() => {}
                 () = future => {}
             }
-        })
+        }))
     }
 
     /// Wait until no loop runs under the token, for at most `limit`. Answers whether they all
@@ -126,6 +131,7 @@ pub fn is_stopping() -> bool {
 }
 
 /// Run `future` as a background loop of the server's lifecycle.
+#[track_caller]
 pub fn spawn_until_stopped<F>(future: F) -> tokio::task::JoinHandle<()>
 where
     F: Future<Output = ()> + Send + 'static,

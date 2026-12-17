@@ -382,6 +382,7 @@ fn build_local_method(
             graph_media_type: None,
             default_graph_uris: Vec::new(),
             named_graph_uris: Vec::new(),
+            graph: None,
         },
         #[cfg(feature = "query")]
         "sql" => medulla_protocol_types::protocol::Method::Sql {

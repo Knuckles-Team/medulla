@@ -180,6 +180,10 @@ pub async fn publish_staged_result(
         .complete_publication_fenced(&job.job_id, worker_ref, epoch, unix_ms())
         .map_err(|error| error.to_string())?;
     let _ = completed;
+    // RCA-federated F13: the INFO job-activity publish line (the claim line logs at
+    // `execute_claim`, the run lines at the analytical executor) so the next latency
+    // run can attribute a job's timeline instead of answering from silence.
+    tracing::info!(job_id = %job.job_id, "analytics job result published");
     Ok(())
 }
 

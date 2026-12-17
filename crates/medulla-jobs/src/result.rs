@@ -121,6 +121,13 @@ pub struct ReproducibilityManifest {
     pub input_dataset_ref: String,
     pub input_content_digest: String,
     pub input_snapshot_version: u64,
+    /// The graph version the worker read, for a job that reads a live graph rather than its
+    /// pinned snapshot (an analytical query job). `None` when it is not recorded: the job
+    /// does not read a live graph, or a write landed during every attempt to read it. A value
+    /// equal to `input_snapshot_version` says the job read exactly its pin; a larger one says
+    /// later writes were visible to it (MEDULLA-FEDERATED-QUERY-R731.1).
+    #[serde(default)]
+    pub read_snapshot_version: Option<u64>,
     pub algorithm_ref: String,
     pub params_digest: String,
     pub implementation_version: String,
@@ -358,4 +365,30 @@ fn content_digest(
     digest.update([0]);
     digest.update(&row_bytes);
     Ok(hex::encode(digest.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReproducibilityManifest;
+
+    #[test]
+    fn read_snapshot_version_round_trips_and_defaults_absent() {
+        let manifest = ReproducibilityManifest {
+            input_snapshot_version: 7,
+            read_snapshot_version: Some(9),
+            ..Default::default()
+        };
+        let bytes = rmp_serde::to_vec_named(&manifest).unwrap();
+        let back: ReproducibilityManifest = rmp_serde::from_slice(&bytes).unwrap();
+        assert_eq!(back, manifest);
+
+        // A manifest stored before the field existed has no such key.
+        let mut value = serde_json::to_value(&manifest).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("read_snapshot_version");
+        let old: ReproducibilityManifest = serde_json::from_value(value).unwrap();
+        assert_eq!(old.read_snapshot_version, None);
+    }
 }

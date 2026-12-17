@@ -182,6 +182,13 @@ macro_rules! __eg_method_chunk_7 {
         /// query, as if each were a `FROM NAMED` clause. Empty (the default) names none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         named_graph_uris: Vec<String>,
+        /// MEDULLA-FEDERATED-QUERY-R740.5: the one named graph this read addresses.
+        /// Absent (the default) reads the request graph, byte for byte as today; a name
+        /// is resolved through the R746.2 dataset path and read as the default graph of
+        /// the query in place of the request graph. A non-empty string of at most 2,048
+        /// bytes with no control character, kept byte for byte.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        graph: Option<String>,
     },
 
     /// OBDA / R2RML VIRTUAL GRAPH query (CONCEPT:MEDULLA-KG.query.r2rml-virtual-graph /

@@ -459,6 +459,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
                 input_dataset_ref: job.input_snapshot.dataset_ref.clone(),
                 input_content_digest: job.input_snapshot.content_digest.clone(),
                 input_snapshot_version: job.input_snapshot.version,
+                read_snapshot_version: None,
                 algorithm_ref: format!("{}:{}", job.algo.family, job.algo.algorithm),
                 params_digest: job.algo.params_digest.clone(),
                 implementation_version: job.algo.code_version.clone(),

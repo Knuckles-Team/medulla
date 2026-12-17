@@ -193,6 +193,26 @@ def _dataset_iris(uris: Sequence[str]) -> list[str]:
     return checked
 
 
+# The control characters (Unicode general category Cc): U+0000-U+001F and
+# U+007F-U+009F — the set the engine's graph-name rule refuses (R740.5).
+_GRAPH_NAME_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+
+
+def _graph_target(graph: str) -> str:
+    """The one named graph a ``sparql`` read addresses
+    (MEDULLA-FEDERATED-QUERY-R740.5): non-empty, at most 2,048 bytes, no control
+    character, kept byte for byte (a ``#`` and percent-encoded bytes are part of
+    the name). A violation raises ``ValueError("INVALID_ARGUMENT: ...")`` before
+    any send."""
+    if not isinstance(graph, str) or not graph:
+        raise ValueError("INVALID_ARGUMENT: the graph name is empty")
+    if len(graph.encode("utf-8")) > 2048:
+        raise ValueError("INVALID_ARGUMENT: the graph name is longer than 2048 bytes")
+    if _GRAPH_NAME_CONTROL.search(graph) is not None:
+        raise ValueError("INVALID_ARGUMENT: the graph name holds a control character")
+    return graph
+
+
 def _stamp_trace_id(request: dict[str, Any]) -> None:
     """Add the ambient trace id to a request frame, outside its signed fields."""
     ambient = _TRACE_ID.get()
@@ -13689,6 +13709,11 @@ _HEAVY_RPC_METHODS = frozenset(
         "Reconcile",
         "RunDatalogReasoning",
         "RunTemporalRules",
+        # The rule fixpoint runs the caller's rules ahead of every builtin the
+        # merged TBox implies, to convergence or the step knob (R608.2-.3): an
+        # unbounded run over the provisioned view is legitimately minutes of
+        # engine work, never the 60s default.
+        "RunRules",
         "GetSubgraph",
         "GetNodes",
         "GetEdges",
@@ -15744,6 +15769,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> SparqlResult: ...
 
     @overload
@@ -15759,6 +15785,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def sparql(
@@ -15773,6 +15800,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> SparqlResult | dict[str, Any]:
         """Run a SPARQL ``SELECT`` and return the engine's typed ``SparqlResult``
         (EH-377): ``vars``, ``rows`` aligned to them, and one witness proof per row
@@ -15807,6 +15835,13 @@ class RdfClient:
         The engine reads every named graph at one state and refuses the whole query
         ``ACCESS_DENIED`` when the caller may not read one of them, or
         ``SPARQL_DATASET_LIMIT_EXCEEDED`` past the ``sparql.dataset_max_graphs`` knob.
+
+        ``graph`` (MEDULLA-FEDERATED-QUERY-R740.5) addresses one named graph: the
+        engine resolves it through the dataset path and reads it as the default graph
+        of the query in place of the request graph; a denied or unknown graph refuses
+        ``ACCESS_DENIED``. It is a non-empty string of at most 2,048 bytes with no
+        control character, kept byte for byte; a violation raises
+        ``ValueError("INVALID_ARGUMENT: ...")`` before any send.
         """
         params: dict[str, Any] = {
             "query": query,
@@ -15821,6 +15856,8 @@ class RdfClient:
                 params[field] = _dataset_iris(uris)
         if graph_media_type is not None:
             params["graph_media_type"] = graph_media_type
+        if graph is not None:
+            params["graph"] = _graph_target(graph)
         if explain:
             params["explain"] = True
         if requires_packs:

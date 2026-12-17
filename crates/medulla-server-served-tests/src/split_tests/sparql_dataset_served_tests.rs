@@ -97,6 +97,7 @@ impl Served {
                 graph_media_type: None,
                 default_graph_uris: default_graph_uris.iter().map(|s| s.to_string()).collect(),
                 named_graph_uris: named_graph_uris.iter().map(|s| s.to_string()).collect(),
+                graph: None,
             },
             trace_id: None,
         };

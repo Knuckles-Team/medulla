@@ -50,6 +50,20 @@ pub(super) async fn execute_analytical_claim(
             unix_ms(),
         )
         .map_err(|error| error.to_string())?;
+    // RCA-federated F13: the INFO job-activity run lines — before the query runs and
+    // at the computed checkpoint — name the query's VARIANT so the next latency run
+    // discriminates which leg (Unified or Sparql) stalls. The query text is the job's
+    // input and is never logged.
+    let query_kind = match &target.query {
+        AnalyticalQuery::Unified { .. } => "unified",
+        AnalyticalQuery::Sparql { .. } => "sparql",
+    };
+    tracing::info!(
+        job_id = %job.job_id,
+        graph = %job.input_snapshot.graph,
+        query_kind,
+        "analytics job running"
+    );
     let (_, _, core) = resolve_core_ref(state, &job.input_snapshot.graph)
         .await
         .ok_or_else(|| "analytics target graph is unavailable".to_string())?;
@@ -58,7 +72,7 @@ pub(super) async fn execute_analytical_claim(
     let ran = tokio::task::spawn_blocking(move || run_analytical(&core, &rows_of_actor, query))
         .await
         .map_err(|_| "analytical query task failed".to_string())?;
-    let found = match ran {
+    let (found, read_version) = match ran {
         Ok(found) => found,
         Err(_) => {
             let _ = fail_attempt(
@@ -87,9 +101,28 @@ pub(super) async fn execute_analytical_claim(
             now,
         )
         .map_err(|error| error.to_string())?;
-    let result = typed_analytical_result(job, found)?;
+    tracing::info!(
+        job_id = %job.job_id,
+        query_kind,
+        pinned_version = job.input_snapshot.version,
+        read_version = ?read_version,
+        "analytics job computed"
+    );
+    // RCA-federated F13: a result the typed contract refuses (for example more rows than its
+    // collection limit) leaves the job `Failed` as `worker_execution_failed`; the refusal
+    // names its reason here, which is never the query text.
+    let refused = |error: &dyn std::fmt::Display| {
+        tracing::warn!(
+            job_id = %job.job_id,
+            query_kind,
+            error = %error,
+            "analytics job result refused"
+        );
+    };
+    let result = typed_analytical_result(job, found, read_version).inspect_err(|error| refused(error))?;
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
+        .inspect_err(|error| refused(error))
         .map_err(|error| error.to_string())?;
     publish_staged_result(state, store, staged, worker_ref, epoch).await
 }
@@ -100,9 +133,14 @@ fn run_analytical(
     core: &medulla_graph_core::graph::GraphCore,
     rows_of_actor: &ActorRows,
     query: AnalyticalQuery,
-) -> Result<AnalyticalRows, String> {
-    let view = rows_of_actor.view(core);
-    match query {
+) -> Result<(AnalyticalRows, Option<u64>), String> {
+    // The job reads the live graph, not the version it pinned at submit: later writes,
+    // including the published results of other jobs, are visible to it. The version it read
+    // is recorded in the result only when no write landed while the snapshot was taken
+    // (MEDULLA-FEDERATED-QUERY-R731.1).
+    let (view, read_version) =
+        snapshot_at_a_version(|| core.version(), || rows_of_actor.view(core));
+    let found = match query {
         AnalyticalQuery::Unified { plan_msgpack } => {
             let plan: medulla_query_types::wire::Plan = rmp_serde::from_slice(&plan_msgpack)
                 .map_err(|_| "analytical plan decoding failed".to_string())?;
@@ -144,14 +182,15 @@ fn run_analytical(
                 .map(|name| (name, "string", true))
                 .chain(values.into_iter().map(|name| (name, "float64", true)))
                 .collect();
-            Ok(AnalyticalRows { columns, rows })
+            AnalyticalRows { columns, rows }
         }
         AnalyticalQuery::Sparql {
             query,
             base_iri,
             type_convention,
-        } => run_analytical_sparql(&view, &query, &base_iri, &type_convention),
-    }
+        } => run_analytical_sparql(&view, &query, &base_iri, &type_convention)?,
+    };
+    Ok((found, read_version))
 }
 
 #[cfg(not(feature = "query"))]
@@ -159,7 +198,7 @@ fn run_analytical(
     _core: &medulla_graph_core::graph::GraphCore,
     _rows_of_actor: &ActorRows,
     _query: AnalyticalQuery,
-) -> Result<AnalyticalRows, String> {
+) -> Result<(AnalyticalRows, Option<u64>), String> {
     Err("analytical query jobs are not built into this worker".to_string())
 }
 
@@ -209,6 +248,33 @@ fn run_analytical_sparql(
     Err("analytical SPARQL jobs are not built into this worker".to_string())
 }
 
+#[cfg(feature = "query")]
+/// How many times a snapshot is retaken when a write lands while it is taken.
+#[cfg(feature = "query")]
+const SNAPSHOT_ATTEMPTS: usize = 3;
+
+/// Take a snapshot and the version it reflects. The version is read before and after the
+/// snapshot: equal means no write landed between the reads, so the snapshot is at that
+/// version. A write in between retakes the snapshot, up to [`SNAPSHOT_ATTEMPTS`] times;
+/// when every attempt saw a write, the last snapshot is returned with no version rather
+/// than a version it may not reflect.
+#[cfg(feature = "query")]
+fn snapshot_at_a_version<T>(
+    version: impl Fn() -> u64,
+    mut take: impl FnMut() -> T,
+) -> (T, Option<u64>) {
+    let mut attempt = 0;
+    loop {
+        let before = version();
+        let snapshot = take();
+        let stable = version() == before;
+        attempt += 1;
+        if stable || attempt == SNAPSHOT_ATTEMPTS {
+            return (snapshot, stable.then_some(before));
+        }
+    }
+}
+
 /// The KnowledgeBatch fields every row carries, with its id and score.
 fn base_row(id: &str, score: Option<f64>) -> BTreeMap<String, serde_json::Value> {
     BTreeMap::from([
@@ -232,6 +298,7 @@ fn base_row(id: &str, score: Option<f64>) -> BTreeMap<String, serde_json::Value>
 fn typed_analytical_result(
     job: &medulla_jobs::AnalyticsJob,
     found: AnalyticalRows,
+    read_version: Option<u64>,
 ) -> Result<TypedJobResult, String> {
     let dataset = job.input_snapshot.dataset_ref.clone();
     let AnalyticalRows { columns, mut rows } = found;
@@ -265,6 +332,8 @@ fn typed_analytical_result(
         nullable,
     })
     .collect();
+    let mut manifest = reproducibility_manifest(&job.input_snapshot, &job.algo, &job.policy);
+    manifest.read_snapshot_version = read_version;
     TypedJobResult::new(
         schema,
         rows,
@@ -272,6 +341,54 @@ fn typed_analytical_result(
         Vec::new(),
         None,
         None,
-        reproducibility_manifest(&job.input_snapshot, &job.algo, &job.policy),
+        manifest,
     )
+}
+
+#[cfg(all(test, feature = "query"))]
+mod tests {
+    use super::{SNAPSHOT_ATTEMPTS, snapshot_at_a_version};
+    use std::cell::Cell;
+
+    #[test]
+    fn a_quiet_graph_records_the_version_it_read() {
+        let version = Cell::new(7_u64);
+        let (snapshot, read) = snapshot_at_a_version(|| version.get(), || version.get());
+        assert_eq!((snapshot, read), (7, Some(7)));
+    }
+
+    #[test]
+    fn a_write_between_the_two_reads_retakes_the_snapshot() {
+        let version = Cell::new(7_u64);
+        let takes = Cell::new(0_usize);
+        let (snapshot, read) = snapshot_at_a_version(
+            || version.get(),
+            || {
+                takes.set(takes.get() + 1);
+                let seen = version.get();
+                // A write lands during the first snapshot only.
+                if takes.get() == 1 {
+                    version.set(seen + 1);
+                }
+                seen
+            },
+        );
+        assert_eq!(takes.get(), 2);
+        assert_eq!((snapshot, read), (8, Some(8)));
+    }
+
+    #[test]
+    fn a_graph_written_during_every_attempt_records_no_version() {
+        let version = Cell::new(7_u64);
+        let takes = Cell::new(0_usize);
+        let (_, read) = snapshot_at_a_version(
+            || version.get(),
+            || {
+                takes.set(takes.get() + 1);
+                version.set(version.get() + 1);
+            },
+        );
+        assert_eq!(takes.get(), SNAPSHOT_ATTEMPTS);
+        assert_eq!(read, None);
+    }
 }

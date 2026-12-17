@@ -242,6 +242,7 @@ async fn try_handle_sparql(
             graph_media_type,
             default_graph_uris,
             named_graph_uris,
+            graph,
         } => {
             // MEDULLA-FEDERATED-QUERY-R731: an analytical query is submitted as a durable job
             // before it reaches this handler; one that arrives here is never run unbounded.
@@ -251,6 +252,33 @@ async fn try_handle_sparql(
                     "INVALID_ARGUMENT: an analytical query is submitted as a job, not run as a read",
                 ));
             }
+            // MEDULLA-FEDERATED-QUERY-R740.5: a read that names a graph addresses that one
+            // named graph; an empty, over-long or control-carrying name refuses
+            // INVALID_ARGUMENT before anything is planned.
+            let graph_target: Option<&str> = match graph.as_deref() {
+                None => None,
+                Some(name) => {
+                    if name.is_empty() {
+                        return Some(Response::err(
+                            req_id,
+                            "INVALID_ARGUMENT: the graph name is empty",
+                        ));
+                    }
+                    if name.len() > 2048 {
+                        return Some(Response::err(
+                            req_id,
+                            "INVALID_ARGUMENT: the graph name is longer than 2048 bytes",
+                        ));
+                    }
+                    if name.chars().any(char::is_control) {
+                        return Some(Response::err(
+                            req_id,
+                            "INVALID_ARGUMENT: the graph name holds a control character",
+                        ));
+                    }
+                    Some(name)
+                }
+            };
             // MEDULLA-FEDERATED-QUERY-R740.2: a graph media type outside the six refuses before
             // the query runs.
             let graph_media_type = match graph_media_type.as_deref() {
@@ -287,15 +315,24 @@ async fn try_handle_sparql(
             }
             // MEDULLA-FEDERATED-QUERY-R746.2: the graphs the request names are checked against
             // the caller's access and read at one registry state, or the query is refused.
+            // MEDULLA-FEDERATED-QUERY-R740.5: a named `graph` leads the default set — it is
+            // read as the default graph of the query in place of the request graph, with the
+            // caller's read check and the row-level filters of that row.
             #[cfg(feature = "security")]
             let dataset_caller: &str = caller;
             #[cfg(not(feature = "security"))]
             let dataset_caller: &str = "";
+            let dataset_graphs: Vec<String> = match graph_target {
+                Some(name) => std::iter::once(name.to_string())
+                    .chain(default_graph_uris.iter().cloned())
+                    .collect(),
+                None => default_graph_uris.clone(),
+            };
             let dataset = match super::dataset::resolve_dataset(
                 state,
                 dataset_caller,
                 &super::dataset::DatasetUris {
-                    default: default_graph_uris,
+                    default: &dataset_graphs,
                     named: named_graph_uris,
                 },
                 query,

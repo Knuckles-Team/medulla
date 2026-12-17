@@ -6,6 +6,8 @@ use super::*;
 /// solution per distinct group-key, binding each group-by var to its value AND each
 /// aggregate-result var (the internal name spargebra assigns) to the computed scalar.
 /// The wrapping `Extend` re-binds those internal vars to the user's projected names.
+/// An aggregate without GROUP BY yields exactly one solution even when `rows` is
+/// empty (SPARQL 1.1: `COUNT` over an empty graph answers 0, never no row).
 pub(super) fn eval_group(
     ctx: &Ctx,
     rows: Vec<Solution>,
@@ -28,6 +30,12 @@ pub(super) fn eval_group(
             .collect::<Vec<_>>()
             .join("\u{1f}");
         groups.entry(key).or_default().push(row);
+    }
+    // SPARQL 1.1: an aggregate without GROUP BY has exactly one group even when
+    // no row matches — `SELECT (COUNT(*) AS ?n)` over an empty graph answers one
+    // solution with n = 0, never zero rows.
+    if groups.is_empty() && group_vars.is_empty() {
+        groups.insert(String::new(), Vec::new());
     }
 
     let mut out = Vec::new();

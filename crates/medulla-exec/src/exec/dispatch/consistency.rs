@@ -225,11 +225,14 @@ pub(super) fn collect(
                 if !own.contains(class) {
                     continue;
                 }
-                let undated: Vec<&LiveEdge> = by_property_source
+                // A class bound counts every live edge: an edge written through the served
+                // path always carries a `valid_from` (MEDULLA-DURABLE-KERNEL-R078), so only
+                // the functional branch above separates dated edges from undated ones.
+                let live: Vec<&LiveEdge> = by_property_source
                     .get(&(property.as_str(), id.as_str()))
-                    .map(|group| group.iter().copied().filter(|e| e.from.is_none()).collect())
+                    .map(|group| group.to_vec())
                     .unwrap_or_default();
-                let targets: BTreeSet<&str> = undated.iter().map(|e| e.target.as_str()).collect();
+                let targets: BTreeSet<&str> = live.iter().map(|e| e.target.as_str()).collect();
                 let observed = u32::try_from(targets.len()).unwrap_or(u32::MAX);
                 let below = bounds.min.is_some_and(|min| observed < min);
                 let above = bounds.max.is_some_and(|max| observed > max);
@@ -243,7 +246,7 @@ pub(super) fn collect(
                             min: bounds.min,
                             max: bounds.max,
                             observed,
-                            edges: undated.iter().map(|e| e.id.clone()).collect(),
+                            edges: live.iter().map(|e| e.id.clone()).collect(),
                         },
                     );
                 }
@@ -633,8 +636,8 @@ ex:B a owl:Class .
     fn five_kinds_and_their_controls() {
         let fx = Fixture::new();
         for name in [
-            "loop", "calm", "a1", "b1", "a2", "b2", "x", "t1", "t2", "y", "full", "empty",
-            "member", "bad", "good", "both", "A", "B", "Team", "other",
+            "loop", "calm", "a1", "b1", "a2", "b2", "x", "t1", "t2", "y", "full", "stamped",
+            "empty", "member", "bad", "good", "both", "A", "B", "Team", "other",
         ] {
             fx.node(name);
         }
@@ -675,6 +678,14 @@ ex:B a owl:Class .
         fx.typed("empty", "Team");
         fx.typed("full", "Team");
         fx.edge("full", "member", "member", none.clone());
+        // the served path stamps `valid_from` on every edge: a dated member still counts
+        fx.typed("stamped", "Team");
+        fx.edge(
+            "stamped",
+            "member",
+            "member",
+            serde_json::json!({"valid_from": 3}),
+        );
         // ontology defect: disjoint classes on one node, one class on the control
         fx.typed("bad", "A");
         fx.typed("bad", "B");
@@ -697,7 +708,7 @@ ex:B a owl:Class .
             kinds(&found, "both"),
             [ViolationKind::SelfLoop, ViolationKind::OntologyDefect]
         );
-        for control in ["calm", "a2", "b1", "b2", "y", "full", "good"] {
+        for control in ["calm", "a2", "b1", "b2", "y", "full", "stamped", "good"] {
             assert!(kinds(&found, control).is_empty(), "{control}");
         }
 

@@ -237,6 +237,12 @@ pub fn current_reporter() -> Option<TaskProgress> {
     CURRENT.try_with(TaskProgress::clone).ok()
 }
 
+/// Run `future` with `name` as the current task name, so a lock taken inside it is attributed
+/// to `task:{name}` (see [`current_task_name`]).
+pub(crate) async fn with_task_name<F: Future>(name: String, future: F) -> F::Output {
+    CURRENT_NAME.scope(name, future).await
+}
+
 /// The registered name of the job this call runs in, or `None` outside a job started by
 /// [`spawn`]. Lock sites use it to name a holder that is not a request (MEDULLA-OBSERVE-R006.4).
 pub fn current_task_name() -> Option<String> {

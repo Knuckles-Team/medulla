@@ -34,7 +34,10 @@ _BUDGET = 1_000
 _NODES = 5_000
 _BATCH = 200
 _PLAN = [{"Scan": {"label": "Wide"}}]
-_SPARQL = "SELECT ?s WHERE { ?s ?p ?o }"
+# Only the fixture's own triples. An analytical job reads the live graph, which by then
+# holds the sibling job's published claims, and `?s ?p ?o` over those exceeds the typed
+# result's row limit.
+_SPARQL = 'SELECT ?s WHERE { ?s ?p ?o . FILTER(STRSTARTS(STR(?o), "wide-")) }'
 
 
 @pytest.fixture(scope="module")
@@ -138,7 +141,13 @@ def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     published = _wait_published(client, unified_job["job_id"])
     rows = published["output"]["rows"]
     assert sorted(row["id"] for row in rows) == ids
-    assert len(_wait_published(client, sparql_job["job_id"])["output"]["rows"]) > 0
+    sparql_published = _wait_published(client, sparql_job["job_id"])
+    assert len(sparql_published["output"]["rows"]) > 0
+
+    # Each result names the graph version it read, which is never before its pin.
+    for job in (published, sparql_published):
+        repro = job["output"]["reproducibility"]
+        assert repro["read_snapshot_version"] >= repro["input_snapshot_version"]
 
     # A second tenant is refused the first tenant's job.
     with SyncMedullaClient.connect(

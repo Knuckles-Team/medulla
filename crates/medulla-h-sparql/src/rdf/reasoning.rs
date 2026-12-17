@@ -217,7 +217,13 @@ pub(super) async fn handle_owl_reason(
     let snap = core.analysis_snapshot();
     let now = now_secs();
     let hl = decay_half_life_secs();
-    let resp = match compute_off_lock(req_id, move || {
+    // The entry and exit lines bracket the off-lock compute, so a request that spends its
+    // client budget is attributable: no entry line means it never reached the handler, an
+    // entry line without an exit line means the compute is still running. Only counts and
+    // the elapsed time are logged, never the ontology text or the class names.
+    let started = std::time::Instant::now();
+    tracing::info!(nodes = snap.node_map.len(), "owl_reason started");
+    let ran = compute_off_lock(req_id, move || {
         owl_reason(
             &[&snap],
             &ontology,
@@ -228,8 +234,13 @@ pub(super) async fn handle_owl_reason(
             min_confidence,
         )
     })
-    .await
-    {
+    .await;
+    tracing::info!(
+        elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        completed = matches!(ran, Ok(Ok(_))),
+        "owl_reason finished"
+    );
+    let resp = match ran {
         Ok(Ok(result)) => Response::ok(
             req_id,
             ResultPayload::of_ref::<

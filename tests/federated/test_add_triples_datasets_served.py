@@ -112,8 +112,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
             f"<{graph_b}> {{ <{EX}s2> <{EX}p> <{EX}ob> . }}\n"
         )
         await client.rdf.add_triples(trig=trig)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
 
         # A quad in a graph the caller cannot write refuses the whole body.
         nquads = (
@@ -122,8 +122,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
         )
         with pytest.raises(EngineResponseError, match="RDF_DATASET_GRAPH_MISMATCH"):
             await client.rdf.add_triples(nquads=nquads)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
     finally:
         await client.close()
 
@@ -158,6 +158,13 @@ async def test_a_dataset_write_runs_the_catalog_guards_on_every_graph() -> None:
     graph_a, graph_b = (f"{EX}g/{run}/{name}" for name in "ab")
     writer = f"catalog-dataset-writer-{run}"
     _grant_write(writer, [graph_a, graph_b])
+    # A connection does not create its graph: both graphs are created up front.
+    creator = await _connect(graph_a)
+    try:
+        for graph in (graph_a, graph_b):
+            await creator.tenants.create(graph)
+    finally:
+        await creator.close()
     for graph in (graph_a, graph_b):
         target = await _connect(graph, agent_id=writer)
         try:
