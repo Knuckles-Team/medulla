@@ -46,4 +46,4 @@ Terminal: Refused, Rejected, Superseded.
 Refusal: `NETWORK_TRANSITION_ILLEGAL`.
 Illegal pairs: every state and event pair that the table does not list. Examples: `Generated` with `deployed`, `Checked` with `approved`, `Final` with `trained`, and any event on a terminal state.
 
-Guards. `approved` needs a person's approval receipt. `deployed` needs the deploy approval receipt of ARBORA-OPS-R071. `finalised` needs the facts of MEDULLA-NETWORK-DESIGN-R002.3. `check_passed` needs every due claim to be recorded and none unchecked.
+Guards. `approved` needs a person's approval receipt. `deployed` needs the deploy approval receipt of ARBORA-OPS-R995. `finalised` needs the facts of MEDULLA-NETWORK-DESIGN-R002.3. `check_passed` needs every due claim to be recorded and none unchecked.

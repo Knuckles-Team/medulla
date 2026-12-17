@@ -9,7 +9,16 @@ Consumer: overstory OVERSTORY-DECIDE-R012.3
 
 ## Wire shape
 
-The view calls the served questions of MEDULLA-CQ-NETWORK-R001.1 to R001.3 through arbora and receives, for one design record. The record identifier and state. The chosen candidate digest, layers and number format. The device profile digest. The basis of each used fact. Each dropped candidate with its `Elimination` list. Each claim with `kind`, `basis`, `phrase`, `receipt_id`, `checker_id`, `toolchain_version`, `check_level` (`receipt_only` or `independently_checked`) and `assumptions`. Each measurement with metric, value, unit, sample count and device digest. A write comes only as an approval through arbora (ARBORA-OPS-R071).
+The view calls the served questions of MEDULLA-CQ-NETWORK-R001.1 to R001.3 through arbora. For one design record it receives these parts.
+
+- The record identifier and state.
+- The chosen candidate digest, layers and number format.
+- The device profile digest and the basis of each used fact.
+- Each dropped candidate with its `Elimination` list.
+- Each claim with `kind`, `basis`, `phrase`, `receipt_id`, `checker_id`, `toolchain_version`, `check_level` (`receipt_only` or `independently_checked`) and `assumptions`.
+- Each measurement with metric, value, unit, sample count and device digest.
+
+A write comes only as an approval through arbora (ARBORA-OPS-R995).
 
 ## Refusal codes
 
