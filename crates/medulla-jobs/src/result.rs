@@ -121,11 +121,11 @@ pub struct ReproducibilityManifest {
     pub input_dataset_ref: String,
     pub input_content_digest: String,
     pub input_snapshot_version: u64,
-    /// The graph version the worker actually read, when the job reads a live graph rather
-    /// than its pinned snapshot (an analytical query job). `None` when the job read exactly
-    /// its pinned input. The read equals the pin when this is `None` or equals
-    /// `input_snapshot_version`; a larger value says later writes were visible to the job
-    /// (MEDULLA-FEDERATED-QUERY-R731.1).
+    /// The graph version the worker read, for a job that reads a live graph rather than its
+    /// pinned snapshot (an analytical query job). `None` when it is not recorded: the job
+    /// does not read a live graph, or a write landed during every attempt to read it. A value
+    /// equal to `input_snapshot_version` says the job read exactly its pin; a larger one says
+    /// later writes were visible to it (MEDULLA-FEDERATED-QUERY-R731.1).
     #[serde(default)]
     pub read_snapshot_version: Option<u64>,
     pub algorithm_ref: String,
