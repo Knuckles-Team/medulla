@@ -142,3 +142,46 @@ fn unreadable_reason() -> String {
         _ => "unconnected".to_string(),
     }
 }
+
+/// A statement that carries the source coverage block lists a source it cannot read
+/// (MEDULLA-CQ-CONN-R085.6): on the catalog path, a registered operation-bound source with no
+/// connector port to read through adds no rows and is reported `unconnected`, the readable
+/// sources and the native rows still answer, and the answer never shows the source as
+/// connected but empty. A read that carries no coverage block (`UnifiedQuery`) still refuses
+/// `SOURCE_UNREACHABLE` (MEDULLA-FEDERATED-QUERY-R073.3), because only the `Uql` statement
+/// calls this. A host-driven read (executions attached) is already covered by
+/// [`served_foreign_leg`], so it is left as it is.
+pub fn report_unconnected_sources(
+    legs: &mut ServedPlanLegs,
+    plan: &medulla_query_types::wire::Plan,
+    host_driven: bool,
+) {
+    if host_driven {
+        return;
+    }
+    let Some(registry) = legs.foreign.as_mut() else {
+        return;
+    };
+    let names = medulla_server_ops::api::query_txn::query_support::plan_foreign_names(&plan.ops);
+    let unconnected = registry.exclude_portless_mcp(&names);
+    if unconnected.is_empty() {
+        return;
+    }
+    legs.foreign_coverage = names
+        .into_iter()
+        .map(|source| {
+            let used = !unconnected.contains(&source);
+            medulla_query_types::wire::UqlSourceCoverage {
+                source,
+                used,
+                reason: (!used).then(unreadable_reason),
+            }
+        })
+        .collect();
+    // An answer that omits a source it could not read is never served from, or stored in, the
+    // result cache: the connector may be connected by the next request.
+    #[cfg(feature = "result-cache")]
+    {
+        legs.watermarks = ForeignWatermarks::Unfresh;
+    }
+}
