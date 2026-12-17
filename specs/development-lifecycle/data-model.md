@@ -60,7 +60,7 @@ A spec row is a `:Requirement`. Its computed state is a `:RowStatus` (`:Specifie
 
 ## Workspace records (R040)
 
-`Workspace` extends `bfo:0000031`. The kind `workspace` joins `LifecycleKind`. The closed fields are `schema_version`, `id`, `tenant`, `repository`, `branch`, `location`, `location_machine`, `principal`, `trust`, `state`, `updated_at` and `seq`. The field `location` holds `local`, `remote`, `container` or `cloud`. The field `seq` counts the stored events. The drafts of a workspace are the targets of its `holdsDraft` edges, so no field repeats them. The edges `checkoutOf`, `onBranch`, `atLocation`, `ownedBy`, `holdsDraft` and `acceptedFrom` join the closed edge set.
+`Workspace` extends `bfo:0000031`. The kind `workspace` joins `LifecycleKind`. The closed fields are `schema_version`, `id`, `tenant`, `repository`, `branch`, `location`, `location_machine`, `principal`, `trust`, `state`, `updated_at`, `rev` and `seq`. The field `rev` is the host revision that orders facts. The field `location` holds `local`, `remote`, `container` or `cloud`. The field `seq` counts the stored events. The drafts of a workspace are the targets of its `holdsDraft` edges, so no field repeats them. The edges `checkoutOf`, `onBranch`, `atLocation`, `ownedBy`, `holdsDraft` and `acceptedFrom` join the closed edge set.
 
 The host reports a state snapshot, not an event. The engine derives the event from the pair of the stored state and the reported state: it is the one edge between them. The same state changes nothing. A pair with no edge refuses `WORKSPACE_STATE_ILLEGAL`. The first fact of a workspace creates the record in the reported state. The host sends each change as its own fact, in order, so no state is skipped.
 
