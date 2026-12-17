@@ -330,9 +330,13 @@ pub(super) async fn compile_prepared_batch(
     Ok((batch, result_msgpack))
 }
 
-/// How many times a commit re-reads the scope version and commits again after the kernel
-/// refuses it `STALE_VERSION` because the engine's own maintenance batch advanced the scope.
-const STALE_VERSION_RETRIES: usize = 3;
+/// Whether a durable-commit error is the kernel's version refusal. The kernel writes it as
+/// `STALE_VERSION: mutation scope expected version {expected} but authoritative version is
+/// {actual}` (medulla-transaction `commit.rs`) and the persistence backend passes it through
+/// unchanged, so the refusal is recognised by that exact leading code and nothing else.
+fn is_stale_version_refusal(error: &str) -> bool {
+    error.starts_with("STALE_VERSION: ")
+}
 
 pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>) -> Response {
     let CommitPreparedDurableArgs {
@@ -361,60 +365,46 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
             "authoritative MutationBatch commit requires a persistence backend",
         );
     };
-    // The version this batch expects is the engine's own read of the graph scope
-    // (not a claim the caller made: the caller's read-set was validated above, under
-    // the graph lock). A maintenance batch the engine commits on the same scope
-    // between that read and the durable commit advances the version and the kernel
-    // refuses the batch `STALE_VERSION`. That is a benign race, so the engine re-reads
-    // the version and commits again; only a scope that keeps moving is refused, and
-    // then with the declared `WRITE_CONFLICT` code the caller can retry on.
-    let mut attempts = 0_usize;
-    let committed = loop {
-        let (batch, result_msgpack) = match compile_prepared_batch(CompilePreparedBatchArgs {
-            req_id,
-            caller,
-            authority: authority.as_ref(),
-            graph_name: &graph_name,
-            batch_id: &batch_id,
-            tenant_scope: &tenant_scope,
-            begin_version,
-            applied: applied.clone(),
-            committed_at_ms,
-            attempt_nonce,
-        })
-        .await
-        {
-            Ok(pair) => pair,
-            Err(response) => return *response,
-        };
-        // Authoritative commit point: all graph rows + batch status/idempotency/outbox
-        // are durable before the serving projection changes.
-        match commit_prepared_batch_durable(
-            authority.as_ref(),
-            &graph_name,
-            &batch,
-            &result_msgpack,
-            committed_at_ms,
-        )
-        .await
-        {
-            Ok(committed) => break committed,
-            Err(e) if e.contains("STALE_VERSION") && attempts < STALE_VERSION_RETRIES => {
-                attempts += 1;
-            }
-            Err(e) if e.contains("STALE_VERSION") => {
-                return Response::err(
-                    req_id,
-                    format!(
-                        "MutationBatch durable commit failed: WRITE_CONFLICT: the graph advanced under the \
-                         commit on every one of {} attempts ({e})",
-                        attempts + 1
-                    ),
-                );
-            }
-            Err(e) => {
-                return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
-            }
+    let (batch, result_msgpack) = match compile_prepared_batch(CompilePreparedBatchArgs {
+        req_id,
+        caller,
+        authority: authority.as_ref(),
+        graph_name: &graph_name,
+        batch_id: &batch_id,
+        tenant_scope: &tenant_scope,
+        begin_version,
+        applied: applied.clone(),
+        committed_at_ms,
+        attempt_nonce,
+    })
+    .await
+    {
+        Ok(pair) => pair,
+        Err(response) => return *response,
+    };
+    // Authoritative commit point: all graph rows + batch status/idempotency/outbox
+    // are durable before the serving projection changes.
+    let committed = match commit_prepared_batch_durable(
+        authority.as_ref(),
+        &graph_name,
+        &batch,
+        &result_msgpack,
+        committed_at_ms,
+    )
+    .await
+    {
+        Ok(committed) => committed,
+        Err(e) if is_stale_version_refusal(&e) => {
+            return Response::err(
+                req_id,
+                format!(
+                    "MutationBatch durable commit failed: WRITE_CONFLICT: the graph changed while the \
+                     transaction committed; read it again and retry ({e})"
+                ),
+            );
+        }
+        Err(e) => {
+            return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
         }
     };
     if committed.replayed {
@@ -513,4 +503,26 @@ fn decode_validated_txn_result(bytes: &[u8]) -> Result<ResultPayload, String> {
     let result = decode_txn_result(bytes)?;
     validate_txn_commit_result(&result)?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod stale_version_tests {
+    use super::is_stale_version_refusal;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070.4
+    #[test]
+    fn only_the_kernels_version_refusal_is_a_stale_version() {
+        assert!(is_stale_version_refusal(
+            "STALE_VERSION: mutation scope expected version 3 but authoritative version is 4"
+        ));
+        assert!(!is_stale_version_refusal(
+            "IDEMPOTENCY_CONFLICT: batch id 'b' is already bound to idempotency key 'k'"
+        ));
+        assert!(!is_stale_version_refusal(
+            "WRITE_CONFLICT: native scope expected version 3 but authoritative version is 4"
+        ));
+        assert!(!is_stale_version_refusal(
+            "storage failed: STALE_VERSION: not at the start"
+        ));
+    }
 }
