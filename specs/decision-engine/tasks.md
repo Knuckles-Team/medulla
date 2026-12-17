@@ -1080,3 +1080,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1065 [US1] MEDULLA-DECISION-ENGINE-R904.2 model the subsystem in the planned model file, prove `dec/estimator_float_within_declared_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_float_bounds.py::test_float_results_within_declared_bounds` (planned).
 - [ ] T1064 [US7] MEDULLA-DECISION-ENGINE-R805.16 Meaning changes carry their evidence: Concept, Shape and Mapping revision subjects store their trace, evaluation and feedback evidence, and the history read returns the chain
 - [ ] T1065 [US7] MEDULLA-DECISION-ENGINE-R817.2 A scheduled interpretation evaluation drafts evaluated meaning revisions; the human review applies them and the next runs measure the effect
+- [ ] T1066 [US8] MEDULLA-DECISION-ENGINE-R814 System-prompt selection rollup: open while R814.9 (the pack prompt RDF projection) is planned
