@@ -223,6 +223,28 @@ impl AgentLibraryStore {
         let read = self.read()?;
         scan_component_search_page(&read, request, resume_after.as_deref())
     }
+
+    /// Whether the tenant's Agent Library holds any component head at all:
+    /// the tenant published at least one component, of any kind and any
+    /// lifecycle (a retired revision still leaves its head row). A fresh
+    /// deployment holds none. The guardrails part of the execution answer
+    /// reads this to tell "no connected guardrail authority exists" (the
+    /// `ORCH_PART_NO_SOURCE` abstention of MEDULLA-CQ-ORCH-R008.3) from "the
+    /// tenant's guardrail rule set is empty" (an answer: no rule applies to
+    /// the task, MEDULLA-CQ-ORCH-R008.2).
+    pub fn holds_any_component(&self, tenant_id: &str) -> Result<bool, String> {
+        let read = self.read()?;
+        let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
+        let mut range = heads
+            .range((tenant_id, "")..)
+            .map_err(|error| error.to_string())?;
+        if let Some(row) = range.next() {
+            let (key, _) = row.map_err(|error| error.to_string())?;
+            let (row_tenant, _component_id) = key.value();
+            return Ok(row_tenant == tenant_id);
+        }
+        Ok(false)
+    }
 }
 
 fn scan_component_search_page(
