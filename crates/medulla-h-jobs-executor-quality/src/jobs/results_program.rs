@@ -1,9 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use medulla_jobs::model::{AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobPolicy, JobState};
 use medulla_jobs::{ResultColumn, TypedJobResult};
 #[cfg(feature = "program-optimization")]
-use medulla_modality::{Classification, OpaqueRef, PolicyEnvelope};
+use medulla_modality::{OpaqueRef, PolicyEnvelope};
 #[cfg(feature = "program-optimization")]
 use medulla_program::{ProgramModality, ProgramRevisionIdentity};
 

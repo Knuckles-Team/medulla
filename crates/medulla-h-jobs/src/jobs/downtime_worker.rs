@@ -6,8 +6,8 @@
 //! when its budget is spent and hands it back at a step boundary while foreground load asks
 //! for the machine.
 
-use medulla_jobs::model::{AlgoVersion, Checkpoint, InputSnapshotHandle, JobPolicy, JobState};
-use medulla_jobs::store::{JobStore, SubmitSpec, TenantJobQuota, WorkerClaim};
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::{JobStore, TenantJobQuota, WorkerClaim};
 
 use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
@@ -204,7 +204,10 @@ pub(super) async fn run_downtime_claim(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_jobs::model::JobPlacement;
+    use medulla_jobs::model::{
+        AlgoVersion, InputSnapshotHandle, JobPlacement, JobPolicy, JobState,
+    };
+    use medulla_jobs::store::SubmitSpec;
     use medulla_server_api::downtime::{install_downtime_body, DowntimeBody};
     use std::sync::atomic::AtomicUsize;
 

@@ -1,7 +1,7 @@
 //! Private implementation module for the analytics job handler.
 
 use medulla_isolation::isolation::AccessLevel;
-use medulla_jobs::model::{AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobPolicy};
+use medulla_jobs::model::{AlgoVersion, InputSnapshotHandle, JobPolicy};
 use medulla_jobs::store::{JobStore, SubmitSpec};
 #[cfg(feature = "program-optimization")]
 use medulla_modality::{Classification, OpaqueRef, PolicyEnvelope};

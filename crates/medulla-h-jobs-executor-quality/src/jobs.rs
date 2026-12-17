@@ -57,9 +57,6 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::store::JobStore;
 use medulla_work_types::jobs::JobKind;
 
-#[cfg(feature = "program-optimization")]
-use medulla_modality::OpaqueRef;
-
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 const MAX_JOB_INPUT_BYTES: usize = 16 * 1024 * 1024;

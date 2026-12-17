@@ -110,7 +110,7 @@ fn skill_set(challenger: &str, champion: &str) -> RolloutSet {
         program_ref: SKILL.to_owned(),
         challenger_ref: challenger.to_owned(),
         champion_ref: Some(champion.to_owned()),
-        ..super::promotion_tests::rollout_set(150_000)
+        ..medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set(150_000)
     }
 }
 

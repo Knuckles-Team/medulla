@@ -1,6 +1,6 @@
 //! Private implementation module for the analytics job handler.
 
-use medulla_jobs::model::{AnalyticsJob, JobState};
+use medulla_jobs::model::JobState;
 use medulla_jobs::store::JobStore;
 use medulla_jobs::TypedJobResult;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};

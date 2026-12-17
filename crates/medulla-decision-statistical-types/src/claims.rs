@@ -229,7 +229,7 @@ pub enum EvidenceChannel {
 /// name it from the owning crate (MEDULLA-SDLC-R021.8). The pinned
 /// checker vocabulary [`medulla_types::proof::PROOF_CHECKER_IDS`] is checked
 /// by [`ProofReceipt::check`] (MEDULLA-LEAN-JUSTIFICATION-R007 rule 3).
-use medulla_types::proof::{ProofReceipt, ProofVerdict};
+use medulla_types::proof::ProofReceipt;
 
 /// One piece of evidence for or against a claim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -507,6 +507,7 @@ pub struct ClaimGetResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_types::proof::ProofVerdict;
 
     fn sample_evidence() -> Evidence {
         Evidence {

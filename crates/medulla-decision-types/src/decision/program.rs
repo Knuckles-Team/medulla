@@ -13,8 +13,6 @@
 
 use medulla_types_contract::refusal_code::RefusalCode;
 
-use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
-
 /// The corpus has no test-split example, so there is nothing held out to
 /// evaluate a program revision against.
 pub const PROGRAM_HELDOUT_MISSING: RefusalCode = RefusalCode::new("PROGRAM_HELDOUT_MISSING");
@@ -60,6 +58,7 @@ pub const REFUSALS: &[RefusalCode] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
 
     // spec: MEDULLA-DECISION-ENGINE-R810.4
     #[test]

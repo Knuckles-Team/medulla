@@ -8,7 +8,8 @@
 // `use super::*`, and no module re-exports another crate's items.
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::{
-    agent_component::AgentComponentKind, agent_component::ComponentDependency,
+    agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
+    agent_component::ComponentDependency,
 };
 use medulla_decision_policy_types::decision::statistical::dataset::{
     ItemLabel, LabelSource, OutcomeFidelity,
@@ -24,7 +25,9 @@ use medulla_decision_run_types::decision::jobs::{
 use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
-    decision::statistical::log::DecisionOutcomeEvaluation,
+    decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
+    decision::statistical::log::OutcomeAggregate,
+    decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
 use medulla_decision_statistical_types::decision::numeric::{QuantScaleTag, QuantisedValue};
@@ -40,12 +43,16 @@ use medulla_decision_types::decision::statistical::{
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 
-use super::*;
 use medulla_h_decide::decide::stat_test_support::*;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::{
+    dataset, decide, fit_optimiser, log_op, ordinary_exploration_policy, route_fixture, succeeded,
+    verified, window, RouteFixture,
+};
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use std::sync::Arc;
 
 mod commit_tests;
 // MEDULLA-DECISION-ENGINE-R100.1.1: feedback events recorded through DecisionLog learn.

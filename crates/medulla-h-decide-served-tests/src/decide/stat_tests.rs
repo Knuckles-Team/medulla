@@ -6,7 +6,8 @@
 // `use super::*`, and no module re-exports another crate's items.
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::{
-    agent_component::AgentComponentKind, agent_component::ComponentDependency,
+    agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
+    agent_component::ComponentDependency,
 };
 use medulla_decision_policy_types::decision::statistical::dataset::{
     ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
@@ -17,8 +18,10 @@ use medulla_decision_run_types::decision::jobs::{
     OpeEstimatorKind, OptimiserSpec,
 };
 use medulla_decision_run_types::{
-    decision::statistical::log::DecisionLogEntry, decision::statistical::log::DecisionLogOp,
-    decision::statistical::log::DecisionOutcomeEvaluation,
+    decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
+    decision::statistical::log::DecisionLogOp,
+    decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
+    decision::statistical::log::OutcomeAggregate,
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
@@ -33,10 +36,13 @@ use medulla_decision_types::decision::statistical::{
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 
-use super::*;
 use medulla_h_decide::decide::stat_test_support::*;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::{
+    dataset, decide, decide_and_assert_abstains, log_op, succeeded, verified, window,
+};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use std::sync::Arc;
 
 mod tool_subset_tests;
 // MEDULLA-DECISION-ENGINE-R711.3, R711.4, R711.5: the skill evaluation job.

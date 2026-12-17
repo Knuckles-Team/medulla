@@ -117,8 +117,6 @@ where
 // its own handler bodies; consumers above name the owning crate (MEDULLA-SDLC-R021.8).
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_h_query_read_explain_handlers::query::base::*;
-#[cfg(feature = "federation")]
-use medulla_h_query_read_explain_handlers::query::foreign_leg::*;
 #[cfg(feature = "query")]
 pub mod spec_intelligence;
 use medulla_h_query_read_explain_handlers::query::sql_read::*;
@@ -126,20 +124,7 @@ use medulla_h_query_read_explain_handlers::query::sql_read::*;
 // named here for this crate's own dispatch; above, they are named from the
 // owning crate (MEDULLA-SDLC-R021.8).
 #[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::column_lineage::*;
-#[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::corpus_retrieve::*;
-#[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::schema_projections::*;
-#[cfg(all(feature = "query", feature = "federation", feature = "rdf"))]
-use medulla_h_query_read_explain_handlers::query::source_coverage::*;
-#[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::standards::*;
-#[cfg(feature = "query")]
 pub mod access_port;
-#[cfg(feature = "query")]
-#[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::asset_usage::*;
 #[cfg(feature = "query")]
 pub mod catalog_search;
 #[cfg(feature = "query")]
@@ -155,8 +140,6 @@ pub mod schema_context;
 pub use code_context::{
     handle_code_context, handle_code_health_sweep, handle_code_navigation, handle_diagnose,
 };
-#[cfg(feature = "query")]
-use medulla_h_query_read_explain_handlers::query::sql_nearest::*;
 #[cfg(all(feature = "query", feature = "nl-query"))]
 pub mod expansion;
 #[cfg(feature = "query")]
@@ -180,33 +163,22 @@ pub async fn handle_schema_context(
         ),
     )
 }
-use medulla_h_query_read_explain_handlers::query::explain_handlers::*;
-#[cfg(feature = "graphql")]
-use medulla_h_query_read_explain_handlers::query::graphql::*;
 #[cfg(feature = "cypher")]
 pub mod cypher;
 #[cfg(feature = "cypher")]
 pub use cypher::*;
-#[cfg(all(feature = "query", feature = "result-cache"))]
-use medulla_h_query_read_explain_handlers::query::foreign_watermarks::*;
-use medulla_h_query_read_explain_handlers::query::planning::*;
 #[cfg(feature = "query")]
 use medulla_h_query_read_explain_handlers::query::segment_filter::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub mod freshness_feed;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use freshness_feed::*;
-use medulla_h_query_read_explain_handlers::query::explain_wire_a::*;
 #[cfg(any(
     feature = "epistemic-tms",
     feature = "evidence-graph",
     feature = "epistemic-causal"
 ))]
-use medulla_h_query_read_explain_handlers::query::explain_wire_b::*;
-use medulla_h_query_read_explain_handlers::query::overlay::*;
 use medulla_h_query_read_explain_handlers::query::sql_catalog::*;
-use medulla_h_query_read_explain_handlers::query::sql_dispatch::*;
-use medulla_h_query_read_explain_handlers::query::sql_write::*;
 #[cfg(feature = "query")]
 pub mod argument_map;
 #[cfg(feature = "query")]

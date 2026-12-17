@@ -1,7 +1,7 @@
 //! Private implementation module for the analytics job handler.
 
-use medulla_jobs::model::{AlgoVersion, Checkpoint, InputSnapshotHandle, JobPolicy, JobState};
-use medulla_jobs::store::{JobStore, SubmitSpec, TenantJobQuota, WorkerClaim};
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::{JobStore, TenantJobQuota, WorkerClaim};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 use super::*;
@@ -249,7 +249,8 @@ pub(super) fn handle_worker_checkpoint(
 mod tests {
     use super::*;
     use medulla_jobs::dev_scope_grant::open_dev_store_in_dir;
-    use medulla_jobs::model::JobState;
+    use medulla_jobs::model::{AlgoVersion, JobPolicy, JobState};
+    use medulla_jobs::store::SubmitSpec;
 
     /// A store holding one job claimed by the worker `("principal", "instance")`.
     fn claimed() -> (tempfile::TempDir, JobStore, String, u64) {
