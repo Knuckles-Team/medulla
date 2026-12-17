@@ -50,6 +50,20 @@ pub(super) async fn execute_analytical_claim(
             unix_ms(),
         )
         .map_err(|error| error.to_string())?;
+    // RCA-federated F13: the INFO job-activity run lines — before the query runs and
+    // at the computed checkpoint — name the query's VARIANT so the next latency run
+    // discriminates which leg (Unified or Sparql) stalls. The query text is the job's
+    // input and is never logged.
+    let query_kind = match &target.query {
+        AnalyticalQuery::Unified { .. } => "unified",
+        AnalyticalQuery::Sparql { .. } => "sparql",
+    };
+    tracing::info!(
+        job_id = %job.job_id,
+        graph = %job.input_snapshot.graph,
+        query_kind,
+        "analytics job running"
+    );
     let (_, _, core) = resolve_core_ref(state, &job.input_snapshot.graph)
         .await
         .ok_or_else(|| "analytics target graph is unavailable".to_string())?;
@@ -87,6 +101,7 @@ pub(super) async fn execute_analytical_claim(
             now,
         )
         .map_err(|error| error.to_string())?;
+    tracing::info!(job_id = %job.job_id, query_kind, "analytics job computed");
     let result = typed_analytical_result(job, found)?;
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
