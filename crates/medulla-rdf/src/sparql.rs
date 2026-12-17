@@ -200,7 +200,17 @@ impl Projection {
             .into_iter()
             .flatten()
             .filter_map(serde_json::Value::as_str);
+        // An ingested record keeps its class's label in `type` and the mapped class IRI whole
+        // in `source_class_iri` (MEDULLA-INGEST-WORKER-R606.2): the IRI is the class the node is
+        // typed with, where the bare label names none.
+        let class_iri = obj
+            .get("source_class_iri")
+            .and_then(|x| x.as_str())
+            .filter(|class| {
+                (class.contains("://") || class.starts_with("urn:")) && Some(*class) != own
+            });
         own.into_iter()
+            .chain(class_iri)
             .chain(entailed)
             .filter_map(|ty| self.node_type_iri(node_key, ty))
             .collect()

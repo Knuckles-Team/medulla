@@ -108,6 +108,12 @@ pub(crate) async fn project_head(
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
 ) -> Result<medulla_catalog_types::connector_pack::PackImportReceipt, String> {
+    // The one place the pack administration role is defined for every projection path
+    // (MEDULLA-TYPED-PACKS-R074.1): the worker and `ConnectorPack.Reproject` both pass here.
+    if let Err(error) = crate::connector_pack_projection::pack_admin::ensure_defined(state).await {
+        let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
+        return Err(record_projection_failure(store, &context, plan, &error));
+    }
     let documents = match materialize_current_projection(state, plan).await {
         Ok(documents) => documents,
         Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),

@@ -100,15 +100,14 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
-        let mut isolation = ServerState::test_isolation_for([
+        let isolation = ServerState::test_isolation_for([
             ADMIN.to_string(),
             SECOND_APPROVER.to_string(),
             OTHER_PRINCIPAL.to_string(),
         ]);
-        // The importing administrators hold the pack administration role
-        // (MEDULLA-TYPED-PACKS-R074.1); OTHER_PRINCIPAL does not.
-        ServerState::provision_test_pack_admin(&mut isolation, ADMIN);
-        ServerState::provision_test_pack_admin(&mut isolation, SECOND_APPROVER);
+        // The three principals are registered System identities: a System identity is a pack
+        // administrator with an empty role list (MEDULLA-TYPED-PACKS-R074.1), and the
+        // importer binding alone decides which of them imports for a connector.
         let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
@@ -230,6 +229,17 @@ impl Served {
 
     pub(crate) async fn pack(&self, key: &str, op: ConnectorPackOp) -> Response {
         self.call(key, Method::ConnectorPack { op: Box::new(op) })
+            .await
+    }
+
+    /// [`Self::pack`] as `principal`, a registered identity other than the admin.
+    pub(crate) async fn pack_as(
+        &self,
+        principal: &str,
+        key: &str,
+        op: ConnectorPackOp,
+    ) -> Response {
+        self.call_as(principal, &["*"], key, Method::ConnectorPack { op: Box::new(op) })
             .await
     }
 
@@ -547,10 +557,33 @@ pub(crate) async fn import_uploaded(
     import_uploaded_with(served, index, expected_head, false).await
 }
 
+/// Upload (as the admin) and import one pack as `principal`, over `expected_head`.
+pub(crate) async fn import_as(
+    served: &Served,
+    principal: &str,
+    pack: &(ConnectorPackIndex, Vec<u8>),
+    expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
+) -> Response {
+    let (mut index, archive) = pack.clone();
+    index.archive.blob_digest = served.upload(&archive).await;
+    import_uploaded_by(served, Some(principal), index, expected_head, false).await
+}
+
 /// Import an already uploaded pack as the admin, with the mass-withdrawal
 /// approval set as given.
 pub(crate) async fn import_uploaded_with(
     served: &Served,
+    index: ConnectorPackIndex,
+    expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
+    allow_mass_withdrawal: bool,
+) -> Response {
+    import_uploaded_by(served, None, index, expected_head, allow_mass_withdrawal).await
+}
+
+/// Import an already uploaded pack as `principal` (the admin when `None`).
+async fn import_uploaded_by(
+    served: &Served,
+    principal: Option<&str>,
     index: ConnectorPackIndex,
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
     allow_mass_withdrawal: bool,
@@ -563,21 +596,20 @@ pub(crate) async fn import_uploaded_with(
             .as_ref()
             .map_or(0, |head| head.binding_revision)
     );
-    served
-        .pack(
-            &key,
-            ConnectorPackOp::Import {
-                request: Box::new(
-                    medulla_catalog_types::connector_pack::ConnectorPackImportRequest {
-                        context: context(&key),
-                        index,
-                        expected_head,
-                        allow_mass_withdrawal,
-                    },
-                ),
+    let op = ConnectorPackOp::Import {
+        request: Box::new(
+            medulla_catalog_types::connector_pack::ConnectorPackImportRequest {
+                context: context(&key),
+                index,
+                expected_head,
+                allow_mass_withdrawal,
             },
-        )
-        .await
+        ),
+    };
+    match principal {
+        Some(principal) => served.pack_as(principal, &key, op).await,
+        None => served.pack(&key, op).await,
+    }
 }
 
 /// Import and require a landed receipt.
@@ -587,6 +619,19 @@ pub(crate) async fn imported(
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
 ) -> medulla_catalog_types::connector_pack::PackImportReceipt {
     match ok("Import", import(served, pack, expected_head).await) {
+        medulla_catalog_types::connector_pack::PackImportResult::Imported { receipt } => *receipt,
+        other => panic!("import did not land: {other:?}"),
+    }
+}
+
+/// [`imported`] as `principal`.
+pub(crate) async fn imported_as(
+    served: &Served,
+    principal: &str,
+    pack: &(ConnectorPackIndex, Vec<u8>),
+    expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
+) -> medulla_catalog_types::connector_pack::PackImportReceipt {
+    match ok("Import", import_as(served, principal, pack, expected_head).await) {
         medulla_catalog_types::connector_pack::PackImportResult::Imported { receipt } => *receipt,
         other => panic!("import did not land: {other:?}"),
     }

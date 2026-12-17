@@ -126,6 +126,14 @@ pub(crate) async fn handle_uql(
         Ok(legs) => legs,
         Err(resp) => return Ok(resp),
     };
+    // MEDULLA-CQ-CONN-R085.6: a registered source the engine has no connector to read is
+    // listed unconnected in the coverage block, not read.
+    #[cfg(feature = "federation")]
+    let legs = {
+        let mut legs = legs;
+        report_unconnected_sources(&mut legs, &binding, !foreign_executions.is_empty());
+        legs
+    };
     // MEDULLA-CQ-CONN-R090: the per-source coverage of the host-driven read.
     #[cfg(feature = "federation")]
     let source_coverage = legs.foreign_coverage.clone();

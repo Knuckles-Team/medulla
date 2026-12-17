@@ -107,17 +107,23 @@ async def test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refus
     admin = await connect()
     iri = f"http://example.org/tenant/{uuid.uuid4().hex}"
     server_class, hostname = f"{iri}#Server", f"{iri}#hostname"
-    imported = await admin.rdf.import_ontology(
-        "tenant-ontology",
-        iri,
-        "1",
-        tenant_ontology(iri),
-        idempotency_key=f"import:{uuid.uuid4().hex}",
-    )
-    assert imported["changed"] is True
     graph = f"tenant-vocab-{uuid.uuid4().hex[:10]}"
+    # The tenant's runtime vocabularies are the ontologies imported into the
+    # tenant's own graphs (MEDULLA-TYPED-PACKS-R819.1): a System import into the
+    # commons names no tenant. The ontology is therefore imported into the tenant
+    # graph by one principal of the tenant, and the pack below is imported by
+    # another (the pack administrator).
+    await admin.tenants.create(graph)
     try:
-        await admin.tenants.create(graph)
+        imported = await admin.rdf.import_ontology(
+            "tenant-ontology",
+            iri,
+            "1",
+            tenant_ontology(iri),
+            graph=graph,
+            idempotency_key=f"import:{uuid.uuid4().hex}",
+        )
+        assert imported["changed"] is True
         client = await MedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=request_context(),
@@ -178,7 +184,4 @@ async def test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refus
             await client.close()
     finally:
         await admin.tenants.delete(graph)
-        await admin.rdf.withdraw_ontology(
-            "tenant-ontology", iri, 1, idempotency_key=f"withdraw:{uuid.uuid4().hex}"
-        )
         await admin.close()

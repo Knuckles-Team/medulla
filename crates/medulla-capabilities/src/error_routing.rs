@@ -2869,6 +2869,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DECISION-ENGINE-R036.103: a checked policy or identity save derived from an
     // authority revision that is no longer current.
     ("RegisterIdentity", &["RBAC_STALE_REVISION"]),
+    // An identity registration the signer is not trusted for answers one declared code, never a
+    // reason that would let a caller tell the signer ids apart (NE-065).
+    ("RegisterIdentity", &["SIGNER_TRUST_DENIED"]),
     ("RbacAdmin", &["RBAC_STALE_REVISION"]),
     ("Identity", &["RBAC_STALE_REVISION"]),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a

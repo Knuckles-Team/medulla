@@ -276,7 +276,11 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
     agent_node = (
         f"urn:medulla:asset:agent-version:{agent_id.replace(':', '%3A')}%40{revision}"
     )
-    assert _rows(admin, agent_node, RDF_TYPE) == [f"{CATALOG}AgentVersion"]
+    # C06 materialises the parent `cat:Asset` typing beside the concrete class, so the
+    # node carries both rdf:type rows (RDFS entailment); compare as a set.
+    assert sorted(_rows(admin, agent_node, RDF_TYPE)) == sorted(
+        [f"{CATALOG}AgentVersion", ASSET]
+    )
     assert _rows(admin, agent_node, SOURCE_RECORD) == [
         f"agent-library:{agent_id}:{revision}"
     ]
@@ -530,7 +534,10 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
         creator = _connect(created, None)
         try:
             node = f"urn:medulla:asset:graph:{created}"
-            assert _rows(creator, node, RDF_TYPE) == [f"{CATALOG}KnowledgeGraph"]
+            # The parent `cat:Asset` typing is materialised beside the concrete class.
+            assert sorted(_rows(creator, node, RDF_TYPE)) == sorted(
+                [f"{CATALOG}KnowledgeGraph", ASSET]
+            )
         finally:
             creator.close()
     finally:

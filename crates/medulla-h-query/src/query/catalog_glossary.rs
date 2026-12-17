@@ -61,7 +61,14 @@ fn build(ctx: &QueryHandlerCtx<'_>, tenant: &str) -> TermList {
         })
         .filter_map(|(id, blob)| {
             let properties = medulla_types::msgpack::decode_property_object(&blob).ok()?;
-            if properties.get(TENANT_PROPERTY).and_then(Value::as_str) != Some(tenant) {
+            // The engine stamps the tenant's opaque scope form on every node, while
+            // the reader's tenant is the raw claims tenant: compare the two by
+            // canonical identity, so both spellings are one tenant.
+            if !properties
+                .get(TENANT_PROPERTY)
+                .and_then(Value::as_str)
+                .is_some_and(|stamped| medulla_types::tenant_identity::same_tenant(stamped, tenant))
+            {
                 return None;
             }
             let record = properties.get(RECORD_PROPERTY).and_then(Value::as_str)?;

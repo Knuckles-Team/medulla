@@ -50,19 +50,32 @@ type Properties = std::collections::BTreeMap<String, Value>;
 
 /// The stamped blob, or `None` when it needs no stamp (both keys are already present) or does
 /// not decode as a property map (an undecodable blob is refused elsewhere, never masked here).
-fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str) -> Option<Vec<u8>> {
+/// `exists` tells the stamp the graph already holds a node under this id (see
+/// [`stamp_one_create_aware`]): the owner stamp then leaves the stored owner alone.
+fn stamped(
+    blob: &[u8],
+    writer: &NodeWriter<'_>,
+    principal: &str,
+    exists: bool,
+) -> Option<Vec<u8>> {
     let mut map: Properties = medulla_types::msgpack::decode_property_object(blob)
         .ok()?
         .into_iter()
         .collect();
-    stamp_properties(&mut map, writer, principal)
+    stamp_properties(&mut map, writer, principal, exists)
         .then(|| rmp_serde::to_vec_named(&map).ok())
         .flatten()
 }
 
 /// Give a created node the writer's tenant when it names none, and its owner under the
-/// writer's [`OwnerStamp`] rule; whether anything was added.
-fn stamp_properties(map: &mut Properties, writer: &NodeWriter<'_>, principal: &str) -> bool {
+/// writer's [`OwnerStamp`] rule; whether anything was added. `exists` marks a node the
+/// graph already holds: an upsert/merge onto it keeps the row's stored owner.
+fn stamp_properties(
+    map: &mut Properties,
+    writer: &NodeWriter<'_>,
+    principal: &str,
+    exists: bool,
+) -> bool {
     let had_tenant = map.contains_key(NODE_TENANT_PROPERTY);
     if !had_tenant {
         map.insert(
@@ -70,21 +83,24 @@ fn stamp_properties(map: &mut Properties, writer: &NodeWriter<'_>, principal: &s
             Value::String(writer.tenant.to_owned()),
         );
     }
-    let owned = stamp_owner(map, writer, had_tenant, principal);
+    let owned = stamp_owner(map, writer, had_tenant, principal, exists);
     owned || !had_tenant
 }
 
 /// Name the writer as the owner of a node that names none, under its [`OwnerStamp`] rule.
+/// A node the graph already holds (`exists`) is never re-owned here: the stamp names the
+/// writer only on what its write creates (MEDULLA-IDENTITY-R760.6, amendment 2026-12-17).
 #[cfg(feature = "security")]
 fn stamp_owner(
     map: &mut Properties,
     writer: &NodeWriter<'_>,
     had_tenant: bool,
     principal: &str,
+    exists: bool,
 ) -> bool {
     let owns = match writer.owner {
-        OwnerStamp::Always => true,
-        OwnerStamp::WithTenant => !had_tenant,
+        OwnerStamp::Always => !exists,
+        OwnerStamp::WithTenant => !had_tenant && !exists,
         OwnerStamp::Never => false,
     };
     if !owns || map.contains_key(RLS_OWNER_KEY) || map.contains_key(RLS_OWNER_ID_KEY) {
@@ -104,6 +120,7 @@ fn stamp_owner(
     _writer: &NodeWriter<'_>,
     _had_tenant: bool,
     _principal: &str,
+    _exists: bool,
 ) -> bool {
     false
 }
@@ -134,34 +151,67 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
     Ok(())
 }
 
+/// Whether the stored row `blob` names `principal` as its owner: the writer re-saving its own
+/// row (a replace that carries no owner key) is not an upsert onto someone else's row, so the
+/// create-aware stamp ([`stamp_one_create_aware`]) still names it as the owner and the replace
+/// keeps the row's access.
+#[cfg(feature = "security")]
+pub fn row_owned_by(blob: &[u8], principal: &str) -> bool {
+    medulla_types::msgpack::decode_property_object(blob)
+        .ok()
+        .is_some_and(|row| row.get(RLS_OWNER_ID_KEY).and_then(Value::as_str) == Some(principal))
+}
+
+/// Without the `security` feature no row carries an owner, so none is the writer's.
+#[cfg(not(feature = "security"))]
+pub fn row_owned_by(_blob: &[u8], _principal: &str) -> bool {
+    false
+}
+
 /// Without the `security` feature no node carries an owner, so none is foreign.
 #[cfg(not(feature = "security"))]
 fn refuse_foreign_owner(_map: &Properties, _node_id: &str, _principal: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn stamp_blob(blob: &mut Vec<u8>, writer: &NodeWriter<'_>, principal: &str) {
-    if let Some(stamped) = stamped(blob, writer, principal) {
+fn stamp_blob(blob: &mut Vec<u8>, writer: &NodeWriter<'_>, principal: &str, exists: bool) {
+    if let Some(stamped) = stamped(blob, writer, principal, exists) {
         *blob = stamped;
     }
 }
 
-/// Stamp the nodes one method creates.
-fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
+/// Stamp the nodes one method creates. `existing` is the create-aware existence probe
+/// ([`stamp_one_create_aware`]); `None` keeps the unconditioned stamp of [`stamp_one`].
+fn stamp_method(
+    method: &mut Method,
+    writer: &NodeWriter<'_>,
+    principal: &str,
+    existing: Option<&dyn Fn(&str) -> bool>,
+) {
     match method {
         Method::AddNode {
-            properties_msgpack, ..
+            node_id,
+            properties_msgpack,
+            ..
         }
         | Method::CreateNodeIfAbsent {
-            properties_msgpack, ..
-        } => stamp_blob(properties_msgpack, writer, principal),
+            node_id,
+            properties_msgpack,
+            ..
+        } => {
+            let exists = existing.is_some_and(|probe| probe(node_id));
+            stamp_blob(properties_msgpack, writer, principal, exists);
+        }
         Method::Batch { operations } => {
             for operation in operations {
                 if let BatchOperation::CreateNodeIfAbsent {
-                    properties_msgpack, ..
+                    node_id,
+                    properties_msgpack,
+                    ..
                 } = operation
                 {
-                    stamp_blob(properties_msgpack, writer, principal);
+                    let exists = existing.is_some_and(|probe| probe(node_id));
+                    stamp_blob(properties_msgpack, writer, principal, exists);
                 }
             }
         }
@@ -175,7 +225,10 @@ fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
             // stamp was injected, so a batch needing none keeps its exact bytes.
             // An undecodable blob is refused by the apply layer that decodes it,
             // never masked here: the method passes through unstamped, exactly as
-            // an undecodable property blob does.
+            // an undecodable property blob does. Under the create-aware probe
+            // (amendment 2026-12-17) an op whose `id` names a node the graph
+            // already holds keeps the row's stored owner; an op naming no `id` is
+            // refused by the apply layer, so it is stamped as a create.
             if let Ok(mut operations) = medulla_types::msgpack::decode_bounded::<Vec<Value>>(
                 operations_msgpack,
                 medulla_types::msgpack::MsgpackLimits::new(
@@ -203,7 +256,13 @@ fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
                             .collect(),
                         _ => continue,
                     };
-                    if stamp_properties(&mut map, writer, principal) {
+                    let exists = existing.is_some_and(|probe| {
+                        operation
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .is_some_and(|id| probe(id))
+                    });
+                    if stamp_properties(&mut map, writer, principal, exists) {
                         changed = true;
                         if let Some(object) = operation.as_object_mut() {
                             object.insert(
@@ -228,7 +287,29 @@ fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
 /// with no verified principal (an engine-internal one) passes through.
 pub fn stamp_one(mut method: Method, writer: &NodeWriter<'_>) -> Method {
     if let Some(principal) = writer.principal {
-        stamp_method(&mut method, writer, principal);
+        stamp_method(&mut method, writer, principal, None);
+    }
+    method
+}
+
+/// The create-aware stamp ([`stamp_one`] plus an existence probe, MEDULLA-IDENTITY-R760.6
+/// amendment 2026-12-17): `node_exists` answers whether the graph already holds a node
+/// under an id that the writer does not own (an absent node, or one whose stored owner is
+/// the writer, is a node the writer may be named the owner of). The writer stamps a held
+/// node's tenant but NOT its owner — an upsert/merge onto someone else's row keeps the
+/// row's stored `_owner_id` — so only a node the write truly creates, or the writer's own
+/// row it re-saves, is named as the writer's. The gateway routes this variant:
+/// its `OwnerStamp::Always` rule ignored the tenant key the compile-time stamp honours,
+/// so a member's merge onto the owner's stored row was injected `_owner_id=member` and
+/// the R760.4 authority guard refused the merge as conferring authority. A write with no
+/// verified principal passes through, as [`stamp_one`] does.
+pub fn stamp_one_create_aware(
+    mut method: Method,
+    writer: &NodeWriter<'_>,
+    node_exists: &dyn Fn(&str) -> bool,
+) -> Method {
+    if let Some(principal) = writer.principal {
+        stamp_method(&mut method, writer, principal, Some(node_exists));
     }
     method
 }
@@ -289,7 +370,10 @@ pub fn stamp_staged_nodes(
                 "ACCESS_DENIED: node '{node_id}' names a tenant other than its writer's"
             ));
         }
-        let changed = stamp_properties(&mut map, writer, principal);
+        // Every node this loop stamps is `staged − base_ids`: a create by
+        // construction, so the owner stamp is never held back by an existence
+        // probe here (a base node is skipped above, never retro-stamped).
+        let changed = stamp_properties(&mut map, writer, principal, false);
         if changed {
             let stamped = rmp_serde::to_vec_named(&map).map_err(|error| error.to_string())?;
             staged.put_node(node_id, stamped);
@@ -504,6 +588,76 @@ mod tests {
             panic!("not a BatchUpdate");
         };
         assert_eq!(operations_msgpack, blob);
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6 (amendment 2026-12-17): the create-aware stamp
+    /// names the writer as owner only on what the write creates — an upsert onto a node
+    /// the graph already holds keeps the stored owner (no `_owner_id` injected), a true
+    /// create is stamped, and the tenant stamp is unconditional on both.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_create_aware_stamp_keeps_an_existing_rows_owner_and_stamps_a_create() {
+        let held = |id: &str| id == "held";
+        let operations = vec![
+            json!({"op": "upsert_node", "id": "held", "properties": {"type": "Doc"}}),
+            json!({"op": "add_node", "id": "fresh", "properties": {"type": "Doc"}}),
+        ];
+        let out = stamp_one_create_aware(
+            Method::BatchUpdate {
+                operations_msgpack: rmp_serde::to_vec_named(&operations).unwrap(),
+            },
+            &WRITER,
+            &held,
+        );
+        let Method::BatchUpdate { operations_msgpack } = out else {
+            panic!("not a BatchUpdate");
+        };
+        let stamped: Vec<Value> = rmp_serde::from_slice(&operations_msgpack).unwrap();
+        assert_eq!(
+            stamped[0]["properties"][NODE_TENANT_PROPERTY].as_str(),
+            Some("carrier-tenant:t1")
+        );
+        assert!(
+            stamped[0]["properties"][RLS_OWNER_ID_KEY].is_null(),
+            "the merge onto the held row must keep its stored owner"
+        );
+        assert_eq!(
+            stamped[1]["properties"][RLS_OWNER_ID_KEY].as_str(),
+            Some("principal:sha256:abc")
+        );
+        // The single-node shapes honour the same probe: a held id is not re-owned.
+        let single = stamp_one_create_aware(
+            add(json!({"type": "Doc"})),
+            &WRITER,
+            &|id: &str| id == "n",
+        );
+        let props = props_of(&single);
+        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert!(!props.contains_key(RLS_OWNER_ID_KEY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6 (amendment 2026-12-17): the create-aware probe
+    /// answers "held by someone else", so a writer re-saving its OWN row is still named
+    /// its owner (a replace that carries no owner key must not drop the row's access),
+    /// while a row another principal owns, or an unowned one, is held.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_row_owned_by_the_writer_is_not_held_by_someone_else() {
+        let row = rmp_serde::to_vec_named(&json!({"_owner_id": "principal:sha256:abc"}))
+            .unwrap();
+        assert!(row_owned_by(&row, "principal:sha256:abc"));
+        assert!(!row_owned_by(&row, "principal:sha256:other"));
+        let unowned = rmp_serde::to_vec_named(&json!({"type": "Doc"})).unwrap();
+        assert!(!row_owned_by(&unowned, "principal:sha256:abc"));
+        // The writer's own row (probe false) is re-stamped with its owner on a replace.
+        let own = stamp_one_create_aware(
+            add(json!({"type": "Doc"})),
+            &WRITER,
+            &|_: &str| false,
+        );
+        assert_eq!(props_of(&own)[RLS_OWNER_ID_KEY], "principal:sha256:abc");
     }
 
     #[cfg(feature = "security")]

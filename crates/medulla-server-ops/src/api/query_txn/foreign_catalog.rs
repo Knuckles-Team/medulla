@@ -296,6 +296,37 @@ impl OwnedForeignRegistry {
             .collect()
     }
 
+    /// Make every name in `names` that is an operation-bound MCP source with no connector
+    /// port to read through resolve to an empty source, and return those names
+    /// (MEDULLA-CQ-CONN-R085.6): a source the caller's catalog registers but the engine has
+    /// no connector to read is listed, not read, so a read that cannot reach the connector
+    /// is reported unconnected instead of refusing the whole statement. Only the `Uql`
+    /// statement, whose answer carries the source coverage block, calls this; a read that
+    /// carries no coverage block (`UnifiedQuery`) keeps refusing `SOURCE_UNREACHABLE`
+    /// (MEDULLA-FEDERATED-QUERY-R073.3).
+    pub fn exclude_portless_mcp(&mut self, names: &[String]) -> Vec<String> {
+        if medulla_federation::federation_opt::mcp::registered_port(self.registry.allow())
+            .is_some()
+        {
+            return Vec::new();
+        }
+        let portless: Vec<String> = names
+            .iter()
+            .filter(|name| {
+                matches!(
+                    self.registry.spec(name.as_str()),
+                    Some(ForeignSourceSpec::Mcp { .. })
+                )
+            })
+            .cloned()
+            .collect();
+        for name in &portless {
+            self.registry
+                .register_table(name.clone(), std::iter::empty());
+        }
+        portless
+    }
+
     /// The verified owner (tenant+principal) scope this registry was built for.
     pub fn owner_scope(&self) -> &str {
         &self.owner_scope

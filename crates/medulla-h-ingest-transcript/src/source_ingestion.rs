@@ -3239,8 +3239,17 @@ pub fn mapped_properties(
         .ok_or_else(|| "source record payload must be an object".to_string())?;
     let mut mapped = serde_json::Map::new();
     mapped.insert("type".into(), normalize_label(ontology_class).into());
+    // MEDULLA-INGEST-WORKER-R606.2 (amendment 2026-12-17): the label above is the node's class
+    // name; a mapped class that is an absolute IRI is also kept whole as the node's asserted
+    // class (`source_class_iri`, a provenance stamp beside `source_stream`, never a label key),
+    // which served SPARQL types the node with under the identity projection (`?x a <class>`),
+    // where a bare label names no class.
+    if ontology_class.contains("://") || ontology_class.starts_with("urn:") {
+        mapped.insert(SOURCE_CLASS_IRI.into(), ontology_class.into());
+    }
     let mut targets: BTreeSet<String> = [
         "type",
+        SOURCE_CLASS_IRI,
         SOURCE_RECORD_ID,
         "source_stream",
         SOURCE_MAPPING_REFERENCE,
@@ -3491,6 +3500,10 @@ fn validate_xsd_value(
     }
 }
 
+/// The property that keeps a record's mapped class IRI whole beside its short `type` label
+/// (MEDULLA-INGEST-WORKER-R606.2). It is not a label key, so label scans never see it.
+pub const SOURCE_CLASS_IRI: &str = "source_class_iri";
+
 /// The core provenance predicates every ingested record carries
 /// (MEDULLA-INGEST-WORKER-R003.19): the record id, the as-of time and the mapping
 /// reference, under the one ontology IRI base.
@@ -3712,6 +3725,36 @@ mod tests {
         assert_eq!(properties.get("source_id").unwrap(), "item-1");
         assert_eq!(properties.get("ingest_time_ms").unwrap(), 42);
         assert_eq!(properties.get("type").unwrap(), "Document");
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R606.2
+    #[test]
+    fn a_mapped_iri_class_is_kept_whole_beside_the_short_label() {
+        let class = "https://knuckles-team.github.io/ontology/core#Position";
+        let properties = mapped_properties(
+            &record(),
+            class,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "connector:demo#mappings/item",
+            &"a".repeat(64),
+            false,
+        )
+        .unwrap();
+        assert_eq!(properties.get("type").unwrap(), "Position");
+        assert_eq!(properties.get(SOURCE_CLASS_IRI).unwrap(), class);
+        assert!(properties.get("node_type").is_none());
+        let bare = mapped_properties(
+            &record(),
+            "Document",
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "connector:demo#mappings/item",
+            &"a".repeat(64),
+            false,
+        )
+        .unwrap();
+        assert!(bare.get(SOURCE_CLASS_IRI).is_none());
     }
 
     #[test]

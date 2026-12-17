@@ -531,6 +531,10 @@ closed_error_codes! {
         // MEDULLA-FEDERATED-QUERY-R608.4: causal model verification refusals.
         CausalObservationsInsufficient => "CAUSAL_OBSERVATIONS_INSUFFICIENT",
         CausalModelInvalid => "CAUSAL_MODEL_INVALID",
+        /// NE-065: an identity registration whose signer is not trusted for it.
+        /// One code for every cause (an unknown signer, a bad signature, a role outside the
+        /// signer's allowance, a disallowed System grant): the reason is operator-log only.
+        SignerTrustDenied => "SIGNER_TRUST_DENIED",
         SizingAbstain => "SIZING_ABSTAIN",
         RegimeModelNotFound => "REGIME_MODEL_NOT_FOUND",
         // MEDULLA-FINANCE-PRIMITIVES-R015.1: order proposal staging and promotion.

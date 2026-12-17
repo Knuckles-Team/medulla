@@ -162,7 +162,8 @@ def test_unresolved_class_unowned_resource_unpaired_edge_and_oversize_batch_refu
             serves="https://knuckles-team.github.io/ontology/core#WorkItem",
         )
     )
-    assert _tool_ids(admin) == {TOOL}
+    # An RDF-loaded node's id is its term: `<iri>`, not the bare IRI (R106.5).
+    assert _tool_ids(admin) == {f"<{TOOL}>"}
 
 
 # proves R106.5: Evidence

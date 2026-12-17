@@ -25,7 +25,7 @@ use medulla_mutation_types::{
 };
 use medulla_types_contract::contract::ResourceId;
 
-use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
+use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, SECOND_APPROVER, TENANT};
 use medulla_h_admin::connector_pack_projection::worker::sweep;
 use medulla_h_admin::connector_pack_projection::worker::CONSUMER;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
@@ -1031,14 +1031,23 @@ fn schema_ontology(connector: &str) -> Content {
 /// operator does.
 async fn set_pack_admin(served: &Served, agent_id: &str, held: bool) {
     use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     let mut state = served.state.write().await;
-    let mut identity = state.isolation.get_identity(agent_id).unwrap();
+    let mut identity = state.isolation.get_identity(agent_id).unwrap_or(AgentIdentity {
+        agent_id: agent_id.to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
     identity.roles.retain(|role| role != PACK_ADMIN_ROLE);
     if held {
         identity.roles.push(PACK_ADMIN_ROLE.to_string());
     }
     state.isolation.try_register_agent(identity).unwrap();
 }
+
+/// The regular (non-System) agent the role cases import as.
+const ROLE_IMPORTER: &str = "pack-served-role-importer";
 
 // spec: MEDULLA-TYPED-PACKS-R074.1
 /// Only a pack administrator's import writes a pack graph: the projection commits as the
@@ -1054,9 +1063,11 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
     let _env = served.with_graph_persistence().await;
     let schema = "pack-admin-schema";
     let connector = ResourceId::new(schema).unwrap();
-    bind(&served, schema, ADMIN).await;
-    let first = imported(
+    set_pack_admin(&served, ROLE_IMPORTER, true).await;
+    bind(&served, schema, ROLE_IMPORTER).await;
+    let first = imported_as(
         &served,
+        ROLE_IMPORTER,
         &build_pack(
             schema,
             &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
@@ -1070,7 +1081,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
             .prepare_connector_pack_projection(TENANT, &connector)
             .unwrap()
             .importer,
-        ADMIN,
+        ROLE_IMPORTER,
         "the import record names the importer's agent id"
     );
     let subscribed = AtomicBool::new(false);
@@ -1085,11 +1096,12 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
     );
 
     // Without the role the import itself is refused.
-    set_pack_admin(&served, ADMIN, false).await;
+    set_pack_admin(&served, ROLE_IMPORTER, false).await;
     let refused = super::refused(
         "Import",
-        super::import(
+        super::import_as(
             &served,
+            ROLE_IMPORTER,
             &build_pack(
                 schema,
                 &[
@@ -1106,9 +1118,10 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
 
     // An importer that loses the role between its import and the projection is refused at
     // the projection: the head records ACCESS_DENIED.
-    set_pack_admin(&served, ADMIN, true).await;
-    imported(
+    set_pack_admin(&served, ROLE_IMPORTER, true).await;
+    imported_as(
         &served,
+        ROLE_IMPORTER,
         &build_pack(
             schema,
             &[
@@ -1120,7 +1133,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
         Some(super::head_of(&first)),
     )
     .await;
-    set_pack_admin(&served, ADMIN, false).await;
+    set_pack_admin(&served, ROLE_IMPORTER, false).await;
     while sweep(&served.state, &subscribed).await.unwrap() {}
     let failed = store
         .connector_pack_status(TENANT, &connector)
@@ -1184,4 +1197,171 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
             "the role writes pack graphs and the commons graph only"
         );
     }
+}
+
+/// The grants the pack administration role holds on the engine's policy, as the pair of the
+/// resource a grant names and whether it is an unconditional allow of read or write.
+#[cfg(feature = "security")]
+async fn pack_admin_grants(served: &Served) -> Vec<(String, bool)> {
+    use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+    use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceSelector};
+
+    let state = served.state.read().await;
+    state
+        .isolation
+        .rbac()
+        .grants()
+        .iter()
+        .filter(|grant| grant.role == PACK_ADMIN_ROLE)
+        .map(|grant| {
+            let resource = match &grant.resource {
+                ResourceSelector::Pattern(pattern) => pattern.clone(),
+                ResourceSelector::Graph(graph) => graph.clone(),
+                _ => "other".to_string(),
+            };
+            let plain = grant.effect == GrantEffect::Allow
+                && matches!(grant.action, RbacAction::Read | RbacAction::Write);
+            (resource, plain)
+        })
+        .collect()
+}
+
+// spec: MEDULLA-TYPED-PACKS-R074.1
+/// A registered System identity is a pack administrator without any role: named as the
+/// connector's importer it imports and its head projects, on a fresh store with nothing
+/// provisioned. A System identity the binding does not name is refused by the binding
+/// (`IMPORTER_MISMATCH`), not by the role check.
+#[tokio::test]
+async fn a_system_identity_imports_and_projects_only_for_the_connector_it_is_bound_to() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "pack-admin-system-importer";
+    let connector = ResourceId::new(schema).unwrap();
+    bind(&served, schema, SECOND_APPROVER).await;
+    let pack = build_pack(
+        schema,
+        &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
+    );
+    let unbound = super::refused("Import", super::import(&served, &pack, None).await);
+    assert!(unbound.starts_with("IMPORTER_MISMATCH"), "{unbound}");
+    super::imported_as(&served, SECOND_APPROVER, &pack, None).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let subscribed = AtomicBool::new(false);
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+    let applied = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    assert!(
+        matches!(applied, PackProjectionState::Applied { .. }),
+        "a bound System importer's import projects: {applied:?}"
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R074.1
+/// The least-privilege route: a regular agent holding `pack-admin`, named as importer, imports
+/// as the first operation on a fresh store (the role is defined by the projection, not before
+/// the import) and its head projects; the same agent without the role is refused
+/// `ACCESS_DENIED` at the import.
+#[tokio::test]
+async fn a_role_holding_agent_imports_first_on_a_fresh_store_and_one_without_the_role_is_refused() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "pack-admin-agent-first";
+    let connector = ResourceId::new(schema).unwrap();
+    let pack = build_pack(
+        schema,
+        &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
+    );
+    bind(&served, schema, ROLE_IMPORTER).await;
+    set_pack_admin(&served, ROLE_IMPORTER, false).await;
+    let refused = super::refused(
+        "Import",
+        super::import_as(&served, ROLE_IMPORTER, &pack, None).await,
+    );
+    assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+
+    set_pack_admin(&served, ROLE_IMPORTER, true).await;
+    super::imported_as(&served, ROLE_IMPORTER, &pack, None).await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let subscribed = AtomicBool::new(false);
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+    let applied = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    assert!(
+        matches!(applied, PackProjectionState::Applied { .. }),
+        "the role holder's import projects: {applied:?}"
+    );
+}
+
+// spec: MEDULLA-TYPED-PACKS-R074.1
+/// The pack administration role is defined where every projection passes, not by the worker
+/// alone: a forced `ConnectorPack.Reproject` that is the first operation on a fresh engine
+/// (no sweep has run, so no role grant exists yet) projects the head, and the role then holds
+/// exactly Read and Write on the pack graphs and the commons graph, nothing more.
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn a_forced_reproject_first_on_a_fresh_engine_defines_the_pack_admin_role_and_nothing_more() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "pack-admin-first-reproject";
+    let connector = ResourceId::new(schema).unwrap();
+    bind(&served, schema, ADMIN).await;
+    imported(
+        &served,
+        &build_pack(
+            schema,
+            &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
+        ),
+        None,
+    )
+    .await;
+    assert!(
+        pack_admin_grants(&served).await.is_empty(),
+        "no worker has run, so the role is not yet defined"
+    );
+    let key = "reproject:pack-admin-first-reproject";
+    let _: medulla_catalog_types::connector_pack::PackImportReceipt = ok(
+        "Reproject",
+        served
+            .pack(
+                key,
+                medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
+                    request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
+                        context: super::context(key),
+                        connector: connector.clone(),
+                    },
+                },
+            )
+            .await,
+    );
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let projection = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    assert!(
+        matches!(projection, PackProjectionState::Applied { .. }),
+        "the forced reproject projects the head"
+    );
+    let mut grants = pack_admin_grants(&served).await;
+    grants.sort();
+    assert_eq!(
+        grants,
+        vec![
+            ("__commons__".to_string(), true),
+            ("__commons__".to_string(), true),
+            ("pack__*".to_string(), true),
+            ("pack__*".to_string(), true),
+        ],
+        "the role holds Read and Write on the pack graphs and the commons graph only"
+    );
 }
