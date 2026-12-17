@@ -28,6 +28,7 @@ pub fn typed_result_from_wire(result: JobResult) -> TypedJobResult {
             input_dataset_ref: result.reproducibility.input_dataset_ref,
             input_content_digest: result.reproducibility.input_content_digest,
             input_snapshot_version: result.reproducibility.input_snapshot_version,
+            read_snapshot_version: None,
             algorithm_ref: result.reproducibility.algorithm_ref,
             params_digest: result.reproducibility.params_digest,
             implementation_version: result.reproducibility.implementation_version,

@@ -72,7 +72,7 @@ pub(super) async fn execute_analytical_claim(
     let ran = tokio::task::spawn_blocking(move || run_analytical(&core, &rows_of_actor, query))
         .await
         .map_err(|_| "analytical query task failed".to_string())?;
-    let found = match ran {
+    let (found, read_version) = match ran {
         Ok(found) => found,
         Err(_) => {
             let _ = fail_attempt(
@@ -101,7 +101,13 @@ pub(super) async fn execute_analytical_claim(
             now,
         )
         .map_err(|error| error.to_string())?;
-    tracing::info!(job_id = %job.job_id, query_kind, "analytics job computed");
+    tracing::info!(
+        job_id = %job.job_id,
+        query_kind,
+        pinned_version = job.input_snapshot.version,
+        read_version,
+        "analytics job computed"
+    );
     // RCA-federated F13: a result the typed contract refuses (for example more rows than its
     // collection limit) leaves the job `Failed` as `worker_execution_failed`; the refusal
     // names its reason here, which is never the query text.
@@ -113,7 +119,7 @@ pub(super) async fn execute_analytical_claim(
             "analytics job result refused"
         );
     };
-    let result = typed_analytical_result(job, found).inspect_err(|error| refused(error))?;
+    let result = typed_analytical_result(job, found, read_version).inspect_err(|error| refused(error))?;
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
         .inspect_err(|error| refused(error))
@@ -127,9 +133,13 @@ fn run_analytical(
     core: &medulla_graph_core::graph::GraphCore,
     rows_of_actor: &ActorRows,
     query: AnalyticalQuery,
-) -> Result<AnalyticalRows, String> {
+) -> Result<(AnalyticalRows, u64), String> {
     let view = rows_of_actor.view(core);
-    match query {
+    // The job reads the live graph, not the version it pinned at submit: later writes,
+    // including the published results of other jobs, are visible to it. The version is read
+    // right after the snapshot and recorded in the result (MEDULLA-FEDERATED-QUERY-R731.1).
+    let read_version = core.version();
+    let found = match query {
         AnalyticalQuery::Unified { plan_msgpack } => {
             let plan: medulla_query_types::wire::Plan = rmp_serde::from_slice(&plan_msgpack)
                 .map_err(|_| "analytical plan decoding failed".to_string())?;
@@ -171,14 +181,15 @@ fn run_analytical(
                 .map(|name| (name, "string", true))
                 .chain(values.into_iter().map(|name| (name, "float64", true)))
                 .collect();
-            Ok(AnalyticalRows { columns, rows })
+            AnalyticalRows { columns, rows }
         }
         AnalyticalQuery::Sparql {
             query,
             base_iri,
             type_convention,
-        } => run_analytical_sparql(&view, &query, &base_iri, &type_convention),
-    }
+        } => run_analytical_sparql(&view, &query, &base_iri, &type_convention)?,
+    };
+    Ok((found, read_version))
 }
 
 #[cfg(not(feature = "query"))]
@@ -186,7 +197,7 @@ fn run_analytical(
     _core: &medulla_graph_core::graph::GraphCore,
     _rows_of_actor: &ActorRows,
     _query: AnalyticalQuery,
-) -> Result<AnalyticalRows, String> {
+) -> Result<(AnalyticalRows, u64), String> {
     Err("analytical query jobs are not built into this worker".to_string())
 }
 
@@ -259,6 +270,7 @@ fn base_row(id: &str, score: Option<f64>) -> BTreeMap<String, serde_json::Value>
 fn typed_analytical_result(
     job: &medulla_jobs::AnalyticsJob,
     found: AnalyticalRows,
+    read_version: u64,
 ) -> Result<TypedJobResult, String> {
     let dataset = job.input_snapshot.dataset_ref.clone();
     let AnalyticalRows { columns, mut rows } = found;
@@ -292,6 +304,8 @@ fn typed_analytical_result(
         nullable,
     })
     .collect();
+    let mut manifest = reproducibility_manifest(&job.input_snapshot, &job.algo, &job.policy);
+    manifest.read_snapshot_version = Some(read_version);
     TypedJobResult::new(
         schema,
         rows,
@@ -299,6 +313,6 @@ fn typed_analytical_result(
         Vec::new(),
         None,
         None,
-        reproducibility_manifest(&job.input_snapshot, &job.algo, &job.policy),
+        manifest,
     )
 }
