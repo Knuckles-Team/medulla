@@ -210,7 +210,9 @@ def test_dashboard_report_saved_query_and_template_register_with_reads_and_usage
             f"<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
             f"<urn:c:a> ; "
             f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
-            f"{'ef' * 32} ; "
+            # Quoted like every sibling digest: a bare hex token is not a valid
+            # RDF object for the Turtle parser.
+            f'"{"ef" * 32}" ; '
             f"<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
             f"<urn:class:Sale> .\n"
             f"<urn:medulla:asset:dashboard:sales> a cat:DashboardAsset ; "
@@ -740,7 +742,9 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
             "<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
             "<urn:medulla:connector:invoices> ; "
             f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
-            f"{'ef' * 32} ; "
+            # The digest is a quoted literal: a bare hex token is not a valid RDF
+            # object, exactly as the passing sibling fixtures quote theirs.
+            f'"{"ef" * 32}" ; '
             "<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
             "<urn:medulla:class:invoices> .\n"
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
