@@ -229,7 +229,9 @@ cmd_run() {
     done
     [ -f "$wheel" ] || die "usage: winvm run <wheel.whl> [--out DIR] [--release-version V]"
     case "$wheel" in *win_amd64.whl) ;; *) die "WHEEL_NOT_WINDOWS: $wheel" ;; esac
-    for f in smoke.ps1 roundtrip.py probe_version.py engine_roundtrip.py; do [ -f "$assets/$f" ] || die "missing $assets/$f"; done
+    roundtrip_src="$assets/../../release_server_roundtrip.py"  # the one server roundtrip the release legs run too
+    for f in smoke.ps1 probe_version.py engine_roundtrip.py; do [ -f "$assets/$f" ] || die "missing $assets/$f"; done
+    [ -f "$roundtrip_src" ] || die "missing $roundtrip_src"
     [ -f "$here/smoke_receipt.py" ] || die "missing $here/smoke_receipt.py"
     need pip3 python3
     require_image
@@ -252,7 +254,8 @@ cmd_run() {
     gssh "Remove-Item -Recurse -Force '$d' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '$d\\wheel','$d\\wheelhouse' | Out-Null" >/dev/null
     gscp "$wheel" "Administrator@127.0.0.1:/C:/smoke/wheel/"
     gscp "$wh"/*.whl "Administrator@127.0.0.1:/C:/smoke/wheelhouse/"
-    gscp "$assets/smoke.ps1" "$assets/roundtrip.py" "$assets/probe_version.py" "$assets/engine_roundtrip.py" "Administrator@127.0.0.1:/C:/smoke/"
+    gscp "$roundtrip_src" "Administrator@127.0.0.1:/C:/smoke/roundtrip.py"
+    gscp "$assets/smoke.ps1" "$assets/probe_version.py" "$assets/engine_roundtrip.py" "Administrator@127.0.0.1:/C:/smoke/"
     local rc=0
     gssh "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\smoke\\smoke.ps1 -Dir C:\\smoke -ExpectedVersion '$version' $need_db" \
         >"$out/serial.log" 2>"$out/guest-stderr.log" || rc=$?
