@@ -165,6 +165,6 @@ not exist in the organization (research.md, Gap sweep), so the descriptor
 contract rides the source-ingest lifecycle until an owner repo exists;
 the consumption rows are cited here, never duplicated.
 
-## Withdrawn verification evidence
+### Withdrawn verification evidence
 
 - `MEDULLA-QUANTUM-WISDOM-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
