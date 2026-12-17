@@ -112,8 +112,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
             f"<{graph_b}> {{ <{EX}s2> <{EX}p> <{EX}ob> . }}\n"
         )
         await client.rdf.add_triples(trig=trig)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
 
         # A quad in a graph the caller cannot write refuses the whole body.
         nquads = (
@@ -122,8 +122,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
         )
         with pytest.raises(EngineResponseError, match="RDF_DATASET_GRAPH_MISMATCH"):
             await client.rdf.add_triples(nquads=nquads)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
     finally:
         await client.close()
 
