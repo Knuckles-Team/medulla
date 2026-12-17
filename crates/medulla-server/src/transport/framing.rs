@@ -1,11 +1,14 @@
 //! Framed ingress and the single response-writer loop for one native connection.
 
+use std::sync::Arc;
+
 use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_graph_request_boundary::{
     dispatch::request_boundary::preflight::HARD_MAX_MSGPACK_ITEMS,
     dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH,
 };
+use tokio::sync::Semaphore;
 
 const DEFAULT_MAX_REQUEST_FRAME_BYTES: usize = 64 * 1024 * 1024;
 pub(super) const HARD_MAX_REQUEST_FRAME_BYTES: usize = 384 * 1024 * 1024;
@@ -222,12 +225,44 @@ pub(super) enum IngressEnd {
     Stopped,
 }
 
-/// Prefix and body reads each retain their own I/O deadline. A bad length closes
-/// the connection without allocating or draining its untrusted body; a bounded
-/// malformed body is recoverable and preserves the caller's correlation id.
+/// The requests one connection has in flight: the per-connection permits each
+/// dispatch task holds from admission until its reply is queued.
+pub(super) struct ConnectionWork {
+    permits: Arc<Semaphore>,
+    limit: u32,
+}
+
+impl ConnectionWork {
+    pub(super) fn new(limit: usize) -> Self {
+        let limit = u32::try_from(limit).unwrap_or(u32::MAX);
+        Self {
+            permits: Arc::new(Semaphore::new(limit as usize)),
+            limit,
+        }
+    }
+
+    pub(super) fn permits(&self) -> &Arc<Semaphore> {
+        &self.permits
+    }
+
+    /// Completes once no request is in flight and `timeout` has then passed. A peer
+    /// that waits for its reply is silent by protocol, not idle, so the clock starts
+    /// when the last reply is queued (MEDULLA-DURABLE-KERNEL-R006.8). Each dispatch
+    /// is bounded by its own deadline, so the wait ends.
+    async fn idle_for(&self, timeout: std::time::Duration) {
+        drop(self.permits.acquire_many(self.limit).await);
+        tokio::time::sleep(timeout).await;
+    }
+}
+
+/// The wait for a prefix ends at the idle deadline; the body read retains its own
+/// I/O deadline. A bad length closes the connection without allocating or draining
+/// its untrusted body; a bounded malformed body is recoverable and preserves the
+/// caller's correlation id.
 pub(super) async fn read_request_frame<R>(
     reader: &mut R,
     limits: ConnectionLimits,
+    work: &ConnectionWork,
 ) -> Result<Request, FrameReadError>
 where
     R: tokio::io::AsyncRead + Unpin,
@@ -235,10 +270,14 @@ where
     use tokio::io::AsyncReadExt;
 
     let mut prefix = [0u8; 4];
-    match tokio::time::timeout(limits.io_timeout, reader.read_exact(&mut prefix)).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(_)) => return Err(FrameReadError::PeerClosed),
-        Err(_) => return Err(FrameReadError::Closed(None)),
+    tokio::select! {
+        biased;
+        read = reader.read_exact(&mut prefix) => {
+            if read.is_err() {
+                return Err(FrameReadError::PeerClosed);
+            }
+        }
+        () = work.idle_for(limits.io_timeout) => return Err(FrameReadError::Closed(None)),
     }
     let len = u32::from_be_bytes(prefix) as usize;
     if len == 0 || len > limits.request_bytes {
@@ -280,12 +319,13 @@ pub(super) async fn next_request<R>(
     reader: &mut R,
     tx: &tokio::sync::mpsc::Sender<Vec<u8>>,
     limits: ConnectionLimits,
+    work: &ConnectionWork,
 ) -> Result<Request, IngressEnd>
 where
     R: tokio::io::AsyncRead + Unpin,
 {
     loop {
-        match read_request_frame(reader, limits).await {
+        match read_request_frame(reader, limits, work).await {
             Ok(request) => return Ok(request),
             Err(FrameReadError::Rejected(response)) => {
                 if tx.send(encode_frame(&response)).await.is_err() {

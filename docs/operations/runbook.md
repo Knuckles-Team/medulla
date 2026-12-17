@@ -106,7 +106,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_TXN_TTL_SECS` / `…_TXN_MAX_PER_AGENT` / `…_TXN_MAX_PER_GRAPH` | Interactive-transaction TTL / caps. |
 | `MEDULLA_MAX_NODES_PER_GRAPH` / `…_MAX_RESPONSE_NODES` | Per-graph node ceiling / response cap. |
 | `MEDULLA_MAX_REQUEST_BYTES` / `…_MAX_RESPONSE_BYTES` | Native protocol frame limits (bounded by a hard engine ceiling). |
-| `MEDULLA_CONNECTION_IO_TIMEOUT_SECS` / `…_TLS_HANDSHAKE_TIMEOUT_SECS` | Native connection `I/O` and TLS-handshake deadlines. |
+| `MEDULLA_CONNECTION_IO_TIMEOUT_SECS` / `…_TLS_HANDSHAKE_TIMEOUT_SECS` | Native connection `I/O` and TLS-handshake deadlines. The connection deadline closes a silent client only while none of its requests is in flight. |
 | `MEDULLA_GRAPHQL_MAX_CONNECTIONS` | GraphQL SSE process-wide cap across handshakes and sessions; `1..=10000`, default `128`, outside the range fails startup. |
 | `MEDULLA_GRAPHQL_MAX_SESSION_SECS` | Maximum GraphQL SSE session lifetime before a newly signed eg2 request is required; `1..=3600` seconds, default `300`, outside the range fails startup. |
 | `MEDULLA_TENANT_CATALOG` | Multi-tenant catalog path. |
