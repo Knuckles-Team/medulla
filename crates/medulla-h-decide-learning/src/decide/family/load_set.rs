@@ -172,6 +172,30 @@ fn components_of(
         .collect()
 }
 
+/// The job-text tokens the load set matches a tool against (MEDULLA-CQ-ORCH-
+/// R009.5/R009.6): lowercased runs of two or more alphanumerics.
+fn job_text_tokens(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|token| token.chars().count() >= 2)
+        .map(|token| token.to_lowercase())
+        .collect()
+}
+
+/// How many job-text tokens the component's own text -- its id and its
+/// capabilities -- holds, exactly.
+fn job_text_relevance(job_tokens: &[String], component: &LoadComponent) -> usize {
+    let mut tokens: BTreeSet<String> = BTreeSet::new();
+    for text in std::iter::once(component.id.as_str())
+        .chain(component.capabilities.iter().map(String::as_str))
+    {
+        tokens.extend(job_text_tokens(text));
+    }
+    job_tokens
+        .iter()
+        .filter(|token| tokens.contains(*token))
+        .count()
+}
+
 /// A chosen component that comes from a pack revision older than the newest
 /// one the index holds for the same connector.
 fn stale_pack(
@@ -452,7 +476,30 @@ pub(crate) fn load_set_outcome(
     )?;
     let overall = match designate(ctx, runtime, &ask, question_id, policy)? {
         Designated::Answer(answer) => {
-            components_of(runtime, &tenant, &answer.designations, &mut packs)
+            let mut components = components_of(runtime, &tenant, &answer.designations, &mut packs);
+            // MEDULLA-CQ-ORCH-R009.5/R009.6: the load set answers the job text,
+            // not the embedding alone. When the job text names a tool's own text
+            // (its id or a capability it provides), tools that hold no job-text
+            // token drop out of the overall fill -- an unrelated mail tool does
+            // not answer "list docker containers", and the matching container
+            // tool leads. At least one tool must match for the fill to narrow;
+            // a job text no tool names leaves the ranking untouched. Required
+            // capabilities and non-tool components are untouched: a named
+            // requirement is answered by its designation, and the merge ranks
+            // what stays.
+            let job_tokens = job_text_tokens(question.job_text.trim());
+            if !job_tokens.is_empty() {
+                let job_tool = |component: &LoadComponent| {
+                    component.kind == EntityKind::Tool
+                        && job_text_relevance(&job_tokens, component) > 0
+                };
+                if components.iter().any(|component| job_tool(component)) {
+                    components.retain(|component| {
+                        component.kind != EntityKind::Tool || job_tool(component)
+                    });
+                }
+            }
+            components
         }
         Designated::Abstain(_, detail) => {
             if required.is_empty() {
