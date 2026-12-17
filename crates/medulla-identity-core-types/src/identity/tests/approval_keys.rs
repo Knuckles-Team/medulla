@@ -72,6 +72,7 @@ fn unchanged_refusal(store: &mut IdentityStore, op: &IdentityOp, stamp: &Identit
 }
 
 // spec: MEDULLA-TYPED-PACKS-R085.5.1
+// spec: MEDULLA-TYPED-PACKS-R085.5
 // spec: MEDULLA-IDENTITY-R711
 #[test]
 fn lifecycle_persists_public_facts_and_enforces_rotation_and_revocation_cas() {

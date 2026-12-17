@@ -89,6 +89,7 @@ mod tests {
     use super::*;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.3.1
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.3
     #[test]
     fn green_entry_builds_with_kind_derived_label() {
         let entry = build_warehouse_conformance_entry(

@@ -169,6 +169,7 @@ fn resolve_preserves_creation_tenant_and_exact_mfa_timestamp() {
 }
 
 // spec: MEDULLA-TYPED-PACKS-R085.7.1
+// spec: MEDULLA-TYPED-PACKS-R085.7
 /// Verifies MEDULLA-IDENTITY-R713: Original session reference inspection
 // spec: MEDULLA-IDENTITY-R713
 #[test]
@@ -224,6 +225,8 @@ fn reference_inspection_refuses_pending_disabled_and_ambiguous_records() {
 }
 
 // spec: MEDULLA-TYPED-PACKS-R085.4.1
+// spec: MEDULLA-TYPED-PACKS-R085
+// spec: MEDULLA-TYPED-PACKS-R085.4
 #[test]
 fn renewal_preserves_original_scope_ceiling_and_refuses_legacy_evidence() {
     let original = opened();
@@ -283,6 +286,7 @@ fn renewal_preserves_original_scope_ceiling_and_refuses_legacy_evidence() {
 }
 
 // spec: MEDULLA-TYPED-PACKS-R085.6.1
+// spec: MEDULLA-TYPED-PACKS-R085.6
 // spec: MEDULLA-IDENTITY-R712
 #[test]
 fn credential_observation_preserves_state_and_existing_refusals() {

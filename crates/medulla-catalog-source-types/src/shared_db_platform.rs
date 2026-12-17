@@ -136,6 +136,7 @@ mod tests {
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R023.1
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R023
     #[test]
     fn well_formed_postgres_group_validates() {
         assert_eq!(pg_group().validate(), Ok(()));

@@ -82,6 +82,7 @@ def _usage_points(client: Any, graph: str, asset: str) -> int:
 
 
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R764.3.1")
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R764.3")
 def test_usage_counts_come_from_served_queries(start_medulla_server) -> None:
     """Verifies MEDULLA-UNIFIED-DATA-PLANE-R764.3.1: two served reads count two."""
     graph = f"usage-{uuid.uuid4().hex[:8]}"
