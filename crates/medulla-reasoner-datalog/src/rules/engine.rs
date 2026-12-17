@@ -32,6 +32,12 @@ struct Engine {
     diff_pairs: Vec<(String, String)>,
     /// instance-level clashes (a `sameAs` over a `differentFrom` pair).
     conflicts: Vec<String>,
+    /// Bare (non-exact) rule predicate → the stored predicate keys it matches.
+    /// [`pred_matches`] is binding-independent, so the whole-key scan happens
+    /// once per predicate (built in [`Engine::run`], kept current by
+    /// [`Engine::add_fact`] when a brand-new predicate key appears) instead of
+    /// once per atom evaluation of every fixpoint step.
+    matched_pred_keys: HashMap<String, Vec<String>>,
 }
 
 /// The rest of a body-atom walk that [`Engine::eval_at`] threads through its per-atom
@@ -110,12 +116,24 @@ impl Engine {
     /// confidence, so a proof always explains the confidence the result reports.
     fn add_fact(&mut self, pred: &str, args: &[String], conf: f64, origin: FactOrigin<'_>) -> bool {
         let cargs: Vec<String> = args.iter().map(|a| self.rep(a)).collect();
-        let key = (pred.to_string(), cargs.clone());
+        let pred_key = pred.to_string();
+        let key = (pred_key.clone(), cargs.clone());
+        let fresh_pred = !self.by_pred.contains_key(&pred_key);
         let added = self
             .by_pred
-            .entry(pred.to_string())
+            .entry(pred_key.clone())
             .or_default()
             .insert(cargs);
+        if fresh_pred {
+            // A brand-new predicate key can match a cached bare rule predicate
+            // (a derived head the first firing round introduced): keep every
+            // matching cache entry current so later atom evaluations see it.
+            for (rule_pred, keys) in self.matched_pred_keys.iter_mut() {
+                if pred_matches(rule_pred, &pred_key) {
+                    keys.push(pred_key.clone());
+                }
+            }
+        }
         let prev = self.conf.get(&key).copied().unwrap_or(0.0);
         let combined = prev.max(conf.clamp(0.0, 1.0));
         let raised = combined > prev + 1e-9;
@@ -314,6 +332,25 @@ impl Engine {
             rules_fired: 0,
             complete: true,
         };
+        // Build the matched-predicate cache once for the whole run: every bare
+        // (non-exact) body predicate scans the stored predicate keys a single
+        // time here; [`Engine::add_fact`] keeps the entries current when the
+        // fixpoint introduces new predicate keys.
+        for rule in rules {
+            for atom in &rule.body {
+                let cached = self.matched_pred_keys.contains_key(&atom.pred);
+                if exact_match_only(&atom.pred) || cached {
+                    continue;
+                }
+                let matched: Vec<String> = self
+                    .by_pred
+                    .keys()
+                    .filter(|fp| pred_matches(&atom.pred, fp))
+                    .cloned()
+                    .collect();
+                self.matched_pred_keys.insert(atom.pred.clone(), matched);
+            }
+        }
         'rounds: loop {
             let mut changed = false;
             let pre_unions = self.same_pairs.len();
@@ -373,10 +410,13 @@ fn eval_builtin_atom(
 
 /// Match one body atom against every stored fact tuple it can consume.
 ///
-/// Two scans this replaces when they apply: an exactly-matched predicate (an
+/// Three scans this replaces when they apply: an exactly-matched predicate (an
 /// IRI or qualified name) is looked up directly instead of every stored
-/// predicate key being tested against it, and an atom whose arguments are all
-/// constants resolves to at most one stored tuple instead of walking them all.
+/// predicate key being tested against it; a bare predicate's matching key set
+/// comes from the run-level cache ([`Engine::matched_pred_keys`], one whole-key
+/// scan per predicate instead of one per atom evaluation); and an atom whose
+/// arguments are all constants resolves to at most one stored tuple instead of
+/// walking them all.
 fn eval_fact_atom(
     engine: &Engine,
     atom: &Atom,
@@ -415,11 +455,22 @@ fn eval_fact_atom(
         }
         return;
     }
-    let matched: Vec<&String> = engine
-        .by_pred
-        .keys()
-        .filter(|fp| pred_matches(&atom.pred, fp))
-        .collect();
+    let owned: Vec<String>;
+    let matched: &[String] = match engine.matched_pred_keys.get(&atom.pred) {
+        Some(keys) => keys.as_slice(),
+        None => {
+            // The cache is built for every body predicate of every rule before
+            // the run; a missing entry falls back to the live scan so the atom
+            // still matches exactly what a per-evaluation scan would find.
+            owned = engine
+                .by_pred
+                .keys()
+                .filter(|fp| pred_matches(&atom.pred, fp))
+                .cloned()
+                .collect();
+            owned.as_slice()
+        }
+    };
     for fp in matched {
         let Some(tuples) = engine.by_pred.get(fp) else {
             continue;

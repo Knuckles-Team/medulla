@@ -13689,6 +13689,11 @@ _HEAVY_RPC_METHODS = frozenset(
         "Reconcile",
         "RunDatalogReasoning",
         "RunTemporalRules",
+        # The rule fixpoint runs the caller's rules ahead of every builtin the
+        # merged TBox implies, to convergence or the step knob (R608.2-.3): an
+        # unbounded run over the provisioned view is legitimately minutes of
+        # engine work, never the 60s default.
+        "RunRules",
         "GetSubgraph",
         "GetNodes",
         "GetEdges",
