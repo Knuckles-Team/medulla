@@ -5,12 +5,11 @@
 //! The metadata is `cargo metadata --format-version 1 --no-deps`; the changed paths (stdin, one per
 //! line) are repository-relative.
 //!
-//! Pull request mode (the default) keeps a pull request to what it changed, with each package's
-//! default features: clippy and nextest run on the packages that own a changed file, and the
-//! packages that depend on one of those directly (normal, dev or build edge) are compile-checked
-//! only, marked `{checkonly}`; the root facade is left to main. A package whose entire code and
-//! test surface sits behind non-default features ([`PR_FEATURE_PACKAGES`]) instead gets the
-//! feature profile that compiles it, so its run is not empty. A change
+//! Pull request mode (the default) keeps a pull request to what it changed: clippy and nextest
+//! run on the packages that own a changed file, and the packages that depend on one of those
+//! directly (normal, dev or build edge) are compile-checked only, marked `{checkonly}`; the root
+//! facade is left to main. Every package carries the feature profile main tests it with
+//! ([`commands`]), so a pull request cannot pass in a configuration main does not run. A change
 //! to a workspace-wide input (`Cargo.lock`, the root manifest, the toolchain or `.cargo/`) is one
 //! compile check of the whole workspace. The deeper checks run on main and nightly.
 //!
@@ -59,12 +58,6 @@ const SERIAL_PACKAGES: [&str; 1] = ["medulla-storage"];
 /// Tested only by their own job, as in the main workspace sweep: medulla-tts-piper needs a real
 /// onnxruntime under --all-features (job `tts-piper-inference`).
 const OWN_JOB_PACKAGES: [&str; 1] = ["medulla-tts-piper"];
-/// Packages whose entire code and test surface sits behind non-default features: with default
-/// features the lib compiles to an empty crate, a default-feature nextest run discovers zero
-/// tests, and nextest refuses the empty run (`error: no tests to run`). PR mode gives them the
-/// feature profile that compiles their code and tests — the closure the facade's `full` already
-/// builds on CI, minus the optional heavy backends (medulla-reasoner's `gpu-cuda` pulls cudarc).
-const PR_FEATURE_PACKAGES: [(&str, &str); 1] = [("medulla-reasoner", "--features owl-dl")];
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let list = args.iter().any(|a| a == "--list");
@@ -119,13 +112,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                         .into_iter()
                         .filter(|d| Some(d) != root_pkg.as_ref())
                         .collect();
-                    let mut runs = pr_commands(&owned);
-                    runs.extend(
-                        pr_commands(&dependents)
-                            .into_iter()
-                            .map(|run| format!("{run} {{checkonly}}")),
-                    );
-                    runs
+                    pr_runs(&packages, &owned, &dependents)
                 }
             }
         }
@@ -397,45 +384,17 @@ pub fn pyo3_features(packages: &[&str]) -> String {
         .join(",")
 }
 
-/// Pull request runs: each package with its default features, in as few invocations as
-/// possible, so clippy, nextest and the dependents' check share one compiled graph. The full
-/// feature profiles of [`commands`] run on main and nightly, and the packages of
-/// [`PR_FEATURE_PACKAGES`] get their feature profile on their own line, because a
-/// default-feature run of one of them discovers zero tests. The root facade is left out of a
-/// pull request's dependents (it depends on nearly everything); it is checked when its own
-/// sources change and on every push to main.
-pub fn pr_commands(selected: &[String]) -> Vec<String> {
-    let selected: Vec<&str> = selected
-        .iter()
-        .map(String::as_str)
-        .filter(|n| !OWN_JOB_PACKAGES.contains(n))
-        .collect();
-    let flags = |names: &[&str]| {
-        names
-            .iter()
-            .map(|n| format!("-p {n}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let parallel: Vec<&str> = selected
-        .iter()
-        .copied()
-        .filter(|n| {
-            !SERIAL_PACKAGES.contains(n) && !PR_FEATURE_PACKAGES.iter().any(|(p, _)| p == n)
-        })
-        .collect();
-    let mut runs = Vec::new();
-    if !parallel.is_empty() {
-        runs.push(format!("{{tool}} {}", flags(&parallel)));
-    }
-    for (name, profile) in PR_FEATURE_PACKAGES {
-        if selected.contains(&name) {
-            runs.push(format!("{{tool}} -p {name} {profile}"));
-        }
-    }
-    for name in selected.iter().filter(|n| SERIAL_PACKAGES.contains(n)) {
-        runs.push(format!("{{tool}} -p {name} {{serial}}"));
-    }
+/// Pull request runs (MEDULLA-CONTRACT-R053.7): the packages that own a changed file get the
+/// run lines main gives them, each with main's feature profile ([`commands`]); their direct
+/// dependents get the same lines, compile-checked only. A pull request therefore tests every
+/// package in the configuration main tests, and cannot be green where main is red.
+pub fn pr_runs(packages: &Packages, owned: &[String], dependents: &[String]) -> Vec<String> {
+    let mut runs = commands(packages, owned);
+    runs.extend(
+        commands(packages, dependents)
+            .into_iter()
+            .map(|run| format!("{run} {{checkonly}}")),
+    );
     runs
 }
 
@@ -623,46 +582,40 @@ mod tests {
         assert_eq!(WORKSPACE_CHECK, "{tool} --workspace {checkonly}");
     }
 
-    #[test]
-    fn pull_request_runs_use_default_features_in_one_invocation() {
-        let selected: Vec<String> = ["medulla-types", "medulla-storage", "medulla-tts-piper"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(
-            pr_commands(&selected),
-            [
-                "{tool} -p medulla-types".to_string(),
-                "{tool} -p medulla-storage {serial}".to_string(),
-            ]
-        );
-        assert!(pr_commands(&[]).is_empty());
-    }
-
     // spec: MEDULLA-CONTRACT-R053.7
     #[test]
-    fn pr_mode_gives_an_all_features_gated_package_its_feature_profile() {
-        // medulla-reasoner's lib is empty and every one of its tests sits behind a non-default
-        // feature, so a default-feature nextest run discovers zero tests and nextest refuses the
-        // empty run ("no tests to run"). The pull-request leg must carry the profile that
-        // compiles the crate's code and tests instead, on its own line.
-        let selected: Vec<String> = ["medulla-reasoner", "medulla-types"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+    fn pull_request_runs_carry_main_feature_profile_per_package() {
+        // A pull request leg must test each package in the configuration main tests, or a pull
+        // request can be green where main goes red (a test crate built without `security` on the
+        // pull request, with it on main). Every package, owned or dependent, gets main's line.
+        let packages = packages(&meta());
+        for name in packages.keys() {
+            let one = [name.clone()];
+            assert_eq!(
+                pr_runs(&packages, &one, &[]),
+                commands(&packages, &one),
+                "{name}"
+            );
+            let checked: Vec<String> = commands(&packages, &one)
+                .into_iter()
+                .map(|run| format!("{run} {{checkonly}}"))
+                .collect();
+            assert_eq!(pr_runs(&packages, &[], &one), checked, "{name}");
+        }
+        let owned = ["medulla-types".to_string(), "medulla-storage".to_string()];
+        let dependents = ["medulla-numeric".to_string()];
         assert_eq!(
-            pr_commands(&selected),
+            pr_runs(&packages, &owned, &dependents),
             [
-                "{tool} -p medulla-types".to_string(),
-                "{tool} -p medulla-reasoner --features owl-dl".to_string(),
+                "{tool} -p medulla-types --all-features".to_string(),
+                "{tool} -p medulla-storage --all-features {serial}".to_string(),
+                format!(
+                    "{{tool}} -p medulla-numeric --features {} {{checkonly}}",
+                    pyo3_features(&["medulla-numeric"])
+                ),
             ]
         );
-        // alone it is still one line, with the profile
-        let only = vec!["medulla-reasoner".to_string()];
-        assert_eq!(
-            pr_commands(&only),
-            ["{tool} -p medulla-reasoner --features owl-dl".to_string()]
-        );
+        assert!(pr_runs(&packages, &[], &[]).is_empty());
     }
 
     #[test]
