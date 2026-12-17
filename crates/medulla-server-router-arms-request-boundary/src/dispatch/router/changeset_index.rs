@@ -325,7 +325,9 @@ fn operations(core: &GraphCore, methods: &[Method]) -> Result<Vec<Value>, String
             other => return Err(format!("a re-index write-set holds no {other:?}")),
         }
     }
-    Ok(operations)
+    Ok(medulla_source_types::lifecycle::typed_edge_operations(
+        operations,
+    ))
 }
 
 fn refused(error: &str) -> ChangesetIndex {

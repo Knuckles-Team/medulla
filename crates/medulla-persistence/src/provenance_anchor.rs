@@ -154,7 +154,12 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
                 // The admitted maintenance group advances this graph exactly
                 // once. Publish only after that transaction is durable; an
                 // unchanged root or failed commit must not move the RAM fence.
-                core.mark_dirty();
+                medulla_server_api::batch_compile::publish_committed_version(
+                    &persistence,
+                    &fname,
+                    &core,
+                )
+                .await;
                 anchored += 1;
                 tracing::info!(
                     graph = %name,

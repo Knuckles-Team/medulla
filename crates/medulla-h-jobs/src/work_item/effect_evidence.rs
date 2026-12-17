@@ -58,6 +58,10 @@ async fn audit(
     let Some(redb) = ctx.persistence.as_ref().and_then(|p| p.as_redb()) else {
         return Ok(());
     };
+    // The append commits a batch in the graph's scope: it runs with its publication under
+    // the graph lock, which the work-item commit that precedes it has released.
+    let _held =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     // The same carrier scopes `AuditAppend` writes and `AuditReadEvent` reads
     // under, so the pair is readable by the tenant that made it.
     let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
@@ -74,7 +78,19 @@ async fn audit(
         },
     )
     .await?;
-    // Every appended audit entry is one admitted maintenance batch.
-    ctx.core.mark_dirty();
+    // Every appended audit entry is one admitted maintenance batch: the scope version is
+    // read and published under the graph lock, at exactly that version.
+    match ctx.persistence.as_ref() {
+        Some(persistence) => match persistence
+            .read_mutation_graph_version(&medulla_kernel::persist::sanitize(ctx.graph_name))
+            .await
+        {
+            Ok(Some(version)) => {
+                ctx.core.mark_dirty_at(version);
+            }
+            _ => ctx.core.mark_dirty(),
+        },
+        None => ctx.core.mark_dirty(),
+    }
     Ok(())
 }

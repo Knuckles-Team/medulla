@@ -1531,7 +1531,13 @@ pub async fn capacity_sweep_tick(state: SharedState) {
                 >(&answer)
                 .is_ok_and(|result| result.reclaimed_lease_ids.is_empty());
                 if !idle {
-                    core.mark_dirty();
+                    // Publish at the version the batch made authoritative.
+                    match backend.read_mutation_graph_version(&fname).await {
+                        Ok(Some(version)) => {
+                            core.mark_dirty_at(version);
+                        }
+                        _ => core.mark_dirty(),
+                    }
                 }
             }
             Ok(Err(error)) => {

@@ -505,10 +505,18 @@ async fn commit_prepared_internal_graph(
             source_version,
         )
         .await?;
-        if row_delta.preserves_node_derived_indexes() {
-            core.mark_dirty_preserving_indexes();
-        } else {
-            core.mark_dirty();
+        match (
+            committed.record.committed_version.graph_target(),
+            row_delta.preserves_node_derived_indexes(),
+        ) {
+            (Some(version), true) => {
+                core.mark_dirty_at_preserving_indexes(version);
+            }
+            (Some(version), false) => {
+                core.mark_dirty_at(version);
+            }
+            (None, true) => core.mark_dirty_preserving_indexes(),
+            (None, false) => core.mark_dirty(),
         }
     }
     Ok(committed)

@@ -36,6 +36,7 @@ async fn route_native_resource_ops(
                 graph_name,
                 verified_context,
                 persistence: persistence.clone(),
+                core: Arc::clone(ctx.core),
                 #[cfg(feature = "raft")]
                 multi_raft: multi_raft.clone(),
                 #[cfg(feature = "raft")]
@@ -56,6 +57,7 @@ async fn route_native_resource_ops(
                 graph_name,
                 verified_context,
                 persistence: persistence.clone(),
+                core: Arc::clone(ctx.core),
                 #[cfg(feature = "raft")]
                 multi_raft: multi_raft.clone(),
                 #[cfg(feature = "raft")]
@@ -868,6 +870,9 @@ async fn route_source_ingestion_request(
     // projection alone: a durable scope write the projection missed would
     // otherwise make the kernel refuse this batch as STALE_VERSION
     // (MEDULLA-DURABLE-KERNEL-R031.2).
+    // The read accounts a durable commit the projection missed, which writes the
+    // projection: it runs under the graph lock, released before the apply takes it.
+    let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
     let graph_version = match super::repository_index::stamped_graph_version(
         ctx.persistence.as_ref(),
         ctx.graph_name,
@@ -878,6 +883,7 @@ async fn route_source_ingestion_request(
         Ok(version) => version,
         Err(error) => return Response::err(ctx.req_id, error),
     };
+    drop(held);
     // A transcripts batch also becomes engine memory once its thread is committed
     // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an
     // error in it surfaces only after the thread commit, so a malformed batch keeps the refusal

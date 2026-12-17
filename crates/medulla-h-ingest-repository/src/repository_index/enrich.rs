@@ -997,6 +997,11 @@ mod worker {
                 guard.persistence.clone(),
             )
         };
+        // The read accounts a durable commit the projection missed, which writes the
+        // projection: it runs under the graph lock so it never lands between a writer's
+        // durable commit and its publication. The guard is released before the dispatch,
+        // which takes the lock itself.
+        let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
         let graph_version = match persistence {
             Some(persistence) => medulla_server_api::batch_compile::authoritative_graph_version(
                 &persistence,
@@ -1007,6 +1012,7 @@ mod worker {
             .map_err(|error| format!("REPOSITORY_ENRICH_STAMP_FAILED: {error}"))?,
             None => core.version(),
         };
+        drop(held);
         let ctx = crate::repository_index::IndexCommitContext {
             request_id: 0,
             graph_name: graph,

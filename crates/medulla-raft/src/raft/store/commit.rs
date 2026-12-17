@@ -372,7 +372,12 @@ impl MedullaStore {
                 .await?;
         } else {
             core.prepare_snapshot_publish(staged_snapshot, source_version)?;
-            core.mark_dirty();
+            match committed.record.committed_version.graph_target() {
+                Some(version) => {
+                    core.mark_dirty_at(version);
+                }
+                None => core.mark_dirty(),
+            }
         }
         Ok(())
     }

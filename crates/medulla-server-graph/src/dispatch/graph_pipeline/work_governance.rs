@@ -133,6 +133,8 @@ pub struct NativeOpCtx<'a> {
     pub graph_name: &'a str,
     pub verified_context: &'a VerifiedRequestContext,
     pub persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
+    /// The graph's serving core: a commit made through this dispatch publishes its version here.
+    pub core: Arc<medulla_graph_core::graph::GraphCore>,
     #[cfg(feature = "raft")]
     pub multi_raft: Option<std::sync::Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "raft")]
@@ -208,6 +210,7 @@ pub async fn dispatch_op_capacity_ops(
     let graph_name = ctx.graph_name;
     let verified_context = ctx.verified_context;
     let persistence = ctx.persistence;
+    let core = ctx.core;
     #[cfg(feature = "raft")]
     let multi_raft = ctx.multi_raft;
     #[cfg(feature = "raft")]
@@ -259,7 +262,7 @@ pub async fn dispatch_op_capacity_ops(
         | Method::UpdateCapacityCell { .. }
         | Method::ThrottleCapacityCell { .. }) => {
             apply_capacity_knob_defaults(&mut method);
-            capacity_commit_response(backend, &fname, method, req_id).await
+            capacity_commit_response(backend, &fname, &core, method, req_id).await
         }
         _ => unreachable!("capacity classifier and dispatch diverged"),
     }
@@ -326,17 +329,21 @@ async fn capacity_status_response(
 async fn capacity_commit_response(
     backend: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     fname: &str,
+    core: &medulla_graph_core::graph::GraphCore,
     method: Method,
     req_id: u64,
 ) -> Response {
     let declared = capacity_commit_result(&method);
-    backend
-        .commit_capacity_lease(fname, method)
-        .await
-        .map(|receipt| Response::ok(req_id, declared(&receipt)))
-        .unwrap_or_else(|error| {
-            Response::err(req_id, format!("native capacity commit failed: {error}"))
-        })
+    match backend.commit_capacity_lease(fname, method).await {
+        Ok(receipt) => {
+            // The caller holds the graph lane: publish at the version the commit made
+            // authoritative (a refused or replayed lease leaves it where it was).
+            medulla_server_api::batch_compile::publish_committed_version(backend, fname, core)
+                .await;
+            Response::ok(req_id, declared(&receipt))
+        }
+        Err(error) => Response::err(req_id, format!("native capacity commit failed: {error}")),
+    }
 }
 
 pub async fn dispatch_op_workitem_claim_capability(

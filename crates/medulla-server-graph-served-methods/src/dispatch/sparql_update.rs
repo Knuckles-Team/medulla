@@ -508,7 +508,7 @@ async fn sync_projection_to_authority(
         return Ok(());
     };
     for (graph, core) in cores {
-        medulla_server_api::batch_compile::authoritative_graph_version(
+        medulla_server_api::batch_compile::read_authoritative_graph_version(
             &persistence,
             &medulla_kernel::persist::sanitize(&graph),
             &core,
@@ -681,7 +681,9 @@ async fn create_missing_sparql_graphs(
         let response = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
             coord.state,
             request,
-            coord.verified_context.with_derived_attempt("sparql-update-create-graph"),
+            coord
+                .verified_context
+                .with_derived_attempt("sparql-update-create-graph"),
         ))
         .await;
         if let Some(refusal) = response.refusal_text() {

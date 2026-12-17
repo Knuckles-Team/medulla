@@ -2899,3 +2899,88 @@ fn graphcore_offload_then_rehydrate_preserves_data() {
     // Rehydrating a graph that is NOT offloaded is a no-op (already hot).
     assert!(!core.rehydrate_from_cold("agent:planner", &tier).unwrap());
 }
+
+// ── the write version is published at exactly the commit's version ──────────────────────────
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.2
+#[test]
+fn accounting_a_commit_then_publishing_it_ends_at_that_version() {
+    let core = GraphCore::new();
+    core.mark_dirty();
+    core.mark_dirty();
+    assert_eq!(core.version(), 2);
+    assert!(core.account_durable_version(3), "the counter moves to 3");
+    assert_eq!(core.version(), 3);
+    // The publication of the same commit follows the accounting: still 3, not 4.
+    assert!(!core.mark_dirty_at(3));
+    assert_eq!(core.version(), 3);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.2
+#[test]
+fn publishing_a_version_twice_leaves_it_there_and_never_lowers_it() {
+    let core = GraphCore::new();
+    assert!(core.mark_dirty_at(5));
+    assert!(!core.mark_dirty_at(5));
+    assert_eq!(core.version(), 5);
+    // A version below the counter is a divergence the caller reports, not one hidden.
+    assert!(!core.account_durable_version(4));
+    assert_eq!(core.version(), 5);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.2
+#[test]
+fn concurrent_accounting_of_one_commit_never_exceeds_it() {
+    for _ in 0..200 {
+        let core = Arc::new(GraphCore::new());
+        for _ in 0..6 {
+            core.mark_dirty();
+        }
+        let handles: Vec<_> = (0..4)
+            .map(|index| {
+                let core = Arc::clone(&core);
+                std::thread::spawn(move || {
+                    if index % 2 == 0 {
+                        core.account_durable_version(7);
+                    } else {
+                        core.mark_dirty_at(7);
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("the accounting thread ends");
+        }
+        assert_eq!(core.version(), 7);
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.2
+#[test]
+fn a_cache_built_while_the_counter_stood_at_the_version_is_retired_by_its_publication() {
+    let core = GraphCore::new();
+    core.add_node("a".into(), props(serde_json::json!({"type": "Doc"})));
+    // The commit is accounted before its data is applied.
+    core.account_durable_version(1);
+    assert_eq!(core.get_nodes_by_label("Doc", 0).len(), 1);
+    // The data of the commit lands, and the publication finds the counter already at 1.
+    core.add_node("b".into(), props(serde_json::json!({"type": "Doc"})));
+    core.mark_dirty_at(1);
+    assert_eq!(core.version(), 1);
+    assert_eq!(
+        core.get_nodes_by_label("Doc", 0).len(),
+        2,
+        "the label index built at version 1 was retired"
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R031.2
+#[test]
+fn a_version_read_before_the_commit_differs_from_the_version_after_it() {
+    // The check of a transaction staged before a commit compares the version it began at
+    // with the current one; the exact publication still moves it.
+    let core = GraphCore::new();
+    let began = core.version();
+    core.mark_dirty_at(began + 1);
+    assert_ne!(core.version(), began);
+}

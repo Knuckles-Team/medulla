@@ -770,6 +770,34 @@ mod tests {
         assert_eq!(unpersisted, 3);
     }
 
+    /// An unlocked reader of the authoritative version sits between a writer's durable
+    /// commit and its publication: the durable version is 3, the projection 2. The
+    /// read-only form answers 3 and leaves the projection at 2, so no reader sees the
+    /// version of the commit with the content of the one before.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.2
+    #[tokio::test]
+    async fn an_unlocked_reader_between_commit_and_publish_does_not_move_the_projection() {
+        use medulla_server_api::api::persistence::PersistenceBackend;
+        let core = medulla_graph_core::graph::GraphCore::new();
+        core.mark_dirty();
+        core.mark_dirty();
+        let ahead: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(3));
+        let read =
+            medulla_server_api::batch_compile::read_authoritative_graph_version(&ahead, "g", &core)
+                .await
+                .expect("the durable version is readable");
+        assert_eq!(read, 3);
+        assert_eq!(core.version(), 2, "the read did not write the projection");
+        // The writer then publishes its own commit at exactly version 3.
+        core.mark_dirty_at(3);
+        assert_eq!(core.version(), 3);
+        // A locked accounting after the publication changes nothing.
+        let stamped = super::stamped_graph_version(Some(&ahead), "g", &core)
+            .await
+            .expect("equal versions agree");
+        assert_eq!((stamped, core.version()), (3, 3));
+    }
+
     /// A caller cannot claim the repository-snapshot class on the public
     /// envelope method to reach the repository-content screening rule.
     #[test]

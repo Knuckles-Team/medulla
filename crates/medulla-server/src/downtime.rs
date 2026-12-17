@@ -607,11 +607,36 @@ impl TickEffects for StateEffects {
         request: CapacityAcquireRequest,
     ) -> EffectFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            let fname = medulla_kernel::persist::sanitize(COMMONS);
-            let receipt = self
-                .backend
-                .commit_capacity_lease(&fname, Method::AcquireCapacity { request })
-                .await?;
+            // The commit admits a maintenance batch in the commons scope: it runs under that
+            // graph's lane and publishes at the version it made authoritative. The commit
+            // runs as its own task, so the bound below can refuse this lease with a typed
+            // retryable error without cancelling a commit that is already in flight: a
+            // commit that lands after the bound still holds the lane until it has published
+            // its version, so no other writer reads the scope between the commit and its
+            // publication. A retry carries the same idempotency key and replays the lease.
+            let bound = std::time::Duration::from_secs(10);
+            let retry = || {
+                format!(
+                    "{}: the capacity ledger did not answer within {}s; retry the lease",
+                    medulla_types_contract::contract::EngineErrorCode::EngineUnavailable.as_str(),
+                    bound.as_secs()
+                )
+            };
+            let state = Arc::clone(&self.state);
+            let backend = Arc::clone(&self.backend);
+            let commit = tokio::spawn(async move {
+                medulla_server_api::batch_compile::commit_capacity_lease_published(
+                    &state,
+                    &backend,
+                    COMMONS,
+                    Method::AcquireCapacity { request },
+                )
+                .await
+            });
+            let receipt = tokio::time::timeout(bound, commit)
+                .await
+                .map_err(|_| retry())?
+                .map_err(|error| format!("INTERNAL: the capacity lease commit stopped: {error}"))??;
             let result: CapacityAcquireResult = rmp_serde::from_slice(&receipt)
                 .map_err(|error| format!("capacity receipt is unreadable: {error}"))?;
             Ok(matches!(

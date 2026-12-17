@@ -90,6 +90,13 @@ where
         CommitFinalizeOptions {
             durability_already_committed: true,
             preserve_node_indexes: indexes_maintained,
+            // The receipt of this commit names the version it made authoritative.
+            committed_version: match committed.record.committed_version {
+                medulla_mutation_types::mutation_scope::CommittedVersion::Graph {
+                    target, ..
+                } => Some(target),
+                _ => None,
+            },
         },
     )
     .await

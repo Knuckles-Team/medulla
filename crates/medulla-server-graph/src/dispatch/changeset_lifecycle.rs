@@ -377,7 +377,10 @@ fn operations(
     operations
 }
 
-/// The `upsert_edge` operation of one derived edge between graph node ids.
+/// The `upsert_edge` operation of one derived edge between graph node ids. It is written
+/// through [`typed_edge_operations`] (see `apply`), so it replaces only the edge of its own
+/// relationship and leaves any other edge of the pair, such as the `boundTest` the index
+/// wrote between a row and its test file.
 fn edge_operation(edge: &DerivedEdge, verified: &VerifiedRequestContext) -> Value {
     let mut properties = Map::new();
     properties.insert("relationship".into(), edge.kind.name().into());
@@ -401,8 +404,10 @@ async fn apply(
     repo: &str,
     operations: Vec<Value>,
 ) -> Result<(), String> {
-    let operations_msgpack = rmp_serde::to_vec_named(&operations)
-        .map_err(|_| "lifecycle batch encoding failed".to_string())?;
+    let operations_msgpack = rmp_serde::to_vec_named(
+        &medulla_source_types::lifecycle::typed_edge_operations(operations),
+    )
+    .map_err(|_| "lifecycle batch encoding failed".to_string())?;
     let method = Method::BatchUpdate { operations_msgpack };
     // MEDULLA-TYPED-PACKS-R822: this lifecycle batch is one engine-issued
     // commit of the served call, after its registry append (and, on the

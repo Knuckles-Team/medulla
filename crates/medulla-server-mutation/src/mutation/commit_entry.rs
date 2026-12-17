@@ -31,6 +31,11 @@ pub(super) struct CommitPrep {
 pub(super) struct CommitFinalizeOptions {
     pub(super) durability_already_committed: bool,
     pub(super) preserve_node_indexes: bool,
+    /// The authoritative scope version the durable commit of this write made, when the
+    /// caller holds its receipt. The serving counter is then published at exactly that
+    /// version: counting one more would count a commit twice once a reader has accounted
+    /// it. `None` counts the next version (an in-memory write has no durable version).
+    pub(super) committed_version: Option<u64>,
 }
 
 /// Steps 1-3 of the commit gateway (CONCEPT:MEDULLA-P0-2): Write-authz, idempotency-replay
@@ -146,7 +151,12 @@ pub(super) async fn commit_finalize(
     }
 
     // 5. Mark the graph dirty (checkpoint scheduling). Idempotent flag set.
-    commit_finalize_mark_dirty(ctx, plan, options.preserve_node_indexes);
+    commit_finalize_mark_dirty(
+        ctx,
+        plan,
+        options.preserve_node_indexes,
+        options.committed_version,
+    );
 
     // 6. Durable commit -- reuses the EXISTING `PersistenceBackend` plumbing.
     if !options.durability_already_committed
@@ -179,14 +189,20 @@ pub(super) fn commit_finalize_mark_dirty(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,
     preserve_node_indexes: bool,
+    committed_version: Option<u64>,
 ) {
     if !plan.mutates {
         return;
     }
-    if preserve_node_indexes {
-        ctx.core.mark_dirty_preserving_indexes();
-    } else {
-        ctx.core.mark_dirty();
+    match (committed_version, preserve_node_indexes) {
+        (Some(version), true) => {
+            ctx.core.mark_dirty_at_preserving_indexes(version);
+        }
+        (Some(version), false) => {
+            ctx.core.mark_dirty_at(version);
+        }
+        (None, true) => ctx.core.mark_dirty_preserving_indexes(),
+        (None, false) => ctx.core.mark_dirty(),
     }
 }
 
@@ -368,6 +384,7 @@ where
             CommitFinalizeOptions {
                 durability_already_committed: true,
                 preserve_node_indexes: false,
+                committed_version: None,
             },
         )
         .await;

@@ -184,25 +184,31 @@ SPEC_PATH = "specs/demo/requirements.md"
 TEST_PATH = "tests/test_journey.py"
 
 
-def _row_ids() -> list[str]:
-    return [f"DEMO-J-R{n:04d}" for n in range(1, ROWS + 1)]
+def _row_ids(rows: int = ROWS) -> list[str]:
+    return [f"DEMO-J-R{n:04d}" for n in range(1, rows + 1)]
 
 
-def _journey_files() -> list[tuple[str, bytes]]:
-    """A generated tree: 2,000 rows and a test file that binds the first 500."""
-    rows = "".join(
+def _journey_files(
+    rows: int = ROWS, bound: int = VERIFIED_ROWS
+) -> list[tuple[str, bytes]]:
+    """A generated tree: ``rows`` rows, and a test file binding the first ``bound``."""
+    ids = _row_ids(rows)
+    table = "".join(
         f"| `{row}` | **Row.** Caller chain: `serve` -> `src/demo.py:1`. | "
         f"Test: `tests/test_journey.py::test_row` (L3). |\n"
-        for row in _row_ids()
+        for row in ids
     )
     spec = (
-        "# Requirements\n\n| ID | Requirement | Acceptance |\n|----|----|----|\n" + rows
+        "# Requirements\n\n| ID | Requirement | Acceptance |\n|----|----|----|\n"
+        + table
     )
-    tests = "".join(f"# spec: {row}\n" for row in _row_ids()[:VERIFIED_ROWS])
+    tests = "".join(f"# spec: {row}\n" for row in ids[:bound])
     return [(SPEC_PATH, spec.encode()), (TEST_PATH, tests.encode())]
 
 
-async def _land_journey_tree(client, graph: str, files, person: str) -> str:
+async def _land_journey_tree(
+    client, graph: str, files, person: str, landed_rows: int = LANDED_ROWS
+) -> str:
     """Land the tree and one changeset that cites the first 1,000 rows through
     ``SubmitChangeset``, then ingest the same tree through ``IndexRepository``.
     Returns the id of the changeset.
@@ -227,7 +233,7 @@ async def _land_journey_tree(client, graph: str, files, person: str) -> str:
             }
         },
     )
-    cited = ", ".join(_row_ids()[:LANDED_ROWS])
+    cited = ", ".join(_row_ids(landed_rows)[:landed_rows])
     paths = []
     for path, data in files:
         digest = await lander.blob.store(data)
@@ -301,7 +307,9 @@ async def _land_journey_tree(client, graph: str, files, person: str) -> str:
     return receipt["changeset"]["id"]
 
 
-async def _journey(body):
+async def _journey(
+    body, rows: int = ROWS, landed: int = LANDED_ROWS, bound: int = VERIFIED_ROWS
+):
     graph = f"sdlc-status-{uuid.uuid4().hex[:8]}"
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
@@ -316,7 +324,7 @@ async def _journey(body):
         await client.tenants.create(graph, "Global")
         try:
             changeset = await _land_journey_tree(
-                client, graph, _journey_files(), person
+                client, graph, _journey_files(rows, bound), person, landed
             )
             return await body(client, graph, changeset)
         finally:
@@ -344,3 +352,28 @@ def test_status_journey_over_2000_rows():
             assert row["state"] == "LANDED" and row["verified_by"] == []
         else:
             assert row["state"] == "SPECIFIED" and row["landed_by"] == []
+
+
+# spec: MEDULLA-SDLC-R005.3
+@pytest.mark.spec("MEDULLA-SDLC-R005.3")
+def test_landed_row_with_a_passing_bound_test_answers_verified():
+    """The journey's served route over four rows: R1 is landed and bound to a test
+    file (VERIFIED), R2 is landed with no bound test (LANDED), R3 and R4 are cited by
+    no changeset (SPECIFIED). The stored ``rowStatus`` of R1 and the served answer
+    agree: the lifecycle accept of the index must not replace the ``boundTest`` edge
+    the index wrote between the row and its test file."""
+
+    async def body(client, graph, changeset):
+        return _body(await client.spec_status(graph, changeset, graph))
+
+    # 4 rows, the first 2 landed, the first 1 bound to a test.
+    answer = asyncio.run(_journey(body, rows=4, landed=2, bound=1))
+    rows = {row["id"]: row for row in answer["rows"]}
+    assert {row_id: row["state"] for row_id, row in rows.items()} == {
+        "DEMO-J-R0001": "VERIFIED",
+        "DEMO-J-R0002": "LANDED",
+        "DEMO-J-R0003": "SPECIFIED",
+        "DEMO-J-R0004": "SPECIFIED",
+    }
+    assert rows["DEMO-J-R0001"]["verified_by"] == [TEST_PATH]
+    assert rows["DEMO-J-R0002"]["verified_by"] == []
