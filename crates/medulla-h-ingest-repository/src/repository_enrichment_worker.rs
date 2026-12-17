@@ -178,6 +178,13 @@ mod worker {
                 let persistence = Arc::clone(&park_persistence);
                 Box::pin(async move {
                     {
+                        // The park admits a maintenance batch in the graph's scope: it
+                        // runs under that graph's lane, like every committer of the scope.
+                        let _lane =
+                            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(
+                                &graph,
+                            )
+                            .await;
                         persistence.park_enrichment_budget(&graph, park).await?;
                         persistence.release_mutation_outbox(&graph, &lease).await
                     }

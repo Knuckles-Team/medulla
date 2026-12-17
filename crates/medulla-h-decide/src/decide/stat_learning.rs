@@ -866,13 +866,17 @@ async fn acquire_cycle_lease(
         token_budget: None,
         queue_ttl_ms: None,
     };
-    persistence
-        .commit_capacity_lease(
-            &medulla_kernel::persist::sanitize(&eval.logical),
-            Method::AcquireCapacity { request: acquire },
-        )
-        .await
-        .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
+    {
+        let _lane =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&eval.logical).await;
+        persistence
+            .commit_capacity_lease(
+                &medulla_kernel::persist::sanitize(&eval.logical),
+                Method::AcquireCapacity { request: acquire },
+            )
+            .await
+            .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
+    }
     Ok(lease_id)
 }
 
@@ -958,12 +962,16 @@ async fn acquire_drift_lease(
     };
     tracing::debug!(target: "medulla::drift", graph = logical, cell, refreshing = refreshing.is_some(), "drift lease requested");
     let started = std::time::Instant::now();
-    let committed = persistence
-        .commit_capacity_lease(
-            &medulla_kernel::persist::sanitize(logical),
-            Method::AcquireCapacity { request: acquire },
-        )
-        .await;
+    let committed = {
+        let _lane =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(logical).await;
+        persistence
+            .commit_capacity_lease(
+                &medulla_kernel::persist::sanitize(logical),
+                Method::AcquireCapacity { request: acquire },
+            )
+            .await
+    };
     tracing::debug!(target: "medulla::drift", graph = logical, elapsed_ms = started.elapsed().as_millis() as u64, granted = committed.is_ok(), "drift lease answered");
     committed.map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
     Ok(lease_id)

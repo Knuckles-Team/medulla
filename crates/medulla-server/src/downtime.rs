@@ -608,6 +608,10 @@ impl TickEffects for StateEffects {
     ) -> EffectFuture<'a, Result<bool, String>> {
         Box::pin(async move {
             let fname = medulla_kernel::persist::sanitize(COMMONS);
+            // The commit admits a maintenance batch in the commons scope: it runs under
+            // that graph's lane, like every committer of the scope.
+            let _lane =
+                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(COMMONS).await;
             let receipt = self
                 .backend
                 .commit_capacity_lease(&fname, Method::AcquireCapacity { request })
