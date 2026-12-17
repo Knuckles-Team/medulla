@@ -72,6 +72,12 @@ pub(super) struct AggregateRow {
 pub(super) trait ProfileSource {
     /// The dataset's catalog name.
     fn dataset(&self) -> &str;
+    /// The relation a pushed statement reads: the dataset's own name, which for a table of an
+    /// attached source is the table's name inside that source, never the catalog name that
+    /// prefixes it with the source (`orders`, not `src.orders`).
+    fn relation(&self) -> &str {
+        self.dataset()
+    }
     /// The source dialect.
     fn dialect(&self) -> ProfileDialect;
     /// Run one aggregate statement through the federated pushdown path.
@@ -361,7 +367,7 @@ pub(super) fn profile_column(
         hll.insert(value.as_str());
     }
     let (rows, nulls, min, max, method) = if pushdown {
-        let statement = aggregate_statement(source.dialect(), source.dataset(), column);
+        let statement = aggregate_statement(source.dialect(), source.relation(), column);
         let agg = source.push_aggregate(&statement).map_err(unsupported)?;
         let nulls = agg.rows.saturating_sub(agg.non_null);
         (agg.rows, nulls, agg.min, agg.max, ProfileMethod::Pushdown)
@@ -568,6 +574,10 @@ impl ProfileSource for SqlSourceTable {
 
     fn dialect(&self) -> ProfileDialect {
         self.dialect
+    }
+
+    fn relation(&self) -> &str {
+        &self.table
     }
 
     fn push_aggregate(&self, statement: &str) -> Result<AggregateRow, String> {
