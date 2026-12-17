@@ -661,6 +661,79 @@ fn mutation_batch_write_budgets_leave_no_graph_or_receipt_effects() {
     let _ = std::fs::remove_file(collection_path);
 }
 
+/// A batch stamped from the scope's version is refused `STALE_VERSION` when any other
+/// batch of the same scope commits between the stamp and its own commit: the kernel
+/// checks the stamp against the authoritative version at the commit, so the race is a
+/// refusal, never a lost or doubled write. This is the window the graph lane closes:
+/// every committer of a graph scope (the transaction commit, the audit append, the
+/// capacity ledger, the enrichment park) runs under that graph's lane, so none lands
+/// between another's version read and its commit. A restamp from the new version
+/// commits, which is what a lane-serialized writer sees.
+// spec: MEDULLA-DURABLE-KERNEL-R031.4
+#[test]
+fn a_batch_stamped_before_another_commit_lands_is_refused_stale_version() {
+    let path = temp_path("stamped-before-a-second-commit");
+    let db = open(&path);
+    let stamped = read_mutation_graph_version(&db, "graph-a").unwrap();
+    assert_eq!(stamped, 3, "the fixture scope starts at version 3");
+
+    // Both batches are stamped from the same read; the second one commits first.
+    let mut first = batch("batch-stamped", "idem-stamped");
+    first.version_expectation = VersionExpectation::Graph(stamped);
+    first
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("the stamped fixture reseals its final body");
+    let mut between = batch("batch-between", "idem-between");
+    between.version_expectation = VersionExpectation::Graph(stamped);
+    between
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("the intervening fixture reseals its final body");
+    commit_at(&db, &between, None).unwrap();
+    assert_eq!(
+        read_mutation_graph_version(&db, "graph-a").unwrap(),
+        stamped + 1
+    );
+
+    let refused = commit_at(&db, &first, None).unwrap_err();
+    assert!(
+        refused.contains(&format!(
+            "STALE_VERSION: mutation scope expected version {stamped} but authoritative version is {}",
+            stamped + 1
+        )),
+        "got: {refused}"
+    );
+    assert!(
+        read_mutation_batch_for_graph(&db, "graph-a", "batch-stamped")
+            .unwrap()
+            .is_none(),
+        "the refused batch left no record"
+    );
+    assert_eq!(
+        read_mutation_graph_version(&db, "graph-a").unwrap(),
+        stamped + 1,
+        "the refusal did not move the scope"
+    );
+
+    // A writer that reads the version after the other commit stamps it and commits.
+    first.version_expectation = VersionExpectation::Graph(stamped + 1);
+    first
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("the restamped fixture reseals its final body");
+    commit_at(&db, &first, None).unwrap();
+    assert_eq!(
+        read_mutation_graph_version(&db, "graph-a").unwrap(),
+        stamped + 2
+    );
+    drop(db);
+    let _ = std::fs::remove_file(path);
+}
+
 #[test]
 fn missing_graph_version_is_initial_zero_not_caller_seeded() {
     let path = temp_path("missing-version");
