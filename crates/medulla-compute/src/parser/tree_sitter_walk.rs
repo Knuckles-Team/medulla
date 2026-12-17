@@ -434,6 +434,15 @@ fn emit_class_symbol(
         return scope.to_string();
     };
     let mut extra = HashMap::new();
+    // Lean 4 (MEDULLA-REPO-INGEST-R012): the grammar parses Lean's `class`
+    // keyword as a `structure` node, so the shared table sees one kind for
+    // both; the leading keyword token of the pinned grammar restores the
+    // distinction the shared vocabulary already carries ("class"/"struct").
+    let detail = if state.language == "lean" {
+        lean_class_detail(node, source, detail)
+    } else {
+        detail
+    };
     // CONCEPT:MEDULLA-KG.compute.type-scope-resolved-call — inheritance/realization facts across grammars.
     let (inherits, realizes) = class_relations(node, source, state.language);
     extra.insert("scope".to_string(), scope.to_string());
@@ -504,9 +513,92 @@ fn emit_function_symbol(
     if state.language == "python" {
         append_python_function_metrics(node, source, &name, &mut extra);
     }
+    // Lean 4 (MEDULLA-REPO-INGEST-R012): one `definition` node kind carries
+    // def/theorem/lemma/abbrev (the keyword on its `kind` field) plus the
+    // aliased `instance` declarations, so the shared table's detail is only
+    // `definition`; the language-scoped seam stamps the real kind_detail —
+    // the theorem-vs-definition filter R012.2 reads — and, for the
+    // proof-carrying kinds, the proof-by-reference pair.
+    let detail = if state.language == "lean" {
+        let detail = lean_declaration_detail(node, source, detail);
+        if matches!(detail, "theorem" | "lemma") {
+            append_lean_proof_reference(node, source, &mut extra);
+        }
+        detail
+    } else {
+        detail
+    };
     let qualified = join_qualified(qual, &name, state.language);
     emit_symbol(
         node, source, "Function", detail, name, qualified, extra, state,
+    );
+}
+
+/// Lean 4 `structure`/`class` (MEDULLA-REPO-INGEST-R012): the grammar parses
+/// Lean's `class` keyword as the SAME `structure` node kind, so the shared
+/// table's detail is one string for both. The pinned grammar's first child of
+/// a `structure` node is always its leading keyword token (`class` or
+/// `structure` — an anonymous token, hence read positionally); an error-
+/// recovered node whose first child is not the keyword keeps the table's
+/// detail. `inductive`/`class_inductive` need no refinement: their kinds are
+/// distinct and already carry the right detail.
+fn lean_class_detail<'a>(node: Node<'_>, source: &[u8], detail: &'a str) -> &'a str {
+    if node.kind() != "structure" {
+        return detail;
+    }
+    let mut cursor = node.walk();
+    match cursor.goto_first_child().then(|| cursor.node()) {
+        Some(first) if get_node_text(first, source) == "class" => "class",
+        _ => detail,
+    }
+}
+
+/// Lean 4 `definition` (MEDULLA-REPO-INGEST-R012): the `kind` field carries
+/// the `def`/`theorem`/`lemma`/`abbrev` keyword; a `definition` node WITHOUT
+/// a `kind` field is an aliased `instance` declaration (the grammar aliases
+/// `_instance_decl` onto `definition` and gives it no `kind` field). Any
+/// other kind (`example`/`axiom`/`opaque`) passes the table's detail through.
+fn lean_declaration_detail<'a>(node: Node<'_>, source: &[u8], detail: &'a str) -> &'a str {
+    let Some(kind) = node.child_by_field_name("kind") else {
+        // No `kind` field on a `definition` node: the aliased `instance` form.
+        return if node.kind() == "definition" {
+            "instance"
+        } else {
+            detail
+        };
+    };
+    match get_node_text(kind, source).as_str() {
+        "def" => "def",
+        "theorem" => "theorem",
+        "lemma" => "lemma",
+        "abbrev" => "abbrev",
+        _ => detail,
+    }
+}
+
+/// Lean 4 proof by reference (MEDULLA-REPO-INGEST-R012.2): a
+/// proof-carrying declaration stores `proof_digest` — the lowercase-hex
+/// SHA-256 of the proof-term bytes — plus `proof_span`, the byte range the
+/// term occupies in the indexed file, and NEVER the proof text itself (the
+/// same no-document-text discipline MEDULLA-REPO-INGEST-R002.1.5 holds for
+/// the graph). The first `body` field node is the proof term of the `:=`
+/// form; a `where`-style declaration's first body clause gets the same
+/// honest reference treatment. `sorry` adjudication is a checker job, not a
+/// parser job: a sorry-bearing proof is indexed with its digest and span
+/// like any other.
+fn append_lean_proof_reference(node: Node, source: &[u8], extra: &mut HashMap<String, String>) {
+    let Some(body) = node.child_by_field_name("body") else {
+        return;
+    };
+    let mut hasher = Sha256::new();
+    hasher.update(&source[body.start_byte()..body.end_byte()]);
+    extra.insert(
+        "proof_digest".to_string(),
+        format!("{:x}", hasher.finalize()),
+    );
+    extra.insert(
+        "proof_span".to_string(),
+        format!("{}-{}", body.start_byte(), body.end_byte()),
     );
 }
 
@@ -576,7 +668,14 @@ fn emit_raw_edge(node: Node, source: &[u8], state: &mut WalkState) {
         | "use_declaration"
         | "using_statement" // Julia (CONCEPT:EH-281).
         | "use_statement" // Fortran (CONCEPT:EH-281).
-        | "preproc_include" => import_module(node, source)
+        | "preproc_include" // C/C++ and DreamMaker `#include "x"`.
+        // Lean 4 `import` (MEDULLA-REPO-INGEST-R012) — the module path is the
+        // dotted run on the `module` field, read by `import_module`'s
+        // `field_run_text`. JavaScript's and Kotlin's bare `import` node kinds
+        // (the only other registered grammars carrying that kind — audited
+        // against their node-types.json) declare no fields at all, so they
+        // resolve to `None` here exactly as before.
+        | "import" => import_module(node, source)
             .map(|module| append_raw_edge(module, "depends_on_raw", state)),
         // Pascal `uses a, b;` (CONCEPT:EH-281) — one edge per comma-separated
         // unit, unlike every other import kind above which names exactly one
