@@ -892,14 +892,18 @@ async fn submit(
     graph: &str,
     method: Method,
 ) -> Result<(), String> {
-    let (anonymous, server) = {
+    let (anonymous, server, principal) = {
         let state = state.read().await;
-        (state.local_anonymous, state.context.clone())
+        (
+            state.local_anonymous,
+            state.context.clone(),
+            engine_principal(&state.isolation.system_agent_ids()),
+        )
     };
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!("{MIGRATION_SERVICE}:{graph}")))
     } else {
-        engine_root_context(&server, graph)?
+        engine_root_context(&server, graph, &principal)?
     };
     let request = medulla_protocol_types::protocol::Request {
         id: 0,
@@ -917,6 +921,19 @@ async fn submit(
     }
 }
 
+/// The System identity the migration acts as: the deployment's own registered System
+/// identity (the first by id), so the isolation layer resolves it like any caller's.
+/// The deployment bootstraps exactly one System identity under a name of its own
+/// choosing, so the fixed [`ENGINE_ROOT`] name is only the answer when none is
+/// registered yet (the migration is then refused with `ACCESS_DENIED` instead of
+/// being admitted under a name the policy has never seen).
+fn engine_principal(system_agent_ids: &[String]) -> String {
+    system_agent_ids
+        .first()
+        .cloned()
+        .unwrap_or_else(|| ENGINE_ROOT.to_string())
+}
+
 /// The context one migration graph's rewrites commit under
 /// (MEDULLA-PLACEMENT-R790.3, the Namespace-migration row): the migration acts
 /// as [`ENGINE_ROOT`], the one System identity the isolation layer bootstraps
@@ -931,9 +948,10 @@ async fn submit(
 fn engine_root_context(
     server: &medulla_server_api_knob_config::server_context::ServerContext,
     graph: &str,
+    principal: &str,
 ) -> Result<VerifiedRequestContext, String> {
     let policy = server.request_policy()?;
-    let principal = ENGINE_ROOT.to_string();
+    let principal = principal.to_string();
     Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
         medulla_identity_core_types::acl::RequestContextClaims {
             principal: principal.clone(),
@@ -1223,6 +1241,14 @@ mod tests {
     }
 
     // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn the_migration_acts_as_the_deployments_own_system_identity() {
+        let bootstrapped = vec!["service:operator".to_string(), "zeta".to_string()];
+        assert_eq!(super::engine_principal(&bootstrapped), "service:operator");
+        assert_eq!(super::engine_principal(&[]), super::ENGINE_ROOT);
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
     #[cfg(feature = "test-support")]
     #[test]
     fn the_migration_runs_as_engine_root_with_its_rows_scope_set() {
@@ -1236,7 +1262,8 @@ mod tests {
         // naming the graph it rewrites.
         let server = medulla_server_api_knob_config::server_context::ServerContext::fixture();
         let policy = server.request_policy().expect("the fixture policy");
-        let context = super::engine_root_context(&server, "tenant-graph").expect("the mint");
+        let context = super::engine_root_context(&server, "tenant-graph", super::ENGINE_ROOT)
+            .expect("the mint");
         assert!(context.is_authenticated());
         assert_eq!(context.principal(), "engine-root");
         assert_eq!(context.agent_id(), "engine-root");
