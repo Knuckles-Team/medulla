@@ -59,8 +59,6 @@ use medulla_work_types::jobs::JobKind;
 
 #[cfg(feature = "program-optimization")]
 use medulla_modality::OpaqueRef;
-#[cfg(feature = "program-optimization")]
-use medulla_program::ProgramRevisionIdentity;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;

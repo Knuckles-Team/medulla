@@ -23,13 +23,13 @@ pub mod memory_events;
 pub mod quality;
 pub mod read_blame;
 // The sdlc and read-path-history handlers moved down to the request-boundary
-// partition (MEDULLA-CONTRACT-R077.3); the arms' own read-path arms resolve them
-// through these private imports, and external callers name the boundary crate
-// directly (MEDULLA-SDLC-R021.8).
+// partition (MEDULLA-CONTRACT-R077.3); the arms' own read-path arms resolve
+// read-path-history through this private import, and external callers name the
+// boundary crate directly (MEDULLA-SDLC-R021.8).
+#[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_router_arms_request_boundary::dispatch::router::read_path_history;
 pub mod record_reads;
 pub mod schema_drift;
-use medulla_server_router_arms_request_boundary::dispatch::router::sdlc;
 pub mod service_control;
 pub mod source_bisect;
 pub mod submit_symbol_edit;
