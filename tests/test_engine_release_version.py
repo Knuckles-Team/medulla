@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import configparser
 import re
 from pathlib import Path
 
@@ -14,7 +13,6 @@ pytestmark = pytest.mark.no_engine
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = ROOT / "crates"
 VERSION_CRATE = CRATES / "medulla-version"
-BUMPVERSION = ROOT / ".config/bumpversion.cfg"
 
 _PKG_VERSION = re.compile(r'env!\s*\(\s*"CARGO_PKG_VERSION"\s*\)')
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -73,15 +71,9 @@ def test_only_medulla_version_reads_the_package_version() -> None:
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.12")
 def test_medulla_version_moves_with_the_engine_release() -> None:
-    config = configparser.ConfigParser(interpolation=None)
-    config.read(BUMPVERSION, encoding="utf-8")
-    current = config["bumpversion"]["current_version"]
+    current = _package_version(ROOT / "Cargo.toml")
     assert _package_version(VERSION_CRATE / "Cargo.toml") == current
-    assert _package_version(ROOT / "Cargo.toml") == current
-    assert config.has_section("bumpversion:file:crates/medulla-version/Cargo.toml")
-    lock_section = "bumpversion:file(medulla-version):Cargo.lock"
-    assert config.has_section(lock_section)
-    assert 'name = "medulla-version"' in config[lock_section]["search"]
+    assert not (ROOT / ".config/bumpversion.cfg").exists()
     lock = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
     assert f'name = "medulla-version"\nversion = "{current}"\n' in lock
     members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))

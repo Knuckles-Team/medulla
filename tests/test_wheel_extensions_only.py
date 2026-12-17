@@ -30,9 +30,10 @@ def test_wheel_base_is_the_extension_crate_not_the_server_bin() -> None:
     pyengine = tomllib.loads((ROOT / "crates/medulla-pyengine/Cargo.toml").read_text())
     # maturin takes the wheel version from the manifest it builds.
     assert pyengine["package"]["version"] == root["package"]["version"]
-    bump = (ROOT / ".config/bumpversion.cfg").read_text()
-    assert "[bumpversion:file:crates/medulla-pyengine/Cargo.toml]" in bump
-    assert "[bumpversion:file(medulla-pyengine):Cargo.lock]" in bump
+    lock = (ROOT / "Cargo.lock").read_text()
+    assert (
+        f'name = "medulla-pyengine"\nversion = "{root["package"]["version"]}"\n' in lock
+    )
     backend = (ROOT / "build_backend.py").read_text()
     assert "ENGINE_MANIFEST" not in backend
     assert "NUMERIC_MANIFEST" in backend

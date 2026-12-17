@@ -17,8 +17,6 @@ dfs
 dijkstra
 maturin
 tomllib
-bumpversion
-bump2version
 hadolint
 vulture
 codespell

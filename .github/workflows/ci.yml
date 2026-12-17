@@ -1620,11 +1620,11 @@ jobs:
   # touches code builds the distributions at one deterministic PEP 440 dev
   # version — N the commits since the last v* tag, the base the next stable
   # cut computes from the same conventional-commit kinds (the pipelines train
-  # script's `dev` over the repo's own bumpversion.cfg) — and uploads the
+  # script's `dev` over the version `autoversioner` reads) — and uploads the
   # dev-dists-* artifacts the pre-release publisher (R084.2) and the promote's
   # rebuild proof (R084.3) consume. Every leg stamps the version ephemerally
-  # in its own checkout: bump2version with the train script's generated dev
-  # overlay over the repo's own `.config/bumpversion.cfg` — the semver `-devN`
+  # in its own checkout: `autoversioner set` with the dev version, which writes
+  # the semver `-devN`
   # spelling in the manifests, the PEP 440 `.devN` spelling in the wheel the
   # build normalizes to (MEDULLA-CONTRACT-R084.5). The tracked tree and the
   # repo config never change, and nothing builds on a docs-only push, a pull
@@ -1689,13 +1689,7 @@ jobs:
           count="$(git rev-list --count "$range")"
           git log "$range" --format=%H%x1f%B%x00 > "$RUNNER_TEMP/commits.bin"
           PY="$(command -v python3 || command -v python)"
-          current="$("$PY" - <<'PYEOF'
-          import configparser
-          parser = configparser.ConfigParser()
-          parser.read(".config/bumpversion.cfg", encoding="utf-8")
-          print(parser["bumpversion"]["current_version"].strip())
-          PYEOF
-          )"
+          current="$("$PY" -m pip install --quiet "autoversioner>=25.0.1" >&2 && "$PY" -m autoversioner show --json | "$PY" -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
           kind="$("$PY" .pipeline-contract/scripts/release_train_version.py kind < "$RUNNER_TEMP/commits.bin")"
           dev="$("$PY" .pipeline-contract/scripts/release_train_version.py dev \
             --current-version "$current" --kind "$kind" --count "$count")"
@@ -1708,11 +1702,8 @@ jobs:
         run: |
           set -euo pipefail
           PY="$(command -v python3 || command -v python)"
-          "$PY" -m pip install --quiet "bump2version==1.0.1"
-          "$PY" .pipeline-contract/scripts/release_train_version.py overlay \
-            --config .config/bumpversion.cfg --out "$RUNNER_TEMP/dev-overlay.cfg"
-          "$PY" -m bumpversion patch --new-version "$DEV_VERSION" \
-            --config-file "$RUNNER_TEMP/dev-overlay.cfg" --no-commit --no-tag --allow-dirty
+          "$PY" -m pip install --quiet "autoversioner>=25.0.1"
+          "$PY" -m autoversioner set "$DEV_VERSION" --allow-dirty
           semver="$(printf '%s' "$DEV_VERSION" | sed -E 's/\.dev([0-9]+)$/-dev\1/')"
           grep -q "^version = \"$semver\"$" Cargo.toml
       - name: Bind build time to the source revision
@@ -1807,13 +1798,7 @@ jobs:
           fi
           count="$(git rev-list --count "$range")"
           git log "$range" --format=%H%x1f%B%x00 > "$RUNNER_TEMP/commits.bin"
-          current="$(python3 - <<'PYEOF'
-          import configparser
-          parser = configparser.ConfigParser()
-          parser.read(".config/bumpversion.cfg", encoding="utf-8")
-          print(parser["bumpversion"]["current_version"].strip())
-          PYEOF
-          )"
+          current="$(python3 -m pip install --quiet "autoversioner>=25.0.1" >&2 && python3 -m autoversioner show --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
           kind="$(python3 .pipeline-contract/scripts/release_train_version.py kind < "$RUNNER_TEMP/commits.bin")"
           dev="$(python3 .pipeline-contract/scripts/release_train_version.py dev \
             --current-version "$current" --kind "$kind" --count "$count")"
@@ -1824,11 +1809,8 @@ jobs:
           DEV_VERSION: ${{ steps.dev-version.outputs.version }}
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet "bump2version==1.0.1"
-          python3 .pipeline-contract/scripts/release_train_version.py overlay \
-            --config .config/bumpversion.cfg --out "$RUNNER_TEMP/dev-overlay.cfg"
-          python3 -m bumpversion patch --new-version "$DEV_VERSION" \
-            --config-file "$RUNNER_TEMP/dev-overlay.cfg" --no-commit --no-tag --allow-dirty
+          python3 -m pip install --quiet "autoversioner>=25.0.1"
+          python3 -m autoversioner set "$DEV_VERSION" --allow-dirty
           semver="$(printf '%s' "$DEV_VERSION" | sed -E 's/\.dev([0-9]+)$/-dev\1/')"
           grep -q "^version = \"$semver\"$" Cargo.toml
       - name: Bind build time to the source revision
@@ -2235,7 +2217,7 @@ jobs:
           SCOPE_SKIP: ${{ steps.gates-scope.outputs.skip-hooks }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          WHOLE_REPO_HOOKS: vulture check-bumpversion epistemic-operations-protocol no-version-suffixes universal-read-rls-architecture exact-release-campaigns-architecture persisted-mutation-contract current-only-architecture exact-fault-restart-harness-architecture durable-table-registration-push security-sanitizer guardrail-tracked-privacy check-root-hygiene check-gitignore-convergence dispatch-decomposition
+          WHOLE_REPO_HOOKS: vulture epistemic-operations-protocol no-version-suffixes universal-read-rls-architecture exact-release-campaigns-architecture persisted-mutation-contract current-only-architecture exact-fault-restart-harness-architecture durable-table-registration-push security-sanitizer guardrail-tracked-privacy check-root-hygiene check-gitignore-convergence dispatch-decomposition
         run: |
           set -euo pipefail
           for hook in $WHOLE_REPO_HOOKS; do

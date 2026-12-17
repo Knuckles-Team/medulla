@@ -11,8 +11,8 @@ The suite binds to the committed spec rows in
   leaves the version-bearing members, and a missing dev spelling all refuse.
 * ``test_the_main_ci_builds_the_dev_distributions`` (R084.1) reads the two
   ci.yml train legs: the pr-scope code gate as the only trigger, the
-  deterministic dev version over the repo's own bumpversion config, the
-  ephemeral overlay stamp, and the 14-day ``dev-dists-*`` uploads.
+  deterministic dev version over the version autoversioner reads, the
+  ephemeral ``autoversioner set`` stamp, and the 14-day ``dev-dists-*`` uploads.
 * ``test_the_prerelease_publisher_publishes_only_the_green_run_artifacts``
   (R084.2) reads the publisher: a successful main push only, the run's own
   artifacts, one PEP 440 dev version across wheels and sdist, no rebuild,
@@ -107,13 +107,13 @@ def test_the_stable_release_promotes_a_validated_sha() -> None:
     assert "secrets.PYPI_API_TOKEN" not in text
 
     # (3) The rebuild: every published platform builds from the validated
-    # SHA with the stable version stamped ephemerally (the repo's own config,
+    # SHA with the stable version stamped ephemerally (autoversioner set,
     # never committed), and windows-x86_64 is a required platform.
     build = jobs["build"]
     assert "needs.guard.outputs.sha" in yaml.safe_dump(build["steps"])
     build_runs = _runs(build)
-    assert ".config/bumpversion.cfg" in build_runs
-    assert "--no-commit --no-tag" in build_runs
+    assert "autoversioner set" in build_runs
+    assert 'autoversioner set "$PROMOTE_VERSION" --allow-dirty' in build_runs
     assert "./.github/actions/folded-wheel" in yaml.safe_dump(build["steps"])
     assert "scripts/release_wheel_smoke.sh" in build_runs
     platforms = {
@@ -127,14 +127,14 @@ def test_the_stable_release_promotes_a_validated_sha() -> None:
 
     # (4) The rebuild proof: the linux-x86_64 wheel rebuilt at the validated
     # run's own dev version, downloaded from that run, stamped through the
-    # train script's overlay, and uploaded beside the validated artifact.
+    # `autoversioner set`, and uploaded beside the validated artifact.
     reproduction = jobs["build-reproduction"]
     repro_runs = _runs(reproduction)
     repro_dump = yaml.safe_dump(reproduction["steps"])
     assert "dev-dists-linux-x86_64" in repro_dump
     assert "run-id" in repro_dump
-    assert "release_train_version.py overlay" in repro_runs
-    assert "--no-commit --no-tag" in repro_runs
+    assert "autoversioner set" in repro_runs
+    assert 'autoversioner set "$DEV_VERSION" --allow-dirty' in repro_runs
     uploads = {
         step["with"]["name"]
         for step in reproduction["steps"]
@@ -183,7 +183,7 @@ def test_the_stable_release_promotes_a_validated_sha() -> None:
     assert "git rev-parse HEAD" in record_runs
     assert "main moved" in record_runs
     assert "--commit --tag" in record_runs
-    assert '--tag-name "v$PROMOTE_VERSION"' in record_runs
+    assert 'autoversioner set "$PROMOTE_VERSION" --commit --tag' in record_runs
     assert "HEAD:refs/heads/main" in record_runs
     assert "refs/tags/v$PROMOTE_VERSION" in record_runs
     assert "ruleset refused" in record_runs
@@ -401,17 +401,17 @@ def test_the_main_ci_builds_the_dev_distributions() -> None:
         assert "needs.pr-scope.outputs.code == 'true'" in gate
         runs = _ci_runs(job)
         # The deterministic dev version: the pipelines train script's `dev`
-        # over the repo's own bumpversion.cfg current version, the kind of
+        # over the version autoversioner reads, the kind of
         # the range and the commit count since the last v* tag.
         assert "release_train_version.py dev" in runs
         assert "--current-version" in runs
         assert "--kind" in runs
         assert "--count" in runs
-        assert ".config/bumpversion.cfg" in runs
-        # The ephemeral stamp: the train script's overlay over the repo
-        # config, commit and tag off, the tracked tree never touched.
-        assert "release_train_version.py overlay" in runs
-        assert "--no-commit --no-tag" in runs
+        assert "autoversioner show" in runs
+        # The ephemeral stamp: autoversioner set, commit and tag off, the
+        # tracked tree never touched.
+        assert "autoversioner set" in runs
+        assert 'autoversioner set "$DEV_VERSION" --allow-dirty' in runs
     # The wheel matrix: every published platform, macos best-effort.
     platforms = {
         leg["name"]: bool(leg.get("optional", False))

@@ -11,7 +11,7 @@ name: Stable release promote
 # decides, pure over the archives). The wheels and sdist publish through
 # trusted publishing — the job holds id-token: write, the index verifies the
 # workflow's OIDC identity, no stored token — and the record step then stamps
-# the version with the repo's own bump2version config, commits the bump on
+# the version with `autoversioner`, commits the bump on
 # main, pushes it, waits for its CI to conclude green, and pushes the
 # v<version> tag only after that verdict. release.yml then fires on the tag
 # and its index upload is a skip-existing no-op. The record refuses when main
@@ -119,8 +119,8 @@ jobs:
           fi
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
-      # The version plan reads the repo at the validated SHA (its own
-      # bumpversion.cfg is the current version) and the pipelines contract
+      # The version plan reads the repo at the validated SHA (the
+      # version `autoversioner` reads is the current version) and the pipelines contract
       # (the train's kind/next rules — the train owns the cut semantics and a
       # manual dispatch asks for the same plan).
       - name: Checkout the validated SHA
@@ -153,13 +153,7 @@ jobs:
             range="$SHA"
           fi
           git log "$range" --format=%H%x1f%B%x00 > "$RUNNER_TEMP/commits.bin"
-          current="$(python3 - .config/bumpversion.cfg <<'PY'
-          import configparser, sys
-          parser = configparser.ConfigParser()
-          parser.read(sys.argv[1], encoding="utf-8")
-          print(parser["bumpversion"]["current_version"].strip())
-          PY
-          )"
+          current="$(python3 -m pip install --quiet "autoversioner>=25.0.1" >&2 && python3 -m autoversioner show --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
           kind="$(python3 .pipeline-contract/scripts/release_train_version.py kind < "$RUNNER_TEMP/commits.bin")"
           if [ "$kind" = "none" ]; then
             echo "::error::REFUSING: no conventional-commit bump in ${range}; the weekly train would skip this window. Dispatch with an explicit version to promote anyway."
@@ -171,7 +165,7 @@ jobs:
 
   # The promotion build matrix: every published platform, built from the
   # validated SHA with the stable version stamped ephemerally in the job
-  # checkout (the repo's own bump2version config, --no-commit --no-tag). The
+  # checkout (`autoversioner set`, nothing committed). The
   # server is compiled in-job by the folded-wheel action (no server-artifact),
   # exactly as ci.yml's warm main build does, so the rebuild proof below
   # compares like with like. The windows leg is a required platform (3.3.4
@@ -239,9 +233,8 @@ jobs:
         run: |
           set -euo pipefail
           PY="$(command -v python3 || command -v python)"
-          "$PY" -m pip install --quiet "bump2version==1.0.1"
-          "$PY" -m bumpversion patch --new-version "$PROMOTE_VERSION" \
-            --config-file .config/bumpversion.cfg --no-commit --no-tag --allow-dirty
+          "$PY" -m pip install --quiet "autoversioner>=25.0.1"
+          "$PY" -m autoversioner set "$PROMOTE_VERSION" --allow-dirty
           grep -q "^version = \"$PROMOTE_VERSION\"$" Cargo.toml
 
       - name: Bind build time to the source revision
@@ -324,9 +317,8 @@ jobs:
       - name: Stamp the stable version ephemerally
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet "bump2version==1.0.1"
-          python3 -m bumpversion patch --new-version "$PROMOTE_VERSION" \
-            --config-file .config/bumpversion.cfg --no-commit --no-tag --allow-dirty
+          python3 -m pip install --quiet "autoversioner>=25.0.1"
+          python3 -m autoversioner set "$PROMOTE_VERSION" --allow-dirty
           grep -q "^version = \"$PROMOTE_VERSION\"$" Cargo.toml
       - name: Bind build time to the source revision
         run: |
@@ -356,7 +348,7 @@ jobs:
   # OWN dev version must be byte-identical to that run's dev artifact. The
   # dev version is read from the artifact's own filename — the artifact is
   # the truth this job reproduces — and stamped through the pipelines train
-  # script's overlay (the repo config cannot hold a .devN suffix).
+  # script's `dev` version written by `autoversioner set`.
   build-reproduction:
     name: rebuild the validated dev wheel
     needs: guard
@@ -430,11 +422,8 @@ jobs:
           DEV_VERSION: ${{ steps.devversion.outputs.version }}
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet "bump2version==1.0.1"
-          python3 .pipeline-contract/scripts/release_train_version.py overlay \
-            --config .config/bumpversion.cfg --out "$RUNNER_TEMP/dev-overlay.cfg"
-          python3 -m bumpversion patch --new-version "$DEV_VERSION" \
-            --config-file "$RUNNER_TEMP/dev-overlay.cfg" --no-commit --no-tag --allow-dirty
+          python3 -m pip install --quiet "autoversioner>=25.0.1"
+          python3 -m autoversioner set "$DEV_VERSION" --allow-dirty
           semver="$(printf '%s' "$DEV_VERSION" | sed -E 's/\.dev([0-9]+)$/-dev\1/')"
           grep -q "version = \"$semver\"" Cargo.toml
 
@@ -578,8 +567,8 @@ jobs:
 
   # The record: the published version came from the validated SHA, so main
   # must still be at that SHA when the bump lands — the tag must point at
-  # validated content. The stamp uses the repo's own bump2version config
-  # (commit and tag are the config's own), the bump push goes to main, the
+  # validated content. The stamp uses `autoversioner set --commit --tag`
+  # (the tool makes the commit and the tag), the bump push goes to main, the
   # tag rides only the bump commit's green CI verdict, and every push the
   # ruleset refuses stops the record with its reason — never a bypass.
   record:
@@ -619,12 +608,10 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 -m pip install --quiet "bump2version==1.0.1"
-          python3 -m bumpversion patch --new-version "$PROMOTE_VERSION" \
-            --config-file .config/bumpversion.cfg \
-            --commit --tag --tag-name "v$PROMOTE_VERSION" --message "chore(release): v$PROMOTE_VERSION"
+          python3 -m pip install --quiet "autoversioner>=25.0.1"
+          python3 -m autoversioner set "$PROMOTE_VERSION" --commit --tag --message "chore(release): v$PROMOTE_VERSION"
           if ! git tag --list "v$PROMOTE_VERSION" | grep -qx "v$PROMOTE_VERSION"; then
-            echo "::error::bump2version did not create the tag v$PROMOTE_VERSION"
+            echo "::error::autoversioner did not create the tag v$PROMOTE_VERSION"
             exit 1
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
