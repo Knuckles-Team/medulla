@@ -134,3 +134,70 @@ def test_rust_remaps_keep_specific_roots_across_build_topologies(pwd_is_home):
             if original == prefix or original.startswith(prefix + "/"):
                 actual = destination + original[len(prefix) :]
         assert actual == expected
+
+
+# MEDULLA-CONTRACT-R070.5: the Windows cross build compiles C dependencies with the
+# MSVC-compatible clang driver. That driver exits 0 and only warns "unknown argument
+# ignored" for a bare prefix-map option, so the option must travel through `/clang:`.
+_CL_DRIVER_STUB = """#!/bin/sh
+for argument in "$@"; do
+  case "$argument" in
+    /clang:-f*-prefix-map=*) exit 0 ;;
+    -f*-prefix-map=*)
+      echo "clang-cl: warning: unknown argument ignored in clang-cl: '$argument'" >&2
+      exit 0 ;;
+  esac
+done
+exit 0
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("clang-cl", True),
+        ("/usr/bin/clang-cl-21", True),
+        ("C:/tools/clang-cl.exe", True),
+        ("clang", False),
+        ("cl", False),
+        ("x86_64-linux-gnu-gcc", False),
+    ],
+)
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.7")
+def test_the_cl_driver_is_recognised_by_name(name, expected):
+    from scripts.configure_rust_path_remap import _is_cl_driver
+
+    assert _is_cl_driver(name) is expected
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.7")
+def test_the_cl_driver_gets_prefix_maps_through_the_clang_passthrough(tmp_path):
+    from scripts.configure_rust_path_remap import native_prefix_flags
+
+    stub = tmp_path / "clang-cl"
+    stub.write_text(_CL_DRIVER_STUB)
+    stub.chmod(0o755)
+    target = "x86_64-pc-windows-msvc"
+    environment = {
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "CC_x86_64_pc_windows_msvc": str(stub),
+        "PWD": "/fixture/checkout",
+    }
+    flags = native_prefix_flags(
+        "CFLAGS_x86_64_pc_windows_msvc",
+        environment,
+        checkout="/fixture/checkout",
+        target=target,
+    )
+    assert "/clang:-ffile-prefix-map=/fixture/checkout=/build/source" in flags
+    assert " -ffile-prefix-map=" not in f" {flags}"
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.7")
+def test_a_driver_that_only_warns_is_never_taken_as_supporting_the_option(tmp_path):
+    from scripts.configure_rust_path_remap import _probe_prefix_map_flag
+
+    stub = tmp_path / "other-compiler"
+    stub.write_text(_CL_DRIVER_STUB)
+    stub.chmod(0o755)
+    assert _probe_prefix_map_flag(str(stub), "file-prefix-map") is False

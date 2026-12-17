@@ -327,6 +327,28 @@ def _resolve_probe_compiler(
     return _host_native_compiler_fallback(compiler_var)
 
 
+def _is_cl_driver(compiler: str) -> bool:
+    """Whether ``compiler`` runs in the MSVC-compatible ``clang-cl`` driver mode.
+
+    ``clang-cl`` silently IGNORES a bare ``-ffile-prefix-map=`` (it warns
+    "unknown argument ignored" and exits 0), so the option must travel through
+    its ``/clang:`` pass-through instead. Verified against clang-cl 21: the bare
+    form leaves ``__FILE__`` unmapped, the ``/clang:`` form maps it.
+    """
+
+    name = Path(compiler).name.lower().removesuffix(".exe")
+    return name == "clang-cl" or name.startswith("clang-cl-")
+
+
+def _native_prefix_flag(compiler: str | None, flag_name: str, mapping: str) -> str:
+    """Spell ``-f{flag_name}={mapping}`` the way ``compiler`` accepts it."""
+
+    flag = f"-f{flag_name}={mapping}"
+    if compiler is not None and _is_cl_driver(compiler):
+        return f"/clang:{flag}"
+    return flag
+
+
 def _probe_prefix_map_flag(compiler: str, flag_name: str) -> bool:
     """Return whether ``compiler`` accepts ``-f{flag_name}=a=b``.
 
@@ -335,7 +357,7 @@ def _probe_prefix_map_flag(compiler: str, flag_name: str) -> bool:
     positive evidence for).
     """
 
-    probe_flag = f"-f{flag_name}=/probe/a=/probe/b"
+    probe_flag = _native_prefix_flag(compiler, flag_name, "/probe/a=/probe/b")
     try:
         result = subprocess.run(
             [compiler, probe_flag, "-E", "-x", "c", os.devnull],
@@ -352,7 +374,14 @@ def _probe_prefix_map_flag(compiler: str, flag_name: str) -> bool:
     # Belt-and-suspenders: some drivers (notably older MSVC-style front ends)
     # exit 0 while still printing an "unknown option ignored" warning.
     return not any(
-        marker in stderr for marker in ("unrecognized", "unknown option", "ignoring")
+        marker in stderr
+        for marker in (
+            "unrecognized",
+            "unknown option",
+            "unknown argument",
+            "ignoring",
+            "ignored",
+        )
     )
 
 
@@ -421,7 +450,7 @@ def native_prefix_flags(
         print(f"NOTE: {variable}: {note}", file=sys.stderr)
     if flag_name is not None:
         for source, replacement in path_remaps(env, checkout=checkout):
-            flag = f"-f{flag_name}={source}={replacement}"
+            flag = _native_prefix_flag(compiler, flag_name, f"{source}={replacement}")
             if flag not in existing:
                 existing.append(flag)
     return shlex.join(existing)

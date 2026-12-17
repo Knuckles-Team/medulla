@@ -66,14 +66,20 @@ medulla_build_release_server() {
         # The embedded analytical database links a prebuilt, checksum-pinned library
         # (MEDULLA-CONTRACT-R066.2); it ships beside the server (R066.3), so the
         # server finds it through its own directory.
-        duckdb_dir="$(python3 "$(dirname "${BASH_SOURCE[0]}")/fetch_duckdb_lib.py" --target "$target" --out "$PWD/dist-duckdb-lib")" || exit 1
+        # MEDULLA_DUCKDB_ARCHIVE names an already downloaded archive: the offline cross
+        # build verifies it against the same pin instead of downloading it
+        # (MEDULLA-CONTRACT-R070.5).
+        duckdb_dir="$(python3 "$(dirname "${BASH_SOURCE[0]}")/fetch_duckdb_lib.py" --target "$target" --out "$PWD/dist-duckdb-lib" ${MEDULLA_DUCKDB_ARCHIVE:+--archive "$MEDULLA_DUCKDB_ARCHIVE"})" || exit 1
         export DUCKDB_LIB_DIR="$duckdb_dir" DUCKDB_INCLUDE_DIR="$duckdb_dir"
         unset DUCKDB_STATIC DUCKDB_DOWNLOAD_LIB
         case "$target" in
             *-unknown-linux-*) medulla_append_rustc_link_arg "-Clink-arg=-Wl,-rpath,\$ORIGIN" ;;
             *-apple-darwin) medulla_append_rustc_link_arg "-Clink-arg=-Wl,-rpath,@loader_path" ;;
         esac
-        cargo build --locked --profile release-server --features full,ast-extended,source-duckdb,dataframe \
+        # MEDULLA_CARGO_BUILD replaces the build command for a cross build of a Windows
+        # target from Linux (MEDULLA-CONTRACT-R070.5); every other caller leaves it unset.
+        read -r -a cargo_build <<< "${MEDULLA_CARGO_BUILD:-cargo build}"
+        "${cargo_build[@]}" --locked --profile release-server --features full,ast-extended,source-duckdb,dataframe \
             --bin medulla-server --target "$target"
     ) || return 1
     target_dir="${CARGO_TARGET_DIR:-}"
@@ -100,7 +106,7 @@ medulla_build_release_server() {
     case "$target" in
         *-windows-*) cp "$target_dir/$target/release-server/medulla_server.pdb" "$out/medulla-server.pdb" 2>/dev/null || true ;;
     esac
-    bash "$(dirname "${BASH_SOURCE[0]}")/split_release_symbols.sh" "$out/$exe" dist-server-symbols || return 1
+    MEDULLA_SYMBOL_TARGET="$target" bash "$(dirname "${BASH_SOURCE[0]}")/split_release_symbols.sh" "$out/$exe" dist-server-symbols || return 1
     rm -f "$out/medulla-server.pdb"
     ls -l "$out/$exe"
 }

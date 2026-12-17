@@ -3,6 +3,10 @@
 #
 #   split_release_symbols.sh <binary> <outdir>
 #
+# The platform is the host's, unless MEDULLA_SYMBOL_TARGET names the Rust target the
+# binary was built for (a cross build on Linux of a Windows executable has Windows
+# symbols, MEDULLA-CONTRACT-R070.6).
+#
 # Writes the symbol file into <outdir> and strips <binary> in place, so exactly two
 # files remain: the shipped executable and its symbol file. The build identity stays
 # in both: the GNU build-id on Linux (the link passes `-Wl,--build-id=sha1`), the
@@ -21,7 +25,16 @@ outdir="$2"
 mkdir -p "$outdir"
 name="$(basename "$binary")"
 
-case "$(uname -s)" in
+platform="$(uname -s)"
+case "${MEDULLA_SYMBOL_TARGET:-}" in
+    '') ;;
+    *-windows-*) platform=MINGW ;;
+    *-apple-darwin) platform=Darwin ;;
+    *-linux-*) platform=Linux ;;
+    *) echo "unsupported symbol target: $MEDULLA_SYMBOL_TARGET" >&2; exit 1 ;;
+esac
+
+case "$platform" in
     Linux)
         debug="$outdir/$name.debug"
         objcopy --only-keep-debug "$binary" "$debug"
@@ -42,7 +55,7 @@ case "$(uname -s)" in
         cp "$pdb" "$debug"
         ;;
     *)
-        echo "unsupported platform: $(uname -s)" >&2
+        echo "unsupported platform: $platform" >&2
         exit 1
         ;;
 esac

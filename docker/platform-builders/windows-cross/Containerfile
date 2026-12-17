@@ -1,0 +1,84 @@
+# Windows x86_64 cross-build image (MEDULLA-CONTRACT-R070.5).
+#
+# Holds the pinned compiler driver, linker, Rust toolchain, wheel builder and
+# cross-build driver. It holds NO Windows C runtime and NO Windows SDK: those files are
+# licensed to the operator, who assembles them once with windows_cross_sysroot.sh and
+# mounts them read-only at /xwin. Never push this image to a public registry with a
+# sysroot inside it.
+#
+# Build with scripts/platform_builders/windows_cross_image.sh, which refuses a base image
+# that is not pinned by digest and verifies every download below against pins.env.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+ARG RUSTUP_VERSION
+ARG RUSTUP_INIT_SHA256
+ARG CARGO_XWIN_VERSION
+ARG CARGO_XWIN_SHA256
+ARG MATURIN_VERSION
+ARG MATURIN_WHEEL_SHA256
+ARG RUST_TOOLCHAIN
+ARG RUST_TARGET
+
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 TZ=UTC
+
+# Compiler driver, linker and archivers come from the distribution's one LLVM release,
+# so clang-cl, lld-link, llvm-lib and llvm-dlltool always match each other.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git xz-utils zstd \
+      python3 python3-venv python3-pip \
+      build-essential pkg-config nasm \
+      clang lld llvm \
+ && rm -rf /var/lib/apt/lists/*
+
+# The distribution ships the unversioned names only for some tools. Link the rest from
+# the one installed LLVM directory; a tool absent there fails the image build.
+RUN set -eu; llvm_bin="$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -n 1)"; \
+    for tool in clang-cl lld-link llvm-lib llvm-dlltool llvm-ar llvm-ranlib; do \
+      command -v "$tool" >/dev/null 2>&1 && continue; \
+      [ -x "$llvm_bin/$tool" ] || { echo "missing LLVM tool: $tool" >&2; exit 1; }; \
+      ln -s "$llvm_bin/$tool" "/usr/local/bin/$tool"; \
+    done; \
+    clang-cl --version | head -n 1; lld-link --version | head -n 1
+
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:/opt/pb-venv/bin:/usr/local/bin:/usr/bin:/bin
+RUN curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
+      -o /tmp/rustup-init \
+ && echo "${RUSTUP_INIT_SHA256}  /tmp/rustup-init" | sha256sum -c - \
+ && chmod +x /tmp/rustup-init \
+ && /tmp/rustup-init -y --no-modify-path --profile minimal \
+      --default-toolchain "${RUST_TOOLCHAIN}" --target "${RUST_TARGET}" \
+ && rm /tmp/rustup-init \
+ && rustc --version | grep -F "${RUST_TOOLCHAIN}"
+
+RUN curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://github.com/rust-cross/cargo-xwin/releases/download/v${CARGO_XWIN_VERSION}/cargo-xwin-v${CARGO_XWIN_VERSION}.x86_64-unknown-linux-musl.tar.gz" \
+      -o /tmp/cargo-xwin.tgz \
+ && echo "${CARGO_XWIN_SHA256}  /tmp/cargo-xwin.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/cargo-xwin.tgz -C /usr/local/bin cargo-xwin \
+ && rm /tmp/cargo-xwin.tgz \
+ && cargo-xwin --version
+
+# The wheel builder is installed from its published wheel, verified by hash.
+RUN python3 -m venv /opt/pb-venv \
+ && printf 'maturin==%s --hash=sha256:%s\n' "${MATURIN_VERSION}" "${MATURIN_WHEEL_SHA256}" > /tmp/maturin.req \
+ && /opt/pb-venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/maturin.req \
+ && rm /tmp/maturin.req \
+ && maturin --version
+
+# Any uid may run the toolchain; the runner passes --user and a writable HOME.
+RUN chmod -R a+rX /opt/rustup /opt/cargo /opt/pb-venv
+
+# Offline-capable cross-build settings. The sysroot and the cargo caches are mounts.
+ENV XWIN_CACHE_DIR=/xwin \
+    XWIN_ARCH=x86_64 \
+    XWIN_VARIANT=desktop \
+    XWIN_CROSS_COMPILER=clang-cl \
+    AWS_LC_SYS_PREBUILT_NASM=0 \
+    HOME=/tmp/home \
+    CARGO_HOME=/cache/cargo \
+    CARGO_TERM_COLOR=never
+WORKDIR /build
+ENTRYPOINT ["/bin/bash"]
