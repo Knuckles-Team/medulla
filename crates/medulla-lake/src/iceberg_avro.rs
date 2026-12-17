@@ -36,10 +36,13 @@
 //!   table identity-partitioned by one column (MEDULLA-UNIFIED-DATA-PLANE-R039.4)
 //!   writes one `field_summary` (`contains_null`, `lower_bound`, `upper_bound`)
 //!   over the live files' stats of that column, so a reader prunes the manifest.
-//! * Container codec is Avro **null** (uncompressed) — universally readable.
+//! * Container codec is Avro **deflate**, written into the header as `avro.codec`. The
+//!   Avro null codec is spelled by omitting that key, and a reader that defaults an absent
+//!   key to a codec of its own (PyIceberg 0.10 and later default it to `gzip`, which is no
+//!   Avro codec name) refuses the file; a named codec is read the same by every reader.
 
 use apache_avro::types::Value as AvroValue;
-use apache_avro::{Reader, Schema, Writer};
+use apache_avro::{Codec, DeflateSettings, Reader, Schema, Writer};
 
 use std::cmp::Ordering;
 
@@ -382,6 +385,16 @@ fn manifest_entry_value(
     ])
 }
 
+/// The Avro container writer of every manifest and manifest list: the deflate codec, named
+/// in the header, so no reader has to guess a codec from an absent key.
+fn container_writer(schema: &Schema) -> Result<Writer<'_, Vec<u8>>, apache_avro::Error> {
+    Writer::with_codec(
+        schema,
+        Vec::new(),
+        Codec::Deflate(DeflateSettings::default()),
+    )
+}
+
 /// Write the Avro **manifest** file listing every live data file (CONCEPT:MEDULLA-KG.storage.medulla-iceberg-avro-manifest),
 /// with the required Iceberg manifest metadata in the container header.
 fn write_manifest(
@@ -395,7 +408,7 @@ fn write_manifest(
     let avro_schema = Schema::parse_str(&manifest_entry_schema(partition))
         .map_err(|e| format!("manifest schema: {e}"))?;
     let mut writer =
-        Writer::new(&avro_schema, Vec::new()).map_err(|e| format!("manifest avro writer: {e}"))?;
+        container_writer(&avro_schema).map_err(|e| format!("manifest avro writer: {e}"))?;
 
     // Required Iceberg manifest metadata (lands in the Avro file header). A reader uses
     // these to bind field-ids and inherit sequence numbers. `schema-id` is the table's
@@ -460,8 +473,8 @@ fn write_manifest_list(
 ) -> Result<Vec<u8>, String> {
     let avro_schema = Schema::parse_str(MANIFEST_FILE_SCHEMA)
         .map_err(|e| format!("manifest_file schema: {e}"))?;
-    let mut writer = Writer::new(&avro_schema, Vec::new())
-        .map_err(|e| format!("manifest_list avro writer: {e}"))?;
+    let mut writer =
+        container_writer(&avro_schema).map_err(|e| format!("manifest_list avro writer: {e}"))?;
 
     let record = AvroValue::Record(vec![
         (
@@ -960,5 +973,27 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    // A manifest container names its codec in the header, so a reader that defaults an
+    // absent codec key to a name of its own still opens the file, and the engine's own
+    // reader returns the records unchanged.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R039.4
+    #[test]
+    fn the_container_header_names_its_codec_and_round_trips() {
+        let schema = Schema::parse_str(
+            r#"{"type":"record","name":"t","fields":[{"name":"a","type":"int"}]}"#,
+        )
+        .unwrap();
+        let mut writer = container_writer(&schema).unwrap();
+        writer
+            .append(AvroValue::Record(vec![("a".into(), AvroValue::Int(7))]))
+            .unwrap();
+        let bytes = writer.into_inner().unwrap();
+        let header = &bytes[..bytes.len().min(256)];
+        let contains = |needle: &[u8]| header.windows(needle.len()).any(|w| w == needle);
+        assert!(contains(b"avro.codec") && contains(b"deflate"));
+        let records = read_avro_records(&bytes).unwrap();
+        assert_eq!(records.len(), 1);
     }
 }

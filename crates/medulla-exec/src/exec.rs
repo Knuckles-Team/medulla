@@ -17,7 +17,7 @@
 //! because the FILTER leg needs DataFusion; without it, the algebra/cost/IR still
 //! compile dep-free (the Pi contract).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;
@@ -63,6 +63,8 @@ mod order;
 pub mod propagate;
 pub mod propagate_history;
 mod string_eq;
+// MEDULLA-ORCH-VOCAB-R014.8 — the composed ontology's subclass closure behind a label scan.
+mod subclass_closure;
 // EH-529 — the `EVENTS` shape-event stage (feeds the existing `CEP` NFA).
 #[cfg(feature = "timeseries")]
 mod events;
@@ -956,129 +958,13 @@ fn labelled_nodes<'a>(
     view: &'a GraphView,
     label: &'a str,
 ) -> impl Iterator<Item = (&'a String, serde_json::Value)> + 'a {
-    let ancestors = subclass_ancestors(view);
+    let ancestors = subclass_closure::closure_of(view);
     view.node_properties.iter().filter_map(move |(id, blob)| {
         let v = medulla_types::msgpack::decode_property_value(blob.as_slice()).ok()?;
         let carries = medulla_graph_core::graph::node_carries_label(&v, label)
-            || carries_via_subclass(&v, label, &ancestors);
+            || subclass_closure::carries_via_subclass(&v, label, &ancestors);
         carries.then_some((id, v))
     })
-}
-
-/// True when one of the node's class labels -- the `type`/`node_type`/`label`
-/// scalars and the `labels` array, the SAME fields
-/// [`medulla_graph_core::graph::node_carries_label`] reads -- reaches `label`
-/// through the composed ontology's subclass closure.
-fn carries_via_subclass(
-    v: &serde_json::Value,
-    label: &str,
-    ancestors: &BTreeMap<String, BTreeSet<String>>,
-) -> bool {
-    let Some(props) = v.as_object() else {
-        return false;
-    };
-    let scalars = medulla_graph_core::graph::NODE_LABEL_KEYS
-        .iter()
-        .filter_map(|key| props.get(*key).and_then(|x| x.as_str()));
-    let arrays = props
-        .get("labels")
-        .and_then(|x| x.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|x| x.as_str());
-    scalars
-        .chain(arrays)
-        .any(|class| ancestors.get(class).is_some_and(|reached| reached.contains(label)))
-}
-
-/// The local name of one ontology term: what follows an IRI's last `#`, `/` or
-/// `:`, or a prefixed name's `:`. Blank nodes (`[`) and literals (`"`) name
-/// restrictions and values, not classes, so they have no local name.
-fn class_local_name(raw: &str) -> Option<String> {
-    let term = raw.trim().trim_end_matches(['.', ';', ',']).trim();
-    if term.is_empty() {
-        return None;
-    }
-    let iri = match term.chars().next()? {
-        '<' => term.trim_start_matches('<').trim_end_matches('>'),
-        '[' | '"' => return None,
-        _ => term,
-    };
-    let local = iri.rsplit(['#', '/', ':']).next().unwrap_or("");
-    if local.is_empty()
-        || !local
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
-    {
-        return None;
-    }
-    Some(local.to_string())
-}
-
-/// The transitive `rdfs:subClassOf` ancestors of every class the composed
-/// ontology declares, keyed by LOCAL NAME: the node `type` properties and the
-/// UQL labels are bare local names, so the closure is built over local names
-/// too. Blank-node and literal objects are skipped (they name restrictions).
-///
-/// The core catalog's Turtle is written with one subject per unindented line
-/// and indented predicate continuations, so the scanner tracks the last
-/// unindented subject and pairs it with every `subClassOf` object of its block
-/// -- the same line-level reading `exec/company_context.rs` does when it checks
-/// a class declaration. A term whose local name is not a plain identifier
-/// (prose inside a comment literal, a restriction body) is skipped, so the
-/// scan never fabricates a class the ontology does not declare.
-fn subclass_ancestors(view: &GraphView) -> BTreeMap<String, BTreeSet<String>> {
-    let mut parents: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for (_, document) in view.schema_sources.ontologies() {
-        let mut subject = String::new();
-        for line in document.lines() {
-            let trimmed = line.trim_start();
-            if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('@') {
-                continue;
-            }
-            if !line.starts_with(char::is_whitespace) {
-                if let Some(first) = trimmed.split_whitespace().next() {
-                    subject.clear();
-                    subject.push_str(first);
-                }
-            }
-            let Some((_, after)) = trimmed.split_once("subClassOf") else {
-                continue;
-            };
-            let Some(child) = class_local_name(&subject) else {
-                continue;
-            };
-            for term in after.split(',') {
-                if let Some(parent) = class_local_name(term) {
-                    parents.entry(child.clone()).or_default().insert(parent);
-                }
-            }
-        }
-    }
-    let mut classes: BTreeSet<String> = parents.keys().cloned().collect();
-    for sets in parents.values() {
-        classes.extend(sets.iter().cloned());
-    }
-    let mut ancestors: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for class in classes {
-        let mut reached: BTreeSet<String> = BTreeSet::new();
-        let mut frontier: Vec<String> = parents
-            .get(&class)
-            .map(|up| up.iter().cloned().collect())
-            .unwrap_or_default();
-        while let Some(next) = frontier.pop() {
-            if !reached.insert(next.clone()) {
-                continue;
-            }
-            if let Some(up) = parents.get(&next) {
-                frontier.extend(up.iter().cloned());
-            }
-        }
-        if !reached.is_empty() {
-            ancestors.insert(class, reached);
-        }
-    }
-    ancestors
 }
 
 /// SOURCE: all node ids that carry `label` — under `type`, `node_type` or

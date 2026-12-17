@@ -357,6 +357,14 @@ class ExactEngine:
                     },
                     separators=(",", ":"),
                 ),
+                # A transaction seals its recovery plan under the engine's encryption
+                # key; without one the engine refuses to begin a durable transaction
+                # (ENGINE_UNAVAILABLE: transaction durability is not configured). The
+                # key is derived from this run's own secret, so it is never retained.
+                "MEDULLA_ENCRYPTION_KEY": hashlib.sha256(
+                    b"exact-certification-encryption:"
+                    + self.authority.auth_secret.encode("utf-8")
+                ).hexdigest(),
                 "MEDULLA_REDB_SHARDS": str(redb_shards),
                 "MEDULLA_LAZY_OPEN_PAGE_SIZE": str(lazy_page_size),
                 "MEDULLA_BACKUP_ROOT": str(self.backup_dir),
@@ -463,7 +471,7 @@ class ExactEngine:
         tenant: str = TENANT,
         scopes: tuple[str, ...] | None = None,
     ) -> SyncMedullaClient:
-        return SyncMedullaClient.connect(
+        client = SyncMedullaClient.connect(
             socket_path=str(self.socket_path),
             auth_secret=self.authority.auth_secret,
             graph_name=graph,
@@ -472,6 +480,12 @@ class ExactEngine:
             heavy_timeout=30.0,
             connect_timeout=5.0,
         )
+        # The engine matches a fault on the request number, and a client starts its
+        # numbers at a random 48-bit value so two connections never share one. The
+        # scenarios count from the first request of a connection, so the count starts
+        # at zero here: the first request after connecting is request 1.
+        client._client._request_id = 0
+        return client
 
     def bootstrap(self, *, tenant: str = TENANT) -> None:
         client = SyncMedullaClient.connect(

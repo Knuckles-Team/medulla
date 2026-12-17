@@ -15,6 +15,7 @@ use {
     medulla_catalog_source_types::attached_catalog::CatalogColumn,
     medulla_catalog_source_types::attached_catalog::CatalogConstraint,
     medulla_catalog_source_types::attached_catalog::CatalogConstraintKind,
+    medulla_catalog_source_types::attached_catalog::CatalogReference,
     medulla_catalog_source_types::attached_catalog::CatalogTable,
     medulla_catalog_source_types::attached_catalog::CatalogView,
 };
@@ -78,6 +79,36 @@ pub fn build_catalog(
             table.constraints.push(constraint);
         }
     }
+    // A foreign key is a constraint of the referencing table that names the table it
+    // points at, so the schema context can answer the join from both sides.
+    let mut foreign: BTreeMap<(String, String, String), CatalogConstraint> = BTreeMap::new();
+    for key in &rows.foreign_keys {
+        let entry = foreign
+            .entry((
+                key.schema.clone(),
+                key.table.clone(),
+                key.constraint.clone(),
+            ))
+            .or_insert_with(|| CatalogConstraint {
+                name: key.constraint.clone(),
+                kind: CatalogConstraintKind::ForeignKey,
+                columns: Vec::new(),
+                references: Some(CatalogReference {
+                    schema: key.referenced_schema.clone(),
+                    table: key.referenced_table.clone(),
+                    columns: Vec::new(),
+                }),
+            });
+        entry.columns.push(key.column.clone());
+        if let Some(reference) = entry.references.as_mut() {
+            reference.columns.push(key.referenced_column.clone());
+        }
+    }
+    for ((schema, table, _), constraint) in foreign {
+        if let Some(table) = tables.get_mut(&(schema, table)) {
+            table.constraints.push(constraint);
+        }
+    }
     let views = rows
         .views
         .iter()
@@ -125,7 +156,7 @@ pub async fn read_catalog(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_federation::pg_introspect::{PgColumn, PgKeyColumn, PgView};
+    use medulla_federation::pg_introspect::{PgColumn, PgForeignKeyColumn, PgKeyColumn, PgView};
 
     fn rows() -> PgCatalogRows {
         let column = |table: &str, name: &str| PgColumn {
@@ -150,6 +181,15 @@ mod tests {
                 primary: true,
                 column: "id".into(),
             }],
+            foreign_keys: vec![PgForeignKeyColumn {
+                schema: "public".into(),
+                table: "orders".into(),
+                constraint: "orders_customer_fkey".into(),
+                column: "id".into(),
+                referenced_schema: "public".into(),
+                referenced_table: "customers".into(),
+                referenced_column: "id".into(),
+            }],
             views: vec![PgView {
                 schema: "public".into(),
                 name: "big_orders".into(),
@@ -171,6 +211,18 @@ mod tests {
         assert_eq!(
             graph.tables[0].constraints[0].kind,
             CatalogConstraintKind::PrimaryKey
+        );
+        // A foreign key names the table it points at, so a join can be answered from
+        // both sides.
+        let foreign = &graph.tables[0].constraints[1];
+        assert_eq!(foreign.kind, CatalogConstraintKind::ForeignKey);
+        assert_eq!(
+            foreign.references,
+            Some(CatalogReference {
+                schema: "public".into(),
+                table: "customers".into(),
+                columns: vec!["id".into()],
+            })
         );
         assert_eq!(graph.views.len(), 1);
         assert_eq!(graph.views[0].dialect, LineageDialect::Postgres);
