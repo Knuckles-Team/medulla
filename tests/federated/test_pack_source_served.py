@@ -112,4 +112,14 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
 
 
 def _stored_nodes_of(client: Any) -> list[str]:
-    return sorted(client.nodes.ids())
+    """The stored nodes that are not registration metadata.
+
+    ``RegisterForeignSource`` writes one ``vg-contract:`` ``MetadataContract`` node
+    into the request graph (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1): registration
+    metadata, not a row of the source, so the zero-copy audit does not count it.
+    """
+    return sorted(
+        node_id
+        for node_id in client.nodes.ids()
+        if not node_id.startswith("vg-contract:")
+    )
