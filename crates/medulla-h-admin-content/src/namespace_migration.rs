@@ -643,17 +643,40 @@ fn walk(
     Ok(())
 }
 
-/// The writes that move one graph's nodes and edges off the retired namespace,
-/// in apply order: affected edges are removed first, then nodes are rewritten
-/// (a renamed node is removed and re-added under its new id), then the edges
-/// are re-added between the rewritten endpoints. Empty when nothing is stored
-/// under the retired namespace.
+/// The writes that move one graph's nodes and edges off the retired namespace, in
+/// apply order. Everything that adds comes first: the renamed nodes (and the nodes
+/// whose properties hold a retired IRI), then the edges re-pointed at the renamed
+/// endpoints. Only after those come the removals: the old edges, then the old nodes.
+/// The pass submits the writes one at a time and stops at the first refusal, so a
+/// refusal or a crash before the removals leaves at most both copies, never a loss,
+/// and the next pass plans from the stored state: a rewritten node or edge that is
+/// already there (same content) is not added again, and one that is there with
+/// different content is kept as it is and counted in a warning.
+///
+/// The one exception is an edge whose endpoints stay put and whose own properties
+/// hold a retired IRI: the edge pair cannot hold the old and the new copy at once
+/// (`RemoveEdge` drops every parallel edge of the pair), so these are the last writes,
+/// each pair removed and re-added back to back. Empty when nothing is stored under
+/// the retired namespace.
 pub fn plan_graph(
     nodes: &[(String, Vec<u8>)],
     edges: &[(String, String, Vec<u8>)],
 ) -> Result<Vec<Method>, String> {
+    let stored_nodes: BTreeMap<&str, &[u8]> = nodes
+        .iter()
+        .map(|(id, properties)| (id.as_str(), properties.as_slice()))
+        .collect();
+    let mut stored_edges: BTreeMap<(&str, &str), Vec<&[u8]>> = BTreeMap::new();
+    for (source, target, properties) in edges {
+        stored_edges
+            .entry((source.as_str(), target.as_str()))
+            .or_default()
+            .push(properties.as_slice());
+    }
+    let mut kept_different = 0_usize;
     let mut renamed: BTreeMap<&str, String> = BTreeMap::new();
-    let mut node_writes = Vec::new();
+    let mut node_adds = Vec::new();
+    let mut node_removals = Vec::new();
     for (node_id, properties) in nodes {
         let new_id = rewrite_text(node_id);
         let new_props =
@@ -662,21 +685,25 @@ pub fn plan_graph(
             continue;
         }
         let properties_msgpack = new_props.unwrap_or_else(|| properties.clone());
-        if let Some(new_id) = new_id {
-            node_writes.push(Method::RemoveNode {
-                node_id: node_id.clone(),
-            });
-            renamed.insert(node_id.as_str(), new_id.clone());
-            node_writes.push(Method::AddNode {
-                node_id: new_id,
-                properties_msgpack,
-            });
-        } else {
-            node_writes.push(Method::AddNode {
+        let Some(new_id) = new_id else {
+            node_adds.push(Method::AddNode {
                 node_id: node_id.clone(),
                 properties_msgpack,
             });
+            continue;
+        };
+        match stored_nodes.get(new_id.as_str()) {
+            Some(existing) if **existing == properties_msgpack[..] => {}
+            Some(_) => kept_different += 1,
+            None => node_adds.push(Method::AddNode {
+                node_id: new_id.clone(),
+                properties_msgpack,
+            }),
         }
+        renamed.insert(node_id.as_str(), new_id);
+        node_removals.push(Method::RemoveNode {
+            node_id: node_id.clone(),
+        });
     }
     let endpoint = |id: &String| -> String {
         renamed
@@ -685,36 +712,66 @@ pub fn plan_graph(
             .or_else(|| rewrite_text(id))
             .unwrap_or_else(|| id.clone())
     };
-    // An edge pair is rewritten when an endpoint is renamed or any of its
-    // (possibly parallel) edges holds a retired IRI; RemoveEdge drops every
-    // edge of the pair, so all of them are re-added.
-    let mut affected: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut edge_adds = Vec::new();
+    let mut moved_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut in_place_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (source, target, properties) in edges {
-        if endpoint(source) != *source || endpoint(target) != *target || holds_retired(properties) {
-            affected.insert((source.as_str(), target.as_str()));
-        }
-    }
-    let mut writes: Vec<Method> = affected
-        .iter()
-        .map(|(source, target)| Method::RemoveEdge {
-            source_id: (*source).to_string(),
-            target_id: (*target).to_string(),
-            relationship: None,
-        })
-        .collect();
-    writes.extend(node_writes);
-    for (source, target, properties) in edges {
-        if !affected.contains(&(source.as_str(), target.as_str())) {
+        let (new_source, new_target) = (endpoint(source), endpoint(target));
+        let moved = new_source != *source || new_target != *target;
+        if !moved && !holds_retired(properties) {
             continue;
         }
         let properties_msgpack = rewrite_msgpack(properties)
             .map_err(|error| format!("edge {source}->{target}: {error}"))?
             .unwrap_or_else(|| properties.clone());
-        writes.push(Method::AddEdge {
-            source_id: endpoint(source),
-            target_id: endpoint(target),
-            properties_msgpack,
+        if !moved {
+            in_place_pairs.insert((source.as_str(), target.as_str()));
+            continue;
+        }
+        moved_pairs.insert((source.as_str(), target.as_str()));
+        let there = stored_edges.get(&(new_source.as_str(), new_target.as_str()));
+        match there {
+            Some(existing) if existing.iter().any(|stored| **stored == properties_msgpack[..]) => {}
+            Some(_) => kept_different += 1,
+            None => edge_adds.push(Method::AddEdge {
+                source_id: new_source,
+                target_id: new_target,
+                properties_msgpack,
+            }),
+        }
+    }
+    if kept_different > 0 {
+        tracing::warn!(
+            kept_different,
+            "namespace migration kept rewritten nodes or edges that already existed with different content"
+        );
+    }
+    let mut writes = node_adds;
+    writes.extend(edge_adds);
+    writes.extend(moved_pairs.iter().map(|(source, target)| Method::RemoveEdge {
+        source_id: (*source).to_string(),
+        target_id: (*target).to_string(),
+        relationship: None,
+    }));
+    writes.extend(node_removals);
+    for (source, target) in &in_place_pairs {
+        writes.push(Method::RemoveEdge {
+            source_id: (*source).to_string(),
+            target_id: (*target).to_string(),
+            relationship: None,
         });
+        for (edge_source, edge_target, properties) in edges {
+            if edge_source == source && edge_target == target {
+                let properties_msgpack = rewrite_msgpack(properties)
+                    .map_err(|error| format!("edge {source}->{target}: {error}"))?
+                    .unwrap_or_else(|| properties.clone());
+                writes.push(Method::AddEdge {
+                    source_id: edge_source.clone(),
+                    target_id: edge_target.clone(),
+                    properties_msgpack,
+                });
+            }
+        }
     }
     Ok(writes)
 }
@@ -853,7 +910,7 @@ async fn migrate_graph(
 ) -> Result<(), String> {
     // A lazily registered graph is opened by an ordinary read first.
     if !state.read().await.registry.is_resident(graph) {
-        submit(state, graph, Method::NodeIds).await?;
+        submit(state, graph, 0, Method::NodeIds).await?;
     }
     let core = {
         let state = state.read().await;
@@ -862,6 +919,9 @@ async fn migrate_graph(
         };
         entry.core.clone()
     };
+    // The scope version the plan is read at keys every write of the pass, so a retired
+    // IRI that appears again later is planned, keyed and rewritten again.
+    let plan_version = core.version();
     let (nodes, edges) = (core.get_nodes(), core.get_edges());
     let writes = plan_graph(&nodes, &edges)?;
     if !writes.is_empty() {
@@ -876,7 +936,7 @@ async fn migrate_graph(
         }
     }
     for method in writes {
-        submit(state, graph, method).await?;
+        submit(state, graph, plan_version, method).await?;
         report.writes += 1;
     }
     Ok(())
@@ -885,6 +945,7 @@ async fn migrate_graph(
 async fn submit(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
+    plan_version: u64,
     method: Method,
 ) -> Result<(), String> {
     let (anonymous, server, principal) = {
@@ -895,7 +956,7 @@ async fn submit(
             engine_principal(&state.isolation.system_agent_ids()),
         )
     };
-    let key = operation_key(graph, &method)?;
+    let key = operation_key(graph, plan_version, &method)?;
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(key))
     } else {
@@ -917,20 +978,22 @@ async fn submit(
     }
 }
 
-/// The idempotency key of one rewrite: the graph and a digest of the rewrite itself.
+/// The idempotency key of one rewrite: the graph, the scope version the pass planned
+/// at, and a digest of the rewrite itself.
 /// A graph's pass submits several rewrites (remove an edge, remove a node, add the
 /// renamed node, add the renamed edge); the kernel binds a key to exactly one
 /// operation, so a key naming only the graph let the first rewrite commit and
 /// refused the rest `IDEMPOTENCY_CONFLICT`, leaving the graph half rewritten. A key
-/// derived from the rewrite's own content is unique per rewrite and the same on a
-/// re-delivered pass, so a replay returns the recorded result instead of writing twice.
-fn operation_key(graph: &str, method: &Method) -> Result<String, String> {
+/// derived from the rewrite's own content is unique per rewrite, and the plan version
+/// keeps a retired IRI that appears again after a finished pass from being answered as
+/// a replay of the earlier rewrite and never written.
+fn operation_key(graph: &str, plan_version: u64, method: &Method) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let body = serde_json::to_vec(method).map_err(|error| {
         format!("{MIGRATION_REFUSED}: a planned rewrite does not encode: {error}")
     })?;
     Ok(format!(
-        "{MIGRATION_SERVICE}:{graph}:{}",
+        "{MIGRATION_SERVICE}:{graph}:{plan_version}:{}",
         hex::encode(Sha256::digest(&body))
     ))
 }
@@ -1070,15 +1133,17 @@ mod tests {
         ];
         let writes = plan_graph(&nodes, &edges).unwrap();
         let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
+        // Adds first (the renamed node, the node holding a retired IRI, the re-pointed
+        // edge), removals last (the old edge, then the old node).
         assert_eq!(
             names,
-            ["RemoveEdge", "RemoveNode", "AddNode", "AddNode", "AddEdge"]
+            ["AddNode", "AddNode", "AddEdge", "RemoveEdge", "RemoveNode"]
         );
-        match &writes[2] {
+        match &writes[0] {
             Method::AddNode { node_id, .. } => assert_eq!(node_id, &new),
             other => panic!("unexpected {other:?}"),
         }
-        match &writes[3] {
+        match &writes[1] {
             Method::AddNode {
                 node_id,
                 properties_msgpack,
@@ -1088,7 +1153,7 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
-        match &writes[4] {
+        match &writes[2] {
             Method::AddEdge {
                 source_id,
                 target_id,
@@ -1101,6 +1166,175 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    type Nodes = Vec<(String, Vec<u8>)>;
+    type Edges = Vec<(String, String, Vec<u8>)>;
+
+    /// A stored graph after one write, as the engine applies it: `AddNode` upserts,
+    /// `RemoveNode` drops the node and its edges, `AddEdge` appends a parallel edge and
+    /// `RemoveEdge` drops every edge of the pair.
+    fn apply(nodes: &mut Nodes, edges: &mut Edges, write: &Method) {
+        match write {
+            Method::AddNode {
+                node_id,
+                properties_msgpack,
+            } => {
+                nodes.retain(|(id, _)| id != node_id);
+                nodes.push((node_id.clone(), properties_msgpack.clone()));
+            }
+            Method::RemoveNode { node_id } => {
+                nodes.retain(|(id, _)| id != node_id);
+                edges.retain(|(source, target, _)| source != node_id && target != node_id);
+            }
+            Method::AddEdge {
+                source_id,
+                target_id,
+                properties_msgpack,
+            } => edges.push((
+                source_id.clone(),
+                target_id.clone(),
+                properties_msgpack.clone(),
+            )),
+            Method::RemoveEdge {
+                source_id,
+                target_id,
+                ..
+            } => edges.retain(|(source, target, _)| source != source_id || target != target_id),
+            other => panic!("the plan never writes {other:?}"),
+        }
+    }
+
+    /// The graph the crash tests migrate: a retired-IRI node with an edge to a plain
+    /// node whose properties hold a retired IRI, and an edge that needs nothing.
+    fn crash_graph() -> (Nodes, Edges, String) {
+        let old = "http://epistemic-graph/owl#Agent".to_string();
+        let new = medulla_types::ontology_iri!("reasoning#Agent").to_string();
+        let nodes = vec![
+            (old.clone(), props(&serde_json::json!({"label": "Agent"}))),
+            (
+                "plain".to_string(),
+                props(&serde_json::json!({"type": old.clone()})),
+            ),
+            ("untouched".to_string(), props(&serde_json::json!({"n": 1}))),
+        ];
+        let edges = vec![
+            (
+                "plain".to_string(),
+                old,
+                props(&serde_json::json!({"rel": "is"})),
+            ),
+            (
+                "untouched".to_string(),
+                "plain".to_string(),
+                props(&serde_json::json!({})),
+            ),
+        ];
+        (nodes, edges, new)
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn every_add_comes_before_the_first_removal() {
+        let (nodes, edges, _) = crash_graph();
+        let writes = plan_graph(&nodes, &edges).unwrap();
+        let first_removal = writes
+            .iter()
+            .position(|write| matches!(write, Method::RemoveEdge { .. } | Method::RemoveNode { .. }))
+            .expect("the plan removes the old copies");
+        // A refusal at any write before the first removal stops the pass with no
+        // removal submitted: only adds were applied, so nothing is lost.
+        for stop in 0..=first_removal {
+            assert!(
+                writes[..stop]
+                    .iter()
+                    .all(|write| matches!(write, Method::AddNode { .. } | Method::AddEdge { .. })),
+                "a removal before write {stop}"
+            );
+        }
+        assert!(writes[first_removal..]
+            .iter()
+            .all(|write| matches!(write, Method::RemoveEdge { .. } | Method::RemoveNode { .. })));
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_crash_after_any_write_is_finished_by_the_next_pass_without_loss_or_duplicates() {
+        let (start_nodes, start_edges, new) = crash_graph();
+        let full = plan_graph(&start_nodes, &start_edges).unwrap();
+        for crash_after in 0..=full.len() {
+            let (mut nodes, mut edges) = (start_nodes.clone(), start_edges.clone());
+            for write in &full[..crash_after] {
+                apply(&mut nodes, &mut edges, write);
+            }
+            // The next pass plans from the stored state and finishes the rewrite.
+            for write in plan_graph(&nodes, &edges).unwrap() {
+                apply(&mut nodes, &mut edges, &write);
+            }
+            let ids: BTreeSet<&str> = nodes.iter().map(|(id, _)| id.as_str()).collect();
+            assert_eq!(
+                ids,
+                BTreeSet::from([new.as_str(), "plain", "untouched"]),
+                "after a crash after write {crash_after}"
+            );
+            let pairs: Vec<(&str, &str)> = edges
+                .iter()
+                .map(|(source, target, _)| (source.as_str(), target.as_str()))
+                .collect();
+            assert_eq!(pairs.len(), 2, "after a crash after write {crash_after}");
+            assert!(pairs.contains(&("plain", new.as_str())), "{crash_after}");
+            assert!(pairs.contains(&("untouched", "plain")), "{crash_after}");
+            // The second pass has nothing left to do.
+            assert!(plan_graph(&nodes, &edges).unwrap().is_empty());
+        }
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_rewritten_node_that_already_exists_with_other_content_is_kept() {
+        let old = "http://epistemic-graph/owl#Agent".to_string();
+        let new = medulla_types::ontology_iri!("reasoning#Agent").to_string();
+        let nodes = vec![
+            (old.clone(), props(&serde_json::json!({"label": "old"}))),
+            (new.clone(), props(&serde_json::json!({"label": "newer"}))),
+        ];
+        let writes = plan_graph(&nodes, &[]).unwrap();
+        let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
+        // The existing node under the new id is not overwritten; only the old copy goes.
+        assert_eq!(names, ["RemoveNode"]);
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn an_edge_whose_endpoints_stay_is_removed_and_re_added_last() {
+        let old = "http://epistemic-graph/owl#Agent".to_string();
+        let nodes = vec![
+            ("a".to_string(), props(&serde_json::json!({}))),
+            ("b".to_string(), props(&serde_json::json!({}))),
+        ];
+        let edges = vec![(
+            "a".to_string(),
+            "b".to_string(),
+            props(&serde_json::json!({"rel": old})),
+        )];
+        let writes = plan_graph(&nodes, &edges).unwrap();
+        let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
+        assert_eq!(names, ["RemoveEdge", "AddEdge"]);
+    }
+
+    #[test]
+    fn operation_keys_differ_by_plan_version_and_by_rewrite() {
+        let first = Method::RemoveNode {
+            node_id: "a".to_string(),
+        };
+        let second = Method::RemoveNode {
+            node_id: "b".to_string(),
+        };
+        let key = operation_key("g", 7, &first).unwrap();
+        assert_eq!(key, operation_key("g", 7, &first).unwrap());
+        assert_ne!(key, operation_key("g", 8, &first).unwrap());
+        assert_ne!(key, operation_key("g", 7, &second).unwrap());
+        assert!(key.starts_with("namespace-migration:g:7:"));
     }
 
     #[test]
