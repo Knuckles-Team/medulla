@@ -14,11 +14,23 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    register_commons_agents,
+    request_context,
+)
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 STEWARD = "steward"
+#: A registered non-System agent that writes the markings, assets and claims a
+#: reviewer other than the suite's System identity must read. A System write is
+#: deliberately never owner-stamped (BUG-193), so a System-written row carries no
+#: RLS keys and row-level default-deny hides it from every other caller, where a
+#: hidden row answers as absent (MEDULLA-DURABLE-KERNEL-R086.5). A non-System
+#: create is owner-stamped (MEDULLA-IDENTITY-R760.6) and public in its graph.
+WRITER = "agent-classification-writer"
 
 
 def _connect(
@@ -86,6 +98,16 @@ def _op(client: Any, graph: str, op: dict[str, Any]) -> dict[str, Any]:
     return _decode(client._send("ClassificationClaim", {"op": op}, graph))
 
 
+def _writer(graph: str) -> Any:
+    """A client speaking as the registered non-System writer of `graph`."""
+    register_commons_agents(WRITER, graph=graph)
+    return SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=request_context(agent_id=WRITER),
+    )
+
+
 @pytest.fixture
 def served():
     """A graph with the `pii` marking registered and one asset, plus a steward."""
@@ -98,8 +120,14 @@ def served():
     try:
         admin.tenants.create(graph, graph_type="Global")
         created = True
-        _node(admin, graph, "marking:pii", {"type": "Marking"})
-        _node(admin, graph, "col:orders.email", {"type": "Column"})
+        # The marking and the asset are written by the non-System writer, so a
+        # reviewer other than System reads them (the claim check reads both).
+        writer = _writer(graph)
+        try:
+            _node(writer, graph, "marking:pii", {"type": "Marking"})
+            _node(writer, graph, "col:orders.email", {"type": "Column"})
+        finally:
+            writer.close()
         # The steward check reads the stewardship store (MEDULLA-TYPED-PACKS-R802.3).
         admin._send(
             "Stewardship",
@@ -164,7 +192,15 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     graph, client = served
     asset = "col:orders.email"
     claim_id = _claim_id(asset, "pii")
-    _op(client, graph, {"op": "propose", "claim": _claim(asset, "pii")})
+    # The claim is proposed by the registered non-System writer: its create is
+    # owner-stamped (MEDULLA-IDENTITY-R760.6), so every graph member reads the
+    # claim and the reviewer below reaches the steward check instead of a
+    # hidden-row "does not exist". The System admin still decides the claim.
+    writer = _writer(graph)
+    try:
+        _op(writer, graph, {"op": "propose", "claim": _claim(asset, "pii")})
+    finally:
+        writer.close()
 
     with pytest.raises(Exception, match="CLAIM_EVIDENCE_MISSING"):
         _op(client, graph, {"op": "promote", "claim_id": claim_id, "evidence": []})
