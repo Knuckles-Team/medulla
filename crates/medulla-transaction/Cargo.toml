@@ -33,10 +33,6 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
-# Compiles the certification fault points (which abort the process at an exact
-# commit phase to prove the crash matrix). Off by default so a release build
-# does not carry a reachable `process::abort()` on the commit path.
-fault-injection = []
 # Exposes the `test_access` seams and the test-only forwarders on the write door
 # to `medulla-transaction-tests`. Off in every production build.
 test-support = []

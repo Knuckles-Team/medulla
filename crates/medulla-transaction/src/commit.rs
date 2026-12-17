@@ -29,20 +29,14 @@ use medulla_storage_recovery::tables::{
     MutationClass, MutationClassRow, RecordedOperation, ScopeFence,
 };
 
-/// The certification fault points, compiled only under `fault-injection`.
-///
-/// `medulla_protocol_types::mutation_batch::apply_certification_fault` aborts the process at
-/// an exact commit phase so the crash matrix can be proved. That is a test
-/// instrument, not release behaviour, so the call is feature-gated here rather
-/// than shipped on the commit path.
-#[cfg(feature = "fault-injection")]
+/// The certification fault point: `apply_certification_fault` aborts the process at an
+/// exact commit phase when, and only when, a certification run armed it through its
+/// environment (one load of a process-wide cell otherwise). It is compiled into every
+/// build, because the exact release binary is the one certified; a feature that no build
+/// named left these phases uncovered and the crash matrix unable to reach any
+/// owner-maintenance write.
 fn certification_fault(batch: &MutationBatch, phase: MutationCommitPhase) -> Result<(), String> {
     medulla_protocol_types::mutation_batch::apply_certification_fault(batch, phase)
-}
-
-#[cfg(not(feature = "fault-injection"))]
-fn certification_fault(_batch: &MutationBatch, _phase: MutationCommitPhase) -> Result<(), String> {
-    Ok(())
 }
 
 /// Greatest batch id in redb's byte order, for a scope-bounded range scan.
