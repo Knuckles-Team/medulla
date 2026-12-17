@@ -330,6 +330,14 @@ pub(super) async fn compile_prepared_batch(
     Ok((batch, result_msgpack))
 }
 
+/// Whether a durable-commit error is the kernel's version refusal. The kernel writes it as
+/// `STALE_VERSION: mutation scope expected version {expected} but authoritative version is
+/// {actual}` (medulla-transaction `commit.rs`) and the persistence backend passes it through
+/// unchanged, so the refusal is recognised by that exact leading code and nothing else.
+fn is_stale_version_refusal(error: &str) -> bool {
+    error.starts_with("STALE_VERSION: ")
+}
+
 pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>) -> Response {
     let CommitPreparedDurableArgs {
         req_id,
@@ -386,6 +394,15 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
     .await
     {
         Ok(committed) => committed,
+        Err(e) if is_stale_version_refusal(&e) => {
+            return Response::err(
+                req_id,
+                format!(
+                    "MutationBatch durable commit failed: WRITE_CONFLICT: the graph changed while the \
+                     transaction committed; read it again and retry ({e})"
+                ),
+            );
+        }
         Err(e) => {
             return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
         }
@@ -486,4 +503,26 @@ fn decode_validated_txn_result(bytes: &[u8]) -> Result<ResultPayload, String> {
     let result = decode_txn_result(bytes)?;
     validate_txn_commit_result(&result)?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod stale_version_tests {
+    use super::is_stale_version_refusal;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070.4
+    #[test]
+    fn only_the_kernels_version_refusal_is_a_stale_version() {
+        assert!(is_stale_version_refusal(
+            "STALE_VERSION: mutation scope expected version 3 but authoritative version is 4"
+        ));
+        assert!(!is_stale_version_refusal(
+            "IDEMPOTENCY_CONFLICT: batch id 'b' is already bound to idempotency key 'k'"
+        ));
+        assert!(!is_stale_version_refusal(
+            "WRITE_CONFLICT: native scope expected version 3 but authoritative version is 4"
+        ));
+        assert!(!is_stale_version_refusal(
+            "storage failed: STALE_VERSION: not at the start"
+        ));
+    }
 }
