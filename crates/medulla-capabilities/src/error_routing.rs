@@ -3071,6 +3071,9 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
         codes.extend([
             // MEDULLA-FEDERATED-QUERY-R740.1: an oversized body refuses before it is parsed.
             "RDF_BODY_TOO_LARGE",
+            // A body no parser of its media type reads (a scheme-less IRI, a bad token)
+            // refuses with its own code and the parser's text, never an unclassified INTERNAL.
+            "RDF_PARSE_FAILED",
             "UNRESOLVED_REFERENCE",
             "RESOURCE_UNOWNED",
             "LINEAGE_EDGE_UNPAIRED",
