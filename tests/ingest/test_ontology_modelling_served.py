@@ -560,9 +560,9 @@ async def test_staging_follow_up_writes_run_as_the_caller_in_their_tenant() -> N
             verified_context=other_context,
             graph_name=name,
         )
-        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
             await other.nodes.list_by_label("FactProvenance", 0)
-        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
             await other.nodes.add("planted", {"type": "Planted"})
         # Nothing of the sample reached the tenant graph.
         assert not await client.nodes.list_by_label("FactProvenance", 0)
