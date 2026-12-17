@@ -607,13 +607,13 @@ impl TickEffects for StateEffects {
         request: CapacityAcquireRequest,
     ) -> EffectFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            let fname = medulla_kernel::persist::sanitize(COMMONS);
             // The commit admits a maintenance batch in the commons scope: it runs under that
-            // graph's lane and publishes at the version it made authoritative. The wait for
-            // the lane and the commit are bounded, so a wedged writer refuses this lease with
-            // a retryable error instead of holding every commons write. A commit that
-            // times out may still land: the next lane-holding authoritative read accounts it
-            // at its own version, exactly once.
+            // graph's lane and publishes at the version it made authoritative. The commit
+            // runs as its own task, so the bound below can refuse this lease with a typed
+            // retryable error without cancelling a commit that is already in flight: a
+            // commit that lands after the bound still holds the lane until it has published
+            // its version, so no other writer reads the scope between the commit and its
+            // publication. A retry carries the same idempotency key and replays the lease.
             let bound = std::time::Duration::from_secs(10);
             let retry = || {
                 format!(
@@ -622,34 +622,21 @@ impl TickEffects for StateEffects {
                     bound.as_secs()
                 )
             };
-            let _lane = tokio::time::timeout(
-                bound,
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(COMMONS),
-            )
-            .await
-            .map_err(|_| retry())?;
-            let receipt = tokio::time::timeout(
-                bound,
-                self.backend
-                    .commit_capacity_lease(&fname, Method::AcquireCapacity { request }),
-            )
-            .await
-            .map_err(|_| retry())??;
-            let core = self
-                .state
-                .read()
-                .await
-                .registry
-                .get(COMMONS)
-                .map(|entry| entry.core.clone());
-            if let Some(core) = core {
-                medulla_server_api::batch_compile::publish_committed_version(
-                    &self.backend,
-                    &fname,
-                    &core,
+            let state = Arc::clone(&self.state);
+            let backend = Arc::clone(&self.backend);
+            let commit = tokio::spawn(async move {
+                medulla_server_api::batch_compile::commit_capacity_lease_published(
+                    &state,
+                    &backend,
+                    COMMONS,
+                    Method::AcquireCapacity { request },
                 )
-                .await;
-            }
+                .await
+            });
+            let receipt = tokio::time::timeout(bound, commit)
+                .await
+                .map_err(|_| retry())?
+                .map_err(|error| format!("INTERNAL: the capacity lease commit stopped: {error}"))??;
             let result: CapacityAcquireResult = rmp_serde::from_slice(&receipt)
                 .map_err(|error| format!("capacity receipt is unreadable: {error}"))?;
             Ok(matches!(
