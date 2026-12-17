@@ -393,9 +393,11 @@ impl OpCostRecorder {
 }
 
 /// Digest of an executed plan (MEDULLA-FEDERATED-QUERY-R732.1): `eg/plan-record/v1` over
-/// the MessagePack of the ops.
+/// the canonical JSON of the ops (keys sorted at every depth: a `JsonPath` literal is a
+/// `serde_json::Value`, which keeps insertion order under `preserve_order`).
 pub fn plan_digest(ops: &[Op]) -> Result<String, String> {
-    let bytes = rmp_serde::to_vec_named(ops).map_err(|error| format!("plan digest: {error}"))?;
+    let value = serde_json::to_value(ops).map_err(|error| format!("plan digest: {error}"))?;
+    let bytes = medulla_types_contract::contract::canonical_json_bytes(&value);
     medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }
@@ -421,7 +423,7 @@ pub fn shape_digest(ops: &[Op]) -> Result<String, String> {
     }
     let mut value = serde_json::to_value(ops).map_err(|error| format!("shape digest: {error}"))?;
     blank(&mut value);
-    let bytes = rmp_serde::to_vec(&value).map_err(|error| format!("shape digest: {error}"))?;
+    let bytes = medulla_types_contract::contract::canonical_json_bytes(&value);
     medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }

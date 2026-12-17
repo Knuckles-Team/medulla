@@ -40,7 +40,9 @@ def _candidate_digest(episodes: list[str], props: dict[str, Any]) -> str:
     """The digest the router binds a promotion candidate to: the compact,
     key-sorted JSON of the sorted cluster and the semantic props."""
     canonical = {"episodic_ids": sorted(set(episodes)), "semantic_props": props}
-    text = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+    text = json.dumps(
+        canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     return hashlib.sha256(text.encode()).hexdigest()
 
 
