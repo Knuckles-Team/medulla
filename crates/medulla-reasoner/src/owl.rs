@@ -2352,7 +2352,7 @@ pub fn tbox_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
     let roles_by_native_label = ontology_roles_by_native_label(&out);
     push_edge_triples(view, &roles_by_native_label, &mut out);
     push_node_type_triples(view, &mut out);
-    out.sort_by_key(ToString::to_string);
+    out.sort_by_cached_key(ToString::to_string);
     out.dedup();
     out
 }
@@ -2718,7 +2718,7 @@ fn tableau_input_with_property_closure(triples: &[Triple]) -> Vec<Triple> {
         };
         union.push(Triple::new(subject, predicate, object));
     }
-    union.sort_by_key(ToString::to_string);
+    union.sort_by_cached_key(ToString::to_string);
     union.dedup();
     union
 }
