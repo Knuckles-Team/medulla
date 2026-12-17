@@ -11,6 +11,7 @@
 #   winvm status               what exists, what runs, days left of the trial, disk use
 #   winvm resnap               redo only the warm snapshot (after a CPU or machine change)
 #   winvm renew                rebuild the golden image before the trial ends
+#   winvm activate             one short online step: activate the evaluation (outbound network for that step only)
 #   winvm purge --yes          remove everything this tool created
 #
 # Safety: the VM listens on the host's loopback only and has no network of its own to the
@@ -108,7 +109,8 @@ free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",
 # The machine definition is shared by every boot, because a saved memory state only
 # resumes on an identical machine. $1 = disk, $2 = vars file, $3 = port; extra args after.
 qemu_base() {
-    if [ "$WINVM_ACCEL" = kvm ]; then QEMU_CPU=(-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time); else QEMU_CPU=(-cpu max); fi
+    if [ "$WINVM_ACCEL" = kvm ] && [ -n "${WINVM_PLAIN_CPU:-}" ]; then QEMU_CPU=(-cpu host)
+    elif [ "$WINVM_ACCEL" = kvm ]; then QEMU_CPU=(-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time); else QEMU_CPU=(-cpu max); fi
     local disk="$1" vars="$2" port="$3"; shift 3
     QEMU_ARGS=(
         qemu-system-x86_64 -name winvm -machine "q35,accel=$WINVM_ACCEL" "${QEMU_CPU[@]}"
@@ -118,7 +120,7 @@ qemu_base() {
         -device ahci,id=ahci
         -drive "file=$disk,if=none,id=hd0,format=qcow2,cache=unsafe,discard=unmap"
         -device ide-hd,drive=hd0,bus=ahci.0,bootindex=2
-        -nic "user,model=e1000e,restrict=on,hostfwd=tcp:127.0.0.1:${port}-:22"
+        -nic "user,model=e1000e,restrict=${WINVM_NET_RESTRICT:-on},hostfwd=tcp:127.0.0.1:${port}-:22"
         -monitor "unix:$R/monitor.sock,server,nowait"
         -pidfile "$R/qemu.pid" -daemonize
         "$@"
@@ -318,7 +320,8 @@ cmd_create() {
     qemu-img create -q -f qcow2 "$GOLDEN" "${WINVM_DISK_GB}G"
     cp "$WINVM_OVMF_VARS" "$I/vars.fd"
     local port; port="$(free_port)"; echo "$port" >"$R/port"
-    qemu_base "$GOLDEN" "$I/vars.fd" "$port" \
+    # the Hyper-V enlightenments hang the installer's first reboot under KVM; only the install runs without them
+    WINVM_PLAIN_CPU=1 qemu_base "$GOLDEN" "$I/vars.fd" "$port" \
         -drive "file=$ISO,media=cdrom,if=none,id=cd0,readonly=on" -device ide-cd,drive=cd0,bus=ahci.1,bootindex=1 \
         -device qemu-xhci,id=xhci -drive "file=fat:rw:$pay,format=raw,if=none,id=pay0" -device usb-storage,bus=xhci.0,drive=pay0,removable=on
     start_qemu || die "QEMU_START_FAILED"
@@ -396,7 +399,7 @@ cmd_status() {
         end="$(grep '^trial_end=' "$META" | cut -d= -f2)"
         if [ -n "$end" ]; then left=$(( (end - $(now)) / 86400 )); else left=$(( days - ($(now) - created) / 86400 )); fi
         echo "image     : ready, created $(grep '^created_iso=' "$META" | cut -d= -f2), $(grep '^accel=' "$META" | cut -d= -f2 | sed 's/^/built under /')"
-        echo "trial     : $left days left ($(grep '^trial_note=' "$META" | cut -d= -f2-); the first period is a 10 day grace period until the image is activated online, then $days days)"
+        echo "trial     : $left days left ($(grep '^trial_note=' "$META" | cut -d= -f2-); an unactivated image only has a 10 day grace period, run 'winvm activate' once)"
         [ "$left" -gt 14 ] || echo "trial     : RENEW SOON: run 'winvm renew'"
         [ "$left" -gt 0 ] || echo "trial     : EXPIRED: run 'winvm renew'"
     else
@@ -416,7 +419,40 @@ cmd_resnap() {
     kvm_check; check_limits; make_warm
 }
 
-cmd_renew() { take_lock; do_down >/dev/null 2>&1 || true; rm -rf "$I"; cmd_create; }
+# activate: the one step where the guest gets outbound network (Windows evaluation
+# activation is online). The guest can then also reach this host's own network, so the
+# step is short, holds no credential of ours, and the golden image is rewritten after it.
+cmd_activate() {
+    check_limits; need qemu-system-x86_64 qemu-img ssh scp socat flock python3
+    require_image; kvm_check
+    vm_alive && die "ALREADY_UP: use 'winvm down' first"
+    log "activate: the guest is given OUTBOUND INTERNET for this one step (it can also reach this host's network); it is closed again when the step ends"
+    trap_down
+    rm -rf "$R"; mkdir -p "$R"; chmod 700 "$R"
+    qemu-img create -q -f qcow2 -b "$GOLDEN" -F qcow2 "$R/overlay.qcow2"
+    cp --no-preserve=mode "$I/vars.fd" "$R/vars.fd"
+    local port; port="$(free_port)"; echo "$port" >"$R/port"
+    WINVM_NET_RESTRICT=off qemu_base "$R/overlay.qcow2" "$R/vars.fd" "$port"
+    start_qemu || die "QEMU_START_FAILED"
+    wait_ssh 900
+    local t0; t0="$(now)"
+    until gssh 'if ((Test-NetConnection -ComputerName go.microsoft.com -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded) { exit 0 } else { exit 1 }' >/dev/null 2>&1; do
+        [ $(($(now) - t0)) -lt 90 ] || die "NO_NETWORK: the guest could not reach the activation service"
+        sleep 3
+    done
+    gssh 'cscript //nologo C:\Windows\System32\slmgr.vbs /ato' | tr -d '\r' >&2 || true
+    gssh 'cscript //nologo C:\Windows\System32\slmgr.vbs /dli' | tr -d '\r' | grep -iE 'status|expir|remaining|ends' >&2 || true
+    gssh 'Stop-Computer -Force' >/dev/null 2>&1 || true
+    t0="$(now)"; while vm_alive; do [ $(($(now) - t0)) -lt 180 ] || die "SHUTDOWN_TIMEOUT"; sleep 1; done
+    qemu-img convert -O qcow2 "$R/overlay.qcow2" "$I/golden.new"
+    chmod 644 "$GOLDEN"; mv "$I/golden.new" "$GOLDEN"; chmod 444 "$GOLDEN"
+    trap - EXIT INT TERM HUP
+    rm -rf "$R"
+    log "activate: network closed again; rebuilding the warm snapshot"
+    make_warm
+}
+
+cmd_renew() { take_lock; do_down >/dev/null 2>&1 || true; rm -rf "$I"; cmd_create; cmd_activate; }
 
 cmd_purge() {
     [ "${1:-}" = "--yes" ] || die "purge removes the images, the cache and the receipts; run 'winvm purge --yes'"
@@ -438,6 +474,7 @@ case "${1:-}" in
     status) cmd_status ;;
     renew) take_lock; cmd_renew ;;
     resnap) take_lock; cmd_resnap ;;
+    activate) take_lock; cmd_activate ;;
     purge) shift; cmd_purge "$@" ;;
     _watch) shift; cmd__watch "$@" ;;
     -h | --help | help | "") usage 0 ;;
