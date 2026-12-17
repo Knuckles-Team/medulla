@@ -22,6 +22,13 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
+    // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
+    // admin capability does not stand for it, so this runs before the privileged shortcut.
+    medulla_kernel::governance_guard::refuse_governance_write(
+        method,
+        ctx.core.as_ref(),
+        writes_as_system(ctx, caller),
+    )?;
     let privileged = ctx.isolation.is_system(caller) || ctx.isolation.has_admin_capability(caller);
     if privileged {
         return Ok(());
@@ -105,4 +112,36 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
         ctx.tenant_scope,
     );
     medulla_server_api_knob_config::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+}
+
+/// Refuse a staged row delta that creates, changes or removes a governance record unless a
+/// System identity commits it (MEDULLA-IDENTITY-R760.8).
+///
+/// Every write that is not a routed row method (a query or SPARQL update, an RDF load, an
+/// ingest, a graph import, a handler-applied node) commits as the row delta between the
+/// base and the staged image, so judging the delta judges what is written, whatever syntax
+/// produced it. A write with no verified caller is an engine-internal commit and a
+/// replicated apply was authorised on the leader; neither is judged here.
+pub(super) fn refuse_staged_governance_writes(
+    ctx: &MutationCtx<'_>,
+    base: &medulla_graph_core::graph::GraphSnapshot,
+    operations: &[Method],
+) -> Result<(), String> {
+    let Some(caller) = ctx.caller else {
+        return Ok(());
+    };
+    if super::consensus_apply_is_authorized() {
+        return Ok(());
+    }
+    medulla_kernel::governance_guard::refuse_governance_delta(
+        base,
+        operations,
+        writes_as_system(ctx, caller),
+    )
+}
+
+/// Whether the writer is the process itself: a registered System identity, or the one owner
+/// of an explicit anonymous local store (the server-set origin, never a caller-supplied key).
+fn writes_as_system(ctx: &MutationCtx<'_>, caller: &str) -> bool {
+    ctx.anonymous || ctx.isolation.is_system(caller)
 }
