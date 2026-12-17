@@ -123,7 +123,7 @@ def test_violation_matrix_five_kinds(clean_graph, attached) -> None:
     assert kinds(bad) == ["ontology_defect"]
     assert kinds(both) == ["ontology_defect", "self_loop"]
     for control in (calm, a2, b1, b2, y, full, good):
-        assert kinds(control) == [], control
+        assert kinds(control) == [], (control, found.get(control))
 
     asymmetry = found[a1][0]
     assert asymmetry["axiom_id"] == f"asymmetric:{NS}asym"
