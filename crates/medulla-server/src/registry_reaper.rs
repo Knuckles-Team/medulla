@@ -131,7 +131,10 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         match backend.record_durable(&fname, &method).await {
             Ok(()) => {
                 core.remove_node(node_id.clone());
-                core.mark_dirty();
+                medulla_server_api::batch_compile::publish_committed_version(
+                    &backend, &fname, &core,
+                )
+                .await;
                 #[cfg(feature = "streaming")]
                 if let Some(hub) = &hub {
                     medulla_server_cdc::cdc::emit_for_method(

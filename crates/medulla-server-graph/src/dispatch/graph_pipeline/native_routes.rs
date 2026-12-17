@@ -36,6 +36,7 @@ async fn route_native_resource_ops(
                 graph_name,
                 verified_context,
                 persistence: persistence.clone(),
+                core: Arc::clone(ctx.core),
                 #[cfg(feature = "raft")]
                 multi_raft: multi_raft.clone(),
                 #[cfg(feature = "raft")]
@@ -56,6 +57,7 @@ async fn route_native_resource_ops(
                 graph_name,
                 verified_context,
                 persistence: persistence.clone(),
+                core: Arc::clone(ctx.core),
                 #[cfg(feature = "raft")]
                 multi_raft: multi_raft.clone(),
                 #[cfg(feature = "raft")]

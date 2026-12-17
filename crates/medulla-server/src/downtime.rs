@@ -608,14 +608,48 @@ impl TickEffects for StateEffects {
     ) -> EffectFuture<'a, Result<bool, String>> {
         Box::pin(async move {
             let fname = medulla_kernel::persist::sanitize(COMMONS);
-            // The commit admits a maintenance batch in the commons scope: it runs under
-            // that graph's lane, like every committer of the scope.
-            let _lane =
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(COMMONS).await;
-            let receipt = self
-                .backend
-                .commit_capacity_lease(&fname, Method::AcquireCapacity { request })
-                .await?;
+            // The commit admits a maintenance batch in the commons scope: it runs under that
+            // graph's lane and publishes at the version it made authoritative. The wait for
+            // the lane and the commit are bounded, so a wedged writer refuses this lease with
+            // a retryable error instead of holding every commons write. A commit that
+            // times out may still land: the next lane-holding authoritative read accounts it
+            // at its own version, exactly once.
+            let bound = std::time::Duration::from_secs(10);
+            let retry = || {
+                format!(
+                    "{}: the capacity ledger did not answer within {}s; retry the lease",
+                    medulla_types_contract::contract::EngineErrorCode::EngineUnavailable.as_str(),
+                    bound.as_secs()
+                )
+            };
+            let _lane = tokio::time::timeout(
+                bound,
+                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(COMMONS),
+            )
+            .await
+            .map_err(|_| retry())?;
+            let receipt = tokio::time::timeout(
+                bound,
+                self.backend
+                    .commit_capacity_lease(&fname, Method::AcquireCapacity { request }),
+            )
+            .await
+            .map_err(|_| retry())??;
+            let core = self
+                .state
+                .read()
+                .await
+                .registry
+                .get(COMMONS)
+                .map(|entry| entry.core.clone());
+            if let Some(core) = core {
+                medulla_server_api::batch_compile::publish_committed_version(
+                    &self.backend,
+                    &fname,
+                    &core,
+                )
+                .await;
+            }
             let result: CapacityAcquireResult = rmp_serde::from_slice(&receipt)
                 .map_err(|error| format!("capacity receipt is unreadable: {error}"))?;
             Ok(matches!(

@@ -260,12 +260,25 @@ impl MedullaStore {
         if park.parked_at_ms != req.committed_at_ms {
             return Err("CONFLICT: replicated enrichment park timestamp changed".into());
         }
-        let (_, persistence) = self.resolve_replicated_graph(req).await?;
+        let (core, persistence) = self.resolve_replicated_graph(req).await?;
         let backend = persistence.ok_or("replicated enrichment park requires graph persistence")?;
+        // The park admits a maintenance batch in the graph's scope: it commits and publishes
+        // under that graph's lane, at the version the batch made authoritative.
+        let _lane =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&req.graph_name)
+                .await;
         let outcome = backend
             .park_enrichment_budget(&req.graph_fname, park)
             .await
             .map(|()| true);
+        if outcome.is_ok() {
+            medulla_server_api::batch_compile::publish_committed_version(
+                &backend,
+                &req.graph_fname,
+                &core,
+            )
+            .await;
+        }
         Ok(Self::native_bool_outcome_to_response(outcome))
     }
 

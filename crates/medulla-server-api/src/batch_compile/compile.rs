@@ -53,6 +53,59 @@ pub async fn read_authoritative_graph_version(
     }
 }
 
+/// Publish a durable commit made WITHOUT a receipt (a maintenance batch whose writer returns
+/// none) at the version it made authoritative. THE CALLER HOLDS THE GRAPH LOCK and has just
+/// committed: the durable version is re-read and the serving projection is brought to exactly
+/// it, never past it. A missing durable version row publishes the next version, as before.
+pub async fn publish_committed_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph_fname: &str,
+    core: &GraphCore,
+) {
+    match persistence.read_mutation_graph_version(graph_fname).await {
+        Ok(Some(version)) => {
+            core.mark_dirty_at(version);
+        }
+        _ => core.mark_dirty(),
+    }
+}
+
+/// Commit one capacity-ledger mutation of `graph` and publish it. The commit admits a
+/// maintenance batch in the graph's scope, so it runs under the graph lane and the serving
+/// projection is brought to the version the batch made authoritative before the lane is
+/// released. Publishing at an unchanged version (a replayed or refused lease) is a no-op
+/// apart from retiring caches. A graph that is not resident has no projection to publish.
+pub async fn commit_capacity_lease_published(
+    state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    method: medulla_protocol_types::protocol::Method,
+) -> Result<Vec<u8>, String> {
+    let core = state
+        .read()
+        .await
+        .registry
+        .get(graph)
+        .map(|entry| Arc::clone(&entry.core));
+    commit_capacity_lease_publishing(persistence, graph, core.as_deref(), method).await
+}
+
+/// [`commit_capacity_lease_published`] for a caller that already holds the graph's core.
+pub async fn commit_capacity_lease_publishing(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    core: Option<&GraphCore>,
+    method: medulla_protocol_types::protocol::Method,
+) -> Result<Vec<u8>, String> {
+    let fname = medulla_kernel::persist::sanitize(graph);
+    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let receipt = persistence.commit_capacity_lease(&fname, method).await?;
+    if let Some(core) = core {
+        publish_committed_version(persistence, &fname, core).await;
+    }
+    Ok(receipt)
+}
+
 /// Resolve the current graph version without treating RAM as a substitute for a
 /// missing durable authority. THE CALLER HOLDS THE GRAPH LOCK: accounting a durable
 /// commit writes the projection (see [`read_authoritative_graph_version`] for the read
@@ -1151,5 +1204,120 @@ mod tests {
             batch.outbox[0].headers.get("scope_sha256"),
             Some(&expected_scope)
         );
+    }
+}
+
+#[cfg(test)]
+mod interleaving_tests {
+    use super::*;
+    use medulla_protocol_types::protocol::Method;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tokio::sync::Notify;
+
+    /// A persistence stub whose maintenance commit advances the durable scope version and then
+    /// parks inside the commit until the test lets it return, so the test decides exactly what
+    /// runs between a commit's durable step and its publication.
+    struct ParkedCommit {
+        durable: AtomicU64,
+        committed: Notify,
+        proceed: Notify,
+        park: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl PersistenceBackend for ParkedCommit {
+        async fn read_mutation_graph_version(
+            &self,
+            _graph_fname: &str,
+        ) -> Result<Option<u64>, String> {
+            Ok(Some(self.durable.load(Ordering::SeqCst)))
+        }
+
+        async fn commit_capacity_lease(
+            &self,
+            _graph_fname: &str,
+            _method: Method,
+        ) -> Result<Vec<u8>, String> {
+            self.durable.fetch_add(1, Ordering::SeqCst);
+            if self.park {
+                self.committed.notify_one();
+                self.proceed.notified().await;
+            }
+            Ok(Vec::new())
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    fn fake(park: bool) -> Arc<ParkedCommit> {
+        Arc::new(ParkedCommit {
+            durable: AtomicU64::new(0),
+            committed: Notify::new(),
+            proceed: Notify::new(),
+            park,
+        })
+    }
+
+    fn remove() -> Method {
+        Method::RemoveNode {
+            node_id: "x".into(),
+        }
+    }
+
+    /// A reader that accounts the authoritative version takes the graph lane first. While a
+    /// maintenance commit is between its durable step and its publication the reader waits,
+    /// so the commit is counted once, at its own version, and never twice.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn an_accounting_reader_cannot_run_between_a_maintenance_commit_and_its_publication() {
+        let backend = fake(true);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = Arc::new(GraphCore::new());
+        let writer = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                commit_capacity_lease_publishing(&persistence, "g", Some(&*core), remove()).await
+            })
+        };
+        backend.committed.notified().await;
+        assert_eq!(backend.durable.load(Ordering::SeqCst), 1);
+        assert_eq!(core.version(), 0, "the commit is durable and unpublished");
+        let reader = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                let _lane =
+                    medulla_server_api_knob_config::routed_write_coalescer::lock_graph("g").await;
+                authoritative_graph_version(&persistence, "g", &core).await
+            })
+        };
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !reader.is_finished(),
+            "the accounting reader waits for the graph lane the commit holds"
+        );
+        backend.proceed.notify_one();
+        writer.await.unwrap().expect("the commit succeeds");
+        assert_eq!(reader.await.unwrap().expect("the read agrees"), 1);
+        assert_eq!(core.version(), 1, "counted once, at the commit's version");
+    }
+
+    /// Two maintenance commits one after the other publish versions 1 and 2, each at its own
+    /// version; a commit whose durable version the projection already holds changes nothing.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn consecutive_maintenance_commits_publish_each_at_its_version() {
+        let backend = fake(false);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = GraphCore::new();
+        for expected in 1..=2u64 {
+            commit_capacity_lease_publishing(&persistence, "g", Some(&core), remove())
+                .await
+                .expect("the commit succeeds");
+            assert_eq!(core.version(), expected);
+        }
+        publish_committed_version(&persistence, "g", &core).await;
+        assert_eq!(core.version(), 2, "a second publication of 2 stays at 2");
     }
 }

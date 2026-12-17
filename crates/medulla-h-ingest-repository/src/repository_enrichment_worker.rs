@@ -154,6 +154,7 @@ mod worker {
         let submit_state = Arc::clone(state);
         let park_persistence = Arc::clone(&persistence);
         let park_graph = graph_name.clone();
+        let park_state = Arc::clone(state);
         let outcome = medulla_server_api::api::reentry::drain_repository_enrichment_once(
             state,
             persistence.as_ref(),
@@ -176,6 +177,7 @@ mod worker {
             Box::new(move |lease, park| {
                 let graph = park_graph.clone();
                 let persistence = Arc::clone(&park_persistence);
+                let state = Arc::clone(&park_state);
                 Box::pin(async move {
                     {
                         // The park admits a maintenance batch in the graph's scope: it
@@ -186,6 +188,21 @@ mod worker {
                             )
                             .await;
                         persistence.park_enrichment_budget(&graph, park).await?;
+                        // Publish at the version the park made authoritative.
+                        let core = state
+                            .read()
+                            .await
+                            .registry
+                            .get(&graph)
+                            .map(|entry| Arc::clone(&entry.core));
+                        if let Some(core) = core {
+                            medulla_server_api::batch_compile::publish_committed_version(
+                                &persistence,
+                                &medulla_kernel::persist::sanitize(&graph),
+                                &core,
+                            )
+                            .await;
+                        }
                         persistence.release_mutation_outbox(&graph, &lease).await
                     }
                 })

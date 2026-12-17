@@ -47,10 +47,10 @@ pub(in crate::decide) fn demands(record: &DecisionRecord) -> Vec<CapacityDemand>
 
 /// The leases one commit holds in the capacity ledger.
 pub(in crate::decide) struct LeaseHold {
+    state: SharedState,
     backend: Arc<dyn PersistenceBackend>,
     /// The ledger graph's own name: the key of its graph lane.
     graph: String,
-    ledger: String,
     tenant: String,
     owner_digest: String,
     txn_id: String,
@@ -89,7 +89,6 @@ impl LeaseHold {
             .topology_plan()
             .map(|plan| plan.lease.priority)
             .ok_or_else(|| "the record carries no topology plan".to_string())?;
-        let ledger = medulla_kernel::persist::sanitize(capacity_graph);
         let owner_digest = verified.principal_persistence_id();
         let request = CapacityAcquireRequest {
             schema_version: NativeControlSchemaVersion::V1,
@@ -108,14 +107,13 @@ impl LeaseHold {
         };
         // The commit admits a maintenance batch in the ledger graph's scope: it runs under
         // that graph's lane, like every committer of the scope.
-        let bytes = {
-            let _lane =
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(capacity_graph)
-                    .await;
-            backend
-                .commit_capacity_lease(&ledger, Method::AcquireCapacity { request })
-                .await?
-        };
+        let bytes = medulla_server_api::batch_compile::commit_capacity_lease_published(
+            state,
+            &backend,
+            capacity_graph,
+            Method::AcquireCapacity { request },
+        )
+        .await?;
         let result: CapacityAcquireResult = rmp_serde::from_slice(&bytes)
             .map_err(|error| format!("capacity acquire receipt is unreadable: {error}"))?;
         match result.decision {
@@ -131,8 +129,8 @@ impl LeaseHold {
                     .collect();
                 Ok(Prepared::Held(Self {
                     graph: capacity_graph.to_owned(),
+                    state: state.clone(),
                     backend,
-                    ledger,
                     tenant: verified.tenant().to_string(),
                     owner_digest,
                     txn_id: txn_id.to_string(),
@@ -169,14 +167,13 @@ impl LeaseHold {
             ttl_ms: None,
             idempotency_key: Some(format!("release:{}", self.txn_id)),
         };
-        let bytes = {
-            let _lane =
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&self.graph)
-                    .await;
-            self.backend
-                .commit_capacity_lease(&self.ledger, Method::ReleaseCapacity { request })
-                .await?
-        };
+        let bytes = medulla_server_api::batch_compile::commit_capacity_lease_published(
+            &self.state,
+            &self.backend,
+            &self.graph,
+            Method::ReleaseCapacity { request },
+        )
+        .await?;
         let result: CapacityMutationResult = rmp_serde::from_slice(&bytes)
             .map_err(|error| format!("capacity release receipt is unreadable: {error}"))?;
         match result.decision {
