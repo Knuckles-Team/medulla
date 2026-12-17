@@ -610,6 +610,11 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    // The shutdown watchdog: the flush below is the last thing the process has
+    // to protect; from there a teardown that never ends leaves on its own
+    // instead of being killed by its session (rca8 R7-16).
+    server_startup::spawn_shutdown_watchdog();
+
     // Graceful shutdown: the accept loop has exited, so flush any bounded writer
     // work that had not yet crossed its acknowledgement barrier.
     server_startup::flush_durable_state(&server_context, persistence_shutdown);
