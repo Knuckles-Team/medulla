@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -64,10 +65,16 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
 
     MEDULLA-TYPED-PACKS-R074.1/R074.2: bind, upload, import and source
     approval run as the provisioned pack-admin importer the binding names;
-    the foreign-source registration stays on the caller's client."""
+    the foreign-source registration stays on the caller's client.
+
+    Each call binds its own connector: a connector's pack head is a tenant-level
+    compare and swap, and a second import that expects no head conflicts with the
+    first (`PACK_HEAD_CONFLICT`), so two journeys on one engine cannot share one
+    connector."""
+    connector = f"{CONNECTOR}-{uuid.uuid4().hex[:8]}"
     packs = await pack_admin_client()
     try:
-        bind_key = f"r053701:{CONNECTOR}:bind"
+        bind_key = f"r053701:{connector}:bind"
         await packs._send(
             "ConnectorPack",
             {
@@ -75,7 +82,7 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
                     "op": "bind",
                     "request": {
                         "context": _context(bind_key),
-                        "connector": CONNECTOR,
+                        "connector": connector,
                         "importer": IMPORTER,
                     },
                 }
@@ -85,16 +92,16 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
         )
         assert (
             await client.query.register_foreign_source(
-                SOURCE_ID, _spec(CONNECTOR, KIND)
+                SOURCE_ID, _spec(connector, KIND)
             )
             == SOURCE_ID
         )
-        contract_bytes = _contract_ttl(CONNECTOR, KIND).encode()
-        resource_uri = f"contract://{CONNECTOR}"
+        contract_bytes = _contract_ttl(connector, KIND).encode()
+        resource_uri = f"contract://{connector}"
         entries = [
             ConnectorPackEntryContent(
                 kind=PackEntryKind.TOOL,
-                uri=f"tool://{CONNECTOR}/{OPERATION}",
+                uri=f"tool://{connector}/{OPERATION}",
                 name=OPERATION,
                 media_type="application/json",
                 body=b"{}",
@@ -115,24 +122,24 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
         ]
         server_entry = ConnectorPackEntryContent(
             kind=PackEntryKind.MCP_SERVER,
-            uri=f"mcp-server://{CONNECTOR}",
-            name=CONNECTOR,
+            uri=f"mcp-server://{connector}",
+            name=connector,
             media_type="application/json",
-            body=json.dumps({"name": CONNECTOR}).encode(),
+            body=json.dumps({"name": connector}).encode(),
             annotations=PackAnnotations(contract_version="1.0.0"),
         )
         archive = ConnectorPackArchiveBuilder.build(server_entry, entries)
         blob = await ConnectorPackClient(packs).upload_archive(
-            archive, operation_key=f"r053701:{CONNECTOR}:archive"
+            archive, operation_key=f"r053701:{connector}:archive"
         )
         index = archive.index(
-            connector=CONNECTOR,
+            connector=connector,
             blob_digest=blob,
             server_package_version="1.0.0",
             producer=PackProducer(name="r053701-submission", version="1"),
             catalog=_catalog(),
         )
-        key = connector_pack_import_key(CONNECTOR, index.pack_digest, None)
+        key = connector_pack_import_key(connector, index.pack_digest, None)
         imported = await packs._send(
             "ConnectorPack",
             {
@@ -155,7 +162,7 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
             "binding_revision": receipt["binding_revision"],
             "pack_digest": receipt["pack_digest"],
         }
-        approve_key = f"r053701:{CONNECTOR}:approve"
+        approve_key = f"r053701:{connector}:approve"
         approved = await packs._send(
             "ConnectorPack",
             {
@@ -163,8 +170,8 @@ async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
                     "op": "approve_source",
                     "request": {
                         "context": _context(approve_key),
-                        "connector": CONNECTOR,
-                        "contract_iri": _contract_iri(CONNECTOR),
+                        "connector": connector,
+                        "contract_iri": _contract_iri(connector),
                         "resource_uri": resource_uri,
                         "expected_head": head,
                         "contract_digest": hashlib.sha256(contract_bytes).hexdigest(),
