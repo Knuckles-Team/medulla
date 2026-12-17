@@ -5912,6 +5912,7 @@ dependencies = [
  "medulla-source-types-machine",
  "medulla-sql",
  "medulla-sql-lang",
+ "medulla-sql-system-catalog",
  "medulla-sql-tests",
  "medulla-sql-udfs",
  "medulla-sqlite-format",
@@ -12418,6 +12419,7 @@ dependencies = [
  "medulla-protocol-types-result-contract",
  "medulla-result-types",
  "medulla-sql-lang",
+ "medulla-sql-system-catalog",
  "medulla-sql-udfs",
  "medulla-storage",
  "medulla-table-catalog",
@@ -12455,6 +12457,20 @@ dependencies = [
  "medulla-table-store",
  "medulla-tables",
  "medulla-types",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
+ "serde_json",
+]
+
+[[package]]
+name = "medulla-sql-system-catalog"
+version = "0.1.0"
+dependencies = [
+ "arrow",
+ "datafusion",
+ "medulla-core",
+ "medulla-table-catalog",
+ "medulla-tables",
  "medulla-types-contract",
  "medulla-workspace-hack",
  "serde_json",
@@ -13370,6 +13386,7 @@ dependencies = [
  "medulla-server-ops",
  "medulla-sql",
  "medulla-sql-lang",
+ "medulla-sql-system-catalog",
  "medulla-table-catalog",
  "medulla-table-store",
  "medulla-tables",

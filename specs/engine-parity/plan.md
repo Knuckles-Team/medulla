@@ -59,7 +59,7 @@ crates/medulla-transaction-occ/src/occ.rs          existing: TxnFootprint, disjo
 crates/medulla-table-store/src/tables/         existing store.rs; new trigger.rs, sequence.rs, matview.rs
 crates/medulla-tables/src/                     existing: schema.rs, index.rs extended
 crates/medulla-sql-lang/src/sql/classify.rs    existing: new statement kinds
-crates/medulla-sql/src/sql/catalog.rs          existing: new catalog providers
+crates/medulla-sql-system-catalog/src/catalog.rs          existing: new catalog providers
 crates/medulla-wire-core/src/wire/sqlstate.rs  new: closed SQLSTATE table
 crates/medulla-identity-types/src/identity/    existing ops.rs; new wire_login.rs
 crates/medulla-server-cdc/src/cdc.rs           existing: emit_row_changes

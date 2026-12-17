@@ -1034,6 +1034,9 @@ closed_error_codes! {
         StaleAgentLibraryRevision => "STALE_AGENT_LIBRARY_REVISION",
         StaleContentVersion => "STALE_CONTENT_VERSION",
         StaleOutboxLease => "STALE_OUTBOX_LEASE",
+        /// MEDULLA-DURABLE-KERNEL-R031.2.1: the serving projection of a graph is at a version above
+        /// its authoritative durable version; the commit is refused rather than stamped from RAM.
+        ServingProjectionAhead => "SERVING_PROJECTION_AHEAD",
         StateBudgetExceeded => "STATE_BUDGET_EXCEEDED",
         StatechartNoTransition => "STATECHART_NO_TRANSITION",
         /// MEDULLA-INCREMENTAL-VIEWS-R008.2: an incremental view disagreed with a recompute and fell back to recompute.

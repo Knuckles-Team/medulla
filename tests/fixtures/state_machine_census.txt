@@ -36,7 +36,7 @@ crates/medulla-source-types-machine/src/machine/lifecycle.rs:110 MachineLifecycl
 crates/medulla-source-types/src/delivery.rs:729 DeliveryAnswer SM-STRING-VALUE rule 2: stage: String
 crates/medulla-source-types/src/delivery.rs:774 DeliveryListEntry SM-STRING-VALUE rule 2: stage: String
 crates/medulla-source-types/src/lifecycle.rs:2002 ScenarioRun SM-STRING-VALUE rule 2: phase: String
-crates/medulla-sql/src/sql/catalog.rs:1172 PgStatActivityRow SM-STRING-VALUE rule 2: state: &'static str
+crates/medulla-sql-system-catalog/src/catalog.rs:1172 PgStatActivityRow SM-STRING-VALUE rule 2: state: &'static str
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Active event=ReachFinal
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=LeaveFinal
 crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=RemainFinal

@@ -18,7 +18,7 @@ pub const MAX_ACTIVITY_QUERY_BYTES: usize = 1024;
 
 // The session-state vocabulary and its machine live with the catalog rows that
 // carry them (MEDULLA-CONTRACT-R063).
-use medulla_sql::sql::{ActivityEvent, ActivityState};
+use medulla_sql_system_catalog::{ActivityEvent, ActivityState};
 
 /// One registered session.
 #[derive(Clone, Debug, PartialEq, Eq)]

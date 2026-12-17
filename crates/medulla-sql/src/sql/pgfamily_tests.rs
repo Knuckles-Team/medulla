@@ -1,9 +1,15 @@
 //! Tests of the Postgres-family extension planners (they run SQL through the executor).
 
+use crate::sql::exec::exec_sql_typed_with_tables_in_graph_sessions;
+use crate::sql::spill::CancellationToken;
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
 use datafusion::sql::sqlparser::parser::Parser;
+use medulla_graph_core::graph::GraphView;
+use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
 use medulla_sql_lang::sql::pgfamily::*;
+use medulla_sql_system_catalog::{refuse_catalog_view_write, ActivityState, PgStatActivityRow};
 use medulla_table_catalog::ann_plan::{AnnIndexPlan, AnnMethod, VectorMetric};
+use medulla_table_store::tables::TableStore;
 use serde_json::Value;
 
 // ── MEDULLA-116: pgvector ANN pushdown (the CREATE INDEX parser lives in
@@ -190,4 +196,122 @@ fn eg311_bm25_real_score_orders_and_snippet_highlights() {
         snip.contains("<b>lazy</b>") || snip.contains("<b>dog</b>"),
         "snippet highlights a matched term: {snip:?}"
     );
+}
+
+// ── the synthetic system catalogs (the catalog itself lives in `medulla-sql-system-catalog`) ──
+/// `pg_dump` writes `OPERATOR(pg_catalog.=)` and `COLLATE pg_catalog.default`; the engine
+/// reads them as the bare operator and the one collation (MEDULLA-ENGINE-PARITY-R008.2).
+#[test]
+fn pg_dump_qualified_operators_and_default_collation_are_read_bare() {
+    let dump =
+        "SELECT c.oid FROM pg_catalog.pg_class c WHERE c.relkind OPERATOR(pg_catalog.=) 'r' \
+                AND c.relname OPERATOR(pg_catalog.~) '^(t)$' COLLATE pg_catalog.default \
+                AND pg_catalog.pg_table_is_visible(c.oid)";
+    let bare = strip_pg_catalog_fn_qualifier(dump);
+    assert!(!bare.to_ascii_lowercase().contains("operator("), "{bare}");
+    assert!(!bare.to_ascii_lowercase().contains("collate"), "{bare}");
+    assert!(
+        bare.contains(" = 'r'") && bare.contains(" ~ '^(t)$'"),
+        "{bare}"
+    );
+    assert!(
+        bare.contains("pg_catalog.pg_class"),
+        "a relation keeps its qualifier"
+    );
+    assert!(bare.contains("pg_table_is_visible(c.oid)"), "{bare}");
+}
+
+fn session(pid: i32, graph: &str, principal: &str, state: ActivityState) -> PgStatActivityRow {
+    PgStatActivityRow {
+        pid,
+        tenant: "tenant-a".to_string(),
+        principal: principal.to_string(),
+        graph: graph.to_string(),
+        state,
+        query_start_ms: 1_700_000_000_123,
+        query: format!("SELECT {pid}"),
+    }
+}
+
+fn rows(
+    store: &TableStore,
+    sessions: &[PgStatActivityRow],
+    sql: &str,
+) -> Result<Vec<Vec<serde_json::Value>>, String> {
+    exec_sql_typed_with_tables_in_graph_sessions(
+        &GraphView::default(),
+        store,
+        Some("g1"),
+        sql,
+        &CancellationToken::new(),
+        sessions,
+    )
+    .map(|result| result.rows)
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R035.3.1
+#[test]
+fn stat_views_answer_supplied_sessions_and_refuse_writes() {
+    let (store, _path) = TableStore::open_temp().unwrap();
+    let sessions = [
+        session(101, "g1", "principal-a", ActivityState::Active),
+        session(102, "g2", "principal-b", ActivityState::Idle),
+    ];
+
+    let activity = rows(
+        &store,
+        &sessions,
+        "SELECT pid, datname, usename, state, query, backend_start \
+         FROM pg_catalog.pg_stat_activity ORDER BY pid",
+    )
+    .unwrap();
+    assert_eq!(activity.len(), 2);
+    assert_eq!(activity[0][0], serde_json::json!(101));
+    assert_eq!(activity[0][1], serde_json::json!("g1"));
+    assert_eq!(activity[0][2], serde_json::json!("principal-a"));
+    assert_eq!(activity[0][3], serde_json::json!("active"));
+    assert_eq!(activity[0][4], serde_json::json!("SELECT 101"));
+    assert_eq!(
+        activity[0][5],
+        serde_json::json!("2023-11-14T22:13:20.123Z")
+    );
+
+    let databases = rows(
+        &store,
+        &sessions,
+        "SELECT datname, numbackends FROM pg_catalog.pg_stat_database ORDER BY datname",
+    )
+    .unwrap();
+    assert_eq!(
+        databases,
+        vec![
+            vec![serde_json::json!("g1"), serde_json::json!(1)],
+            vec![serde_json::json!("g2"), serde_json::json!(1)],
+        ]
+    );
+
+    assert!(rows(&store, &sessions, "SELECT * FROM pg_catalog.pg_locks")
+        .unwrap()
+        .is_empty());
+    // With no supplied sessions the views are empty.
+    assert!(
+        rows(&store, &[], "SELECT * FROM pg_catalog.pg_stat_activity")
+            .unwrap()
+            .is_empty()
+    );
+
+    for write in [
+        "INSERT INTO pg_catalog.pg_stat_activity (pid) VALUES (1)",
+        "UPDATE pg_stat_database SET numbackends = 0",
+        "DELETE FROM pg_catalog.pg_locks",
+    ] {
+        let refused = rows(&store, &sessions, write).unwrap_err();
+        assert!(
+            refused.starts_with("READ_ONLY_CATALOG_VIEW"),
+            "{write}: {refused}"
+        );
+    }
+    // A write to anything else is not this refusal.
+    assert!(refuse_catalog_view_write("INSERT INTO owners VALUES (1)").is_ok());
+    assert!(refuse_catalog_view_write("SELECT * FROM pg_locks").is_ok());
 }

@@ -270,8 +270,6 @@ async fn collect_relations(
     rels
 }
 
-pub(crate) use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
-
 /// Base OID for `pg_constraint` rows; each constraint gets `BASE + index`.
 const CONSTRAINT_OID_BASE: i32 = 32768;
 /// Base OID for `pg_index` rows (`indexrelid`); each index gets `BASE + index`.
@@ -1174,8 +1172,11 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
 /// types the word instead of carrying it as an open string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivityState {
+    /// The session runs no statement and is outside a transaction.
     Idle,
+    /// The session's statement is running.
     Active,
+    /// The session runs no statement but a transaction is open.
     IdleInTransaction,
 }
 
@@ -1197,8 +1198,10 @@ impl ActivityState {
         event: ActivityEvent,
         in_transaction: bool,
     ) -> Result<ActivityState, TransitionRefused> {
-        transition(&ACTIVITY_MACHINE, self, event, |guard| guard == in_transaction)
-            .map(|edge| edge.to)
+        transition(&ACTIVITY_MACHINE, self, event, |guard| {
+            guard == in_transaction
+        })
+        .map(|edge| edge.to)
     }
 }
 
@@ -1211,7 +1214,9 @@ impl MachineState for ActivityState {
 /// The statement event of a session: it starts or ends one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivityEvent {
+    /// The session begins a statement.
     StatementStart,
+    /// The session's statement ends.
     StatementEnd,
 }
 
@@ -1230,7 +1235,11 @@ impl MachineEvent for ActivityEvent {
 /// statement-end edges split on it, every other edge is unguarded.
 pub const ACTIVITY_MACHINE: MachineDef<ActivityState, ActivityEvent, bool> = MachineDef {
     name: "activity_session",
-    states: &[ActivityState::Idle, ActivityState::Active, ActivityState::IdleInTransaction],
+    states: &[
+        ActivityState::Idle,
+        ActivityState::Active,
+        ActivityState::IdleInTransaction,
+    ],
     initial: ActivityState::Idle,
     terminals: &[],
     events: &[ActivityEvent::StatementStart, ActivityEvent::StatementEnd],
@@ -1274,7 +1283,9 @@ pub const ACTIVITY_MACHINE: MachineDef<ActivityState, ActivityEvent, bool> = Mac
 pub struct PgStatActivityRow {
     /// The backend key pid of the session.
     pub pid: i32,
+    /// The tenant the session belongs to.
     pub tenant: String,
+    /// The principal the session runs as: `usename`.
     pub principal: String,
     /// The graph the session is bound to: `datname`.
     pub graph: String,
@@ -1282,6 +1293,7 @@ pub struct PgStatActivityRow {
     pub state: ActivityState,
     /// Unix milliseconds of the current statement's start: `backend_start`.
     pub query_start_ms: i64,
+    /// The text of the current or last statement: `query`.
     pub query: String,
 }
 
@@ -1335,7 +1347,7 @@ pub fn refuse_catalog_view_write(sql: &str) -> Result<(), String> {
 /// Whether `sql` may read the session views. Session state moves without a catalog
 /// write, so such a statement never uses a cached context. Over-approximates on
 /// purpose: a false positive only skips the cache.
-pub(crate) fn reads_session_views(sql: &str) -> bool {
+pub fn reads_session_views(sql: &str) -> bool {
     let lowered = sql.to_ascii_lowercase();
     lowered.contains("pg_stat_activity") || lowered.contains("pg_stat_database")
 }
@@ -1406,7 +1418,10 @@ fn pg_stat_activity_batch(
                 starts.iter().map(String::as_str).collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
-                sessions.iter().map(|r| r.state.as_str()).collect::<Vec<_>>(),
+                sessions
+                    .iter()
+                    .map(|r| r.state.as_str())
+                    .collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
                 sessions
@@ -2942,16 +2957,23 @@ fn register_syscat_table(
 
 /// The stored catalog state the synthetic system views are built from.
 #[derive(Clone, Copy)]
-pub(crate) struct SystemCatalogInputs<'a> {
-    pub(crate) user_relations: &'a [(String, SchemaRef)],
-    pub(crate) views: &'a [(String, String)],
-    pub(crate) functions: &'a [StoredFunction],
-    pub(crate) property_graphs: &'a [PropertyGraphCatalogRecord],
-    pub(crate) statement_graph: Option<&'a str>,
-    pub(crate) tables: &'a [TableSchema],
-    pub(crate) secondary_indexes: &'a [SecondaryIndexSpec],
+pub struct SystemCatalogInputs<'a> {
+    /// The user relations (name and schema) the catalogs list besides `nodes` and `edges`.
+    pub user_relations: &'a [(String, SchemaRef)],
+    /// The durable views (name and definition) the catalogs list.
+    pub views: &'a [(String, String)],
+    /// The stored SQL functions `pg_proc` and `routines` list.
+    pub functions: &'a [StoredFunction],
+    /// The property graphs `property_graphs` and `pg_element_tables` list.
+    pub property_graphs: &'a [PropertyGraphCatalogRecord],
+    /// The graph the statement runs in, which scopes the catalog's tenant-visible rows.
+    pub statement_graph: Option<&'a str>,
+    /// The table schemas the constraint, column and key views derive from.
+    pub tables: &'a [TableSchema],
+    /// The secondary indexes `pg_index` lists.
+    pub secondary_indexes: &'a [SecondaryIndexSpec],
     /// The sessions `pg_stat_activity` and `pg_stat_database` answer from.
-    pub(crate) sessions: &'a [PgStatActivityRow],
+    pub sessions: &'a [PgStatActivityRow],
 }
 
 /// Register the synthetic `pg_catalog` + `information_schema` system views and the
@@ -2960,7 +2982,7 @@ pub(crate) struct SystemCatalogInputs<'a> {
 /// and the MEDULLA-118 SQL functions. Called ONCE per built context, AFTER the durable views
 /// are registered (so views appear with their real columns). DataFusion's native
 /// `information_schema` is disabled by the exec builder; this fully replaces it.
-pub(crate) async fn register_system_catalogs(
+pub async fn register_system_catalogs(
     ctx: &SessionContext,
     nodes_schema: &SchemaRef,
     edges_schema: &SchemaRef,
@@ -3195,50 +3217,13 @@ pub(crate) async fn register_system_catalogs(
 mod tests {
     use super::*;
 
-    /// `pg_dump` writes `OPERATOR(pg_catalog.=)` and `COLLATE pg_catalog.default`; the engine
-    /// reads them as the bare operator and the one collation (MEDULLA-ENGINE-PARITY-R008.2).
-    #[test]
-    fn pg_dump_qualified_operators_and_default_collation_are_read_bare() {
-        let dump =
-            "SELECT c.oid FROM pg_catalog.pg_class c WHERE c.relkind OPERATOR(pg_catalog.=) 'r' \
-                    AND c.relname OPERATOR(pg_catalog.~) '^(t)$' COLLATE pg_catalog.default \
-                    AND pg_catalog.pg_table_is_visible(c.oid)";
-        let bare = strip_pg_catalog_fn_qualifier(dump);
-        assert!(!bare.to_ascii_lowercase().contains("operator("), "{bare}");
-        assert!(!bare.to_ascii_lowercase().contains("collate"), "{bare}");
-        assert!(
-            bare.contains(" = 'r'") && bare.contains(" ~ '^(t)$'"),
-            "{bare}"
-        );
-        assert!(
-            bare.contains("pg_catalog.pg_class"),
-            "a relation keeps its qualifier"
-        );
-        assert!(bare.contains("pg_table_is_visible(c.oid)"), "{bare}");
-    }
-
-    use crate::sql::exec::exec_sql_typed_with_tables_in_graph_sessions;
-    use crate::sql::spill::CancellationToken;
-    use medulla_graph_core::graph::GraphView;
-    use medulla_table_store::tables::TableStore;
-
-    fn session(pid: i32, graph: &str, principal: &str, state: ActivityState) -> PgStatActivityRow {
-        PgStatActivityRow {
-            pid,
-            tenant: "tenant-a".to_string(),
-            principal: principal.to_string(),
-            graph: graph.to_string(),
-            state,
-            query_start_ms: 1_700_000_000_123,
-            query: format!("SELECT {pid}"),
-        }
-    }
-
     // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
     #[test]
     fn statement_start_from_idle_reaches_active() {
         assert_eq!(
-            ActivityState::Idle.apply(ActivityEvent::StatementStart, false).unwrap(),
+            ActivityState::Idle
+                .apply(ActivityEvent::StatementStart, false)
+                .unwrap(),
             ActivityState::Active
         );
     }
@@ -3247,7 +3232,9 @@ mod tests {
     #[test]
     fn statement_start_from_idle_in_transaction_reaches_active() {
         assert_eq!(
-            ActivityState::IdleInTransaction.apply(ActivityEvent::StatementStart, true).unwrap(),
+            ActivityState::IdleInTransaction
+                .apply(ActivityEvent::StatementStart, true)
+                .unwrap(),
             ActivityState::Active
         );
     }
@@ -3256,7 +3243,9 @@ mod tests {
     #[test]
     fn statement_end_from_active_returns_to_idle_outside_a_transaction() {
         assert_eq!(
-            ActivityState::Active.apply(ActivityEvent::StatementEnd, false).unwrap(),
+            ActivityState::Active
+                .apply(ActivityEvent::StatementEnd, false)
+                .unwrap(),
             ActivityState::Idle
         );
     }
@@ -3265,7 +3254,9 @@ mod tests {
     #[test]
     fn statement_end_from_active_returns_to_idle_in_transaction() {
         assert_eq!(
-            ActivityState::Active.apply(ActivityEvent::StatementEnd, true).unwrap(),
+            ActivityState::Active
+                .apply(ActivityEvent::StatementEnd, true)
+                .unwrap(),
             ActivityState::IdleInTransaction
         );
     }
@@ -3275,92 +3266,11 @@ mod tests {
     fn statement_end_from_idle_is_refused() {
         // A session that never began a statement has no StatementEnd edge out of
         // Idle: the typed refusal names the machine, the state and the event.
-        let refused = ActivityState::Idle.apply(ActivityEvent::StatementEnd, false).unwrap_err();
+        let refused = ActivityState::Idle
+            .apply(ActivityEvent::StatementEnd, false)
+            .unwrap_err();
         assert_eq!(refused.machine, "activity_session");
         assert_eq!(refused.from, "idle");
         assert_eq!(refused.event, "statement_end");
-    }
-
-    fn rows(
-        store: &TableStore,
-        sessions: &[PgStatActivityRow],
-        sql: &str,
-    ) -> Result<Vec<Vec<serde_json::Value>>, String> {
-        exec_sql_typed_with_tables_in_graph_sessions(
-            &GraphView::default(),
-            store,
-            Some("g1"),
-            sql,
-            &CancellationToken::new(),
-            sessions,
-        )
-        .map(|result| result.rows)
-    }
-
-    // spec: MEDULLA-DURABLE-KERNEL-R035.3.1
-    #[test]
-    fn stat_views_answer_supplied_sessions_and_refuse_writes() {
-        let (store, _path) = TableStore::open_temp().unwrap();
-        let sessions = [
-            session(101, "g1", "principal-a", ActivityState::Active),
-            session(102, "g2", "principal-b", ActivityState::Idle),
-        ];
-
-        let activity = rows(
-            &store,
-            &sessions,
-            "SELECT pid, datname, usename, state, query, backend_start \
-             FROM pg_catalog.pg_stat_activity ORDER BY pid",
-        )
-        .unwrap();
-        assert_eq!(activity.len(), 2);
-        assert_eq!(activity[0][0], serde_json::json!(101));
-        assert_eq!(activity[0][1], serde_json::json!("g1"));
-        assert_eq!(activity[0][2], serde_json::json!("principal-a"));
-        assert_eq!(activity[0][3], serde_json::json!("active"));
-        assert_eq!(activity[0][4], serde_json::json!("SELECT 101"));
-        assert_eq!(
-            activity[0][5],
-            serde_json::json!("2023-11-14T22:13:20.123Z")
-        );
-
-        let databases = rows(
-            &store,
-            &sessions,
-            "SELECT datname, numbackends FROM pg_catalog.pg_stat_database ORDER BY datname",
-        )
-        .unwrap();
-        assert_eq!(
-            databases,
-            vec![
-                vec![serde_json::json!("g1"), serde_json::json!(1)],
-                vec![serde_json::json!("g2"), serde_json::json!(1)],
-            ]
-        );
-
-        assert!(rows(&store, &sessions, "SELECT * FROM pg_catalog.pg_locks")
-            .unwrap()
-            .is_empty());
-        // With no supplied sessions the views are empty.
-        assert!(
-            rows(&store, &[], "SELECT * FROM pg_catalog.pg_stat_activity")
-                .unwrap()
-                .is_empty()
-        );
-
-        for write in [
-            "INSERT INTO pg_catalog.pg_stat_activity (pid) VALUES (1)",
-            "UPDATE pg_stat_database SET numbackends = 0",
-            "DELETE FROM pg_catalog.pg_locks",
-        ] {
-            let refused = rows(&store, &sessions, write).unwrap_err();
-            assert!(
-                refused.starts_with("READ_ONLY_CATALOG_VIEW"),
-                "{write}: {refused}"
-            );
-        }
-        // A write to anything else is not this refusal.
-        assert!(refuse_catalog_view_write("INSERT INTO owners VALUES (1)").is_ok());
-        assert!(refuse_catalog_view_write("SELECT * FROM pg_locks").is_ok());
     }
 }
