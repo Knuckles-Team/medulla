@@ -285,3 +285,27 @@ fn views_of_one_core_share_it_and_a_second_core_takes_the_full_path() {
     odd.schema_sources = Arc::new(sources);
     assert!(core_share::split_views(&shared.cores, &[&first, &odd], &[]).is_none());
 }
+
+/// The fill the engine starts at boot leaves the reasoner ready, runs once, and does not
+/// change what a call answers.
+#[test]
+fn a_filled_core_answers_as_the_full_computation_does() {
+    let (subclass, disjoint) = core_vocabulary();
+    let reasoner = OwlReasoner::default();
+    assert_eq!(reasoner.core_fill_status().state, CoreFillState::Idle);
+    reasoner.fill_core();
+    let CoreFillState::Ready { .. } = reasoner.core_fill_status().state else {
+        panic!("the fill of the shipped core completes");
+    };
+    reasoner.fill_core();
+    assert_eq!(reasoner.core_fill_status().waited_calls, 0);
+    let case = fixed_cases(&subclass, &disjoint).swap_remove(1);
+    let extra = parse_turtle(&case.turtle).expect("the case axioms parse");
+    let graph = view(&case.individuals);
+    let views = [&graph];
+    let request = request(&views, &extra);
+    let filled = reason_distributed_weighted(&reasoner, &request).expect("the call completes");
+    let fresh = reason_distributed_weighted_with(&OwlReasoner::default(), &request, false)
+        .expect("the full call completes");
+    assert_same(&case.label, &filled, &fresh);
+}
