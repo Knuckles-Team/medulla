@@ -151,6 +151,23 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
     Ok(())
 }
 
+/// Whether the stored row `blob` names `principal` as its owner: the writer re-saving its own
+/// row (a replace that carries no owner key) is not an upsert onto someone else's row, so the
+/// create-aware stamp ([`stamp_one_create_aware`]) still names it as the owner and the replace
+/// keeps the row's access.
+#[cfg(feature = "security")]
+pub fn row_owned_by(blob: &[u8], principal: &str) -> bool {
+    medulla_types::msgpack::decode_property_object(blob)
+        .ok()
+        .is_some_and(|row| row.get(RLS_OWNER_ID_KEY).and_then(Value::as_str) == Some(principal))
+}
+
+/// Without the `security` feature no row carries an owner, so none is the writer's.
+#[cfg(not(feature = "security"))]
+pub fn row_owned_by(_blob: &[u8], _principal: &str) -> bool {
+    false
+}
+
 /// Without the `security` feature no node carries an owner, so none is foreign.
 #[cfg(not(feature = "security"))]
 fn refuse_foreign_owner(_map: &Properties, _node_id: &str, _principal: &str) -> Result<(), String> {
@@ -277,9 +294,11 @@ pub fn stamp_one(mut method: Method, writer: &NodeWriter<'_>) -> Method {
 
 /// The create-aware stamp ([`stamp_one`] plus an existence probe, MEDULLA-IDENTITY-R760.6
 /// amendment 2026-12-17): `node_exists` answers whether the graph already holds a node
-/// under an id. The writer stamps such a node's tenant but NOT its owner — an
-/// upsert/merge onto an existing row keeps the row's stored `_owner_id` — so only a node
-/// the write truly creates is named as the writer's. The gateway routes this variant:
+/// under an id that the writer does not own (an absent node, or one whose stored owner is
+/// the writer, is a node the writer may be named the owner of). The writer stamps a held
+/// node's tenant but NOT its owner — an upsert/merge onto someone else's row keeps the
+/// row's stored `_owner_id` — so only a node the write truly creates, or the writer's own
+/// row it re-saves, is named as the writer's. The gateway routes this variant:
 /// its `OwnerStamp::Always` rule ignored the tenant key the compile-time stamp honours,
 /// so a member's merge onto the owner's stored row was injected `_owner_id=member` and
 /// the R760.4 authority guard refused the merge as conferring authority. A write with no
@@ -616,6 +635,29 @@ mod tests {
         let props = props_of(&single);
         assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
         assert!(!props.contains_key(RLS_OWNER_ID_KEY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6 (amendment 2026-12-17): the create-aware probe
+    /// answers "held by someone else", so a writer re-saving its OWN row is still named
+    /// its owner (a replace that carries no owner key must not drop the row's access),
+    /// while a row another principal owns, or an unowned one, is held.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_row_owned_by_the_writer_is_not_held_by_someone_else() {
+        let row = rmp_serde::to_vec_named(&json!({"_owner_id": "principal:sha256:abc"}))
+            .unwrap();
+        assert!(row_owned_by(&row, "principal:sha256:abc"));
+        assert!(!row_owned_by(&row, "principal:sha256:other"));
+        let unowned = rmp_serde::to_vec_named(&json!({"type": "Doc"})).unwrap();
+        assert!(!row_owned_by(&unowned, "principal:sha256:abc"));
+        // The writer's own row (probe false) is re-stamped with its owner on a replace.
+        let own = stamp_one_create_aware(
+            add(json!({"type": "Doc"})),
+            &WRITER,
+            &|_: &str| false,
+        );
+        assert_eq!(props_of(&own)[RLS_OWNER_ID_KEY], "principal:sha256:abc");
     }
 
     #[cfg(feature = "security")]

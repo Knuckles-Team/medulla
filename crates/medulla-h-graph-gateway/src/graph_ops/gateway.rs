@@ -111,7 +111,18 @@ pub async fn try_handle_gateway(
             tenant: tenant_scope,
             owner: gateway_owner_stamp(caller, isolation),
         },
-        &|node_id: &str| core.has_node(node_id),
+        // The probe answers "held by someone else": a node the writer owns is re-stamped
+        // with its own owner, so a replace of the writer's own row keeps its access.
+        &|node_id: &str| {
+            core.has_node(node_id)
+                && !caller.is_some_and(|writer| {
+                    core.get_node_properties(node_id).is_some_and(|stored| {
+                        medulla_server_api_knob_config::mutation_batch::node_stamp::row_owned_by(
+                            &stored, writer,
+                        )
+                    })
+                })
+        },
     );
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
