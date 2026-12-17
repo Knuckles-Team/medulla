@@ -243,5 +243,76 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(all(a["bytes"] > 100 * 1024 * 1024 for a in PINS["artifacts"]))
 
 
+# spec: MEDULLA-CONTRACT-R070.5
+class CandidateGateTests(unittest.TestCase):
+    """A local publish uploads only files a passing candidate run tested."""
+
+    def _staged(self, root: Path) -> Path:
+        directory = root / "dist"
+        directory.mkdir()
+        (directory / "medulla-9.9.9-cp39-abi3-manylinux_2_28_x86_64.whl").write_bytes(
+            b"wheel"
+        )
+        return directory
+
+    def _tool(self, root: Path, code: int, message: str) -> Path:
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        tool = bin_dir / "pipelines-hook"
+        tool.write_text(f"#!/bin/sh\necho '{message}'\nexit {code}\n")
+        tool.chmod(0o755)
+        return bin_dir
+
+    def _check(self, directory: Path, path: str):
+        with patch.dict("os.environ", {"PATH": path}):
+            RECOVERY.check_candidate(
+                directory, directory.parent / "candidate.json", "a" * 40
+            )
+
+    def test_files_the_tool_accepts_pass(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self._check(
+                self._staged(root), str(self._tool(root, 0, "release-candidate: ok"))
+            )
+
+    def test_a_file_the_candidate_run_did_not_test_is_refused_with_the_tools_reason(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            directory = self._staged(root)
+            bin_dir = self._tool(
+                root, 1, "release-candidate: REFUSED: NOT_TESTED_BYTES x.whl"
+            )
+            with self.assertRaisesRegex(ValueError, "NOT_TESTED_BYTES"):
+                self._check(directory, str(bin_dir))
+
+    def test_a_host_without_the_checker_refuses_instead_of_skipping(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaisesRegex(ValueError, "pipelines-hook is not installed"):
+                self._check(self._staged(root), str(empty))
+
+    def test_an_empty_or_absent_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "dist").mkdir()
+            with self.assertRaisesRegex(ValueError, "nothing is staged"):
+                self._check(root / "dist", str(self._tool(root, 0, "ok")))
+            with self.assertRaisesRegex(ValueError, "no staged directory"):
+                self._check(root / "missing", str(root))
+
+    def test_the_candidate_mode_needs_the_evidence_and_the_commit(self):
+        with tempfile.TemporaryDirectory() as raw:
+            with patch("sys.argv", ["x", "candidate", "--directory", raw]):
+                with self.assertRaisesRegex(
+                    ValueError, "--candidate and --commit are required"
+                ):
+                    RECOVERY.main()
+
+
 if __name__ == "__main__":
     unittest.main()
