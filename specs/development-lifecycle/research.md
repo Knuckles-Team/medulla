@@ -217,8 +217,8 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
 - Workspace kind: `crates/medulla-source-types/src/lifecycle.rs:101` (`LifecycleKind`) is the closed kind set that MEDULLA-SDLC-R040.1 extends.
-- Workspace facts: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:399` (`SourceIngest`) carries the batches of MEDULLA-SDLC-R040.2; the connector pack contract of MEDULLA-TYPED-PACKS-R102 types them.
-- Workspace trace: `crates/medulla-core/src/lifecycle/trace.rs:18` (`lifecycle_trace`) walks the edges that MEDULLA-SDLC-R040.2 adds.
+- Workspace facts: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:528` (`SourceIngest`) carries the batches of MEDULLA-SDLC-R040.2; the connector pack contract of MEDULLA-TYPED-PACKS-R102 types them.
+- Workspace trace: `crates/medulla-core-lifecycle/src/lifecycle/trace.rs:18` (`lifecycle_trace`) walks the edges that MEDULLA-SDLC-R040.2 adds.
 
 ## Assumptions
 
@@ -297,13 +297,13 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - R-11: The facts of R040.2 used events, `seq`, `repo` and `location_kind`. The connector seam sends eight snapshot fields with `repository` and `location`. Closed by: MEDULLA-SDLC-R040.2
 - R-12: The workspace machine used event names unlike the host machine and refused Provisioning+Stop, which the host allows. Closed by: MEDULLA-SDLC-R040.1
 - R-13: The trust machine held `HostChanged`, which a snapshot cannot carry. Closed by: MEDULLA-SDLC-R040.1
-- R-14: A first fact in any state but Provisioning would have been refused, and a polled host could report Ready first. Closed by: decided D-7
+- R-14: A first fact in any state but Provisioning would have been refused. A polled host could report Ready first. Closed by: decided D-7
 - R-15: The field `drafts` repeated the `holdsDraft` edges. The field is gone, and R040.1 now owns both edges. Closed by: MEDULLA-SDLC-R040.1
 - R-16: The trace followed `judges` to a changeset only, but draft gate verdicts name the draft. Closed by: MEDULLA-SDLC-R040.2
 - R-17: `CONN-WORKSPACE-CONNECTOR-HOST-R009.2`, the row that sends the facts, was not a consumer in the contract. Closed by: MEDULLA-SDLC-R040.2
 - R-18: C-14 and A-5 spoke of events. Closed by: decided D-8
 - R-19: Facts ordered by `updated_at`, which clocks of two hosts can tie or reverse. The host record already holds a growing `rev`. Closed by: MEDULLA-SDLC-R040.2
-- R-20: Checked the engine methods of `ide-drafts.md` against `engine-changesets.md` of arbora. Mismatches go to the arbora owner in the reconcile report. Open: the arbora owner edits engine-changesets.md
+- R-20: Checked the engine methods of `ide-drafts.md` against `engine-changesets.md` of arbora. Mismatches go to the arbora owner in the reconcile report. Closed by: MEDULLA-SDLC-R040.2. The arbora owner edits `engine-changesets.md`.
 
 ## Decision: where the triage kernel lives (MEDULLA-SDLC-R004.8)
 

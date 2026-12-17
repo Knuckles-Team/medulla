@@ -21,7 +21,7 @@ The connector sends fact batches through `Method::SourceIngest`. A batch holds a
 | `state` | One of Provisioning, Ready, Suspended, Failed or Stopped |
 | `trust` | `Untrusted` or `Trusted` |
 | `updated_at` | The UTC time of the change; display only |
-| `rev` | The host revision of the workspace record; the engine orders facts by it and ignores a fact at or below the stored value |
+| `rev` | The host revision of the workspace record. The engine orders facts by it and ignores a fact at or below the stored value |
 
 The engine derives the one event between the stored and the reported state, and creates the record from the first fact. The fact holds no path, content or secret reference. The host machine node comes from the batch source.
 

@@ -34,11 +34,19 @@ The tenant and the principal come from the verified claims and are never request
 
 - `DRAFT_NOT_FOUND`: the draft is absent or belongs to another tenant or principal.
 - `WORKSPACE_NOT_FOUND`: `SubmitDraft` names a workspace that is absent or belongs to another tenant.
-- `DRAFT_STATE_ILLEGAL`: the event is not legal in the draft state, for example any call on a discarded or accepted draft.
+- `DRAFT_STATE_ILLEGAL`: the event is not legal in the draft state. Any call on a discarded or accepted draft is an example.
 - `HUNK_STALE{hunk_ids, head}`: a chosen hunk no longer merges on the head. Nothing lands.
 - `PATH_WRITE_DENIED` and `PATH_READ_DENIED`: a hunk path lacks the grant of MEDULLA-SCM-R007.
 - `AGENT_RUN_TRACE_MISSING` and `RUN_TRACE_UNKNOWN`: the checks of MEDULLA-SCM-R012.
-- `REVISION_NOT_ON_CHAIN`, `CHANGESET_INVALID`, `BLOB_NOT_FOUND` and `SOURCE_CONFLICT`: the existing codes of the accept path.
+- `REVISION_NOT_ON_CHAIN`, `BLOB_NOT_FOUND` and `SOURCE_CONFLICT`: the existing codes of the accept path.
+- `CHANGESET_INVALID`: a request bound is broken. The engine checks it before any store read. The detail names the first failing field. The conditions per method are below.
+
+### CHANGESET_INVALID conditions
+
+- `SubmitDraft`: `repo` or `branch` fails the name bound. `base_rev` is not 64 lowercase hex; a path is empty, over 4096 bytes, holds a NUL byte, or has an empty, `.` or `..` segment; a path repeats; a mode is not `100644`, `100755` or `120000`; a blob does not pair with its op; the file count exceeds `draft_max_files`; or the hunk count exceeds `draft_max_hunks`.
+- `ListDrafts`: `limit` is 0 or over 200.
+- `AcceptHunks`: `hunk_ids` is empty, repeats an id, names an id the draft lacks, names an Applied hunk, or exceeds `draft_max_hunks`. Or `message` is empty or over 65536 bytes. A Stale hunk is `HUNK_STALE`.
+- `PreviewImpact`: both or neither of `draft_id` and `paths` is set, with an empty `paths` as not set. `hunk_ids` is set with `paths`; `paths` exceeds `draft_max_files` or repeats a path; or `repo`, `branch`, `base_rev` or a path fails the bounds above. Unknown `hunk_ids` of a draft are ignored and counted.
 
 ## Authoritative types
 

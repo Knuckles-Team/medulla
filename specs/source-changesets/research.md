@@ -57,10 +57,10 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - Simulation harness: `tests/integration.rs:286` mounts `tests/simulation/source_changesets.rs`, row MEDULLA-SCM-R011.
 - Task machine: `crates/medulla-observe/src/machine/task.rs:174` (`TaskState::apply`), row MEDULLA-SCM-R015.6.
 - Draft diff and merge: `crates/medulla-compute-assemble/src/line_merge.rs:66` (`diff_chunks`) and `:111` (`merge_lines`), adapted by MEDULLA-BRANCH-MERGE-R010, back MEDULLA-SCM-R020.1 and MEDULLA-SCM-R020.2.
-- Draft grants and run checks: `crates/medulla-source-types/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
+- Draft grants and run checks: `crates/medulla-source-types-machine/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
 - Draft tree overlay and impact: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) backs MEDULLA-SCM-R020.5; MEDULLA-SCM-R015.3 and MEDULLA-SCM-R015.2 back MEDULLA-SCM-R020.3 and MEDULLA-SCM-R020.4.
-- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-h-ingest/src/source_changeset.rs:485` (`accept`) lands the changeset.
-- Planned and absent: the draft rows MEDULLA-SCM-R020.1 to MEDULLA-SCM-R020.5 name files that do not exist yet; so do the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
+- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-h-ingest-served/src/source_changeset.rs:667` (`accept`) lands the changeset.
+- Planned and absent: the draft rows MEDULLA-SCM-R020.1 to MEDULLA-SCM-R020.5 name files that do not exist yet. So do the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
 
 ## Assumptions
 
@@ -116,7 +116,7 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - D-10: A draft is a graph node, accept reuses `merge_file` and `accept`, and a stale hunk lands nothing. The accept path of MEDULLA-SCM-R003 stays the one write path.
 - D-11: `GetDraft` refreshes Stale hunks against the head, so no extra rebase method exists. The editor refreshes a stale hunk by reading the draft again.
 - D-12: A draft is visible to its `author_principal` only. For an agent run that is the person who started the run.
-- D-13: The engine wire of `contracts/ide-drafts.md` wins. Arbora and the connector follow it: `AcceptHunks` carries `message` and an idempotency key, and a draft save sends blob digests, not content.
+- D-13: The engine wire of `contracts/ide-drafts.md` wins. Arbora and the connector follow it: `AcceptHunks` carries `message` and an idempotency key. A draft save sends blob digests, not content.
 
 ## Alternatives
 
@@ -153,4 +153,9 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - R-20: The grant check named "not the author", but the author is a person. It now names the agent identity. Closed by: MEDULLA-SCM-R020.2
 - R-21: `draft_ttl_days` had no caller that expires a draft. Closed by: MEDULLA-SCM-R020.1
 - R-22: Cross-repo: arbora R995.1 says accept calls `SubmitChangeset`, and its seam omits `SubmitDraft`, `GetDraft`, `ListDrafts`, `DiscardDraft`, `message` and the idempotency key. Arbora R995.8 never calls `RunDraftGates`. The connector seam `graph-rooted.md` sends content to `SubmitDraft`. Closed by: decided D-13
-- R-23: Reconcile check of `ListDrafts`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` against the current `engine-changesets.md` and `ARBORA-OPS-R995.1` and `.8` of arbora: names and request shapes match. The arbora seam omits `PATH_READ_DENIED`, `REVISION_NOT_ON_CHAIN` and the `paths` form of `PreviewImpact`. Open: the arbora owner adds them to the seam.
+- R-23: Reconcile check of `ListDrafts`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` against the current `engine-changesets.md` and `ARBORA-OPS-R995.1` and `.8` of arbora: names and request shapes match. The arbora seam omits `PATH_READ_DENIED`, `REVISION_NOT_ON_CHAIN` and the `paths` form of `PreviewImpact`. Closed by: MEDULLA-SCM-R020.3. The arbora owner adds them to the seam.
+- R-24: The code `CHANGESET_INVALID` is real (`ChangesetRefusal::ChangesetInvalid` in `crates/medulla-source-types/src/source_changeset.rs`). The draft rows did not state when it fires. Closed by: MEDULLA-SCM-R020.1. Rows R020.2 and R020.3 and the condition list in `contracts/ide-drafts.md`.
+- R-25: A file entry was called the shape of `changed_paths`, but `ChangedPath` names its blobs `old_blob` and `new_blob`. Closed by: MEDULLA-SCM-R020.1.
+- R-26: Rows cited moved crates (`medulla-server-router-arms`, `medulla-h-ingest` served files, `source_path_grant.rs`, the lifecycle trace) and stale lines. Closed by: MEDULLA-SCM-R020.1, after the rebase onto the 3.3.6 line.
+- R-27: Long sentences in the added rows. Closed by: MEDULLA-SCM-R020.1, with the wording pass over the changed files.
+- R-28: Cross-repo: arbora text says `CHANGESET_INVALID` covers 'an empty or unknown `hunk_ids` list' only. Closed by: MEDULLA-SCM-R020.3. Arbora adds the full condition list of `contracts/ide-drafts.md`.

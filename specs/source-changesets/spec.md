@@ -115,7 +115,7 @@ The user is a release owner. The outcome is a release recorded by the engine fro
 
 ### User Story 8 - Propose edits as a draft and accept them per hunk (Priority: P1)
 
-The user is a person who reviews an agent proposal in the editor. The outcome is that a proposal never writes source: it is a draft, and only an accept of chosen hunks lands one changeset.
+The user is a person who reviews an agent proposal in the editor. The outcome is that a proposal never writes source. It is a draft. Only an accept of chosen hunks lands one changeset.
 
 **Acceptance scenarios**
 

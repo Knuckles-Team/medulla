@@ -85,7 +85,7 @@ An owner lets the platform deliver open rows as pull requests. The engine opens 
 
 ### User Story 7 - Workspaces are graph records (Priority: P2)
 
-The user is an owner who opens a project in the editor. The outcome is that the engine holds one record for each workspace and traces it to its drafts, changesets and gate verdicts.
+The user is an owner who opens a project in the editor. The outcome is that the engine holds one record for each workspace. It traces the record to its drafts, changesets and gate verdicts.
 
 **Acceptance Scenarios**:
 

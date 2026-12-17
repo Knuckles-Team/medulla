@@ -357,7 +357,7 @@ The delivery budget gates are the bench groups `lifecycle/delivery`, `lifecycle/
 10. arbora receives a code-host event and calls `DeliveryFeedback`. `route_feedback` in `feedback.rs` routes it (R019.5).
 11. arbora asks `Decide` with `MergeArming` before any arming call. `arming_verdict` in `arming.rs` answers (R019.10).
 
-12. The workspace connector reports fact batches to `SourceIngest` (`native_routes.rs:399`). `workspace_facts::map_batch` (planned) drives `WorkspaceMachine::apply` (R040.2).
+12. The workspace connector reports fact batches to `SourceIngest` (`native_routes.rs:528`). `workspace_facts::map_batch` (planned) drives `WorkspaceMachine::apply` (R040.2).
 
 Obsolete paths: no hand-run status file is truth, and no spec file is written outside a changeset.
 
