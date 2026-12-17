@@ -49,6 +49,7 @@ Test contract for the rows of `MEDULLA-LEAN-JUSTIFICATION`. Positive, negative, 
 | `MEDULLA-LEAN-JUSTIFICATION-R008.2` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the justification rows it proves own their inputs | n/a: the standing predicate is a pure function of the recorded and current hash | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the formal-verification family's pin row | n/a: a CI and test surface with no tenant scope | MEDULLA-LEAN-JUSTIFICATION-R008.2 (a covered-content change stales the verdict through the same binding) |
 | `MEDULLA-LEAN-JUSTIFICATION-R009.1` | MEDULLA-LEAN-JUSTIFICATION-R009.1. | MEDULLA-LEAN-JUSTIFICATION-R009.1. | n/a: parsing is per response. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | MEDULLA-LEAN-JUSTIFICATION-R004. | MEDULLA-LEAN-JUSTIFICATION-R001. | n/a: no stored format changes. |
 | `MEDULLA-LEAN-JUSTIFICATION-R009.2` | MEDULLA-LEAN-JUSTIFICATION-R009.2. | MEDULLA-LEAN-JUSTIFICATION-R009.2. | n/a: the claims handler is the single writer of claim state. | MEDULLA-LEAN-JUSTIFICATION-R009.2. | n/a: a repeat with the same input gives the same result. | n/a: the work is bounded by the knobs and budgets of the row. | n/a: recording rides the scopes of the claims handler. | n/a: no stored format changes. |
+| `MEDULLA-LEAN-JUSTIFICATION-R009.3` | MEDULLA-LEAN-JUSTIFICATION-R009.3. | MEDULLA-LEAN-JUSTIFICATION-R009.3. | n/a: the set is read from the environment at start. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: a membership test takes no deadline. | n/a: the row checks no principal. | n/a: no stored format changes. |
 
 ## Coverage map
 
@@ -71,3 +72,7 @@ Test contract for the rows of `MEDULLA-LEAN-JUSTIFICATION`. Positive, negative, 
 
 - **T-015** (`MEDULLA-LEAN-JUSTIFICATION-R009.1`): Tests parse a full response, a response with an assumed claim and a proved claim with a failing receipt. (`crates/medulla-prover/src/network_adapter.rs::tests::a_proved_claim_without_a_passing_receipt_refuses`) (planned).
 - **T-016** (`MEDULLA-LEAN-JUSTIFICATION-R009.2`): Tests record a proved claim (PROVEN), a checked claim and an assumed claim (never PROVEN). (`crates/medulla-epistemic/src/claims.rs::tests::a_checked_claim_never_grants_proven_standing`) (planned).
+
+## Toolchain set tests
+
+- **T-017** (`MEDULLA-LEAN-JUSTIFICATION-R009.3`): Tests record a pin receipt, an accepted older receipt and an unknown receipt. They also start the engine with a pin outside the set. (`crates/medulla-prover/src/lean_adapter.rs::tests::a_receipt_from_an_accepted_older_toolchain_is_recorded_and_flagged_not_pin`) (planned).

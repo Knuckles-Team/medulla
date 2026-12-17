@@ -169,6 +169,7 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **SC-009**: A pretrained forecasting model never ranks ahead of a baseline on a kind of series where its backtest does not beat both. Rows: `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.9`.
 - **SC-010**: A node with a missing, stale, nonstandard or low-level proof yields one violation of that kind. Rows: `MEDULLA-DECISION-ENGINE-R652.16`.
 - **SC-011**: A hostile export never takes down the engine process. Rows: `MEDULLA-DECISION-ENGINE-R652.18`.
+- **SC-012**: An export outside the format window or the accepted toolchains never runs. Rows: `MEDULLA-DECISION-ENGINE-R652.20`.
 
 ## Assumptions
 

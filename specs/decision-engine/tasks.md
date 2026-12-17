@@ -1106,3 +1106,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1114 [US1] MEDULLA-DECISION-ENGINE-R652.17 A receipt is believed. An independent check confirms it
 - [ ] T1115 [US1] MEDULLA-DECISION-ENGINE-R652.18 The independent checker runs as a bounded worker process
 - [ ] T1116 [US1] MEDULLA-DECISION-ENGINE-R652.19 Hot-path proof: the graph refuses to finalise without a proof
+
+## Checker format window
+
+- [ ] T1117 [US1] MEDULLA-DECISION-ENGINE-R652.20 The independent checker accepts an export by format window and toolchain digest

@@ -34,3 +34,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T014 [US1] MEDULLA-LEAN-JUSTIFICATION-R009 Network claims keep their level (rollup)
 - [ ] T015 [US1] MEDULLA-LEAN-JUSTIFICATION-R009.1 The network check result type carries a level per claim
 - [ ] T016 [US1] MEDULLA-LEAN-JUSTIFICATION-R009.2 Each claim lands as evidence. The level is kept
+
+## Toolchain set
+
+- [ ] T017 [US1] MEDULLA-LEAN-JUSTIFICATION-R009.3 The engine accepts a set of toolchains and requires one for new proofs

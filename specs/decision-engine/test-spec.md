@@ -3373,6 +3373,7 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R135.16`: `tests/decide/test_program
 | `MEDULLA-DECISION-ENGINE-R652.17` | MEDULLA-DECISION-ENGINE-R652.17. | MEDULLA-DECISION-ENGINE-R652.17. | n/a: the claims handler is the single writer of claim state. | MEDULLA-DECISION-ENGINE-R652.17. | n/a: a repeat with the same input gives the same result. | n/a: the work is bounded by the knobs and budgets of the row. | n/a: the row checks no principal. The served operation of its entry point checks scope. | n/a: no stored format changes. |
 | `MEDULLA-DECISION-ENGINE-R652.18` | MEDULLA-DECISION-ENGINE-R652.18. | MEDULLA-DECISION-ENGINE-R652.18. | n/a: each job runs in its own process. | MEDULLA-DECISION-ENGINE-R652.18. | MEDULLA-DECISION-ENGINE-R652.18 (a job is a pure function of its export and axiom list). | MEDULLA-DECISION-ENGINE-R652.18. | n/a: lane admission applies the worker's scope. | n/a: the export format version is checked by the library. An unsupported version refuses. |
 | `MEDULLA-DECISION-ENGINE-R652.19` | n/a: the row takes no caller input. | MEDULLA-DECISION-ENGINE-R652.19. | n/a: the test owns its engine. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: the standard test deadline applies. | n/a: one scoped principal. | n/a: no stored format changes. |
+| `MEDULLA-DECISION-ENGINE-R652.20` | MEDULLA-DECISION-ENGINE-R652.20. | MEDULLA-DECISION-ENGINE-R652.20. | n/a: the window is a knob read at start. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: the header read has no deadline of its own. | n/a: lane admission applies the worker's scope. | n/a: no stored format changes. |
 
 ## Row test entries
 
@@ -3512,3 +3513,7 @@ Each row and the test that proves it, as its Verification cell states.
 - **T-004** (`MEDULLA-DECISION-ENGINE-R652.17`): Tests record a matching check (level raised). A mismatched statement digest (refused) and a failing check (level stays receipt_only). (`crates/medulla-epistemic/src/claims.rs::tests::an_independent_check_of_a_different_statement_does_not_raise_the_level`) (planned).
 - **T-005** (`MEDULLA-DECISION-ENGINE-R652.18`): Tests run a valid export, a truncated export, an oversize export and an export that exhausts memory. Only the first passes and the parent survives each. (`crates/medulla-proof-checker/tests/limits.rs::a_hostile_export_that_exhausts_memory_refuses_and_the_parent_survives`) (planned).
 - **T-006** (`MEDULLA-DECISION-ENGINE-R652.19`): The journey checks all four violations and the final conformance. (`tests/network/test_proof_gate_served.py::test_finality_needs_a_current_independently_checked_proof`) (planned).
+
+## Checker format window tests
+
+- **T-007** (`MEDULLA-DECISION-ENGINE-R652.20`): Tests run an export of an accepted older toolchain. They also run an export with a future format and a digest outside the set. (`crates/medulla-proof-checker/tests/limits.rs::an_export_outside_the_format_window_refuses_and_an_accepted_older_toolchain_runs`) (planned).

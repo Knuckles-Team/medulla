@@ -9,6 +9,8 @@
 - D-5: Large transformers, recurrent networks and dynamic shapes are out of reach for end-to-end proof today. The design eliminates them from proof requirements and says why.
 - D-6: Standard vocabularies stay as published. A machine-learning vocabulary describes tasks, models and evaluations. A dataset vocabulary describes data sets. A provenance vocabulary links derivations. A sensor-observation vocabulary types measurements. A units vocabulary types bounds.
 - D-7: The design record is one graph record with an explicit lifecycle. A workflow engine is not added. Arbora serves the operations and the approvals.
+- D-8: A small forecaster built for a device is one more model with a weights digest. This spec owns its device limits and its proof claims. MEDULLA-DECISION-ENGINE-R910 owns recording, scoring and choosing forecasts. The design record cites the forecast record by digest and never copies a score.
+- D-9: The engine accepts a set of toolchains and requires the pin for new proofs (MEDULLA-LEAN-JUSTIFICATION-R009.3). The independent checker depends on the export format window, not on the toolchain (MEDULLA-DECISION-ENGINE-R652.20).
 
 ## Grounding
 

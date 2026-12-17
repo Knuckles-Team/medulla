@@ -78,6 +78,7 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - **SC-003**: a digest-mismatched proof is refused at import and at read; no served surface reports it proven. A `sorry` receipt is never refused with `PROOF_DIGEST_MISMATCH`: it records as-is and reads `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R005`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-004**: the served journey consumes the connector-produced receipt end to end — no test-fabricated axioms, no `lean4-kernel` drift, and a failing receipt records with standing `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-005**: A claim of level checked, tested, assumed or trusted never grants PROVEN standing. Rows: `MEDULLA-LEAN-JUSTIFICATION-R009.2`.
+- **SC-006**: A receipt from an accepted older toolchain counts and shows that it did not use the pin. Rows: `MEDULLA-LEAN-JUSTIFICATION-R009.3`.
 
 ## Assumptions
 
