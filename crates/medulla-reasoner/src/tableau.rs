@@ -1344,7 +1344,7 @@ fn concept_sat(ont: &DlOntology, extra: Vec<Dl>) -> bool {
 /// same/different constraints). With an empty ABox it probes a single anonymous `⊤`
 /// node (detects a globally-unsatisfiable TBox). `true` ⇒ consistent.
 pub fn is_consistent(ont: &DlOntology) -> bool {
-    TableauReasoner::process().is_consistent(ont)
+    TableauReasoner::from_environment().is_consistent(ont)
 }
 
 /// **Concept subsumption** (CONCEPT:MEDULLA-KG.ontology.concept-2): does `sub ⊑ sup` hold w.r.t. the TBox?
@@ -1545,7 +1545,7 @@ pub(crate) fn needs_tableau(triples: &[Triple]) -> bool {
 /// [`crate::owl`]. Correctness-preserving: both engines agree on the EL/RL fragment, and
 /// the tableau is complete on the rest.
 pub fn reason_dl(triples: &[Triple]) -> DlReasoningResult {
-    TableauReasoner::process().reason_dl(triples)
+    TableauReasoner::from_environment().reason_dl(triples)
 }
 
 fn reason_hybrid_ontology(

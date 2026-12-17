@@ -21,10 +21,10 @@ use super::{
 /// ships on every call. Their consistency is decided where schema enters a graph, by
 /// [`super::abox_consistency_within`] (EH-355, operator ruling (c)).
 ///
-/// The classification of an immutable core is built once per process and shared by
+/// The classification of an immutable core is built once per reasoner instance and shared by
 /// every later call over the same triples ([`TableauReasoner::reason_dl_terminology`]).
 pub fn reason_dl_terminology(triples: &[Triple]) -> DlReasoningResult {
-    TableauReasoner::process().reason_dl_terminology(triples)
+    TableauReasoner::from_environment().reason_dl_terminology(triples)
 }
 
 /// The terminology classification of one reasoner: the engine picker over the parsed

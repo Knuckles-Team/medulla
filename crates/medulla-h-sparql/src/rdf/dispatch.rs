@@ -87,7 +87,9 @@ pub async fn try_handle(
         return Ok(response);
     }
     #[cfg(feature = "owl")]
-    if let Some(response) = try_handle_owl(req_id, read_authority, core.clone(), &method).await {
+    if let Some(response) =
+        try_handle_owl(state, req_id, read_authority, core.clone(), &method).await
+    {
         return Ok(response);
     }
     #[cfg(feature = "obda")]
@@ -514,6 +516,7 @@ async fn visible_pack_graphs(
 
 #[cfg(feature = "owl")]
 async fn try_handle_owl(
+    state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     read_authority: Option<&GraphReadAuthority>,
     core: Arc<GraphCore>,
@@ -529,9 +532,11 @@ async fn try_handle_owl(
             let authority =
                 read_authority.expect("OwlReason must carry the universal served-read authority");
             let projected = authority.project_core(&core);
+            let reasoner = state.read().await.reasoner.clone();
             Some(
                 super::reasoning::handle_owl_reason(
                     req_id,
+                    reasoner,
                     &projected,
                     ontology.clone(),
                     target_class.clone(),

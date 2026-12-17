@@ -2559,6 +2559,52 @@ pub struct PropertyEntailment {
     pub premises: Vec<(String, String, String)>,
 }
 
+/// The reasoner one engine instance owns: what is analysed for an immutable ontology
+/// (the parsed ontology, its locality index, its tableau classification) is built once
+/// and shared by every later call over the same triples, and it dies with the instance.
+/// Without the `owl-dl` feature there is no tableau and it holds nothing.
+pub struct OwlReasoner {
+    #[cfg(feature = "owl-dl")]
+    tableau: crate::tableau::TableauReasoner,
+}
+
+impl Default for OwlReasoner {
+    fn default() -> Self {
+        Self {
+            #[cfg(feature = "owl-dl")]
+            tableau: crate::tableau::TableauReasoner::from_environment(),
+        }
+    }
+}
+
+impl OwlReasoner {
+    /// A reasoner whose tableau is composed from `config`.
+    #[cfg(feature = "owl-dl")]
+    pub fn new(config: crate::tableau::ReasonerConfig) -> Self {
+        Self {
+            tableau: crate::tableau::TableauReasoner::new(config),
+        }
+    }
+
+    /// The tableau reasoner this instance owns.
+    #[cfg(feature = "owl-dl")]
+    pub fn tableau(&self) -> &crate::tableau::TableauReasoner {
+        &self.tableau
+    }
+}
+
+/// The inputs of one [`reason_distributed_weighted`] call.
+#[derive(Clone, Copy)]
+pub struct WeightedReasonRequest<'a> {
+    pub views: &'a [&'a medulla_graph_core::graph::GraphView],
+    pub extra_ontology_triples: &'a [Triple],
+    pub now: u64,
+    pub half_life: f64,
+    pub class_base: &'a str,
+    pub target_class: &'a str,
+    pub min_confidence: f64,
+}
+
 /// Run confidence-weighted EL⁺/RL reasoning over the UNION of `views` (each a graph /
 /// shard snapshot) plus optional extra `ontology` triples (CONCEPT:MEDULLA-KG.ontology.concept-13). Gathers
 /// every view's TBox axioms AND its asserted type facts (each with its decayed
@@ -2569,19 +2615,23 @@ pub struct PropertyEntailment {
 /// decay; `min_confidence` thresholds the returned instances. A single-element `views`
 /// slice is the ordinary single-graph path (the fast path stays a one-graph gather).
 pub fn reason_distributed_weighted(
-    views: &[&medulla_graph_core::graph::GraphView],
-    extra_ontology_triples: &[Triple],
-    now: u64,
-    half_life: f64,
-    class_base: &str,
-    target_class: &str,
-    min_confidence: f64,
+    reasoner: &OwlReasoner,
+    request: &WeightedReasonRequest<'_>,
 ) -> Result<WeightedReasonResult, String> {
+    let WeightedReasonRequest {
+        views,
+        extra_ontology_triples,
+        now,
+        half_life,
+        class_base,
+        target_class,
+        min_confidence,
+    } = *request;
     // 1. Gather + UNION the TBox axioms across every shard (+ the explicit ontology).
     let triples = gather_distributed_tbox(views, extra_ontology_triples);
 
     // 2. Classify the unioned TBox once, with confidence propagation.
-    let (cls, dl_instances) = classify_hybrid_with_instances(&triples);
+    let (cls, dl_instances) = classify_hybrid_with_instances_in(reasoner, &triples);
 
     // 3. Gather + UNION the asserted (decayed-confidence) facts across every shard.
     //    A fact for the same instance asserted on two shards keeps the STRONGER.
@@ -2614,6 +2664,13 @@ pub fn classify_hybrid_weighted(triples: &[Triple]) -> Classification {
 fn classify_hybrid_with_instances(
     triples: &[Triple],
 ) -> (Classification, BTreeMap<String, BTreeSet<String>>) {
+    classify_hybrid_with_instances_in(&OwlReasoner::default(), triples)
+}
+
+fn classify_hybrid_with_instances_in(
+    owl_reasoner: &OwlReasoner,
+    triples: &[Triple],
+) -> (Classification, BTreeMap<String, BTreeSet<String>>) {
     let mut reasoner = Reasoner::from_triples(triples);
     let classification = reasoner.classify_weighted();
     #[cfg(feature = "owl-dl")]
@@ -2627,14 +2684,17 @@ fn classify_hybrid_with_instances(
             // universal restriction could observe fewer role fillers than the
             // certified hybrid semantics entails.
             let tableau_triples = tableau_input_with_property_closure(triples);
-            let dl = crate::tableau::reason_dl(&tableau_triples);
+            let dl = owl_reasoner.tableau.reason_dl_shared(&tableau_triples);
             instances = dl.instances.clone();
             merge_tableau_classification(&mut classification, dl);
         }
         (classification, instances)
     };
     #[cfg(not(feature = "owl-dl"))]
-    let result = (classification, BTreeMap::new());
+    let result = {
+        let _ = owl_reasoner;
+        (classification, BTreeMap::new())
+    };
     result
 }
 
@@ -4144,9 +4204,20 @@ ex:Article eg:confidence "0.8" .
                 now,
             ),
         ]);
-        let single_res =
-            reason_distributed_weighted(&[&single], &onto, now, hl, "http://example.org/", "", 0.0)
-                .unwrap();
+        let reasoner = OwlReasoner::default();
+        let single_res = reason_distributed_weighted(
+            &reasoner,
+            &WeightedReasonRequest {
+                views: &[&single],
+                extra_ontology_triples: &onto,
+                now,
+                half_life: hl,
+                class_base: "http://example.org/",
+                target_class: "",
+                min_confidence: 0.0,
+            },
+        )
+        .unwrap();
 
         // The SAME ABox SPLIT across two shards: p1 on shard A, p2+p3 on shard B.
         let shard_a = view_with_individuals(&[(
@@ -4170,13 +4241,16 @@ ex:Article eg:confidence "0.8" .
             ),
         ]);
         let dist_res = reason_distributed_weighted(
-            &[&shard_a, &shard_b],
-            &onto,
-            now,
-            hl,
-            "http://example.org/",
-            "",
-            0.0,
+            &reasoner,
+            &WeightedReasonRequest {
+                views: &[&shard_a, &shard_b],
+                extra_ontology_triples: &onto,
+                now,
+                half_life: hl,
+                class_base: "http://example.org/",
+                target_class: "",
+                min_confidence: 0.0,
+            },
         )
         .unwrap();
 

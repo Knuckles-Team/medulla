@@ -62,14 +62,18 @@ fn main() {
         ("<http://example.org/p3>", "<http://example.org/Topic>"),
     ]);
     let started = Instant::now();
+    let reasoner = medulla_reasoner::owl::OwlReasoner::default();
     let result = medulla_reasoner::owl::reason_distributed_weighted(
-        &[&graph],
-        &tbox,
-        1_000_000,
-        30.0,
-        "http://example.org/",
-        "",
-        0.0,
+        &reasoner,
+        &medulla_reasoner::owl::WeightedReasonRequest {
+            views: &[&graph],
+            extra_ontology_triples: &tbox,
+            now: 1_000_000,
+            half_life: 30.0,
+            class_base: "http://example.org/",
+            target_class: "",
+            min_confidence: 0.0,
+        },
     )
     .expect("the reasoning call completes");
     let elapsed = started.elapsed();
