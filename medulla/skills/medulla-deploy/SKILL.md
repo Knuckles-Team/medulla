@@ -87,7 +87,7 @@ image build and the Kubernetes rollout are separate reviewed stages:
 3. **Build the unified image.** Use the canonical image pipeline with the staged wheel and
    matching `meristem` source revision. For local or development work, the
    parameterized Kubernetes/Kaniko job is
-   `agent-packages/agent-utilities/docker/graphos-unified-kaniko-job.yaml`; for a rollout,
+   the image repository's Kaniko job file; for a rollout,
    prefer the internal GitLab `homelab/containers/images/graph-os-unified` pipeline. These
    run Kaniko in the cluster because the RKE2/containerd build hosts do not provide a
    Docker daemon. Publish the candidate only to the deployment's internal registry with a
