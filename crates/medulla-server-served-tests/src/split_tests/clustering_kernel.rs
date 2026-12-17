@@ -257,13 +257,18 @@ mod activation {
             reached: AtomicBool::new(false),
             release: AtomicBool::new(false),
         });
-        let began = Instant::now();
         let spawned = sweep_resident_graphs_with(&state, Some(hold.clone())).await;
         assert_eq!(spawned, 1, "the sweep found the graph that needs an index");
+        // The sweep returned while the build is still held: it did not wait for it. This is
+        // structural, not a clock: the hold releases only below, so a sweep that awaited the
+        // build could not have returned with the index still unbuilt and the hold unreleased.
         assert!(
-            began.elapsed() < Duration::from_secs(2),
-            "the sweep waited {:?} for the build",
-            began.elapsed()
+            !hold.release.load(Ordering::SeqCst),
+            "the build was released before the sweep returned"
+        );
+        assert!(
+            !core.semantic_store.read().is_ready(),
+            "the sweep returned only after the index was built"
         );
         let deadline = Instant::now() + Duration::from_secs(60);
         while !hold.reached.load(Ordering::SeqCst) {

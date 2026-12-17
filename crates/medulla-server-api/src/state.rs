@@ -201,6 +201,11 @@ pub struct ServerState {
     /// for the knob defaults. The semantic index build resolves its clustering knobs
     /// from it once per build (MEDULLA-CLUSTER-R002.6).
     pub pinned_policy: Option<Arc<medulla_decision_statistical_types::decision::DecisionPolicy>>,
+    /// The reasoner this engine owns (MEDULLA-FEDERATED-QUERY-R010.2): what the OWL reasoning
+    /// calls analyse for an immutable ontology is built once here and shared by every later
+    /// call, and it goes away with the engine.
+    #[cfg(feature = "owl")]
+    pub reasoner: Arc<medulla_reasoner::owl::OwlReasoner>,
     pub persist_dir: Option<String>,
     /// Authoritative durable persistence tier (CONCEPT:MEDULLA-KG.storage.kg-kg).
     /// Served startup supplies this backend and every durable mutation awaits its
@@ -662,6 +667,8 @@ impl ServerState {
             context,
             local_anonymous: false,
             pinned_policy: None,
+            #[cfg(feature = "owl")]
+            reasoner: Arc::default(),
             write_conflict_strategy: Default::default(),
             #[cfg(feature = "query")]
             text_embedder_override: None,

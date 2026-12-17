@@ -5,6 +5,7 @@
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::budget::Budget;
 use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::policy_mask::{MaskMethod, MaskPolicy, PolicySet};
 use medulla_exec_incremental::rowset::{Cell, RowSet};
 use medulla_graph_core::graph::GraphCore;
 use medulla_semantic_index::semantic::SemanticStore;
@@ -74,5 +75,54 @@ fn return_outside_a_match_pipeline_still_refuses_bare_names() {
     assert!(
         error.to_string().contains("not a score channel"),
         "unexpected refusal: {error}"
+    );
+}
+
+fn masked_set(exempt: &[&str]) -> PolicySet {
+    PolicySet {
+        masks: vec![MaskPolicy {
+            tag: "gaps".to_string(),
+            principals_exempt: exempt.iter().map(|p| (*p).to_string()).collect(),
+            method: MaskMethod::Hash,
+        }],
+        ..PolicySet::default()
+    }
+}
+
+// proves R737.1: a property column the caller's column mask covers is a null cell, never its
+// value; a principal the mask exempts reads the value.
+// spec: MEDULLA-FEDERATED-QUERY-R737.1
+#[test]
+fn a_masked_property_column_is_a_null_cell_and_an_exempt_principal_reads_it() {
+    let core = GraphCore::new();
+    core.add_node(
+        "e1".into(),
+        blob(json!({"type": "CriticalElement", "element": "asset:1", "gaps": "owner"})),
+    );
+    let plan = medulla_uql::parse("MATCH (:CriticalElement) |> RETURN element, gaps").unwrap();
+    let view = core.analysis_snapshot();
+    let semantic = SemanticStore::new();
+
+    let set = masked_set(&["steward:1"]);
+    let ctx = PlanCtx::new(&view, &semantic)
+        .with_budget(Budget::default())
+        .with_policies(&set)
+        .with_principal("reader:1");
+    let masked = execute(&plan, &ctx).unwrap();
+    assert_eq!(
+        masked.cell("e1", "element"),
+        Some(&Cell::Text("asset:1".to_string()))
+    );
+    assert_eq!(masked.cell("e1", "gaps"), None);
+    assert_eq!(masked.cell("e1", "SHA256(gaps)"), None);
+
+    let ctx = PlanCtx::new(&view, &semantic)
+        .with_budget(Budget::default())
+        .with_policies(&set)
+        .with_principal("steward:1");
+    let exempt = execute(&plan, &ctx).unwrap();
+    assert_eq!(
+        exempt.cell("e1", "gaps"),
+        Some(&Cell::Text("owner".to_string()))
     );
 }

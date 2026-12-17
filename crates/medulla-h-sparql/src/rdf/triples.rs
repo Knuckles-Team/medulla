@@ -274,8 +274,8 @@ fn parse_one_of(
     .collect();
     let parse_failed = |error: String| format!("{}: {error}", Code::RdfParseFailed.as_str());
     let triples = match given.as_slice() {
-        ["turtle"] => medulla_rdf::mapping::parse_turtle(turtle)?,
-        ["ntriples"] => medulla_rdf::mapping::parse_ntriples(ntriples)?,
+        ["turtle"] => medulla_rdf::mapping::parse_turtle(turtle).map_err(parse_failed)?,
+        ["ntriples"] => medulla_rdf::mapping::parse_ntriples(ntriples).map_err(parse_failed)?,
         ["nquads"] => dataset_triples(
             medulla_rdf::mapping::parse_nquads(nquads).map_err(parse_failed)?,
             graph_name,
@@ -304,9 +304,11 @@ fn parse_one_of(
 /// Parse exactly one of Turtle / N-Triples (whichever is non-empty).
 #[cfg(feature = "rdf")]
 fn parse_either(turtle: &str, ntriples: &str) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
+    use medulla_types_contract::contract::ServerErrorCode as Code;
+    let parse_failed = |error: String| format!("{}: {error}", Code::RdfParseFailed.as_str());
     match (turtle.trim().is_empty(), ntriples.trim().is_empty()) {
-        (false, true) => medulla_rdf::mapping::parse_turtle(turtle),
-        (true, false) => medulla_rdf::mapping::parse_ntriples(ntriples),
+        (false, true) => medulla_rdf::mapping::parse_turtle(turtle).map_err(parse_failed),
+        (true, false) => medulla_rdf::mapping::parse_ntriples(ntriples).map_err(parse_failed),
         (true, true) => Err("AddTriples: both `turtle` and `ntriples` are empty".into()),
         (false, false) => Err("AddTriples: provide exactly one of `turtle` or `ntriples`".into()),
     }
@@ -346,6 +348,31 @@ mod tests {
 
         let malformed = parse_one_of("urn:g:a", "", "", "not nquads", "").unwrap_err();
         assert!(malformed.starts_with("RDF_PARSE_FAILED"), "{malformed}");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R740.1
+    #[test]
+    fn a_turtle_or_ntriples_body_no_parser_reads_refuses_with_the_parse_code() {
+        // A scheme-less IRI inside `<>` is no absolute IRI: the parser's text rides as the
+        // detail of RDF_PARSE_FAILED and is never masked as an unclassified INTERNAL.
+        let turtle = parse_one_of("g", "<bpmn-task-1> <urn:p> <urn:o> .", "", "", "").unwrap_err();
+        assert!(turtle.starts_with("RDF_PARSE_FAILED: "), "{turtle}");
+        let ntriples =
+            parse_one_of("g", "", "<bpmn-task-1> <urn:p> <urn:o> .", "", "").unwrap_err();
+        assert!(ntriples.starts_with("RDF_PARSE_FAILED: "), "{ntriples}");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R740.1
+    #[test]
+    fn a_remove_body_no_parser_reads_refuses_with_the_parse_code() {
+        let turtle = parse_either("<bpmn-task-1> <urn:p> <urn:o> .", "").unwrap_err();
+        assert!(turtle.starts_with("RDF_PARSE_FAILED: "), "{turtle}");
+        let ntriples = parse_either("", "<bpmn-task-1> <urn:p> <urn:o> .").unwrap_err();
+        assert!(ntriples.starts_with("RDF_PARSE_FAILED: "), "{ntriples}");
+        assert_eq!(
+            parse_either("<urn:s> <urn:p> <urn:o> .", "").unwrap().len(),
+            1
+        );
     }
 
     #[test]

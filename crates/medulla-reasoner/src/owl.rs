@@ -59,6 +59,9 @@ use std::sync::Arc;
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Term, Triple};
 
 mod budget;
+mod core_share;
+#[cfg(all(test, feature = "owl-dl"))]
+mod core_share_tests;
 pub(crate) mod disjoint;
 mod filler;
 mod fresh;
@@ -353,6 +356,13 @@ pub fn native_relationship_label(value: &str) -> String {
 /// native label; in that case a native edge asserts each matching role, exactly
 /// matching the former AU set projection without inventing an `eg:` alias.
 fn ontology_roles_by_native_label(triples: &[Triple]) -> BTreeMap<String, Vec<String>> {
+    project_native_labels(&ontology_role_iris(triples))
+}
+
+/// The role IRIs `triples` declare: sub-properties, chains, inverses, symmetric,
+/// functional and inverse-functional properties, domains and ranges. A union of two
+/// triple sets declares the union of their roles.
+fn ontology_role_iris(triples: &[Triple]) -> BTreeSet<String> {
     let ontology = parse_ontology(triples);
     let mut roles = BTreeSet::new();
     for (sub, sup, _, _) in &ontology.sub_roles {
@@ -373,13 +383,18 @@ fn ontology_roles_by_native_label(triples: &[Triple]) -> BTreeMap<String, Vec<St
     for (role, _) in ontology.domains.iter().chain(&ontology.ranges) {
         roles.insert(role.clone());
     }
+    roles
+}
+
+/// The roles grouped by the native relationship label they project to.
+fn project_native_labels(roles: &BTreeSet<String>) -> BTreeMap<String, Vec<String>> {
     let mut projected = BTreeMap::<String, Vec<String>>::new();
     for role in roles {
-        let label = native_relationship_label(&role);
+        let label = native_relationship_label(role);
         if label.is_empty() {
             continue;
         }
-        projected.entry(label).or_default().push(role);
+        projected.entry(label).or_default().push(role.clone());
     }
     projected
 }
@@ -2352,7 +2367,7 @@ pub fn tbox_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
     let roles_by_native_label = ontology_roles_by_native_label(&out);
     push_edge_triples(view, &roles_by_native_label, &mut out);
     push_node_type_triples(view, &mut out);
-    out.sort_by_key(ToString::to_string);
+    out.sort_by_cached_key(ToString::to_string);
     out.dedup();
     out
 }
@@ -2366,15 +2381,26 @@ fn ontology_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
         if !seen_documents.insert(document_digest.clone()) {
             continue;
         }
-        let scope =
-            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
-        let triples = parsed_ontology_document(&document_digest, document);
-        out.extend(triples.iter().cloned().map(|triple| {
-            scope_schema_blank_nodes(triple, &scope[..16])
-                .expect("validated schema blank nodes remain valid after deterministic scoping")
-        }));
+        out.extend(ontology_document_triples(
+            source_id,
+            document,
+            &document_digest,
+        ));
     }
     out
+}
+
+/// The triples of one installed ontology document, its blank nodes scoped to its source.
+fn ontology_document_triples(source_id: &str, document: &str, digest: &str) -> Vec<Triple> {
+    let scope = medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+    parsed_ontology_document(digest, document)
+        .iter()
+        .cloned()
+        .map(|triple| {
+            scope_schema_blank_nodes(triple, &scope[..16])
+                .expect("validated schema blank nodes remain valid after deterministic scoping")
+        })
+        .collect()
 }
 
 /// The triples of one installed ontology document, parsed once per process.
@@ -2559,6 +2585,57 @@ pub struct PropertyEntailment {
     pub premises: Vec<(String, String, String)>,
 }
 
+/// The reasoner one engine instance owns: what is analysed for an immutable ontology
+/// (the parsed ontology, its locality index, its tableau classification) is built once
+/// and shared by every later call over the same triples, and it dies with the instance.
+/// Without the `owl-dl` feature there is no tableau and it holds nothing.
+pub struct OwlReasoner {
+    #[cfg(feature = "owl-dl")]
+    tableau: crate::tableau::TableauReasoner,
+    /// The shipped core ontology, analysed once and shared by every call
+    /// ([`core_share`]).
+    cores: core_share::CoreCache,
+}
+
+impl Default for OwlReasoner {
+    fn default() -> Self {
+        Self {
+            #[cfg(feature = "owl-dl")]
+            tableau: crate::tableau::TableauReasoner::from_environment(),
+            cores: core_share::CoreCache::default(),
+        }
+    }
+}
+
+impl OwlReasoner {
+    /// A reasoner whose tableau is composed from `config`.
+    #[cfg(feature = "owl-dl")]
+    pub fn new(config: crate::tableau::ReasonerConfig) -> Self {
+        Self {
+            tableau: crate::tableau::TableauReasoner::new(config),
+            cores: core_share::CoreCache::default(),
+        }
+    }
+
+    /// The tableau reasoner this instance owns.
+    #[cfg(feature = "owl-dl")]
+    pub fn tableau(&self) -> &crate::tableau::TableauReasoner {
+        &self.tableau
+    }
+}
+
+/// The inputs of one [`reason_distributed_weighted`] call.
+#[derive(Clone, Copy)]
+pub struct WeightedReasonRequest<'a> {
+    pub views: &'a [&'a medulla_graph_core::graph::GraphView],
+    pub extra_ontology_triples: &'a [Triple],
+    pub now: u64,
+    pub half_life: f64,
+    pub class_base: &'a str,
+    pub target_class: &'a str,
+    pub min_confidence: f64,
+}
+
 /// Run confidence-weighted EL⁺/RL reasoning over the UNION of `views` (each a graph /
 /// shard snapshot) plus optional extra `ontology` triples (CONCEPT:MEDULLA-KG.ontology.concept-13). Gathers
 /// every view's TBox axioms AND its asserted type facts (each with its decayed
@@ -2569,19 +2646,49 @@ pub struct PropertyEntailment {
 /// decay; `min_confidence` thresholds the returned instances. A single-element `views`
 /// slice is the ordinary single-graph path (the fast path stays a one-graph gather).
 pub fn reason_distributed_weighted(
-    views: &[&medulla_graph_core::graph::GraphView],
-    extra_ontology_triples: &[Triple],
-    now: u64,
-    half_life: f64,
-    class_base: &str,
-    target_class: &str,
-    min_confidence: f64,
+    reasoner: &OwlReasoner,
+    request: &WeightedReasonRequest<'_>,
 ) -> Result<WeightedReasonResult, String> {
-    // 1. Gather + UNION the TBox axioms across every shard (+ the explicit ontology).
-    let triples = gather_distributed_tbox(views, extra_ontology_triples);
+    reason_distributed_weighted_with(reasoner, request, true)
+}
+
+/// [`reason_distributed_weighted`], with the shared core switched on or off: off is the
+/// full computation over the whole union, the oracle the shared result is held to.
+fn reason_distributed_weighted_with(
+    reasoner: &OwlReasoner,
+    request: &WeightedReasonRequest<'_>,
+    share_core: bool,
+) -> Result<WeightedReasonResult, String> {
+    let WeightedReasonRequest {
+        views,
+        extra_ontology_triples,
+        now,
+        half_life,
+        class_base,
+        target_class,
+        min_confidence,
+    } = *request;
+    // 1. Gather + UNION the TBox axioms across every shard (+ the explicit ontology). The
+    //    shipped core is analysed once per reasoner and the call adds only the graph's own
+    //    axioms; views that do not share one core take the unsplit path.
+    let split = share_core
+        .then(|| core_share::split_views(&reasoner.cores, views, extra_ontology_triples))
+        .flatten();
+    let triples = match &split {
+        Some(split) => split.triples(),
+        None => gather_distributed_tbox(views, extra_ontology_triples),
+    };
 
     // 2. Classify the unioned TBox once, with confidence propagation.
-    let (cls, dl_instances) = classify_hybrid_with_instances(&triples);
+    //    The object-property closure of the unioned axioms is computed once: the tableau
+    //    input (step 2) and the projected property facts (step 4) read the same value.
+    let property_facts = saturate_object_properties(&triples);
+    let (cls, dl_instances) = classify_hybrid_with_instances_in(
+        reasoner,
+        &triples,
+        Some(&property_facts),
+        split.as_ref().map(core_share::SplitInput::precomputed),
+    );
 
     // 3. Gather + UNION the asserted (decayed-confidence) facts across every shard.
     //    A fact for the same instance asserted on two shards keeps the STRONGER.
@@ -2592,7 +2699,6 @@ pub fn reason_distributed_weighted(
     let subclasses = project_weighted_subclasses(&cls);
     let mut instances = project_weighted_instances(&cls, &asserted, target_class, min_confidence);
     merge_tableau_instances(&mut instances, dl_instances, target_class, min_confidence);
-    let property_facts = saturate_object_properties(&triples);
 
     Ok(WeightedReasonResult {
         subclasses,
@@ -2614,34 +2720,66 @@ pub fn classify_hybrid_weighted(triples: &[Triple]) -> Classification {
 fn classify_hybrid_with_instances(
     triples: &[Triple],
 ) -> (Classification, BTreeMap<String, BTreeSet<String>>) {
-    let mut reasoner = Reasoner::from_triples(triples);
-    let classification = reasoner.classify_weighted();
+    classify_hybrid_with_instances_in(&OwlReasoner::default(), triples, None, None)
+}
+
+/// `property_facts` is the object-property closure of `triples` when the caller already
+/// holds it ([`saturate_object_properties`]); `None` computes it when the tableau needs it.
+/// `precomputed` is the EL/RL classification of `triples` and whether they need the
+/// tableau, when the caller continued them from a saturated core ([`core_share`]).
+fn classify_hybrid_with_instances_in(
+    owl_reasoner: &OwlReasoner,
+    triples: &[Triple],
+    property_facts: Option<&[PropertyEntailment]>,
+    precomputed: Option<core_share::Precomputed>,
+) -> (Classification, BTreeMap<String, BTreeSet<String>>) {
+    #[cfg(feature = "owl-dl")]
+    let needs_tableau = match &precomputed {
+        Some(precomputed) => precomputed.needs_tableau,
+        None => crate::tableau::needs_tableau(triples),
+    };
+    let classification = match precomputed {
+        Some(precomputed) => precomputed.classification,
+        None => Reasoner::from_triples(triples).classify_weighted(),
+    };
     #[cfg(feature = "owl-dl")]
     let result = {
         let mut classification = classification;
         let mut instances = BTreeMap::new();
-        if crate::tableau::needs_tableau(triples) {
+        if needs_tableau {
             // Feed the tableau the RL-saturated ABox role facts. The tableau
             // intentionally does not implement inverse/symmetric/arbitrary
             // property chains itself; without this union a cardinality or
             // universal restriction could observe fewer role fillers than the
             // certified hybrid semantics entails.
-            let tableau_triples = tableau_input_with_property_closure(triples);
-            let dl = crate::tableau::reason_dl(&tableau_triples);
+            let tableau_triples = match property_facts {
+                Some(facts) => tableau_input_with_property_closure(triples, facts),
+                None => tableau_input_with_property_closure(
+                    triples,
+                    &saturate_object_properties(triples),
+                ),
+            };
+            let dl = owl_reasoner.tableau.reason_dl_shared(&tableau_triples);
             instances = dl.instances.clone();
             merge_tableau_classification(&mut classification, dl);
         }
         (classification, instances)
     };
     #[cfg(not(feature = "owl-dl"))]
-    let result = (classification, BTreeMap::new());
+    let result = {
+        let _ = (owl_reasoner, property_facts);
+        (classification, BTreeMap::new())
+    };
     result
 }
 
 #[cfg(feature = "owl-dl")]
-fn tableau_input_with_property_closure(triples: &[Triple]) -> Vec<Triple> {
+fn tableau_input_with_property_closure(
+    triples: &[Triple],
+    property_facts: &[PropertyEntailment],
+) -> Vec<Triple> {
     let mut union = triples.to_vec();
-    for fact in saturate_object_properties(triples) {
+    for fact in property_facts {
         let Some(subject) = tbox_node(&fact.subject) else {
             continue;
         };
@@ -2658,7 +2796,7 @@ fn tableau_input_with_property_closure(triples: &[Triple]) -> Vec<Triple> {
         };
         union.push(Triple::new(subject, predicate, object));
     }
-    union.sort_by_key(ToString::to_string);
+    union.sort_by_cached_key(ToString::to_string);
     union.dedup();
     union
 }
@@ -4144,9 +4282,20 @@ ex:Article eg:confidence "0.8" .
                 now,
             ),
         ]);
-        let single_res =
-            reason_distributed_weighted(&[&single], &onto, now, hl, "http://example.org/", "", 0.0)
-                .unwrap();
+        let reasoner = OwlReasoner::default();
+        let single_res = reason_distributed_weighted(
+            &reasoner,
+            &WeightedReasonRequest {
+                views: &[&single],
+                extra_ontology_triples: &onto,
+                now,
+                half_life: hl,
+                class_base: "http://example.org/",
+                target_class: "",
+                min_confidence: 0.0,
+            },
+        )
+        .unwrap();
 
         // The SAME ABox SPLIT across two shards: p1 on shard A, p2+p3 on shard B.
         let shard_a = view_with_individuals(&[(
@@ -4170,13 +4319,16 @@ ex:Article eg:confidence "0.8" .
             ),
         ]);
         let dist_res = reason_distributed_weighted(
-            &[&shard_a, &shard_b],
-            &onto,
-            now,
-            hl,
-            "http://example.org/",
-            "",
-            0.0,
+            &reasoner,
+            &WeightedReasonRequest {
+                views: &[&shard_a, &shard_b],
+                extra_ontology_triples: &onto,
+                now,
+                half_life: hl,
+                class_base: "http://example.org/",
+                target_class: "",
+                min_confidence: 0.0,
+            },
         )
         .unwrap();
 

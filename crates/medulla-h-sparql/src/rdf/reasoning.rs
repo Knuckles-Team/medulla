@@ -208,6 +208,7 @@ fn now_secs() -> u64 {
 #[cfg(feature = "owl")]
 pub(super) async fn handle_owl_reason(
     req_id: u64,
+    reasoner: Arc<medulla_reasoner::owl::OwlReasoner>,
     core: &Arc<GraphCore>,
     ontology: String,
     target_class: String,
@@ -225,13 +226,16 @@ pub(super) async fn handle_owl_reason(
     tracing::info!(nodes = snap.node_map.len(), "owl_reason started");
     let ran = compute_off_lock(req_id, move || {
         owl_reason(
+            &reasoner,
             &[&snap],
-            &ontology,
-            &target_class,
-            &class_base,
-            now,
-            hl,
-            min_confidence,
+            OwlReasonInput {
+                ontology: &ontology,
+                target_class: &target_class,
+                class_base: &class_base,
+                now,
+                half_life: hl,
+                min_confidence,
+            },
         )
     })
     .await;
@@ -303,6 +307,7 @@ pub(super) async fn handle_owl_reason_distributed(
         }
         cores
     };
+    let reasoner = state.read().await.reasoner.clone();
     let snaps: Vec<medulla_graph_core::graph::GraphView> = cores
         .iter()
         .map(|core| read_authority.project_core(core).analysis_snapshot())
@@ -312,13 +317,16 @@ pub(super) async fn handle_owl_reason_distributed(
     let resp = match compute_off_lock(req_id, move || {
         let views: Vec<&medulla_graph_core::graph::GraphView> = snaps.iter().collect();
         owl_reason(
+            &reasoner,
             &views,
-            &ontology,
-            &target_class,
-            &class_base,
-            now,
-            hl,
-            min_confidence,
+            OwlReasonInput {
+                ontology: &ontology,
+                target_class: &target_class,
+                class_base: &class_base,
+                now,
+                half_life: hl,
+                min_confidence,
+            },
         )
     })
     .await
@@ -339,15 +347,29 @@ pub(super) async fn handle_owl_reason_distributed(
 /// and project the wire result. One view = the single-graph fast path; many views = the
 /// distributed cross-shard path. Both go through `medulla_reasoner::owl::reason_distributed_weighted`.
 #[cfg(feature = "owl")]
-fn owl_reason(
-    views: &[&medulla_graph_core::graph::GraphView],
-    ontology: &str,
-    target_class: &str,
-    class_base: &str,
+struct OwlReasonInput<'a> {
+    ontology: &'a str,
+    target_class: &'a str,
+    class_base: &'a str,
     now: u64,
     half_life: f64,
     min_confidence: f64,
+}
+
+#[cfg(feature = "owl")]
+fn owl_reason(
+    reasoner: &medulla_reasoner::owl::OwlReasoner,
+    views: &[&medulla_graph_core::graph::GraphView],
+    input: OwlReasonInput<'_>,
 ) -> Result<medulla_protocol_types_result_contract::support_01::OwlReasonResult, String> {
+    let OwlReasonInput {
+        ontology,
+        target_class,
+        class_base,
+        now,
+        half_life,
+        min_confidence,
+    } = input;
     let schema_digests = validated_schema_digests(views)?;
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
@@ -388,13 +410,16 @@ fn owl_reason(
         })?
     };
     let res = medulla_reasoner::owl::reason_distributed_weighted(
-        views,
-        &extra,
-        now,
-        half_life,
-        &class_base,
-        target_class,
-        min_confidence,
+        reasoner,
+        &medulla_reasoner::owl::WeightedReasonRequest {
+            views,
+            extra_ontology_triples: &extra,
+            now,
+            half_life,
+            class_base: &class_base,
+            target_class,
+            min_confidence,
+        },
     )?;
 
     let mut subclasses = Vec::with_capacity(res.subclasses.len());

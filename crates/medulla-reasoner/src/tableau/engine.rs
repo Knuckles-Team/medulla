@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use oxrdf::Triple;
 
@@ -145,6 +145,7 @@ impl<T> Slot<T> {
 #[derive(Default)]
 struct Core {
     terminology: Slot<DlReasoningResult>,
+    reasoned: Slot<DlReasoningResult>,
     ontology: Slot<DlOntology>,
     prepared: Slot<Prepared>,
 }
@@ -224,12 +225,11 @@ impl TableauReasoner {
         }
     }
 
-    /// The process's reasoner, composed on first use from [`ReasonerConfig::from_environment`].
-    /// It is what the free functions of the module use; code that needs its own cache or
-    /// configuration composes a reasoner with [`TableauReasoner::new`].
-    pub fn process() -> &'static TableauReasoner {
-        static PROCESS: OnceLock<TableauReasoner> = OnceLock::new();
-        PROCESS.get_or_init(|| TableauReasoner::new(ReasonerConfig::from_environment()))
+    /// A reasoner composed from [`ReasonerConfig::from_environment`], for a caller with no
+    /// instance of its own: it shares nothing with any other call. A caller that asks
+    /// repeatedly over the same triples owns a reasoner and reuses it.
+    pub fn from_environment() -> Self {
+        Self::new(ReasonerConfig::from_environment())
     }
 
     /// The configuration this reasoner was composed with.
@@ -270,6 +270,19 @@ impl TableauReasoner {
         } else {
             reason_el_rl_ontology(triples)
         }
+    }
+
+    /// [`TableauReasoner::reason_dl`] over an immutable core: the result for one triple set
+    /// is computed once and shared by every later call over the same triples, so a
+    /// served call over an unchanged ontology does not classify it again.
+    pub fn reason_dl_shared(&self, triples: &[Triple]) -> DlReasoningResult {
+        let core = self.cores.core(triples);
+        let result = core
+            .reasoned
+            .get_or_build(&self.cores.built.classifications, || {
+                self.reason_dl(triples)
+            });
+        (*result).clone()
     }
 
     /// [`super::reason_dl_terminology`]: the terminology of an immutable core is
@@ -349,17 +362,17 @@ pub fn is_consistent_within(
     ont: &DlOntology,
     budget: DerivationBudget,
 ) -> Result<bool, BudgetExhausted> {
-    TableauReasoner::process().is_consistent_within(ont, budget)
+    TableauReasoner::from_environment().is_consistent_within(ont, budget)
 }
 
 /// [`is_consistent_within`] over a parsed triple set: the full-ABox check run where
 /// schema enters a graph (pack import, schema attach). The parse and the ABox partition
-/// of an immutable core are built once per process.
+/// of an immutable core are built once per reasoner instance.
 pub fn abox_consistency_within(
     triples: &[Triple],
     budget: DerivationBudget,
 ) -> Result<bool, BudgetExhausted> {
-    TableauReasoner::process().abox_consistency_within(triples, budget)
+    TableauReasoner::from_environment().abox_consistency_within(triples, budget)
 }
 
 /// The witness of an inconsistent triple set within the budget: the least individual of the first
@@ -369,7 +382,7 @@ pub fn inconsistency_witness_within(
     triples: &[Triple],
     budget: DerivationBudget,
 ) -> Result<Option<String>, BudgetExhausted> {
-    TableauReasoner::process().inconsistency_witness_within(triples, budget)
+    TableauReasoner::from_environment().inconsistency_witness_within(triples, budget)
 }
 
 /// The bounded reasoning check for ontology that is about to ENTER a graph (pack
@@ -377,7 +390,7 @@ pub fn inconsistency_witness_within(
 /// class) and then the full-ABox tableau, each within `max_steps` deterministic steps —
 /// the same verdict on every host.
 pub fn check_pack_ontology(triples: &[Triple], max_steps: u64) -> Result<(), BoundedCheckRefusal> {
-    TableauReasoner::process().check_pack_ontology(triples, max_steps)
+    TableauReasoner::from_environment().check_pack_ontology(triples, max_steps)
 }
 
 #[cfg(test)]
@@ -439,6 +452,36 @@ ex:tom a ex:Dog .
         assert_eq!(cold.subsumers, warm.subsumers);
         assert_eq!(cold.roles, warm.roles);
         assert_eq!(cold.instances, warm.instances);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.2
+    #[test]
+    fn the_shared_reasoning_of_one_core_is_built_once() {
+        let triples = fixture("");
+        let reasoner = TableauReasoner::new(ReasonerConfig::default());
+
+        let cold = reasoner.reason_dl_shared(&triples);
+        let built = reasoner.core_builds();
+        assert!(
+            built.classifications >= 1,
+            "the first call reasoned over the core"
+        );
+        let warm = reasoner.reason_dl_shared(&triples);
+        assert_eq!(
+            reasoner.core_builds(),
+            built,
+            "a second call over the same triples rebuilt nothing"
+        );
+        answers_alike(&cold, &warm);
+        answers_alike(&cold, &reasoner.reason_dl(&triples));
+
+        let other = TableauReasoner::new(ReasonerConfig::default());
+        other.reason_dl_shared(&triples);
+        assert_eq!(
+            other.core_builds().classifications,
+            built.classifications,
+            "a second reasoner shares nothing with the first: it builds its own"
+        );
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R010.2
