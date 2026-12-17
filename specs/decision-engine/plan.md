@@ -196,7 +196,7 @@ Decisions. Answers are never reused across runs: the answer cache of MEDULLA-DUR
 
 ### Series forecasts (`MEDULLA-DECISION-ENGINE-R910`)
 
-1. **Owner.** The engine owns the record, the score, the track record, the choice and the abstention. The connector `data-science-mcp` owns the model runs (`CONN-DATA-SCIENCE-MCP-R004`). arbora needs no row, because the run-time method catalog serves every `eg.*` method (`ARBORA-FLEET-R012.1`).
+1. **Owner.** The engine owns the record, the score, the track record, the choice and the abstention. The connector `data-science-mcp` owns the model runs. arbora needs no row, because the run-time method catalog serves every `eg.*` method (`ARBORA-FLEET-R012.1`).
 2. **Cohesion.** The record, its score and its track record change together and live beside `track_record.rs` and `ForecastSample`. Model licences and weights fetch change for another reason and stay in the connector.
 3. **Dependency direction.** The new family points down to `medulla-decision-stats`, `medulla-numeric` and `medulla-types`. The finance gate points to the class name only. No cycle.
 4. **Interface depth.** One class, one question (`forecast_model`) and one read. New abstraction: the `ForecastModel` family, with two call sites, `crates/medulla-h-decide/src/decide/family/registry.rs` and `crates/medulla-h-decide-runlog/src/decide/family/forecast_model.rs`. The scoring and calibration reuse existing kernels.
@@ -431,5 +431,5 @@ cross-tenant negative is unchanged.
 - Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
 - Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
 - Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
-- Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `CONN-DATA-SCIENCE-MCP-R004` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
-- Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `CONN-DATA-SCIENCE-MCP-R004` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).
+- Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `CONN-DATA-SCIENCE-MCP-R013` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
+- Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `CONN-DATA-SCIENCE-MCP-R014` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).

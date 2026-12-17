@@ -1664,7 +1664,7 @@ Question: does a pretrained time-series forecasting model help the engine, and w
 ### Versions and licences (code and weights are separate)
 
 - `timesfm` repository: code is Apache-2.0. Weights of versions 1.0, 2.0 (500M parameters, 2048 context) and 2.5 (200M parameters, up to 16k context, optional 30M quantile head) are Apache-2.0. Weights of version 3.0 (about 330M parameters, 9 quantiles) are under a separate non-commercial licence: "restricted to non-commercial, non-production use". Source: https://github.com/google-research/timesfm.
-- Consequence: the default model is never a 3.0 weight set. The record carries `licence_class` and the selection refuses a `non_commercial` or `unknown` class under commercial use (R910.5). Weights are fetched by pinned digest and never bundled (`CONN-DATA-SCIENCE-MCP-R004`).
+- Consequence: the default model is never a 3.0 weight set. The record carries `licence_class` and the selection refuses a `non_commercial` or `unknown` class under commercial use (R910.5). Weights are fetched by pinned digest and never bundled.
 
 ### Open alternatives, compared as capabilities
 
