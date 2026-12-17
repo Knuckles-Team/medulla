@@ -144,7 +144,8 @@ pub async fn authoritative_graph_version(
             Ok(version)
         }
         Some(version) => Err(format!(
-            "authoritative graph version {version} does not match the serving projection {projected_version}"
+            "{}: authoritative graph version {version} does not match the serving projection {projected_version}",
+            medulla_types_contract::contract::ServerErrorCode::ServingProjectionAhead.as_str()
         )),
         None if projected_version == 0 => Ok(0),
         None => Err(format!(

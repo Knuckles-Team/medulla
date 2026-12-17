@@ -15,7 +15,7 @@ ERRORS = (
     / "server_error_code.rs"
 )
 SERIES = ROOT / "crates" / "medulla-kernel" / "src" / "metrics" / "series.rs"
-CATALOG = ROOT / "crates" / "medulla-sql" / "src" / "sql" / "catalog_matviews.rs"
+CATALOG = ROOT / "crates" / "medulla-sql-system-catalog" / "src" / "catalog_matviews.rs"
 JOIN = (
     ROOT
     / "crates"

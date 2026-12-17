@@ -13,14 +13,14 @@ A statement over a catalog view the principal may not select answers the generic
 
 ## Authoritative types
 
-The catalog views are registered by `register_system_catalogs` in `crates/medulla-sql/src/sql/catalog.rs`.
+The catalog views are registered by `register_system_catalogs` in `crates/medulla-sql-system-catalog/src/catalog.rs`.
 
 ## Test vectors
 
 `tests/fixtures/pg_introspection/queries.sql` holds the statements byte for byte, and the served pgwire round trip in `tests/pgwire_roundtrip.rs` replays them.
 
 
-Contents of `tests/fixtures/pg_introspection/queries.sql`: 40 distinct statements, one per line, no blank or comment lines, in the order below. Every relation and column below was read from the batch builders of `crates/medulla-sql/src/sql/catalog.rs` (`pg_namespace_batch`, `pg_class_batch`, `pg_attribute_batch`, `pg_index_batch`, `pg_constraint_batch`, `pg_proc_batch`, `pg_database_batch`, `pg_settings_batch`, the shaped empty `pg_description` and `pg_depend`, and the `information_schema` `schemata`, `tables`, `views` and `routines` batches), and every function is one `register_system_catalogs` registers (`version`, `current_schema`, `current_database`, `current_user`, `session_user`, `pg_table_is_visible`, `format_type`, `obj_description`, `col_description`, `pg_get_userbyid`, `pg_get_constraintdef`, `pg_get_indexdef`; the description and definition functions take any arguments). No statement uses `SHOW`, `set_config`, `OPERATOR(...)`, `COLLATE`, `array_to_string` or a regular-expression operator, because `catalog.rs` registers none of them and the pgwire connect step of `tokio-postgres` needs none; the `SHOW` probes a client sends are the `pg_settings` reads in the last eight lines. A relation the closed list does not name refuses `42P01`.
+Contents of `tests/fixtures/pg_introspection/queries.sql`: 40 distinct statements, one per line, no blank or comment lines, in the order below. Every relation and column below was read from the batch builders of `crates/medulla-sql-system-catalog/src/catalog.rs` (`pg_namespace_batch`, `pg_class_batch`, `pg_attribute_batch`, `pg_index_batch`, `pg_constraint_batch`, `pg_proc_batch`, `pg_database_batch`, `pg_settings_batch`, the shaped empty `pg_description` and `pg_depend`, and the `information_schema` `schemata`, `tables`, `views` and `routines` batches), and every function is one `register_system_catalogs` registers (`version`, `current_schema`, `current_database`, `current_user`, `session_user`, `pg_table_is_visible`, `format_type`, `obj_description`, `col_description`, `pg_get_userbyid`, `pg_get_constraintdef`, `pg_get_indexdef`; the description and definition functions take any arguments). No statement uses `SHOW`, `set_config`, `OPERATOR(...)`, `COLLATE`, `array_to_string` or a regular-expression operator, because `catalog.rs` registers none of them and the pgwire connect step of `tokio-postgres` needs none; the `SHOW` probes a client sends are the `pg_settings` reads in the last eight lines. A relation the closed list does not name refuses `42P01`.
 
 | # | Group | Statement |
 |---|-------|-----------|

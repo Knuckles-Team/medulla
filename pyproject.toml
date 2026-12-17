@@ -460,6 +460,7 @@ units = [
   "medulla-shex",
   "medulla-sql",
   "medulla-sql-lang",
+  "medulla-sql-system-catalog",
   "medulla-sql-udfs",
   "medulla-store",
   "medulla-store-apply",
