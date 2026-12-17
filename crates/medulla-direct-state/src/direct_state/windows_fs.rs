@@ -179,10 +179,11 @@ fn current_user_sid() -> Result<String, String> {
 
 /// The allow entries of a directory's DACL as `(trustee, rights)` taken from its SDDL.
 fn allow_entries(path: &Path) -> Result<Vec<String>, String> {
+    static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let scratch = std::env::temp_dir().join(format!(
         "medulla-acl-{}-{}.txt",
         std::process::id(),
-        path.as_os_str().len()
+        SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let target = path.to_string_lossy().into_owned();
     let save = scratch.to_string_lossy().into_owned();
@@ -223,6 +224,8 @@ pub(crate) fn validate_private_directory(path: &Path) -> Result<(), String> {
     let user = current_user_sid()?;
     let allowed = |trustee: &str| {
         matches!(trustee, "SY" | "BA" | "CO" | "OW")
+            // `icacls` writes the built-in Administrator account (RID 500) as `LA`.
+            || (trustee == "LA" && user.ends_with("-500"))
             || trustee == user
             || trustee == SID_SYSTEM
             || trustee == SID_ADMINISTRATORS
@@ -353,5 +356,12 @@ mod tests {
         assert!(open_regular_optional(&name, "open")
             .expect("open")
             .is_some());
+    }
+
+    #[test]
+    fn what_windows_cannot_hold_is_refused_by_a_typed_code() {
+        let registry = super::super::filesystem::ensure_direct_state_platform_supported();
+        assert_eq!(registry.unwrap_err(), EXCHANGE_UNAVAILABLE);
+        assert!(DESCRIPTOR_PATH_UNAVAILABLE.starts_with("DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE"));
     }
 }

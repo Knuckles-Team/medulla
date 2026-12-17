@@ -122,7 +122,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let first = dir.path().join("a.tmp");
         std::fs::write(&first, b"x").expect("write");
-        File::open(&first)
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&first)
             .expect("open")
             .sync_all()
             .expect("sync file");
