@@ -36,7 +36,7 @@ impl DirectStatePhysicalImage {
         #[cfg(not(unix))]
         {
             let _ = inspect;
-            return Err("DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE: descriptor-backed direct-state provider input does not exist on this platform".into());
+            return Err(format!("{}: descriptor-backed direct-state provider input does not exist on this platform", medulla_types_contract::contract::ServerErrorCode::DirectStateDescriptorPathUnavailable.as_str()));
         }
         #[cfg(unix)]
         let result = inspect(&path)?;
@@ -217,7 +217,7 @@ impl PreparedDirectStateGeneration {
         #[cfg(not(unix))]
         {
             let _ = inspect;
-            return Err("DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE: descriptor-backed prepared images do not exist on this platform".into());
+            return Err(format!("{}: descriptor-backed prepared images do not exist on this platform", medulla_types_contract::contract::ServerErrorCode::DirectStateDescriptorPathUnavailable.as_str()));
         }
         #[cfg(unix)]
         let result = inspect(&path)?;
@@ -722,7 +722,7 @@ impl VerifiedDirectStateGeneration {
         #[cfg(not(unix))]
         {
             let _ = inspect;
-            return Err("DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE: descriptor-backed generation recovery does not exist on this platform".into());
+            return Err(format!("{}: descriptor-backed generation recovery does not exist on this platform", medulla_types_contract::contract::ServerErrorCode::DirectStateDescriptorPathUnavailable.as_str()));
         }
         #[cfg(unix)]
         let result = inspect(&path)?;

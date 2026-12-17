@@ -77,8 +77,8 @@ pub fn restrict_to_owner(path: &Path, directory: bool) -> io::Result<()> {
     }
     #[cfg(windows)]
     {
-        crate::direct_state::windows_fs::restrict_to_owner(path, directory)
-            .map_err(io::Error::other)
+        let _ = directory;
+        crate::direct_state::windows_fs::restrict_to_owner(path).map_err(io::Error::other)
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -102,8 +102,8 @@ pub fn require_private(file: &File, path: &Path) -> io::Result<()> {
     }
     #[cfg(windows)]
     {
-        let _ = file;
-        crate::direct_state::windows_fs::validate_private_directory(path)
+        let _ = path;
+        crate::direct_state::windows_fs::validate_private_handle(file)
             .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))
     }
     #[cfg(not(any(unix, windows)))]
@@ -111,6 +111,83 @@ pub fn require_private(file: &File, path: &Path) -> io::Result<()> {
         let _ = (file, path);
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
+}
+
+/// Create one directory that only its owner can reach from the first instant (the parent
+/// must exist): mode 0700 on Unix; on Windows a directory created with the owner-only
+/// security descriptor already set, so it is never open to another principal.
+pub fn create_private_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder.create(path)
+    }
+    #[cfg(windows)]
+    {
+        crate::direct_state::windows_acl::create_private_directory(path)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+}
+
+/// Create a directory and every missing ancestor, each one private from creation.
+pub fn create_private_directory_all(path: &Path) -> io::Result<()> {
+    let mut missing = Vec::new();
+    let mut cursor = Some(path);
+    while let Some(current) = cursor {
+        match std::fs::symlink_metadata(current) {
+            Ok(_) => break,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => missing.push(current),
+            Err(error) => return Err(error),
+        }
+        cursor = current
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty());
+    }
+    for directory in missing.into_iter().rev() {
+        match create_private_directory(directory) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && directory.is_dir() => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Windows counterpart of the Unix "not writable by group or other" trust check on an open
+/// file or directory: refuse when a principal other than the owner, SYSTEM and
+/// Administrators holds a right that changes it.
+#[cfg(windows)]
+pub fn require_not_writable_by_others(file: &File) -> io::Result<()> {
+    crate::direct_state::windows_fs::require_not_writable_by_others(file)
+        .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))
+}
+
+/// Open a directory on Windows without following a reparse point (a link or a junction).
+#[cfg(windows)]
+pub fn open_directory_no_reparse(path: &Path) -> io::Result<File> {
+    crate::direct_state::windows_fs::open_directory_no_reparse(path)
+}
+
+/// Open a file on Windows without following a reparse point. `write_new` creates a new file
+/// that only its owner can reach and fails if the name exists; otherwise the file is opened
+/// for reading and must be a regular file.
+#[cfg(windows)]
+pub fn open_file_no_reparse(path: &Path, write_new: bool) -> io::Result<File> {
+    crate::direct_state::windows_fs::open_file_no_reparse(path, write_new)
+}
+
+/// Whether an open file or directory is the very object that `path` names now, comparing
+/// volume serial number and file index; a reparse point at `path` is never followed.
+#[cfg(windows)]
+pub fn is_same_object(file: &File, path: &Path) -> io::Result<bool> {
+    let named = crate::direct_state::windows_fs::open_for_identity(path)?;
+    crate::direct_state::windows_fs::same_file(file, &named).map_err(io::Error::other)
 }
 
 #[cfg(test)]
@@ -146,5 +223,20 @@ mod tests {
         assert_eq!(second.kind(), io::ErrorKind::WouldBlock);
         drop(held);
         lock_directory_exclusive(dir.path()).expect("lock after release");
+    }
+
+    #[test]
+    fn a_directory_tree_is_created_private_at_every_level() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let deep = dir.path().join("a").join("b").join("c");
+        create_private_directory_all(&deep).expect("create the tree");
+        create_private_directory_all(&deep).expect("again is fine");
+        for level in [dir.path().join("a"), dir.path().join("a").join("b"), deep] {
+            #[cfg(windows)]
+            let handle = open_directory_no_reparse(&level).expect("open");
+            #[cfg(not(windows))]
+            let handle = File::open(&level).expect("open");
+            require_private(&handle, &level).expect("private at every level");
+        }
     }
 }

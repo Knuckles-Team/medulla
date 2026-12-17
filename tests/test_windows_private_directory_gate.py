@@ -56,6 +56,37 @@ def test_the_windows_module_refuses_reparse_points_and_reads_real_identity() -> 
         assert needle in WINDOWS, needle
 
 
+ACL = (DIRECT_STATE / "windows_acl.rs").read_text(encoding="utf-8")
+OBS = (ROOT / "crates/medulla-server-obs/src/obs/snapshot.rs").read_text(
+    encoding="utf-8"
+)
+BACKUP = (ROOT / "crates/medulla-h-admin-content/src/admin/backup.rs").read_text(
+    encoding="utf-8"
+)
+
+
+def test_the_security_path_uses_the_native_api_and_no_subprocess() -> None:
+    for needle in (
+        "CreateDirectoryW",
+        "SECURITY_ATTRIBUTES",
+        "GetSecurityInfo",
+        "SetSecurityInfo",
+    ):
+        assert needle in ACL, needle
+    for module in (ACL, WINDOWS):
+        production = module.split("#[cfg(test)]")[0]
+        assert "Command::new" not in production, "a subprocess on a security path"
+
+
+def test_snapshot_and_backup_no_longer_weaken_off_unix() -> None:
+    assert "create_dir_all" not in OBS.split("windows_tests")[0]
+    assert "durable_directory::require_not_writable_by_others" in OBS
+    assert "durable_directory::is_same_object" in OBS
+    assert not re.search(r"cfg\(not\(unix\)\)\]\s*fn require_trusted", OBS)
+    assert "create_dir(" not in BACKUP.split("windows_tests")[0]
+    assert "durable_directory::create_private_directory" in BACKUP
+
+
 def test_the_gate_catches_a_silent_arm() -> None:
     sample = "#[cfg(not(unix))]\n    {\n        let _ = (a, b);\n        Ok(())\n    }"
     assert SILENT_ARM.search(sample)

@@ -26,6 +26,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock as SyncRwLock};
 
 #[cfg(windows)]
+pub(crate) mod windows_acl;
+#[cfg(windows)]
 pub(crate) mod windows_fs;
 #[cfg(unix)]
 use rustix::fs::{linkat, mkdirat, open as rustix_open, openat, unlinkat, AtFlags, Mode, OFlags};

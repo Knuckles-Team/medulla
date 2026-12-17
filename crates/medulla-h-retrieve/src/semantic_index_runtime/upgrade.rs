@@ -566,7 +566,7 @@ fn stable_owner_file_observation(
 
 #[cfg(not(target_os = "linux"))]
 fn fingerprint_owner_file(_path: &Path, _max_bytes: u64) -> Result<OwnerFingerprint, String> {
-    Err("semantic activation owner observation requires Linux no-follow open".to_string())
+    Err(format!("{}: semantic activation owner observation requires Linux no-follow open", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
 }
 
 fn verify_promoted_under_lease(
@@ -653,7 +653,7 @@ fn same_file_identity(first: &Path, second: &Path) -> Result<bool, String> {
 
 #[cfg(not(unix))]
 fn same_file_identity(_first: &Path, _second: &Path) -> Result<bool, String> {
-    Err("semantic owner promotion requires Unix file identity".to_string())
+    Err(format!("{}: semantic owner promotion requires Unix file identity", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
 }
 
 fn sync_parent_directory(path: &Path) -> Result<(), String> {
@@ -719,7 +719,7 @@ fn require_migration_fence(
     _tenant: &str,
     _destination: &Path,
 ) -> Result<(), String> {
-    Err("semantic migration fence requires Linux no-follow open".to_string())
+    Err(format!("{}: semantic migration fence requires Linux no-follow open", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
 }
 
 #[cfg(test)]

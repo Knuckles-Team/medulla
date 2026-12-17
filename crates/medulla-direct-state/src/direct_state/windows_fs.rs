@@ -10,15 +10,15 @@
 //!   `FILE_SHARE_DELETE`) while the walk runs, so none can be swapped under it.
 //! * Identity is the volume serial number plus the file index of the open handle.
 //! * Private means the directory's DACL grants access only to the current user, SYSTEM and
-//!   Administrators (and CREATOR OWNER). The ACL is read and set through `icacls` and
-//!   compared as SIDs, so the check does not depend on the display language.
+//!   Administrators (and CREATOR OWNER). It is created that way (`CreateDirectoryW` with the
+//!   descriptor), read with `GetSecurityInfo` and set with `SetSecurityInfo` on the open
+//!   handle, and compared as SIDs; see `windows_acl`.
 //! * Atomic exchange of two names, and a path that is bound to an open descriptor, do not
 //!   exist on Windows; the features that need them are refused with the codes below.
 
 use std::fs::{File, OpenOptions};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 /// Typed refusal: the atomic generation exchange needs `RENAME_EXCHANGE`, which Windows lacks.
 pub(super) const EXCHANGE_UNAVAILABLE: &str =
@@ -31,13 +31,14 @@ const GENERIC_READ: u32 = 0x8000_0000;
 const GENERIC_WRITE: u32 = 0x4000_0000;
 const FILE_SHARE_READ: u32 = 0x1;
 const FILE_SHARE_WRITE: u32 = 0x2;
+const FILE_SHARE_DELETE: u32 = 0x4;
+const FILE_READ_ATTRIBUTES: u32 = 0x80;
+const READ_CONTROL: u32 = 0x2_0000;
+const WRITE_DAC: u32 = 0x4_0000;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-const SID_SYSTEM: &str = "S-1-5-18";
-const SID_ADMINISTRATORS: &str = "S-1-5-32-544";
-const SID_CREATOR_OWNER: &str = "S-1-3-0";
 
 fn is_reparse(attributes: u32) -> bool {
     attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
@@ -93,7 +94,7 @@ pub(super) fn open_directory_nofollow(path: &Path, operation: &str) -> Result<Fi
         .pop()
         .ok_or_else(|| format!("{operation}: the path names no directory"))?;
     drop(handles);
-    validate_private_directory(&absolute)?;
+    validate_private_handle(&directory)?;
     Ok(directory)
 }
 
@@ -130,6 +131,37 @@ pub(super) fn require_regular(file: &File, operation: &str) -> Result<(), String
     Ok(())
 }
 
+/// Open a file without following a reparse point. `write_new` creates a new file that only
+/// its owner can reach (failing if the name exists, including as a link); otherwise the file
+/// is opened for reading and must be a regular file.
+pub(crate) fn open_file_no_reparse(path: &Path, write_new: bool) -> std::io::Result<File> {
+    if write_new {
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .access_mode(GENERIC_WRITE | WRITE_DAC | READ_CONTROL)
+            // Delete sharing stays on, as it is for any std file: a snapshot is renamed over
+            // its published name while it is still open.
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        if let Err(error) = super::windows_acl::set_dacl(&file) {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            return Err(std::io::Error::other(error));
+        }
+        Ok(file)
+    } else {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        require_regular(&file, "open")
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error))?;
+        Ok(file)
+    }
+}
+
 /// Create a new regular file, failing if the name exists (including as a link).
 pub(super) fn create_new_file(path: &Path) -> std::io::Result<File> {
     OpenOptions::new()
@@ -148,126 +180,62 @@ pub(super) fn file_identity(file: &File) -> Result<(u64, u64), String> {
 }
 
 /// Whether two open handles name the same file.
-pub(super) fn same_file(first: &File, second: &File) -> Result<bool, String> {
+pub(crate) fn same_file(first: &File, second: &File) -> Result<bool, String> {
     Ok(file_identity(first)? == file_identity(second)?)
 }
 
-fn run(program: &str, arguments: &[&str]) -> Result<String, String> {
-    let output = Command::new(program)
-        .args(arguments)
-        .output()
-        .map_err(|error| format!("DIRECT_STATE_ACL_UNAVAILABLE: cannot run {program}: {error}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "DIRECT_STATE_ACL_UNAVAILABLE: {program} failed: {}",
-            String::from_utf8_lossy(&output.stdout).trim()
+/// Fail unless the DACL of the open directory grants access only to its owner, SYSTEM and
+/// Administrators.
+pub(crate) fn validate_private_handle(file: &File) -> Result<(), String> {
+    super::windows_acl::require_private(file)
+}
+
+/// Fail unless nobody but the owner, SYSTEM and Administrators may change the open object.
+pub(crate) fn require_not_writable_by_others(file: &File) -> Result<(), String> {
+    super::windows_acl::require_not_writable_by_others(file)
+}
+
+/// Open any file or directory for reading its attributes and security, never following a
+/// reparse point; used to compare what a name refers to with an open handle.
+pub(crate) fn open_for_identity(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES | READ_CONTROL)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+/// Open a directory without following a reparse point, for a caller that checks the access
+/// list itself.
+pub(crate) fn open_directory_no_reparse(path: &Path) -> std::io::Result<File> {
+    let handle = open_directory_handle(path)?;
+    let metadata = handle.metadata()?;
+    if is_reparse(metadata.file_attributes()) || !metadata.is_dir() {
+        return Err(std::io::Error::other(
+            "a symbolic link, a junction or a non-directory is not allowed here",
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(handle)
 }
 
-/// The security identifier of the user this process runs as.
-fn current_user_sid() -> Result<String, String> {
-    let line = run("whoami", &["/user", "/fo", "csv", "/nh"])?; // codespell:ignore fo
-    line.trim()
-        .rsplit(',')
-        .next()
-        .map(|field| field.trim().trim_matches('"').to_string())
-        .filter(|sid| sid.starts_with("S-1-"))
-        .ok_or_else(|| "DIRECT_STATE_ACL_UNAVAILABLE: cannot read the current user SID".into())
-}
-
-/// The allow entries of a directory's DACL as `(trustee, rights)` taken from its SDDL.
-fn allow_entries(path: &Path) -> Result<Vec<String>, String> {
-    static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let scratch = std::env::temp_dir().join(format!(
-        "medulla-acl-{}-{}.txt",
-        std::process::id(),
-        SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    let target = path.to_string_lossy().into_owned();
-    let save = scratch.to_string_lossy().into_owned();
-    run("icacls", &[&target, "/save", &save, "/c"])?;
-    let bytes = std::fs::read(&scratch)
-        .map_err(|error| format!("DIRECT_STATE_ACL_UNAVAILABLE: read the saved ACL: {error}"))?;
-    let _ = std::fs::remove_file(&scratch);
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
-    let text = String::from_utf16_lossy(&units);
-    let sddl = text
-        .lines()
-        .map(|line| line.trim_start_matches('\u{feff}').trim())
-        .find(|line| line.contains("D:"))
-        .ok_or_else(|| "DIRECT_STATE_ACL_UNAVAILABLE: no DACL in the saved ACL".to_string())?;
-    let dacl = sddl
-        .split("D:")
-        .nth(1)
-        .ok_or_else(|| "directory has no DACL, which grants everyone access".to_string())?;
-    Ok(dacl
-        .split('(')
-        .skip(1)
-        .filter_map(|entry| entry.split(')').next())
-        .filter(|entry| entry.starts_with("A;") || entry.starts_with("OA;"))
-        .map(str::to_string)
-        .collect())
-}
-
-fn trustee_of(entry: &str) -> &str {
-    entry.rsplit(';').next().unwrap_or("")
-}
-
-/// Refuse a directory whose DACL grants access to anyone but the current user, SYSTEM and
-/// Administrators (and CREATOR OWNER, which resolves to the owner).
+/// Fail unless the directory at `path` is private (see `validate_private_handle`).
 pub(crate) fn validate_private_directory(path: &Path) -> Result<(), String> {
-    let user = current_user_sid()?;
-    let allowed = |trustee: &str| {
-        matches!(trustee, "SY" | "BA" | "CO" | "OW")
-            // `icacls` writes the built-in Administrator account (RID 500) as `LA`.
-            || (trustee == "LA" && user.ends_with("-500"))
-            || trustee == user
-            || trustee == SID_SYSTEM
-            || trustee == SID_ADMINISTRATORS
-            || trustee == SID_CREATOR_OWNER
-    };
-    for entry in allow_entries(path)? {
-        let trustee = trustee_of(&entry);
-        if !allowed(trustee) {
-            return Err(format!(
-                "direct-state staging root grants access to {trustee}; it must be private to its owner"
-            ));
-        }
-    }
-    Ok(())
+    let handle = open_directory_handle(path)
+        .map_err(|error| format!("open the directory to check its ACL: {error}"))?;
+    validate_private_handle(&handle)
 }
 
 /// Make a directory or file private: no inherited entries, full control only for the
 /// current user, SYSTEM and Administrators.
-pub(crate) fn restrict_to_owner(path: &Path, directory: bool) -> Result<(), String> {
-    let user = current_user_sid()?;
-    let target = path.to_string_lossy().into_owned();
-    let suffix = if directory { "(OI)(CI)F" } else { "F" };
-    let grant = |sid: &str| format!("*{sid}:{suffix}");
-    run(
-        "icacls",
-        &[
-            &target,
-            "/inheritance:r",
-            "/grant:r",
-            &grant(&user),
-            &grant(SID_SYSTEM),
-            &grant(SID_ADMINISTRATORS),
-        ],
-    )
-    .map(|_| ())
+pub(crate) fn restrict_to_owner(path: &Path) -> Result<(), String> {
+    super::windows_acl::restrict_path(path)
 }
 
-/// Create the directory (its parent must exist) and restrict it to its owner.
+/// Create the directory (its parent must exist) with the owner-only descriptor already set,
+/// so it is never open to another principal.
 pub(super) fn create_private_directory(path: &Path) -> Result<(), String> {
-    std::fs::create_dir(path)
-        .map_err(|error| format!("create direct-state staging root: {error}"))?;
-    restrict_to_owner(path, true)
+    super::windows_acl::create_private_directory(path)
+        .map_err(|error| format!("create direct-state staging root: {error}"))
 }
 
 /// Whether a path is a reparse point of any kind (link, junction), without following it.
@@ -278,6 +246,18 @@ pub(super) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
+        let output = std::process::Command::new(program)
+            .args(arguments)
+            .output()
+            .map_err(|error| error.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stdout).into_owned())
+        }
+    }
 
     fn scratch() -> tempfile::TempDir {
         tempfile::tempdir().expect("tempdir")
@@ -360,8 +340,50 @@ mod tests {
 
     #[test]
     fn what_windows_cannot_hold_is_refused_by_a_typed_code() {
+        use medulla_types_contract::contract::ServerErrorCode;
         let registry = super::super::filesystem::ensure_direct_state_platform_supported();
         assert_eq!(registry.unwrap_err(), EXCHANGE_UNAVAILABLE);
-        assert!(DESCRIPTOR_PATH_UNAVAILABLE.starts_with("DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE"));
+        assert!(EXCHANGE_UNAVAILABLE
+            .starts_with(ServerErrorCode::DirectStateExchangeUnavailable.as_str()));
+        assert!(DESCRIPTOR_PATH_UNAVAILABLE
+            .starts_with(ServerErrorCode::DirectStateDescriptorPathUnavailable.as_str()));
+    }
+
+    #[test]
+    fn a_directory_is_private_from_creation_whatever_its_parent_grants() {
+        let base = scratch();
+        let parent = base.path().join("parent");
+        create_private_directory(&parent).expect("parent");
+        run(
+            "icacls",
+            &[&parent.to_string_lossy(), "/grant", "*S-1-1-0:(OI)(CI)F"],
+        )
+        .expect("an inheritable grant to Everyone on the parent");
+        // The ordinary way to create a directory inherits that grant at once.
+        let ordinary = parent.join("ordinary");
+        std::fs::create_dir(&ordinary).expect("ordinary");
+        assert!(validate_private_directory(&ordinary).is_err());
+        // The private creation carries its own protected descriptor, so nothing is inherited
+        // and there is no moment at which another principal could open it.
+        let private = parent.join("private");
+        create_private_directory(&private).expect("private");
+        validate_private_directory(&private).expect("private from creation");
+    }
+
+    #[test]
+    fn restricting_an_existing_file_removes_inherited_access() {
+        let base = scratch();
+        let shared = base.path().join("shared");
+        std::fs::create_dir(&shared).expect("dir");
+        run(
+            "icacls",
+            &[&shared.to_string_lossy(), "/grant", "*S-1-1-0:(OI)(CI)F"],
+        )
+        .expect("grant");
+        let file = open_file_no_reparse(&shared.join("f"), true).expect("new private file");
+        validate_private_handle(&file).expect("the new file is private");
+        drop(file);
+        let again = open_file_no_reparse(&shared.join("f"), false).expect("read");
+        validate_private_handle(&again).expect("still private");
     }
 }

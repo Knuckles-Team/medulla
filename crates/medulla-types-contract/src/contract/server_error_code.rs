@@ -1591,5 +1591,20 @@ closed_error_codes! {
         SemanticWorkerBackpressure => "SEMANTIC_WORKER_BACKPRESSURE",
         /// A stage lease of a generation the binding head has moved past was fenced and dropped.
         SemanticWorkerGenerationSuperseded => "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
+        /// MEDULLA-CONTRACT-R070.11: the atomic exchange of two names that the generation
+        /// registry needs does not exist on this platform.
+        DirectStateExchangeUnavailable => "DIRECT_STATE_EXCHANGE_UNAVAILABLE",
+        /// MEDULLA-CONTRACT-R070.11: a path bound to an open descriptor does not exist on this platform.
+        DirectStateDescriptorPathUnavailable => "DIRECT_STATE_DESCRIPTOR_PATH_UNAVAILABLE",
+        /// MEDULLA-CONTRACT-R070.11: the access list of a private directory could not be read or set.
+        DirectStateAclUnavailable => "DIRECT_STATE_ACL_UNAVAILABLE",
+        /// MEDULLA-CONTRACT-R070.11: SQLite file import and export need descriptor containment,
+        /// which this platform does not provide.
+        SqliteFileTransferUnavailable => "SQLITE_FILE_TRANSFER_UNAVAILABLE",
+        /// MEDULLA-CONTRACT-R070.11: semantic index activation and promotion need no-follow file
+        /// identity that this platform does not provide.
+        SemanticIndexPlatformUnsupported => "SEMANTIC_INDEX_PLATFORM_UNSUPPORTED",
+        /// MEDULLA-CONTRACT-R070.11: the private staging root for an offline store upgrade cannot be made.
+        StoreUpgradeStagingUnavailable => "STORE_UPGRADE_STAGING_UNAVAILABLE",
     }
 }
