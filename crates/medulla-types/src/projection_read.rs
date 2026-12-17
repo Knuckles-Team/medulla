@@ -139,7 +139,7 @@ impl ProjectionReadRequest {
             "columns": self.columns,
             "predicates": self.predicates,
         });
-        sha256_hex(canonical.to_string().as_bytes())
+        sha256_hex(medulla_types_contract::contract::canonical_json(&canonical).as_bytes())
     }
 }
 
@@ -314,8 +314,11 @@ pub fn evaluate(
 
 /// SHA-256 (64 lowercase hex) over the canonical JSON of the rows in their given order.
 pub fn result_digest(rows: &[BTreeMap<String, Value>]) -> String {
-    let canonical = serde_json::to_vec(rows).unwrap_or_default();
-    sha256_hex(&canonical)
+    // A cell is a `serde_json::Value`, which keeps insertion order under `preserve_order`.
+    let canonical = medulla_types_contract::contract::canonical_value_of(rows)
+        .map(|value| medulla_types_contract::contract::canonical_json(&value))
+        .unwrap_or_default();
+    sha256_hex(canonical.as_bytes())
 }
 
 #[cfg(test)]

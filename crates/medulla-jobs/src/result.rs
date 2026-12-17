@@ -330,7 +330,22 @@ fn content_digest(
     rows: &[BTreeMap<String, serde_json::Value>],
 ) -> Result<String, String> {
     let schema_bytes = rmp_serde::to_vec_named(schema).map_err(|e| e.to_string())?;
-    let row_bytes = rmp_serde::to_vec_named(rows).map_err(|e| e.to_string())?;
+    // A cell is a `serde_json::Value`, which keeps insertion order under `preserve_order`; sort
+    // every cell so the identity does not depend on the order a client wrote nested keys in.
+    let sorted_rows: Vec<BTreeMap<String, serde_json::Value>> = rows
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|(key, value)| {
+                    (
+                        key.clone(),
+                        medulla_types_contract::contract::sorted_value(value),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let row_bytes = rmp_serde::to_vec_named(&sorted_rows).map_err(|e| e.to_string())?;
     if !matches!(
         schema_bytes.len().checked_add(row_bytes.len()),
         Some(bytes) if bytes <= MAX_RESULT_BYTES

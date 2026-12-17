@@ -367,7 +367,9 @@ pub fn decide_adjustment(
         before_budget_tokens: current.budget_tokens,
         after_budget_tokens: current.budget_tokens,
         rationale,
-        rationale_digest: Digest256::sha256(basis.to_string().as_bytes()),
+        rationale_digest: Digest256::sha256(
+            medulla_types_contract::contract::canonical_json(&basis).as_bytes(),
+        ),
     })
 }
 

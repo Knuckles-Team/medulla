@@ -318,8 +318,12 @@ fn literal(value: &Value, sparql: bool) -> Result<String, StoredQueryRefusal> {
 
 /// The digest of bound arguments: one materialized result per distinct binding.
 pub fn args_digest(bound: &BTreeMap<String, Value>) -> String {
-    let canonical = serde_json::to_vec(bound).unwrap_or_default();
-    hex::encode(Sha256::digest(canonical))
+    // Scalar values only (`bind` refuses anything else), keyed by name in a `BTreeMap`; the
+    // canonical form keeps the one digest function for every `Value`-bearing map.
+    let canonical = medulla_types_contract::contract::canonical_value_of(bound)
+        .map(|value| medulla_types_contract::contract::canonical_json(&value))
+        .unwrap_or_default();
+    hex::encode(Sha256::digest(canonical.as_bytes()))
 }
 
 /// One typed lint warning of a stored query (MEDULLA-FEDERATED-QUERY-R708.9). A warning never

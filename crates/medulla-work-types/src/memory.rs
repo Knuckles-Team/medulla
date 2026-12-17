@@ -1280,7 +1280,7 @@ impl Episode {
             "record_ids": record_ids,
             "schema_version": schema_version,
         });
-        let bytes = serde_json::to_vec(&body).unwrap_or_default();
+        let bytes = medulla_types_contract::contract::canonical_json_bytes(&body);
         Digest256::from_bytes(Sha256::digest(bytes).into()).to_hex()
     }
 }

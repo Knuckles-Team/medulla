@@ -520,7 +520,13 @@ fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, Stri
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
         let normalized = identity_normalized_method(&operation.method);
-        let method = rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?;
+        // A method embeds `serde_json::Value` fields that keep insertion order under
+        // `preserve_order`; the canonical value sorts them so a retry whose client wrote
+        // nested keys in another order is a replay, not a conflict.
+        let method = rmp_serde::to_vec_named(
+            &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
+        )
+        .map_err(|e| e.to_string())?;
         let ordinal = operation.ordinal.to_be_bytes();
         folded = Digest256::framed(
             b"eg/canonical-payload-operation/v1",

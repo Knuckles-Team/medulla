@@ -502,16 +502,13 @@ impl SourceMapping {
     }
 }
 
-/// The digest of a mapping: `sha256:` over its canonical JSON (object keys in order).
+/// The digest of a mapping: `sha256:` over its canonical JSON (object keys sorted at every
+/// depth, `medulla_types_contract::contract::canonical_json`). The mapping is a parsed
+/// structure, so the digest does not depend on the order a client wrote its keys.
 pub fn mapping_digest(mapping: &Map<String, Value>) -> String {
-    format!(
-        "sha256:{}",
-        sha256_hex(
-            serde_json::to_string(mapping)
-                .unwrap_or_default()
-                .as_bytes()
-        )
-    )
+    let canonical =
+        medulla_types_contract::contract::canonical_json(&Value::Object(mapping.clone()));
+    format!("sha256:{}", sha256_hex(canonical.as_bytes()))
 }
 
 fn digest_ok(value: &str) -> bool {
@@ -999,5 +996,24 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod digest_form_tests {
+    use super::*;
+
+    /// The literal is SHA-256 of Python
+    /// `json.dumps(m, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, computed
+    /// outside Rust; the same mapping in another key order digests alike.
+    #[test]
+    fn mapping_digest_is_the_sorted_key_digest_whatever_the_key_order() {
+        let first: Map<String, Value> =
+            serde_json::from_str(r#"{"b":{"z":1,"a":"é"},"a":[1,{"y":null,"x":2.5}]}"#).unwrap();
+        let second: Map<String, Value> =
+            serde_json::from_str(r#"{"a":[1,{"x":2.5,"y":null}],"b":{"a":"é","z":1}}"#).unwrap();
+        let expected = "sha256:e2681140b22dd0c285a42ca7a1c60cb98a9518a45f8277f42a4c280aadbd1a55";
+        assert_eq!(mapping_digest(&first), expected);
+        assert_eq!(mapping_digest(&second), expected);
     }
 }

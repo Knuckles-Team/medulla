@@ -136,7 +136,9 @@ fn event_digest(
     new: Option<&Map<String, Value>>,
 ) -> String {
     let body = json!([table, timing.as_str(), event.as_str(), old, new]);
-    hex::encode(Sha256::digest(body.to_string().as_bytes()))
+    hex::encode(Sha256::digest(
+        medulla_types_contract::contract::canonical_json(&body).as_bytes(),
+    ))
 }
 
 /// The value of an effect argument: a literal, or `{"from": "<context key>"}`.

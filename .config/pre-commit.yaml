@@ -284,6 +284,13 @@ repos:
     pass_filenames: false
     always_run: true
     stages: [manual]
+  - id: unsorted-json-digest
+    name: No digest over unsorted serde_json output
+    entry: python3 scripts/check_unsorted_json_digest.py
+    language: system
+    pass_filenames: false
+    files: ^crates/.*\.rs$
+    stages: [pre-push]
   - id: canonical-property-schema
     name: Canonical structural property schema
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check canonical-property-schema -- cargo xtask canonical-property-schema

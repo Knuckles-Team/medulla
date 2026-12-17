@@ -16,8 +16,10 @@ fn blank(value: Option<&Value>) -> bool {
 /// `id` is the lowercase hex SHA-256 of the compact JSON `[canonical_id, revision]`, `null` for an
 /// absent revision, non-ASCII text unescaped.
 fn identity_digest(canonical_id: &str, revision: Option<&str>) -> Result<String, RefusalCode> {
-    let text = serde_json::to_string(&serde_json::json!([canonical_id, revision]))
-        .map_err(|_| PAPER_IDENTITY_INVALID)?;
+    let text = medulla_types_contract::contract::canonical_json(&serde_json::json!([
+        canonical_id,
+        revision
+    ]));
     Ok(Digest256::sha256(text.as_bytes()).to_hex())
 }
 

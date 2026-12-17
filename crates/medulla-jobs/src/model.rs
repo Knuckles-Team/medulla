@@ -502,12 +502,10 @@ pub fn compute_result_ref(snapshot: &InputSnapshotHandle, algo: &AlgoVersion) ->
 pub fn digest_params(params: &serde_json::Value) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"eg-jobs.params_digest.v1\0");
-    // `serde_json::Value`'s `Display`/`to_string` serializes maps with a
-    // deterministic (insertion- or BTree-ordered, depending on the `preserve_order`
-    // feature) key order; either way the SAME `Value` always serializes identically
-    // within one build, which is all determinism here requires (byte-identical
-    // input ⇒ byte-identical digest).
-    hasher.update(params.to_string().as_bytes());
+    // The workspace builds `serde_json` with `preserve_order`, so `to_string` would keep the
+    // order the caller wrote its keys in and two equal parameter sets would digest apart.
+    // The canonical form sorts keys at every depth.
+    hasher.update(medulla_types_contract::contract::canonical_json(params).as_bytes());
     let digest = hasher.finalize();
     hex::encode(&digest[..16])
 }
@@ -584,5 +582,24 @@ mod authority_tests {
         let bare = JobAuthority::capture("alice", "acme", &held(), &[], vec![]).unwrap();
         assert_eq!(bare.recheck(true, &[]), JobAuthorityVerdict::Mint);
         assert_eq!(bare.recheck(false, &[]), JobAuthorityVerdict::Revoked);
+    }
+}
+
+#[cfg(test)]
+mod digest_form_tests {
+    use super::*;
+
+    /// The literal is the first 16 bytes of SHA-256 over the domain tag and Python
+    /// `json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, computed
+    /// outside Rust.
+    #[test]
+    fn params_digest_is_the_sorted_key_digest_whatever_the_key_order() {
+        let first: serde_json::Value =
+            serde_json::from_str(r#"{"b":{"z":1,"a":"é"},"a":[1,{"y":null,"x":2.5}]}"#).unwrap();
+        let second: serde_json::Value =
+            serde_json::from_str(r#"{"a":[1,{"x":2.5,"y":null}],"b":{"a":"é","z":1}}"#).unwrap();
+        let expected = "4fa74fd2b9a37db9689b657d9f5b4713";
+        assert_eq!(digest_params(&first), expected);
+        assert_eq!(digest_params(&second), expected);
     }
 }
