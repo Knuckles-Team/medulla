@@ -39,11 +39,9 @@ rayon = { version = "1.12", optional = true }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-result-types = { path = "../medulla-result-types", features = ["query"] }
-medulla-finance = { path = "../medulla-finance" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
-medulla-mining = { path = "../medulla-mining", features = ["mining"] }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }

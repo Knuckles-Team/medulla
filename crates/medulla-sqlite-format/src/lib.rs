@@ -11,6 +11,9 @@
 //! general mutable SQLite database. Format primitives reimplement the public SQLite file
 //! format (the technique used by `open-source-libraries/turso/core/storage`).
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 mod error;
 mod freelist;
 mod header;

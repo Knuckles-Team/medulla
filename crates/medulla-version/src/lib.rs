@@ -10,6 +10,9 @@
 //! `env!("CARGO_PKG_VERSION")` itself; `tests/test_engine_release_version.py`
 //! enforces both rules.
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 pub mod build_info;
 
 pub use build_info::{BuildInfo, BUILD_INFO};

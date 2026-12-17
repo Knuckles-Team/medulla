@@ -14,6 +14,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 pub mod graph_shard;
 
 /// Capability bit: the table may be read.

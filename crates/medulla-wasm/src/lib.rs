@@ -59,6 +59,9 @@
 
 #![cfg(feature = "wasm-udf")]
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 use std::sync::Arc;
 
 use wasmtime::{Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder};

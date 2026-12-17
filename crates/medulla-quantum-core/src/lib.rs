@@ -70,6 +70,9 @@
 //!   the FFI call) need a shape `medulla-numeric` can hold, which a `Complex64` array
 //!   extension already provides.
 
+// The generated workspace-hack crate unifies dependency features; this crate names nothing from it.
+use medulla_workspace_hack as _;
+
 pub mod backend;
 pub mod estimate;
 pub mod hash;
