@@ -6,11 +6,11 @@ Consumer: medulla MEDULLA-DECISION-ENGINE-R652.18
 
 ## Wire shape
 
-The connector tool `lean_export_proof` returns, for one declaration, an artifact reference in the connector's store (never a path). It also returns the metadata `export_digest` (SHA-256 of the artifact bytes), `export_format_version`, `declaration`, `statement_digest`, `toolchain_version`, `byte_length` and `axioms`. The artifact is the plain-text declaration export of the dependency closure of the one declaration. The engine worker reads the artifact by digest from the door. It checks the artifact with the permitted-axiom list of its own configuration.
+The connector tool `lean_export` returns, for one declaration, an artifact reference in the connector's store (never a path). It also returns the metadata `export_digest` (SHA-256 of the artifact bytes), `export_format_version`, `declaration`, `statement_digest`, `toolchain_version`, `byte_length` and `axioms`. The artifact is the plain-text declaration export of the dependency closure of the one declaration. The engine worker reads the artifact by digest from the door. It checks the artifact with the permitted-axiom list of its own configuration.
 
 ## Refusal codes
 
-`DECLARATION_NOT_FOUND`, `EXPORT_TOO_LARGE` (over the connector's `LEAN_EXPORT_MAX_BYTES`), `TOOLCHAIN_MISMATCH`, `TOOLCHAIN_MISSING`. The engine maps an oversize or unsupported export to `INDEPENDENT_CHECK_TOO_LARGE` or `INDEPENDENT_CHECK_UNAVAILABLE`.
+`DECLARATION_NOT_FOUND`, `EXPORT_TOO_LARGE` (over the connector's `LEAN_EXPORT_MAX_BYTES`), `TOOLCHAIN_MISMATCH`, `TOOLCHAIN_MISSING`. The engine maps an oversize export to `INDEPENDENT_CHECK_TOO_LARGE`. It maps an unsupported format version to `INDEPENDENT_CHECK_FORMAT_UNSUPPORTED` and a truncated file to `INDEPENDENT_CHECK_EXPORT_INVALID`.
 
 ## Authoritative types
 

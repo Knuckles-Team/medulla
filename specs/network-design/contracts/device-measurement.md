@@ -5,16 +5,16 @@ Consumer: medulla MEDULLA-NETWORK-DESIGN-R002.3
 
 ## Wire shape
 
-One `DeviceMeasurement` object: `metric` (`latency_ms_p50`, `latency_ms_p99`, `peak_memory_bytes`, `energy_mj_per_inference`), `value`, `unit`, `sample_count`, `method` (the harness name and version), `artifact_digest`, `device_profile_digest` and `taken_at`. The object is a `sosa:Observation` once ingested. A metric the device cannot measure (no power sensor) is absent and the response lists it under `not_measurable`.
+One `DeviceMeasurement` object per metric: `metric` (`latency_ms_p50`, `latency_ms_p99`, `peak_memory_bytes`, `energy_mj_per_inference`), `value`, `unit`, `sample_count`, `method` (harness name and version), `artifact_digest` (computed on the device), `device_profile_digest` and `taken_at`. A metric the device cannot measure is absent and listed under `not_measurable`. The harness comes from an allow-list.
 
 ## Refusal codes
 
-`POWER_NOT_MEASURABLE`, `MEASUREMENT_HARNESS_FAILED`, `DEVICE_PROFILE_DRIFT` (the probe at measurement time differs from the profile of the record).
+`POWER_NOT_MEASURABLE`, `MEASUREMENT_HARNESS_FAILED` and `DEVICE_PROFILE_DRIFT`.
 
 ## Authoritative types
 
-Owned by tunnel-manager (`tunnel_manager/device_deployment.py`, planned). The engine reads it as `sosa:Observation` of the `network` module.
+Owned here (`tunnel_manager/device_deployment.py`, planned).
 
 ## Test vectors
 
-`tests/test_device_measure.py` in tunnel-manager (planned) and `tests/network/test_network_design_served.py::test_finality_without_a_measurement_lists_the_missing_item` in medulla share the JSON vectors `measurement_ok.json` and `measurement_no_power.json`.
+`tests/test_device_measure.py` (planned) holds the JSON vectors `measurement_ok.json` and `measurement_no_power.json`. The medulla tests share them.

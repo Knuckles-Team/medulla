@@ -3,6 +3,7 @@
 Provider: medulla MEDULLA-CQ-NETWORK-R001.1
 Provider: medulla MEDULLA-CQ-NETWORK-R001.2
 Provider: medulla MEDULLA-CQ-NETWORK-R001.3
+Consumer: arbora ARBORA-OPS-R995
 Consumer: overstory OVERSTORY-DECIDE-R012.1
 Consumer: overstory OVERSTORY-DECIDE-R012.2
 Consumer: overstory OVERSTORY-DECIDE-R012.3
@@ -13,6 +14,7 @@ The view calls the served questions of MEDULLA-CQ-NETWORK-R001.1 to R001.3 throu
 
 - The record identifier and state.
 - The chosen candidate digest, layers and number format.
+- The trained export digest, the weights digest and the `export_matches` result.
 - The device profile digest and the basis of each used fact.
 - Each dropped candidate with its `Elimination` list.
 - Each claim with `kind`, `basis`, `phrase`, `receipt_id`, `checker_id`, `toolchain_version`, `check_level` (`receipt_only` or `independently_checked`) and `assumptions`.

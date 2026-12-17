@@ -10,7 +10,7 @@ The engine posts the `lean_check_network` call as JSON through the same door end
 
 ## Refusal codes
 
-`TOOLCHAIN_MISMATCH`, `TOOLCHAIN_MISSING`, `CHECK_TIMEOUT` map as in `lean-check-receipt-seam.md`. `OPERATOR_UNSUPPORTED` and `DESCRIPTION_INVALID` are claim-level refusals that the engine records as unchecked.
+`TOOLCHAIN_MISMATCH`, `TOOLCHAIN_MISSING`, `CHECK_TIMEOUT` map as in `lean-check-receipt-seam.md`. `OPERATOR_UNSUPPORTED` eliminates the candidate on the checker side (MEDULLA-NETWORK-DESIGN-R004.3). `DESCRIPTION_INVALID` is a claim-level refusal that the engine records as unchecked.
 
 ## Authoritative types
 

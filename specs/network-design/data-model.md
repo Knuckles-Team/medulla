@@ -38,6 +38,10 @@ The canonical form of a description is JSON with sorted keys and no whitespace; 
 | Deployed | measured_within | Deployed |
 | Deployed | measured_outside | Generated |
 | Deployed | finalised | Final |
+| Proposed | profile_drift | Superseded |
+| Approved | profile_drift | Superseded |
+| Trained | profile_drift | Superseded |
+| Checked | profile_drift | Superseded |
 | Deployed | profile_drift | Superseded |
 | Final | profile_drift | Superseded |
 
@@ -46,4 +50,4 @@ Terminal: Refused, Rejected, Superseded.
 Refusal: `NETWORK_TRANSITION_ILLEGAL`.
 Illegal pairs: every state and event pair that the table does not list. Examples: `Generated` with `deployed`, `Checked` with `approved`, `Final` with `trained`, and any event on a terminal state.
 
-Guards. `approved` needs a person's approval receipt. `deployed` needs the deploy approval receipt of ARBORA-OPS-R995. `finalised` needs the facts of MEDULLA-NETWORK-DESIGN-R002.3. `check_passed` needs every due claim to be recorded and none unchecked.
+Guards. `approved` needs a design approval receipt of ARBORA-OPS-R995 that the engine has read back. `deployed` needs a deploy approval receipt of ARBORA-OPS-R995 that binds the artifact digest and the machine. `check_passed` needs every due claim recorded and none unchecked. It also needs `export_matches` at the level `proved` or `checked` and a proof shape that conforms at the least level each requirement asks (MEDULLA-DECISION-ENGINE-R652.16). `finalised` needs the facts of MEDULLA-NETWORK-DESIGN-R002.3. `measured_outside` needs the rollback receipt of CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R004 recorded first.

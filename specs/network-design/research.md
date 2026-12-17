@@ -63,9 +63,13 @@
 ## Review
 
 - Author: the `verified`-networks specification agent
-- Reviewer: spec-red-team reviewer (run before landing)
+- Reviewer: an independent adversarial reviewer, a fresh agent that saw only the specs (run 2026-12-17)
 - R-1: The spec can promise proofs for networks no one can prove today. Closed by: MEDULLA-NETWORK-DESIGN-R005.4
 - R-2: Latency can be recorded as a proof. Closed by: MEDULLA-NETWORK-DESIGN-R002.1
 - R-3: A claim can read stronger than its receipt. Closed by: MEDULLA-NETWORK-DESIGN-R002.2
 - R-4: A changed device can leave a stale record in force. Closed by: MEDULLA-NETWORK-DESIGN-R003.2
 - R-5: A missing checker can pass silently. Closed by: MEDULLA-NETWORK-DESIGN-R004.1
+- R-6: A network with only a receipt-level proof can reach deployment. Closed by: MEDULLA-NETWORK-DESIGN-R001.8
+- R-7: An approval receipt can be forged or replayed. Closed by: MEDULLA-NETWORK-DESIGN-R001.9
+- R-8: A probe of another host can overwrite a profile. Closed by: MEDULLA-NETWORK-DESIGN-R003.1
+- R-9: A profile change before deployment can leave an approval on stale facts. Closed by: MEDULLA-NETWORK-DESIGN-R003.2

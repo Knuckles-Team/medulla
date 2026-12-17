@@ -40,5 +40,6 @@
 ## Review
 
 - Author: the `verified`-networks specification agent
-- Reviewer: spec-red-team reviewer (run before landing)
+- Reviewer: an independent adversarial reviewer, a fresh agent that saw only the specs (run 2026-12-17)
 - R-1: A dropped candidate can have no reason. Closed by: MEDULLA-CQ-NETWORK-R001.2
+- R-2: The view lacks the digest that the approval compares. Closed by: MEDULLA-CQ-NETWORK-R001.1
