@@ -13,9 +13,10 @@
 //! ends the job failed at the runner's re-check (MEDULLA-IDENTITY-R761.1).
 
 /// The scopes the schedule tick's fired job needs (MEDULLA-PLACEMENT-R790.3, the
-/// Schedule-tick row): the tick submits and writes the window's nodes as the
+/// Schedule-tick row): the tick submits the fired window's `AnalyticsJob` Submit —
+/// whose ledger row requires `jobs:write` — and writes the window's nodes as the
 /// schedule owner, the `_owner` of the `Schedule` node the table names.
-pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "analytics:submit", "node:write"];
+pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "jobs:write", "node:write"];
 
 /// The scopes the paper intake registration needs (the Paper-intake row): read
 /// and write on the commons graph, and nothing else.
@@ -150,7 +151,7 @@ mod tests {
     fn the_actor_scope_sets_are_the_classification_tables_and_nothing_else() {
         assert_eq!(
             SCHEDULE_TICK_SCOPES,
-            &["work:submit", "analytics:submit", "node:write"]
+            &["work:submit", "jobs:write", "node:write"]
         );
         assert_eq!(PAPER_INTAKE_SCOPES, &["node:read", "node:write"]);
         assert_eq!(PLANNER_PROMOTION_SCOPES.len(), 6);
