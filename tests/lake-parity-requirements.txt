@@ -8,6 +8,8 @@ pytest>=7.0.0
 # wire dependency explicit here so the isolated gate cannot pass only because
 # msgpack happened to be installed in the ambient development environment.
 msgpack>=1.2.1
+# PyIceberg 0.10 and later refuse an Avro container whose header omits `avro.codec`
+# (they default it to `gzip`, which is no Avro codec name); the engine names its codec.
 pyiceberg[pyarrow]>=0.7.0
 deltalake>=0.18.0
 # The parity assertions intentionally use each reader's Arrow -> pandas adapter
