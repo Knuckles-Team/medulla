@@ -211,7 +211,7 @@ async def test_artifacts_ingest_and_answer_next_task(start_medulla_server) -> No
     )
     try:
         await client.tenants.create(graph, "Global")
-        files = fixture.repository_files()
+        files = fixture.repository_files(graph)
         await client.graph.index_repository(
             files, scope=fixture.scope_of(graph, files), graph=graph
         )
@@ -221,7 +221,7 @@ async def test_artifacts_ingest_and_answer_next_task(start_medulla_server) -> No
         before = await _file_digests(client, graph)
 
         # One file changes: the first task is ticked; every other file is kept.
-        edited = fixture.repository_files(ticked=1)
+        edited = fixture.repository_files(graph, ticked=1)
         await client.graph.index_repository(
             edited, scope=fixture.scope_of(graph, edited), graph=graph
         )
