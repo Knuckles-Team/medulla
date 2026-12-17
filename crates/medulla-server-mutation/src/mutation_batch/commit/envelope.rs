@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
@@ -16,6 +17,15 @@ struct StagedVectors<'a> {
     declared: Vec<&'a medulla_index_types::embedding::EmbeddingSpaceRef>,
 }
 
+/// A projection slower than this names its phases in the log, so a slow envelope says
+/// whether the staged copy, the staged operations, the live install or the vector
+/// publication spent the time.
+const SLOW_PROJECTION: Duration = Duration::from_secs(1);
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Publish the graph-row projection of a durably committed ChangeEnvelope.
 /// Durable redb state remains authoritative; a failure here is repaired from the
 /// transactional `engine.projection.rebuild` outbox rather than rolling back or
@@ -28,13 +38,16 @@ pub fn publish_change_envelope_projection(
     // endpoint must never leave the live cache with only the earlier operations
     // applied after the authoritative redb transaction committed atomically.
     // The final snapshot swap is the one publication point observed by readers.
+    let started = Instant::now();
     let source_version = core.version();
     let staged = Arc::new(GraphCore::new());
     staged.install_committed_snapshot(core.snapshot(), source_version)?;
+    let copied = started.elapsed();
     let mut vectors = StagedVectors::default();
     for operation in &envelope.mutation.operations {
         stage_operation(&staged, operation, &mut vectors)?;
     }
+    let staged_operations = started.elapsed();
     if core.version() != source_version {
         return Err(format!(
             "ChangeEnvelope projection raced another write: expected version {source_version}, current {}",
@@ -45,7 +58,23 @@ pub fn publish_change_envelope_projection(
         .checked_add(1)
         .ok_or_else(|| "authoritative graph version overflow".to_string())?;
     core.install_committed_snapshot(staged.snapshot(), target_graph_version)?;
-    publish_vectors(core, vectors)
+    let installed = started.elapsed();
+    let published = publish_vectors(core, vectors);
+    let total = started.elapsed();
+    if total >= SLOW_PROJECTION {
+        tracing::warn!(
+            target: "medulla::projection",
+            operations = envelope.mutation.operations.len(),
+            graph_version = source_version,
+            copy_ms = millis(copied),
+            stage_ms = millis(staged_operations.saturating_sub(copied)),
+            install_ms = millis(installed.saturating_sub(staged_operations)),
+            vectors_ms = millis(total.saturating_sub(installed)),
+            total_ms = millis(total),
+            "slow change-envelope projection"
+        );
+    }
+    published
 }
 
 /// Apply one committed operation to the staged copy.
