@@ -52,6 +52,13 @@ pub fn readiness() -> &'static ReadinessRegistry {
     GLOBAL.get_or_init(ReadinessRegistry::new)
 }
 
+/// The process-wide registry of background warm-ups (MEDULLA-OBSERVE-R007.5). Tests build isolated
+/// instances with [`registry::warmups::WarmupRegistry::new`].
+pub fn warmups() -> &'static registry::warmups::WarmupRegistry {
+    static GLOBAL: OnceLock<registry::warmups::WarmupRegistry> = OnceLock::new();
+    GLOBAL.get_or_init(registry::warmups::WarmupRegistry::new)
+}
+
 /// The process-wide in-flight request registry (MEDULLA-OBSERVE-R006.2). Tests build isolated
 /// instances with [`registry::requests::RequestRegistry::new`].
 pub fn requests() -> &'static registry::requests::RequestRegistry {

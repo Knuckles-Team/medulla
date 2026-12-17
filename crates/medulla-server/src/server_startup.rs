@@ -1060,10 +1060,59 @@ async fn spawn_post_bind_workers(state: SharedState) {
     // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
     #[cfg(feature = "redb")]
     crate::observer_drain::spawn(state.clone());
+    #[cfg(feature = "owl")]
+    spawn_owl_core_fill(&state).await;
     #[cfg(all(feature = "decide", feature = "redb"))]
     medulla_h_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]
     let _ = state;
+}
+
+/// The warm-up name `Health` and `/readyz` list the core fill under.
+#[cfg(feature = "owl")]
+const OWL_CORE_WARMUP: &str = "owl_core";
+
+/// The readiness report's view of the core fill (MEDULLA-OBSERVE-R007.5).
+#[cfg(feature = "owl")]
+fn owl_core_warmup(
+    status: medulla_reasoner::owl::CoreFillStatus,
+) -> medulla_types_contract::readiness_report::Warmup {
+    use medulla_reasoner::owl::CoreFillState;
+    let (state, since_unix_ms, took_ms, reason) = match status.state {
+        CoreFillState::Idle => ("idle", 0, None, None),
+        CoreFillState::Filling { since_unix_ms } => ("filling", since_unix_ms, None, None),
+        CoreFillState::Ready { took_ms } => ("ready", 0, Some(took_ms), None),
+        CoreFillState::Failed { reason } => ("failed", 0, None, Some(reason)),
+    };
+    medulla_types_contract::readiness_report::Warmup {
+        name: OWL_CORE_WARMUP.to_string(),
+        state_text: state.to_string(),
+        since_unix_ms,
+        took_ms,
+        waiting: status.waiting,
+        waited_calls: status.waited_calls,
+        waited_ms: status.waited_ms,
+        gave_up: status.gave_up,
+        reason,
+    }
+}
+
+/// Fill the shipped core ontology's one-time reasoning cost in the background, so the first
+/// `OwlReason` of the process does not spend a client's RPC budget on it (MEDULLA-FEDERATED-
+/// QUERY-R010.2). A call that arrives while the fill runs waits for that one fill.
+#[cfg(feature = "owl")]
+async fn spawn_owl_core_fill(state: &SharedState) {
+    let reasoner = state.read().await.reasoner.clone();
+    let live = reasoner.clone();
+    medulla_observe::warmups().register(
+        OWL_CORE_WARMUP,
+        std::sync::Arc::new(move || owl_core_warmup(live.core_fill_status())),
+    );
+    medulla_observe::lifecycle::spawn_until_stopped(async move {
+        if let Err(error) = tokio::task::spawn_blocking(move || reasoner.fill_core()).await {
+            tracing::warn!(%error, "owl core fill task ended abnormally");
+        }
+    });
 }
 
 /// The tenant name archive segments are filed under in the archive manifest.

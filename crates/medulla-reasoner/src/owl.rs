@@ -59,6 +59,8 @@ use std::sync::Arc;
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Term, Triple};
 
 mod budget;
+mod core_fill;
+pub use core_fill::{CoreFillState, CoreFillStatus, FILL_WAIT_LIMIT};
 mod core_share;
 #[cfg(all(test, feature = "owl-dl"))]
 mod core_share_tests;
@@ -2595,6 +2597,8 @@ pub struct OwlReasoner {
     /// The shipped core ontology, analysed once and shared by every call
     /// ([`core_share`]).
     cores: core_share::CoreCache,
+    /// The one-time fill of the shipped core ([`core_fill`]).
+    fill: core_fill::CoreFill,
 }
 
 impl Default for OwlReasoner {
@@ -2603,6 +2607,7 @@ impl Default for OwlReasoner {
             #[cfg(feature = "owl-dl")]
             tableau: crate::tableau::TableauReasoner::from_environment(),
             cores: core_share::CoreCache::default(),
+            fill: core_fill::CoreFill::default(),
         }
     }
 }
@@ -2614,7 +2619,45 @@ impl OwlReasoner {
         Self {
             tableau: crate::tableau::TableauReasoner::new(config),
             cores: core_share::CoreCache::default(),
+            fill: core_fill::CoreFill::default(),
         }
+    }
+
+    /// Fill the shipped core now: parse it, saturate it, and fill the tableau's caches by one
+    /// reasoning call over the core alone. The engine calls this once in the background at
+    /// startup; a second call, or a call after the fill, returns at once. A reasoning call that
+    /// arrives while the fill runs waits for it ([`core_fill::FILL_WAIT_LIMIT`] at most).
+    pub fn fill_core(&self) {
+        if !self.fill.begin() {
+            return;
+        }
+        let started = std::time::Instant::now();
+        let graph = medulla_graph_core::graph::GraphCore::new().analysis_snapshot();
+        let views = [&graph];
+        let request = WeightedReasonRequest {
+            views: &views,
+            extra_ontology_triples: &[],
+            now: 0,
+            half_life: 1.0,
+            class_base: "",
+            target_class: "",
+            min_confidence: 0.0,
+        };
+        // A panic in the fill must not leave callers waiting for it: the guard records it.
+        let mut guard = core_fill::FillGuard::new(&self.fill);
+        let outcome = reason_distributed_weighted_with(self, &request, true);
+        guard.disarm();
+        let took_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match &outcome {
+            Ok(_) => tracing::info!(took_ms, "owl core fill finished"),
+            Err(reason) => tracing::warn!(took_ms, %reason, "owl core fill failed"),
+        }
+        self.fill.finish(outcome.map(|_| took_ms));
+    }
+
+    /// Where the fill of the core is, and what calls have waited for it.
+    pub fn core_fill_status(&self) -> core_fill::CoreFillStatus {
+        self.fill.status()
     }
 
     /// The tableau reasoner this instance owns.
@@ -2649,6 +2692,7 @@ pub fn reason_distributed_weighted(
     reasoner: &OwlReasoner,
     request: &WeightedReasonRequest<'_>,
 ) -> Result<WeightedReasonResult, String> {
+    reasoner.fill.wait_for_fill(core_fill::FILL_WAIT_LIMIT);
     reason_distributed_weighted_with(reasoner, request, true)
 }
 
