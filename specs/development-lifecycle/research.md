@@ -226,7 +226,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
 - A-3: A `Depends:` line below a row was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell, merged with the short-form IDs the cell already held.
 - A-4: A failure-mode cell cites only rows of this spec. Status: decided D-4. Decision: cells that need another spec's row name the nearest row of this spec.
-- A-5: The host owns process state and the engine owns the stored workspace state. Status: decided D-7. Decision: the host reports events and the engine applies them through one machine.
+- A-5: The host owns process state and the engine owns the stored workspace state. Status: decided D-7. Decision: the host reports state snapshots and the engine derives the event and applies it through one machine.
 
 ## Gap sweep
 
@@ -269,7 +269,8 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - D-4: A failure-mode cell names a row of this spec or an `n/a` reason. The spec standard resolves only those references.
 - D-5: The stray `Depends:` line below MEDULLA-SDLC-R014.6.2 repeated the list of MEDULLA-SDLC-R014.6. That list stays with MEDULLA-SDLC-R014.6, its rollup.
 - D-6: A cell with no guard in the code says `n/a: no guard exists` and names its contradiction. It never cites a row that does not cover the failure.
-- D-7: A workspace record starts at Provisioning, because no record exists before the first fact. The host state Absent is the lack of a record.
+- D-7: A workspace record starts in the state of its first fact, because no record exists before it. The host state Absent is the lack of a record.
+- D-8: The host reports snapshots of the eight-field seam, and the engine uses the host event names. Reason: the host row `CONN-WORKSPACE-CONNECTOR-HOST-R009.2` reads `workspace_list` snapshots.
 
 ## Alternatives
 
@@ -282,7 +283,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 ## Review
 
 - Author: spec-readiness author agent DL
-- Reviewer: spec-readiness reviewer agent DL-R
+- Reviewer: reviewer-medulla
 - R-1: The stray `Depends:` line below MEDULLA-SDLC-R012.7 named MEDULLA-SDLC-R005, and the merge dropped it. Closed by: MEDULLA-SDLC-R012.7
 - R-2: The stray line below MEDULLA-SDLC-R014.6.2 merged into its rollup, which no decision recorded. Closed by: decided D-5
 - R-3: C-5 misread MEDULLA-SDLC-R003.2, which reopens only closed defects. It also missed the tenant and read-cap collisions. Closed by: MEDULLA-SDLC-R003.3
@@ -293,6 +294,14 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - R-8: A-4 cited MEDULLA-SDLC-R031 as its fact, which does not state the rule. Closed by: decided D-4
 - R-9: C-13 said the hooks run on every commit, which MEDULLA-SDLC-R007 does not state. Closed by: MEDULLA-SDLC-R007
 - R-10: Checked C-1 to C-13, the grounding lines, the 57 merged `Depends:` lines and the renumbered task IDs. No file references an old task ID. Closed by: MEDULLA-SDLC-R003.2
+- R-11: The facts of R040.2 used events, `seq`, `repo` and `location_kind`. The connector seam sends eight snapshot fields with `repository` and `location`. Closed by: MEDULLA-SDLC-R040.2
+- R-12: The workspace machine used event names unlike the host machine and refused Provisioning+Stop, which the host allows. Closed by: MEDULLA-SDLC-R040.1
+- R-13: The trust machine held `HostChanged`, which a snapshot cannot carry. Closed by: MEDULLA-SDLC-R040.1
+- R-14: A first fact in any state but Provisioning would have been refused, and a polled host could report Ready first. Closed by: decided D-7
+- R-15: The field `drafts` repeated the `holdsDraft` edges. The field is gone, and R040.1 now owns both edges. Closed by: MEDULLA-SDLC-R040.1
+- R-16: The trace followed `judges` to a changeset only, but draft gate verdicts name the draft. Closed by: MEDULLA-SDLC-R040.2
+- R-17: `CONN-WORKSPACE-CONNECTOR-HOST-R009.2`, the row that sends the facts, was not a consumer in the contract. Closed by: MEDULLA-SDLC-R040.2
+- R-18: C-14 and A-5 spoke of events. Closed by: decided D-8
 
 ## Decision: where the triage kernel lives (MEDULLA-SDLC-R004.8)
 

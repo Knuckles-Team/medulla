@@ -19,20 +19,22 @@ The editor reaches these methods only through the served `workspace.changeset.*`
 
 | Direction | Method | Request | Answer |
 |---|---|---|---|
-| arbora to medulla | `SubmitDraft` | `{repo, branch, base_rev, message, reason, spec_rows, files[{path, op, base_blob, proposed_blob, mode}], run_trace_id?, idempotency_key}` | `DraftChangeset` |
-| arbora to medulla | `GetDraft` | `{draft_id}` | `DraftChangeset` and `withheld` count |
+| arbora to medulla | `SubmitDraft` | `{repo, branch, workspace_id?, base_rev, message, reason, spec_rows, files[{path, op, base_blob, proposed_blob, mode}], run_trace_id?, idempotency_key}` | `DraftChangeset` |
+| arbora to medulla | `GetDraft` | `{draft_id}` | `DraftChangeset` and `withheld` count; Stale hunks are refreshed first |
+| arbora to medulla | `ListDrafts` | `{workspace_id?, repo?, states?, limit, cursor?}` | `{drafts[{id, repo, branch, workspace_id, state, hunk_counts, message, created_at}], next_cursor?}` for the caller only |
 | arbora to medulla | `DiscardDraft` | `{draft_id, hunk_ids?}` | `DraftChangeset` |
 | arbora to medulla | `AcceptHunks` | `{draft_id, hunk_ids, message, idempotency_key}` | the `Changeset` and the updated `DraftChangeset` |
-| arbora to medulla | `PreviewImpact` | `{draft_id, hunk_ids?}` | `{callers, tests, spec_rows, gates, truncated, withheld}` |
+| arbora to medulla | `PreviewImpact` | `{draft_id, hunk_ids?}` or `{repo, branch, base_rev, paths[{path, op}]}` | `{callers, tests, spec_rows, gates, truncated, withheld}` |
 | arbora to medulla | `RunDraftGates` | `{draft_id, hunk_ids?}` | the gate verdict records of MEDULLA-SCM-R008 |
 | arbora to medulla | `ReadTree` | the request of MEDULLA-SCM-R004 plus `draft_id?` | entries with `draft` and `stale` flags |
 
-The draft `state` is one of `Open`, `Accepted`, `Discarded` and `Stale`. A hunk `status` is one of `Proposed`, `Stale` and `Applied`. File bytes travel through the blob methods of MEDULLA-SCM-R001, never in these requests.
+The tenant and the principal come from the verified claims and are never request fields. A draft is visible to its `author_principal` only. The draft `state` is one of `Open`, `Accepted`, `Discarded` and `Stale`. A hunk `status` is one of `Proposed`, `Stale` and `Applied`. File bytes travel through the blob methods of MEDULLA-SCM-R001, never in these requests.
 
 ## Refusal codes
 
-- `DRAFT_NOT_FOUND`: the draft is absent or belongs to another tenant.
-- `DRAFT_STATE_ILLEGAL`: the event is not legal in the draft state.
+- `DRAFT_NOT_FOUND`: the draft is absent or belongs to another tenant or principal.
+- `WORKSPACE_NOT_FOUND`: `SubmitDraft` names a workspace that is absent or belongs to another tenant.
+- `DRAFT_STATE_ILLEGAL`: the event is not legal in the draft state, for example any call on a discarded or accepted draft.
 - `HUNK_STALE{hunk_ids, head}`: a chosen hunk no longer merges on the head. Nothing lands.
 - `PATH_WRITE_DENIED` and `PATH_READ_DENIED`: a hunk path lacks the grant of MEDULLA-SCM-R007.
 - `AGENT_RUN_TRACE_MISSING` and `RUN_TRACE_UNKNOWN`: the checks of MEDULLA-SCM-R012.
@@ -47,4 +49,5 @@ The draft `state` is one of `Open`, `Accepted`, `Discarded` and `Stale`. A hunk 
 
 - `tests/test_scm_draft_served.py::test_draft_accept_lands_one_changeset` holds the journey vector.
 - `tests/test_scm_draft_served.py::test_accept_hunks_rebases_rest_and_refuses_stale` holds the stale vector.
+- `tests/test_scm_draft_served.py::test_list_drafts_pages_the_callers_pending_drafts_only` holds the list vector.
 - Arbora and the editor prove their calls against the same requests and refusal codes.

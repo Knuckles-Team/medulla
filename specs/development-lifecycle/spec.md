@@ -89,8 +89,8 @@ The user is an owner who opens a project in the editor. The outcome is that the 
 
 **Acceptance Scenarios**:
 
-1. **Given** a workspace host that reports a new workspace, **When** the batch lands, **Then** the engine stores one record in the state Provisioning.
-2. **Given** a stored workspace in the state Stopped, **When** the host reports a resume, **Then** the engine refuses `WORKSPACE_STATE_ILLEGAL`.
+1. **Given** a workspace host that reports a new workspace, **When** the batch lands, **Then** the engine stores one record in the reported state.
+2. **Given** a stored workspace in the state Stopped, **When** the host reports the state Ready, **Then** the engine refuses `WORKSPACE_STATE_ILLEGAL`.
 3. **Given** a workspace with one accepted draft, **When** a person traces the workspace, **Then** the trace reaches the changeset and its gate verdicts.
 
 ## Requirements

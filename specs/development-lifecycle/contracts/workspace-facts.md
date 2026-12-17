@@ -6,25 +6,27 @@ Provider: medulla MEDULLA-SDLC-R040
 Provider: medulla MEDULLA-SDLC-R040.1
 Provider: medulla MEDULLA-SDLC-R040.2
 Consumer: workspace-connector CONN-WORKSPACE-CONNECTOR-HOST-R005.1
+Consumer: workspace-connector CONN-WORKSPACE-CONNECTOR-HOST-R009.2
 
 ## Wire shape
 
-The connector sends fact batches through `Method::SourceIngest`. A batch holds at most 500 events.
+The connector sends fact batches through `Method::SourceIngest`. A batch holds at most 500 facts. Each fact is one state snapshot of one workspace. The connector sends each change as its own fact, in order.
 
 | Field | Meaning |
 |---|---|
-| `workspace_id` | The stable id of one workspace |
-| `seq` | The connector sequence number; the engine ignores a value at or below the stored one |
-| `event` | One event of the `workspace` machine, or `TrustGranted`, `TrustRevoked` or `HostChanged` for the trust machine |
-| `repo`, `branch` | The repository and branch of the checkout |
-| `location_kind`, `location_machine` | `local`, `remote`, `container` or `cloud`, and the host machine node |
+| `id` | The stable id of one workspace |
+| `repository`, `branch` | The repository and branch of the checkout |
+| `location` | `local`, `remote`, `container` or `cloud` |
 | `principal` | The principal the workspace belongs to |
+| `state` | One of Provisioning, Ready, Suspended, Failed or Stopped |
+| `trust` | `Untrusted` or `Trusted` |
+| `updated_at` | The UTC time of the change; the engine ignores a fact at or before the stored value |
 
-The workspace states are Provisioning, Ready, Suspended, Failed and Stopped. The trust states are Untrusted and Trusted.
+The engine derives the one event between the stored and the reported state, and creates the record from the first fact. The fact holds no path, content or secret reference. The host machine node comes from the batch source.
 
 ## Refusal codes
 
-- `WORKSPACE_STATE_ILLEGAL`: the event is not legal in the stored state.
+- `WORKSPACE_STATE_ILLEGAL`: no edge joins the stored state and the reported state.
 - `WORKSPACE_NOT_FOUND`: the workspace is absent or belongs to another tenant.
 - `INGEST_TENANT_MISMATCH` and `INGEST_JOB_INVALID`: the batch breaks the tenant rule or the contract.
 

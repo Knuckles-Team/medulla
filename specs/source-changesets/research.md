@@ -114,6 +114,9 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - D-8: planned codes such as `GATE_UNKNOWN` and `FOOTPRINT_BOUND_EXCEEDED` stay in their rows until the code adds them.
 - D-9: four rows state budgets today. MEDULLA-SCM-R005.2 and MEDULLA-SCM-R013.7 state a latency and a memory budget. MEDULLA-SCM-R015.9 states a latency bound only. MEDULLA-SCM-R006.2 states a storage bound only. Only `benches/source_symbol_edit.rs` exists; the other three benches are planned. Every other leaf row lacks budgets, which is a gap against R-III. Each delivering change adds its row's budgets and bench at plan time.
 - D-10: A draft is a graph node, accept reuses `merge_file` and `accept`, and a stale hunk lands nothing. The accept path of MEDULLA-SCM-R003 stays the one write path.
+- D-11: `GetDraft` refreshes Stale hunks against the head, so no extra rebase method exists. The editor refreshes a stale hunk by reading the draft again.
+- D-12: A draft is visible to its `author_principal` only. For an agent run that is the person who started the run.
+- D-13: The engine wire of `contracts/ide-drafts.md` wins. Arbora and the connector follow it: `AcceptHunks` carries `message` and an idempotency key, and a draft save sends blob digests, not content.
 
 ## Alternatives
 
@@ -127,7 +130,7 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 ## Review
 
 - Author: spec-readiness author agent SC
-- Reviewer: spec-readiness reviewer agent SC-R
+- Reviewer: reviewer-medulla
 - R-1: D-7 broke the rollup rule of the standard: five behaviour parents listed prerequisites, and two children listed their parent. Closed by: decided D-7
 - R-2: MEDULLA-SCM-R002.1 depended on MEDULLA-SCM-R010, whose lane runs after the trailers. Closed by: MEDULLA-SCM-R002.1
 - R-3: MEDULLA-SCM-R006.1 listed MEDULLA-INGEST-WORKER, a spec and no row. It now lists MEDULLA-INGEST-WORKER-R001 and the moved parent prerequisites. Closed by: MEDULLA-SCM-R006.1
@@ -141,3 +144,12 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - R-11: D-9 overstated the budgets and benches against constitution article R-III. Closed by: decided D-9
 - R-12: C-4 holds in the code, and the failure-mode cell of MEDULLA-SCM-R013.4 hid it. Closed by: decided D-2
 - R-13: sampled code truth of MEDULLA-SCM-R001, MEDULLA-SCM-R002, MEDULLA-SCM-R013.4, MEDULLA-SCM-R015.5, MEDULLA-SCM-R015.6 and MEDULLA-SCM-R015.8. The codes WORKER_UNKNOWN, TRANSITION_REFUSED and LANDING_GATE_BLOCKED exist. GATE_UNKNOWN, GATE_BUDGET_UNSATISFIABLE, BUILD_NOT_REPRODUCIBLE, RELEASE_GATES_UNMET and FOOTPRINT_BOUND_EXCEEDED are planned. The planned rows claim no current behaviour. Closed by: MEDULLA-SCM-R015.5
+- R-14: No method listed the pending drafts of a principal, which `workspace.changeset.list` needs. Closed by: MEDULLA-SCM-R020.1
+- R-15: The draft state Stale had no caller for `Rebased`, and the editor needs a refresh after `HUNK_STALE`. Closed by: decided D-11
+- R-16: The draft machine had no event for discarding the last hunk, and `RestStale` and `AllHunksStale` had no owner. Closed by: MEDULLA-SCM-R020.1
+- R-17: No row wrote the edges `holdsDraft` and `acceptedFrom`, and the `drafts` field of the workspace repeated them. Closed by: MEDULLA-SCM-R020.2
+- R-18: `PreviewImpact` took a draft only, but arbora `workspace.tasks.run_affected` sends a draft or a diff. Closed by: MEDULLA-SCM-R020.3
+- R-19: Visibility was tenant only, but arbora answers `DRAFT_NOT_FOUND` for another principal's draft. Closed by: decided D-12
+- R-20: The grant check named "not the author", but the author is a person. It now names the agent identity. Closed by: MEDULLA-SCM-R020.2
+- R-21: `draft_ttl_days` had no caller that expires a draft. Closed by: MEDULLA-SCM-R020.1
+- R-22: Cross-repo: arbora R995.1 says accept calls `SubmitChangeset`, and its seam omits `SubmitDraft`, `GetDraft`, `ListDrafts`, `DiscardDraft`, `message` and the idempotency key. Arbora R995.8 never calls `RunDraftGates`. The connector seam `graph-rooted.md` sends content to `SubmitDraft`. Closed by: decided D-13

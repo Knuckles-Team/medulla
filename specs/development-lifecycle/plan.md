@@ -98,7 +98,7 @@ and one derivation pass. It adds the triage decision and the status derivation. 
 
 #### Workspace records
 
-R040 adds the kind `workspace`, six edges and two machines (workspace and trust). The host owns the process. The engine owns the stored state and the trace. Details: data-model.md.
+R040 adds the kind `workspace`, six edges and two machines (workspace and trust). The host owns the process and reports state snapshots. The engine derives the event, owns the stored state and the trace. Details: data-model.md.
 
 #### Record kinds and edges
 
