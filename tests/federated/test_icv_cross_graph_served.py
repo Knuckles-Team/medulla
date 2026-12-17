@@ -109,7 +109,7 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     admin = await _connect(
         graph_a,
         agent_id=admin_id,
-        scopes=["graph:admin", "security:admin", "graph:write"],
+        scopes=["graph:admin", "security:admin", "graph:write", "rdf:write"],
     )
     try:
         assert await admin.rdf.icv_configure(SHAPES, graph=graph_b)
