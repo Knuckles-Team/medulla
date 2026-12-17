@@ -330,6 +330,10 @@ pub(super) async fn compile_prepared_batch(
     Ok((batch, result_msgpack))
 }
 
+/// How many times a commit re-reads the scope version and commits again after the kernel
+/// refuses it `STALE_VERSION` because the engine's own maintenance batch advanced the scope.
+const STALE_VERSION_RETRIES: usize = 3;
+
 pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>) -> Response {
     let CommitPreparedDurableArgs {
         req_id,
@@ -357,37 +361,60 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
             "authoritative MutationBatch commit requires a persistence backend",
         );
     };
-    let (batch, result_msgpack) = match compile_prepared_batch(CompilePreparedBatchArgs {
-        req_id,
-        caller,
-        authority: authority.as_ref(),
-        graph_name: &graph_name,
-        batch_id: &batch_id,
-        tenant_scope: &tenant_scope,
-        begin_version,
-        applied: applied.clone(),
-        committed_at_ms,
-        attempt_nonce,
-    })
-    .await
-    {
-        Ok(pair) => pair,
-        Err(response) => return *response,
-    };
-    // Authoritative commit point: all graph rows + batch status/idempotency/outbox
-    // are durable before the serving projection changes.
-    let committed = match commit_prepared_batch_durable(
-        authority.as_ref(),
-        &graph_name,
-        &batch,
-        &result_msgpack,
-        committed_at_ms,
-    )
-    .await
-    {
-        Ok(committed) => committed,
-        Err(e) => {
-            return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
+    // The version this batch expects is the engine's own read of the graph scope
+    // (not a claim the caller made: the caller's read-set was validated above, under
+    // the graph lock). A maintenance batch the engine commits on the same scope
+    // between that read and the durable commit advances the version and the kernel
+    // refuses the batch `STALE_VERSION`. That is a benign race, so the engine re-reads
+    // the version and commits again; only a scope that keeps moving is refused, and
+    // then with the declared `WRITE_CONFLICT` code the caller can retry on.
+    let mut attempts = 0_usize;
+    let committed = loop {
+        let (batch, result_msgpack) = match compile_prepared_batch(CompilePreparedBatchArgs {
+            req_id,
+            caller,
+            authority: authority.as_ref(),
+            graph_name: &graph_name,
+            batch_id: &batch_id,
+            tenant_scope: &tenant_scope,
+            begin_version,
+            applied: applied.clone(),
+            committed_at_ms,
+            attempt_nonce,
+        })
+        .await
+        {
+            Ok(pair) => pair,
+            Err(response) => return *response,
+        };
+        // Authoritative commit point: all graph rows + batch status/idempotency/outbox
+        // are durable before the serving projection changes.
+        match commit_prepared_batch_durable(
+            authority.as_ref(),
+            &graph_name,
+            &batch,
+            &result_msgpack,
+            committed_at_ms,
+        )
+        .await
+        {
+            Ok(committed) => break committed,
+            Err(e) if e.contains("STALE_VERSION") && attempts < STALE_VERSION_RETRIES => {
+                attempts += 1;
+            }
+            Err(e) if e.contains("STALE_VERSION") => {
+                return Response::err(
+                    req_id,
+                    format!(
+                        "MutationBatch durable commit failed: WRITE_CONFLICT: the graph advanced under the \
+                         commit on every one of {} attempts ({e})",
+                        attempts + 1
+                    ),
+                );
+            }
+            Err(e) => {
+                return Response::err(req_id, format!("MutationBatch durable commit failed: {e}"));
+            }
         }
     };
     if committed.replayed {
