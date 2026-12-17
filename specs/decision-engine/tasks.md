@@ -1080,3 +1080,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1065 [US1] MEDULLA-DECISION-ENGINE-R904.2 model the subsystem in the planned model file, prove `dec/estimator_float_within_declared_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_float_bounds.py::test_float_results_within_declared_bounds` (planned).
 - [ ] T1064 [US7] MEDULLA-DECISION-ENGINE-R805.16 Meaning changes carry their evidence: Concept, Shape and Mapping revision subjects store their trace, evaluation and feedback evidence, and the history read returns the chain
 - [ ] T1065 [US7] MEDULLA-DECISION-ENGINE-R817.2 A scheduled interpretation evaluation drafts evaluated meaning revisions; the human review applies them and the next runs measure the effect
+- [ ] T1101 [US10] MEDULLA-DECISION-ENGINE-R910 Series forecasts are recorded, scored and chosen on evidence (rollup)
+- [ ] T1102 [US10] MEDULLA-DECISION-ENGINE-R910.1 A forecast is one typed `ForecastRecord` with an explicit lifecycle
+- [ ] T1103 [US10] MEDULLA-DECISION-ENGINE-R910.2 Seasonal naive joins the engine's classical forecast algorithms
+- [ ] T1104 [US10] MEDULLA-DECISION-ENGINE-R910.3 A record is scored when its actual values arrive
+- [ ] T1105 [US10] MEDULLA-DECISION-ENGINE-R910.4 A track record keeps scores per model and kind of series, backtest apart from live
+- [ ] T1106 [US10] MEDULLA-DECISION-ENGINE-R910.5 The question `forecast_model` chooses among the offered models on the track record
+- [ ] T1107 [US10] MEDULLA-DECISION-ENGINE-R910.6 Calibrated quantiles, or no forecast when the evidence is thin
+- [ ] T1108 [US10] MEDULLA-DECISION-ENGINE-R910.7 A forecast is never a deterministic input of finance sizing or backtests
+- [ ] T1109 [US10] MEDULLA-DECISION-ENGINE-R910.8 Wiring: the connector tool and the engine meet at two named call sites
+- [ ] T1110 [US10] MEDULLA-DECISION-ENGINE-R910.9 Hot-path proof: selection follows the backtest and abstains when thin

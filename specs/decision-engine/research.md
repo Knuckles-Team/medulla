@@ -1648,3 +1648,47 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Revision lifecycle: `RevisionSubject`, `DefinitionKind` and the champion keys live in `crates/medulla-decision-policy-types/src/decision/held_out.rs:18`; the champion pointer read is the `pointer` arm of `MEDULLA-DECISION-ENGINE-R805.13` (`crates/medulla-h-decide-base/src/decide/stat_pointer.rs`). `MEDULLA-DECISION-ENGINE-R805.16` adds the Concept, Shape and Mapping meaning subjects and the `history` read over the same store.
 - Proposal evidence and review: `MEDULLA-DECISION-ENGINE-R817.1` stores evidence beside a row under `revision-keys:<revision_id>` (`record_revision_keys`, `crates/medulla-h-decide-base/src/decide/stat_proposals.rs`); the human review is `MEDULLA-DECISION-ENGINE-R805.15`; the evaluation jobs are `MEDULLA-DECISION-ENGINE-R060` (`crates/medulla-h-decide/src/decide/jobs.rs::handle_decision_eval`); feedback events are `MEDULLA-DECISION-ENGINE-R100.1`. `MEDULLA-DECISION-ENGINE-R817.2` closes the interpretation loop across these four.
+
+## Forecasting research (MEDULLA-DECISION-ENGINE-R910)
+
+Question: does a pretrained time-series forecasting model help the engine, and what does the engine own if it does? Sources were read at their primary location on 2026-12-17. Nothing was downloaded and nothing was run.
+
+### What the paper claims and does not claim
+
+- The source is the paper "A decoder-only foundation model for time-series forecasting" (https://arxiv.org/abs/2310.10688, four versions, the last dated 2024-04-17).
+- The model is a patched decoder with about 200M parameters, trained on about 100B time points. Pretraining data are search-interest series, page-view series, a synthetic set of 3M series and several public sets. The paper names M4, the hourly and 15 minute electricity sets, the hourly traffic set and the 10 minute weather set.
+- The paper version is univariate and gives point forecasts only. Its training context is at most 512 steps. The input patch is 32 and the output patch is 128 steps.
+- The zero-shot claim is accuracy close to supervised models trained on each dataset, on three held-out benchmark groups: a collection of 30 datasets, 8 seasonal series and four long-horizon sets. The paper states these were held out of pretraining.
+- Contamination: the paper's own pretraining mix contains public benchmark sets (M4, electricity, traffic, weather). Later releases state larger and longer corpora. A public benchmark therefore says little about our series. It also cannot be audited for overlap by us. This is why acceptance uses only our own backtest.
+
+### Versions and licences (code and weights are separate)
+
+- `timesfm` repository: code is Apache-2.0. Weights of versions 1.0, 2.0 (500M parameters, 2048 context) and 2.5 (200M parameters, up to 16k context, optional 30M quantile head) are Apache-2.0. Weights of version 3.0 (about 330M parameters, 9 quantiles) are under a separate non-commercial licence: "restricted to non-commercial, non-production use". Source: https://github.com/google-research/timesfm.
+- Consequence: the default model is never a 3.0 weight set. The record carries `licence_class` and the selection refuses a `non_commercial` or `unknown` class under commercial use (R910.5). Weights are fetched by pinned digest and never bundled (`CONN-DATA-SCIENCE-MCP-R004`).
+
+### Open alternatives, compared as capabilities
+
+- `chronos-forecasting` (Amazon): code Apache-2.0. The `chronos-bolt-base` weights page states Apache-2.0, about 205M parameters, CPU inference supported. Families range from 8M to 1.5B parameters. The newest family gives 103 quantile levels and supports multivariate and covariate input. Small sizes target CPU and edge hosts. The repository page names no separate weights licence, so each weight set is checked on its own page.
+- `granite-tsfm` TinyTimeMixer (IBM): code Apache-2.0. The `granite-timeseries-ttm-r2` page states Apache-2.0 and about 0.8M to 1M parameters. It runs on CPU-only machines, with context 512 to 1536. This is the closest fit for a device-sized forecaster and for the small-case CPU rule.
+- `uni2ts` Moirai (Salesforce): code Apache-2.0. The `moirai-1.1-R-base` weights page states `cc-by-nc-4.0`, so the weights are not usable commercially. The README adds a research-purpose notice. Rejected as a default.
+- Local classical engines already in the engine: ARIMA, Holt-Winters and STL through `MineForecast` (`crates/medulla-mining/src/mining/forecast.rs`). They need no model file and are the baseline.
+- The LSTM fitted per series in `data-science-mcp` (`data_science_mcp/training/deep_delegate.py::lstm_forecast`) is a per-series model with a Gaussian band from training residuals.
+
+### Decisions
+
+- D-F1. The engine stores, scores and chooses and runs no neural model. Reason: the engine has no neural runtime and the crate rules keep none; the connector already holds the optional torch extra. Rejected: a neural runtime in the engine, because it breaks the AVX2-free hosts and doubles the build.
+- D-F2. A pretrained model is admitted per kind of series by its own backtest, with paired loss difference to both baselines. Reason: published results do not cover our data and may overlap the pretraining mix. Rejected: trusting the paper's tables.
+- D-F3. Licence is a field of the record and a refusal of the choice. Reason: version 3.0 weights and the Moirai weights forbid commercial use. Rejected: a licence check in the connector only, because the choice is the engine's.
+- D-F4. Seasonal naive is added to the engine's classical algorithms and is the fallback. Reason: it is the baseline every forecast competes with and the engine already holds the other classical engines. Rejected: a baseline in the connector only, because then the engine could not recompute the comparison.
+- D-F5. Finance reaches decisions only through R103 and stays propose-only. Reason: the finance gate already refuses a probabilistic input as a kernel input (R902). Rejected: a finance forecast in sizing.
+- D-F6. A capacity verdict does not read forecasts yet. Reason: R824 has a closed set of nine refusal codes mirrored in Python. A row follows when the first backtest on host disk series shows value. Rejected: changing the verdict now.
+- D-F7. Boundary with the verified network design spec: that spec designs and proves a small network for one device. A forecaster built for a device becomes one more model entry with its own weights digest and goes through the same record, score and choice. That spec owns limits and proof. This spec owns the score and the choice.
+
+### Consumers with existing data
+
+- Host and disk capacity: the connector `systems-manager` serves `sm_disk_get_disk_usage` and `sm_disk_get_disk_space_report`. The connectors `fan-manager` and `grafana-mcp` serve temperature and metric reads (`fan_ingest_telemetry_temperature`, `grafana_query_prometheus`).
+- Energy and cost: the connector `home-assistant-agent` serves `home_assistant_get_history` and `home_ingest_history`.
+- Token and work load of agents: the connector `langfuse-agent` serves `langfuse_metrics_get`.
+- Health measures: the connector `wger-agent` serves `wger_get_weight_entries` and `wger_get_measurements`.
+- Inventory and sales: the connector `erpnext-agent` serves `erpnext_run_report`, which returns stock and sales reports. A daily series is built from a saved report, so the first run uses the series the engine ingests from it.
+- Finance: only through R103 and the existing propose-only rows.
