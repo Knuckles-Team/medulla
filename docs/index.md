@@ -56,7 +56,7 @@ authority, durability, audit, CDC, and transaction properties.
   <figcaption>Medulla is the durable authority at the base of the shared runtime.</figcaption>
 </figure>
 
-<p><a href="https://knuckles-team.github.io/.github/architecture/#eg">Explore the live architecture</a>.</p>
+<p><a href="https://knuckles-team.github.io/architecture/#eg">Explore the live architecture</a>.</p>
 
 <div class="site-ownership">
   <div class="site-ownership__grid">
@@ -114,7 +114,7 @@ authority, durability, audit, CDC, and transaction properties.
 | Ingest documents and media | [Governed modality serving](architecture/modality_serving.md) |
 | Operate a durable service | [Standalone deployment](standalone_deployment.md) and [operations](operations/runbook.md) |
 
-## Run the operator's first graph
+## Run your first graph
 
 The release wheel includes the in-process engine binding, so the shortest path
 needs no server, port, certificate, or background process:

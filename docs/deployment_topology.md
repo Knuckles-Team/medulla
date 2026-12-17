@@ -56,7 +56,7 @@ A durable database for SQL/graph/vector/etc. clients. No orchestrator, no UI.
 `docker/compose.standalone.yml`) and the **[DBeaver/psql quickstart](dbeaver_quickstart.md)**.
 
 Use when: the operator wants a Postgres-wire-speaking graph+vector+SQL database and will drive
-it with the operator's own clients (psql, DBeaver, a BI tool, an app, an ORM).
+it with your own clients (psql, DBeaver, a BI tool, an app, an ORM).
 
 ### 2. Engine + meristem (the full platform)
 

@@ -34,7 +34,7 @@ The phase scenarios and their rows are defined in the [acceptance requirements](
 ## Verified seam inventory
 
 The canonical in-transaction cross-modal seam — *stage graph + vector + OWL + Build
-+ timeseries in one txn, read the operator's own writes, commit atomically in one redb
++ timeseries in one txn, read your own writes, commit atomically in one redb
 `WriteTransaction`* — tracked across every surface:
 
 | Seam × surface | Status | Concept |
