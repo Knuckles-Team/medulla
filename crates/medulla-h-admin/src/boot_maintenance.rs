@@ -30,6 +30,7 @@ use tokio::sync::RwLock;
 use medulla_server_api::state::ServerState;
 
 /// The task-registry entry of one maintenance job (MEDULLA-OBSERVE-R003.6).
+#[cfg(any(feature = "redb", feature = "compute-dist", feature = "matview"))]
 fn maintenance_task(name: &str) -> medulla_observe::registry::tasks::TaskSpec {
     medulla_observe::registry::tasks::TaskSpec {
         name: name.to_string(),

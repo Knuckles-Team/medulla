@@ -293,6 +293,7 @@ pub fn state_with(
 
 /// A fresh redb backend at `persist_dir` and a server state serving from it:
 /// the opening move of every durable restart test.
+#[cfg(feature = "redb")]
 pub fn redb_state_at(
     auth_secret: &str,
     isolation: IsolationLayer,
@@ -557,7 +558,7 @@ pub fn seeded_wire_state(
     persist_dir: Option<String>,
     persistence: Option<SharedPersistence>,
 ) -> SharedState {
-    let mut state = make_state(
+    let state = make_state(
         auth_secret,
         wire_isolation(&[user]),
         persist_dir,
@@ -565,9 +566,11 @@ pub fn seeded_wire_state(
     );
     seed_wire_nodes(&state.registry, user);
     #[cfg(feature = "tsdb")]
-    {
+    let state = {
+        let mut state = state;
         state.tsdb_store = Some(temporary_series("wire"));
-    }
+        state
+    };
     Arc::new(RwLock::new(state))
 }
 
@@ -590,12 +593,14 @@ pub fn seeded_wire_state_with_admin(
         teams: Vec::new(),
         roles: vec!["commons-user".to_string()],
     });
-    let mut state = make_state(auth_secret, isolation, persist_dir, persistence);
+    let state = make_state(auth_secret, isolation, persist_dir, persistence);
     seed_wire_nodes(&state.registry, user);
     #[cfg(feature = "tsdb")]
-    {
+    let state = {
+        let mut state = state;
         state.tsdb_store = Some(temporary_series("wire"));
-    }
+        state
+    };
     Arc::new(RwLock::new(state))
 }
 
@@ -712,6 +717,7 @@ pub fn uql(text: &str) -> Method {
     }
 }
 
+#[cfg(feature = "query")]
 pub async fn unified_query(
     state: &SharedState,
     auth_secret: &str,

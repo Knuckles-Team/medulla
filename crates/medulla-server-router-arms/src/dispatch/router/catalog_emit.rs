@@ -8,7 +8,9 @@
 //! `R108.4` and the ranking index of `R108.16` see them like any other asset. Connector
 //! asset nodes stay with the arbora batch; no family keeps its own index.
 
+#[cfg(feature = "rdf")]
 use super::*;
+#[cfg(feature = "rdf")]
 use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 
 /// Emit one record's catalog nodes into `graph`. A refusal text means the record is durable

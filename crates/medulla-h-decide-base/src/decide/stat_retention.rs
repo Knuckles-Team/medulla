@@ -24,6 +24,7 @@ use medulla_decision_statistical_types::decision::StatisticalPolicy;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::{evaluation_key, record_key};
+#[cfg(feature = "blob")]
 use medulla_server_blob::blob::BlobStateExt;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,

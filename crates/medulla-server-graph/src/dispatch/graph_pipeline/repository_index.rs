@@ -79,6 +79,7 @@ struct AcceptFollow {
     delta: Vec<(medulla_source_types::source_changeset::Changeset, u64)>,
     #[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
     source: Option<crate::dispatch::changeset_lifecycle::BranchChain>,
+    #[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
     branch: String,
 }
 
@@ -232,9 +233,7 @@ async fn index_scoped(
     #[cfg(not(all(feature = "redb", feature = "blob")))]
     let follow = {
         let _ = &seqs;
-        AcceptFollow {
-            branch: branch_name.clone(),
-        }
+        AcceptFollow::default()
     };
     // MEDULLA-SCM-R006: the generation this full index leaves; the next changeset chains
     // from the branch head.

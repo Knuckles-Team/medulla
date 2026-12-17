@@ -21,10 +21,15 @@ use tokio::sync::RwLock;
 pub(super) const HOLDER_PENDING: &str = "MEMSYNC_HOLDER_PENDING";
 
 /// Content already in the CAS and the holder it will take once the graph commits.
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) struct StagedContent {
     digest: String,
     slot: medulla_graph_core::memory_snapshot::SnapshotSlot,
 }
+
+/// A build without the blob substrate stages nothing, so no content is ever staged.
+#[cfg(not(all(feature = "redb", feature = "blob")))]
+pub(super) enum StagedContent {}
 
 /// Whether the CAS serves the content at `digest`. A build or server without the
 /// blob substrate has nothing to check, so it counts as held; a store that fails

@@ -14,6 +14,8 @@ pub struct DispatchPipelineCtx<'a> {
     pub read_authority: Option<GraphReadAuthority>,
     pub verified_actor: &'a str,
     pub tenant_id: String,
+    /// Read by the foreign-source catalog write target alone.
+    #[cfg(feature = "federation")]
     pub verified_context:
         &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     pub tenant_scope: String,

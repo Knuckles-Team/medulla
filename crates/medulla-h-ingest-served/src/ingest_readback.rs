@@ -179,7 +179,7 @@ pub fn receipt_node_id(receipt: &ReadbackReceipt) -> String {
 }
 
 fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
-    let mut properties = json!({
+    let properties = json!({
         "type": READBACK_RECEIPT_TYPE,
         "write_receipt_digest": receipt.write_receipt_digest.to_hex(),
         "principal": receipt.principal,
@@ -198,9 +198,11 @@ fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
     // build of this crate (E0425), including the scoped
     // `cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc.
     #[cfg(feature = "security")]
-    {
-        properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
-    }
+    let properties = {
+        let mut stamped = properties;
+        stamped[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        stamped
+    };
     properties
 }
 
@@ -315,7 +317,7 @@ pub fn lower(
     }];
     if let Some(run) = hydration {
         let run_id = hydration_node_id(run);
-        let mut properties = json!({
+        let properties = json!({
             "type": HYDRATION_RUN_TYPE,
             "workflow_id": run.workflow_id,
             "workflow_revision": run.workflow_revision,
@@ -328,9 +330,11 @@ pub fn lower(
         // same gate as the receipt's (R002.100/R002.101); a feature-less
         // build has no RLS and stamps no owner key.
         #[cfg(feature = "security")]
-        {
-            properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
-        }
+        let properties = {
+            let mut stamped = properties;
+            stamped[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+            stamped
+        };
         let encode = |value: &serde_json::Value| {
             rmp_serde::to_vec_named(value)
                 .map_err(|error| format!("hydration run encoding failed: {error}"))

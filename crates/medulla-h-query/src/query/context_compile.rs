@@ -334,6 +334,8 @@ fn arm_scores(
 /// bundle is never cached: its answer is only as fresh as the check).
 struct Compiled {
     bundle: ContextBundle,
+    /// Only the result cache reads it: a bundle with a read-time check is never cached.
+    #[cfg(feature = "result-cache")]
     cacheable: bool,
 }
 
@@ -388,6 +390,7 @@ fn run_compile(
             })
         })
         .collect();
+    #[cfg(feature = "result-cache")]
     let cacheable = hits.iter().all(|h| h.mode == AccessMode::Synced);
     let mut cache = AccessCache::new(MAX_CACHE_TTL_MS);
     let now_ms = std::time::SystemTime::now()
@@ -509,7 +512,11 @@ fn run_compile(
     })?;
     let mut bundle = bundle;
     bundle.scope_digest = scope_digest;
-    Ok(Compiled { bundle, cacheable })
+    Ok(Compiled {
+        bundle,
+        #[cfg(feature = "result-cache")]
+        cacheable,
+    })
 }
 
 /// The identity of the scorer the rerank stage will run with: the bound
