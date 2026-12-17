@@ -387,11 +387,7 @@ pub(super) fn literal_cells(
         .filter(|(k, _)| {
             let key = k.as_str();
             let reserved = key == medulla_graph_core::inference_keys::INFERRED_LINKS_KEY;
-            let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
-            #[cfg(feature = "security")]
-            let stamp = stamp
-                || key == medulla_graph_core::rls::RLS_OWNER_KEY
-                || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+            let stamp = crate::mapping::is_identity_stamp_key(key);
             !reserved && !stamp && !matches!(key, "type" | "node_type" | RDF_MULTI_VALUE_KEY)
         })
         .flat_map(|(k, cell)| {
