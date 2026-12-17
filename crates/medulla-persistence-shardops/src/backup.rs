@@ -567,9 +567,7 @@ pub fn write_manifest(
         let _ = std::fs::remove_file(&temporary_path);
         return Err(error.to_string());
     }
-    #[cfg(unix)]
-    std::fs::File::open(dir)
-        .and_then(|directory| directory.sync_all())
+    medulla_direct_state::durable_directory::sync_directory(dir)
         .map_err(|error| error.to_string())?;
     Ok(manifest)
 }

@@ -438,8 +438,7 @@ fn clear_journal(path: &Path) -> Result<(), String> {
 
 fn sync_parent(path: &Path) -> Result<(), String> {
     let parent = path.parent().unwrap_or(Path::new("."));
-    std::fs::File::open(parent)
-        .and_then(|directory| directory.sync_all())
+    medulla_direct_state::durable_directory::sync_directory(parent)
         .map_err(|error| format!("flush migration journal directory: {error}"))
 }
 

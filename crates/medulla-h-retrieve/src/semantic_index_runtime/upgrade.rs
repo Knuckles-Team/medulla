@@ -660,8 +660,7 @@ fn sync_parent_directory(path: &Path) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "semantic promotion has no parent directory".to_string())?;
-    std::fs::File::open(parent)
-        .and_then(|directory| directory.sync_all())
+    medulla_direct_state::durable_directory::sync_directory(parent)
         .map_err(|error| error.to_string())
 }
 

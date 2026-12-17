@@ -204,10 +204,7 @@ fn intent_path(dir: &Path, operation_id: uuid::Uuid) -> PathBuf {
 }
 
 fn sync_owner_dir(dir: &Path) -> Result<(), String> {
-    let dir_handle = std::fs::File::open(dir)
-        .map_err(|_| "commit-intent directory could not be opened for sync".to_string())?;
-    dir_handle
-        .sync_all()
+    medulla_direct_state::durable_directory::sync_directory(dir)
         .map_err(|_| "commit-intent directory could not be durably synced".to_string())
 }
 

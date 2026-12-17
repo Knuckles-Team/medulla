@@ -302,10 +302,10 @@ impl RedbBackend {
         // opens. Lock the existing directory inode, avoiding both a new sidecar
         // and recursive acquisition of the engine lifetime's engine.lock.
         // Standalone owner APIs still require their caller's lifetime guard.
-        let startup_lock = std::fs::File::open(&persist_dir).map_err(|error| error.to_string())?;
-        startup_lock
-            .try_lock()
-            .map_err(|error| format!("redb backend startup directory is locked: {error}"))?;
+        let _startup_lock = medulla_direct_state::durable_directory::lock_directory_exclusive(
+            std::path::Path::new(&persist_dir),
+        )
+        .map_err(|error| format!("redb backend startup directory is locked: {error}"))?;
         // Recovery of staged commits: a spill left by a process that died mid-commit belongs
         // to no commit (the one owner transaction never happened), so it is removed
         // (MEDULLA-DURABLE-KERNEL-R879.3).

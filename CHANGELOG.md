@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
+
+The `win_amd64` wheel of 3.3.3 installs, imports, and its packaged `medulla-server.exe`
+answers `--version`, but the server exits at startup with `failed to open durable graph
+store: Access is denied (os error 5)`: Windows refuses to open a directory as a file
+without backup semantics, and the store opened its data directory that way to lock it and
+to flush renames. The in-process engine (`medulla.engine`) is not affected. Do not use the
+packaged server from that wheel. The fix routes every directory flush and the startup lock
+through one helper (`medulla_direct_state::durable_directory`), and every release platform
+leg now starts the packaged server, writes, stops it, starts it again and reads before
+anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on PyPI;
+3.3.3 is the newest one.
+
+---
+
 ## [3.2.0] - 2026-11-04 — One distribution: the server ships in the medulla wheel
 
 ### Changed

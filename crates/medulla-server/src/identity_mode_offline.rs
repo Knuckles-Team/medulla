@@ -144,8 +144,7 @@ fn convert(
     steps.push("unregister_anonymous_agent");
     std::fs::remove_file(&marker)
         .map_err(|error| format!("could not remove the marker: {error}"))?;
-    std::fs::File::open(data_dir)
-        .and_then(|directory| directory.sync_all())
+    medulla_direct_state::durable_directory::sync_directory(data_dir)
         .map_err(|error| format!("could not sync the data directory: {error}"))?;
     steps.push("remove_marker");
     Ok(())
