@@ -37,6 +37,8 @@ use {
 
 use super::*;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
+#[cfg(test)]
+use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_program_types::decision::program_store::RunRecord,

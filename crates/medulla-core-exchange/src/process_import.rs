@@ -21,7 +21,6 @@ use medulla_types::process_import::{
     PROCESS_IMPORT_SCHEMA_VERSION,
 };
 use medulla_types_contract::contract::Digest256;
-use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use medulla_work_types::scheduler_config::DEFAULT_PROCESS_IMPORT_MAX_ELEMENTS;

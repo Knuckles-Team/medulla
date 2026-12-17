@@ -2,8 +2,14 @@
 
 use super::*;
 #[cfg(test)]
+use medulla_agent_types::agent_component::AgentComponentPublishRequest;
+#[cfg(test)]
 use medulla_decision_program_types::decision::task_plan::TASK_PLAN_POLICY_REVISION;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+#[cfg(test)]
+use medulla_persistence_records::agent_component::test_component_draft;
+#[cfg(test)]
+use medulla_persistence_records::agent_fixtures::mutation_context;
 use {
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,

@@ -13,17 +13,19 @@ use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
 use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
-use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation_opt::budget::{BUDGET_EXCEEDED, REQUIRES_KEYS};
 use medulla_federation_engine::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, KeyLookup, LimitPushdown, PushdownKind, RemoteRequest,
     SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
 };
+use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::stats::fingerprint;
+use medulla_federation_engine::federation_opt::trace::FetchStrategy;
 use medulla_federation_engine::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
@@ -690,18 +692,21 @@ mod snapshot_reads {
 
     use super::super::remote::{Identity, RemoteFetch};
     use super::super::run::Fragment;
-    use super::super::{
-        render_trace, FederationSession, FetchStrategy, FragmentTrace, REPLICA_LAG_EXCEEDED,
-        SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
-    };
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+    use medulla_federation_engine::federation_opt::budget::{
+        REPLICA_LAG_EXCEEDED, SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
+    };
     use medulla_federation_engine::federation_opt::capability::{
         RemoteRequest, SourceCapabilities,
     };
+    use medulla_federation_engine::federation_opt::session::FederationSession;
     use medulla_federation_engine::federation_opt::snapshot::{
         Consistency, SnapshotBound, SnapshotConn,
     };
     use medulla_federation_engine::federation_opt::stats::fingerprint;
+    use medulla_federation_engine::federation_opt::trace::{
+        render_trace, FetchStrategy, FragmentTrace,
+    };
     use {
         medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
         medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
@@ -1080,9 +1085,8 @@ fn mcp_remote_delegates_to_connector_row_source() {
 
 mod search_pushdown {
     use super::*;
-    use crate::federation_opt::{
-        fetch_top_k, query_digest, SearchHit, SearchPush, SearchRemote, Shortfall,
-    };
+    use crate::federation_opt::{fetch_top_k, query_digest, SearchHit, SearchRemote, Shortfall};
+    use medulla_federation_engine::federation_opt::capability::SearchPush;
     use medulla_query_types::search_source::{ScoreKind, SearchIndexCapability};
 
     /// A ten-document index that records every request it receives.
@@ -1265,7 +1269,7 @@ mod search_pushdown {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.5.4
     #[test]
     fn search_refusals() {
-        use crate::federation_opt::{
+        use medulla_federation_engine::federation_opt::budget::{
             EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE,
         };
         let session = || FederationSession::new(FederationBudget::default());
@@ -1467,10 +1471,11 @@ pub(super) static PORT_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 mod web_metasearch {
     use super::*;
     use crate::federation_opt::web::{resolve_web, resolve_web_with, web_scan_at, WebQuery};
-    use crate::federation_opt::{web_candidates, FragmentCacheScope, SourceWatermark};
+    use crate::federation_opt::web_candidates;
     use medulla_catalog_source_types::web_source::WebSearchCapability;
     use medulla_exec_incremental::rowset::{TextChannels, ValueChannels};
     use medulla_federation_engine::federation::ForeignSourceRegistry;
+    use medulla_federation_engine::federation_opt::cache::{FragmentCacheScope, SourceWatermark};
     use std::collections::{BTreeMap, HashMap};
     use std::sync::atomic::AtomicBool;
 

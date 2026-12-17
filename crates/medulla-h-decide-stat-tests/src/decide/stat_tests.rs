@@ -48,8 +48,6 @@ use medulla_types_contract::contract::BoundedVec;
 
 use medulla_h_decide::decide::stat_test_support::*;
 use medulla_persistence_records::agent_component::test_component_draft;
-#[cfg(test)]
-use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub fn verified() -> VerifiedRequestContext {

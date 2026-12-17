@@ -475,7 +475,7 @@ async fn a_commit_emits_one_decision_event() {
         .expect("a commit emits one event");
     assert_eq!(queued.tenant, TENANT);
     assert_eq!(queued.draft.kind, ObserverKind::Decision);
-    assert_eq!(queued.draft.state.as_deref(), Some("abstained"));
+    assert_eq!(queued.draft.outcome.as_deref(), Some("abstained"));
     assert!(queued
         .draft
         .subject

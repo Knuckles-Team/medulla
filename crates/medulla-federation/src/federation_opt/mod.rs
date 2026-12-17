@@ -53,17 +53,10 @@ mod tests;
 // the engine crate directly (MEDULLA-SDLC-R021.8).
 #[cfg(test)]
 use medulla_federation_engine::federation_opt::budget::BUDGET_EXCEEDED;
-use medulla_federation_engine::federation_opt::budget::REQUIRES_KEYS;
-use medulla_federation_engine::federation_opt::cache::SourceWatermark;
-#[cfg(test)]
-use medulla_federation_engine::federation_opt::capability::PUSHDOWN_NOT_IN_MATRIX;
-use medulla_federation_engine::federation_opt::capability::{
-    ConnectionProtocol, FullFetch, PageRequest, RemoteRequest,
-};
 #[cfg(test)]
 use medulla_federation_engine::federation_opt::session::FederationSession;
 #[cfg(test)]
-use medulla_federation_engine::federation_opt::trace::{EstimateProvenance, FetchStrategy};
+use medulla_federation_engine::federation_opt::trace::EstimateProvenance;
 #[cfg(feature = "federation-sql")]
 pub use obda_snapshot::ObdaSnapshotReader;
 pub use search::{

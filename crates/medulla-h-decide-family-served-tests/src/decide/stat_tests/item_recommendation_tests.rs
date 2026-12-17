@@ -2,6 +2,7 @@
 //! pause steps refine the query toward the history, so the ranking over a
 //! seeded catalog of four clusters never loses NDCG.
 
+use super::*;
 use medulla_decision_program_types::decision::knob_families::recommend::RecommendKnobs;
 use {
     medulla_decision_stats_records::decision::recommend::encode_catalog,
