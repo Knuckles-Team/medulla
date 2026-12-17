@@ -308,3 +308,50 @@ def test_the_vm_script_refuses_a_non_windows_wheel_and_a_wrong_golden_digest(
         "windows_vm_smoke.sh", "--wheel", "medulla-1-py3-none-win_amd64.whl", *common
     )
     assert windows.returncode == 1 and "GOLDEN_DIGEST_MISMATCH" in windows.stderr
+
+
+def _winvm(tmp_path: Path, *args: str, env: dict[str, str] | None = None):
+    return subprocess.run(
+        ["bash", str(BUILDERS / "winvm"), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **os.environ,
+            "WINVM_HOME": str(tmp_path / "state"),
+            "WINVM_CONFIG": str(tmp_path / "no-config"),
+            **(env or {}),
+        },
+    )
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.8")
+def test_winvm_refuses_what_it_must_and_reports_an_empty_state(tmp_path: Path) -> None:
+    status = _winvm(tmp_path, "status")
+    assert status.returncode == 0 and "none (run 'winvm create')" in status.stdout
+    assert "not running" in status.stdout
+    purge = _winvm(tmp_path, "purge")
+    assert purge.returncode == 1 and "purge --yes" in purge.stderr
+    linux = _winvm(tmp_path, "run", str(tmp_path / "x-manylinux_2_28_x86_64.whl"))
+    assert linux.returncode == 1  # a missing file is refused before anything starts
+    (tmp_path / "m-1-cp39-abi3-manylinux_2_28_x86_64.whl").write_bytes(b"w")
+    named = _winvm(
+        tmp_path, "run", str(tmp_path / "m-1-cp39-abi3-manylinux_2_28_x86_64.whl")
+    )
+    assert named.returncode == 1 and "WHEEL_NOT_WINDOWS" in named.stderr
+    too_big = _winvm(tmp_path, "create", env={"WINVM_CPUS": "64"})
+    assert too_big.returncode == 1 and "LIMIT_EXCEEDED" in too_big.stderr
+    down = _winvm(tmp_path, "down")
+    assert down.returncode == 0 and "no VM running" in down.stdout
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.8")
+def test_winvm_refuses_a_second_concurrent_call(tmp_path: Path) -> None:
+    import fcntl
+
+    state = tmp_path / "state"
+    state.mkdir()
+    with (state / "lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        second = _winvm(tmp_path, "purge", "--yes")
+    assert second.returncode == 1 and "BUSY" in second.stderr

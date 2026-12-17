@@ -1,0 +1,445 @@
+#!/usr/bin/env bash
+# winvm: a throwaway Windows Server VM on a Linux KVM host, for testing Windows wheels.
+#
+#   winvm create [--force]     one time: unattended install from the official evaluation ISO,
+#                              checksum verified; builds a read-only golden image and a warm
+#                              memory snapshot (about 20 to 40 minutes, once)
+#   winvm up                   a fresh overlay on the golden image, resumed from the warm snapshot
+#   winvm run <wheel> [--out DIR] [--release-version V] [--require-database-library]
+#                              up, copy the wheel in, test it, write a receipt, down
+#   winvm down                 kill the VM, delete the overlay; nothing stays running
+#   winvm status               what exists, what runs, days left of the trial, disk use
+#   winvm resnap               redo only the warm snapshot (after a CPU or machine change)
+#   winvm renew                rebuild the golden image before the trial ends
+#   winvm purge --yes          remove everything this tool created
+#
+# Safety: the VM listens on the host's loopback only and has no network of its own to the
+# outside: its virtual network card is restricted, so neither the internet nor the home
+# network is reachable, in `create` as well as in `run`. Everything the guest needs is staged on
+# the host first and delivered on a read-only disk. The VM holds no credential of ours; its
+# administrator password is generated per image and kept on the host with mode 600.
+# `down` happens by itself on failure, on Ctrl-C and after a maximum lifetime.
+#
+# Site values (state directory, limits, rate limit, image pins) go in a private config file:
+#   ${WINVM_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/winvm/config}   (plain shell assignments)
+# This script holds no host name and no secret. It installs no package and changes nothing
+# outside the state directory.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+self="$here/$(basename "${BASH_SOURCE[0]}")"
+assets="$here/winvm.d"
+
+# ---- configuration (override in the config file) ---------------------------------------
+WINVM_CONFIG="${WINVM_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/winvm/config}"
+# shellcheck disable=SC1090
+[ -f "$WINVM_CONFIG" ] && . "$WINVM_CONFIG"
+: "${WINVM_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}/winvm}"
+: "${WINVM_CPUS:=4}"
+: "${WINVM_MEM_MB:=4096}"
+: "${WINVM_MAX_CPUS:=4}"
+: "${WINVM_MAX_MEM_MB:=8192}"
+: "${WINVM_DISK_CAP_GB:=40}"         # total of everything under WINVM_HOME
+: "${WINVM_DISK_GB:=20}"             # virtual size of the guest disk
+: "${WINVM_MAX_LIFETIME_S:=3600}"    # a forgotten VM is killed after this
+: "${WINVM_DOWNLOAD_RATE:=25M}"      # curl --limit-rate for the ISO (about half the line)
+: "${WINVM_TRIAL_DAYS:=180}"
+: "${WINVM_IMAGE_INDEX:=1}"          # 1 = Standard, Server Core
+: "${WINVM_PYTHON_TAG:=313}"
+: "${WINVM_OVMF_CODE:=/usr/share/OVMF/OVMF_CODE_4M.fd}"
+: "${WINVM_OVMF_VARS:=/usr/share/OVMF/OVMF_VARS_4M.fd}"
+: "${WINVM_SSH_WAIT_S:=180}"
+: "${WINVM_ACCEL:=kvm}"                # tcg only for plumbing probes: far too slow to use
+# Public inputs and their pins. Microsoft publishes no checksum for the evaluation ISO; this
+# digest is the one independent listings give for this exact file (see the site notes).
+: "${WINVM_ISO_URL:=https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US}"
+: "${WINVM_ISO_SHA256:=3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325}"
+: "${WINVM_ISO_BYTES:=5044094976}"
+: "${WINVM_PYTHON_URL:=https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe}"
+: "${WINVM_PYTHON_SHA256:=5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190}"
+: "${WINVM_SSH_URL:=https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.4.0.0p1-Preview/OpenSSH-Win64.zip}"
+: "${WINVM_SSH_SHA256:=b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957}"
+: "${WINVM_VCREDIST_URL:=https://aka.ms/vs/17/release/vc_redist.x64.exe}"
+: "${WINVM_VCREDIST_SHA256:=cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b}"
+
+C="$WINVM_HOME/cache"; I="$WINVM_HOME/image"; R="$WINVM_HOME/run"; RX="$WINVM_HOME/receipts"
+GOLDEN="$I/golden.qcow2"; WARM="$I/warm.qcow2"; STATE="$I/warm.state"; META="$I/meta"
+ISO="$C/server2022-eval.iso"
+
+die() { echo "winvm: $*" >&2; exit 1; }
+log() { echo "winvm: $*" >&2; }
+now() { date +%s; }
+
+need() {
+    for t in "$@"; do command -v "$t" >/dev/null 2>&1 || die "MISSING_TOOL: $t (install nothing; ask the host owner)"; done
+}
+
+check_limits() {
+    [ "$WINVM_CPUS" -le "$WINVM_MAX_CPUS" ] || die "LIMIT_EXCEEDED: WINVM_CPUS $WINVM_CPUS > $WINVM_MAX_CPUS"
+    [ "$WINVM_MEM_MB" -le "$WINVM_MAX_MEM_MB" ] || die "LIMIT_EXCEEDED: WINVM_MEM_MB $WINVM_MEM_MB > $WINVM_MAX_MEM_MB"
+}
+
+disk_used_kb() { [ -d "$WINVM_HOME" ] && du -sk "$WINVM_HOME" | cut -f1 || echo 0; }
+kvm_check() {
+    [ "$WINVM_ACCEL" != kvm ] || { [ -c /dev/kvm ] && [ -w /dev/kvm ]; } \
+        || die "KVM_UNAVAILABLE: this user cannot write /dev/kvm (the host owner must add the user to group kvm)"
+}
+check_disk() {
+    local used cap=$((WINVM_DISK_CAP_GB * 1024 * 1024))
+    used="$(disk_used_kb)"
+    [ "$used" -le "$cap" ] || die "DISK_CAP: $((used / 1024 / 1024)) GB used of $WINVM_DISK_CAP_GB GB under $WINVM_HOME"
+}
+
+# ---- locking ------------------------------------------------------------------------
+take_lock() {
+    mkdir -p "$WINVM_HOME"
+    exec 9>"$WINVM_HOME/lock"
+    flock -n 9 || die "BUSY: another winvm call is running (only one create, up, run, renew or purge at a time)"
+}
+
+# ---- the VM ----------------------------------------------------------------------------
+vm_pid() { [ -f "$R/qemu.pid" ] && cat "$R/qemu.pid" 2>/dev/null || true; }
+vm_alive() { local p; p="$(vm_pid)"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+
+hmp() { printf '%s\n' "$1" | socat -t 5 - "UNIX-CONNECT:$R/monitor.sock" 2>/dev/null; }
+
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+
+# The machine definition is shared by every boot, because a saved memory state only
+# resumes on an identical machine. $1 = disk, $2 = vars file, $3 = port; extra args after.
+qemu_base() {
+    if [ "$WINVM_ACCEL" = kvm ]; then QEMU_CPU=(-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time); else QEMU_CPU=(-cpu max); fi
+    local disk="$1" vars="$2" port="$3"; shift 3
+    QEMU_ARGS=(
+        qemu-system-x86_64 -name winvm -machine "q35,accel=$WINVM_ACCEL" "${QEMU_CPU[@]}"
+        -smp "$WINVM_CPUS" -m "$WINVM_MEM_MB" -display none -rtc base=utc
+        -drive "if=pflash,format=raw,readonly=on,file=$WINVM_OVMF_CODE"
+        -drive "if=pflash,format=raw,file=$vars"
+        -device ahci,id=ahci
+        -drive "file=$disk,if=none,id=hd0,format=qcow2,cache=unsafe,discard=unmap"
+        -device ide-hd,drive=hd0,bus=ahci.0,bootindex=2
+        -nic "user,model=e1000e,restrict=on,hostfwd=tcp:127.0.0.1:${port}-:22"
+        -monitor "unix:$R/monitor.sock,server,nowait"
+        -pidfile "$R/qemu.pid" -daemonize
+        "$@"
+    )
+}
+
+start_qemu() { "${QEMU_ARGS[@]}" 9>&-; }
+
+SSH_COMMON=(-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+    -o LogLevel=ERROR -o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=6)
+gssh() { ssh -i "$I/ssh_key" -p "$(cat "$R/port")" "${SSH_COMMON[@]}" Administrator@127.0.0.1 "$@"; }
+gscp() { scp -q -i "$I/ssh_key" -P "$(cat "$R/port")" "${SSH_COMMON[@]}" "$@"; }
+
+wait_ssh() {
+    local limit="$1" t0; t0="$(now)"
+    until gssh 'exit 0' >/dev/null 2>&1; do
+        vm_alive || die "VM_EXITED while waiting for SSH"
+        [ $(($(now) - t0)) -lt "$limit" ] || die "SSH_TIMEOUT after ${limit}s"
+        sleep 1
+    done
+}
+
+set_guest_clock() {
+    gssh "Set-Date -Date ([DateTime]::SpecifyKind([DateTime]'$(date -u +%Y-%m-%dT%H:%M:%S)','Utc'))" >/dev/null 2>&1 || true
+}
+
+trap_down() { trap do_down EXIT; trap 'do_down; exit 130' INT TERM HUP; }
+
+# ---- down: always safe, never takes the lock ---------------------------------------------
+do_down() {
+    local p w
+    if [ -f "$R/watchdog.pid" ]; then
+        w="$(cat "$R/watchdog.pid")"
+        [ "$w" = "$$" ] || kill "$w" 2>/dev/null || true
+    fi
+    p="$(vm_pid)"
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+        kill -KILL "$p" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$p" 2>/dev/null || break; sleep 0.2; done
+    fi
+    # Any stray qemu on this state directory (a failed start leaves no pid file).
+    for p in $(pgrep -f "file=$R/" 2>/dev/null || true); do
+        [ "$p" = "$$" ] || kill -KILL "$p" 2>/dev/null || true
+    done
+    rm -rf "$R"
+}
+
+cmd_down() {
+    do_down
+    if pgrep -f "file=$R/" >/dev/null 2>&1; then die "a VM process is still running"; fi
+    echo "down: no VM running, overlay removed"
+}
+
+# ---- watchdog: lifetime and disk cap -----------------------------------------------------
+cmd__watch() {
+    local deadline="$1"
+    echo $$ >"$R/watchdog.pid"
+    while vm_alive; do
+        if [ "$(now)" -ge "$deadline" ]; then log "maximum lifetime reached: down"; do_down; exit 0; fi
+        if [ "$(disk_used_kb)" -gt $((WINVM_DISK_CAP_GB * 1024 * 1024)) ]; then log "disk cap exceeded: down"; do_down; exit 0; fi
+        sleep 5
+    done
+    rm -rf "$R"
+}
+
+# ---- up --------------------------------------------------------------------------------
+require_image() { [ "$(grep -s '^status=' "$META" | cut -d= -f2)" = complete ] || die "NO_IMAGE: run 'winvm create' first"; }
+
+cmd_up() {
+    check_limits; need qemu-system-x86_64 qemu-img ssh scp socat flock python3
+    require_image
+    kvm_check
+    vm_alive && die "ALREADY_UP: a VM is running; use 'winvm down' first"
+    local t0 port; t0="$(date +%s.%N)"
+    check_disk
+    do_down >/dev/null 2>&1 || true
+    mkdir -p "$R"; chmod 700 "$R"
+    qemu-img create -q -f qcow2 -b "$WARM" -F qcow2 "$R/overlay.qcow2"
+    cp --no-preserve=mode "$I/warm-vars.fd" "$R/vars.fd"
+    port="$(free_port)"; echo "$port" >"$R/port"
+    qemu_base "$R/overlay.qcow2" "$R/vars.fd" "$port"
+    if [ -f "$STATE" ]; then QEMU_ARGS+=(-incoming "exec:cat $STATE"); fi
+    # a failed start leaves nothing running; `run` keeps its own trap for the whole call
+    [ -n "${WINVM_IN_RUN:-}" ] || trap_down
+    start_qemu || { do_down; die "QEMU_START_FAILED"; }
+    echo $(($(now) + WINVM_MAX_LIFETIME_S)) >"$R/deadline"
+    setsid nohup "$self" _watch "$(cat "$R/deadline")" 9>&- >"$R/watchdog.log" 2>&1 &
+    wait_ssh "$WINVM_SSH_WAIT_S"
+    [ -n "${WINVM_IN_RUN:-}" ] || trap - EXIT INT TERM HUP
+    set_guest_clock
+    printf 'up in %.1f s (ssh on 127.0.0.1:%s, maximum lifetime %s s)\n' \
+        "$(python3 -c "print($(date +%s.%N)-$t0)")" "$port" "$WINVM_MAX_LIFETIME_S"
+}
+
+# ---- run -------------------------------------------------------------------------------
+cmd_run() {
+    local wheel="" out="" version="" need_db=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --out) out="$2"; shift 2 ;;
+            --release-version) version="$2"; shift 2 ;;
+            --require-database-library) need_db="-RequireDatabaseLibrary"; shift ;;
+            -*) die "unknown option: $1" ;;
+            *) wheel="$1"; shift ;;
+        esac
+    done
+    [ -f "$wheel" ] || die "usage: winvm run <wheel.whl> [--out DIR] [--release-version V]"
+    case "$wheel" in *win_amd64.whl) ;; *) die "WHEEL_NOT_WINDOWS: $wheel" ;; esac
+    for f in smoke.ps1 roundtrip.py probe_version.py engine_roundtrip.py; do [ -f "$assets/$f" ] || die "missing $assets/$f"; done
+    [ -f "$here/smoke_receipt.py" ] || die "missing $here/smoke_receipt.py"
+    need pip3 python3
+    require_image
+    local sha ts wh
+    sha="$(sha256sum "$wheel" | cut -d' ' -f1)"; ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    out="${out:-$RX/$ts}"; mkdir -p "$out"
+    # Dependency wheels are fetched on the host (the VM has no network).
+    wh="$C/wheelhouse-${sha:0:12}"
+    if [ ! -d "$wh" ]; then
+        mkdir -p "$wh.part"
+        python3 -m pip download --quiet --no-input --only-binary=:all: --platform win_amd64 \
+            --python-version "${WINVM_PYTHON_TAG:0:1}.${WINVM_PYTHON_TAG:1}" --implementation cp \
+            --abi "cp$WINVM_PYTHON_TAG" --abi abi3 --abi none -d "$wh.part" "$wheel" >"$out/pip-download.log" 2>&1 \
+            || { rm -rf "$wh.part"; die "WHEELHOUSE_FAILED: see $out/pip-download.log"; }
+        rm -f "$wh.part"/medulla-*.whl; mv "$wh.part" "$wh"
+    fi
+    trap_down
+    WINVM_IN_RUN=1 cmd_up
+    local d='C:\smoke'
+    gssh "Remove-Item -Recurse -Force '$d' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '$d\\wheel','$d\\wheelhouse' | Out-Null" >/dev/null
+    gscp "$wheel" "Administrator@127.0.0.1:/C:/smoke/wheel/"
+    gscp "$wh"/*.whl "Administrator@127.0.0.1:/C:/smoke/wheelhouse/"
+    gscp "$assets/smoke.ps1" "$assets/roundtrip.py" "$assets/probe_version.py" "$assets/engine_roundtrip.py" "Administrator@127.0.0.1:/C:/smoke/"
+    local rc=0
+    gssh "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\smoke\\smoke.ps1 -Dir C:\\smoke -ExpectedVersion '$version' $need_db" \
+        >"$out/serial.log" 2>"$out/guest-stderr.log" || rc=$?
+    cat "$out/serial.log"
+    local golden_sha; golden_sha="$(grep -s '^golden_sha256=' "$META" | cut -d= -f2)"
+    python3 "$here/smoke_receipt.py" "$out/serial.log" "$out/smoke-receipt.json" "$wheel" "${golden_sha:-unknown}" "$rc" \
+        "wheel-present,install,no-console-script,numeric-kernel,engine-kernel,server-version,medulla-version,wheel-has-server,wheel-has-database-library,engine-roundtrip,server-roundtrip" \
+        || { log "receipt: failed (see $out/smoke-receipt.json)"; trap - EXIT; do_down; exit 1; }
+    trap - EXIT INT TERM HUP
+    do_down
+    log "receipt: $out/smoke-receipt.json"
+}
+
+# ---- create ----------------------------------------------------------------------------
+fetch() { # url dest sha256 [rate]
+    local url="$1" dest="$2" sha="$3" rate="${4:-}"
+    if [ -f "$dest" ] && [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$sha" ]; then return 0; fi
+    local limit=(); [ -n "$rate" ] && limit=(--limit-rate "$rate")
+    log "downloading $(basename "$dest") (resumable${rate:+, limited to $rate/s})"
+    curl -fL --no-progress-meter --retry 20 --retry-delay 5 --retry-all-errors -C - "${limit[@]}" -o "$dest.part" "$url" \
+        || die "DOWNLOAD_FAILED: $url (run again to resume)"
+    [ "$(sha256sum "$dest.part" | cut -d' ' -f1)" = "$sha" ] || { rm -f "$dest.part"; die "CHECKSUM_MISMATCH: $(basename "$dest"); the file was deleted"; }
+    mv "$dest.part" "$dest"; chmod 444 "$dest"
+}
+
+hmp_wait_exit() { # seconds
+    local limit="$1" t0; t0="$(now)"
+    while vm_alive; do
+        [ $(($(now) - t0)) -lt "$limit" ] || die "TIMEOUT waiting for the VM to power off"
+        printf '.' >&2; sleep 15
+    done
+    echo >&2
+}
+
+cmd_create() {
+    local force=0; [ "${1:-}" = "--force" ] && force=1
+    check_limits; need qemu-system-x86_64 qemu-img ssh scp socat flock curl python3 sha256sum ssh-keygen
+    kvm_check
+    [ -f "$WINVM_OVMF_CODE" ] && [ -f "$WINVM_OVMF_VARS" ] || die "MISSING_FIRMWARE: $WINVM_OVMF_CODE"
+    vm_alive && die "ALREADY_UP: use 'winvm down' first"
+    if [ -f "$META" ] && [ "$force" != 1 ]; then die "IMAGE_EXISTS: use 'winvm renew' (or create --force)"; fi
+    rm -rf "$I" "$R"
+    mkdir -p "$C" "$I" "$R"; chmod 700 "$WINVM_HOME" "$I" "$R"
+    check_disk
+    # 1. inputs: the ISO, then the three installers, each checked against its pin
+    fetch "$WINVM_ISO_URL" "$ISO" "$WINVM_ISO_SHA256" "$WINVM_DOWNLOAD_RATE"
+    fetch "$WINVM_PYTHON_URL" "$C/python-installer.exe" "$WINVM_PYTHON_SHA256"
+    fetch "$WINVM_SSH_URL" "$C/OpenSSH-Win64.zip" "$WINVM_SSH_SHA256"
+    fetch "$WINVM_VCREDIST_URL" "$C/vc_redist.x64.exe" "$WINVM_VCREDIST_SHA256"
+    check_disk
+    # 2. per-image secrets, on the host only
+    ssh-keygen -q -t ed25519 -N '' -C winvm -f "$I/ssh_key"; chmod 600 "$I/ssh_key"
+    (umask 077; python3 -c 'import secrets; print("Aa1!" + secrets.token_urlsafe(18))' >"$I/admin-password")
+    chmod 600 "$I/admin-password"
+    # 3. the payload disk: answer file, scripts and installers
+    local pay="$I/payload"; mkdir -p "$pay/winvm"; chmod 700 "$pay"
+    sed -e "s|@@IMAGE_INDEX@@|$WINVM_IMAGE_INDEX|g" -e "s|@@ADMIN_PASSWORD@@|$(cat "$I/admin-password")|g" \
+        "$assets/autounattend.xml.in" >"$pay/autounattend.xml"
+    cp "$assets/firstlogon.ps1" "$pay/winvm/"
+    cp "$C/python-installer.exe" "$C/OpenSSH-Win64.zip" "$C/vc_redist.x64.exe" "$pay/winvm/"
+    cp "$I/ssh_key.pub" "$pay/winvm/authorized_keys"
+    ( cd "$pay/winvm" && sha256sum python-installer.exe OpenSSH-Win64.zip vc_redist.x64.exe ) | awk '{print $2, $1}' >"$pay/winvm/manifest.txt"
+    # 4. unattended install: the ISO, the payload as a removable disk, no reachable network
+    log "installing Windows (unattended, about 15 to 30 minutes)"
+    qemu-img create -q -f qcow2 "$GOLDEN" "${WINVM_DISK_GB}G"
+    cp "$WINVM_OVMF_VARS" "$I/vars.fd"
+    local port; port="$(free_port)"; echo "$port" >"$R/port"
+    qemu_base "$GOLDEN" "$I/vars.fd" "$port" \
+        -drive "file=$ISO,media=cdrom,if=none,id=cd0,readonly=on" -device ide-cd,drive=cd0,bus=ahci.1,bootindex=1 \
+        -device qemu-xhci,id=xhci -drive "file=fat:rw:$pay,format=raw,if=none,id=pay0" -device usb-storage,bus=xhci.0,drive=pay0,removable=on
+    start_qemu || die "QEMU_START_FAILED"
+    # the installer asks for a key press to boot from the disc
+    ( for _ in $(seq 1 90); do hmp 'sendkey ret' >/dev/null; sleep 0.5; done ) &
+    echo $(($(now) + 5400)) >"$R/deadline"
+    trap_down
+    hmp_wait_exit 5400
+    # A powered-off VM is only a finished install if the disk really holds Windows.
+    local used_mb; used_mb=$(( $(qemu-img info --output=json "$GOLDEN" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("actual-size", 0))') / 1048576 ))
+    [ "$used_mb" -ge 3000 ] || die "INSTALL_INCOMPLETE: the guest disk holds only ${used_mb} MB; the unattended install did not finish"
+    rm -rf "$pay"
+    chmod 444 "$GOLDEN"
+    trap - EXIT INT TERM HUP
+    make_warm
+}
+
+# Boot the finished golden image once, prove it, and save memory and disk together as the warm
+# base that `up` resumes from. Also the way to refresh the snapshot after a machine change.
+make_warm() {
+    trap_down
+    log "first boot: proving the image and saving the warm snapshot"
+    rm -rf "$R" "$WARM" "$STATE" "$I/warm-vars.fd"; mkdir -p "$R"; chmod 700 "$R"
+    cp "$I/vars.fd" "$I/warm-vars.fd"
+    qemu-img create -q -f qcow2 -b "$GOLDEN" -F qcow2 "$WARM"
+    local port; port="$(free_port)"; echo "$port" >"$R/port"
+    qemu_base "$WARM" "$I/warm-vars.fd" "$port"
+    start_qemu || die "QEMU_START_FAILED"
+    wait_ssh 900
+    if ! gssh 'if (Test-Path C:\winvm-ready) { exit 0 } else { exit 1 }' >/dev/null 2>&1; then
+        gssh 'Get-Content C:\winvm-failed, C:\winvm-firstlogon.log -ErrorAction SilentlyContinue | Select-Object -Last 30' >&2 || true
+        die "PROVISIONING_FAILED: the image did not finish its first-logon setup"
+    fi
+    gssh '& "C:\Program Files\Python313\python.exe" --version' >&2 || true
+    local expiry; expiry="$(gssh 'cscript //nologo C:\Windows\System32\slmgr.vbs /xpr' 2>/dev/null | tr -d '\r' | grep -iE 'expire|ends' | head -1 || true)"
+    gssh 'Write-VolumeCache -DriveLetter C' >/dev/null 2>&1 || true
+    sleep 5
+    hmp "migrate \"exec:cat > $STATE\"" >/dev/null
+    local t0; t0="$(now)"
+    until hmp 'info migrate' | grep -qE '^(Migration )?[Ss]tatus:[[:space:]]+completed'; do
+        [ $(($(now) - t0)) -lt 600 ] || die "SNAPSHOT_TIMEOUT"
+        sleep 1
+    done
+    hmp quit >/dev/null 2>&1 || true
+    for _ in $(seq 1 50); do vm_alive || break; sleep 0.2; done
+    ! vm_alive || kill -KILL "$(vm_pid)" || true
+    chmod 444 "$WARM" "$STATE" "$I/warm-vars.fd"
+    trap - EXIT INT TERM HUP
+    rm -rf "$R"
+    local created end_text end_epoch=""
+    created="$(grep -s '^created=' "$META" | cut -d= -f2 || true)"
+    end_text="$(printf '%s' "$expiry" | grep -oE '[0-9]+/[0-9]+/[0-9]{4} [0-9:]+ [AP]M' | head -1 || true)"
+    [ -z "$end_text" ] || end_epoch="$(TZ=UTC date -d "$end_text" +%s 2>/dev/null || true)"
+    {
+        echo "created=${created:-$(now)}"
+        echo "created_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "trial_days=$WINVM_TRIAL_DAYS"
+        echo "trial_note=$(printf '%s' "$expiry" | sed 's/^[[:space:]]*//')"
+        echo "trial_end=$end_epoch"
+        echo "golden_sha256=$(sha256sum "$GOLDEN" | cut -d' ' -f1)"
+        echo "iso_sha256=$WINVM_ISO_SHA256"
+        echo "accel=$WINVM_ACCEL"
+        echo "status=complete"
+    } >"$META"
+    check_disk
+    log "image ready: $(du -sh "$I" | cut -f1) ; try 'winvm up' and 'winvm down'"
+}
+
+# ---- status, renew, purge -----------------------------------------------------------------
+cmd_status() {
+    echo "state dir : $WINVM_HOME"
+    if [ -f "$META" ] && grep -q '^status=complete' "$META"; then
+        local created days left end
+        created="$(grep '^created=' "$META" | cut -d= -f2)"; days="$(grep '^trial_days=' "$META" | cut -d= -f2)"
+        end="$(grep '^trial_end=' "$META" | cut -d= -f2)"
+        if [ -n "$end" ]; then left=$(( (end - $(now)) / 86400 )); else left=$(( days - ($(now) - created) / 86400 )); fi
+        echo "image     : ready, created $(grep '^created_iso=' "$META" | cut -d= -f2), $(grep '^accel=' "$META" | cut -d= -f2 | sed 's/^/built under /')"
+        echo "trial     : $left days left ($(grep '^trial_note=' "$META" | cut -d= -f2-); the first period is a 10 day grace period until the image is activated online, then $days days)"
+        [ "$left" -gt 14 ] || echo "trial     : RENEW SOON: run 'winvm renew'"
+        [ "$left" -gt 0 ] || echo "trial     : EXPIRED: run 'winvm renew'"
+    else
+        echo "image     : none (run 'winvm create')"
+    fi
+    if vm_alive; then
+        echo "vm        : RUNNING pid $(vm_pid), ssh 127.0.0.1:$(cat "$R/port"), $(( $(cat "$R/deadline") - $(now) )) s of lifetime left"
+    else
+        echo "vm        : not running"
+    fi
+    echo "disk      : $(( $(disk_used_kb) / 1024 / 1024 )) GB used of $WINVM_DISK_CAP_GB GB"
+}
+
+cmd_resnap() {
+    [ -f "$GOLDEN" ] || die "NO_IMAGE: run 'winvm create' first"
+    vm_alive && die "ALREADY_UP: use 'winvm down' first"
+    kvm_check; check_limits; make_warm
+}
+
+cmd_renew() { take_lock; do_down >/dev/null 2>&1 || true; rm -rf "$I"; cmd_create; }
+
+cmd_purge() {
+    [ "${1:-}" = "--yes" ] || die "purge removes the images, the cache and the receipts; run 'winvm purge --yes'"
+    take_lock
+    do_down >/dev/null 2>&1 || true
+    exec 9>&-
+    rm -rf "$WINVM_HOME"
+    if [ -e "$WINVM_HOME" ] || pgrep -f "file=$WINVM_HOME/" >/dev/null 2>&1; then die "purge incomplete"; fi
+    echo "purged: $WINVM_HOME removed, no VM process left (the config file $WINVM_CONFIG is kept)"
+}
+
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+case "${1:-}" in
+    create) shift; take_lock; cmd_create "$@" ;;
+    up) take_lock; cmd_up ;;
+    run) shift; take_lock; cmd_run "$@" ;;
+    down) cmd_down ;;
+    status) cmd_status ;;
+    renew) take_lock; cmd_renew ;;
+    resnap) take_lock; cmd_resnap ;;
+    purge) shift; cmd_purge "$@" ;;
+    _watch) shift; cmd__watch "$@" ;;
+    -h | --help | help | "") usage 0 ;;
+    *) usage 2 ;;
+esac

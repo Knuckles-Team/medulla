@@ -4,6 +4,7 @@
 MEDULLA-CONTRACT-R070.8.
 
     smoke_receipt.py <serial.log> <receipt.json> <wheel> <golden-sha256> <vm-exit>
+    [check,check,...]
 
 The receipt says ``passed`` only when the guest reported ``SMOKE_RESULT:PASS``,
 every expected check reported ``PASS`` and the VM exited normally. A missing check
@@ -47,11 +48,18 @@ def parse_serial(text: str) -> tuple[dict[str, str], str | None]:
 
 
 def build_receipt(
-    serial: str, wheel: Path, golden: str, status: int, time: str | None = None
+    serial: str,
+    wheel: Path,
+    golden: str,
+    status: int,
+    time: str | None = None,
+    expected: tuple[str, ...] = EXPECTED_CHECKS,
 ) -> dict[str, object]:
     checks, final = parse_serial(serial)
-    missing = [name for name in EXPECTED_CHECKS if name not in checks]
+    missing = [name for name in expected if name not in checks]
     failed = [name for name, state in checks.items() if state != "PASS"]
+    if final is None:  # the ssh flow has no closing line: the checks decide
+        final = "PASS" if checks and not failed else "FAIL"
     passed = final == "PASS" and not missing and not failed and status == 0
     digest = hashlib.sha256()
     with wheel.open("rb") as handle:
@@ -72,12 +80,13 @@ def build_receipt(
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 5:
+    if len(argv) not in (5, 6):
         print(__doc__, file=sys.stderr)
         return 2
-    serial_path, receipt_path, wheel, golden, status = argv
+    serial_path, receipt_path, wheel, golden, status = argv[:5]
+    expected = tuple(argv[5].split(",")) if len(argv) == 6 else EXPECTED_CHECKS
     serial = Path(serial_path).read_text(encoding="utf-8", errors="replace")
-    record = build_receipt(serial, Path(wheel), golden, int(status))
+    record = build_receipt(serial, Path(wheel), golden, int(status), expected=expected)
     Path(receipt_path).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(
         json.dumps(
