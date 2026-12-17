@@ -66,7 +66,7 @@ The host reports a state snapshot, not an event. The engine derives the event fr
 
 ## State machine: workspace
 
-Owner: `WorkspaceMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `state`. The event names are those of the host machine of the workspace connector.
+Owner: `WorkspaceMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `state`. The event names are those of the host machine of the workspace host.
 
 | From | Event | To |
 |---|---|---|

@@ -1,12 +1,12 @@
-# Seam: workspace facts from the workspace connector
+# Seam: workspace facts from the workspace host
 
 Governing spec: [spec.md](../spec.md).
 
 Provider: medulla MEDULLA-SDLC-R040
 Provider: medulla MEDULLA-SDLC-R040.1
 Provider: medulla MEDULLA-SDLC-R040.2
-Consumer: workspace-connector CONN-WORKSPACE-CONNECTOR-HOST-R005.1
-Consumer: workspace-connector CONN-WORKSPACE-CONNECTOR-HOST-R009.2
+Consumer: repository-manager RM-WORKSPACE-HOST-R005.1
+Consumer: repository-manager RM-WORKSPACE-HOST-R009.2
 
 ## Wire shape
 

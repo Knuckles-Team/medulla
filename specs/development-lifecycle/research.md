@@ -270,7 +270,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - D-5: The stray `Depends:` line below MEDULLA-SDLC-R014.6.2 repeated the list of MEDULLA-SDLC-R014.6. That list stays with MEDULLA-SDLC-R014.6, its rollup.
 - D-6: A cell with no guard in the code says `n/a: no guard exists` and names its contradiction. It never cites a row that does not cover the failure.
 - D-7: A workspace record starts in the state of its first fact, because no record exists before it. The host state Absent is the lack of a record.
-- D-8: The host reports snapshots of the nine-field seam, and the engine uses the host event names. Reason: the host row `CONN-WORKSPACE-CONNECTOR-HOST-R009.2` reads `workspace_list` snapshots.
+- D-8: The host reports snapshots of the nine-field seam, and the engine uses the host event names. Reason: the host row `RM-WORKSPACE-HOST-R009.2` reads `workspace_list` snapshots.
 
 ## Alternatives
 
@@ -300,7 +300,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - R-14: A first fact in any state but Provisioning would have been refused. A polled host could report Ready first. Closed by: decided D-7
 - R-15: The field `drafts` repeated the `holdsDraft` edges. The field is gone, and R040.1 now owns both edges. Closed by: MEDULLA-SDLC-R040.1
 - R-16: The trace followed `judges` to a changeset only, but draft gate verdicts name the draft. Closed by: MEDULLA-SDLC-R040.2
-- R-17: `CONN-WORKSPACE-CONNECTOR-HOST-R009.2`, the row that sends the facts, was not a consumer in the contract. Closed by: MEDULLA-SDLC-R040.2
+- R-17: `RM-WORKSPACE-HOST-R009.2`, the row that sends the facts, was not a consumer in the contract. Closed by: MEDULLA-SDLC-R040.2
 - R-18: C-14 and A-5 spoke of events. Closed by: decided D-8
 - R-19: Facts ordered by `updated_at`, which clocks of two hosts can tie or reverse. The host record already holds a growing `rev`. Closed by: MEDULLA-SDLC-R040.2
 - R-20: Checked the engine methods of `ide-drafts.md` against `engine-changesets.md` of arbora. Mismatches go to the arbora owner in the reconcile report. Closed by: MEDULLA-SDLC-R040.2. The arbora owner edits `engine-changesets.md`.
