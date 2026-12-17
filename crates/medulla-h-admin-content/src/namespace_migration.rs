@@ -895,10 +895,11 @@ async fn submit(
             engine_principal(&state.isolation.system_agent_ids()),
         )
     };
+    let key = operation_key(graph, &method)?;
     let context = if anonymous {
-        VerifiedRequestContext::anonymous_local(Some(format!("{MIGRATION_SERVICE}:{graph}")))
+        VerifiedRequestContext::anonymous_local(Some(key))
     } else {
-        migration_context(&server, graph, &principal?)?
+        migration_context(&server, key, &principal?)?
     };
     let request = medulla_protocol_types::protocol::Request {
         id: 0,
@@ -914,6 +915,24 @@ async fn submit(
         None => Ok(()),
         Some(refusal) => Err(refusal.to_string()),
     }
+}
+
+/// The idempotency key of one rewrite: the graph and a digest of the rewrite itself.
+/// A graph's pass submits several rewrites (remove an edge, remove a node, add the
+/// renamed node, add the renamed edge); the kernel binds a key to exactly one
+/// operation, so a key naming only the graph let the first rewrite commit and
+/// refused the rest `IDEMPOTENCY_CONFLICT`, leaving the graph half rewritten. A key
+/// derived from the rewrite's own content is unique per rewrite and the same on a
+/// re-delivered pass, so a replay returns the recorded result instead of writing twice.
+fn operation_key(graph: &str, method: &Method) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let body = serde_json::to_vec(method).map_err(|error| {
+        format!("{MIGRATION_REFUSED}: a planned rewrite does not encode: {error}")
+    })?;
+    Ok(format!(
+        "{MIGRATION_SERVICE}:{graph}:{}",
+        hex::encode(Sha256::digest(&body))
+    ))
 }
 
 /// The System identity the migration acts as: the deployment's one registered
@@ -944,13 +963,13 @@ fn engine_principal(system_agent_ids: &[String]) -> Result<String, String> {
 /// holding exactly [`MIGRATION_SCOPES`]. The claims are hand-minted from the
 /// deployment's own policy — the shape [`VerifiedRequestContext::anonymous_local`]
 /// uses for the engine's own work — never a fixed service actor: the migration is
-/// the engine rewriting its own stored namespaces. Each dispatch gets
-/// a fresh nonce and an operation key naming the graph; every rewrite is an
-/// idempotent IRI substitution, so a re-delivered pass converges on the same
-/// graph instead of writing twice.
+/// the engine rewriting its own stored namespaces. Each dispatch gets a fresh
+/// nonce and the rewrite's own operation key (see [`operation_key`]); every
+/// rewrite is an idempotent IRI substitution, so a re-delivered pass converges on
+/// the same graph instead of writing twice.
 fn migration_context(
     server: &medulla_server_api_knob_config::server_context::ServerContext,
-    graph: &str,
+    key: String,
     principal: &str,
 ) -> Result<VerifiedRequestContext, String> {
     let policy = server.request_policy()?;
@@ -972,7 +991,7 @@ fn migration_context(
             priority: None,
             delegation_id: None,
         },
-        format!("{MIGRATION_SERVICE}:{graph}"),
+        key,
         Some(medulla_types_contract::contract::Nonce::minted()),
     ))
 }
@@ -1266,12 +1285,16 @@ mod tests {
 
         // The mint gives the engine its one System identity: principal and
         // agent id both the System identity, the deployment's own tenant, the row's
-        // scope set, no delegation, no acting host, and an operation key
-        // naming the graph it rewrites.
+        // scope set, no delegation, no acting host, and the operation key the
+        // caller derived for the rewrite.
         let server = medulla_server_api_knob_config::server_context::ServerContext::fixture();
         let policy = server.request_policy().expect("the fixture policy");
-        let context = super::migration_context(&server, "tenant-graph", "service:operator")
-            .expect("the mint");
+        let context = super::migration_context(
+            &server,
+            "namespace-migration:tenant-graph:d1".to_string(),
+            "service:operator",
+        )
+        .expect("the mint");
         assert!(context.is_authenticated());
         assert_eq!(context.principal(), "service:operator");
         assert_eq!(context.agent_id(), "service:operator");
@@ -1281,7 +1304,7 @@ mod tests {
         assert!(context.acting_host().is_none());
         assert_eq!(
             context.idempotency_key(),
-            "namespace-migration:tenant-graph"
+            "namespace-migration:tenant-graph:d1"
         );
     }
 }
