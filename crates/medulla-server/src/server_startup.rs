@@ -1715,7 +1715,7 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
         .open(&marker)?;
     file.write_all(ANONYMOUS_MARKER_BYTES)?;
     file.sync_all()?;
-    std::fs::File::open(root)?.sync_all()?;
+    medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
 }
 

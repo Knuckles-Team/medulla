@@ -872,8 +872,7 @@ impl ExactRetirement {
 
 #[cfg(test)]
 pub(super) fn sync_directory(path: &Path) -> Result<(), String> {
-    File::open(path)
-        .and_then(|directory| directory.sync_all())
+    crate::durable_directory::sync_directory(path)
         .map_err(|error| format!("fsync direct-state directory: {error}"))
 }
 

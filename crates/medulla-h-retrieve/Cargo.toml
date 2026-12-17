@@ -12,6 +12,7 @@ name = "medulla_h_retrieve"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 async-trait = "0.1"
 hex = "0.4"

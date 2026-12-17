@@ -17,6 +17,8 @@ fi
 #     SOURCE package (no compiled `.so`), and cwd is on sys.path for `python -c`,
 #     so importing at the repo root would shadow the wheel and always fail.
 wheel="$(ls "$PWD"/dist/medulla-*.whl)"
+roundtrip="$PWD/scripts/release_server_roundtrip.py"
+if command -v cygpath >/dev/null 2>&1; then roundtrip="$(cygpath -w "$roundtrip")"; fi
 cd "${RUNNER_TEMP:-/tmp}"
 python - <<'PY'
 import importlib.metadata as metadata
@@ -75,3 +77,9 @@ print("windows server executable OK: medulla/_bin/medulla-server.exe")
 PY
     ;;
 esac
+# (6) The packaged server STARTS, WRITES, restarts and READS on this platform
+#     (MEDULLA-CONTRACT-R070.10). A wheel whose server cannot open its store must never be
+#     published: 3.3.3's Windows wheel installed and answered `--version`, yet its server
+#     exited at startup. This runs on every platform leg before its publish step; -I keeps
+#     the working directory off sys.path so the installed wheel is what is tested.
+python -I "$roundtrip"

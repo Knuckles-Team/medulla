@@ -8557,6 +8557,7 @@ dependencies = [
  "medulla-catalog-source-types",
  "medulla-core",
  "medulla-core-lifecycle",
+ "medulla-direct-state",
  "medulla-epistemic",
  "medulla-exec",
  "medulla-exec-incremental",
@@ -9487,6 +9488,7 @@ name = "medulla-persistence-shardops"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "medulla-direct-state",
  "medulla-isolation",
  "medulla-kernel",
  "medulla-lane-store",
@@ -11596,6 +11598,7 @@ dependencies = [
  "medulla-decision-run-types",
  "medulla-decision-stats-records",
  "medulla-decision-types",
+ "medulla-direct-state",
  "medulla-edge-index",
  "medulla-epistemic",
  "medulla-exec",
