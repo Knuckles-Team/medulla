@@ -1077,6 +1077,10 @@ async fn remember_thread_of(
     // (MEDULLA-DECISION-ENGINE-R651.11): a replay of the thread finds them stored and adds none.
     #[cfg(feature = "jobs")]
     let fresh = fresh_turns(ctx, conversation).await;
+    // MEDULLA-CONTRACT-R067.15: `memory_ingest` exists only with `query` (it
+    // embeds through the query-gated server-ops embedder), so the sealing call
+    // follows the same feature as the module.
+    #[cfg(feature = "query")]
     medulla_h_graph::graph_ops::memory_ingest::remember_thread(&mutation_ctx, conversation).await?;
     #[cfg(feature = "jobs")]
     if !fresh.is_empty() {

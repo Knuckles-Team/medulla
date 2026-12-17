@@ -53,6 +53,9 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
   aggregates the union, which is what the build activates; the assertion (equal sets
   across the three closures) is unchanged, and the workspace-hack crate and the gate
   are untouched.
+#### 2026-12-16: the codec size budget re-baseline is proposed (R006)
+
+- The scheduled run of 2026-12-16 measured `medulla_method_codec.wasm` at 16,549,530 bytes after `wasm-opt`, over the 14,000,000-byte budget; the release gate refused the artifact. The growth continues the wire-surface mechanism recorded in research.md ("Codec size budget"): serde code for request methods and variants added since the 2026-11-16 baseline. This change raises `MAX_BYTES` in `scripts/build_method_codec_wasm.py` to 18,000,000 and amends MEDULLA-CONTRACT-R006 accordingly. The row allows a raise only by an owner-approved change, so the amendment is pending owner approval; lowering stays free.
 
 #### 2026-12-07: the idiom-conversion program joins the R063 family (wave-0)
 

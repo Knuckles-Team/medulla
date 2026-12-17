@@ -56,7 +56,11 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 
 [features]
 # MEDULLA-FEDERATED-QUERY-R721.1: `ModalityContract` for `TableSnapshotRow` (the SQL modality).
-contract = ["dep:medulla-modality"]
+# MEDULLA-CONTRACT-R067.15: the contract implements `ModalityContract` for
+# `TableSnapshotRow`, which lives in the `sql`-gated `tables` module — the same
+# pairing every sibling modality crate uses (tsdb: redb-store+traces, rdf:
+# owl+sparql). Without `sql` the impl cannot see its own value type.
+contract = ["dep:medulla-modality", "sql"]
 query = ["medulla-types/query", "medulla-query-types/query"]
 dev-scope-grant = ["sql"]
 # MEDULLA-CONTRACT-R077.3: the white-box seams the store's test crate (medulla-table-store-tests) reaches.

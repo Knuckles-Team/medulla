@@ -1954,7 +1954,7 @@ medulla-server-cluster-tests = { path = "crates/medulla-server-cluster-tests" }
 medulla-server-served-tests = { path = "crates/medulla-server-served-tests" }
 medulla-served-test-harness = { path = "crates/medulla-served-test-harness" }
 medulla-server-served-handler-tests = { path = "crates/medulla-server-served-handler-tests" }
-medulla-store-apply-tests = { path = "crates/medulla-store-apply-tests" }
+medulla-store-apply-tests = { path = "crates/medulla-store-apply-tests", default-features = false }
 medulla-ann-codes-tests = { path = "crates/medulla-ann-codes-tests" }
 medulla-persistence-tests = { path = "crates/medulla-persistence-tests" }
 medulla-graph-core-tests = { path = "crates/medulla-graph-core-tests" }

@@ -41,6 +41,11 @@ jobs:
       - id: rust-toolchain
         uses: ./.github/actions/pinned-rust-toolchain
 
+      # The warm runner's own CPU share, not the CPU count: an LTO release
+      # compile of the larger crates at one job per core exhausts the runner
+      # memory and rustc is SIGKILLed (MEDULLA-FINANCE-PRIMITIVES-R900.6.1).
+      - uses: ./.github/actions/cgroup-build-jobs
+
       - name: Run the finance budget benchmark
         env:
           FINANCE_BUDGETS_REPORT: ${{ github.workspace }}/target-isolated/finance-budgets.json

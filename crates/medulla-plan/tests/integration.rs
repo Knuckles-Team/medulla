@@ -16,6 +16,9 @@ mod dag_oracle;
 #[cfg(feature = "query")]
 #[path = "differential_oracle.rs"]
 mod differential_oracle;
+// MEDULLA-CONTRACT-R067.15: the module drives the query-gated `evidence_forest`
+// module of the lib, like the other query-surface proofs in this binary.
+#[cfg(feature = "query")]
 #[path = "evidence_forest.rs"]
 mod evidence_forest;
 #[cfg(feature = "federation")]

@@ -918,10 +918,11 @@ fn remember_refuses_over_tenant_capacity() {
 
 // ---- MEDULLA-DECISION-ENGINE-R155: episodes and cross-session recall ----
 
-use medulla_work_types::memory::{
-    ConversationMessage, ConversationRecord, Episode, EpisodeScope, EpisodeSpec,
-    MemoryRememberResult, MessageRole,
-};
+// MEDULLA-CONTRACT-R067.15: the three conversation types feed the chat-thread
+// sealing proof below, which needs the query-gated `memory_ingest` module.
+#[cfg(feature = "query")]
+use medulla_work_types::memory::{ConversationMessage, ConversationRecord, MessageRole};
+use medulla_work_types::memory::{Episode, EpisodeScope, EpisodeSpec, MemoryRememberResult};
 
 pub(super) fn episodic(tenant: &str, id: &str, session: &str, timestamp_ms: i64) -> MemoryRecord {
     let mut item = record(tenant, id, MemoryTier::Episodic, "note of the session");
@@ -1304,6 +1305,8 @@ fn seal_again(
     .unwrap()
 }
 
+// MEDULLA-CONTRACT-R067.15: helper for the query-gated sealing proof below.
+#[cfg(feature = "query")]
 fn chat(tenant: &str, turns: &[(&str, MessageRole, i64)]) -> ConversationRecord {
     ConversationRecord::new(
         tenant,
@@ -1324,6 +1327,8 @@ fn chat(tenant: &str, turns: &[(&str, MessageRole, i64)]) -> ConversationRecord 
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R617.3
+// MEDULLA-CONTRACT-R067.15: the proof runs only where `memory_ingest` exists.
+#[cfg(feature = "query")]
 #[test]
 fn source_ingest_transcript_becomes_episodic_memory() {
     const MINUTE: i64 = 60_000;

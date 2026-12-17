@@ -642,6 +642,8 @@ harness = false
 name = "code_context"
 path = "benches/code_context.rs"
 harness = false
+# MEDULLA-CONTRACT-R067.15: the bench drives the query-gated `code_context`
+# module; like the other query benches here it compiles only with `query`.
 required-features = ["query"]
 
 # ── Query-understanding bench (MEDULLA-FEDERATED-QUERY-R651.6) ────────────────────────

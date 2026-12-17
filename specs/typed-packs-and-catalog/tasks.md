@@ -379,3 +379,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
 - [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
 - [x] T377 MEDULLA-TYPED-PACKS-R822 Every engine-issued commit of one served call carries its own attempt identity
+- [ ] T376 [US7] MEDULLA-TYPED-PACKS-R801.8 Glossary reads come from the ontology: `ReadGlossary` returns label, definition, superclass, source ontology and the defined flag per term, and a term without a definition is reported undefined

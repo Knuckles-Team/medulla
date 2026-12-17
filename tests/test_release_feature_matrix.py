@@ -469,3 +469,112 @@ def test_feature_matrix_builds_the_jobs_only_handler_crate(release_matrix):
 def test_full_contains_kvcache_server():
     root = tomllib.loads((ROOT / "Cargo.toml").read_text())
     assert "kvcache-server" in root["features"]["full"]
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R046.1")
+def test_root_dev_dependencies_do_not_force_features():
+    root = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    edge = root["dev-dependencies"]["medulla-store-apply-tests"]
+    assert edge.get("default-features") is False, (
+        "the dev-dependency edge must not force the crate's default features: "
+        "they enable medulla-store-apply/security, which the slim-server "
+        "profile leaves off for medulla-persistence"
+    )
+    assert "medulla-store-apply-tests/security" in root["features"]["security"], (
+        "the security profile must enable the test crate's security feature"
+    )
+
+
+# MEDULLA-CONTRACT-R067.15: the crate-isolation check compiles every workspace
+# member under its own default features. The eight members that failed the
+# scheduled main run carry the wiring that makes their default build compile:
+# feature edges, required-features and cfg gates that match the gated symbol.
+def _manifest(crate):
+    return tomllib.loads((ROOT / "crates" / crate / "Cargo.toml").read_text())
+
+
+def _bench(manifest, name):
+    return next(bench for bench in manifest["bench"] if bench["name"] == name)
+
+
+def _source(crate, *path):
+    return (ROOT / "crates" / crate / Path(*path)).read_text()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R067.15")
+def test_crate_isolation_feature_wiring():
+    # The decision fixtures module reads the dependency's fixtures module,
+    # which exists only with test-support; the dev-dep edge must carry it.
+    edge = _manifest("medulla-decision-types")["dev-dependencies"][
+        "medulla-decision-policy-types"
+    ]
+    assert "test-support" in edge["features"], (
+        "the dev-dependency edge must enable the fixtures feature its "
+        "crate's own decision_fixtures module reads"
+    )
+
+    # Benches that read feature-gated modules declare required-features.
+    assert _bench(_manifest("medulla-h-decide"), "task_context")[
+        "required-features"
+    ] == ["decide"], "the task_context bench reads a decide-gated export"
+    assert _bench(_manifest("medulla-plan"), "code_context")["required-features"] == [
+        "query"
+    ], "the code_context bench drives the query-gated module"
+
+    # The SQL modality contract implies the storage feature that holds its
+    # value type, the pairing every sibling modality crate uses.
+    assert "sql" in _manifest("medulla-table-store")["features"]["contract"], (
+        "contract must see TableSnapshotRow, which lives behind sql"
+    )
+
+    # A module that names a feature-gated symbol is gated by that feature,
+    # and its callers and proofs follow the same gate.
+    assert '#[cfg(feature = "query")]\npub mod memory_ingest;' in _source(
+        "medulla-h-graph", "src", "graph_ops.rs"
+    ), "memory_ingest embeds through the query-gated server-ops embedder"
+    assert (
+        '#[cfg(feature = "query")]\n'
+        "    medulla_h_graph::graph_ops::memory_ingest::remember_thread"
+        in _source(
+            "medulla-server-graph",
+            "src",
+            "dispatch",
+            "graph_pipeline",
+            "native_routes.rs",
+        )
+    ), "the sealing call must follow the module's query gate"
+    assert (
+        '#[cfg(feature = "query")]\n#[test]\n'
+        "fn source_ingest_transcript_becomes_episodic_memory"
+        in _source("medulla-h-graph", "src", "graph_ops", "memory_surface_tests.rs")
+    ), "the sealing proof must follow the module's query gate"
+
+    # Every write of the RLS owner key carries the security feature that
+    # gates the key in medulla-graph-core.
+    lines = _source("medulla-h-ingest-served", "src", "ingest_readback.rs").splitlines()
+    sites = [i for i, line in enumerate(lines) if "RLS_OWNER_ID_KEY" in line]
+    assert sites, "the readback module must still name the owner key"
+    for index in sites:
+        preceding = "\n".join(lines[max(0, index - 4) : index])
+        assert '#[cfg(feature = "security")]' in preceding, (
+            f"line {index + 1} names the owner key without the security gate"
+        )
+
+    # The shared replay fixture self-gates on the features of its two
+    # consumers, so the default test build never compiles the redb backend.
+    assert (
+        '#![cfg(all(feature = "redb", feature = "object-store", '
+        'feature = "test-support"))]'
+        in _source("medulla-persistence", "tests", "common", "replay_fixture.rs")
+    ), "the fixture writes through RedbBackend, which exists only with redb"
+
+    # The evidence-forest proof follows the lib module it drives.
+    assert '#[cfg(feature = "query")]\n#[path = "evidence_forest.rs"]' in _source(
+        "medulla-plan", "tests", "integration.rs"
+    ), "the proof reads the query-gated evidence_forest module"
+
+    # The machine inventory names the drain machine, which exists only with
+    # raft; the inventory module follows that feature.
+    assert '#[cfg(feature = "raft")]\nmod machine_inventory;' in _source(
+        "medulla-raft-xshard", "src", "tests", "mod.rs"
+    ), "the inventory reads crate::drain, which exists only with raft"

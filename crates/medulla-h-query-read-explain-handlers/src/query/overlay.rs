@@ -125,7 +125,6 @@ where
     M: MethodResult<Body = Vec<medulla_types::unified_row::UnifiedRow>, Encoding = encoding::Raw>,
     M::Encoding: EncodeRef<M::Body>,
 {
-    let req_id = txn.req_id;
     // MEDULLA-FEDERATED-QUERY-R731: an in-transaction plan is interactive by default, like the
     // served read: it runs no live reasoning and stays within the node budget of
     // `query.interactive_node_budget`. A caller-declared `analytical` class is honoured: the plan
@@ -145,8 +144,8 @@ where
         execute_rows(plan, &bounded)
     };
     match run_unified_overlaid_with(txn, plan, finish).await {
-        Ok(Ok(rows)) => result_response::<M>(req_id, &rows),
-        Ok(Err(msg)) => Response::err(req_id, msg),
+        Ok(Ok(rows)) => result_response::<M>(txn.req_id, &rows),
+        Ok(Err(msg)) => Response::err(txn.req_id, msg),
         Err(resp) => resp,
     }
 }

@@ -67,3 +67,4 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T062 [US1] MEDULLA-CQ-XSRC-R026 Declare `tracksTable` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-15, contract cdc-table-link)
 - [ ] T063 [US1] MEDULLA-CQ-XSRC-R027 Add the coversService and aliasOf chain axioms; document the requiresNutrient no-chain deviation (ledger M-4, M-9, M-16)
 - [ ] T064 [US1] MEDULLA-CQ-XSRC-R028 Add the census test over the pinned scion-sdk contract property list (Python and Rust)
+- [ ] T049 [US6] MEDULLA-CQ-XSRC-R004.6 Any answer that joins two sources states each join's grounding (a declared link property IRI) or shows it not connected, and an implied join refuses JOIN_UNGROUNDED
