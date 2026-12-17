@@ -1068,3 +1068,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
 - [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
+- [ ] T1064 [US7] MEDULLA-DECISION-ENGINE-R805.16 Meaning changes carry their evidence: Concept, Shape and Mapping revision subjects store their trace, evaluation and feedback evidence, and the history read returns the chain
+- [ ] T1065 [US7] MEDULLA-DECISION-ENGINE-R817.2 A scheduled interpretation evaluation drafts evaluated meaning revisions; the human review applies them and the next runs measure the effect
