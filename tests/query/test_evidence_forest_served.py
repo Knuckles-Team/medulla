@@ -143,8 +143,21 @@ def _one_hot(axis: int) -> list[float]:
 
 def _tokens(props: dict[str, Any]) -> int:
     """The tokens the engine charges a memory: a quarter of its stored properties'
-    bytes."""
+    bytes (the properties as stored, see `_stored_properties`)."""
     return max(1, math.ceil(len(msgpack.packb(props)) / 4))
+
+
+def _stored_properties(cl: Any, graph: str, node_id: str) -> dict[str, Any]:
+    """The node's properties as the engine stored them.
+
+    Every created node's properties are stamped at the commit chokepoint with the
+    verified tenant scope (MEDULLA-IDENTITY-R727.1), so the stored blob the forest
+    charges is larger than the properties the test sent.
+    """
+    stored = cl._send("GetNodeProperties", {"node_id": node_id}, graph)
+    if isinstance(stored, (bytes, bytearray)):
+        stored = msgpack.unpackb(stored, raw=False)
+    return stored
 
 
 # The bulk seed commits as BatchUpdate chunks instead of one AddNode RPC per
@@ -217,7 +230,8 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
                 graph,
             )
         # A budget that fits the supported facts and not one more memory.
-        budget = sum(_tokens(props[node_id]) for node_id in facts) + 4
+        stored = {node_id: _stored_properties(cl, graph, node_id) for node_id in props}
+        budget = sum(_tokens(stored[node_id]) for node_id in facts) + 4
         result = run_round(cl, graph, request(_SEED_PLAN, context_budget_tokens=budget))
         kept = set(_ids(result))
         premise = next(
@@ -230,7 +244,7 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
         assert set(dups) | set(conflicts) <= set(premise["dropped"])
         # The top-k baseline returns every neighbour at equal recall of the planted
         # facts.
-        baseline_tokens = sum(_tokens(item) for item in props.values())
+        baseline_tokens = sum(_tokens(item) for item in stored.values())
         assert premise["tokens_used"] * 10 <= baseline_tokens * 8
     finally:
         cl.tenants.delete(graph)
