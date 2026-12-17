@@ -151,14 +151,6 @@ repos:
   - id: lane-guard
 - repo: local
   hooks:
-  - id: check-bumpversion
-    name: validate bumpversion config
-    entry: |-
-      uvx --from bump2version==1.0.1 bump2version --config-file .config/bumpversion.cfg patch --dry-run --allow-dirty
-    language: system
-    pass_filenames: false
-    always_run: true
-    stages: [pre-push, manual]  # whole-repo scan (MEDULLA-CONTRACT-R053.7.1)
   - id: complexity-staged
     name: Complexity (cccc) - no NEW function over cyclomatic 10 / cognitive 15, none regressed
     entry: python3 scripts/check_complexity_staged.py

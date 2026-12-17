@@ -132,11 +132,6 @@ tools = ["vulture --version"]
 files = ["**/*.py", "tests/test_no_version_suffixes.py"]
 config = ["pyproject.toml"]
 
-[checks.check-bumpversion]
-files = ["pyproject.toml", ".config/bumpversion.cfg"]
-config = [".config/bumpversion.cfg"]
-tools = ["uvx --from bump2version==1.0.1 bump2version --version"]
-
 [checks.uv-lock]
 files = ["pyproject.toml", "uv.lock"]
 tools = ["uv --version"]

@@ -239,7 +239,7 @@ for its platform at `medulla/_bin/medulla-server` (`.exe` on Windows).
 - `docker/Dockerfile` builds the server image from the Linux `medulla` wheel staged in
   `docker/wheels`; `release.yml` jobs `server-image` and `server-manifest` push one image
   per architecture by digest and join them into one tag on `v*` tags.
-- The version moves with the engine through `.config/bumpversion.cfg`; the server has no
+- The version moves with the engine through `autoversioner`; the server has no
   separate version.
 
 ## Guardrails and the layer model
@@ -250,9 +250,9 @@ Before adding a crate, constant, predicate, table list, helper, gate or a second
 
 Summary in `AGENTS.md` "Release". Bump first, tag last. A tag on a commit with the previous version rebuilds the old version. PyPI then refuses it.
 
-1. Bump first: run `bump2version --config-file .config/bumpversion.cfg --no-tag patch` (or `minor`, `major`, or `--new-version X.Y.Z`). The wheel version is dynamic from `crates/medulla-pyengine/Cargo.toml` `[package].version`. The config also moves root `Cargo.toml`, `Cargo.lock`, `README.md` and `docker/Dockerfile`. Refresh the lock (`cargo update --workspace`) and any fixture that embeds the version. Then open the PR.
+1. Bump first: run `autoversioner bump patch` (or `minor`, `major`, or `autoversioner set X.Y.Z`). The wheel version is dynamic from `crates/medulla-pyengine/Cargo.toml` `[package].version`. The tool also moves root `Cargo.toml`, `Cargo.lock` and `docker/Dockerfile`. Refresh any fixture that embeds the version. Then open the PR.
 2. Merge the bump PR to `main`.
-3. On the merged `main` commit, confirm `crates/medulla-pyengine/Cargo.toml` and `current_version` in `.config/bumpversion.cfg` equal the intended `X.Y.Z`. PyPI must not have that version: `curl -s -o /dev/null -w '%{http_code}' https://pypi.org/pypi/medulla/X.Y.Z/json` prints `404`. Alternatively run `python3 -I <pipelines>/.github/actions/verify-release-version/verify_release_version.py --root . --ref refs/tags/vX.Y.Z` once it is on pipelines `main`.
+3. On the merged `main` commit, run `autoversioner check` and confirm the version it prints is the intended `X.Y.Z`. PyPI must not have that version: `curl -s -o /dev/null -w '%{http_code}' https://pypi.org/pypi/medulla/X.Y.Z/json` prints `404`. Alternatively run `python3 -I <pipelines>/.github/actions/verify-release-version/verify_release_version.py --root . --ref refs/tags/vX.Y.Z` once it is on pipelines `main`.
 4. Only then push the tag `vX.Y.Z` on that commit; `release.yml` triggers on `v*`.
 5. Confirm the `medulla` wheels and sdist are on PyPI at `X.Y.Z`.
 6. Tag on the wrong commit and nothing published: delete the tag and re-tag. Anything published: cut the next patch, because PyPI never accepts a file twice.

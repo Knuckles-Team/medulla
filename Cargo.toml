@@ -119,6 +119,11 @@ authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Rust-native durable multimodal and epistemic database for governed SI systems"
 license = "MIT"
 
+[[package.metadata.autoversioner.extra]]
+path = "docker/Dockerfile"
+template = "ARG EGS_VERSION={version}"
+reason = "The image build argument defaults to the release version and a build reads it before any wheel exists."
+
 [lib]
 name = "medulla"
 crate-type = ["rlib"]

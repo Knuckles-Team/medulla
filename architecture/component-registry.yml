@@ -3863,7 +3863,6 @@ components:
       - ".config/pre-commit.yaml"
       - ".config/repo-layout.toml"
       - ".config/importlinter.ini"
-      - ".config/bumpversion.cfg"
       - "scripts"
       - "docker"
       - "docs"
