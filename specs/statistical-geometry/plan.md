@@ -89,3 +89,7 @@ method outside the existing retrieval family is added.
 ## Cross-repo seams
 
 none
+
+## Withdrawn verification evidence
+
+- `MEDULLA-STATISTICAL-GEOMETRY-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.

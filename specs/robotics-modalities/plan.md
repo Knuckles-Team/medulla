@@ -162,3 +162,7 @@ filed in their owning connector repos when those repos exist; the two
 connector repos this direction names for streams and pin maps do not
 exist yet (research.md, Gap sweep), so nothing in this repo waits on
 them. The consumption rows are cited here, never duplicated.
+
+## Withdrawn verification evidence
+
+- `MEDULLA-ROBOTICS-MODALITIES-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
