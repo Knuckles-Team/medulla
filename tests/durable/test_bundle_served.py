@@ -151,7 +151,7 @@ async def _journey(suffix: str, tenant_b: str, socket_b: str) -> dict[str, Any]:
             "moved": moved,
             "again": again,
             "broken": broken,
-            "graphs": [name for name, _ in listed],
+            "graphs": [row["name"] for row in listed],
             "bad_graph": f"bad-{suffix}-{graph_a}",
         }
     finally:
