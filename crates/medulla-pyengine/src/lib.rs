@@ -194,14 +194,19 @@ pub fn create_graph(registry: &SharedRegistry, name: &str) -> Result<(), String>
 }
 
 /// The engine-created nodes a fresh graph carries: the exact set the served
-/// CreateGraph lifecycle seeds (2 catalog asset nodes + 8 catalog stored-query
-/// nodes + 1 named-graph marker = 11 nodes).
+/// CreateGraph lifecycle seeds (3 catalog asset nodes + 8 catalog stored-query
+/// nodes + 1 named-graph marker = 12 nodes).
 ///
 /// Every id and node shape mirrors its served counterpart:
 /// * the asset subject/class nodes are the RDF-lowered form of the emitter's
 ///   graph-registration triples (`medulla-catalog`'s `src/emit.rs`
 ///   `asset_node`/`encode` plus `medulla-rdf`'s `src/mapping.rs`
 ///   `subject_id`/`term_node_id` — a lowered IRI is a `<IRI>` node id);
+/// * the `cat:Asset` node is the parent typing the served write path
+///   materializes (MEDULLA-TYPED-PACKS-R108.6, `materialize_parent_asset_types`
+///   in `medulla-h-sparql`'s `src/rdf/catalog_guard.rs`): an asset subject
+///   typed `cat:KnowledgeGraph` is also typed `cat:Asset`, and the graph core
+///   indexes that object IRI as a node, so the served count carries it;
 /// * the query/head nodes and their properties are what `medulla-h-query`'s
 ///   `seed_catalog_queries`/`catalog_query_seed_nodes` write for the four
 ///   registered queries (R108.17);
@@ -227,6 +232,14 @@ fn seed_engine_created_nodes(core: &GraphCore, graph_name: &str) {
         }),
     );
     seed_node(core, format!("<{class_iri}>"), json!({}));
+    // MEDULLA-TYPED-PACKS-R108.6: the served write path also types the asset
+    // subject `cat:Asset` (its class sits at or below `cat:Asset`), and the
+    // graph core indexes that object IRI as a node — the seed replicates it.
+    seed_node(
+        core,
+        "<https://knuckles-team.github.io/ontology/catalog#Asset>".to_string(),
+        json!({}),
+    );
 
     // 2. The catalog stored queries (R108.17): each registered query's version
     //    node and head node, in the shape `StoredQueryPut` publishes.
@@ -1132,27 +1145,30 @@ mod tests {
         core.add_node("n1".to_string(), payload.clone());
         assert_eq!(core.get_node_properties("n1"), Some(payload));
         assert!(core.has_node("n1"));
-        // The 11 engine-created nodes `create_graph` seeds (the served
+        // The 12 engine-created nodes `create_graph` seeds (the served
         // lifecycle's seeding, replicated) + `n1` — the same accounting the
         // served `NodeCount` carries.
-        assert_eq!(core.node_count(), 12);
+        assert_eq!(core.node_count(), 13);
     }
 
     #[test]
     fn fresh_graph_seeds_the_engine_created_nodes() {
         // A fresh graph is never pristine: the served CreateGraph lifecycle
-        // seeds 2 catalog asset nodes + 8 catalog stored-query nodes + 1
+        // seeds 3 catalog asset nodes + 8 catalog stored-query nodes + 1
         // named-graph marker. The embedded `create_graph` replicates the same
         // node set, so a parity `NodeCount` agrees across both transports.
         let registry = new_registry();
         create_graph(&registry, "kg").unwrap();
         let core = resolve_core(&registry, "kg").unwrap();
-        assert_eq!(core.node_count(), 11);
+        assert_eq!(core.node_count(), 12);
         // The catalog emitter's graph-registration asset (R108.3): subject + class.
         assert!(core.has_node("<urn:medulla:asset:graph:kg>"));
         assert!(core.has_node(
             "<https://knuckles-team.github.io/ontology/catalog#KnowledgeGraph>"
         ));
+        // The `cat:Asset` parent typing (R108.6): the object node the served
+        // write path materializes for the asset subject's class.
+        assert!(core.has_node("<https://knuckles-team.github.io/ontology/catalog#Asset>"));
         // The catalog stored queries (R108.17): one registered query's version
         // node and head node (the full set is the four registered queries).
         assert!(core.has_node("stored_query:catalog.critical_gaps:1"));
