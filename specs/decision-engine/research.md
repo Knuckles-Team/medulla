@@ -1459,6 +1459,10 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Reviewer: independent-review-split-A
 - R-1: R801.9 was checked against `usage_groups`, `usage_watermark`, `GroupAcc`, `UsageGroupBy`, `UsageGroupRollup`, the currency `PARAMETER_INVALID` and its five tests. All hold; the Outcome is shortened. Closed by: MEDULLA-DECISION-ENGINE-R801.9
 - R-2: R829.4 was checked against `catalog_rank_feature_schema`, `handle_agent_component`, the Python mirror and both tests. All hold, and its `n/a` cells are true. Closed by: MEDULLA-DECISION-ENGINE-R829.4
+- R-91: A stale proof can keep a node conforming. Closed by: MEDULLA-DECISION-ENGINE-R652.16
+- R-92: A hostile export can crash the engine. Closed by: MEDULLA-DECISION-ENGINE-R652.18
+- R-93: A receipt can read as a current proof. Closed by: MEDULLA-DECISION-ENGINE-R652.17
+
 ## Grounding
 
 - Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283` (`dispatch_decision_methods`) serves every decision method of this spec.
@@ -1482,6 +1486,11 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Cross-repo rows: `ARBORA-OPS-R053.3` consumes the retrieval plan of `MEDULLA-DECISION-ENGINE-R029.3`.
 - Cross-repo rows: `MERISTEM-HARNESS-CYCLE-R007.1` consumes the step verdict of `MEDULLA-DECISION-ENGINE-R121.100`.
 - Cross-repo rows: `MEDULLA-SRC-AUTH-R011.2` and `MEDULLA-REPO-INGEST-R006.1` feed `MEDULLA-DECISION-ENGINE-R038.2` and `MEDULLA-DECISION-ENGINE-R826`.
+- Ranking entry: the `Decide` question registry (`crates/medulla-decision-types`). Consumer MEDULLA-NETWORK-DESIGN-R001.7.
+- Proof standing: `crates/medulla-epistemic/src/claims.rs:38` (`proof_standing`), `:52` (`receipt_standing`).
+- Validation: `crates/medulla-shacl/src/validate.rs:40` (`validate`), `crates/medulla-shacl/src/report.rs:34` (`ValidationResult`).
+- Worker admission: MEDULLA-PLACEMENT-R002.1 and R002.4.
+- Cross-repo row: CONN-LEAN-MCP-R010 (the proof export).
 
 ## Assumptions
 
@@ -1492,6 +1501,8 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - A-5: A row whose kernel exists but has no production caller is still undelivered. Status: decided D-1. Decision: the row keeps its chain and its delivery wires the caller.
 - A-6: A row that names a bench group needs that group to exist. Status: decided D-2. Decision: the bench clause stays and its delivery adds the group.
 - A-7: A served path may validate before the kernel and shadow kernel codes. Status: decided D-4. Decision: the served reading holds for the listed rows.
+- A-91: An independent checker accepts the export format that the pinned toolchain emits. Status: decided D-91. Decision: the checker reads the format version of the export header and refuses an unsupported version. The first change measures compatibility with the pinned toolchain before the row lands.
+- A-92: A hostile export can crash or exhaust the checker. Status: decided D-91. Decision: the checker runs only as a bounded worker process.
 
 ## Gap sweep
 
@@ -1504,6 +1515,15 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - performance: MEDULLA-DECISION-ENGINE-R178.3
 - deploy: MEDULLA-DECISION-ENGINE-R067
 - non-goals: n/a: the spec fetches no web pages and serves no admission or auth, which arbora owns
+- crud: MEDULLA-DECISION-ENGINE-R652.17
+- consumers: MEDULLA-DECISION-ENGINE-R652.17
+- config: n/a: knobs are in R652.18
+- docs: n/a: the spec documents the change
+- observability: n/a: no new trace event beyond the rows
+- security-privacy: MEDULLA-DECISION-ENGINE-R652.17
+- performance: MEDULLA-DECISION-ENGINE-R652.17
+- deploy: n/a: no deployment change
+- non-goals: n/a: other owners file their parts
 
 ## Contradictions
 
@@ -1526,6 +1546,12 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - C-13: R753.750 says the verdict carries no uncertainty bound. The code has `StepCheck.interval` and the `Uncertain` outcome (`crates/medulla-decision-statistical-types/src/decision/trajectory_verdict.rs:134`). Resolution: decided D-11.
 - C-15: R830.6 claims a loop in two writes, so a partial failure is possible. Resolution: decided D-12.
 - C-14: R615.2.2 now states the merge-by-target rule of `crates/medulla-decision-stats/src/decision/writeback.rs:462`. Resolution: resolved MEDULLA-DECISION-ENGINE-R615.2.2, whose text follows the code.
+- same-repo: none found
+- cross-repo-index: none found
+- constitution: C-91 below
+- ecosystem-boundaries: C-92 below
+- C-91: Constitution `R-I` says no second store, and the proof checker is a second process. Resolution: decided D-91. The worker holds no data, reads one export and returns a verdict.
+- C-92: MEDULLA-LEAN-JUSTIFICATION-R001 says the engine never spawns the prover. A checker is not a prover and spawns no Lean process. Resolution: decided D-91. The `lean-boundary` gate still holds because the worker never calls `lean` or `lake`.
 
 ## Decisions
 
@@ -1549,6 +1575,10 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Drop the bench clauses of unbuilt groups. Rejected: article R-III needs a named benchmark for every row.
 - Add a parallel wire enum for harness replay codes. Rejected: R010.100 allows one refusal taxonomy with no parallel enum.
 - Keep the unregistered refusal names as detail strings. Rejected: a caller cannot branch on a detail string.
+- Re-check inside the engine process. Rejected: an untrusted export can exhaust memory or panic. The engine holds every tenant's data.
+- Trust the connector receipt alone. Rejected: the receipt is believed, not `verified`. The level is shown as `receipt_only`.
+- Run the Lean kernel again in the connector as the second check. Rejected: the same kernel is not independent.
+- A SHACL-SPARQL constraint for the proof rule. Rejected: the SPARQL engine omits aggregates and `EXISTS`, and a named component is testable by its four messages.
 
 ## Review
 
@@ -1692,3 +1722,6 @@ Question: does a pretrained time-series forecasting model help the engine, and w
 - Health measures: the connector `wger-agent` serves `wger_get_weight_entries` and `wger_get_measurements`.
 - Inventory and sales: the connector `erpnext-agent` serves `erpnext_run_report`, which returns stock and sales reports. A daily series is built from a saved report, so the first run uses the series the engine ingests from it.
 - Finance: only through R103 and the existing propose-only rows.
+## Decision: independent proof checking and the proof shape (R652.15 to R652.19)
+
+- D-91: The graph validates a proof requirement as data. The engine derives facts from the one evidence path (R652.15). A named SHACL component reads them (R652.16). An independent check is evidence of its own kind (R652.17) produced by a bounded worker process (R652.18). The standing predicate stays one function.

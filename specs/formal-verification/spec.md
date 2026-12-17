@@ -61,6 +61,7 @@ As a governance owner, I need a stale or failing proof to enter a bounded repair
 - **FR-010**: the quantum simulator model proves unitarity, matrix semantics and stabilizer correctness. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.9`.
 - **FR-011**: the geometry kernels are proven deterministic and within their stated bounds. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.10`.
 - **FR-012**: the time-series aggregate merge equals a single-pass computation within the declared bound. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.11`.
+- **FR-013**: The first theorem the engine proves about itself is the merge-law theorem, re-checked independently. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.12`.
 
 ## Success Criteria
 
@@ -68,6 +69,7 @@ As a governance owner, I need a stale or failing proof to enter a bounded repair
 - **SC-002**: no stale proof is ever reported verified by the spec-status gate, the architecture export or any served read. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.3`.
 - **SC-003**: every modelled kernel's differential oracle agrees with the compiled reference within the declared bound, and no float kernel carries an exactness claim. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.5`, `MEDULLA-FORMAL-VERIFICATION-R001.6`.
 - **SC-004**: the repair loop terminates with one recorded outcome per attempt and never fabricates a proof or a receipt. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.7`.
+- **SC-005**: The merge-law claim goes stale when the merge code changes. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.12`.
 
 ## Assumptions
 

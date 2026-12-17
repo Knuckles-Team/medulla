@@ -1090,3 +1090,19 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1108 [US10] MEDULLA-DECISION-ENGINE-R910.7 A forecast is never a deterministic input of finance sizing or backtests
 - [ ] T1109 [US10] MEDULLA-DECISION-ENGINE-R910.8 Wiring: the connector tool and the engine meet at two named call sites
 - [ ] T1110 [US10] MEDULLA-DECISION-ENGINE-R910.9 Hot-path proof: selection follows the backtest and abstains when thin
+- [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R905 Add QuestionKind::AgentAdmission and its handler with the endpoint-configured limit, the reserved chat share and the class priorities. Bound to crates/medulla-h-decide-family-tests/src/decide/stat_tests/agent_admission_tests.rs::the_reserved_chat_share_is_never_spent_by_background_admissions.
+- [ ] T1067 [US1] MEDULLA-DECISION-ENGINE-R704.7 Add the test-binding list and the tested flag to the playbook model. Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_playbook_is_tested_only_with_recorded_bindings.
+- [ ] T1068 [US1] MEDULLA-DECISION-ENGINE-R704.8 Split the playbook triage answer into run (tested and approved playbook) and propose, with a per-run receipt for destructive steps. Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_a_receipt.
+- [ ] T1069 [US1] MEDULLA-DECISION-ENGINE-R704.9 Add the recurrence counter and the playbook lifecycle (Proposed, Approved, AutoRunnable). Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_recurring_incident_proposes_a_playbook.
+- [ ] T1070 [US1] MEDULLA-DECISION-ENGINE-R817.3 Add the skill, tool, code and connector-work proposal kinds to the interpretation loop's proposal carrier. Bound to tests/decide/test_interpretation_loop_served.py::test_a_finding_proposes_skill_tool_code_or_connector_work.
+- [ ] T1071 [US1] MEDULLA-DECISION-ENGINE-R704.10 Add the host-health event mapping into triage. Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_host_health_finding_enters_triage_on_the_machine.
+- [ ] T1072 [US1] MEDULLA-DECISION-ENGINE-R704.11 Add the served journey over the fixture playbooks. Bound to tests/decide/test_playbook_journey_served.py::test_issue_to_auto_heal_and_issue_to_approved_playbook.
+
+## Network ranking and independent proof checking
+
+- [ ] T1111 [US1] MEDULLA-DECISION-ENGINE-R906 The question `network.rank` orders surviving network candidates
+- [ ] T1112 [US1] MEDULLA-DECISION-ENGINE-R652.15 Proof standing is materialised as graph facts
+- [ ] T1113 [US1] MEDULLA-DECISION-ENGINE-R652.16 A shape may require a current proof
+- [ ] T1114 [US1] MEDULLA-DECISION-ENGINE-R652.17 A receipt is believed. An independent check confirms it
+- [ ] T1115 [US1] MEDULLA-DECISION-ENGINE-R652.18 The independent checker runs as a bounded worker process
+- [ ] T1116 [US1] MEDULLA-DECISION-ENGINE-R652.19 Hot-path proof: the graph refuses to finalise without a proof

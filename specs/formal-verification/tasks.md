@@ -33,3 +33,7 @@ Tasks follow the implementation order, producer first: the pin and the registry 
 ## Verification
 
 - [ ] T012 [US1] MEDULLA-FORMAL-VERIFICATION-R001 run the repo gates and the spec gate; confirm SC-001 through SC-004; open the landing PR with a `Spec:` trailer citing the delivered rows and the bound tests above.
+
+## First theorem
+
+- [ ] T013 [US1] MEDULLA-FORMAL-VERIFICATION-R001.12 The first machine-checked theorem about the engine: the merge laws

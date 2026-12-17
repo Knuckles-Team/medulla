@@ -153,6 +153,8 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **FR-017**: Task plans carry branch, join, decision and approval-wait steps, and process decisions evaluate DMN tables and gateway branches. Rows: `MEDULLA-DECISION-ENGINE-R134.111.14`, `MEDULLA-DECISION-ENGINE-R180`.
 - **FR-018**: A request text finds a stored program by embedding similarity and binds its parameters; reported replay fallbacks demote it. Rows: `MEDULLA-DECISION-ENGINE-R135.16`, `MEDULLA-DECISION-ENGINE-R135.17`.
 - **FR-019**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
+- **FR-020**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
+- **FR-021**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
 
 ## Success Criteria
 
@@ -165,6 +167,8 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **SC-007**: Decide meets its latency budget at 64 candidates and 32 capabilities. Rows: `MEDULLA-DECISION-ENGINE-R178`.
 - **SC-008**: Each refusal code is unique and registered once. Rows: `MEDULLA-DECISION-ENGINE-R010.100`.
 - **SC-009**: A pretrained forecasting model never ranks ahead of a baseline on a kind of series where its backtest does not beat both. Rows: `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.9`.
+- **SC-010**: A node with a missing, stale, nonstandard or low-level proof yields one violation of that kind. Rows: `MEDULLA-DECISION-ENGINE-R652.16`.
+- **SC-011**: A hostile export never takes down the engine process. Rows: `MEDULLA-DECISION-ENGINE-R652.18`.
 
 ## Assumptions
 

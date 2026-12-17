@@ -18,12 +18,16 @@
 - Config: `crates/medulla-work-types/src/scheduler_config.rs:887` (`reasoning.prover_max_steps`).
 - Existing rows: `MEDULLA-FEDERATED-QUERY-R006`, `MEDULLA-FEDERATED-QUERY-R068`, `MEDULLA-DECISION-ENGINE-R652.3`, `MEDULLA-DECISION-ENGINE-R652.10`, `MEDULLA-DECISION-ENGINE-R652.11`, `MEDULLA-DECISION-ENGINE-R034`.
 - Cross-repo row: `CONN-LEAN-MCP-R001` (the check tool and the receipt fields).
+- Adapter: `crates/medulla-prover/src/lean_adapter.rs:155`. The network adapter reuses its transport (R009.1).
+- Types: `crates/medulla-types/src/proof.rs:92` (`ProofReceipt`).
+- Cross-repo row: CONN-LEAN-MCP-R033 (the network check tool).
 
 ## Assumptions
 
 - A-1: The connector returns the receipt fields the engine records. Status: resolved-by-fact `crates/medulla-prover/src/lean_adapter.rs:155`. Decision: the receipt rides the result unchanged.
 - A-2: The engine depends on the door only at run time, through one configured URL. Status: resolved-by-fact `crates/medulla-prover/src/lean_adapter.rs:216`. Decision: with the URL or the pin absent, every check refuses `PROVER_UNAVAILABLE`.
 - A-3: One predicate decides whether a receipt proves a claim. Status: resolved-by-fact `crates/medulla-epistemic/src/claims.rs:39`. Decision: `proof_standing` is the only predicate.
+- A-9: The connector states the level of each claim. Status: decided D-9. Decision: the engine validates the level against the receipt and refuses a proved claim with no passing receipt.
 
 ## Gap sweep
 
@@ -36,6 +40,15 @@
 - performance: MEDULLA-LEAN-JUSTIFICATION-R004
 - deploy: MEDULLA-LEAN-JUSTIFICATION-R001
 - non-goals: n/a: the engine never runs the toolchain and files no served justification operation
+- crud: MEDULLA-LEAN-JUSTIFICATION-R009.2
+- consumers: MEDULLA-LEAN-JUSTIFICATION-R009.2
+- config: n/a: no knob beyond R004
+- docs: n/a: the spec documents the change
+- observability: n/a: no new trace event beyond the rows
+- security-privacy: MEDULLA-LEAN-JUSTIFICATION-R009.2
+- performance: MEDULLA-LEAN-JUSTIFICATION-R009.2
+- deploy: n/a: no deployment change
+- non-goals: n/a: other owners file their parts
 
 ## Contradictions
 
@@ -50,12 +63,19 @@
 - C-5: R001 and the spec said a second registration is a build-time refusal. `crates/medulla-prover/src/port.rs:327` refuses at run time with `PROVER_BACKEND_ALREADY_REGISTERED`. Resolution: resolved; the text now says so.
 - C-6: R006 named a verdict import that calls the mapping. `verdict_evidence_class` has no production caller. Resolution: decided D-6.
 - C-7: R002 and R003 omitted `PROVER_UNAVAILABLE` and the matrix named no scope for the served method. Resolution: resolved; the rows list the codes and the matrix names `reasoning:run` (`crates/medulla-capabilities/src/domains/query.rs:78`).
+- same-repo: none found
+- cross-repo-index: none found
+- constitution: none found
+- ecosystem-boundaries: none found. The connector proves and the engine records
+- C-9: R001 says one adapter, and R009 adds a second tool call. Resolution: decided D-9. One adapter, one transport, two tool calls.
 
 ## Alternatives
 
 - The engine runs the toolchain itself. Rejected: the engine never spawns a toolchain.
 - The engine calls the connector through the arbora door. Rejected: it inverts the dependency direction (D-1).
 - A second receipt type for the query wire. Rejected: one receipt type has one anchor.
+- A second backend adapter for network checks. Rejected: R001 requires one adapter.
+- Store a claim level inside `ProofReceipt`. Rejected: the receipt has seven pinned fields.
 
 ## Review
 
@@ -68,3 +88,8 @@
 - R-5: R002 and R003 listed too few refusals, and the authz cells named no scope. Closed by: MEDULLA-LEAN-JUSTIFICATION-R002
 - R-6: Two matrix cells of R005 named an import lock that the code does not show. Closed by: MEDULLA-LEAN-JUSTIFICATION-R005
 - R-7: The door call has no credential, and R001 said authz was n/a. Closed by: decided D-5
+- R-9: A weaker claim can read as proved. Closed by: MEDULLA-LEAN-JUSTIFICATION-R009.2
+
+## Decision: network claims (R009)
+
+- D-9: The claim level is data of a new evidence kind. The one standing predicate ignores every level except a passing receipt with standard axioms.

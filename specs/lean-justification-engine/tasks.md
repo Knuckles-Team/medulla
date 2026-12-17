@@ -28,3 +28,9 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T011 [US1] MEDULLA-LEAN-JUSTIFICATION-R003 open the landing PR with a `Spec:` trailer citing the delivered rows and the bound tests above.
 - [ ] T012 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.1 model the subsystem in the planned model file, prove `lj/proves_edge_binds_content_hash` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proves_edge.py::test_stale_edge_never_reports_proven` (planned).
 - [ ] T013 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.2 model the subsystem in the planned model file, prove `lj/answers_carry_current_proofs` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proof_carrying_answers.py::test_standing_reads_proven_only_while_current` (planned).
+
+## Network claims
+
+- [ ] T014 [US1] MEDULLA-LEAN-JUSTIFICATION-R009 Network claims keep their level (rollup)
+- [ ] T015 [US1] MEDULLA-LEAN-JUSTIFICATION-R009.1 The network check result type carries a level per claim
+- [ ] T016 [US1] MEDULLA-LEAN-JUSTIFICATION-R009.2 Each claim lands as evidence. The level is kept
