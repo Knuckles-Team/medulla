@@ -35,6 +35,16 @@ impl Digest256 {
         hasher.update(bytes);
         Self(hasher.finalize().into())
     }
+
+    /// The first 16 lowercase hex digits (8 bytes) of [`Self::framed`] over `fields`: the
+    /// stable short form of a persisted or wire-visible derived id. Unlike `DefaultHasher`,
+    /// whose algorithm std does not promise across Rust versions, it is fixed by this crate.
+    /// `domain` must be non-empty (every caller passes a literal tag).
+    pub fn short_id(domain: &[u8], fields: &[&[u8]]) -> String {
+        let digest = Self::framed(domain, fields).unwrap_or_else(|_| Self::sha256(domain));
+        digest.to_hex()[..16].to_string()
+    }
+
     pub fn framed(domain: &[u8], fields: &[&[u8]]) -> Result<Self, String> {
         if domain.is_empty() || domain.len() > u32::MAX as usize {
             return Err("digest domain is empty or too large".into());

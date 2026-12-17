@@ -1117,8 +1117,10 @@ mod tests {
             medulla_query_types::wire::Plan::new(vec![medulla_query_types::wire::Op::Scan {
                 label: "Issue".into(),
             }]);
+        let canonical = medulla_types_contract::contract::canonical_value_of(&plan)
+            .expect("canonical query plan");
         let expected =
-            Digest256::sha256(&rmp_serde::to_vec_named(&plan).expect("serialize query plan"));
+            Digest256::sha256(&rmp_serde::to_vec_named(&canonical).expect("serialize query plan"));
         assert_eq!(canonical_plan_digest(&plan).expect("digest plan"), expected);
     }
 

@@ -408,14 +408,14 @@ impl SqlObdaSource {
         #[cfg(feature = "federation-sql")]
         medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, share.allow())?;
         let executor = federation_sql_executor(dsn, share)?;
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        dsn.hash(&mut hasher);
         Ok(Self {
             table: table.to_string(),
             dialect,
             executor,
-            source_key: Some(format!("{:016x}", hasher.finish())),
+            source_key: Some(medulla_types_contract::contract::Digest256::short_id(
+                b"eg/obda-source-key/v1",
+                &[dsn.as_bytes()],
+            )),
         })
     }
 }

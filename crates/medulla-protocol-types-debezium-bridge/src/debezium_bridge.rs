@@ -497,4 +497,30 @@ mod row_digest_tests {
         assert_eq!(row_digest_of(Some(&first)), expected);
         assert_eq!(row_digest_of(Some(&second)), expected);
     }
+
+    /// The whole event path: a captured event whose row has no `id` column is keyed by the
+    /// digest of the row, and that key, the content version and the stored properties follow
+    /// from the row alone, whatever order the connector wrote its columns in.
+    #[test]
+    fn the_event_path_is_the_same_for_one_row_in_either_column_order() {
+        let event = |after: &str| -> DebeziumChangeEvent {
+            let wire = format!(
+                r#"{{"op":"create","source":{{"db":"gramps","table":"person","position":"0/1A2B3C","ts_ms":1000}},"before":null,"after":{after}}}"#
+            );
+            serde_json::from_str(&wire).unwrap()
+        };
+        let first = event(r#"{"name":"é","id2":{"b":1,"a":2}}"#);
+        let second = event(r#"{"id2":{"a":2,"b":1},"name":"é"}"#);
+        let key = "gramps.person:45186ee2ccb03f8b79e38a003ca0c89f73434263492e0e9602bb4efe81b97557";
+        assert_eq!(first.node_id(), key);
+        assert_eq!(second.node_id(), key);
+        let one = first.to_draft("envelope-1", "batch-1").unwrap();
+        let two = second.to_draft("envelope-1", "batch-1").unwrap();
+        assert_eq!(one.content_version.object_id, key);
+        assert_eq!(one.content_version.digest, two.content_version.digest);
+        assert_eq!(
+            one.content_version.digest,
+            "45186ee2ccb03f8b79e38a003ca0c89f73434263492e0e9602bb4efe81b97557"
+        );
+    }
 }

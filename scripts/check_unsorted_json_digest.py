@@ -7,6 +7,10 @@ Hashing its `serde_json::to_vec` / `to_string` / `.to_string()` / `rmp_serde::to
 bytes yields a digest that follows the order a client wrote its keys in, which no
 independent client can reproduce.
 
+A second rule refuses a `DefaultHasher` result rendered into text (`format!` of
+`finish()`): such a hash is a stored or sent id, and std does not promise the algorithm
+across Rust versions. Use `Digest256::short_id`.
+
 The gate scans non-test Rust under `crates/`. In each function that feeds a hash sink
 (`Sha256::digest`, `Digest256::sha256`/`framed`, `sha256_hex`, `.update(`), it flags a
 serialization of a value the function itself names as a `Value`, a `Map`, a collection
@@ -109,12 +113,40 @@ SER = re.compile(
 )
 
 
+def _default_hasher_ids(path: str, body: str, line: int) -> list[tuple[str, int, str]]:
+    """A `DefaultHasher` result rendered into a string (`format!(.. finish() ..)`).
+
+    A hash rendered as text is an id that is stored or sent; std does not promise the
+    algorithm across Rust versions. A `finish()` kept as a number (a lock stripe, a
+    process-local cache key) is not flagged.
+    """
+    if "DefaultHasher" not in body:
+        return []
+    found: list[tuple[str, int, str]] = []
+    for match in re.finditer(r"format!\s*\(", body):
+        depth = 0
+        end = match.end() - 1
+        while end < len(body):
+            if body[end] == "(":
+                depth += 1
+            elif body[end] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            end += 1
+        if "finish()" in body[match.start() : end]:
+            at = line + body.count("\n", 0, match.start())
+            found.append((path, at, "DefaultHasher rendered into an id"))
+    return found
+
+
 def scan(f, t):
     out = []
     k = t.find("#[cfg(test)]")
     if k >= 0:
         t = t[:k]
     for _name, body, line in fns(t):
+        out.extend(_default_hasher_ids(f, body, line))
         if not SINK.search(body) or OK.search(body):
             continue
         v = valuey(body)

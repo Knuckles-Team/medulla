@@ -21,13 +21,21 @@ impl<'a> GraphTxn<'a> {
         parent: Option<&str>,
         pose: &crate::scene::Pose,
     ) -> String {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        sequence.hash(&mut h);
-        parent.unwrap_or("").hash(&mut h);
-        // Hash the canonical pose JSON string so the seed depends on the pose too.
-        pose.to_json().to_string().hash(&mut h);
-        format!("scene:{:016x}", h.finish())
+        // The canonical pose JSON (keys sorted) so the id depends on the pose, not on the order
+        // its keys were built in; `short_id` is stable across Rust versions.
+        let sequence_bytes = (sequence as u64).to_be_bytes();
+        let pose_json = medulla_types_contract::contract::canonical_json(&pose.to_json());
+        format!(
+            "scene:{}",
+            medulla_types_contract::contract::Digest256::short_id(
+                b"eg/scene-id/v1",
+                &[
+                    &sequence_bytes,
+                    parent.unwrap_or("").as_bytes(),
+                    pose_json.as_bytes(),
+                ],
+            )
+        )
     }
 
     /// Write the reciprocal parent/child transform edges (child `CHILD_OF` parent +

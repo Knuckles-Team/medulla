@@ -56,26 +56,26 @@ impl<'a> GraphTxn<'a> {
     /// (CONCEPT:MEDULLA-KG.compute.hierarchical-summary-tier-eg). Same inputs ⇒ same id, so re-summarizing a cluster at a
     /// level UPSERTS the same node rather than spawning a duplicate. No RNG.
     pub(super) fn derive_summary_id(level: u32, sorted_children: &[String]) -> String {
-        use std::hash::{Hash, Hasher};
-        // `DefaultHasher::new()` is SipHash with FIXED (zero) keys — deterministic
-        // across processes (unlike `RandomState`), so the id replays identically.
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        level.hash(&mut h);
-        for c in sorted_children {
-            c.hash(&mut h);
-        }
-        format!("summary:L{}:{:016x}", level, h.finish())
+        // `short_id` is fixed by this repo, so the persisted id never depends on the Rust
+        // version that built the engine (`DefaultHasher` is not promised stable).
+        let level_bytes = level.to_be_bytes();
+        let mut fields: Vec<&[u8]> = vec![&level_bytes];
+        fields.extend(sorted_children.iter().map(String::as_bytes));
+        format!(
+            "summary:L{}:{}",
+            level,
+            medulla_types_contract::contract::Digest256::short_id(b"eg/summary-id/v1", &fields)
+        )
     }
 
     /// Deterministic id for a consolidated semantic node over its `(sorted episodic
     /// ids)` cluster (CONCEPT:MEDULLA-KG.compute.consolidate-cluster). No RNG.
     pub fn derive_semantic_id(sorted_cluster: &[String]) -> String {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        for c in sorted_cluster {
-            c.hash(&mut h);
-        }
-        format!("semantic:{:016x}", h.finish())
+        let fields: Vec<&[u8]> = sorted_cluster.iter().map(String::as_bytes).collect();
+        format!(
+            "semantic:{}",
+            medulla_types_contract::contract::Digest256::short_id(b"eg/semantic-id/v1", &fields)
+        )
     }
 
     /// CONCEPT:MEDULLA-KG.compute.hierarchical-summary-tier-eg — create (or UPSERT) a hierarchical summary node at abstraction
@@ -352,5 +352,25 @@ impl<'a> GraphTxn<'a> {
         {
             let _ = self.add_edge(semantic_id.to_string(), episodic_id.to_string(), eprops);
         }
+    }
+}
+
+#[cfg(test)]
+mod derived_id_tests {
+    use super::*;
+
+    /// The literals are the first 16 hex digits of the framed SHA-256 (`eg/framed-sha256/v1`
+    /// framing of the domain tag and each field), computed with Python outside Rust. A persisted
+    /// id must not depend on the Rust version, as `DefaultHasher` ids did.
+    #[test]
+    fn derived_ids_are_fixed_framed_sha256_digests() {
+        assert_eq!(
+            GraphTxn::derive_semantic_id(&["ep:1".to_string(), "ep:2".to_string()]),
+            "semantic:c17f55bb0fd7455b"
+        );
+        assert_eq!(
+            GraphTxn::derive_summary_id(2, &["x".to_string(), "y".to_string()]),
+            "summary:L2:ef2c3cf37be26c47"
+        );
     }
 }

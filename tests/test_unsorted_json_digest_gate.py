@@ -69,6 +69,29 @@ fn blob(props: &serde_json::Map<String, serde_json::Value>) -> Vec<u8> {
 """
 
 
+BAD_DEFAULT_HASHER_ID = """
+fn derive_id(parts: &[String]) -> String {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for part in parts { part.hash(&mut h); }
+    format!("semantic:{:016x}", h.finish())
+}
+"""
+
+GOOD_DEFAULT_HASHER_STRIPE = """
+fn stripe(tenant: &str) -> usize {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    tenant.hash(&mut h);
+    (h.finish() as usize) % 64
+}
+"""
+
+
+def test_the_gate_refuses_a_default_hasher_rendered_into_an_id() -> None:
+    gate = _gate()
+    assert gate.scan_source("crates/x/src/lib.rs", BAD_DEFAULT_HASHER_ID)
+    assert gate.scan_source("crates/x/src/lib.rs", GOOD_DEFAULT_HASHER_STRIPE) == []
+
+
 @pytest.mark.parametrize("source", [BAD_INLINE, BAD_VIA_VARIABLE, BAD_VALUE_TO_STRING])
 def test_the_gate_refuses_the_bad_pattern(source: str) -> None:
     assert _gate().scan_source("crates/x/src/lib.rs", source)
