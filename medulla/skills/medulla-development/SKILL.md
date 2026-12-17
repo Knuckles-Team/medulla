@@ -7,7 +7,7 @@ description: >
   in this repo. Covers the Rust-native rule (new behaviour is a Rust crate exposed through
   the generated wire contract; Python/Go/JS are clients, not a second implementation),
   where heavy builds run, how to regenerate and check the contract, and the commit vs.
-  manual pre-commit stages. Not for live Kubernetes promotion (see medulla-deploy).
+  manual pre-commit stages. Not for using the engine (use using-arbora) and not for live Kubernetes promotion (see medulla-deploy).
 domain: development
 license: MIT
 tags: [medulla, rust, development, build, test, wire-contract, gates]
@@ -241,6 +241,10 @@ for its platform at `medulla/_bin/medulla-server` (`.exe` on Windows).
   per architecture by digest and join them into one tag on `v*` tags.
 - The version moves with the engine through `.config/bumpversion.cfg`; the server has no
   separate version.
+
+## Guardrails and the layer model
+
+Before adding a crate, constant, predicate, table list, helper, gate or a second route to an existing capability, read `references/guardrails.md`: twelve guardrails with what enforces each, the authorization model, the crate layer model, the gate-authoring rules, the MutationBatch scope-versus-domain contract, an anti-sprawl checklist and the seven failure patterns. The deep material sits beside it: `references/authorization-reference.md`, `references/architecture-reference.md`, `references/gates-reference.md`, `references/mutation-batch-reference.md`, `references/failure-patterns-reference.md` and `references/build-and-test-reference.md`; the full text of sections 1, 4 and 8 is in `references/authorization-model-section.md`, `references/gate-authoring-section.md` and `references/build-and-test-rules-section.md`. Counts and paths in them are dated; re-derive a number with the command beside it before you cite it.
 
 ## Release
 

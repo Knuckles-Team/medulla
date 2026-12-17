@@ -161,3 +161,4 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T143 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
 - [ ] T144 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.
 - [ ] T150 [US1] MEDULLA-SDLC-R031 The Python profile mirrors the defect, triage, spec-status and lifecycle-trace request shapes.
+- [ ] T151 [US1] MEDULLA-SDLC-R032 The development skill carries the guardrails and the deep references.
