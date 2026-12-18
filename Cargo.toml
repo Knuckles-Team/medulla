@@ -20,7 +20,7 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 # it in behind the `viz`/`viz-interactive`/`viz-gpu-export` features below, ALL OFF by
 # default (unlike `jobs`, NOT folded into `full`) -- the same "no dependency, no
 # runtime cost when unused" posture as the sibling quantum contract's `quantum`/
-# `quantum-quest`/`quantum-gpu`/`quantum-hardware` features, because V0 ships
+# `quantum-quest`/`quantum-gpu` features, because V0 ships
 # contracts only: no ColumnStore, no LOD kernel, no renderer exist yet to serve.
 # CONCEPT:INT-P2-1 -- medulla-jobs: the durable analytics-job plane (async submit/status/
 # progress/cancel/resume over a redb-backed `AnalyticsJob` state machine, committing
@@ -427,20 +427,19 @@ program-optimization = ["medulla-server-store-tests/program-optimization", "medu
 # once V3a/V6 GPU work actually lands behind it.
 viz = ["medulla-server/viz", "medulla-wire/viz", "medulla-h-query/viz", "medulla-h-query-read/viz", "medulla-h-jobs/viz", "medulla-h-compute/viz", "medulla-raft/viz", "medulla-raft-command/viz", "medulla-persistence/viz", "medulla-server-api/viz", "dep:medulla-viz-core", "medulla-query-types/viz", "medulla-capabilities?/viz", "medulla-protocol-types/viz", "medulla-persistence-tests/viz"]
 viz-gpu-export = ["viz"]
-# GOC-34 (`OWNER-VOICE-TTS`) -- native Piper-ONNX text-to-speech PROVIDER behind the
-# frozen `medulla-audio::tts` wire contract (crates/medulla-audio/src/tts.rs, itself validation-
-# only: "no I/O, no inference"). `dep:medulla-tts-piper` links a pinned crates.io `piper-rs`
-# 0.2.0 + `espeak-rs` 0.2.0 (NOT a `git =` source -- both are genuinely published, see
-# `crates/medulla-tts-piper/src/lib.rs`'s doc for the full provenance/rationale) plus a real
-# ONNX Runtime (`ort`) and an espeak-ng C build (cmake/cc/libclang at build time, no
-# network) -- heavy native inference deps that must NOT reach the default listener
-# (acceptance gate: "the default EG listener builds and starts without ORT, eSpeak,
-# decoder, or other heavy native worker dependencies"). So, like `viz`/`durable`/
-# `quantum` above, `tts-piper` is deliberately EXCLUDED from `full` -- confirmed by
-# `cargo tree` (no ort/espeak-rs-sys hit without `--features tts-piper`). This feature
-# exposes only the internal provider library. No public synthesis method is served
-# until the accepted CAS-backed job/consent contract exists.
-tts-piper = ["medulla-h-ingest/tts-piper", "medulla-h-ingest-repository/tts-piper", "dep:medulla-tts-piper", "dep:medulla-audio", "medulla-audio/tts"]
+# GOC-34 (`OWNER-VOICE-TTS`) -- the frozen `medulla-audio::tts` wire contract
+# (crates/medulla-audio/src/tts.rs, itself validation-only: "no I/O, no inference")
+# that the native Piper-ONNX text-to-speech provider implements. The provider is the
+# workspace member `medulla-tts-piper`: it links a pinned crates.io `piper-rs` 0.2.0 +
+# `espeak-rs` 0.2.0 (see `crates/medulla-tts-piper/src/lib.rs`'s doc for the provenance),
+# a real ONNX Runtime (`ort`) and an espeak-ng C build -- heavy native inference deps
+# that must NOT reach the default listener, so no feature of this package depends on it;
+# it is built and tested on its own (`cargo test -p medulla-tts-piper --all-features`).
+# Like `viz`/`durable`/`quantum` above, `tts-piper` is deliberately EXCLUDED from `full`.
+# This feature compiles only the contract (`medulla-audio/tts`) and the ingest crates'
+# gates that follow it. No public synthesis method is served until the accepted
+# CAS-backed job/consent contract exists.
+tts-piper = ["medulla-h-ingest/tts-piper", "medulla-h-ingest-repository/tts-piper", "dep:medulla-audio", "medulla-audio/tts"]
 # D-VZ-1 lane V1: the ColumnStore (canonical columns, zone maps, content-addressed
 # chunks, validity bitmaps, dictionary categoricals) implementing `medulla-viz-core`'s
 # `ColumnStoreIngest` trait. Pure Rust; adds zero new external crates.io
@@ -1351,50 +1350,10 @@ pyo3-engine = ["dep:medulla-pyengine", "medulla-pyengine/python", "medulla-pyeng
 # section calls the single highest-value rule in the whole program) has a REAL
 # backend pair to route between for the first time once this feature is on.
 #
-# `quantum-hardware` (register `D-QN-1`, lane Q10, `w6-quantum-q10-providers`,
-# `plans/au-medulla-program/program/quantum-external-providers.md` ss1.3) is the FIFTH
-# backend-family layer: optional, feature-gated adapters to real third-party
-# hardware/cloud providers (IBM Quantum Open Plan, Amazon Braket, Azure Quantum),
-# all implementing the SAME `QuantumBackend` trait, all `BackendFamily::Hardware`,
-# all NEVER exact (see `medulla-quantum-hardware`'s crate docs for why the whole family is
-# conservatively non-exact even for a provider's cloud-simulator SKU), all
-# budget-tracked with refuse-before-submit quota enforcement (a hard, shared, easily-
-# exhausted resource -- IBM's Open Plan is ~10 QPU-minutes per 28-day window), and
-# all credential-sourced from named environment variables ONLY (OpenBao-populated at
-# deploy time, matching this repo's existing `S3_SECRET_KEY_ENV`/`KVCACHE_TOKEN_ENV`
-# convention -- never a ConfigMap, never committed, never a plaintext default). Like
-# `quantum-sim`, `medulla-quantum-sim` remains the DEFAULT backend regardless of whether
-# this feature is on; these adapters exist for validation, noise studies, and
-# workloads exceeding local capacity, never as the front door (an explicitly
-# rejected alternative was routing through a third-party Qiskit MCP server, which
-# would bypass planner rule R1's exponential-vs-polynomial routing decision).
 quantum = ["medulla-protocol-types/quantum", "dep:medulla-quantum-core"]
 quantum-quest = ["quantum"]
 quantum-gpu = ["quantum"]
-quantum-hardware = [
-    "quantum",
-    "dep:medulla-quantum-hardware",
-    "medulla-quantum-hardware/ibm",
-    "medulla-quantum-hardware/braket",
-    "medulla-quantum-hardware/azure"]
 quantum-sim = ["quantum", "dep:medulla-quantum-gates", "dep:medulla-quantum-sim"]
-# Lanes Q5/Q6 (`quantum-external-providers.md` addendum) -- quantum as a DURABLE
-# `medulla-jobs` job, never a synchronous `Op`: `medulla-quantum-jobs` submits a
-# `QuantumProgram` built from a candidate RowSet through the REAL
-# `medulla_jobs::JobStore` (no parallel job abstraction -- see that crate's own docs for
-# why this reuses, not forks, the durable-execution plane this workspace already
-# has), runs it via the SAME planner rules R0-R5 against `quantum-sim`'s backends,
-# and bridges the result (expectations/distributions/bitstrings) into `medulla-numeric`
-# arrays. Mirrors `quantum-sim`'s posture exactly: NOT in `default`/`full`/`cluster`,
-# zero new crates.io dependencies (every edge below is an existing workspace
-# member). `quantum-jobs-federation` additionally wires the crate's `federation-
-# bridge` feature (a named `ForeignSource` reading a completed quantum job's
-# results through the EXISTING `crates/medulla-plan/src/federation.rs` seam, staging-
-# discipline step 2 -- see the addendum) -- implies the facade's own `federation`
-# so the same DataFusion+TLS-bearing `medulla-plan` build the server already links is
-# reused, not duplicated.
-quantum-jobs = ["quantum-sim", "dep:medulla-quantum-jobs"]
-quantum-jobs-federation = ["quantum-jobs", "federation", "medulla-quantum-jobs/federation-bridge"]
 
 # `crates/medulla-quantum-workloads` (Q7 epistemic hooks + Q11 domain workloads, register
 # `D-QN-6`, plans/au-medulla-program/program/quantum-external-providers.md §1.4) is
@@ -1518,10 +1477,6 @@ medulla-video = { path = "crates/medulla-video", optional = true }
 # whisper-rs/whisper.cpp — optional, and NOT part of `full`/`default` (see the
 # `asr-whisper` feature below), so a default build pays zero cost for it.
 medulla-asr-whisper = { path = "crates/medulla-asr-whisper", optional = true }
-# GOC-34 native Piper-ONNX TTS provider (feature `tts-piper`, deliberately excluded
-# from `full` — see that feature's own comment). Heavy (real `ort` ONNX Runtime +
-# espeak-ng C build) only when explicitly requested.
-medulla-tts-piper = { path = "crates/medulla-tts-piper", optional = true }
 # The shared alignment graph + `EvidenceResolver` trait (feature `alignment`, L21,
 # CONCEPT:MEDULLA-P1-3 follow-up). `src/server/blob/cas_resolver.rs` implements that trait
 # with a real CAS-backed resolver — see the `alignment` feature's own comment above
@@ -1597,19 +1552,6 @@ medulla-quantum-gates = { path = "crates/medulla-quantum-gates", optional = true
 # QuantumBackend implementations -- the first real backends planner rule R1 (Clifford
 # -> stabilizer, never statevector) has to route between.
 medulla-quantum-sim = { path = "crates/medulla-quantum-sim", optional = true }
-# D-QN-1 (feature `quantum-hardware`, see that feature's own comment above): the
-# optional third-party hardware/cloud QuantumBackend adapters (IBM Quantum, Amazon
-# Braket, Azure Quantum). Its own internal `ibm`/`braket`/`azure` features (all
-# enabled together by the facade `quantum-hardware` feature above) are what actually
-# pull in an HTTP client (`reqwest`, already resolved workspace-wide via
-# opentelemetry-otlp's default observability build) and, for the Braket adapter's
-# AWS SigV4 request signing, `hmac`/`sha2` at the SAME versions the S3 gateway
-# (`src/server/s3/mod.rs`) already pins.
-medulla-quantum-hardware = { path = "crates/medulla-quantum-hardware", optional = true }
-# Lanes Q5/Q6 (feature `quantum-jobs`, see that feature's own comment above): quantum
-# as a durable `medulla-jobs` job (submit/claim/run/join through the REAL JobStore state
-# machine, no parallel job abstraction) + the Q6 numeric bridge into medulla-numeric.
-medulla-quantum-jobs = { path = "crates/medulla-quantum-jobs", optional = true }
 # Live CEP standing-query engine (feature `stream`, included in the main build,
 # CONCEPT:MEDULLA-088/MEDULLA-299). The
 # BATCH `Op::Cep` executor already pulls medulla-stream transitively via `medulla-plan/stream`; this

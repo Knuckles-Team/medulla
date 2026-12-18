@@ -1,8 +1,8 @@
 # Native Piper provider status
 
 `crates/medulla-tts-piper` remains an internal, opt-in Piper/ONNX provider library.
-The root `tts-piper` feature links that provider and `medulla-audio/tts`, but it does
-not add a public wire method, capability-policy row, dispatch arm, or server
+The root `tts-piper` feature enables only the `medulla-audio/tts` contract; the provider
+is built and tested on its own, and the feature does not add a public wire method, capability-policy row, dispatch arm, or server
 handler.
 
 The former `TtsSynthesize { request_msgpack, input_bytes }` surface was an

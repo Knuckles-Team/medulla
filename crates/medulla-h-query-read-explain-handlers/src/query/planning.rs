@@ -832,7 +832,7 @@ impl ServedPlanLegs {
         plan: &medulla_query_types::wire::Plan,
         foreign_execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
-        same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver>,
+        same_as: Option<medulla_catalog_source_types::entity_link_proposal::SameAsResolver>,
     ) -> Result<Self, String> {
         #[cfg(not(feature = "tsdb"))]
         let _ = graph_name;
@@ -1111,7 +1111,7 @@ impl QueryHandlerCtx<'_> {
         // served snapshot narrowed by the read scope (the view the query itself runs on),
         // once per query, and the components around the rows are resolved at bind time.
         // A single-source read keeps the host's own row ids.
-        let same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver> =
+        let same_as: Option<medulla_catalog_source_types::entity_link_proposal::SameAsResolver> =
             if foreign_executions.len() >= 2 {
                 let (snap, _) = super::sql_read::sql_read_snapshot(
                     self.core,
@@ -1131,10 +1131,12 @@ impl QueryHandlerCtx<'_> {
                 )
                 .map_err(|error| Response::err(self.req_id, error.to_string()))?;
                 let view = scoped.view;
-                Some(Arc::new(move |seeds: &[String]| {
-                    super::entity_link::approved_same_as_components(&view, seeds)
-                })
-                    as medulla_server_ops::api::query_txn::foreign_read::SameAsResolver)
+                Some(
+                    Arc::new(move |seeds: &[String]| {
+                        super::entity_link::approved_same_as_components(&view, seeds)
+                    })
+                        as medulla_catalog_source_types::entity_link_proposal::SameAsResolver,
+                )
             } else {
                 None
             };

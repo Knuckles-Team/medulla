@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dashmap::DashMap;
+use medulla_catalog_source_types::entity_link_proposal::SameAsResolver;
 use medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult;
 use medulla_catalog_types::{
     foreign_read::ForeignReadAbortRequest, foreign_read::ForeignReadAbortResult,
@@ -30,13 +31,6 @@ use super::session_machine::{SessionEvent, SessionState};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-
-/// Resolves the approved `owl:sameAs` components around a set of seed node ids.
-pub type SameAsResolver = Arc<
-    dyn Fn(&[String]) -> medulla_catalog_source_types::entity_link_proposal::SameAsComponents
-        + Send
-        + Sync,
->;
 
 /// Owner-controlled dependencies used to revalidate and bind completed reads.
 pub struct ForeignBindingContext<'a> {
@@ -774,9 +768,9 @@ fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
         serde_json::Value::String(text) => Some(text.clone()),
         serde_json::Value::Number(number) => Some(number.to_string()),
         serde_json::Value::Bool(flag) => Some(flag.to_string()),
-        serde_json::Value::Null
-        | serde_json::Value::Array(_)
-        | serde_json::Value::Object(_) => None,
+        serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
+            None
+        }
     }
 }
 
@@ -943,7 +937,10 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
             texts.insert(self.row_id(&row.id), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
-            record.rows.iter().map(|row| (self.row_id(&row.id), row.score)),
+            record
+                .rows
+                .iter()
+                .map(|row| (self.row_id(&row.id), row.score)),
         )
         .with_texts(texts))
     }

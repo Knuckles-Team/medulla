@@ -45,10 +45,9 @@
 //! crate's step-1/step-2 pattern has carried a real production workload; that lane
 //! is out of THIS crate's scope.
 //!
-//! Everything here is default-off (the crate itself is not linked by the root
-//! `medulla` package's `full`/`node`/`cluster` builds unless the facade's
-//! `quantum-jobs`/`quantum-jobs-federation` features are explicitly turned on,
-//! mirroring the sibling `quantum`/`quantum-sim` posture) and adds zero new
+//! Everything here is default-off (the crate is a workspace member that no root
+//! feature links; it is built and tested on its own, mirroring the sibling
+//! `quantum-workloads` posture) and adds zero new
 //! crates.io dependencies — every dependency is an existing workspace member
 //! (`medulla-jobs`, `medulla-quantum-core`, `medulla-quantum-sim`, `medulla-numeric`, optionally
 //! `medulla-plan`) already vendored for the sibling lanes.

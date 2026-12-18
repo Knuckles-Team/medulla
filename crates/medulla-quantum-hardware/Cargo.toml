@@ -23,7 +23,7 @@ thiserror = "2.0"
 # `opentelemetry-http`/`opentelemetry-otlp` in its default observability build) --
 # adding it here does not add a new package to Cargo.lock, only activates the
 # `blocking`+`json` feature flags on an already-present crate for builds that opt
-# into a `quantum-hardware*` feature.
+# into a provider feature of this crate.
 reqwest = { version = "0.13", default-features = false, features = [
     "blocking",
     "json",
