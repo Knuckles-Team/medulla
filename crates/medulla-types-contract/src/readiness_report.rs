@@ -7,6 +7,17 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The process environment variable of the explicit certification posture. A production
+/// deploy never sets it; a process that carries it is a test engine, and the readiness
+/// report says so, so a deployment probe can refuse it.
+pub const CERTIFICATION_POSTURE_ENV: &str = "MEDULLA_EXACT_CERTIFICATION";
+
+/// Whether this process was started in the certification posture (the variable is
+/// exactly `1`).
+pub fn certification_posture_set() -> bool {
+    std::env::var_os(CERTIFICATION_POSTURE_ENV).as_deref() == Some(std::ffi::OsStr::new("1"))
+}
+
 /// The most blockers one report lists.
 pub const MAX_HEALTH_BLOCKERS: usize = 100;
 
@@ -65,6 +76,12 @@ pub struct ReadinessReport {
     /// result later calls wait for, so a slow first call is attributable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warmups: Vec<Warmup>,
+    /// True when the process was started in the certification posture
+    /// (`MEDULLA_EXACT_CERTIFICATION=1`): a test engine whose certification fault may be
+    /// armed. A production engine reports nothing here, and a deployment probe refuses an
+    /// engine that reports true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub certification_posture: bool,
 }
 
 /// One background warm-up of the process.

@@ -70,7 +70,7 @@ impl CertificationFaultSpec {
 const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT";
 /// The explicit certification posture. A production deploy never sets it; without it a
 /// fault in the environment is ignored and the write runs normally.
-const POSTURE_ENV: &str = "MEDULLA_EXACT_CERTIFICATION";
+const POSTURE_ENV: &str = medulla_types_contract::readiness_report::CERTIFICATION_POSTURE_ENV;
 
 /// Decide whether this process is armed from its fault variable and its posture
 /// variable. `Ok(None)` is the unarmed process (the hook is then one load); an armed

@@ -9545,6 +9545,7 @@ class ReadinessReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     blockers: list[Blocker]
+    certification_posture: bool = False
     graphs: list[GraphReadiness]
     ready: bool
     warmups: list[Warmup] = Field(default_factory=list)

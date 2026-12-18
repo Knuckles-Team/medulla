@@ -291,7 +291,10 @@ def _check_fault_seam_contract() -> list[str]:
             types,
             {
                 'const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT"',
-                'const POSTURE_ENV: &str = "MEDULLA_EXACT_CERTIFICATION"',
+                (
+                    "const POSTURE_ENV: &str = medulla_types_contract::readiness_report"
+                    "::CERTIFICATION_POSTURE_ENV;"
+                ),
             },
             "fault seam arming",
             errors,

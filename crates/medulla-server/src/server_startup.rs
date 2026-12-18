@@ -311,6 +311,12 @@ pub fn detect_capacity_and_log_startup(
     tcp_tls: bool,
 ) -> medulla_resource::Capacity {
     info!("Starting medulla-server");
+    if medulla_types_contract::readiness_report::certification_posture_set() {
+        tracing::warn!(
+            posture = medulla_types_contract::readiness_report::CERTIFICATION_POSTURE_ENV,
+            "CERTIFICATION POSTURE ACTIVE: this is a test engine whose certification fault may be armed; a production deploy must never carry it"
+        );
+    }
     if args.tcp_only {
         info!("  Native TCP-only transport configured");
     } else {

@@ -72,6 +72,7 @@ pub fn report_of(
         graphs,
         blockers,
         warmups: Vec::new(),
+        certification_posture: false,
     }
 }
 
@@ -79,5 +80,30 @@ pub fn report_of(
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     let mut report = report_of(crate::readiness().snapshot(), lock_busy);
     report.warmups = crate::warmups().snapshot();
+    report.certification_posture =
+        medulla_types_contract::readiness_report::certification_posture_set();
     report
+}
+
+#[cfg(test)]
+mod certification_posture_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R882
+    #[test]
+    fn a_report_names_the_certification_posture_only_when_it_is_set() {
+        let plain = report_of(Vec::new(), None);
+        assert!(!plain.certification_posture);
+        let plain_json = serde_json::to_value(&plain).expect("the report encodes");
+        assert!(
+            plain_json.get("certification_posture").is_none(),
+            "a production report carries no posture field"
+        );
+        let mut posture = plain.clone();
+        posture.certification_posture = true;
+        let json = serde_json::to_value(&posture).expect("the report encodes");
+        assert_eq!(json["certification_posture"], serde_json::json!(true));
+        let decoded: ReadinessReport = serde_json::from_value(json).expect("the report decodes");
+        assert!(decoded.certification_posture);
+    }
 }
