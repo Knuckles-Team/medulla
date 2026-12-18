@@ -270,3 +270,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T225 [US5] MEDULLA-CONTRACT-R066.3.1 The wheel completeness check requires one non-empty non-executable library member beside the server
 - [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged
 - [x] T227 [US1] MEDULLA-CONTRACT-R067.15 The eight members that failed the crate-isolation check carry feature edges, required-features and cfg gates matching each gated symbol, so every member compiles under its own default features
+- [ ] T245 [US4] MEDULLA-CONTRACT-R085 Crate and folder structure names the domain and follows the layer model, not the size cut (rollup)
+- [ ] T246 [US4] MEDULLA-CONTRACT-R085.1 A crate name states its domain, and one layer vocabulary names every crate's layer
+- [ ] T247 [US4] MEDULLA-CONTRACT-R085.2 Every crate manifest is truthful: unpublished, no placeholder author, and a description of its own job
+- [ ] T248 [US4] MEDULLA-CONTRACT-R085.3 The method-handler crates are named medulla-handler-<family>, not medulla-h-<family>
+- [ ] T249 [US4] MEDULLA-CONTRACT-R085.4 A crate cut by size is named for the responsibility it holds, one family per change
+- [ ] T250 [US4] MEDULLA-CONTRACT-R085.5 Test crates have their own layer, one crate per tested crate, and no dev edge points up the layers
+- [ ] T251 [US4] MEDULLA-CONTRACT-R085.6 A crate is created with its first code: the 12 empty crates are deleted
+- [ ] T252 [US4] MEDULLA-CONTRACT-R085.7 Every crate is reachable from a shipped artifact, or it is deleted; the four unreachable provider crates are settled
+- [ ] T253 [US4] MEDULLA-CONTRACT-R085.8 The workspace-hack crate is removed, or renamed for what it does, by a measured rule
+- [ ] T254 [US4] MEDULLA-CONTRACT-R085.9 Layout documents and root folders match the tree
+- [ ] T255 [US4] MEDULLA-CONTRACT-R085.10 Each vendored upstream tree records why it exists, what it changes and when it goes
+- [ ] T256 [US4] MEDULLA-CONTRACT-R085.11 The root crate holds only entry points and re-exports
+- [ ] T257 [US4] MEDULLA-CONTRACT-R085.12 Crates with a suspected shared responsibility are merged or state their boundary
