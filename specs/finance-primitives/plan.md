@@ -131,3 +131,19 @@ none
 - Banking risk calculations: `MEDULLA-FINANCE-PRIMITIVES-R901` provides, `ARBORA-DATA-MARKET-R003.14`, `SCION-FINANCE-SOURCES-R904` and `EMERALD-OPS-R013` consume. Contract: [banking-risk-operations.md](contracts/banking-risk-operations.md).
 
 - Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).
+
+## Amendments 2026-12-18 (3.3.7 hardening of the numeric, margin and proof rows)
+
+Each decision below was taken in the row; the rejected alternative is stated once.
+
+- `NUMERIC_EVALUATE_OPS` becomes a slice and each op row appends its own name at a fixed index (garch_fit 17 to sqrt_impact 31). Rejected: a fixed-length array of 32 names that lands once, because it names ops no row has built yet.
+- The Ledoit-Wolf intensity uses the divisor-T sample covariance in its moments and the divisor-(T-1) covariance in the result, as the R002.1.16 row states. Rejected: one covariance for both, because the published intensity formulas assume the divisor-T moments.
+- Cointegration critical values come from the MacKinnon (1991) two-variable response surface, not the one-variable table of the plain ADF kernel. Rejected: reusing the one-variable values, which over-reject on regression residuals.
+- Sharpe significance reports the p-value of the plain t-statistic and the Bartlett-adjusted standard error separately. Rejected: one adjusted p-value, because it hides which correction moved the answer.
+- The simulation kernel returns a SHA-256 digest of the path bytes so that cross-host determinism is checked by one string. Rejected: comparing every float in the test, which gives a failure no cause.
+- Continuous Kelly is the new method `FinancePositionSizeContinuous`, not a flag on `FinancePositionSize`. Rejected: a flag, because it changes a released request shape.
+- The option add-ons ride the R907 method as optional request fields and always-present `rho`, because R907 and the add-ons ship in one release. Rejected: a separate method, which would repeat the price path.
+- Margin wire types live in `crates/medulla-result-types/src/compute_result/margin.rs` because the protocol crate cannot depend on `medulla-finance-quant` and request enums already live in the result-types crate. Rejected: `leverage.rs`, which would put the wire types behind the engine crate.
+- The track-record verdict takes kernel numbers from its handler instead of calling kernels itself. Rejected: calling `medulla-finance-quant` from `medulla-finance-market`, which creates a dependency cycle.
+- The propose-only invariant is enforced by a read method a venue connector calls before it places (`FinanceOrderPlacementCheck`) and a census test of served method names. Rejected: a placement method in the engine, which would put execution inside the engine.
+- The survivorship record moves its digest domain to v2. Rejected: keeping v1 with an optional field, because a record sealed before the change would verify under a rule it never met.
