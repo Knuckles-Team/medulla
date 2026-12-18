@@ -836,6 +836,8 @@ closed_error_codes! {
         AccessPurposeMissing => "ACCESS_PURPOSE_MISSING",
         /// A new product version breaks the contract schema without a higher major version (MEDULLA-TYPED-PACKS-R805.4).
         ContractSchemaBreak => "CONTRACT_SCHEMA_BREAK",
+        /// A pack authors a property the engine stamps (MEDULLA-TYPED-PACKS-R102.8).
+        ContractShaclViolation => "CONTRACT_SHACL_VIOLATION",
         /// `cp:servesClass` names a class absent from the pack ontology and the parent graph (MEDULLA-TYPED-PACKS-R106.4).
         UnresolvedReference => "UNRESOLVED_REFERENCE",
         /// A catalog resource has no `cp:ofConnector` (MEDULLA-TYPED-PACKS-R106.4).
