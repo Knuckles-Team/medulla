@@ -108,6 +108,18 @@ The user is an analyst or a planner. The outcome is that BPMN 2.0 and DMN elemen
 
 Independent test: the bound tests of `MEDULLA-ORCH-VOCAB-R014.8` run this story through a production entry point.
 
+### User Story 10 - Govern an action with one explicit machine (Priority: P1)
+
+The user is a tenant admin or an operator. The outcome is that registering a work-item kind, elevating access or confirming a destructive plan is one governed action: proposed, previewed, approved by a distinct principal, spent once and audited.
+
+**Acceptance scenarios**
+
+1. **Given** a tenant principal proposes a new work-item kind, **When** the same principal tries to approve it, **Then** the engine refuses `GOVERNED_SELF_APPROVAL` and the kind stays unknown.
+2. **Given** a `kind-registrar` approves the proposal, **When** the executor begins it twice, **Then** the first `begin` spends the approval, the second refuses `GOVERNED_ALREADY_SPENT`, and the kind submits for its tenant only.
+3. **Given** an `Applied` registration, **When** a registrar revokes it, **Then** new submits refuse `WORK_ITEM_KIND_UNKNOWN` and items already submitted commit.
+
+Independent test: the bound tests of `MEDULLA-ORCH-VOCAB-R821.4` and `MEDULLA-UNIFIED-DATA-PLANE-R766.1` run this story through the served methods.
+
 ### Edge Cases
 
 - An unknown measurement stays unknown and never becomes zero or true.
@@ -130,6 +142,7 @@ Independent test: the bound tests of `MEDULLA-ORCH-VOCAB-R014.8` run this story 
 - **FR-009**: BPMN 2.0 and DMN classes and the step binding properties roll up to six core process terms. Rows: `MEDULLA-ORCH-VOCAB-R014`.
 - **FR-010**: every process class of every source, BPMN or EPC, states its canonical step kind with one closed annotation, so sources map onto one canonical workflow. Rows: `MEDULLA-ORCH-VOCAB-R014.9`, `MEDULLA-ORCH-VOCAB-R014.10`.
 - **FR-011**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-ORCH-VOCAB-R811`, `MEDULLA-ORCH-VOCAB-R811.1`, `MEDULLA-ORCH-VOCAB-R811.2`, `MEDULLA-ORCH-VOCAB-R811.3`, `MEDULLA-ORCH-VOCAB-R811.4`, `MEDULLA-ORCH-VOCAB-R811.5`, `MEDULLA-ORCH-VOCAB-R811.6`, `MEDULLA-ORCH-VOCAB-R811.7`, `MEDULLA-ORCH-VOCAB-R812`, `MEDULLA-ORCH-VOCAB-R812.1`, `MEDULLA-ORCH-VOCAB-R812.2`, `MEDULLA-ORCH-VOCAB-R812.3`, `MEDULLA-ORCH-VOCAB-R812.4`, `MEDULLA-ORCH-VOCAB-R812.5`, `MEDULLA-ORCH-VOCAB-R813`.
+- **FR-012**: Every governed action is one record with one stored state, one transition function, a typed refusal, an ontology description, a declared kind, a distinct approver, a single spend, an audit event per edge, expiry as an event and tenant isolation. Rows: `MEDULLA-ORCH-VOCAB-R821`, `MEDULLA-ORCH-VOCAB-R821.1`, `MEDULLA-ORCH-VOCAB-R821.2`, `MEDULLA-ORCH-VOCAB-R821.3`, `MEDULLA-ORCH-VOCAB-R821.4`, `MEDULLA-ORCH-VOCAB-R821.5`, `MEDULLA-ORCH-VOCAB-R821.6`, `MEDULLA-ORCH-VOCAB-R821.7`, `MEDULLA-ORCH-VOCAB-R821.8`, `MEDULLA-ORCH-VOCAB-R821.9`, `MEDULLA-ORCH-VOCAB-R821.10`, `MEDULLA-ORCH-VOCAB-R821.11`.
 
 ## Success Criteria
 
@@ -143,6 +156,8 @@ Independent test: the bound tests of `MEDULLA-ORCH-VOCAB-R014.8` run this story 
 - **SC-008**: A published definition revision is never changed by an edit. Rows: `MEDULLA-ORCH-VOCAB-R800.3`, `MEDULLA-ORCH-VOCAB-R800.4`.
 - **SC-009**: Every `:Bpmn` and `:Dmn` class has exactly one core ancestor. Rows: `MEDULLA-ORCH-VOCAB-R014.2`, `MEDULLA-ORCH-VOCAB-R014.3`.
 - **SC-010**: Every `:dagNodeKind` value in the core and pack ontologies is in the closed list. Rows: `MEDULLA-ORCH-VOCAB-R014.9`.
+- **SC-011**: An effect never runs without an approved, unspent action, and the proposer never approves its own action. Rows: `MEDULLA-ORCH-VOCAB-R821.5`, `MEDULLA-ORCH-VOCAB-R821.6`.
+- **SC-012**: A governed action of one tenant is absent for every other tenant, and a registered work-item kind is unknown to other tenants. Rows: `MEDULLA-ORCH-VOCAB-R821.9`.
 
 ## Assumptions
 

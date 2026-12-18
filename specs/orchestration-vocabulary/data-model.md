@@ -192,3 +192,37 @@ Append to `crates/medulla-core/ontology/core-foundation-v1.ttl`:
         sh:in ( "SUM" "MIN" "MAX" "COUNT" ) ;
     ] .
 ```
+
+## State machine: governed-action
+
+Owner: `GovernedActionState::apply` in `crates/medulla-work-types/src/governed_action.rs` (MEDULLA-ORCH-VOCAB-R821.2, planned). Stored field: the `state` of the `governed_action` record (MEDULLA-ORCH-VOCAB-R821.4).
+
+| From | Event | To |
+|---|---|---|
+| Proposed | preview | Previewed |
+| Proposed | withdraw | Withdrawn |
+| Previewed | withdraw | Withdrawn |
+| Proposed | expire | Expired |
+| Previewed | expire | Expired |
+| Approved | expire | Expired |
+| Previewed | approve | Approved |
+| Previewed | approve | Previewed |
+| Previewed | deny | Denied |
+| Approved | begin | Executing |
+| Executing | finish_ok | Applied |
+| Executing | finish_err | Failed |
+| Approved | revoke | Revoked |
+| Applied | revoke | Revoked |
+
+Initial: Proposed
+Terminal: Denied, Withdrawn, Expired, Failed, Revoked; Applied is terminal for a kind that is not revocable
+Refusal: TRANSITION_REFUSED
+Illegal pairs: Proposed+approve, Proposed+deny, Proposed+begin, Proposed+finish_ok, Proposed+finish_err, Proposed+revoke, Previewed+preview, Previewed+begin, Previewed+finish_ok, Previewed+finish_err, Previewed+revoke, Approved+preview, Approved+approve, Approved+deny, Approved+withdraw, Approved+finish_ok, Approved+finish_err, Denied+preview, Denied+approve, Denied+deny, Denied+withdraw, Denied+expire, Denied+begin, Denied+finish_ok, Denied+finish_err, Denied+revoke, Withdrawn+preview, Withdrawn+approve, Withdrawn+deny, Withdrawn+withdraw, Withdrawn+expire, Withdrawn+begin, Withdrawn+finish_ok, Withdrawn+finish_err, Withdrawn+revoke, Expired+preview, Expired+approve, Expired+deny, Expired+withdraw, Expired+expire, Expired+begin, Expired+finish_ok, Expired+finish_err, Expired+revoke, Executing+preview, Executing+approve, Executing+deny, Executing+withdraw, Executing+expire, Executing+begin, Executing+revoke, Applied+preview, Applied+approve, Applied+deny, Applied+withdraw, Applied+expire, Applied+begin, Applied+finish_ok, Applied+finish_err, Failed+preview, Failed+approve, Failed+deny, Failed+withdraw, Failed+expire, Failed+begin, Failed+finish_ok, Failed+finish_err, Failed+revoke, Revoked+preview, Revoked+approve, Revoked+deny, Revoked+withdraw, Revoked+expire, Revoked+begin, Revoked+finish_ok, Revoked+finish_err, Revoked+revoke
+
+The two `Previewed` + `approve` edges differ by the guard `quorum_met`. A pair is illegal when no edge names it, whatever the guard. An executor that stops in `Executing` takes `finish_err` with reason `executor_lost` after `execute_deadline_s`.
+
+### GovernedActionKind and GovernedAction fields
+
+- `GovernedActionKind`: kind, owner, effect_class (`registry_extend`, `config_write`, `external_write`, `destructive`, `financial`, `credential`, `access_grant`), approver_rule (`proposer_confirm`, `distinct_approver`, `quorum(n)`, `by_reference(parent_kind)`) with roles, self_approval (`none`, `console_reauth`, `sole_operator_reauth`), scope (`tenant`, `engine`), pending_ttl_s, execute_deadline_s, revocable, params_schema, preview, executor, secret_bearing, revision.
+- `GovernedAction`: action_id, tenant, kind, kind_revision, params, bound_digest, preview_digest, proposed_by, state, approvals, expires_at, covers, result_ref, revision, idempotency_key.
+- `GovernedActionEvent`: action_id, sequence, from, event, to, principal, role, at, bound_digest, reason, refusal.

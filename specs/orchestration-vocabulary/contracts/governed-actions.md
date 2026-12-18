@@ -1,0 +1,33 @@
+# Seam: governed actions
+
+Provider: medulla MEDULLA-ORCH-VOCAB-R821
+Provider: medulla MEDULLA-ORCH-VOCAB-R821.4
+Provider: medulla MEDULLA-ORCH-VOCAB-R821.5
+Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R766.1
+Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R766.2
+Consumer: arbora ARBORA-OPS-R997
+Consumer: arbora ARBORA-OPS-R997.1
+Consumer: arbora ARBORA-OPS-R997.5
+Consumer: arbora ARBORA-OPS-R997.6
+Consumer: arbora ARBORA-OPS-R901
+Consumer: arbora ARBORA-OPS-R918.9
+Consumer: arbora ARBORA-FLEET-R101.2
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R944
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948.1
+
+## Wire shape
+
+A caller sends one of three methods. `GovernedActionPropose{tenant, kind, params, idempotency_key}` creates an action in `Proposed` or answers the stored action with the same `(tenant, kind, bound_digest)`. `GovernedActionTransition{action_id, event, evidence}` applies one event of `preview`, `approve`, `deny`, `withdraw`, `expire`, `begin`, `finish_ok`, `finish_err` or `revoke`. `GovernedActionRead{read}` answers `Action`, `List`, `Kind` or `MachineTable`. Every answer carries the record: `action_id`, `kind`, `state`, `bound_digest`, `approvals`, `expires_at`, `revision` and the audit events in sequence order. A refused edge answers the four fields of `TransitionRefused` and no state change. `MachineTable` answers the ten states, nine events, fourteen edges and the guard names; a connector library generates its mirror from it.
+
+## Refusal codes
+
+`TRANSITION_REFUSED`, `GOVERNED_KIND_UNKNOWN`, `GOVERNED_KIND_INVALID`, `GOVERNED_PARAMS_INVALID`, `GOVERNED_ACTION_NOT_FOUND`, `GOVERNED_SELF_APPROVAL`, `GOVERNED_APPROVER_NOT_AUTHORIZED`, `GOVERNED_DUPLICATE_APPROVER`, `GOVERNED_DIGEST_MISMATCH`, `GOVERNED_ALREADY_SPENT`, `GOVERNED_EXPIRED`, `GOVERNED_EXECUTOR_NOT_PROCESS`, `GOVERNED_REFERENCE_INVALID`, `GOVERNED_AUDIT_UNAVAILABLE`, `TENANT_SCOPE_REQUIRED`, `INVALID_ARGUMENT`. Map from the codes this family replaces: `SELF_APPROVAL`, `approval_self_approved` and `ELEVATION_SELF_APPROVAL` to `GOVERNED_SELF_APPROVAL`; `PLAN_CONSUMED` and `approval_spent` to `GOVERNED_ALREADY_SPENT`; `PLAN_EXPIRED`, `APPROVAL_EXPIRED` and `approval_expired` to `GOVERNED_EXPIRED`; `PLAN_MISMATCH` and `approval_unbound` to `GOVERNED_DIGEST_MISMATCH`; `ELEVATION_NOT_APPROVER` to `GOVERNED_APPROVER_NOT_AUTHORIZED`.
+
+## Authoritative types
+
+`GovernedActionState`, `GovernedActionEvent`, `GovernedActionKindDecl` and `GOVERNED_ACTION_MACHINE` in `crates/medulla-work-types/src/governed_action.rs` (planned). The method variants in `crates/medulla-protocol-types/src/protocol/method/` (planned).
+
+## Test vectors
+
+The served tests of `MEDULLA-ORCH-VOCAB-R821.4`, `MEDULLA-ORCH-VOCAB-R821.5` and `MEDULLA-ORCH-VOCAB-R821.6`, and the table vector file `conformance/governed-action-machine.json` (planned) that holds every legal edge and every illegal pair. Arbora and the SDK run the same file.

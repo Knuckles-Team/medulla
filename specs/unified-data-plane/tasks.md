@@ -243,4 +243,5 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T240 MEDULLA-UNIFIED-DATA-PLANE-R791 Source connections and their approved mappings: put, get, list, delete, propose, approve.
 - [ ] T241 MEDULLA-UNIFIED-DATA-PLANE-R792 Action list: the registered actions with their parameter schemas.
 - [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R794.3 The write guard's refusal reaches the wire as SHACL_VIOLATION.
-- [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).
+- [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a governed action of kind work_item_kind.register registers a kind per tenant (planned, 3.3.7).
+- [ ] T244 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.2 Arbora's twelve kinds leave the enum and register per tenant (planned, 3.3.7).
