@@ -164,10 +164,11 @@ async fn handle_sync_memory(
     );
     for _ in 0..SYNC_PLAN_ATTEMPTS {
         medulla_server_api::api::reentry::ensure_graph_resident(state, &req.graph).await;
-        let core = {
+        let (core, capacity_bytes) = {
             let s = state.read().await;
+            let capacity_bytes = s.memory_sync.capacity_bytes;
             match s.registry.get(&req.graph) {
-                Some(entry) => entry.core.clone(),
+                Some(entry) => (entry.core.clone(), capacity_bytes),
                 None => {
                     return Response::err(
                         req.id,
@@ -195,13 +196,7 @@ async fn handle_sync_memory(
             return outcome_response(req.id, outcome, Vec::new());
         }
         // A write over the tenant's capacity is refused before any effect.
-        if exceeds_capacity(
-            &core,
-            &request.doc_id,
-            &outcome,
-            &snapshot,
-            medulla_server_api_knob_config::knob_config::memory_sync_config().capacity_bytes,
-        ) {
+        if exceeds_capacity(&core, &request.doc_id, &outcome, &snapshot, capacity_bytes) {
             return Response::err(
                 req.id,
                 medulla_mutation_types::memory_sync::MemorySyncRefusal::RetentionExhausted.as_str(),

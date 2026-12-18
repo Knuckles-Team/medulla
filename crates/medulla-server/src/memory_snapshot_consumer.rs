@@ -214,11 +214,17 @@ mod worker {
         key: &str,
         hold_retained: bool,
     ) -> Result<(), String> {
-        let (core, blob, anonymous, server) = {
+        let (core, blob, anonymous, server, config) = {
             let s = state.read().await;
             let core = s.registry.get(graph).map(|entry| entry.core.clone());
             let blob = s.blob_cursors().map(|cursors| Arc::clone(&cursors.store));
-            (core, blob, s.local_anonymous, s.context.clone())
+            (
+                core,
+                blob,
+                s.local_anonymous,
+                s.context.clone(),
+                s.memory_sync,
+            )
         };
         let (Some(core), Some(blob)) = (core, blob) else {
             return Err("CONFLICT: memory snapshot graph or CAS is unavailable".into());
@@ -236,7 +242,6 @@ mod worker {
         // A revision releases past its retention deadline or beyond the newest
         // `max_revisions_per_doc`, oldest first; a resolved candidate releases
         // past its deadline; an unresolved conflict candidate never releases.
-        let config = medulla_server_api_knob_config::knob_config::memory_sync_config();
         let plan = store::retention_plan(
             &core,
             doc,

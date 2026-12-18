@@ -197,6 +197,10 @@ pub struct ServerState {
     pub context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     /// Explicit local anonymous store mode; never inferred from an empty secret.
     pub local_anonymous: bool,
+    /// The memory-sync limits this engine runs under, resolved from the knobs when the engine
+    /// is built (MEDULLA-DURABLE-KERNEL-R085.7). They belong to the engine, not the process: two
+    /// engines in one process each hold their own.
+    pub memory_sync: medulla_mutation_types::memory_sync::MemorySyncConfig,
     /// The decision policy this engine runs under, pinned by the operator, or `None`
     /// for the knob defaults. The semantic index build resolves its clustering knobs
     /// from it once per build (MEDULLA-CLUSTER-R002.6).
@@ -666,6 +670,7 @@ impl ServerState {
             auth_secret: auth_secret.into(),
             context,
             local_anonymous: false,
+            memory_sync: medulla_server_api_knob_config::knob_config::memory_sync_config(),
             pinned_policy: None,
             #[cfg(feature = "owl")]
             reasoner: Arc::default(),

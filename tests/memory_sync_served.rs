@@ -22,14 +22,32 @@ const ENCRYPTION_KEY: &str = "memory-sync-served-encryption-key-0123456789";
 const GRAPH: &str = "memsync";
 const DOC: &str = "notes/a.md";
 
-/// The tenant capacity every test of this binary runs under: the knob's lowest
-/// bound, so the exhaustion refusal is reachable with one maximal document.
-/// The first install wins, so every test installs before it dispatches.
-fn install_knobs() {
-    let args = vec!["memory_sync.capacity_bytes=1048576".to_string()];
-    let loaded = medulla_server_api_knob_config::knob_config::load_knobs(&args, |_: &str| None)
-        .expect("the capacity knob loads");
-    medulla_server_api_knob_config::knob_config::install(loaded);
+/// The tenant capacity every engine of this binary runs under: the knob's lowest bound, so
+/// the exhaustion refusal is reachable with one maximal document. The limit belongs to the
+/// engine (`ServerState::memory_sync`), so each test sets it on its own engine and no test
+/// depends on which test installed process-wide knobs first.
+const CAPACITY_BYTES: u64 = 1_048_576;
+
+async fn with_capacity(state: &test_support::SharedState, capacity_bytes: u64) {
+    state.write().await.memory_sync.capacity_bytes = capacity_bytes;
+}
+
+/// [`test_support::durable_graph_state`] under [`CAPACITY_BYTES`].
+async fn durable_graph(
+    secret: &str,
+    key: &str,
+    prefix: &str,
+    isolation: medulla_isolation::isolation::IsolationLayer,
+    graph: &str,
+) -> (
+    std::path::PathBuf,
+    test_support::SharedPersistence,
+    test_support::SharedState,
+) {
+    let (dir, backend, state) =
+        test_support::durable_graph_state(secret, key, prefix, isolation, graph).await;
+    with_capacity(&state, CAPACITY_BYTES).await;
+    (dir, backend, state)
 }
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {
@@ -109,8 +127,7 @@ async fn read(state: &test_support::SharedState, id: u64, revision: Option<u64>)
 // spec: MEDULLA-DURABLE-KERNEL-R085.3
 #[tokio::test(flavor = "multi_thread")]
 async fn competing_saves_retain_both_and_resolve_once() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-served",
@@ -182,7 +199,6 @@ fn error_of(response: &Response) -> String {
 // spec: MEDULLA-DURABLE-KERNEL-R085.2
 #[tokio::test(flavor = "multi_thread")]
 async fn authorized_read_list_and_cursor_isolation() {
-    install_knobs();
     let mut isolation = common::current_isolation();
     isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
         agent_id: "root".to_string(),
@@ -190,14 +206,8 @@ async fn authorized_read_list_and_cursor_isolation() {
         teams: Vec::new(),
         roles: Vec::new(),
     });
-    let (_dir, _backend, state) = test_support::durable_graph_state(
-        SECRET,
-        ENCRYPTION_KEY,
-        "memory-sync-list",
-        isolation,
-        GRAPH,
-    )
-    .await;
+    let (_dir, _backend, state) =
+        durable_graph(SECRET, ENCRYPTION_KEY, "memory-sync-list", isolation, GRAPH).await;
     for (id, doc) in [(10, "page/a.md"), (11, "page/b.md"), (12, "page/c.md")] {
         let method = Method::SyncMemorySnapshot {
             request: Box::new(SyncRequest {
@@ -257,8 +267,7 @@ async fn authorized_read_list_and_cursor_isolation() {
 // spec: MEDULLA-DURABLE-KERNEL-R085.4
 #[tokio::test(flavor = "multi_thread")]
 async fn wire_methods_reach_durable_gateway() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-gateway",
@@ -319,8 +328,7 @@ async fn wire_methods_reach_durable_gateway() {
 // spec: MEDULLA-DURABLE-KERNEL-R863
 #[tokio::test(flavor = "multi_thread")]
 async fn sync_rewrite_requires_a_current_admit_receipt() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-gate",
@@ -354,8 +362,7 @@ async fn head_bytes(state: &test_support::SharedState, id: u64) -> (u64, String)
 // spec: MEDULLA-DURABLE-KERNEL-R085.5
 #[tokio::test(flavor = "multi_thread")]
 async fn denied_and_malformed_requests_have_no_effects() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-refusals",
@@ -485,7 +492,10 @@ async fn restart_with(
         "release the durable backend before the restart",
     )
     .await;
-    test_support::durable_state_read_through(SECRET, isolation, &dir.to_string_lossy()).await
+    let state =
+        test_support::durable_state_read_through(SECRET, isolation, &dir.to_string_lossy()).await;
+    with_capacity(&state, CAPACITY_BYTES).await;
+    state
 }
 
 fn acknowledge(request_id: &str, revision: u64, content: &str, generation: u64) -> Method {
@@ -509,8 +519,7 @@ fn standing_of(outcome: SyncOutcome) -> SyncStanding {
 // spec: MEDULLA-DURABLE-KERNEL-R085.6
 #[tokio::test(flavor = "multi_thread")]
 async fn provenance_and_materialization_ack_survive_restart() {
-    install_knobs();
-    let (dir, backend, state) = test_support::durable_graph_state(
+    let (dir, backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-ack",
@@ -562,8 +571,7 @@ async fn provenance_and_materialization_ack_survive_restart() {
 // spec: MEDULLA-DURABLE-KERNEL-R085.7
 #[tokio::test(flavor = "multi_thread")]
 async fn conflicts_survive_gc_and_retention_refusal() {
-    install_knobs();
-    let (dir, backend, state) = test_support::durable_graph_state(
+    let (dir, backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-retention",
@@ -664,8 +672,7 @@ async fn conflicts_survive_gc_and_retention_refusal() {
 #[cfg(feature = "blob")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_storage_failure_refuses_before_commit_and_a_holder_failure_warns() {
-    install_knobs();
-    let (dir, _backend, state) = test_support::durable_graph_state(
+    let (dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-failable",
@@ -776,8 +783,7 @@ async fn send_as(
 // spec: MEDULLA-DURABLE-KERNEL-R085.8
 #[tokio::test(flavor = "multi_thread")]
 async fn complete_memory_sync_journey() {
-    install_knobs();
-    let (dir, backend, state) = test_support::durable_graph_state(
+    let (dir, backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-journey",
@@ -1059,8 +1065,7 @@ async fn save_state(
 // spec: MEDULLA-DECISION-ENGINE-R149.3
 #[tokio::test(flavor = "multi_thread")]
 async fn search_state_wire_reaches_the_gateway() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-search-state",
@@ -1117,8 +1122,7 @@ async fn search_state_wire_reaches_the_gateway() {
 // spec: MEDULLA-DECISION-ENGINE-R149.4
 #[tokio::test(flavor = "multi_thread")]
 async fn incomplete_state_refuses() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-search-state-refusals",
@@ -1221,8 +1225,7 @@ async fn incomplete_state_refuses() {
 // spec: MEDULLA-DECISION-ENGINE-R149.5
 #[tokio::test(flavor = "multi_thread")]
 async fn state_evidence_lists_four_digests() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-search-state-evidence",
@@ -1284,8 +1287,7 @@ async fn state_evidence_lists_four_digests() {
 // spec: MEDULLA-DECISION-ENGINE-R149.6
 #[tokio::test(flavor = "multi_thread")]
 async fn search_state_survives_context_eviction() {
-    install_knobs();
-    let (_dir, _backend, state) = test_support::durable_graph_state(
+    let (_dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-search-state-eviction",
@@ -1421,8 +1423,7 @@ fn recall_notes(min_relevance: Option<f64>, current_revision: Option<u64>) -> Me
 }
 
 async fn session_note_state(label: &str) -> (std::path::PathBuf, test_support::SharedState) {
-    install_knobs();
-    let (dir, _backend, state) = test_support::durable_graph_state(
+    let (dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
         label,
@@ -1608,4 +1609,37 @@ async fn session_note_evidence_lists_flags() {
     assert!(again
         .note_premises
         .contains(&"note:id=note-lone".to_string()));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.7
+#[tokio::test(flavor = "multi_thread")]
+async fn two_engines_in_one_process_hold_their_own_capacity() {
+    let big = "x".repeat(CAPACITY_BYTES as usize);
+    let mut answers = Vec::new();
+    for capacity_bytes in [CAPACITY_BYTES, 4 * CAPACITY_BYTES] {
+        let (_dir, _backend, state) = durable_graph(
+            SECRET,
+            ENCRYPTION_KEY,
+            "memory-sync-two-engines",
+            common::current_isolation(),
+            GRAPH,
+        )
+        .await;
+        with_capacity(&state, capacity_bytes).await;
+        let first: SyncOutcome = json_of(send(&state, 2, submit("e1", None, &big)).await);
+        assert!(matches!(first, SyncOutcome::Accepted { .. }));
+        let mut other = submit("e2", None, "tiny");
+        if let Method::SyncMemorySnapshot { request, .. } = &mut other {
+            request.doc_id = DocId::new("notes/b.md").expect("doc id");
+        }
+        answers.push(send(&state, 3, other).await);
+    }
+    // The engine at the low capacity refuses the second document; the engine at the
+    // higher capacity, built in the same process, accepts it.
+    assert!(
+        error_of(&answers[0]).contains("MEMSYNC_RETENTION_EXHAUSTED"),
+        "{:?}",
+        answers[0]
+    );
+    assert!(answers[1].error.is_none(), "{:?}", answers[1]);
 }
