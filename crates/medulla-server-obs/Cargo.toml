@@ -18,6 +18,7 @@ medulla-sql = { path = "../medulla-sql" }
 arrow = { version = "58.4", optional = true }
 dashmap = "6.2"
 hex = "0.4"
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-server-api = { path = "../medulla-server-api" }

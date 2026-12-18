@@ -15,7 +15,7 @@ pub async fn served_foreign_leg(
     read_authority: Option<&GraphReadAuthority>,
     execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
     executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
-    same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver>,
+    same_as: Option<medulla_catalog_source_types::entity_link_proposal::SameAsResolver>,
 ) -> Result<ForeignLeg, String> {
     let s = state.read().await;
     let caller = read_authority.and_then(GraphReadAuthority::carrier);

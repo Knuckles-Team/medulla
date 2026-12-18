@@ -99,18 +99,6 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RECOVERY.read_json(b'{"outer":{"digest":"one","digest":"two"}}')
 
-    def test_quota_defaults_block_upload(self):
-        for mib, url in [
-            (0, ""),
-            (100, "https://github.com/pypi/support/issues/12510#issuecomment-123"),
-            (500, "https://example.com/approval"),
-        ]:
-            with self.subTest(mib=mib, url=url), self.assertRaises(ValueError):
-                RECOVERY.quota_gate(mib, url, PINS)
-        RECOVERY.quota_gate(
-            500, "https://github.com/pypi/support/issues/12510#issuecomment-123", PINS
-        )
-
     def test_archive_members_and_staged_bytes_fail_closed(self):
         receipt = b"{}"
         wheel_buffer = io.BytesIO()
@@ -193,25 +181,6 @@ class RecoveryTests(unittest.TestCase):
         ):
             RECOVERY.check_tag(PINS)
 
-    def test_quota_comment_must_be_real_support_team_evidence(self):
-        comment = {
-            "issue_url": "https://api.github.com/repos/pypi/support/issues/12510",
-            "author_association": "MEMBER",
-            "body": "Operator must assess approval text.",
-        }
-        for key, value in [
-            ("issue_url", "https://api.github.com/repos/pypi/support/issues/1"),
-            ("author_association", "NONE"),
-            ("body", ""),
-        ]:
-            with (
-                patch.object(RECOVERY, "api", return_value={**comment, key: value}),
-                self.assertRaises(ValueError),
-            ):
-                RECOVERY.verify_quota_evidence(
-                    "https://github.com/pypi/support/issues/12510#issuecomment-123"
-                )
-
     def test_central_proof_runs_in_frozen_source_with_nested_contract(self):
         workflow = yaml.safe_load(
             (ROOT / ".github/workflows/release-publication-recovery.yml").read_text()
@@ -224,12 +193,18 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(contract["with"]["path"], ".frozen-source/.pipeline-contract")
         self.assertEqual(contract["with"]["ref"], PINS["contract_commit"])
         proof = [s for s in steps if "publication.py" in s.get("run", "")]
-        self.assertEqual(len(proof), 3)
+        self.assertEqual(len(proof), 1)
         for step in proof:
             self.assertEqual(step["working-directory"], ".frozen-source")
             self.assertIn("--directory ../dist", step["run"])
-        uploads = next(s for s in steps if "TWINE_PASSWORD" in s.get("env", {}))
-        self.assertEqual(uploads["if"], "inputs.publish")
+        # MEDULLA-CONTRACT-R070.12: verification only. No input, step or
+        # secret can upload; the cluster release Job is the one publisher.
+        text = (ROOT / ".github/workflows/release-publication-recovery.yml").read_text()
+        for forbidden in ("twine", "TWINE_", "PYPI_API_TOKEN", "inputs.publish", "quota", "postverify", "missing"):
+            self.assertNotIn(forbidden, text, forbidden)
+        self.assertNotIn("inputs", workflow[True]["workflow_dispatch"] or {})
+        self.assertFalse(hasattr(RECOVERY, "quota_gate"))
+        self.assertFalse(hasattr(RECOVERY, "verify_quota_evidence"))
         self.assertEqual(
             workflow["permissions"], {"contents": "read", "actions": "read"}
         )
@@ -241,6 +216,77 @@ class RecoveryTests(unittest.TestCase):
         )
         self.assertEqual(len(PINS["artifacts"]), 3)
         self.assertTrue(all(a["bytes"] > 100 * 1024 * 1024 for a in PINS["artifacts"]))
+
+
+# spec: MEDULLA-CONTRACT-R070.5
+class CandidateGateTests(unittest.TestCase):
+    """A local publish uploads only files a passing candidate run tested."""
+
+    def _staged(self, root: Path) -> Path:
+        directory = root / "dist"
+        directory.mkdir()
+        (directory / "medulla-9.9.9-cp39-abi3-manylinux_2_28_x86_64.whl").write_bytes(
+            b"wheel"
+        )
+        return directory
+
+    def _tool(self, root: Path, code: int, message: str) -> Path:
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        tool = bin_dir / "pipelines-hook"
+        tool.write_text(f"#!/bin/sh\necho '{message}'\nexit {code}\n")
+        tool.chmod(0o755)
+        return bin_dir
+
+    def _check(self, directory: Path, path: str):
+        with patch.dict("os.environ", {"PATH": path}):
+            RECOVERY.check_candidate(
+                directory, directory.parent / "candidate.json", "a" * 40
+            )
+
+    def test_files_the_tool_accepts_pass(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self._check(
+                self._staged(root), str(self._tool(root, 0, "release-candidate: ok"))
+            )
+
+    def test_a_file_the_candidate_run_did_not_test_is_refused_with_the_tools_reason(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            directory = self._staged(root)
+            bin_dir = self._tool(
+                root, 1, "release-candidate: REFUSED: NOT_TESTED_BYTES x.whl"
+            )
+            with self.assertRaisesRegex(ValueError, "NOT_TESTED_BYTES"):
+                self._check(directory, str(bin_dir))
+
+    def test_a_host_without_the_checker_refuses_instead_of_skipping(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            empty = root / "empty"
+            empty.mkdir()
+            with self.assertRaisesRegex(ValueError, "pipelines-hook is not installed"):
+                self._check(self._staged(root), str(empty))
+
+    def test_an_empty_or_absent_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "dist").mkdir()
+            with self.assertRaisesRegex(ValueError, "nothing is staged"):
+                self._check(root / "dist", str(self._tool(root, 0, "ok")))
+            with self.assertRaisesRegex(ValueError, "no staged directory"):
+                self._check(root / "missing", str(root))
+
+    def test_the_candidate_mode_needs_the_evidence_and_the_commit(self):
+        with tempfile.TemporaryDirectory() as raw:
+            with patch("sys.argv", ["x", "candidate", "--directory", raw]):
+                with self.assertRaisesRegex(
+                    ValueError, "--candidate and --commit are required"
+                ):
+                    RECOVERY.main()
 
 
 if __name__ == "__main__":

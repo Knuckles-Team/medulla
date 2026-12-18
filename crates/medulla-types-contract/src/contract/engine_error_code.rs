@@ -18,6 +18,10 @@ closed_error_codes! {
         AuthPolicyVersionMismatch => "AUTH_POLICY_VERSION_MISMATCH",
         AuthExpired => "AUTH_EXPIRED",
         AuthBadSignature => "AUTH_BAD_SIGNATURE",
+        /// A server restarted after an unclean stop refuses a request signed in or before the last
+        /// second the old process accepted; the request is valid and a new one signed later is
+        /// accepted (MEDULLA-CONTRACT-R014.2).
+        AuthReplayWindowUnsealed => "AUTH_REPLAY_WINDOW_UNSEALED",
         AuthUnknownPrincipal => "AUTH_UNKNOWN_PRINCIPAL",
         /// A sandbox tenant admission reached an engine whose auth mode is not `none`
         /// (MEDULLA-IDENTITY-R003.9).

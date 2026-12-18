@@ -5,7 +5,8 @@ use std::io;
 use std::path::Path;
 
 /// Create a new writable file without following an existing final path.
-/// On Unix the new inode is private from creation, before callers write data.
+/// The new file is private from creation, before callers write data: mode 0600 on Unix, an
+/// owner-only ACL on Windows.
 pub fn create_private_new_file(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -14,7 +15,16 @@ pub fn create_private_new_file(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    // Windows has no creation mode: restrict the empty file to its owner before the caller
+    // writes anything, and remove it if that cannot be done.
+    #[cfg(windows)]
+    if let Err(error) = medulla_direct_state::durable_directory::restrict_to_owner(path, false) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(file)
 }
 
 #[cfg(test)]

@@ -998,7 +998,40 @@ async fn wait_for_shutdown_signal() -> bool {
     true
 }
 
-#[cfg(not(unix))]
+/// Windows has no SIGTERM. A console process is asked to stop with Ctrl-C, Ctrl-Break (the
+/// event a parent sends to a child it started in its own process group), a closing
+/// console window, a logoff or a system shutdown; every one of them is a graceful stop, so
+/// the replay window is sealed for the next start. TerminateProcess cannot be caught.
+#[cfg(windows)]
+async fn wait_for_shutdown_signal() -> bool {
+    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
+    let installed = (|| {
+        Ok::<_, std::io::Error>((
+            ctrl_c()?,
+            ctrl_break()?,
+            ctrl_close()?,
+            ctrl_logoff()?,
+            ctrl_shutdown()?,
+        ))
+    })();
+    let (mut c, mut b, mut close, mut logoff, mut down) = match installed {
+        Ok(handlers) => handlers,
+        Err(e) => {
+            tracing::error!("failed to install the console shutdown handlers: {e}");
+            return false;
+        }
+    };
+    tokio::select! {
+        _ = c.recv() => info!("Received Ctrl-C: graceful shutdown"),
+        _ = b.recv() => info!("Received Ctrl-Break: graceful shutdown"),
+        _ = close.recv() => info!("Received console close: graceful shutdown"),
+        _ = logoff.recv() => info!("Received logoff: graceful shutdown"),
+        _ = down.recv() => info!("Received system shutdown: graceful shutdown"),
+    }
+    true
+}
+
+#[cfg(not(any(unix, windows)))]
 async fn wait_for_shutdown_signal() -> bool {
     if tokio::signal::ctrl_c().await.is_ok() {
         info!("Received Ctrl-C — graceful shutdown");

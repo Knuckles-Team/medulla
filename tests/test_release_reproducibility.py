@@ -12,7 +12,7 @@ pytestmark = pytest.mark.no_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
-PUBLISH_JOBS = ("verify-pypi", "server-manifest", "github-release")
+PUBLISH_JOBS = ("candidate-set", "server-manifest", "github-release")
 
 
 def _script():
@@ -85,7 +85,7 @@ def test_publish_jobs_need_the_release_fixed_point_job() -> None:
         needs = jobs[name]["needs"]
         needs = [needs] if isinstance(needs, str) else needs
         assert "release-fixed-point" in needs, name
-    assert "needs.release-fixed-point.result == 'success'" in jobs["verify-pypi"]["if"]
+    assert "needs.release-fixed-point.result == 'success'" in jobs["candidate-set"]["if"]
     image = "\n".join(step.get("run", "") for step in jobs["server-image"]["steps"])
     assert image.count("docker buildx build") == 2
     assert image.count("rewrite-timestamp=true") == 2

@@ -1,4 +1,4 @@
-"""Verify the fixed 2.27.0 release inputs before a publication-only continuation."""
+"""Verify the fixed 2.27.0 release inputs and the wheel set; it publishes nothing (the cluster release Job does)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import zipfile
@@ -253,50 +254,66 @@ def prepare(directory: Path, evidence: Path, pins: dict) -> None:
     )
 
 
-def quota_gate(mib: int, evidence_url: str, pins: dict) -> None:
-    import re
+def check_candidate(directory: Path, evidence: Path, commit: str) -> None:
+    """Refuse any file a passing candidate run did not test.
 
-    require(mib >= 500, "verified quota must be at least 500 MiB")
+    The rule lives once, in pipelines (`release-candidate check`, PIPE-RELEASE-R029.4);
+    this only hands it the staged files. A machine without the tool refuses: an
+    untested file is never uploaded because the check could not run.
+    """
     require(
-        re.fullmatch(
-            r"https://github.com/pypi/support/issues/12510#issuecomment-[0-9]+",
-            evidence_url,
+        directory.is_dir() and not directory.is_symlink(),
+        "candidate: no staged directory",
+    )
+    files = sorted(p for p in directory.iterdir() if p.is_file())
+    require(bool(files), "candidate: nothing is staged")
+    tool = shutil.which("pipelines-hook")
+    if tool is None:
+        raise ValueError(
+            "candidate: pipelines-hook is not installed; the evidence cannot be checked"
         )
-        is not None,
-        "quota approval evidence required",
+    done = subprocess.run(
+        [
+            tool,
+            "release-candidate",
+            "check",
+            "--evidence",
+            str(evidence),
+            "--commit",
+            commit,
+            *map(str, files),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     require(
-        all(a["bytes"] <= mib * 1024 * 1024 for a in pins["artifacts"]),
-        "wheel exceeds verified quota",
+        done.returncode == 0, "candidate: " + (done.stdout + done.stderr).strip()[-400:]
     )
-
-
-def verify_quota_evidence(url: str) -> None:
-    comment_id = url.rsplit("-", 1)[1]
-    comment = api("repos/pypi/support/issues/comments/" + comment_id)
-    require(
-        comment["issue_url"]
-        == "https://api.github.com/repos/pypi/support/issues/12510",
-        "quota evidence belongs to another issue",
-    )
-    require(
-        comment["author_association"] in {"OWNER", "MEMBER", "COLLABORATOR"},
-        "quota evidence is not from the support repository team",
-    )
-    require(bool(comment["body"].strip()), "empty quota evidence")
-    # The dispatching operator must verify that this comment approves the limit.
-    # PyPI does not expose the project's private quota through its public JSON API.
-    Path("quota-approval.json").write_text(json.dumps(comment, indent=2) + "\n")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "recheck", "quota"))
+    parser.add_argument("mode", choices=("prepare", "recheck", "candidate"))
     parser.add_argument("--directory", type=Path, default=Path("dist"))
     parser.add_argument("--evidence", type=Path, default=Path("evidence.json"))
-    parser.add_argument("--quota-mib", type=int, default=0)
-    parser.add_argument("--quota-evidence", default="")
+    parser.add_argument(
+        "--candidate",
+        type=Path,
+        help="candidate evidence: required by the candidate mode",
+    )
+    parser.add_argument(
+        "--commit", default="", help="the commit the staged files were built from"
+    )
     args = parser.parse_args()
+    if args.mode == "candidate":
+        require(
+            args.candidate is not None and bool(args.commit),
+            "candidate: --candidate and --commit are required",
+        )
+        check_candidate(args.directory, args.candidate, args.commit)
+        print("candidate: every staged file was tested by a passing run")
+        return
     pins = read_json(PINS.read_bytes())
     if args.mode == "prepare":
         prepare(args.directory, args.evidence, pins)
@@ -305,9 +322,8 @@ def main() -> None:
         check_tag(pins)
         check_staged(args.directory, pins)
         check_wheel_set([p.name for p in args.directory.iterdir()])
-    else:
-        quota_gate(args.quota_mib, args.quota_evidence, pins)
-        verify_quota_evidence(args.quota_evidence)
+        if args.candidate is not None:
+            check_candidate(args.directory, args.candidate, args.commit)
 
 
 if __name__ == "__main__":

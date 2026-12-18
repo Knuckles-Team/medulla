@@ -27,8 +27,8 @@
 //!    view rebuild via a `CdcHub` continuous query maintained off the change stream.
 //!
 //! MEDULLA-396 (test 4, CONCEPT:MEDULLA-KG.txn.crossshard-2pc-modality-harness) is now GREEN under
-//! `--features cluster`: it is `cfg(feature = "cluster")`-gated (compiles out of the
-//! `--features full` gate, runs under `--features cluster`) and drives the in-crate
+//! `--features cluster`: it is `cfg(all(feature = "cluster", feature = "harness"))`-gated (compiles out of the
+//! `--features full` gate, runs under `--features cluster,harness`) and drives the in-crate
 //! `raft::xshard_modality_harness` multi-group 2PC coordinator-kill proof.
 //!
 //! Tracked-but-`#[ignore]`d (a north_star.md open row with its refined precise gap):
@@ -3094,7 +3094,7 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
 /// MEDULLA-396 (test 4) — cross-shard txn spanning modalities under Raft; kill the coordinator
 /// mid-2PC → a SINGLE decision (all shards commit or all abort — no split-brain).
 ///
-/// GREEN under `--features cluster` (CONCEPT:MEDULLA-KG.txn.crossshard-2pc-modality-harness):
+/// GREEN under `--features cluster,harness` (CONCEPT:MEDULLA-KG.txn.crossshard-2pc-modality-harness):
 /// the `CrossShardCoordinator` + `multi_raft` live behind `cluster`/`raft`+`compute-dist`,
 /// NOT in `full` — so this spec is `cfg`-gated to `cluster` rather than `#[ignore]`d
 /// (under `--features full` it simply compiles out; under `--features cluster` it runs).
@@ -3106,7 +3106,7 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
 /// and asserts recovery resolves to a SINGLE all-or-nothing decision — no half-committed
 /// modality. Real multi-HOST cross-node soak + ANN/TSDB cross-shard modalities are the
 /// documented remainder (see the harness module docs).
-#[cfg(feature = "cluster")]
+#[cfg(all(feature = "cluster", feature = "harness"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn cross_shard_raft_2pc_single_decision_eg396() {
     // The proof below opens the SAME durable directory TWICE per scenario (it drops a

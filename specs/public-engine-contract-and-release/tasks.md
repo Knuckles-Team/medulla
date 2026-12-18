@@ -231,6 +231,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T246 MEDULLA-CONTRACT-R070.13 The tag workflow builds and checks; it never uploads, and it hands one frozen candidate set to the release host.
+- [ ] T247 MEDULLA-CONTRACT-R070.12 No workflow uploads to the index; the cluster release Job is the one publisher and recovery reruns its machine.
 - [ ] T225 [US5] MEDULLA-CONTRACT-R069.5 Release artifacts build from their declared dependency closure, not the unified set.
 - [ ] T224 MEDULLA-CONTRACT-R080.1 A test dependency never changes the features of a spawned binary, and the object-store chunk backend is linted and tested on every code change
 - [ ] T225 MEDULLA-CONTRACT-R080 Test builds keep the features of the binaries they spawn, and the object-store chunk backend is tested against a live store
@@ -241,7 +243,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
 - [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
+- [ ] T248 MEDULLA-CONTRACT-R070.5 A local publication uploads only files a passing candidate run tested.
 - [ ] T215 MEDULLA-CONTRACT-R070.10 The packaged server starts, writes, restarts and reads on every platform we ship, and no platform without a working server is published.
+- [ ] T216 MEDULLA-CONTRACT-R070.11 Windows has real private directories, file identity and owner-only files; what Windows cannot hold is refused by name.
 - [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
 - [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
 - [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
@@ -260,6 +264,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T237 [US1] MEDULLA-CONTRACT-R083.4 Record the pytest durations and fixture costs, reuse the session engine with a fresh tenant or database per test where isolation allows, size the xdist workers by RAM, add `--shard i/n` deterministic by recorded durations, add `full --shards n` (nextest archive-once + partitions, pytest shards, one merged verdict across the lane runner's hosts), and prove zero flakes with three suite runs. Bound tests: `tests/test_pytest_cycle.py::test_the_shard_plan_is_deterministic_and_balances_recorded_durations`, `tests/test_pytest_cycle.py::test_the_worker_count_fits_the_machine_memory`, `tests/test_validate_shards.py::test_a_partial_seed_shards_every_collected_test_exactly_once`, `tests/test_validate_shards.py::test_the_shard_step_plan_gives_each_host_its_partition_and_shard`, `tests/test_validate_shards.py::test_the_merge_reads_the_shard_results_into_one_verdict` (planned).
 - [ ] T238 [US1] MEDULLA-CONTRACT-R083.5 Archive the nextest test build once per tree SHA (`cargo nextest archive`) and reuse the archive for reruns and shards instead of rebuilding. Bound test: `tests/test_nextest_archive.py::test_the_archive_is_created_once_per_sha_and_reused_by_rerun_and_shard` (planned).
 - [ ] T244 [US1] MEDULLA-CONTRACT-R064.1 An advisory with no released fix rides the reviewed ledger: its deny ignore names the chain and its exit and cites the row
+- [ ] T245 [US1] MEDULLA-CONTRACT-R014.2 A restart after an unclean stop refuses a valid request with a retryable typed code
 - [x] T224 [US1] MEDULLA-CONTRACT-R046.1 The root dev-dependency edge on medulla-store-apply-tests forces no features under the slim-server profile
 - [x] T225 [US5] MEDULLA-CONTRACT-R066.3.1 The wheel completeness check requires one non-empty non-executable library member beside the server
 - [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged

@@ -72,7 +72,7 @@ and the lookup that refuses an unknown table. Another owner's source of the same
 an unknown source (`SCHEMA_CONTEXT_SOURCE_UNKNOWN`), so the refusal never confirms existence.
 WIRE-REGEN needed: the new method and result type change the wire contract vectors.
 ## Work-item kind registry (R766)
-The closed `WorkItemKind` registry holds eight kinds, not six: `agent.execute` is submitted by the delegation path (`DelegationRequest.kind` is forwarded into `SubmitWorkItemRequest`) and `agent_turn` by the durable agent-turn queue, so a closed registry without them would refuse a production caller. Wire strings are unchanged. The registry is the single admission check; fixtures that used an arbitrary kind use a registry kind.
+The closed `WorkItemKind` registry first held eight kinds, not six (arbora then added twelve more of its own, listed in R766; the governed registration path R766.1 replaces further additions): `agent.execute` is submitted by the delegation path (`DelegationRequest.kind` is forwarded into `SubmitWorkItemRequest`) and `agent_turn` by the durable agent-turn queue, so a closed registry without them would refuse a production caller. Wire strings are unchanged. The registry is the single admission check; fixtures that used an arbitrary kind use a registry kind.
 The enum lives in its own module `medulla-work-types::work_item_kind`, beside rather than inside `native_control.rs`; the submit result and write inputs derive the initial status from the pending-dependency count through `submit_work_item_status` instead of carrying it as a second, string-typed copy.
 ## R031.2: where a source's quota is enforced
 

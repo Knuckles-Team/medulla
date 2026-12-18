@@ -78,17 +78,7 @@ pub fn resolve_backup_destination(
         std::fs::remove_dir_all(&stage)
             .map_err(|_| "INTERNAL: backup staging cleanup failed".to_string())?;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        let mut builder = std::fs::DirBuilder::new();
-        builder.mode(0o700);
-        builder
-            .create(&stage)
-            .map_err(|_| "INTERNAL: create private backup stage failed".to_string())?;
-    }
-    #[cfg(not(unix))]
-    std::fs::create_dir(&stage)
+    medulla_direct_state::durable_directory::create_private_directory(&stage)
         .map_err(|_| "INTERNAL: create private backup stage failed".to_string())?;
     Ok((destination, stage))
 }
@@ -148,23 +138,12 @@ pub fn cleanup_restore_retry_stage(stage: &std::path::Path) -> Result<(), String
     }
 }
 
-/// Create a directory readable by its owner only.
+/// Create a directory readable by its owner only: mode 0700 on Unix, an owner-only access
+/// list set at creation on Windows.
 #[cfg(feature = "redb")]
 pub fn create_private_directory(path: &std::path::Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        let mut builder = std::fs::DirBuilder::new();
-        builder.mode(0o700);
-        builder
-            .create(path)
-            .map_err(|_| "INTERNAL: create private engine directory failed".to_string())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir(path)
-            .map_err(|_| "INTERNAL: create private engine directory failed".to_string())
-    }
+    medulla_direct_state::durable_directory::create_private_directory(path)
+        .map_err(|_| "INTERNAL: create private engine directory failed".to_string())
 }
 
 /// Wall-clock Unix seconds for the backup/restore RPC. Lives in the handler
@@ -182,4 +161,33 @@ pub fn opaque_ref(value: &str) -> String {
         let _ = write!(encoded, "{byte:02x}");
     }
     format!("sha256:{encoded}")
+}
+
+#[cfg(all(test, windows, feature = "redb"))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_stage_directory_is_private_whatever_its_parent_grants() {
+        let parent =
+            std::env::temp_dir().join(format!("medulla-backup-test-{}", std::process::id()));
+        medulla_direct_state::durable_directory::create_private_directory(&parent).expect("parent");
+        let grant = std::process::Command::new("icacls")
+            .args([
+                parent.to_string_lossy().as_ref(),
+                "/grant",
+                "*S-1-1-0:(OI)(CI)F",
+            ])
+            .output()
+            .expect("icacls");
+        assert!(grant.status.success());
+        let stage = parent.join(".backup-stage-test");
+        create_private_directory(&stage).expect("stage");
+        let handle = medulla_direct_state::durable_directory::open_directory_no_reparse(&stage)
+            .expect("open");
+        medulla_direct_state::durable_directory::require_private(&handle, &stage)
+            .expect("the stage is private, not inherited from the open parent");
+        drop(handle);
+        let _ = std::fs::remove_dir_all(&parent);
+    }
 }

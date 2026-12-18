@@ -3,6 +3,7 @@ use super::{
     support::*,
 };
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn pending_abandonment_rejects_canonical_name_resurrection() {
     let root = private_tempdir();
@@ -62,6 +63,7 @@ async fn pending_abandonment_rejects_canonical_name_resurrection() {
     assert!(!quarantine_path.exists());
 }
 
+#[cfg(unix)] // a path bound to an open descriptor is refused on Windows by a typed code
 #[tokio::test]
 async fn prepared_provider_view_rejects_path_replacement() {
     let root = private_tempdir();
@@ -132,6 +134,7 @@ async fn prepared_provider_view_rejects_path_replacement() {
     assert_eq!(std::fs::read(prepared_path).unwrap(), b"substitution");
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn one_authority_cannot_cross_registry_staging_or_recovery_tokens() {
     let authority = StateImageAuthority::new();
@@ -274,6 +277,7 @@ async fn one_authority_cannot_cross_registry_staging_or_recovery_tokens() {
         .is_err());
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn current_durability_retry_rejects_published_journal_path_replacement() {
     let root = private_tempdir();

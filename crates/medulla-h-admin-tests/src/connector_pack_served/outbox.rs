@@ -1036,12 +1036,15 @@ async fn set_pack_admin(served: &Served, agent_id: &str, held: bool) {
     use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     let mut state = served.state.write().await;
-    let mut identity = state.isolation.get_identity(agent_id).unwrap_or(AgentIdentity {
-        agent_id: agent_id.to_string(),
-        role: AgentRole::Agent,
-        teams: Vec::new(),
-        roles: Vec::new(),
-    });
+    let mut identity = state
+        .isolation
+        .get_identity(agent_id)
+        .unwrap_or(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
     identity.roles.retain(|role| role != PACK_ADMIN_ROLE);
     if held {
         identity.roles.push(PACK_ADMIN_ROLE.to_string());
