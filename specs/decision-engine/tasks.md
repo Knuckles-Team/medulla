@@ -1070,3 +1070,14 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
 - [ ] T1064 [US7] MEDULLA-DECISION-ENGINE-R805.16 Meaning changes carry their evidence: Concept, Shape and Mapping revision subjects store their trace, evaluation and feedback evidence, and the history read returns the chain
 - [ ] T1065 [US7] MEDULLA-DECISION-ENGINE-R817.2 A scheduled interpretation evaluation drafts evaluated meaning revisions; the human review applies them and the next runs measure the effect
+- [ ] T1066 MEDULLA-DECISION-ENGINE-R704.12 Heal execution of a matched playbook step as a governed action.
+- [ ] T1067 MEDULLA-DECISION-ENGINE-R911 An alert case is one explicit machine from received event to closed outcome.
+- [ ] T1068 [US8] MEDULLA-DECISION-ENGINE-R911.1 The AlertCase machine: states, events, edges and the typed refusal.
+- [ ] T1069 MEDULLA-DECISION-ENGINE-R911.2 Root cause key, dedupe, rate limits and escalation levels.
+- [ ] T1070 MEDULLA-DECISION-ENGINE-R911.3 Auto-approve only for declared low-risk playbooks; all else needs a governed approval.
+- [ ] T1071 MEDULLA-DECISION-ENGINE-R911.4 AlertOutcome record and the promote and demote calibration.
+- [ ] T1072 MEDULLA-DECISION-ENGINE-R911.5 Lean model and six monitoring theorems.
+- [ ] T1073 MEDULLA-DECISION-ENGINE-R704.13 Playbook effect class and low-risk auto-approve declaration.
+- [ ] T1074 MEDULLA-DECISION-ENGINE-R704.14 Governed path for every non-low-risk heal.
+- [ ] T1075 MEDULLA-DECISION-ENGINE-R704.15 Post-heal verification query and window.
+- [ ] T1076 MEDULLA-DECISION-ENGINE-R704.16 Rollback plan recorded at preview and run only when reversible.

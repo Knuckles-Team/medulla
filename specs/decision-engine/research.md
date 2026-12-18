@@ -1642,3 +1642,48 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Revision lifecycle: `RevisionSubject`, `DefinitionKind` and the champion keys live in `crates/medulla-decision-policy-types/src/decision/held_out.rs:18`; the champion pointer read is the `pointer` arm of `MEDULLA-DECISION-ENGINE-R805.13` (`crates/medulla-h-decide-base/src/decide/stat_pointer.rs`). `MEDULLA-DECISION-ENGINE-R805.16` adds the Concept, Shape and Mapping meaning subjects and the `history` read over the same store.
 - Proposal evidence and review: `MEDULLA-DECISION-ENGINE-R817.1` stores evidence beside a row under `revision-keys:<revision_id>` (`record_revision_keys`, `crates/medulla-h-decide-base/src/decide/stat_proposals.rs`); the human review is `MEDULLA-DECISION-ENGINE-R805.15`; the evaluation jobs are `MEDULLA-DECISION-ENGINE-R060` (`crates/medulla-h-decide/src/decide/jobs.rs::handle_decision_eval`); feedback events are `MEDULLA-DECISION-ENGINE-R100.1`. `MEDULLA-DECISION-ENGINE-R817.2` closes the interpretation loop across these four.
+
+## Alert case lifecycle (R704.12, R911)
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` (the `Method::Decide` arm) for `MEDULLA-DECISION-ENGINE-R911`.
+- Existing rows: `MEDULLA-DECISION-ENGINE-R704` to `R704.6` (evaluate-only playbook triage), `MEDULLA-DECISION-ENGINE-R652` (claim lifecycle), `MEDULLA-ORCH-VOCAB-R811` (state machine core) and `MEDULLA-ORCH-VOCAB-R821` (governed action).
+- Existing code: `crates/medulla-types/src/gap_machine.rs` (the pattern for `AlertCaseState`).
+- Cross-repo rows: `ARBORA-MONITORING-R001` to `R005` (receiver, admission, triage agent, notification) and `ARBORA-OPS-R069` (no local incident authority).
+- Incident evidence: one outage held 558 failed readiness probes over 1.5 hours with no agent started, because the alert path ended at a retired tool name.
+
+## Assumptions
+
+- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R704.12 lists R821 in `Depends` and waits for it.
+- A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R911.4 (outcome nodes are created once and read by case id)
+- consumers: ARBORA-MONITORING-R003 (the triage agent reads and applies events)
+- config: MEDULLA-DECISION-ENGINE-R911.2 (page and escalation knobs)
+- docs: n/a: the generated `Decide` client and the playbook guide carry the family
+- observability: MEDULLA-DECISION-ENGINE-R911.1 (each edge is a structured transition event)
+- security-privacy: MEDULLA-DECISION-ENGINE-R911.3 (approval needs a distinct approver; no raw payload is kept)
+- performance: MEDULLA-DECISION-ENGINE-R911.2 (one token bucket update per event)
+- deploy: n/a: engine code only
+- non-goals: n/a: running a heal step belongs to the caller process identity
+
+## Contradictions
+
+- same-repo: `R704.4` refuses execute; `R704.12` adds the one approved path and keeps that refusal for every other request. Resolution: resolved `MEDULLA-DECISION-ENGINE-R704.4`.
+- cross-repo-index: `ARBORA-OPS-R069` keeps incident writes in the engine; R911 keeps the case in the engine. Resolution: resolved `ARBORA-OPS-R069`.
+- constitution: none found; the engine decides and the caller acts.
+- ecosystem-boundaries: none found; medulla owns facts, decisions and heal execution records.
+
+## Alternatives
+
+- A case machine in arbora. Rejected: arbora owns no state machine for engine records (`ARBORA-OPS-R900`).
+- Auto-approve every restart. Rejected: a store restart under load takes about 20 minutes, so it needs an approver.
+- Name the root cause by alert name. Rejected: three alerts of one fault would page three times.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending

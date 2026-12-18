@@ -249,3 +249,5 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 ### Amendments
 
 none
+
+Decisions. Readiness names a faulted store (`R007.6`) so a probe failure carries its cause in one call.

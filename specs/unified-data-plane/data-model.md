@@ -51,3 +51,10 @@ This file names the entities that the rows of `requirements.md` add or reuse. Ea
 - Fields: entity, signature digest, window, evidence set, status order.
 - Owner: `crates/medulla-stream`.
 - Rule: one open incident per signature, with a closed status order.
+
+### FleetEvent
+
+- Row: `MEDULLA-UNIFIED-DATA-PLANE-R760.7`.
+- Fields: fingerprint, source type, severity, subject, status, received time, root cause key, playbook, domain, affected resource.
+- Id: `fleet-event:<fingerprint>`, created once. No raw sender payload is kept.
+- Relation: `evidenceOf` an `Incident` (`MEDULLA-UNIFIED-DATA-PLANE-R760.8`).

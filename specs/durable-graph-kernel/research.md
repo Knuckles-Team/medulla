@@ -456,3 +456,45 @@ residency, backend outcome, durable cold reads and the restart read.
 - Measurement (release build, `crates/medulla-shacl/benches/sparql_constraint_latency.rs`, build host, 2026-12-07): a machine description of about ten thousand triples (211,080 bytes of Turtle) validates against the two `sh:sparql` constraints in **430.7 ms** and conforms — within the 1 s bound.
 - The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
 - No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.
+
+## Latched storage fault and bounded replay store (R884, R885)
+
+## Grounding
+
+- Entry point: owner store write path in `crates/medulla-storage-owner` and the ledger `crates/medulla-server-api/src/request_replay.rs:42` (`MAX_REPLAY_ENTRIES`), `:88` (`prune`), `:153` (`REPLAY_TABLE`).
+- Existing rows: `MEDULLA-DURABLE-KERNEL-R006.3` (clean-shutdown marker), `MEDULLA-OBSERVE-R004.2` (readiness machine), `MEDULLA-OBSERVE-R007.6`.
+- Incident evidence: on 2026-12-18 an I/O error latched three store files. The engine kept running, every authenticated request failed closed, and the replay file held 3.5 GB.
+
+## Assumptions
+
+- A-1: the storage layer cannot clear a latch without a reopen. Status: resolved-by-fact the log text of the incident: close and re-open the database.
+- A-2: exit is safe because the supervisor restarts the pod. Status: decided D-1. Decision: the row requires a non-zero exit so the restart policy applies.
+
+## Gap sweep
+
+- crud: n/a: the latch is process state
+- consumers: MEDULLA-OBSERVE-R007.6 (readiness) and the probe
+- config: MEDULLA-DURABLE-KERNEL-R884.1 (deadline knobs) and MEDULLA-DURABLE-KERNEL-R885.1 (retention and cap knobs)
+- docs: n/a: the knob guide is generated
+- observability: MEDULLA-DURABLE-KERNEL-R884.1 (typed code and one log line)
+- security-privacy: MEDULLA-DURABLE-KERNEL-R885.2 (the replay refusal holds no principal data)
+- performance: MEDULLA-DURABLE-KERNEL-R885.1 (prune and compaction)
+- deploy: MEDULLA-DURABLE-KERNEL-R884.2 (the supervisor restarts the process)
+- non-goals: n/a: finding the root cause of the first I/O error is outside the engine
+
+## Contradictions
+
+- same-repo: `R006.3` lets a clean exit skip the recovery scan. R884.2 must skip the marker. Resolution: resolved `MEDULLA-DURABLE-KERNEL-R006.3`.
+- cross-repo-index: none found.
+- constitution: none found.
+- ecosystem-boundaries: none found.
+
+## Alternatives
+
+- Reopen the store inside the process. Rejected: the layer has no safe reopen path while readers hold handles.
+- Raise the in-memory cap only. Rejected: the durable file still grows without bound.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending

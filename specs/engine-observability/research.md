@@ -147,3 +147,42 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - R-6: The `Code:` line of `spec.md` named a moved file and read as one 36-word sentence. Closed by: MEDULLA-OBSERVE-R007.2
 - R-7: The analysis counted 60 rows and no shipped test; the spec holds 61 rows and 4 shipped tests. Closed by: MEDULLA-OBSERVE-R013
 - R-8: Checked C-2, C-3, C-7, both contracts, the refusal codes, the cited lines, `Depends:` cycles and the cell count. No other fault found. Closed by: MEDULLA-OBSERVE-R006.12
+
+## Storage faulted readiness (R007.6)
+
+## Grounding
+
+- Entry point: `control_response` at `crates/medulla-server-obs/src/obs/http/mod.rs:358`.
+- Existing rows: `MEDULLA-OBSERVE-R004.2`, `MEDULLA-OBSERVE-R007.2`, `MEDULLA-DURABLE-KERNEL-R884.1`.
+
+## Assumptions
+
+- A-1: a blocker kind is additive on the wire. Status: resolved-by-fact `MEDULLA-OBSERVE-R007.2` carries a list of blockers.
+
+## Gap sweep
+
+- crud: n/a: a read
+- consumers: the cluster probe and the monitoring rules
+- config: n/a: no knob
+- docs: n/a: generated
+- observability: MEDULLA-OBSERVE-R007.6
+- security-privacy: MEDULLA-OBSERVE-R007.6 (no payload)
+- performance: MEDULLA-OBSERVE-R007.3
+- deploy: n/a: engine code only
+- non-goals: n/a: none
+
+## Contradictions
+
+- same-repo: none found.
+- cross-repo-index: none found.
+- constitution: none found.
+- ecosystem-boundaries: none found.
+
+## Alternatives
+
+- A separate probe path. Rejected: `/readyz` already names blockers.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending

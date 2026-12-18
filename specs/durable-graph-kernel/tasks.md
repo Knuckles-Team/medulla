@@ -333,3 +333,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
 - [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake
+- [ ] T345 MEDULLA-DURABLE-KERNEL-R884 A latched storage fault stops the engine.
+- [ ] T346 MEDULLA-DURABLE-KERNEL-R884.1 Latched storage fault reports STORAGE_FAULT_LATCHED within 5 seconds.
+- [ ] T347 MEDULLA-DURABLE-KERNEL-R884.2 Latched storage fault exits non-zero so the supervisor restarts the engine.
+- [ ] T348 MEDULLA-DURABLE-KERNEL-R885 The request replay store is bounded.
+- [ ] T349 MEDULLA-DURABLE-KERNEL-R885.1 Replay store retention, size cap and compaction.
+- [ ] T350 MEDULLA-DURABLE-KERNEL-R885.2 Replay store full refusal that does not latch.

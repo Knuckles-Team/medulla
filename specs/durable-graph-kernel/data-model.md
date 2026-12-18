@@ -27,3 +27,9 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 ### State machine fields
 
 - `SemanticIndexUpgradeMachine`. States: `Inspect`, `Installing`, `Installed`. Persisted state: `phase` (enum `UpgradePhase`, replacing `destination_installed: bool` at `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs:132`).
+
+### StorageFaultLatch
+
+- Row: `MEDULLA-DURABLE-KERNEL-R884.1`.
+- Fields: store name, first failure time, trace id of the failed request.
+- Rule: the latch is set once per process and never cleared. Only a process restart reopens the store.

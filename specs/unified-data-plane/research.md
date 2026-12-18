@@ -227,3 +227,43 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - R-17: R711 now states the current state: the stream adapter files and re-exports are absent, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R711
 - R-18: R750.754 now states the current state: the history module is absent, the guard test exists, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R750.754
 - R-19: R765 part two now matches the code: `build_vectors` (`wire_vectors/mod.rs:221`) rebuilds every row, and no vector file exists. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R765
+
+## Fleet event record (R760.7, R760.8)
+
+## Grounding
+
+- Entry point: served `CreateNodeIfAbsent` and `Method::IncidentCorrelate` (`crates/medulla-server-router-arms/src/dispatch/incident.rs`).
+- Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.3` (correlate), `MEDULLA-DURABLE-KERNEL-R039.2` (control lease checks), `MEDULLA-OBSERVE-R008` (retention sweep pattern).
+- Cross-repo row: `ARBORA-MONITORING-R002` (the receiver writes the event) and `ARBORA-OPS-R069`.
+
+## Assumptions
+
+- A-1: the fingerprint of the alert manager is stable for one alert across repeats. Status: resolved-by-fact the alert manager v4 payload field `fingerprint`.
+
+## Gap sweep
+
+- crud: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (create, status update, prune)
+- consumers: MEDULLA-DECISION-ENGINE-R911.2 (case admission reads the event)
+- config: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (retention knob)
+- docs: n/a: the label is documented by the observability pack
+- observability: MEDULLA-UNIFIED-DATA-PLANE-R760.6 (correlate budget)
+- security-privacy: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (no raw payload kept)
+- performance: MEDULLA-UNIFIED-DATA-PLANE-R760.6
+- deploy: n/a: engine code only
+- non-goals: n/a: incident status stays with `IncidentSetStatus`
+
+## Contradictions
+
+- same-repo: none found.
+- cross-repo-index: `ARBORA-OPS-R069` holds; arbora writes events, not incidents. Resolution: resolved `ARBORA-OPS-R069`.
+- constitution: none found.
+- ecosystem-boundaries: none found; medulla owns records.
+
+## Alternatives
+
+- Keep raw payloads for audit. Rejected: payloads can hold secrets and the record keeps normalized fields only.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending
