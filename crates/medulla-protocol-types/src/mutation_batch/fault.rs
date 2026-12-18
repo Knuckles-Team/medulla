@@ -8,21 +8,37 @@ use super::*;
 /// The schema of the armed fault; a configuration of any other version is refused.
 const SCHEMA_VERSION: u8 = 2;
 
-/// Which batch the fault is armed for. The kind is a closed type read from the
-/// batch's own header ([`MutationEnvelope::kind`]); a spelling never selects a batch.
+/// Which batch the fault is armed for. The kind is the closed type [`BatchKind`], read
+/// from the batch's own header ([`MutationEnvelope::kind`]); a spelling never selects a
+/// batch. Within a kind a batch is named either by its dispatch request number (an
+/// operation whose request number is the caller's transport number) or by the ordinal of
+/// the batch among those the process has seen at the armed phase and domain, narrowed to
+/// one graph (or native resource) when `graph` is given. An owner-maintenance write has no
+/// request, and some operations (the work-item lease family) carry a request number
+/// derived from their idempotency key, so both are named by ordinal.
 #[derive(Debug, Deserialize)]
-#[serde(tag = "batch_kind", rename_all = "snake_case", deny_unknown_fields)]
-enum FaultTarget {
-    /// A caller's operation, by its dispatch request number.
-    Operation { request_id: u64 },
-    /// An owner-maintenance write, which has no request: by the graph (or native
-    /// resource) its scope names, when one is given, and by the ordinal of the batch
-    /// among those the process has seen at the armed phase for that domain and scope.
-    Maintenance {
-        #[serde(default)]
-        graph: Option<String>,
-        ordinal: u32,
-    },
+#[serde(deny_unknown_fields)]
+struct FaultTarget {
+    batch_kind: BatchKind,
+    #[serde(default)]
+    request_id: Option<u64>,
+    #[serde(default)]
+    graph: Option<String>,
+    #[serde(default)]
+    ordinal: Option<u32>,
+}
+
+impl FaultTarget {
+    fn is_well_formed(&self) -> bool {
+        match (self.batch_kind, self.request_id, self.ordinal) {
+            (BatchKind::Operation, Some(request_id), None) => {
+                request_id != 0 && self.graph.is_none()
+            }
+            (BatchKind::Operation, None, Some(ordinal)) => ordinal != 0,
+            (BatchKind::Maintenance, None, Some(ordinal)) => ordinal != 0,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,10 +53,7 @@ struct CertificationFaultSpec {
 
 impl CertificationFaultSpec {
     fn is_well_formed(&self) -> bool {
-        let target_valid = match &self.target {
-            FaultTarget::Operation { request_id } => *request_id != 0,
-            FaultTarget::Maintenance { ordinal, .. } => *ordinal != 0,
-        };
+        let target_valid = self.target.is_well_formed();
         self.schema_version == SCHEMA_VERSION
             && target_valid
             && self.nonce.len() == 64
@@ -73,8 +86,8 @@ fn armed() -> &'static Result<Option<CertificationFaultSpec>, String> {
     })
 }
 
-/// Maintenance batches seen at the armed phase for the armed domain and scope.
-static MAINTENANCE_SEEN: AtomicU32 = AtomicU32::new(0);
+/// Batches of the armed kind seen at the armed phase and domain, for an ordinal target.
+static BATCHES_SEEN: AtomicU32 = AtomicU32::new(0);
 
 /// Abort at one exact MutationBatch boundary when the release-certification
 /// process has been explicitly armed.
@@ -96,9 +109,13 @@ pub fn apply_certification_fault(
     {
         return Ok(());
     }
-    match (&spec.target, batch.envelope.kind()) {
-        (FaultTarget::Operation { request_id }, BatchKind::Operation) => {
-            if !batch_matches_request(batch, *request_id) {
+    let target = &spec.target;
+    if batch.envelope.kind() != target.batch_kind {
+        return Ok(());
+    }
+    match (target.request_id, target.ordinal) {
+        (Some(request_id), _) => {
+            if !batch_matches_request(batch, request_id) {
                 return Ok(());
             }
             eprintln!(
@@ -106,32 +123,34 @@ pub fn apply_certification_fault(
                 phase, spec.domain, request_id
             );
         }
-        (FaultTarget::Maintenance { graph, ordinal }, BatchKind::Maintenance) => {
-            if graph
+        (None, Some(ordinal)) => {
+            if target
+                .graph
                 .as_deref()
                 .is_some_and(|armed_graph| armed_graph != scope_name(batch))
             {
                 return Ok(());
             }
-            let seen = MAINTENANCE_SEEN.fetch_add(1, Ordering::SeqCst) + 1;
+            let seen = BATCHES_SEEN.fetch_add(1, Ordering::SeqCst) + 1;
             // Armed processes only: the certification log names every candidate, so
             // an ordinal is chosen from what the engine did rather than guessed.
             eprintln!(
-                "MEDULLA_CERTIFICATION_FAULT_CANDIDATE phase={:?} domain={:?} scope={} ordinal={}",
+                "MEDULLA_CERTIFICATION_FAULT_CANDIDATE phase={:?} domain={:?} kind={:?} scope={} ordinal={}",
                 phase,
                 spec.domain,
+                target.batch_kind,
                 scope_name(batch),
                 seen
             );
-            if seen != *ordinal {
+            if seen != ordinal {
                 return Ok(());
             }
             eprintln!(
-                "MEDULLA_CERTIFICATION_FAULT phase={:?} domain={:?} maintenance_ordinal={}",
+                "MEDULLA_CERTIFICATION_FAULT phase={:?} domain={:?} batch_ordinal={}",
                 phase, spec.domain, ordinal
             );
         }
-        _ => return Ok(()),
+        (None, None) => return Ok(()),
     }
     std::process::abort();
 }
@@ -172,26 +191,30 @@ mod tests {
 
     // spec: MEDULLA-DURABLE-KERNEL-R882
     #[test]
-    fn a_fault_names_an_operation_by_request_and_a_maintenance_write_by_graph_and_ordinal() {
-        let operation = spec(r#"{"batch_kind":"operation","request_id":3}"#).unwrap();
-        assert!(operation.is_well_formed());
-        let maintenance =
-            spec(r#"{"batch_kind":"maintenance","graph":"bootstrap","ordinal":1}"#).unwrap();
-        assert!(maintenance.is_well_formed());
-        let any_graph = spec(r#"{"batch_kind":"maintenance","ordinal":2}"#).unwrap();
-        assert!(any_graph.is_well_formed());
+    fn a_fault_names_an_operation_by_request_or_ordinal_and_a_maintenance_write_by_ordinal() {
+        for target in [
+            r#"{"batch_kind":"operation","request_id":3}"#,
+            r#"{"batch_kind":"operation","graph":"g","ordinal":1}"#,
+            r#"{"batch_kind":"maintenance","graph":"bootstrap","ordinal":1}"#,
+            r#"{"batch_kind":"maintenance","ordinal":2}"#,
+        ] {
+            assert!(spec(target).unwrap().is_well_formed(), "{target}");
+        }
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R882
     #[test]
-    fn a_fault_with_an_unknown_kind_zero_number_or_old_schema_is_refused() {
+    fn a_fault_with_an_unknown_kind_zero_number_mixed_target_or_old_schema_is_refused() {
         assert!(spec(r#"{"batch_kind":"saga","ordinal":1}"#).is_err());
-        assert!(!spec(r#"{"batch_kind":"operation","request_id":0}"#)
-            .unwrap()
-            .is_well_formed());
-        assert!(!spec(r#"{"batch_kind":"maintenance","ordinal":0}"#)
-            .unwrap()
-            .is_well_formed());
+        for target in [
+            r#"{"batch_kind":"operation","request_id":0}"#,
+            r#"{"batch_kind":"operation","request_id":1,"ordinal":1}"#,
+            r#"{"batch_kind":"operation"}"#,
+            r#"{"batch_kind":"maintenance","ordinal":0}"#,
+            r#"{"batch_kind":"maintenance","request_id":1}"#,
+        ] {
+            assert!(!spec(target).unwrap().is_well_formed(), "{target}");
+        }
         let old = serde_json::from_str::<CertificationFaultSpec>(&format!(
             r#"{{"schema_version":1,"nonce":"{NONCE}","request_id":3,"domain":"kv_store","phase":"before_rows"}}"#
         ));

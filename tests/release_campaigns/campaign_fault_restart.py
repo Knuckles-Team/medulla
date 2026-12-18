@@ -580,12 +580,12 @@ class Scenario:
     observe: Observe
     retry_after_restart: bool = False
     warm_graphs: tuple[str, ...] = ()
-    # An owner-maintenance write has no caller and so no request number: it is
-    # selected by its graph (or None for any) and its ordinal among the
-    # maintenance writes of this domain at the armed phase.
-    maintenance: bool = False
-    maintenance_graph: str | None = None
-    maintenance_ordinal: int = 1
+    # A batch without a usable request number is named by its ordinal instead: the
+    # work-item lease family carries a request number derived from its idempotency
+    # key. `batch_ordinal` counts the batches of this domain at the armed phase,
+    # narrowed to `batch_graph`; the fault log lists every candidate with its ordinal.
+    batch_graph: str | None = None
+    batch_ordinal: int | None = None
 
 
 def _with_client(
@@ -1126,7 +1126,6 @@ def _scenarios() -> tuple[Scenario, ...]:
             lambda engine, state: None,
             _kv_mutation,
             _kv_present,
-            maintenance=True,
         ),
         Scenario(
             "time_series_mutation",
@@ -1136,7 +1135,6 @@ def _scenarios() -> tuple[Scenario, ...]:
             _timeseries_mutation,
             _timeseries_present,
             warm_graphs=(GRAPH,),
-            maintenance=True,
         ),
         Scenario(
             "analytics_job_mutation",
@@ -1146,7 +1144,6 @@ def _scenarios() -> tuple[Scenario, ...]:
             _job_mutation,
             _job_present,
             warm_graphs=(GRAPH,),
-            maintenance=True,
         ),
         Scenario(
             "broker_mutation",
@@ -1175,7 +1172,6 @@ def _scenarios() -> tuple[Scenario, ...]:
             _multi_graph_present,
             retry_after_restart=True,
             warm_graphs=MULTI_GRAPHS,
-            maintenance=True,
         ),
         Scenario(
             "graph_lifecycle_mutation",
@@ -1193,27 +1189,29 @@ def _scenarios() -> tuple[Scenario, ...]:
             _work_item_mutation,
             _work_item_present,
             warm_graphs=(GRAPH,),
-            maintenance=True,
+            batch_graph=GRAPH,
+            batch_ordinal=1,
         ),
     )
 
 
 def _abort_marker(scenario: Scenario) -> str:
-    if scenario.maintenance:
-        return f"maintenance_ordinal={scenario.maintenance_ordinal}"
+    if scenario.batch_ordinal is not None:
+        return f"batch_ordinal={scenario.batch_ordinal}"
     return f"request_id={scenario.request_id}"
 
 
 def _fault_target(scenario: Scenario) -> dict[str, object]:
-    if scenario.maintenance:
-        target: dict[str, object] = {
-            "batch_kind": "maintenance",
-            "ordinal": scenario.maintenance_ordinal,
-        }
-        if scenario.maintenance_graph is not None:
-            target["graph"] = scenario.maintenance_graph
-        return target
-    return {"batch_kind": "operation", "request_id": scenario.request_id}
+    kind = "operation"
+    if scenario.batch_ordinal is None:
+        return {"batch_kind": kind, "request_id": scenario.request_id}
+    target: dict[str, object] = {
+        "batch_kind": kind,
+        "ordinal": scenario.batch_ordinal,
+    }
+    if scenario.batch_graph is not None:
+        target["graph"] = scenario.batch_graph
+    return target
 
 
 def _fault_spec(scenario: Scenario, phase: str) -> dict[str, object]:
