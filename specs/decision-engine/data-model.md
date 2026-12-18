@@ -31,3 +31,15 @@ This file describes the entities of the refusal taxonomy that `MEDULLA-DECISION-
 - Fields: request digest, visible candidate facts with provenance, ontology, policy, catalog and head digests, quantized feature matrix when used, solver identity, eliminated constraints, derivations, `ResolutionKind`, `EvidenceClass`, result and record digest.
 - Owner: `crates/medulla-decision-types/src/decision/record.rs`.
 - Relation: a committed record is stored as the component `decision:<digest>`.
+
+### FactPair and ContradictionCandidate
+
+- Fields: `FactPair { subject, predicate, left, right }` with `left` and `right` as `FactEdgeRef { source_id, target_id, relationship }`; `ContradictionCandidate { pair_id, fact_pair, left_id, right_id, signals, verification }`.
+- Owner: `crates/medulla-decision-statistical-types/src/belief_revision.rs` (`MEDULLA-DECISION-ENGINE-R700.9`).
+- Rule: `pair_id` is a digest of the two ids, so one pair has one record; `verification` is `unverified` until a caller verdict is cited.
+
+### EpisodeKind and ProducedEdge
+
+- Fields: `EpisodeKind` is `conversation`, `document`, `event` or `structured`; `ProducedEdge { episode_id, target_id, evidence, provenance }`.
+- Owner: `crates/medulla-work-types/src/memory.rs` (`MEDULLA-DECISION-ENGINE-R155.8`).
+- Rule: the digest of a conversation episode does not change; a fact has one `PRODUCED` edge per episode that produced it.

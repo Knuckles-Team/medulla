@@ -15,3 +15,9 @@ uv run python tests/fixtures/doc_competency/make_corpus.py
 uv run pytest tests/doc_competency -m "not slow"
 uv run pytest tests/doc_competency -m slow
 ```
+
+Graded retrieval quality (R012):
+
+```text
+uv run pytest tests/doc_competency -k q11
+```

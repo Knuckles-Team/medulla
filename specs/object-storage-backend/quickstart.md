@@ -21,3 +21,14 @@ Run the cold-open proof of `MEDULLA-OBJECT-STORAGE-BACKEND-R002.1` (planned):
 ```text
 uv run pytest tests/test_object_storage_reads.py::test_cold_open_from_root
 ```
+
+## Run the competitive-gap proofs (R007, R008)
+
+```text
+cargo test -p medulla-persistence --lib crash_at_each_tier_edge_recovers
+cargo bench -p medulla-persistence --bench cold_tier_scale`.
+cargo test -p medulla-persistence --lib object_accounting_survives_restart
+cargo bench -p medulla-persistence --bench object_store_cost`.
+```
+
+Each row passes when its bench receipt or test meets the numbers in its row.

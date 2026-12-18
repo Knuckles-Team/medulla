@@ -40,3 +40,15 @@ Run the existing tenancy and segment unit tests:
 ```text
 cargo test -p medulla-identity-types tenancy segment
 ```
+
+## Run the competitive-gap proofs (R770, R771, R772)
+
+```text
+cargo test -p medulla-persistence-tests --lib owner_not_name_prefix_is_the_tenant`.
+cargo test -p medulla-kernel --lib shred_leaves_no_plaintext_marker
+cargo test -p medulla-kernel --lib rewrap_does_not_block_reads`.
+cargo test -p medulla-server --lib policy_retention_purges_hot_and_cold_without_promotion
+cargo test -p medulla-server-auth --lib attribute_predicate_denies_and_is_fast`.
+```
+
+Each row passes when its bench receipt or test meets the numbers in its row.

@@ -53,6 +53,21 @@
 - A per-store checksum layer. Rejected: the store durability setting is the persistence authority.
 - Filing the two rows as children of `MEDULLA-FEDERATED-QUERY`. Rejected: that spec states served retrieval behaviour, and these rows are internal hot-path and recovery properties.
 
+## Competitive techniques and target derivation (R008 to R012)
+
+- Recall-throughput curves: a specialist vector engine publishes a recall-versus-queries-per-second curve per dataset, with a sweep of the beam width and the probe count, instead of one number. R008 does the same on three pinned public datasets and adds a filtered sweep at four selectivities. The starting targets come from the public curves of graph and quantized-list indexes on 10^6-vector sets: about 2,000 queries per second per 8 threads at recall 0.95 for 128 dimensions, scaled by 0.35 for 768 dimensions.
+- Planner crossover: below a matching-set size the exact scan of the matching rows beats a graph walk, because the walk visits about `ef / selectivity` nodes. The knob default of 20,000 vectors is the size at which that walk cost equals an exact scan at 128 dimensions; the receipt measures it per release.
+- Served path: the pinned reference run measured the served prefilter at 342 ms (vector) and 450 ms (text) against a library walk of well under 10 ms on the same data, so the cost sits in scan-then-rank, not in the index. The targets are the library latency plus a 5 ms transport floor.
+- Quantization: an 8-bit scalar code gives 4 x less vector memory with a recall loss under 0.01 after rescoring the top 100; a 1-bit code gives 32 x less memory and needs a rescoring stage to reach 0.95.
+- Disk-resident graphs: a graph image with vectors on solid-state storage and a page cache keeps one random read per visited node; the 10^8 target of 1,000 queries per second at 16 threads assumes about 40 page reads per query at 100,000 reads per second per device.
+- Idle graphs: an index handle held per graph grows with the graph count; a bounded cache keyed by incarnation bounds descriptors and memory.
+
+- MEDULLA-ANN-INDEX-QUALITY-R008: Recall-versus-throughput receipts on pinned public vector datasets. Closed by: MEDULLA-ANN-INDEX-QUALITY-R008
+- MEDULLA-ANN-INDEX-QUALITY-R009: Served prefilter retrieval at the speed of the library. Closed by: MEDULLA-ANN-INDEX-QUALITY-R009
+- MEDULLA-ANN-INDEX-QUALITY-R010: Explicit SIMD distance and 8-bit and binary vector quantization. Closed by: MEDULLA-ANN-INDEX-QUALITY-R010
+- MEDULLA-ANN-INDEX-QUALITY-R011: On-disk vector index for collections larger than memory. Closed by: MEDULLA-ANN-INDEX-QUALITY-R011
+- MEDULLA-ANN-INDEX-QUALITY-R012: Idle graphs hold no index memory. Closed by: MEDULLA-ANN-INDEX-QUALITY-R012
+
 ## Review
 
 - Author: the spec hygiene authoring agent

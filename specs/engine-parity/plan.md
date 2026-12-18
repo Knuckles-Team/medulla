@@ -69,6 +69,9 @@ crates/medulla-persistence/src/redb_backend/backend_archive.rs new: RedbBackend:
 crates/medulla-wire/src/pgwire/plan_cache.rs   new: prepared read classification hit counter (R006.4)
 crates/medulla-wire-core/src/wire/matview.rs   new: materialized view create, refresh, drop
 benches/engine_parity.rs                       new: W1 to W5 and the nightly groups
+crates/medulla-sql/src/sql/partitioned_scan.rs   new: PartitionedRowsExec, split_ranges (R024)
+benches/tpch_sf1.rs                            new: the 22-query decision-support bench (R024)
+tests/sql_stream_served.rs                     new: the streamed-result proof (R024)
 ```
 
 ## Phase 0: Research
@@ -105,6 +108,12 @@ Data entities are in [data-model.md](data-model.md); the shortest served proof i
 
 ### Wire login resolution (R007.1)
 `resolve_wire_login` (`crates/medulla-wire-core/src/sql_wire_auth.rs`) checks the record, its state and the kind's verifier. The pgwire startup handler routes a login by its record: `Password` and engine agents run SCRAM, `Token` runs the cleartext password message, `Certificate` reads the mTLS leaf. A successful login acts as the record's `principal` (`bind_startup_from_client`). Records live in the identity store (`IdentityStore.wire_logins`, written by `IdentityOp::WireLogin` of R007.4); the listener reads them through `CachedWireLogins` over `IdentityStoreWireLogins`, and no process-local registry exists.
+### Partitioned scan and streaming result (R024)
+
+- The scan returns partitions of contiguous row-key ranges at one snapshot. Rejected: hash partitions of rows, because a range read keeps each partition a sequential read of the store.
+- The wire streams batches through a new `RowStream` outcome. Rejected: a larger buffered bound, because buffering holds the whole result in memory and the bound stays a refusal.
+- The row store stays the only copy of the data. Rejected: a columnar copy, which the retired row R018 rules out for the one-engine rule.
+- Order: R024 stands alone; it has no dependency and no row waits on it except the receipt rollup of the durable kernel.
 
 ## Phase 2: Task approach
 
@@ -121,6 +130,7 @@ none
 - The no-duplicate-authority check confirms one committer per store file and one change feed.
 - Each nightly benchmark gates a 10 percent regression against `benches/baselines/engine_parity.json`.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
+- Row R024 adds a nightly bench `benches/tpch_sf1.rs` that writes the receipt `tpch_sf1` through `benches/common/claim.rs` and gates a 10 percent regression against `benches/baselines/engine_parity.json`.
 
 ## Production caller chain
 
@@ -128,6 +138,7 @@ none
 - `COMMIT` over the SQL wire to `sql_catalog.rs:269` to `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) to `commit_txn_batch_inner` (:2095) to `TxnFootprint::validate` (`crates/medulla-transaction/src/occ.rs:92`).
 - Pgwire startup to `on_startup` (`crates/medulla-wire/src/pgwire/auth.rs:176`) to `resolve_wire_login`; a statement to `do_query` (`crates/medulla-wire/src/pgwire/mod.rs:925`) to `classify` (`crates/medulla-sql-lang/src/sql/classify.rs:520`).
 - `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence/src/backup.rs:801`) to `replay_to`.
+- A wire read statement to `do_query` (`crates/medulla-wire/src/pgwire/mod.rs`) to `WireSession::execute_read` (`crates/medulla-wire-core/src/wire/mod.rs`) to `exec_sql_stream_in_graph_sessions` (`crates/medulla-sql/src/sql/exec.rs`, new) to `UserTableProvider::scan_full` (`crates/medulla-sql/src/provider.rs`) to `PartitionedRowsExec` (new).
 - Obsolete paths to delete: serial values derived from the rowid counter of `store.rs` (R013.2). The counter stays as the physical row key; the offline upgrade `SQL_BEFORE_NAMED_SEQUENCES` reads it once into each serial sequence's `high_mark`.
 
 ## Cross-repo seams

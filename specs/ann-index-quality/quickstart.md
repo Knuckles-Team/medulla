@@ -11,3 +11,19 @@ cargo nextest run -p medulla-ann-codes corrupt_generation_triggers_bounded_audit
 ```
 
 The pooled-scratch scenarios pass when results and order match the unpooled path and concurrent queries keep independent marks. The rebuild scenario passes when a corrupt generation is refused, rebuilt from authoritative state, and then served safely.
+
+## Run the competitive-gap proofs (R008, R009, R010, R011, R012)
+
+```text
+cargo bench -p medulla-ann --bench recall_qps
+cargo test -p medulla-semantic-index --lib filtered_path_switches_at_the_knob`.
+python3 -m pytest tests/test_bench_helix_compare.py -k prefilter_served_gates
+cargo test -p medulla-semantic-index --lib`.
+cargo test -p medulla-ann --lib simd_and_scalar_orders_are_identical
+cargo bench -p medulla-ann --bench recall_qps -- quantized`.
+cargo test -p medulla-ann --features disk-index --lib crash_during_build_keeps_previous_generation
+cargo bench -p medulla-ann --features disk-index --bench disk_index`.
+cargo test -p medulla-h-retrieve --lib hibernated_graphs_hold_no_index_memory`.
+```
+
+Each row passes when its bench receipt or test meets the numbers in its row.

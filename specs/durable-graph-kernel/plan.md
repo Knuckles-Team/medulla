@@ -1155,6 +1155,20 @@ Row `MEDULLA-DURABLE-KERNEL-R861.3` serves P1. A restart must not leave a graph 
 
 Residency: after a restart only the commons graph is resident. Other graphs are catalog-only until a routed operation opens them. Internal lifecycle code paths must use the same lazy-open path. Validation showed the defect on pack projection and on the first tenant-graph read at boot.
 
+### Competitive-gap rows (R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R892)
+
+Time unit. Milliseconds is the one unit because the served edge stamp and the transaction clock already use it and the engine is a mixed store, so one more conversion layer is the larger risk. A read-time dual interpretation of seconds and milliseconds values was rejected: it keeps two meanings alive forever. The migration tool plus the open refusal is the one-way path.
+
+Checkpoint revisions. The retained revisions are consecutive numbers ending at the head, so no new index is stored and a revision maps to its reference by position. A list reads the revision rows once from one snapshot. A separate metadata table was rejected because it needs a layout predecessor for a bounded read. Fork creates a new item through the submit builder and copies one revision; copying receipts was rejected because it would suppress effects the fork means to run. Delta publish folds inside the fenced compare-and-set and stores the full folded content, so reads and fork stay unchanged; storing deltas and folding on read was rejected because every read would then pay the fold.
+
+Step effects. The effect receipt of R820 is one per attempt and terminates the item, so the step journal is a separate table keyed by step. Journaling the step results in the checkpoint payload alone was rejected: it leaves the window between the effect and the next checkpoint with no record, which is the window the mark and receipt close.
+
+Cross-modal commit. The previous claim of atomicity held only for graph writes that carry a blob reference property on the detached transaction path; the batch door refused vector and blob operations, and the vector write rewrote the whole per-graph semantic store blob inside the transaction. R891 opens the batch door and writes one delta row per vector, folded later by the index worker. Writing the vector through the separate semantic owner file was rejected: two files cannot share one redb transaction.
+
+Scale. R890 records existing residency behaviour and its targets. R892 places the topology in one group and property data in K groups, with follower replicas hibernated; resident replicas on every node were rejected because they give no memory reduction.
+
+Receipts. R042.9 binds every published number to a receipt file through a table gate, so a claim cannot outlive its measurement.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per active leaf row in table order, producer first. A typed model row precedes the rows that serve it. A row lands in one slice with its production caller, so no type lands without a caller. Rows that edit the shared dispatch file run in series; rows in different handler crates run in parallel.
@@ -1170,10 +1184,15 @@ none
 - Every hot-path row names a budget and a benchmark per article R-III; the benchmark claims name workload, class, hardware and measured p99.
 - A public item in a kernel crate has a non-test caller under a handler or server crate (`MEDULLA-CONTRACT-R055`).
 - Hosted gates run on an ephemeral runner with declared fixture provisioning; live private services are optional deployment proof.
+- Every benchmark row of the competitive-gap set writes a receipt through `benches/common/claim.rs` and is gated by `bench-claim verify-published` (`MEDULLA-DURABLE-KERNEL-R042.9`).
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
 
 ## Production caller chain
 
+- Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-h-jobs/src/work_item.rs`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
+- Step effects: `Method::MarkRunStepStarted` to `apply_work_item_rows` to `crates/medulla-work-store/src/redb_store/work_item/step_effect.rs` (`MEDULLA-DURABLE-KERNEL-R820.7`).
+- Cross-modal batch: `compile_methods` to `Cmd::CrossModalBatchCommit` to `commit_mutation_batch_crossmodal` (`MEDULLA-DURABLE-KERNEL-R891`).
+- Time unit: `stamp_transaction_time` and the UQL `timestamp` parser (`MEDULLA-DURABLE-KERNEL-R078.2`).
 - Mutation outbox: the local owner writes delivery rows through `claim` (`crates/medulla-transaction/src/outbox/claim.rs:57`) and `ack` (`crates/medulla-transaction/src/outbox/cursor.rs:42`) on its own owner store handle; the replicated log never carries them (`MEDULLA-DURABLE-KERNEL-R005`).
 - Change envelope and feed: `ApplyChangeEnvelope` to `apply_one_change_envelope_inner` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:611`) next to `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`); the feed reads are downstream (`MEDULLA-DURABLE-KERNEL-R043.100`).
 - Lazy agent library open: admin handlers (`crates/medulla-h-admin-schema/src/admin/agent.rs:51`) to `ensure_agent_library` (`crates/medulla-persistence-records/src/agent_library.rs:709`); boot never calls it before the listeners bind (`MEDULLA-DURABLE-KERNEL-R006`).
@@ -1211,6 +1230,10 @@ to this method only. Served proof: `tests/durable/test_concept_lineage_served.py
 dispatch tests in `crates/medulla-h-admin/src/admin/connector_pack/tests/concept_lineage.rs`.
 
 ## Cross-repo seams
+
+- Run checkpoint revisions: `MEDULLA-DURABLE-KERNEL-R028.1.4` provides, `ARBORA-A2A-R028` consumes. Contract: [run-checkpoint-revisions.md](contracts/run-checkpoint-revisions.md).
+- Run fork: `MEDULLA-DURABLE-KERNEL-R028.1.5` provides, `ARBORA-A2A-R029` and `MERISTEM-RUN-R025` consume. Contract: [run-checkpoint-fork.md](contracts/run-checkpoint-fork.md).
+- Run step effects: `MEDULLA-DURABLE-KERNEL-R820.7` provides, `MERISTEM-RUN-R027` and `ARBORA-A2A-R028` consume. Contract: [run-step-effects.md](contracts/run-step-effects.md).
 
 - Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
 - Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).

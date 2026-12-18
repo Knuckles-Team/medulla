@@ -51,6 +51,10 @@ crates/medulla-jobs/src/schedule.rs                                      existin
 crates/medulla-jobs/src/schedule_run.rs                                  new       pause machine, budget, skip rules, exclusion group (R751.755 to R751.757, R751.760)
 crates/medulla-h-jobs/src/jobs/executor_loop.rs                          existing  worker pool and tick task (R002.14, R751.753)
 medulla/placement.py                                                     existing  tenant pool, breaker, route directory (R611)
+crates/medulla-persistence/src/hrw.rs                  new       weighted highest random weight (R792)
+crates/medulla-persistence/src/graph_move.rs           new       cross-node move driver (R793)
+benches/placement_hrw.rs                                new       placement receipt (R792)
+benches/graph_move.rs                                   new       move receipt (R793)
 ```
 
 ## Phase 0: Research
@@ -185,6 +189,13 @@ Pre-untangled design, one line per answer.
 
 Production caller chain: `arbora lease run` → `capacity.lease.request` → `AcquireCapacity` → `try_acquire` → `grant_next` → stored lease and audit entry; the sweeper `spawn_periodic_sweep(capacity.sweep_secs, "capacity_sweep")` → `reclaim_expired` → `grant_next`.
 
+### Competitive-gap rows (`MEDULLA-PLACEMENT-R792`, `MEDULLA-PLACEMENT-R793`)
+
+- `MEDULLA-PLACEMENT-R792`: chosen design: weighted highest random weight over the live node set; consistent hashing with virtual nodes is rejected because it needs a ring table per epoch and balances worse at small node counts. Rejected: modulo over a larger shard count is rejected, because changing the count remaps nearly every graph.
+- `MEDULLA-PLACEMENT-R793`: chosen design: one move driver on the existing snapshot, delta and flip engine; a new replication stream per graph is rejected because the reshard engine already proves the flip. Rejected: stop-the-world copy is rejected, because the write pause would grow with graph size.
+
+The seven answers above stay true: each row has one owner in this repository, adds no layer, and the state machines named in the rows are explicit.
+
 ## Phase 2: Task approach
 
 The ingest-worker policy (MEDULLA-PLACEMENT-R002) and the association bound (MEDULLA-PLACEMENT-R003) land with their durable-kernel owner rows. The owner-batch rollups (MEDULLA-PLACEMENT-R611, MEDULLA-PLACEMENT-R750, MEDULLA-PLACEMENT-R751, MEDULLA-PLACEMENT-R700) follow their cross-repo owners and keep only their engine-side slices.
@@ -199,6 +210,8 @@ The ingest-worker policy (MEDULLA-PLACEMENT-R002) and the association bound (MED
 ## Build contract
 
 Focused `cargo test` on the named files per row; `spec-status` and `spec-decomposition` gates compute the state. Cargo is run by the implementing lane, not by this design. The nightly bench groups (claim pacing, schedule tick, placement plan, tenant pool) carry the budgets and never gate a PR.
+- `MEDULLA-PLACEMENT-R792`: `cargo test -p medulla-persistence --lib moved_fraction_and_balance_hold` and `cargo bench -p medulla-persistence --bench placement_hrw`.`
+- `MEDULLA-PLACEMENT-R793`: `cargo test -p medulla-persistence --features cluster --lib kill_points_lose_no_acknowledged_write` and `cargo bench -p medulla-persistence --features cluster --bench graph_move`.`
 
 ## Production caller chain
 
@@ -230,6 +243,8 @@ Pre-untangled design, one line per answer.
 - Environment. None.
 
 Order: R781.1, R781.3, R781.4. R781.4 is the offline GraphShard upgrade (a declared predecessor), not an open-time pass. The served wire type changes with R781.3, so the generated schema and clients rebuild at build.
+- `MEDULLA-PLACEMENT-R792`: `PlacementRoute` handler (`crates/medulla-h-graph/src/placement.rs`) → the new `hrw_node` (`crates/medulla-persistence/src/hrw.rs`) → `TenantCatalog::resolve_shard` (`crates/medulla-persistence/src/tenant_catalog.rs`) for a catalog override → `shard_index` (`crates/medulla-persistence/src/redb_backend/shard_writer.rs`) for the shard inside the chosen node.
+- `MEDULLA-PLACEMENT-R793`: `PlacementAdmin` move (`crates/medulla-h-graph/src/placement.rs`) → the new `GraphMove` driver (`crates/medulla-persistence/src/graph_move.rs`) → `bulk_copy` and `delta_flip_purge` (`crates/medulla-persistence/src/online_reshard.rs`) → `TenantCatalog::reassign` (`crates/medulla-persistence/src/tenant_catalog.rs`); a cold graph → `restore_into` on the target (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
 
 ## Cross-repo seams
 

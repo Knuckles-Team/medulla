@@ -37,6 +37,16 @@ An operator wants a detected corruption of a derived index to start a bounded, a
 2. **Given** a rebuild that cannot complete, **When** it fails, **Then** the engine keeps the typed refusal and serves nothing from the corrupt generation.
 3. **Given** the persistence layer, **When** the trigger lands, **Then** the store durability setting is unchanged and no per-store checksum layer exists.
 
+### User Story 3 - Vector retrieval is fast, measured and fits any collection (Priority: P1)
+
+An operator wants vector and full-text retrieval whose speed and recall are measured on pinned public datasets, served at library speed, and that holds no memory for idle graphs or for collections larger than memory.
+
+**Acceptance Scenarios**:
+
+1. **Given** a pinned dataset, **When** the recall bench runs, **Then** the receipt `ann_recall_qps` shows recall@10 >= 0.95 at the stated QPS and p95.
+2. **Given** the 20,000-document fixture, **When** a served filtered query runs, **Then** it uses the filtered walk and meets the prefilter latencies.
+3. **Given** 10,000 hibernated graphs, **When** indexes are closed, **Then** index memory is <= 2 MiB and the first search reopens one index lazily.
+
 ### Edge Cases
 
 - Pool reuse across queries with different capacities: generation marks never leak state between queries.
@@ -47,11 +57,21 @@ An operator wants a detected corruption of a derived index to start a bounded, a
 
 - **FR-001**: the ANN beam and the traversal expansion reuse worker-scoped scratch with generation marks, with identical answers and no API change. Rows: `MEDULLA-ANN-INDEX-QUALITY-R002`.
 - **FR-002**: a detected corruption of a derived index starts a bounded, audited rebuild from authoritative state and fails closed. Rows: `MEDULLA-ANN-INDEX-QUALITY-R003`.
+- **FR-003**: the recall-versus-throughput receipt on pinned public datasets and the filtered-search planner threshold are measured and gated. Rows: `MEDULLA-ANN-INDEX-QUALITY-R008`.
+- **FR-004**: the served vector and full-text prefilter routes use the filtered walk and the full-text prefilter, and indexes open lazily per graph. Rows: `MEDULLA-ANN-INDEX-QUALITY-R009`.
+- **FR-005**: HNSW distance runs on explicit SIMD kernels with identical order, and 8-bit and binary quantization cut vector RAM with bounded recall loss. Rows: `MEDULLA-ANN-INDEX-QUALITY-R010`.
+- **FR-006**: a memory-mapped on-disk vector index serves collections larger than memory from an immutable generation with a bounded cache. Rows: `MEDULLA-ANN-INDEX-QUALITY-R011`.
+- **FR-007**: a hibernated graph holds no index memory and its indexes reopen lazily on the first query under a bounded handle cache. Rows: `MEDULLA-ANN-INDEX-QUALITY-R012`.
 
 ## Success Criteria
 
 - **SC-001**: the pooled-scratch invariance and concurrency tests pass, and the bench shows zero steady-state visit-container allocations per query. Rows: `MEDULLA-ANN-INDEX-QUALITY-R002`.
 - **SC-002**: the corruption-injection test refuses the corrupt generation, rebuilds it and serves safe reads afterwards. Rows: `MEDULLA-ANN-INDEX-QUALITY-R003`.
+- **SC-003**: the receipt `ann_recall_qps` shows recall@10 >= 0.95 at >= 2,000 QPS (8 threads, 10^6 x 128-d) and >= 0.95 at every filter selectivity. Rows: `MEDULLA-ANN-INDEX-QUALITY-R008`.
+- **SC-004**: the pinned 20,000-document run shows vector_prefilter p50 <= 15 ms, text_prefilter p50 <= 10 ms, mixed recall@10 >= 0.95 and ready-after-restart <= 5 s. Rows: `MEDULLA-ANN-INDEX-QUALITY-R009`.
+- **SC-005**: the kernel reaches >= 3 x scalar throughput, `Int8` cuts vector RAM 4 x with recall@10 loss <= 0.01, and `Binary` reaches recall@10 >= 0.95 at 32 x less vector RAM. Rows: `MEDULLA-ANN-INDEX-QUALITY-R010`.
+- **SC-006**: the 10^8 x 96-d receipt shows recall@10 >= 0.90, p95 <= 25 ms and resident set size <= 12 GiB, and a crash during build leaves the previous generation serving. Rows: `MEDULLA-ANN-INDEX-QUALITY-R011`.
+- **SC-007**: 10,000 hibernated graphs hold <= 2 MiB of index memory, the first search has p95 <= 40 ms and open descriptors stay <= 256. Rows: `MEDULLA-ANN-INDEX-QUALITY-R012`.
 
 ## Assumptions
 

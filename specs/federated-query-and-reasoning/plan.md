@@ -53,6 +53,18 @@ crates/medulla-source-types/src/live_artifact.rs        existing (R701.1, R701.2
 crates/medulla-work-types/src/search_task.rs            existing (R702.1, R702.4)
 crates/medulla-rdf/src/update.rs                        existing, audited (R707.1)
 crates/medulla-server-graph/src/dispatch/sparql_update.rs existing (R707.2)
+crates/medulla-cypher/src/cypher/gds_library.rs          new (R947, R948)
+crates/medulla-graph-algos/algorithms.json              new (R947)
+crates/medulla-graph-algos/src/graph_algos/mode.rs      new (R948)
+crates/medulla-graph-algos/src/graph_algos/benchmark_validation.rs new (R950)
+crates/medulla-graph-algos/src/graph_algos/graph/storage.rs existing, compressed sparse rows (R949)
+crates/medulla-semantic-index/src/semantic_delta.rs     new (R951)
+crates/medulla-raft-xshard/src/pregel_exchange.rs       new (R952)
+crates/medulla-server-ops/src/api/ingest/embed_pipeline.rs new (R953)
+benches/graphalytics_six.rs                             new (R950)
+benches/semantic_delta.rs                               new (R951)
+benches/dist_compute.rs                                 new (R952)
+benches/embed_throughput.rs                             new (R953)
 ```
 
 ## Phase 0: Research
@@ -1244,6 +1256,31 @@ Chunk encoding served (R039.2.5 to R039.2.7): `crates/medulla-h-query-read/src/q
 `crates/medulla-plan/src/query_understanding.rs`. `HttpExpansionProvider` lives in
 `crates/medulla-h-query-read/src/query/expansion.rs` and is installed from `install_seams`
 (`crates/medulla-server/src/seams_install.rs`). `UreqNlPlanner::complete` is the one HTTP path.
+### Competitive-gap rows (R946 to R953)
+
+Design answers, one line each, for the eight rows that close the analytics and retrieval gaps.
+
+- **Owner.** Medulla. The kernels live in `medulla-graph-algos`, the procedures in `medulla-cypher`, the modes in the native graph handler of `medulla-h-graph`, the vector delta reader in `medulla-semantic-index`, the distributed loop in `medulla-raft-xshard` and the embedder in `medulla-server-ops`.
+- **Cohesion.** Each row extends the registry, projection, handler or worker it names. No row adds a second algorithm registry, a second projection type, a second query path or a second embedder.
+- **Dependency direction.** Kernels know nothing of Cypher. The procedure layer calls kernels, the handler calls the procedure registry, and nothing below calls up.
+- **Interface depth.** One `mode` argument for every algorithm, one `GraphAlgoRun` method for writes, one registry file for the catalog, one `resolve` function for the embedder.
+- **Special cases.** A graph past 32-bit node indices refuses. A result past a row bound refuses and never truncates.
+- **State.** Projections are in memory. A delta row, a binding and a result column have one owner each. Lifecycles that wait run on explicit machines.
+- **Environment.** Knobs: `graph.projection_budget_bytes`, `retrieval.delta_cap`, `compute_dist.superstep_timeout_ms`, `compute_dist.max_supersteps`, `semantic_index.embed_concurrency`, `semantic_index.embed_batch`, `semantic_index.embed_stall_s`.
+
+Decisions and the design rejected for each:
+
+- R946 enables the two gates through one facade feature. Rejected: moving the gated procedures into the default feature of `medulla-cypher`, because that pulls the mining crate into a lean Cypher build.
+- R947 keeps a declared registry file that a gate compares with the code in both directions. Rejected: a generated file, because the repository keeps no committed generated artifacts and a generator adds a second source of truth.
+- R948 sends `write` through a native method and keeps `CALL` read-only. Rejected: a writable `CALL`, because the Cypher view is read-only and a write there would bypass the batch guard.
+- R948 writes one `MutationBatch`. Rejected: the per-node write-back loop of `MineCommunity`, because it can leave a partial property column after a kill.
+- R949 keeps the `AdjacencyGraph` surface and swaps its storage. Rejected: a second projection type for large graphs, because every kernel would need two code paths.
+- R950 validates through the six existing kernels. Rejected: a benchmark-only implementation, because it would measure code the engine does not serve.
+- R951 reads the delta with an exact scan capped by a knob. Rejected: a small graph index over the delta, because the cap keeps the exact scan under 1 ms and an index adds an update path.
+- R952 exchanges boundary batches through the existing exchange operator. Rejected: a second message transport, because the operator already carries rows between nodes under the cluster guard.
+- R953 refuses in the served profile. Rejected: logging a warning and continuing, because vectors from the hash embedder are valid-looking and wrong.
+
+Order: R946 and R949 first and in parallel, then R948, then R947 and R950, then R952. R951 and R953 are independent.
 
 ## Phase 2: Task approach
 
@@ -1273,7 +1310,7 @@ Every change passes the hooks of `.config/pre-commit.yaml` at the pre-commit and
 | Spec | clean | `pipelines-hook spec-standard`, `pipelines-hook plan-conformance` |
 | Wording | 20 words per sentence | `pipelines-hook ste-staged` |
 
-Code shapes: new logic goes into the new files listed in Project Structure. No function takes more than 8 arguments. No new `#[allow]`. Every new code is a `ServerErrorCode` variant routed in `add_typed_handler_errors`. Every knob is registered once and read once. Every new served method follows the seven-step recipe of `MEDULLA-FEDERATED-QUERY-R650.3`.
+Code shapes: new logic goes into the new files listed in Project Structure. No function takes more than 8 arguments. No new `#[allow]`. Every new code is a `ServerErrorCode` variant routed in `add_typed_handler_errors`. Every knob is registered once and read once. Rows R946 to R953 add new files in the Project Structure block. Each new refusal code is a `ServerErrorCode` variant routed in `add_typed_handler_errors`, each new knob is registered once in `crates/medulla-server-api/src/knob_config.rs`, and each nightly bench writes its receipt through `benches/common/claim.rs`. Every new served method follows the seven-step recipe of `MEDULLA-FEDERATED-QUERY-R650.3`.
 
 ## Production caller chain
 
@@ -1283,6 +1320,12 @@ Code shapes: new logic goes into the new files listed in Project Structure. No f
 - New served methods (`ArgumentMap*`, `LiveArtifact*`, `SynthesizeSearchTask`, `ContextCompile`): `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:194`) → `dispatch_query_family` → new arm → handler in `crates/medulla-h-query/src/query/`.
 - SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.
 - Obsolete paths to delete: the legacy query-text method retired by `MEDULLA-FEDERATED-QUERY-R020`, and every `src/server/...` path that predates the crate split.
+- Graph procedure: served `Cypher` → `registry` (`crates/medulla-cypher/src/cypher/proc.rs`) → `gds_procedures` and `gds_library_procedures` → kernel in `crates/medulla-graph-algos/src/graph_algos` over a compressed-sparse-row projection (R946, R947, R949).
+- Graph write mode: `Method::GraphAlgoRun` → `try_handle_algorithms` (`crates/medulla-h-graph/src/graph_ops/algorithms.rs`) → `run_mode` → one `MutationBatch` commit (R948).
+- Vector delta: `SemanticSearch` and `NEAREST` → `semantic_search_stamped_filtered` (`crates/medulla-semantic-index/src/semantic_hnsw_query.rs`) → `merge_topk` (R951).
+- Distributed compute: `Method::DistributedCompute` → `run_distributed` (`crates/medulla-raft-xshard/src/pregel.rs`) → `run_partition_loop` → exchange operator (R952).
+- Embedding: `run_pass` (`crates/medulla-server/src/semantic_stage_worker.rs`) → `EmbedPipeline::embed_all` → `EmbedderConfig::remote` (R953).
+- Obsolete paths to delete: `gather_shards` in `crates/medulla-raft-xshard/src/pregel.rs` (R952) and the silent hash fallback of `EmbedderConfig::from_env` in the served profile (R953).
 
 ### UQL aggregate, order, skip and edge source (R733 to R735)
 

@@ -24,6 +24,10 @@ A caller submits an association-mining job and gets a deterministic, documented 
 
 An operator runs heavy jobs, scheduled work and tenant clients that all follow the engine's routing: a job lands on a host that declares the capability, background claims pause under foreground load, a schedule tick runs once on the leader, and a client opens a tenant graph only with an engine route.
 
+### User Story 5 - Graphs spread stably over nodes and move online (Priority: P2)
+
+An operator adding or removing a node wants a small, predictable share of graphs to move, and a graph to move between nodes without lost writes. Rows: `MEDULLA-PLACEMENT-R792`, `MEDULLA-PLACEMENT-R793`.
+
 ## Acceptance scenarios
 
 Given a served `Decide` placement question with candidate targets and headroom facts, when the question is evaluated, then the cheapest feasible target returns as a typed `Advisory` record with premises and one why-not per non-chosen target, and no lease is taken.
@@ -32,6 +36,8 @@ Given an association job with more than 31 distinct labels, when it is submitted
 Given a `Backtest` job and two hosts where only one declares the capability, when workers claim, then only the declaring host's worker receives the job, and with no declaring host the claim refuses `NO_CAPABLE_HOST` and the job stays queued.
 Given foreground load, when a background claim arrives, then the pacer returns `CLAIM_PACED` and leaves the job queued; given two engines and one schedule window, when the tick fires, then only the leader submits the job once.
 Given a three-host inventory and five services with one service needing a capability no host declares, when a placement plan is requested, then the decision abstains naming the capability; after a host declares it, the plan solves with the fewest moves.
+Given 10^6 graphs on 8 nodes, when a ninth node joins under `placement_v2`, then at most 12.5 percent of the graphs move and the route lookup stays at or below 2 microseconds p99.
+Given a hot graph of 100,000 nodes, when it moves to another node, then the write pause is at most 500 ms and no acknowledged write is lost; a cold graph moves by repointing in at most 50 ms.
 
 ## Requirements and acceptance
 
@@ -44,7 +50,11 @@ Given a three-host inventory and five services with one service needing a capabi
 - FR-007: Claims are paced by priority class and schedule ticks run once per window under a fenced leader (MEDULLA-PLACEMENT-R750, MEDULLA-PLACEMENT-R751).
 - FR-008: A placement plan assigns services to hosts within capacity or abstains with a typed reason (MEDULLA-PLACEMENT-R700).
 - FR-009: Each lifecycle is an explicit state machine. It has one transition function and one stored state field. It refuses with a typed record and has an ontology description (MEDULLA-PLACEMENT-R780, MEDULLA-PLACEMENT-R781, MEDULLA-PLACEMENT-R782, MEDULLA-PLACEMENT-R783).
+- FR-010: graphs are placed on nodes by highest random weight with a stable moved fraction and weighted capacity. (`MEDULLA-PLACEMENT-R792`).
+- FR-011: a graph moves between nodes online with a bounded write pause and no acknowledged-write loss, and a cold graph moves by repointing. (`MEDULLA-PLACEMENT-R793`).
 - SC-001: The seven overlapping ingest-worker rows retire to the ingest-worker spec and no duplicate policy constant remains (MEDULLA-PLACEMENT-R002.6, MEDULLA-PLACEMENT-R002.7, MEDULLA-PLACEMENT-R002.8, MEDULLA-PLACEMENT-R002.9, MEDULLA-PLACEMENT-R002.10, MEDULLA-PLACEMENT-R002.11, MEDULLA-PLACEMENT-R002.12, MEDULLA-PLACEMENT-R002.15).
+- SC-002: adding a ninth node moves <= 12.5 percent of 10^6 graphs and the route lookup has p99 <= 2 microseconds. (`MEDULLA-PLACEMENT-R792`).
+- SC-003: a hot 100,000-node graph moves with a write pause <= 500 ms and zero acknowledged-write loss over 100 kill points; a cold graph moves in <= 50 ms. (`MEDULLA-PLACEMENT-R793`).
 
 ## Scope and interfaces
 
@@ -78,6 +88,8 @@ Owned: `QuestionKind::Placement`, placement vocabulary, `stat_placement.rs`, pro
 | FR-008 | plan.md Project Structure | T-009 | PENDING |
 | FR-009 | plan.md Machine wiring | MEDULLA-PLACEMENT-R780 to MEDULLA-PLACEMENT-R783 | PENDING |
 | FR-010 | plan.md Build-slot leases | MEDULLA-PLACEMENT-R786 | PENDING |
+| FR-010 | plan.md Competitive-gap rows | `MEDULLA-PLACEMENT-R792` | PENDING |
+| FR-011 | plan.md Competitive-gap rows | `MEDULLA-PLACEMENT-R793` | PENDING |
 
 ## Open questions
 

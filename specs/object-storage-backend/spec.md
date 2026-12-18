@@ -84,6 +84,16 @@ The user is a release owner. The outcome is a gate that fails when object action
 
 Independent test: the bound test of `MEDULLA-OBJECT-STORAGE-BACKEND-R005`.
 
+### User Story 7 - An idle graph costs almost nothing and comes back on touch (Priority: P1)
+
+An operator hosting millions of mostly idle graphs wants an idle graph to demote to an object root and promote when touched, with its cost measured per tenant.
+
+**Acceptance Scenarios**:
+
+1. **Given** an idle graph, **When** the tier timeouts pass, **Then** it moves hot to warm to cold and a cold graph holds 0 bytes of memory and local storage.
+2. **Given** a cold graph, **When** it is touched, **Then** it promotes through `restore_into` and a write waits for the promotion.
+3. **Given** a cold graph of 1 MiB, **When** the cost model is read, **Then** it states <= 0.00003 USD per month at the default prices.
+
 ### Edge Cases
 
 - An `object_store` spec without a durability class refuses at open.
@@ -108,6 +118,8 @@ Independent test: the bound test of `MEDULLA-OBJECT-STORAGE-BACKEND-R005`.
 - **FR-005**: Several nodes open one root under the placement authority. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R004`.
 - **FR-006**: Batch segments archive by sequence range. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R006`.
 - **FR-007**: A comparative gate guards the fixed open cost. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R005`.
+- **FR-008**: an idle graph demotes through warm to a cold object root and promotes on touch under one explicit tier machine. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R007`.
+- **FR-009**: per-tenant object cost is counted and modeled with user-overridable prices, and the cost baseline is recorded. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R008`.
 
 ## Success Criteria
 
@@ -116,6 +128,8 @@ Independent test: the bound test of `MEDULLA-OBJECT-STORAGE-BACKEND-R005`.
 - **SC-003**: No client is acked before the head update is durable. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R003.1`.
 - **SC-004**: A graph copy runs within 400 ms p50 and 1,500 ms p99 per 100,000 elements. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R003.2`.
 - **SC-005**: Growth of object actions at open above 10 percent fails the release gate. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R005`.
+- **SC-006**: a cold graph of about 8 MiB promotes with p95 <= 150 ms (local emulation) and holds 0 bytes of memory and local storage while cold. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R007`.
+- **SC-007**: a 1 MiB cold graph models <= 0.00003 USD per month with zero promotions and the measured promotion request count is within 10 percent of the model. Rows: `MEDULLA-OBJECT-STORAGE-BACKEND-R008`.
 
 ## Requirements and acceptance
 

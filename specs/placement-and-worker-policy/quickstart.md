@@ -31,3 +31,14 @@ The capacity adjustment verdicts (owner: decision engine) replay the placement h
 ```bash
 cargo test -p medulla-h-decide capacity_proposal_reuses_placement_headroom
 ```
+
+## Run the competitive-gap proofs (R792, R793)
+
+```text
+cargo test -p medulla-persistence --lib moved_fraction_and_balance_hold
+cargo bench -p medulla-persistence --bench placement_hrw`.
+cargo test -p medulla-persistence --features cluster --lib kill_points_lose_no_acknowledged_write
+cargo bench -p medulla-persistence --features cluster --bench graph_move`.
+```
+
+Each row passes when its bench receipt or test meets the numbers in its row.

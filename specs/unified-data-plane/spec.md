@@ -76,6 +76,7 @@ The user is a data steward. The outcome is entity links that exist only after ap
 1. **Given** candidate pairs from two applications, **When** blocking, similarity and Fellegi–Sunter scoring run, **Then** no `owl:sameAs` edge exists before approval and one exists after.
 2. **Given** a message-stream record, **When** it normalizes into a `ChangeEnvelope`, **Then** a replay applies each change once and a malformed record is refused with a stable code.
 3. **Given** 10,000 anomalies over 100 entities, **When** the incident authority correlates them, **Then** each signature yields one incident with its evidence set.
+4. **Given** extracted mentions whose match probability is uncertain, **When** the caller's model returns verdicts that the next batch cites, **Then** the verdicts link or split the pairs, and with no verdict the pairs wait in the approval queue as before.
 
 Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R030.3` and `MEDULLA-UNIFIED-DATA-PLANE-R760.6` run this story.
 
@@ -101,6 +102,7 @@ The user is an application operator. The outcome is a document delete that leave
 1. **Given** a document with 500 chunks, **When** `DocumentDelete` runs, **Then** the record, vectors and graph nodes go in one batch and the orphan report is empty.
 2. **Given** an action whose submission criterion fails, **When** it is submitted, **Then** no effect applies and the outbox stays empty.
 3. **Given** a candidate embedding model whose image recall falls below its floor, **When** the binding transitions to `Live`, **Then** the transition is refused and the prior version stays active.
+4. **Given** a document is extracted twice and the second extraction drops one fact, **When** the second batch commits, **Then** the fact is closed with an end time, nothing is deleted, and `AS OF TX` before the second batch still returns it.
 
 Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `MEDULLA-UNIFIED-DATA-PLANE-R040.6` run this story.
 
@@ -137,6 +139,8 @@ Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `ME
 - **FR-017**: Profile datasets, score data quality, derive column lineage and rank catalog search with usage. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R761`, `MEDULLA-UNIFIED-DATA-PLANE-R762`, `MEDULLA-UNIFIED-DATA-PLANE-R763`, `MEDULLA-UNIFIED-DATA-PLANE-R764`, `MEDULLA-UNIFIED-DATA-PLANE-R701`, `MEDULLA-UNIFIED-DATA-PLANE-R702`.
 - **FR-018**: Serve the foreign source catalog; accept web research work items. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R765`, `MEDULLA-UNIFIED-DATA-PLANE-R766`.
 - **FR-019**: Cascade document deletes, govern actions, store scoped history and gate embedding promotion per modality. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651`, `MEDULLA-UNIFIED-DATA-PLANE-R700`, `MEDULLA-UNIFIED-DATA-PLANE-R750`, `MEDULLA-UNIFIED-DATA-PLANE-R040`.
+- **FR-021**: A re-extraction closes the intervals of the facts it no longer states and deletes nothing. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8`.
+- **FR-022**: Entity resolution reaches stated precision and recall on a labelled fixture and accepts an optional caller verdict for uncertain pairs. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
 
 ## Success Criteria
 
@@ -152,6 +156,8 @@ Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `ME
 - **SC-010**: A promotion blocked on one modality leaves the prior embedding version active. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R040.4`, `MEDULLA-UNIFIED-DATA-PLANE-R040.6`.
 - **SC-011**: The incident authority correlates 100,000 anomalies in one pass. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.6`.
 - **SC-012**: Gramps P0 to P5 produce typed, reviewed phase exits before any production decision. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R026.1`, `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2`, `MEDULLA-UNIFIED-DATA-PLANE-R026.3.2`.
+- **SC-013**: A second extraction that drops one fact writes zero removals and closes the fact, its atom and its links. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8`.
+- **SC-014**: On 2,000 labelled mention pairs, precision is at least 0.97 and recall at least 0.92 with a verifier, and at least 0.95 and 0.85 without one. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
 
 ## Assumptions
 

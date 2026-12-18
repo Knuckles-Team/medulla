@@ -530,6 +530,7 @@ Decisions and rejected options.
 - Refusal routing: `crates/medulla-capabilities/src/error_routing.rs:2999` (`add_typed_handler_errors`).
 - Consumer rows: `MEDULLA-REPO-INGEST-R806.4`, `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-DECISION-ENGINE-R010.100.3`.
 - Cross-repo rows: `ARBORA-FLEET-R015.4` (MCP source fleet call), `ARBORA-OPS-R006`, `SCION-SOURCE-INGEST-R004.12`, `MERISTEM-HARNESS-CYCLE-R079`.
+- Competitive-gap entry points: `crates/medulla-cypher/src/cypher/gds.rs` (`gds_procedures`), `crates/medulla-graph-algos/src/graph_algos/graph/storage.rs` (`GraphStorage`), `crates/medulla-h-graph/src/graph_ops/algorithms.rs` (the native algorithm handler), `crates/medulla-semantic-index/src/semantic_hnsw_query.rs` (the search entry points), `crates/medulla-raft-xshard/src/pregel.rs` (`gather_shards`) and `crates/medulla-server-ops/src/api/ingest/embedder.rs` (`EmbedderConfig`) for R946 to R953.
 
 ## Assumptions
 
@@ -538,6 +539,9 @@ Decisions and rejected options.
 - A-3: The retrieval round reaches `dispatch_sql_query`. Status: resolved-by-fact `crates/medulla-h-query/src/query/dispatch.rs:187`. Decision: the caller chains name `dispatch_query_family` calling `handle_retrieval_round` directly.
 - A-4: A row may name a refusal code the code does not emit yet. Status: decided D-2. Decision: the `Refuses:` clause names only codes the code returns or the row already names.
 - A-5: Rows whose code is unbuilt keep their text. Status: decided D-3. Decision: the clauses state the specified behaviour and status stays computed.
+- A-6: The four unreachable procedures work once their features are on. Status: decided D-7. Decision: the served test of R946 calls each of the 31 names and the row stays open until all answer.
+- A-7: The six algorithms of R950 match the reference outputs with the existing kernels. Status: decided D-8. Decision: the label-propagation and clustering-coefficient kernels gain the options the standard fixes, and the row stays open until all six validate.
+- A-8: The delta rows of MEDULLA-DURABLE-KERNEL-R891 are readable through one trait. Status: decided D-9. Decision: R951 declares `DeltaSource` and R891 implements it.
 
 ## Gap sweep
 
@@ -550,6 +554,9 @@ Decisions and rejected options.
 - performance: MEDULLA-FEDERATED-QUERY-R001
 - deploy: n/a: every row runs in the one engine binary and adds no service
 - non-goals: n/a: spec.md "Outcome and scope" lists the non-goals, such as prompts, orchestration and UI
+- performance: MEDULLA-FEDERATED-QUERY-R949 and MEDULLA-FEDERATED-QUERY-R950
+- observability: MEDULLA-FEDERATED-QUERY-R953
+- config: MEDULLA-FEDERATED-QUERY-R948
 
 ## Contradictions
 
@@ -568,6 +575,12 @@ Decisions and rejected options.
 - C-9: The code breaks a row rule in four rows. R003 keeps a second tableau counter. R751.1 keeps its own RDF key constants. R743.4 snapshots before the length check. R077.1 decodes a zero dimension. Resolution: decided D-5.
 - C-10: R703.2 checks the 2 s access-check timeout after the call returns, and R039.2.5 and R705.4 leave races unguarded. Resolution: decided D-5.
 - C-11: Three served writes are not atomic. R708.3 writes the version node, then the head node. R708.4 checks the published version without a guard against a concurrent put. R701.5 stores the artifact, then the refresh record, then the edge. Resolution: decided D-6.
+- C-12: The gap report counts 31 declared procedures and 27 reachable. The code agrees: `gds_procedures` registers 23 always-on and four catalog procedures, and four are feature-gated. Resolution: resolved MEDULLA-FEDERATED-QUERY-R946.
+- C-13: The assignment lists the 1e-4 epsilon for label propagation, but the benchmark standard validates label propagation exactly and uses the epsilon for PageRank, clustering coefficient and shortest paths. Resolution: decided D-8 and the row follows the standard.
+- C-14: The assignment asks for a generated registry file, but the repository keeps no committed generated artifacts. Resolution: decided D-10; the file is a declaration that a gate compares with the code.
+- C-15: The assignment names the writeback pattern of `writeback.rs` for the write mode, but that code writes node by node and only classifies requests for replay. Resolution: decided D-11; the write mode builds one `MutationBatch`.
+- C-16: The assignment says the result path streams through the existing wire streaming, but the pgwire front end receives a fully materialised outcome today. Resolution: decided D-12 in the engine-parity spec.
+- C-17: The assignment says a production profile refuses; the engine has the profiles `embedded` and `served` and no profile called production. Resolution: decided D-13; the served profile refuses.
 
 ## Decisions
 
@@ -577,6 +590,13 @@ Decisions and rejected options.
 - D-4: The readiness clauses follow the code, and the row sentence stays until its owner amends it. An amendment must not widen access or weaken a refusal.
 - D-5: The row rule stands and the code is a defect. The fix is open work under that row and keeps the row open.
 - D-6: A served write that spans more than one graph write must commit them together. R708.3 and R708.4 must commit the version and head nodes in one guarded batch. R701.5 must commit the artifact, record and edge together. The fix is open work under those rows.
+- D-7: The row text stays the requirement and its status stays open until all 31 procedures answer in a served test.
+- D-8: The label-propagation kernel gains a synchronous option and the clustering kernel a directedness option, and R950 follows the standard's rules.
+- D-9: The reader trait lives in `semantic_delta.rs` and the writer row implements it.
+- D-10: The registry file `algorithms.json` is hand-declared and gated in both directions.
+- D-11: `write` mode goes through `MutationBatch`, and the read-only `CALL` path refuses it.
+- D-12: A new `RowStream` outcome carries streamed rows to pgwire; the served `Sql` method keeps its buffered path with a refusal in place of truncation.
+- D-13: The served deployment profile is the production profile for R953.
 
 ## Alternatives
 
@@ -584,6 +604,10 @@ Decisions and rejected options.
 - A depth-first walk. Rejected: it does not give the shortest path.
 - Reword every row to match the code. Rejected: it changes requirement meaning without the row owner.
 - Invent refusal codes for untyped errors in the clauses. Rejected: a clause must name only codes the code or the row already holds.
+- A second algorithm catalog per mode. Rejected: one `mode` argument keeps one code path per kernel.
+- A graph index over the vector delta. Rejected: the exact scan under a cap needs no update path.
+- A separate gather node for distributed jobs. Rejected: it keeps the whole graph in one process, which is the defect R952 removes.
+- A warning log for the hash embedder in the served profile. Rejected: a log line does not stop wrong vectors from being stored.
 
 ## Review
 
@@ -634,6 +658,9 @@ Decisions and rejected options.
 - R-43: The R083.1 dependency is real, because `MEDULLA-DECISION-ENGINE-R010.100.3` renames the enum to `AnswerGrounding`. Closed by: MEDULLA-FEDERATED-QUERY-R083.1
 - R-44: A sample of C-4, C-8, C-9 and C-10 matches the code, for example R058.4.4, R743.4, R077.1 and R703.2. Closed by: MEDULLA-FEDERATED-QUERY-R743.4
 - R-45: R081.8 named a test file that main moved to the served handler-test crate. Closed by: MEDULLA-FEDERATED-QUERY-R081.8
+- R-46: The new rows R946 to R953 carry the sections of the implementation-ready bar and a failure-mode row each. Closed by: MEDULLA-FEDERATED-QUERY-R946
+- R-47: R947 and R948 depend on each other's order, not on each other: R948 builds the mode runner and R947 uses it. Closed by: MEDULLA-FEDERATED-QUERY-R948
+- R-48: R951 names the writer row of the durable kernel by id in its text and not in `Depends:`, because the writer row depends on R951 and a cycle would form. Closed by: MEDULLA-FEDERATED-QUERY-R951
 
 ## Decision: the engine runs semantic index stages S1 to S5 (MEDULLA-FEDERATED-QUERY-R756, R039.2)
 
@@ -723,3 +750,32 @@ The plan-scope tests read the scope as the verified carrier tenant (`tenant_scop
   - ~0.45 s parse and prepare: `parse_ontology` ~0.09 s, `parse_dl_ontology` ~0.17 s, `Prepared::build` ~0.09 s, `needs_tableau` ~0.08 s, `tbox_index` ~0.02 s.
 - Why the bound is missed: the bench makes one cold call. The build-once cores and the instance-owned decision cache on this branch remove the repeated-call rebuilds — the engine tests prove a second call builds nothing again and a warm piece search answers in ~0.23 s — but the served cross-shard path (`reason_distributed_weighted` → `classify_hybrid_with_instances`) does not use the core/delta split: even a warm call re-gathers the whole core, re-expands the closure and re-classifies EL/RL twice, so it measures ~3.1–3.2 s against the 1 s bound.
 - Remaining work to meet the bound: split the distributed-weighted path so the core portion of the union is the build-once core — its terminology classification, parsed DL ontology, partition and module index shared by `Arc`, keyed by the core content digest — and each call processes only the caller's delta. No bound change, no raised budget, no weakened test.
+
+## Decision: graph analytics breadth, modes, layout and proof (MEDULLA-FEDERATED-QUERY-R946 to R950)
+
+- Technique. A specialist graph-science engine ships a catalog of named algorithms in maturity tiers. Each algorithm runs in five modes: it streams rows, it reports summary statistics, it mutates an in-memory projection, it writes a property back, and it estimates memory from node and relationship counts before it builds anything. It stores a projection as compressed adjacency arrays of about eight bytes per relationship, and it validates six algorithms against reference outputs of a public benchmark.
+- Our position. The engine serves 46 distinct kernels, 27 of 31 declared procedures answer, every procedure streams, and the projection is a vector of vectors. The gap is breadth by 24 kernels, three missing modes, a layout that costs allocations, and no published scaling number.
+- Target derivation, R947. 46 served kernels plus the 24 named in the row make 70. The count is a registry gate, so a later kernel raises it and a removed kernel fails it.
+- Target derivation, R948. The lower estimate is the byte count of the compressed arrays. The upper estimate adds the identifier map, the kernel working set and a 10 percent headroom. The acceptance band of 1.0 to 1.25 times the measured peak leaves 15 points between the upper estimate and the bound, so a measurement can move the headroom without a row change.
+- Target derivation, R949. A 32-bit target and a 32-bit weight make 8 bytes per edge per direction, 16 for both, and the bound of 20 leaves room for the offsets of large degree skew. A node costs two 8-byte offsets, 16 bytes. The 3 times speed-up is the lower end of what removing one pointer dereference per node gives on a 10,000,000-edge graph that does not fit in cache; the bench replaces it with a measurement.
+- Target derivation, R950. EVPS divides vertices plus edges by run seconds. A 25,000,000 EVPS target on a graph of about 40,000,000 elements allows 1.6 s for 20 PageRank iterations, which is 80 ms per iteration over 16 bytes of edge data per edge. The M-class bounds of 20 minutes and 32 GiB are the budget of one nightly host.
+- Weight rule. Narrowing weights to 32 bits changes values, so the layout narrows only when the narrowing is exact and the outputs stay equal to 1e-9. A graph that cannot narrow pays 24 bytes per edge, and the row says so.
+
+## Decision: vector delta reader (MEDULLA-FEDERATED-QUERY-R951)
+
+- Technique. A specialist vector database keeps a small unindexed write buffer next to its index, scans the buffer exactly on every query and merges it with the index result, and a background task folds the buffer into the index. A write is searchable when it is acknowledged, and the buffer bounds the cost of the scan.
+- Our position. A vector reaches the main index only after the folding worker runs. MEDULLA-DURABLE-KERNEL-R891 writes the delta rows in the graph commit, and this row reads them.
+- Target derivation. 50,000 vectors of 384 dimensions are 19.2 million multiply-adds per query, about 2.4 ms on one core at the eight-lane rate of the existing distance function and about 0.6 ms on four chunks. The main query p95 at 1,000,000 vectors is a few milliseconds, so 1.3 times is reachable only with the parallel scan. The visibility bound of 50 ms at p95 is the commit latency plus one read, and the cap keeps the scan out of it.
+
+## Decision: distributed supersteps (MEDULLA-FEDERATED-QUERY-R952)
+
+- Technique. A vertex-centric engine keeps each partition's vertices and edges local, computes one step per partition, sends the messages for vertices that live elsewhere in batches, and waits at a barrier. The memory per node is its share of the graph plus its inbox.
+- Our position. The current loop gathers every shard into one process and runs the supersteps there, so adding nodes adds no memory headroom.
+- Target derivation. Three partitions each hold a third of the edges, or 33 percent, plus an inbox and a value array that together add about 12 points, which gives the bound of 45 percent. The time bound of 1.6 times single node allows for 20 barriers of loopback latency and for batch encoding on one host that also runs all three nodes.
+
+## Decision: embedder pipeline and the served profile (MEDULLA-FEDERATED-QUERY-R953)
+
+- Technique. An ingestion pipeline sends embedding requests concurrently with a bounded window, keeps results in order, and pauses intake when the endpoint stops answering. A production profile refuses to start without a configured model.
+- Our position. One batch at a time, with a silent fallback. The rows describe the fallback honestly as a development convenience and move it behind an explicit setting.
+- Target derivation. Throughput is in-flight chunks divided by latency: 512 chunks over 30 ms is 17,000 chunks per second, so the endpoint's 2,000 per second is the limit and 1,600 is 80 percent of it. The stall bound of 5 s is about 160 request latencies, long enough to ignore a slow batch and short enough to protect memory.
+- Profile mapping. The deployment profiles of the engine are `embedded` and `served`. The served profile is the production profile of this row.

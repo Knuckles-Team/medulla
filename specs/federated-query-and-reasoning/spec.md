@@ -103,10 +103,26 @@ A caller updates named graphs, keeps stored results and refreshes live artifacts
 - FR-007 Approved immutable source queries for bounded connector execution (`MEDULLA-FEDERATED-QUERY-R085`).
 - FR-008 SPARQL update through `Method::ApplyMutation` with one atomic batch (`MEDULLA-FEDERATED-QUERY-R707`).
 - FR-009 Entity retrieval returns the source passages that state each returned fact (`MEDULLA-FEDERATED-QUERY-R653.11`, `MEDULLA-FEDERATED-QUERY-R653.12`).
+- FR-010 Every declared graph-data-science procedure is reachable in the full build (`MEDULLA-FEDERATED-QUERY-R946`).
+- FR-011 The served algorithm catalog holds at least seventy distinct kernels, each with a stream mode, an estimate mode and a golden digest (`MEDULLA-FEDERATED-QUERY-R947`).
+- FR-012 Every graph procedure and six native algorithm methods run in one of five modes, and a write is one atomic batch (`MEDULLA-FEDERATED-QUERY-R948`).
+- FR-013 Analytics projections are compressed sparse rows with a 20-bytes-per-edge bound (`MEDULLA-FEDERATED-QUERY-R949`).
+- FR-014 Six standard graph algorithms validate against pinned reference outputs and publish throughput in a receipt (`MEDULLA-FEDERATED-QUERY-R950`).
+- FR-015 A committed vector delta is searchable at once through a merge with the main index, bounded by a cap with backpressure (`MEDULLA-FEDERATED-QUERY-R951`).
+- FR-016 Distributed algorithm jobs run on per-shard partitions that exchange boundary messages, for six algorithms (`MEDULLA-FEDERATED-QUERY-R952`).
+- FR-017 Embedding runs pipelined with bounded in-flight work, refuses to fall back silently in the served profile, and reports throughput (`MEDULLA-FEDERATED-QUERY-R953`).
 - SC-001 Optimized and full-fetch results are equal on every conformance fixture (`MEDULLA-FEDERATED-QUERY-R046`).
 - SC-002 Every refusal path returns a stable typed code with unchanged durable state (`MEDULLA-FEDERATED-QUERY-R054`).
 - SC-003 Every row meets the latency and memory budget named by its benchmark (`MEDULLA-FEDERATED-QUERY-R081.11`).
 - SC-004 A failed live-artifact refresh keeps the prior value in every served test (`MEDULLA-FEDERATED-QUERY-R701`).
+- SC-005 31 of 31 declared `gds.*` procedures answer in the full build, and the reachability gate fails when a declared one is unregistered (`MEDULLA-FEDERATED-QUERY-R946`).
+- SC-006 The registry gate reports at least 70 served kernels, each with a served test and a reproducible digest for one seed (`MEDULLA-FEDERATED-QUERY-R947`).
+- SC-007 Estimate bytes_max lies within 1.0 to 1.25 times measured peak resident bytes on five graph shapes at 1,000,000 edges, and no kill leaves a partial property column (`MEDULLA-FEDERATED-QUERY-R948`).
+- SC-008 A 10,000,000-edge projection uses at most 20 bytes per edge, and PageRank for 20 iterations runs at least 3 times faster than the nested layout (`MEDULLA-FEDERATED-QUERY-R949`).
+- SC-009 All six algorithms validate on the XS and S classes, PageRank reaches 25,000,000 EVPS on S, and one M-class dataset completes within 20 minutes and 32 GiB per algorithm (`MEDULLA-FEDERATED-QUERY-R950`).
+- SC-010 Write-to-visible is at most 50 ms at p95 at 100 inserts per second, and a 50,000-vector delta keeps recall@10 within 0.01 of an exact merge (`MEDULLA-FEDERATED-QUERY-R951`).
+- SC-011 Six algorithms on a 3-node cluster with 10,000,000 edges equal single-node results, use at most 45 percent of single-node peak memory per node, and run PageRank in at most 1.6 times single-node time (`MEDULLA-FEDERATED-QUERY-R952`).
+- SC-012 Against a 2,000 chunks per second stub the worker sustains 1,600 chunks per second with at most 512 queued, and a stall trips backpressure within 5 s (`MEDULLA-FEDERATED-QUERY-R953`).
 
 ## Normative requirements
 

@@ -49,6 +49,9 @@ crates/medulla-h-admin-schema/src/admin/ownership.rs                new: ownersh
 crates/medulla-server-router/src/dispatch/router/identity_access.rs  existing: Identity, RbacAdmin and access arms
 crates/medulla-capabilities/src/                             existing: scope registry and method descriptors
 tests/identity/                                              new: served tests
+crates/medulla-kernel/src/tenant_keys.rs                new       tenant key provider (R771)
+crates/medulla-server-auth/src/access/graph_policy.rs  new       graph policy check (R772)
+crates/medulla-core/src/registry.rs                     existing  owning_tenant (R770)
 ```
 
 New files that rows add are marked `new` in their own `Shape:` sentence.
@@ -303,6 +306,14 @@ Decision: a principal id is unique only within its tenant, so ownership is the p
 
 Proof level (R008.6): publishing tool components needs the Rust draft and mutation-context fixtures, so the end-to-end proof runs through `handle_agent_assemble` in the assemble harness of `medulla-h-decide` (L2), with a redb backend attached for the audit readback. The policy node id is reproducible: `urn:policy:run-scope:principal:sha256:<hex SHA-256 of the claims principal>`.
 
+### Competitive-gap rows (`MEDULLA-IDENTITY-R770`, `MEDULLA-IDENTITY-R771`, `MEDULLA-IDENTITY-R772`)
+
+- `MEDULLA-IDENTITY-R770`: chosen design: one mapping through `owning_tenant` and deletion of the name-prefix helper; keeping both is rejected because two keys diverge. Rejected: a separate tenant catalog is rejected, because the owner field is already the access-control authority.
+- `MEDULLA-IDENTITY-R771`: chosen design: a tenant data key wrapped under the engine key and destroyed to shred; re-encrypting rows on rotation is rejected because it is a whole-store pass. Rejected: deleting rows to erase a tenant is rejected, because copies in the log, backups and object roots would remain readable.
+- `MEDULLA-IDENTITY-R772`: chosen design: one stored policy per graph evaluated after the tenant check; per-request policy documents are rejected because they cannot bind a cold graph. Rejected: a second retention sweeper is rejected, because the existing retention machinery already owns scheduling.
+
+The seven answers above stay true: each row has one owner in this repository, adds no layer, and the state machines named in the rows are explicit.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row, producers first: issuer trust and RBAC audit, then the mode singleton and its preconditions, the scope registry, the run-scope bound, the knowledge segments and typed metadata, the share operations, the ownership plan and the session and approval-key operations. Rows that edit `identity_access.rs` or `server_error_code.rs` run in sequence; rows of different crates run in parallel. Delivery slices:
@@ -327,6 +338,9 @@ none
 - A public item added by a row has a non-test caller under a handler or server crate (`MEDULLA-CONTRACT-R055`).
 - Served tests use locally signed credentials and need no live identity provider or network.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
+- `MEDULLA-IDENTITY-R770`: `cargo test -p medulla-persistence-tests --lib owner_not_name_prefix_is_the_tenant`.`
+- `MEDULLA-IDENTITY-R771`: `cargo test -p medulla-kernel --lib shred_leaves_no_plaintext_marker` and `cargo test -p medulla-kernel --lib rewrap_does_not_block_reads`.`
+- `MEDULLA-IDENTITY-R772`: `cargo test -p medulla-server --lib policy_retention_purges_hot_and_cold_without_promotion` and `cargo test -p medulla-server-auth --lib attribute_predicate_denies_and_is_fast`.`
 
 ## Production caller chain
 
@@ -344,6 +358,9 @@ none
 - `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-core-types/src/identity/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
 - `RbacElevationMachine`: entry point served elevation methods → `move_to` → `ElevationLedger::move_to` at `crates/medulla-identity-types/src/rbac_elevation/ledger.rs:133`, the one assign site (`:137`) → stored state field. Attach points: `rbac_elevation/ledger.rs:133,137`. Wiring row: MEDULLA-IDENTITY-R722.2. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R722.2.
 - `ApplicationAdmissionMachine`: entry point `AdmissionRunner` methods → `ApplicationAdmission::advance(event)` → `AdmissionStage::apply` in `crates/medulla-identity-types/src/application_admission_machine.rs` → the `stage` field of `crates/medulla-identity-types/src/platform_admission.rs`. Edges A01 to A05. Wiring and proof row: MEDULLA-IDENTITY-R724.1 (`no_writer_sets_stage_outside_apply`).
+- `MEDULLA-IDENTITY-R770`: `CreateGraph` (`crates/medulla-core/src/registry.rs`) → owner check; the memory sweep `enforce_memory_budgets` (`crates/medulla-persistence/src/cost/budget.rs`) → `owning_tenant`; `ResourceStats` (`crates/medulla-persistence/src/cost/resource_stats.rs`); `set_graph_memory` (`crates/medulla-kernel/src/metrics/record.rs`); retention (`crates/medulla-server/src/retention_cleanup.rs`).
+- `MEDULLA-IDENTITY-R771`: `Method::ShredTenant` (`crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → the dispatch chokepoint → the new tenant key provider (`crates/medulla-kernel/src/tenant_keys.rs`) → `SealHeader` and `EncryptionKeyRef` (`crates/medulla-kernel/src/crypto.rs`); every sealed read → the same provider lookup by the graph's owning tenant (MEDULLA-IDENTITY-R770).
+- `MEDULLA-IDENTITY-R772`: request boundary (`crates/medulla-server-auth/src/auth.rs`) → the new policy check (`crates/medulla-server-auth/src/access/graph_policy.rs`) → dispatch; the sweep `crates/medulla-server/src/retention_cleanup.rs` → graph gateway purge (`crates/medulla-h-graph-gateway/src/graph_ops/retention_cleanup.rs`); a cold graph → `ObjectStoreBackend` purge of its root (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
 
 ## Cross-repo seams
 

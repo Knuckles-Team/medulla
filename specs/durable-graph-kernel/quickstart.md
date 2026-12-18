@@ -29,3 +29,11 @@ Run the served promotion proof for `MEDULLA-DURABLE-KERNEL-R083.9`:
 cargo test --features full --test kvcache_http_served attention_report_promotes_q8_renditions_and_serves_each_precision
 uv run pytest tests/test_kvcache_connector.py -k session_promotion_flow
 ```
+
+Run the revision, fork and step-effect proofs for `MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5` and `MEDULLA-DURABLE-KERNEL-R820.7`:
+
+```text
+cargo test -p medulla-work-store --lib checkpoint
+cargo test -p medulla-engine --features full --test integration run_resume_exactly_once
+uv run pytest tests/test_run_checkpoint_client.py -k "revision or fork"
+```

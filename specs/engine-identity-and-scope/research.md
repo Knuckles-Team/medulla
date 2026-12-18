@@ -174,6 +174,18 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - A distinct refusal for a hidden row. Rejected: the code reveals that the row exists.
 - Fixed service actors for background jobs. Rejected: the job must carry its originator's authority, re-checked at execution.
 
+## Competitive techniques and target derivation (R770, R771, R772)
+
+- Accounting key: a specialist multi-tenant engine keys usage on a tenant record rather than on a name convention. R770 uses the owner field that already controls access, so the accounting and access keys cannot diverge.
+- Crypto-shredding: each tenant has its own data key wrapped by a master key; destroying the wrapped key makes every copy of that tenant's ciphertext unreadable, including copies in logs and object roots. Rotation re-wraps only the small tenant keys, so the cost is per key (0.2 ms of AES key wrap plus one row write, 1 ms target) and not per byte.
+- Shred time: quiescing writes, one key-row delete and one fsync; for a 100 MiB tenant the dominant cost is the write fence drain, bounded by 2 s.
+- Attribute policy: a claim predicate compiled to a sorted table costs one binary search per predicate; 16 predicates at about 1 microsecond each fit the 20 microsecond target.
+- Retention: a window per data class and a hold flag per graph, evaluated by the one existing sweeper.
+
+- MEDULLA-IDENTITY-R770: The owning tenant is the accounting and retention key. Closed by: MEDULLA-IDENTITY-R770
+- MEDULLA-IDENTITY-R771: A key per tenant, and deleting the key deletes the data. Closed by: MEDULLA-IDENTITY-R771
+- MEDULLA-IDENTITY-R772: Retention and attribute policy attached to the graph. Closed by: MEDULLA-IDENTITY-R772
+
 ## Review
 
 - Author: spec-readiness author agent EIS
