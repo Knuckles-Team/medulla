@@ -9527,12 +9527,27 @@ class GraphReadiness(BaseModel):
     state_text: str = Field(alias="state")
 
 
+class Warmup(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    gave_up: Annotated[int, Field(ge=0)]
+    name: str
+    reason: str | None = None
+    since_unix_ms: Annotated[int, Field(ge=0)]
+    state: str
+    took_ms: Annotated[int, Field(ge=0)] | None = None
+    waited_calls: Annotated[int, Field(ge=0)]
+    waited_ms: Annotated[int, Field(ge=0)]
+    waiting: Annotated[int, Field(ge=0)]
+
+
 class ReadinessReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     blockers: list[Blocker]
     graphs: list[GraphReadiness]
     ready: bool
+    warmups: list[Warmup] = Field(default_factory=list)
 
 
 class IngestMetricSample(BaseModel):
@@ -10441,16 +10456,56 @@ IdentityOpWireLogin = Annotated[
 ]
 
 
-class IdentityOpDelegation(BaseModel):
+class IdentityOpDelegationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     family: Literal["delegation"]
+    op: Literal["record"]
+    request: DelegationRecordWrite
 
 
-class IdentityOpPolicy(BaseModel):
+class IdentityOpDelegationRevoke(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    family: Literal["delegation"]
+    op: Literal["revoke"]
+    request: ObjectRef
+
+
+IdentityOpDelegation = Annotated[
+    IdentityOpDelegationRecord | IdentityOpDelegationRevoke,
+    Field(discriminator="op"),
+]
+
+
+class IdentityOpPolicyValidate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     family: Literal["policy"]
+    op: Literal["validate"]
+    bundle: PolicyRuleBundle
+
+
+class IdentityOpPolicyBind(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    family: Literal["policy"]
+    op: Literal["bind"]
+    bundle: PolicyRuleBundle
+
+
+class IdentityOpPolicyUnbind(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    family: Literal["policy"]
+    op: Literal["unbind"]
+    scope: PolicyBundleScope
+
+
+IdentityOpPolicy = Annotated[
+    IdentityOpPolicyValidate | IdentityOpPolicyBind | IdentityOpPolicyUnbind,
+    Field(discriminator="op"),
+]
 
 
 IdentityOp = Annotated[
@@ -23763,7 +23818,6 @@ class MethodRegisterUdfParams(BaseModel):
 class MethodReinforceParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    cap: float | None = None
     node_id: str
     now_ms: Annotated[int, Field(ge=0)]
     weight: float
@@ -24678,6 +24732,7 @@ class MutationBatch(BaseModel):
     created_at_ms: Annotated[int, Field(ge=0)]
     envelope: MutationEnvelope
     fencing_token: Annotated[int, Field(ge=0)] | None = None
+    graph_owner_tenant: str | None = None
     identity: MutationScopeIdentity
     operations: list[MutationOperation]
     outbox: list[MutationOutboxIntent]
@@ -38166,6 +38221,46 @@ class DelegationRecord(BaseModel):
     tool: str
 
 
+class DelegationRecordWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    record: DelegationRecord
+    work_item_id: str
+
+
+class PolicyBundleScopeGraphBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: str
+
+
+class PolicyBundleScopeGraph(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: PolicyBundleScopeGraphBody
+
+
+PolicyBundleScope = Literal["tenant"] | PolicyBundleScopeGraph
+
+
+class PolicyRule(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    action: RbacAction
+    effect: GrantEffect
+    principal_group: str
+    resource_scope: ResourceSelector
+
+
+class PolicyRuleBundle(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bundle_id: str
+    rules: list[PolicyRule]
+    schema_version: Annotated[int, Field(ge=0)]
+    scope: PolicyBundleScope
+
+
 class PolicySourceBind(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -50103,6 +50198,7 @@ __all__ = [
     "TrajectoryEntry",
     "VerifierCase",
     "VerifierCaseState",
+    "Warmup",
     "WhyNotReason",
     "WhyNotVerdict",
     "RevisionProposalListRequest",
@@ -50521,6 +50617,7 @@ __all__ = [
     "DegreeCentralityAllResultValueItem",
     "DelegationKind",
     "DelegationRecord",
+    "DelegationRecordWrite",
     "DelegationStanding",
     "DelegationState",
     "DelegationTarget",
@@ -51200,6 +51297,9 @@ __all__ = [
     "IdentityOpCredentialRegisterApprovalKey",
     "IdentityOpCredentialRevokeApprovalKey",
     "IdentityOpCredentialSetPassword",
+    "IdentityOpDelegation",
+    "IdentityOpDelegationRecord",
+    "IdentityOpDelegationRevoke",
     "IdentityOpIdp",
     "IdentityOpIdpLink",
     "IdentityOpIdpList",
@@ -51223,6 +51323,10 @@ __all__ = [
     "IdentityOpMfaVerify",
     "IdentityOpMfaVerifyWebauthn",
     "IdentityOpMfaWebauthnCredentials",
+    "IdentityOpPolicy",
+    "IdentityOpPolicyBind",
+    "IdentityOpPolicyUnbind",
+    "IdentityOpPolicyValidate",
     "IdentityOpSession",
     "IdentityOpSessionInspectReference",
     "IdentityOpSessionList",
@@ -51536,7 +51640,12 @@ __all__ = [
     "LearningWriteRecordPolicyReview",
     "LearningWriteRecordRollouts",
     "PolicyBinding",
+    "PolicyBundleScope",
+    "PolicyBundleScopeGraph",
+    "PolicyBundleScopeGraphBody",
     "PolicyReview",
+    "PolicyRule",
+    "PolicyRuleBundle",
     "LeaseDemand",
     "LeasePlan",
     "LeasePriority",
