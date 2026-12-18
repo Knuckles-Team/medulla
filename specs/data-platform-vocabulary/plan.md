@@ -288,3 +288,4 @@ none
 - Metadata-only secret operation: `CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001` provides, `MEDULLA-DATAPLAT-VOCAB-R006.6` consumes. Contract: [openbao-metadata-operation.md](contracts/openbao-metadata-operation.md).
 - Click-quality metrics of the analytics export: `CONN-CLARITY-API-DATA-PLATFORM-OPERATIONS-R001` provides, `MEDULLA-DATAPLAT-VOCAB-R006.7` consumes. Contract: [clarity-click-quality-metrics.md](contracts/clarity-click-quality-metrics.md).
 - Run-registry read of the data-science connector: `CONN-DATA-SCIENCE-MCP-DATA-PLATFORM-OPERATIONS-R001` provides, `MEDULLA-DATAPLAT-VOCAB-R006.8` consumes. Contract: [data-science-run-registry.md](contracts/data-science-run-registry.md).
+2026-12-18: `MEDULLA-DATAPLAT-VOCAB-R003.4` gates the shape check with an absolute 2 ms p99 ceiling and a new `medulla-plan` bench; the rejected alternative was a 10 percent overhead against the write path, which has no bench to measure it against.

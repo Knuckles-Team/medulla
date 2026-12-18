@@ -625,6 +625,19 @@ Rollout order (the check is hard cutover code; it merges last):
 
 Sizing: measured with the engine's parser and writer on current sources (external `owl:imports` removed as the pack carries them), 8 connectors exceed the schema cap and 2 are within 4 KiB of it; after the move the largest schema projection is under 20 percent of the cap. The two largest seed catalogs (`ciso-assistant-api`, `arr-mcp`) are over the 8 MiB body bound of one sub-part, so they ship as numbered sub-parts (R104.2 to R104.4): each sub-part keeps the 8 MiB and 50,000-triple bounds and is replaced alone, and the whole import is bounded by `connector_pack.seed_max_total_bytes`.
 
+Rejected alternatives (R802.7.1, R821, R823.x, R824):
+
+- R823.1 engine declaration list. Rejected: exempting the whole `surface-contract#` namespace. Contract and data-location individuals are catalog data, so the namespace stays subject to the rule and its individuals move to the seed catalog.
+- R823.1 scope of the rule. Rejected: a size-only check of the individuals. A size check lets a small pack keep individuals in the schema and moves the failure to the next pack that grows.
+- R823.2 admission. Rejected: assigning the role `seed` to the pack source. The importer assigns the role, and an archive must never choose it; a per-part annotation on one property admits the catalog vocabulary only in `catalog`.
+- R823.6 placement. Rejected: reading seeds inside `medulla-virtual-graph`. That crate has no server state, so the seed export lives in `medulla-h-sparql` and passes `PackSeedTriples` down.
+- R823.6 `sync_authorities`. Rejected: moving `vg:SourceAuthority` to the seed. It is vocabulary the importer reads for source selection and stays a schema member.
+- R802.7.1 access. Rejected: reusing the single scope `memory:events` for the trust-flag topic. A memory-event consumer would then read stewardship flags, so the topic needs its own scope `catalog:events`.
+- R802.7.1 tenant. Rejected: filtering by the node's `tenant_id` property at pull time. The pull path filters rows by header only and holds no node reads, so the producer writes a `tenant` header.
+- R821 `tags`. Rejected: a YAML list in front matter. The importer's reader takes scalar lines only and `ontology_refs` already uses whitespace-separated tokens, so `tags` uses the same form.
+- R824 retirement time. Rejected: a new `retired_at_ms` field. The tombstone's `updated_at_ms` is already the retirement time from the engine clock.
+- R824 request field. Rejected: relying on the decode error of the closed request type. A typed `INVALID_ARGUMENT` names the rule to the caller, so the request carries an inert `retired_by` that the store refuses.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row, grouped by user story and ordered producer first: a model row precedes the rows that wire it. A row lands in one slice with its caller, so no type lands without a production caller. Tasks that edit the shared dispatch file or `metadata_catalog-v1.ttl` run in series; tasks in different crates run in parallel.
@@ -698,3 +711,16 @@ The row keeps its acceptance requirements. This declaration records the evidence
 MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
+
+## 3.3.7 hardening decisions (typed packs, rows R002.14, R002.15, R002.16, R051.1, R105.10.5, R106.4.1, R801.8)
+
+- MEDULLA-TYPED-PACKS-R002.14: the read is parallelised by contiguous chunks on the blocking pool; rejected: a per-member task, because 5000 tiny tasks cost more in scheduling than they save, and a rayon pool, because the engine has no second thread pool and the blocking pool is already bounded.
+- MEDULLA-TYPED-PACKS-R002.14: schema validation stays one blocking task; rejected: splitting the composition per member, because the tableau is one composition over all members and a split changes the composed digest.
+- MEDULLA-TYPED-PACKS-R002.15: the longest lane hold is observed by a probe task that takes `lock_graph`; rejected: adding a `longest_hold_ms` field to the lock registry row, because the row shape belongs to MEDULLA-OBSERVE-R006.4 and changes the served Introspect wire.
+- MEDULLA-TYPED-PACKS-R002.15: thresholds are committed ceilings plus a 10 percent baseline rule, as the finance bench keys do; rejected: baseline-only gating, because the first run would then pass whatever it measured.
+- MEDULLA-TYPED-PACKS-R002.15: the ceilings (wall p99 10000, 15000 and 25000 ms; lane hold p99 2000, 5000 and 10000 ms at idle, load 8 and load 16) are chosen from the 15 s owner target and a lane that holds only the commit; if the first idle run is above a ceiling the row stays open and the ceiling is not raised.
+- MEDULLA-TYPED-PACKS-R002.16: the call waits up to 5000 ms and then refuses retryably; rejected: refusing at once, because a caller in the boot window would then need its own retry loop, and rejected: waiting without a bound, because a worker that never starts would hang the call.
+- MEDULLA-TYPED-PACKS-R051.1: the row describes landed code and adds a served-level compile-count guard; rejected: a new lock-hold metric, because MEDULLA-TYPED-PACKS-R002.15 measures the hold.
+- MEDULLA-TYPED-PACKS-R105.10.5: the old IRI is migrated through `RETIRED_TERMS`; rejected: keeping both names as aliases, because the closed schema allows one local name per term.
+- MEDULLA-TYPED-PACKS-R106.4.1: the existing code mapping stays and the refusal message gains the resource and class IRIs; rejected: a new shape or a second code, because `cat:ServesClassShape` and `UNRESOLVED_REFERENCE` already exist and only the naming and the served proof are missing.
+- MEDULLA-TYPED-PACKS-R801.8: the read is the method `ReadGlossary` with scope `glossary:read`; rejected: an arm of `GlossaryOp`, because every `GlossaryOp` is a write that needs `glossary:write` and a reader would need the write scope.

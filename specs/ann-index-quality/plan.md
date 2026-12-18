@@ -71,3 +71,13 @@ None.
 ## Cross-repo seams
 
 None.
+
+## Hardening decisions for 3.3.7 (rejected alternatives)
+
+- R002: the scratch pools are already delivered; the row records the delivered shape. Rejected: one shared global pool behind a mutex, because concurrent queries would serialize on it.
+- R003: a `DigestMismatch` variant separates a digest refusal from other corrupt state, so only a digest failure answers `SEMANTIC_INDEX_CORRUPT`. Rejected: mapping every `Corrupt` to the new code, because truncated rows and a bad digest need different operator action.
+- R004.1: the declared metric set is the Euclidean distance, and `Metric::L2` is proved order-equivalent to it. Rejected: proving the triangle inequality for squared L2, cosine distance and negated inner product, because it is false for all three.
+- R004.2: the bound is half a quantizer step over the reals, plus a float slack checked by the differential oracle of MEDULLA-FORMAL-VERIFICATION-R001.5. Rejected: proving the `f32` implementation inside the prover, because the prover models reals.
+- R005: partition tasks append in input order, so the generation is byte-identical to the single pass. Rejected: appending in cell order, because it changes row ordinals and the persisted codes.
+- R006: the typed query is a library entry and the served `SemanticSearch` stays `Vec<f32>`. Rejected: a dtype field on the served method, because it would change a released wire shape for no served caller.
+- R007: the half element type applies to `FlatIndex` and `HnswIndex` with a version 4 HNSW artifact. Rejected: half storage in `IvfPq`, because its persisted form is the quantized artifact of `durable_codes.rs` and gains nothing from half rows.

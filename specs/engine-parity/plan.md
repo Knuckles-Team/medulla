@@ -134,3 +134,9 @@ none
 
 - Wire login grant and revoke: `MEDULLA-ENGINE-PARITY-R007.4` provides, `ARBORA-OPS-R858.1` consumes. Contract: [arbora-wire-logins.md](contracts/arbora-wire-logins.md).
 - Engine capability report: `MEDULLA-ENGINE-PARITY-R020.2` provides, `ARBORA-OPS-R006` consumes. Contract: [arbora-engine-capabilities.md](contracts/arbora-engine-capabilities.md).
+
+## Hardening decisions for 3.3.7 (rejected alternatives)
+
+- R023: the documentation is removed and `ExportError::TieredNotSupportedByStaticExport` becomes `SourceExceedsFrameBudget`. Rejected: building out-of-core tiled streaming now, because no tile store, tile cache or tile wire exists at the branch head and the row would be a new subsystem.
+- R022: the packed run is a serde adapter on `Cell::Vector` that writes a MessagePack `bin` object. Rejected: a new `Cell` variant, because every exhaustive match on `Cell` would change and the row forbids a second vector type.
+- R009.4: the delivered check stays; the card only fixes the proof. Rejected: role-based graph grants, because the row states exact-principal grants.
