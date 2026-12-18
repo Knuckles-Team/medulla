@@ -303,26 +303,19 @@ def test_incomplete_fallback_artifacts_cannot_be_published() -> None:
     assert "command: sdist" not in raw
     jobs = yaml.safe_load(raw)["jobs"]
     assert "publish-pypi" not in jobs
-    publish = jobs["publish-x86"]
-    assert publish["needs"] == "build-x86"
-    assert publish["permissions"] == {"contents": "read"}
-    steps = publish["steps"]
+    assert "publish-x86" not in jobs
+    frozen = jobs["candidate-set"]
     gate = next(
         step["run"]
-        for step in steps
-        if step.get("name") == "Require a complete wheel before upload"
+        for step in frozen["steps"]
+        if step.get("name") == "Require a complete Linux x86_64 wheel"
     )
-    assert "xtask wheel-completeness --require-engine-kernel dist/*.whl" in gate
-    names = [step.get("name", "") for step in steps]
-    assert names.index("Require a complete wheel before upload") < names.index(
-        "Publish linux-x86_64 to PyPI"
-    )
-    assert set(jobs["verify-pypi"]["needs"]) == {
+    assert "xtask wheel-completeness --require-engine-kernel dist/" in gate
+    assert set(frozen["needs"]) == {
         "build",
-        "publish-x86",
+        "build-x86",
         "build-sdist",
         "release-fixed-point",
-        "publish-sdist",
     }
     source_steps = jobs["build-sdist"]["steps"]
     assert any(
@@ -427,11 +420,10 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         # so it needs neither the build budget nor a PR split.
         assert "workflow_dispatch" in job["if"]
         assert job.get("timeout-minutes") == 15
-    elif (workflow.name, name) == ("release.yml", "publish-sdist"):
-        # Publishes the source archive through the one publish action; like
-        # every uploader in release.yml it is tag-only.
+    elif (workflow.name, name) == ("release.yml", "candidate-set"):
+        # Freezes the candidate set: tag-only, and it uploads nothing to PyPI.
         assert "github.event_name == 'push'" in job["if"]
-        assert job.get("timeout-minutes") == 30
+        assert job.get("timeout-minutes") == 60
     elif (workflow.name, name) in RELEASE_TRAIN_BUDGETS:
         # A bounded release-train job (stable promotion, dev pre-release,
         # publication recovery): pin its exact reviewed budget.
@@ -685,13 +677,11 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "build",
         "build-x86",
         "build-sdist",
-        "publish-x86",
-        "publish-sdist",
         "server-image",
         "server-manifest",
         "release-fixed-point",
         "verify-release-set",
-        "verify-pypi",
+        "candidate-set",
         "symbols-gate",
         "github-release",
     }
@@ -812,12 +802,10 @@ def test_platform_only_code_declares_its_platform_crates():
     assert not missing, missing
 
 
-def test_source_distribution_publishes_after_every_required_wheel():
-    # A version must never be source-only on PyPI: an installer on a platform
-    # still waiting for its wheel would build from source instead. The archive
-    # publishes on the wheel producers' own chain (publish-sdist), never inside
-    # build-sdist, and never behind the fixed point whose skip left 3.3.4 and
-    # 3.3.5 without an sdist (MEDULLA-CONTRACT-R070.4).
+def test_source_distribution_joins_the_candidate_set_with_every_wheel():
+    # A version must never be source-only: the archive is frozen into the one
+    # candidate set with the wheels, never inside build-sdist, and this workflow
+    # uploads nothing (MEDULLA-CONTRACT-R070.11).
     jobs = yaml.safe_load(
         (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
     )["jobs"]
@@ -825,14 +813,20 @@ def test_source_distribution_publishes_after_every_required_wheel():
         "publish-distribution" in str(step.get("uses", ""))
         for step in jobs["build-sdist"]["steps"]
     )
-    publisher = jobs["publish-sdist"]
-    assert set(publisher["needs"]) == {"build", "build-x86", "build-sdist"}
-    names = [step.get("name", "") for step in publisher["steps"]]
-    assert "Publish the source distribution to PyPI" in names
-    assert not any(
-        "publish-distribution" in str(step.get("uses", ""))
-        for step in jobs["verify-pypi"]["steps"]
-    )
+    assert "publish-sdist" not in jobs
+    frozen = jobs["candidate-set"]
+    assert set(frozen["needs"]) == {
+        "build",
+        "build-x86",
+        "build-sdist",
+        "release-fixed-point",
+    }
+    staged = [
+        step
+        for step in frozen["steps"]
+        if step.get("with", {}).get("name") == "source-distribution"
+    ]
+    assert staged, "candidate-set must stage the source distribution"
 
 
 def test_build_backend_lock_has_a_windows_path():

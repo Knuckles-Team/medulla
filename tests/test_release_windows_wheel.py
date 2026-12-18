@@ -42,9 +42,9 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
     with pytest.raises(ValueError, match="macos-aarch64"):
         recovery.check_wheel_set([LINUX_X86, LINUX_ARM, WINDOWS], require_macos=True)
 
-    # The workflow publish path names the same gate before anything publishes;
-    # the source archive itself publishes in publish-sdist (R070.4).
-    steps = WORKFLOW["jobs"]["verify-pypi"]["steps"]
+    # The workflow's candidate-set job names the same gate before anything is
+    # handed to the release host; the workflow itself uploads nothing (R070.11).
+    steps = WORKFLOW["jobs"]["candidate-set"]["steps"]
     assert any("xtask verify-release-wheels" in step.get("run", "") for step in steps)
     # The gate and the xtask module agree: macOS stays optional while its leg is.
     macos = next(
@@ -123,21 +123,18 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     )
     assert gate["run"] == "python scripts/check_release_artifact_set.py dist"
 
-    # The sdist publishes on its own chain, after the wheel producers, so one
-    # failed leg no longer withholds it — and never source-only-first.
-    sdist = WORKFLOW["jobs"]["publish-sdist"]
-    assert sdist["needs"] == ["build", "build-x86", "build-sdist"]
-    assert "github.event_name == 'push'" in sdist["if"]
-    published = next(
-        step
-        for step in sdist["steps"]
-        if step.get("uses") == "./.github/actions/publish-distribution"
-    )
-    assert published["with"]["pattern"] == "dist/*.tar.gz"
-    assert "publish-sdist" in WORKFLOW["jobs"]["verify-pypi"]["needs"]
+    # The workflow publishes nothing: the sdist is built, set-checked and frozen
+    # into the candidate set beside the wheels (R070.11).
+    assert "publish-sdist" not in WORKFLOW["jobs"]
+    assert set(WORKFLOW["jobs"]["candidate-set"]["needs"]) == {
+        "build",
+        "build-x86",
+        "build-sdist",
+        "release-fixed-point",
+    }
     assert not any(
-        step.get("uses") == "./.github/actions/publish-distribution"
-        for step in WORKFLOW["jobs"]["verify-pypi"]["steps"]
+        "publish-distribution" in str(step.get("uses", ""))
+        for step in WORKFLOW["jobs"]["candidate-set"]["steps"]
     )
 
     # The gate's own behaviour, run on the real script: known-bad inputs fail

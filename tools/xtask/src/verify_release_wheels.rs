@@ -100,9 +100,9 @@ fn check_workflow(text: &str) -> Result<(), String> {
             ));
         }
     }
-    let steps = jobs["verify-pypi"]["steps"]
+    let steps = jobs["candidate-set"]["steps"]
         .as_sequence()
-        .ok_or("release.yml has no verify-pypi steps")?;
+        .ok_or("release.yml has no candidate-set steps")?;
     let gated = steps.iter().any(|s| {
         s["run"]
             .as_str()
@@ -110,7 +110,7 @@ fn check_workflow(text: &str) -> Result<(), String> {
     });
     if !gated {
         return Err(
-            "release.yml verify-pypi does not run `cargo xtask verify-release-wheels`".into(),
+            "release.yml candidate-set does not run `cargo xtask verify-release-wheels`".into(),
         );
     }
     Ok(())

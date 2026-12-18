@@ -54,16 +54,12 @@ class ReleasePublication(unittest.TestCase):
         self.assertNotIn("docker-image", jobs)
         self.assertNotIn("publish-image", jobs)
         self.assertNotIn("publish-pypi", jobs)
-        self.assertEqual(jobs["publish-x86"]["needs"], "build-x86")
+        self.assertNotIn("publish-x86", jobs)
+        self.assertNotIn("publish-sdist", jobs)
+        self.assertNotIn("verify-pypi", jobs)
         self.assertEqual(
-            jobs["verify-pypi"]["needs"],
-            [
-                "build",
-                "publish-x86",
-                "build-sdist",
-                "release-fixed-point",
-                "publish-sdist",
-            ],
+            jobs["candidate-set"]["needs"],
+            ["build", "build-x86", "build-sdist", "release-fixed-point"],
         )
 
     def test_source_archive_is_validated_before_upload(self):
@@ -99,10 +95,8 @@ class ReleasePublication(unittest.TestCase):
             for index, step in enumerate(steps)
             if "xtask sdist-completeness" in step.get("run", "")
         )
-        # The archive is validated in build-sdist; it is published after every
-        # required wheel exists, by publish-sdist on the wheel producers'
-        # chain — not behind the fixed point whose skip left 3.3.4/3.3.5
-        # without an sdist, and never source-only-first.
+        # The archive is validated in build-sdist and frozen into the candidate
+        # set with the wheels; no job of this workflow uploads it (R070.11).
         self.assertFalse(
             any(
                 step.get("uses") == "./.github/actions/publish-distribution"
@@ -110,24 +104,15 @@ class ReleasePublication(unittest.TestCase):
             )
         )
         self.assertLess(validate, len(steps))
-        verify = self.workflow["jobs"]["verify-pypi"]
-        self.assertIn("build-sdist", verify["needs"])
-        self.assertIn("publish-sdist", verify["needs"])
+        frozen = self.workflow["jobs"]["candidate-set"]
+        self.assertIn("build-sdist", frozen["needs"])
+        self.assertNotIn("publish-sdist", self.workflow["jobs"])
         self.assertFalse(
             any(
                 step.get("uses") == "./.github/actions/publish-distribution"
-                for step in verify["steps"]
+                for step in frozen["steps"]
             )
         )
-        publisher = self.workflow["jobs"]["publish-sdist"]
-        for needed in ("build", "build-x86", "build-sdist"):
-            self.assertIn(needed, publisher["needs"])
-        publish = next(
-            step
-            for step in publisher["steps"]
-            if step.get("uses") == "./.github/actions/publish-distribution"
-        )
-        self.assertEqual(publish["with"]["pattern"], "dist/*.tar.gz")
 
     def test_storage_crash_processes_do_not_overlap_sibling_file_tests(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
@@ -170,47 +155,47 @@ class ReleasePublication(unittest.TestCase):
                 )
         self.assertIn("gates-storage", jobs["engine-main-wheel"]["needs"])
 
-    def _assert_publish_jobs_use_same_run_artifacts(self):
-        jobs = self.workflow["jobs"]
-        for name in ("publish-x86", "verify-pypi", "publish-sdist"):
-            self.assertIn("github.event_name == 'push'", jobs[name]["if"])
-            for step in jobs[name]["steps"]:
-                if step.get("uses", "").startswith("actions/download-artifact@"):
-                    self.assertNotIn("run-id", step.get("with", {}))
-                    self.assertNotIn("github-token", step.get("with", {}))
+    def _assert_candidate_job_uses_same_run_artifacts(self):
+        job = self.workflow["jobs"]["candidate-set"]
+        self.assertIn("github.event_name == 'push'", job["if"])
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/download-artifact@"):
+                self.assertNotIn("run-id", step.get("with", {}))
+                self.assertNotIn("github-token", step.get("with", {}))
 
-    def _assert_verify_pypi_checks_every_platform(self):
-        steps = self.workflow["jobs"]["verify-pypi"]["steps"]
+    def _assert_candidate_set_checks_every_platform(self):
+        steps = self.workflow["jobs"]["candidate-set"]["steps"]
         verify = "\n".join(step.get("run", "") for step in steps)
         for required in (
             "manylinux_2_28_x86_64",
             "manylinux_2_28_aarch64",
             "win_amd64",
             "publication.py preflight",
-            "publication.py postverify",
+            "sha256sum",
+            "--require-engine-kernel",
+            "xtask verify-release-tag",
         ):
             self.assertIn(required, verify)
+        self.assertNotIn("postverify", verify)
 
-    def _assert_uploads_use_publish_action_after_checks(self):
+    def _assert_nothing_uploads_to_pypi(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text()
+        self.assertNotIn("PYPI_API_TOKEN", text)
+        self.assertNotIn("twine", text)
+        self.assertNotIn("publish-distribution", text)
         jobs = self.workflow["jobs"]
-        x86 = jobs["publish-x86"]["steps"]
-        self.assertIn(
-            "--require-engine-kernel", "\n".join(s.get("run", "") for s in x86)
-        )
-        self.assertEqual(x86[-1]["uses"], "./.github/actions/publish-distribution")
         names = [step.get("name", "") for step in jobs["build"]["steps"]]
         smoke = next(i for i, n in enumerate(names) if n.startswith("Smoke test"))
-        publish = next(i for i, n in enumerate(names) if n.startswith("Publish "))
-        self.assertLess(smoke, publish)
-        action = (ROOT / ".github/actions/publish-distribution/action.yml").read_text()
-        self.assertIn("--skip-existing", action)
-        self.assertIn("xtask verify-release-tag", action)
+        upload = next(
+            i for i, n in enumerate(names) if n.startswith("Upload wheel artifact")
+        )
+        self.assertLess(smoke, upload)
 
     def test_same_run_artifacts_and_no_blind_skip(self):
-        self._assert_publish_jobs_use_same_run_artifacts()
-        self._assert_verify_pypi_checks_every_platform()
-        # Every uploader goes through the one publish action, after its own checks.
-        self._assert_uploads_use_publish_action_after_checks()
+        self._assert_candidate_job_uses_same_run_artifacts()
+        self._assert_candidate_set_checks_every_platform()
+        # The workflow builds and freezes; the release host publishes.
+        self._assert_nothing_uploads_to_pypi()
 
     def test_release_metadata_and_staging(self):
         with tempfile.TemporaryDirectory() as directory:
