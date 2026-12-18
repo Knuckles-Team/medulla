@@ -55,6 +55,6 @@ This file names the entities that the rows of `requirements.md` add or reuse. Ea
 ### FleetEvent
 
 - Row: `MEDULLA-UNIFIED-DATA-PLANE-R760.7`.
-- Fields: fingerprint, source type, severity, subject, status, received time, root cause key, playbook, domain, affected resource.
-- Id: `fleet-event:<fingerprint>`, created once. No raw sender payload is kept.
+- Fields: tenant, fingerprint, `starts_at`, source type, severity, subject, status, received time, root cause key, playbook, domain, affected resource, cause hint.
+- Id: `fleet-event:<tenant>:<source>:<fingerprint>:<starts_at>`, created once. Retention 30 days. No raw sender payload is kept.
 - Relation: `evidenceOf` an `Incident` (`MEDULLA-UNIFIED-DATA-PLANE-R760.8`).

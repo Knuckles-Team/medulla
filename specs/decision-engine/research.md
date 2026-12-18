@@ -1651,12 +1651,14 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 - Existing rows: `MEDULLA-DECISION-ENGINE-R704` to `R704.6` (evaluate-only playbook triage), `MEDULLA-DECISION-ENGINE-R652` (claim lifecycle), `MEDULLA-ORCH-VOCAB-R811` (state machine core) and `MEDULLA-ORCH-VOCAB-R821` (governed action).
 - Existing code: `crates/medulla-types/src/gap_machine.rs` (the pattern for `AlertCaseState`).
 - Cross-repo rows: `ARBORA-MONITORING-R001` to `R005` (receiver, admission, triage agent, notification) and `ARBORA-OPS-R069` (no local incident authority).
-- Incident evidence: one outage held 558 failed readiness probes over 1.5 hours with no agent started, because the alert path ended at a retired tool name.
+- Incident evidence: one outage held hundreds of failed readiness probes for over an hour with no agent started, because the alert path ended at a retired tool name.
 
 ## Assumptions
 
-- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R704.12 lists R821 in `Depends` and waits for it.
-- A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes.
+- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R821 and `ARBORA-OPS-R997` live on the parked branch `spec/governed-actions`, which the gate cannot resolve, so the rows cite them in a `Cross-repo:` sentence and land after both.
+- A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes the pair of playbook revision and target.
+- A-3: a data-bearing target never auto-approves. Status: decided D-3. Decision: the flag comes from the inventory record of the target (`R704.17`), never from an alert label.
+- A-4: the engine, not arbora, writes the outcome and holds the auto-approve policy. Status: decided D-4. Decision: `R911.4` and `R704.18`.
 
 ## Gap sweep
 
@@ -1680,8 +1682,9 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 ## Alternatives
 
 - A case machine in arbora. Rejected: arbora owns no state machine for engine records (`ARBORA-OPS-R900`).
-- Auto-approve every restart. Rejected: a store restart under load takes about 20 minutes, so it needs an approver.
+- Auto-approve every restart. Rejected: a restart of a data-bearing target is destructive, so it needs a person.
 - Name the root cause by alert name. Rejected: three alerts of one fault would page three times.
+- Let a case wait in Escalated without an exit. Rejected: a stale case would block every later alert of its key, so `R911.7` adds acknowledge, close and age-out.
 
 ## Review
 
