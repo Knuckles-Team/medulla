@@ -658,6 +658,9 @@ impl TickEffects for StateEffects {
             let jobs = medulla_server_ops::api::ingest::jobs_seam(&self.state)
                 .await
                 .ok_or_else(|| "INTERNAL: jobs surface unavailable".to_string())?;
+            // The worker pool starts on the first job request otherwise, so a quiet engine
+            // would hold the job Submitted for ever.
+            medulla_h_jobs::jobs::ensure_colocated_workers(&self.state).await?;
             jobs.submit_downtime_job(&self.persist_dir, &request)
         })
     }

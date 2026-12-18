@@ -324,6 +324,16 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
     };
     format!("{code}: {error}")
 }
+/// Start the colocated worker pool (and with it the one downtime worker) when it is not
+/// running and the engine is not clustered. The downtime scheduler tick calls it before it
+/// submits a job, so a downtime job is claimed on an engine that has served no job request
+/// (MEDULLA-DURABLE-KERNEL-R101.7).
+pub async fn ensure_colocated_workers(state: &Arc<RwLock<ServerState>>) -> Result<(), String> {
+    resolve_job_store(state, 0)
+        .await
+        .map(|_| ())
+        .map_err(|response| response.refusal_text().unwrap_or_default())
+}
 /// The process's job store, for the `MutationOutbox` operator surface (X10).
 pub(crate) async fn outbox_job_store(
     state: &Arc<RwLock<ServerState>>,

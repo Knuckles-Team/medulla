@@ -20,10 +20,13 @@ pytestmark = [
 INTENT = "test_downtime_steps"
 IDLE_MAX_RPS = 5
 PREEMPT_DEADLINE_MS = 250
-CPU_BUDGET_MS = 10_000
+# One job takes 20 steps of 100 ms, so its budget is above 2 s, and the two eligible types
+# must fit one tick window: `window_cpu_permille` x `tick_secs` = 1000 x 8 = 8000 ms.
+CPU_BUDGET_MS = 4_000
+TICK_SECS = 8
 KNOBS = (
     "downtime.idle_quiet_secs=10",
-    "downtime.tick_secs=1",
+    f"downtime.tick_secs={TICK_SECS}",
     f"downtime.idle_max_rps={IDLE_MAX_RPS}",
     "downtime.window_cpu_permille=1000",
 )
@@ -184,21 +187,26 @@ def test_idle_window_runs_priority_jobs_and_preempts(tmp_path):
             for entry in selection["skipped"]
         ] == [("type-low", "precondition_false")]
 
-        # Each chosen job is running under a worker lease.
-        def all_running():
+        # The one downtime worker runs the chosen jobs one at a time: the first holds a worker
+        # lease and is running while the other waits submitted.
+        def one_running():
             jobs = observations(sock, selection["selection_id"])
+            states = [j["state"] if j else None for j in jobs]
             return (
                 jobs
-                if jobs and all(j and j["state"] == "running" for j in jobs)
+                if jobs
+                and states.count("running") == 1
+                and set(states) <= {"running", "submitted"}
                 else None
             )
 
-        running = wait_until(all_running, seconds=20, interval=0.5)
-        assert all(job["has_lease"] for job in running)
+        running = wait_until(one_running, seconds=20, interval=0.5)
+        ran = [i for i, job in enumerate(running) if job["state"] == "running"]
+        assert all(running[i]["has_lease"] for i in ran)
         attempts = [job["attempts_made"] for job in running]
 
         # More than `idle_max_rps` requests in one second preempt the work: within the
-        # deadline every job left `Running` for `Submitted` with its checkpoint and the
+        # deadline the running job left `Running` for `Submitted` with its checkpoint and the
         # same attempt count.
         for _ in range(IDLE_MAX_RPS + 3):
             ok(rpc(sock, "Ping"))
@@ -216,11 +224,13 @@ def test_idle_window_runs_priority_jobs_and_preempts(tmp_path):
             all_yielded, seconds=PREEMPT_DEADLINE_MS / 1000, interval=0.025
         )
         assert time.monotonic() - started <= PREEMPT_DEADLINE_MS / 1000 + 0.5
-        for job, before in zip(yielded, attempts, strict=True):
+        for index, (job, before) in enumerate(zip(yielded, attempts, strict=True)):
             assert job["has_lease"] is False
-            assert job["has_checkpoint"] is True
-            assert job["checkpoint_stage"] == "downtime_step"
-            assert job["attempts_made"] == before
+            # A yield gives back the attempt its claim counted.
+            assert job["attempts_made"] == before - (1 if index in ran else 0)
+            if index in ran:
+                assert job["has_checkpoint"] is True
+                assert job["checkpoint_stage"] == "downtime_step"
 
         # After the burst, polling below the idle ceiling, the jobs resume from their
         # checkpoint and finish inside their budget.
