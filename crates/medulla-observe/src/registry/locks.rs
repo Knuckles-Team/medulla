@@ -32,7 +32,8 @@ const MAX_IDLE_SITES: usize = 1_024;
 pub struct LockRow {
     /// The lock name.
     pub name: String,
-    /// The holder: `request:<id>` or `task:<name>`; `None` while free or unattributed.
+    /// The holder: `request:<id>`, `task:<name>`, or `task:unattributed(<file>:<line>)` naming the call
+    /// site that took the lock when no request or registered job holds it; `None` while free.
     pub holder: Option<String>,
     /// Milliseconds the current holder has held the lock; zero while free.
     pub hold_ms: u64,
@@ -124,13 +125,16 @@ pub struct LockSite {
     name: String,
 }
 
-fn holder_name() -> String {
+/// The holder of a lock taken at `site`. A holder that is neither a request nor a registered job
+/// (a raw spawn, or work that crossed onto a blocking thread, where the task name does not follow)
+/// names the call site that took the lock, so the unregistered spawn is found from the log line.
+fn holder_name(site: &std::panic::Location<'_>) -> String {
     if let Some(request) = requests::current() {
         return format!("request:{}", request.request_id());
     }
     match crate::spawn::current_task_name() {
         Some(task) => format!("task:{task}"),
-        None => "task:unattributed".to_string(),
+        None => format!("task:unattributed({}:{})", site.file(), site.line()),
     }
 }
 
@@ -161,8 +165,23 @@ impl LockSite {
         }
     }
 
-    /// Take a lock through `lock`, the future that resolves when the lock is held.
-    pub async fn acquire<T, F>(&self, lock: F) -> Held<T>
+    /// Take a lock through `lock`, the future that resolves when the lock is held. An
+    /// unattributed holder is named by the line of this call.
+    #[track_caller]
+    pub fn acquire<'a, T, F>(&'a self, lock: F) -> impl Future<Output = Held<T>> + 'a
+    where
+        F: Future<Output = T> + 'a,
+        T: 'a,
+    {
+        self.acquire_at(lock, std::panic::Location::caller())
+    }
+
+    /// [`acquire`](Self::acquire) for a caller that passes on the call site it was called from.
+    pub async fn acquire_at<T, F>(
+        &self,
+        lock: F,
+        site: &'static std::panic::Location<'static>,
+    ) -> Held<T>
     where
         F: Future<Output = T>,
     {
@@ -175,7 +194,7 @@ impl LockSite {
         };
         let inner = lock.await;
         let holder = Holder {
-            name: holder_name(),
+            name: holder_name(site),
             since: Instant::now(),
         };
         let held_name = holder.name.clone();

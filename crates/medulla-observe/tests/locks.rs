@@ -67,3 +67,21 @@ async fn a_shared_lock_records_waiters_without_a_holder() {
     assert!(row.holder.is_none());
     assert_eq!(row.waiters, 0);
 }
+
+// spec: MEDULLA-OBSERVE-R006.4
+#[rustfmt::skip]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unregistered_holder_names_the_call_site_that_took_the_lock() {
+    let registry = LockRegistry::new();
+    let site = registry.site("lock_graph:g");
+    // A raw spawn is neither a request nor a registered job, so its task name is unknown.
+    let (held, line) = tokio::spawn(async move {
+        let (taking, line) = (site.acquire(Arc::new(Mutex::new(())).lock_owned()), line!());
+        (taking.await, line)
+    })
+    .await
+    .unwrap();
+    let holder = registry.snapshot().remove(0).holder.expect("a holder");
+    assert_eq!(holder, format!("task:unattributed({}:{line})", file!()));
+    drop(held);
+}

@@ -353,12 +353,16 @@ impl Default for RoutedWriteCoalescerRegistry {
 /// The lock is a named site (`lock_graph:<graph>`) of the observability lock registry, so
 /// `Introspect locks` shows its holder, its waiters and the longest wait
 /// (MEDULLA-OBSERVE-R006.4). A hold past `observe.lock_hold_warn_ms` logs at WARN.
-pub async fn lock_graph(graph: &str) -> GraphLockGuard {
+#[track_caller]
+pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGuard> + '_ {
     static LOCKS: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
-    medulla_observe::locks()
-        .site(format!("lock_graph:{graph}"))
-        .acquire(striped_lock(&LOCKS, graph))
-        .await
+    let site = std::panic::Location::caller();
+    async move {
+        medulla_observe::locks()
+            .site(format!("lock_graph:{graph}"))
+            .acquire_at(striped_lock(&LOCKS, graph), site)
+            .await
+    }
 }
 
 /// The guard of [`lock_graph`]: it dereferences to the stripe's mutex guard and clears the
