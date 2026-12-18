@@ -33,7 +33,7 @@
 //! justification set, not an error, and invokes no backend work.
 
 use medulla_reasoner::owl::{DerivationBudget, StepMeter};
-use medulla_types::proof::{CheckTarget, ProofVerdict};
+use medulla_types::proof::CheckTarget;
 
 use crate::lean_adapter::{theorem_digest, toolchain_version_digest};
 use crate::port::{
@@ -261,7 +261,7 @@ fn verify_payload(
     // A passing, sorry-free, well-formed receipt in the pinned checker
     // vocabulary is what makes the payload a justification; anything else
     // refuses ReceiptNotPassing — never PROOF_DIGEST_MISMATCH (R005/R007).
-    if receipt.verdict != ProofVerdict::Pass || receipt.has_sorry || receipt.check().is_err() {
+    if !receipt.is_proven() {
         return Err(ProofPayloadFailure::ReceiptNotPassing);
     }
     // The digests the verification bound are the digests the payload
@@ -295,6 +295,10 @@ mod tests {
             axioms: vec!["propext".to_string()],
             has_sorry,
             verdict,
+            statement_digest: "cd".repeat(32),
+            type_digest: "cd".repeat(32),
+            toolchain_digest: "ef".repeat(32),
+            checker_run_id: "run-1".to_string(),
         }
     }
 

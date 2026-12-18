@@ -30,11 +30,13 @@
 use std::sync::{Arc, OnceLock};
 
 pub mod dispatch;
+pub mod job;
 pub mod lean_adapter;
 pub mod port;
 pub mod proof_payload;
 
 pub use dispatch::{dispatch, Claim, ClaimContent, DispatchDecision, DispatchOutcome};
+pub use job::{admit_receipt, JobBinding, ToolchainPin, MAX_CHECKER_RUN_ID_CHARS};
 pub use lean_adapter::{
     theorem_digest, toolchain_version_digest, DoorTransport, LeanAdapter, LeanCheckCall,
     LeanCheckReply, LeanCheckTransport,

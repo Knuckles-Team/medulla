@@ -36825,8 +36825,12 @@ class ProofReceipt(BaseModel):
     axioms: list[str]
     checker_id: Annotated[str, Field(min_length=1)]
     declaration: Annotated[str, Field(min_length=1)]
+    checker_run_id: str = ""
     has_sorry: bool
+    statement_digest: str = ""
+    toolchain_digest: str = ""
     toolchain_version: Annotated[str, Field(min_length=1)]
+    type_digest: str = ""
     verdict: ProofVerdict
 
 

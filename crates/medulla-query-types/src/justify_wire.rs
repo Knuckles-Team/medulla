@@ -108,6 +108,10 @@ mod tests {
             ],
             has_sorry,
             verdict,
+            statement_digest: "cd".repeat(32),
+            type_digest: "cd".repeat(32),
+            toolchain_digest: "ef".repeat(32),
+            checker_run_id: "run-1".to_string(),
         }
     }
 

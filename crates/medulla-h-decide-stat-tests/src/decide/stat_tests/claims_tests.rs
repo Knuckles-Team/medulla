@@ -90,6 +90,10 @@ fn proof_receipt() -> ProofReceipt {
         ],
         has_sorry: false,
         verdict: ProofVerdict::Pass,
+        statement_digest: "cd".repeat(32),
+        type_digest: "cd".repeat(32),
+        toolchain_digest: "ef".repeat(32),
+        checker_run_id: "run-1".to_string(),
     }
 }
 
@@ -102,7 +106,7 @@ fn receipt_evidence(
 ) -> ClaimOp {
     let mut op = evidence(claim_id, evidence_id, Some(channel), supports, 900_000);
     if let ClaimOp::RecordEvidence { proof: slot, .. } = &mut op {
-        *slot = Some(proof);
+        *slot = Some(Box::new(proof));
     }
     op
 }

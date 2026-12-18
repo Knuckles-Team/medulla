@@ -77,6 +77,12 @@ pub enum ProofVerdict {
 /// write. The vocabulary changes with a release, not with configuration.
 pub const PROOF_CHECKER_IDS: &[&str] = &["lean4"];
 
+/// The axioms a machine-checked proof may rest on and still prove its
+/// declaration (MEDULLA-DECISION-ENGINE-R652.11, MEDULLA-LEAN-JUSTIFICATION-R009).
+/// A constant, not a knob: Lean names are case-sensitive and compare exactly,
+/// and the set changes with a release.
+pub const PROOF_STANDARD_AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
+
 /// Typed evidence that an external checker verified a formal declaration
 /// (MEDULLA-DECISION-ENGINE-R652.10). Medulla never runs the checker: a
 /// connector runs it and sends the receipt. Anchored here beside the R006
@@ -100,6 +106,22 @@ pub struct ProofReceipt {
     /// True when the proof holds an unfinished step.
     pub has_sorry: bool,
     pub verdict: ProofVerdict,
+    /// The lowercase-hex SHA-256 of the theorem statement the checked job
+    /// named (MEDULLA-LEAN-JUSTIFICATION-R008). Empty on a receipt recorded
+    /// before the binding fields existed; such a receipt never proves.
+    #[serde(default)]
+    pub statement_digest: String,
+    /// The checker's lowercase-hex SHA-256 of the declaration's elaborated
+    /// type rendering; it must equal `statement_digest` (R008).
+    #[serde(default)]
+    pub type_digest: String,
+    /// The lowercase-hex SHA-256 of the trimmed toolchain version the checker
+    /// ran; the engine compares it with its own pinned record (R008).
+    #[serde(default)]
+    pub toolchain_digest: String,
+    /// The checker's identifier of the run that produced the receipt (R008).
+    #[serde(default)]
+    pub checker_run_id: String,
 }
 
 impl ProofReceipt {
@@ -127,6 +149,31 @@ impl ProofReceipt {
             return Err(ServerErrorCode::ProofSorryPresent);
         }
         Ok(())
+    }
+
+    /// Whether the receipt is a well-formed pass with no unfinished step
+    /// (MEDULLA-LEAN-JUSTIFICATION-R009): `check()` passes, the verdict is
+    /// `pass` and `has_sorry` is false. The listing question of
+    /// MEDULLA-DECISION-ENGINE-R652.13; it says nothing about the axioms.
+    pub fn is_passing(&self) -> bool {
+        self.check().is_ok() && self.verdict == ProofVerdict::Pass && !self.has_sorry
+    }
+
+    /// The ONE "is proven" predicate (MEDULLA-LEAN-JUSTIFICATION-R009,
+    /// MEDULLA-DECISION-ENGINE-R652.11): the receipt is passing, its four
+    /// binding fields are present, and every axiom it rests on is one of
+    /// [`PROOF_STANDARD_AXIOMS`] (exact comparison). Proof binding and claim
+    /// standing both ask this and nothing else.
+    pub fn is_proven(&self) -> bool {
+        self.is_passing()
+            && !self.statement_digest.is_empty()
+            && !self.type_digest.is_empty()
+            && !self.toolchain_digest.is_empty()
+            && !self.checker_run_id.is_empty()
+            && self
+                .axioms
+                .iter()
+                .all(|axiom| PROOF_STANDARD_AXIOMS.contains(&axiom.as_str()))
     }
 
     /// The receipt with `axioms` sorted and deduplicated.
@@ -160,5 +207,103 @@ mod tests {
         let wire = serde_json::to_string(&proof).unwrap();
         let back: Proof = serde_json::from_str(&wire).unwrap();
         assert_eq!(back, proof);
+    }
+
+    /// A passing, sorry-free receipt carrying every binding field, over the
+    /// standard axioms.
+    fn bound_receipt() -> ProofReceipt {
+        ProofReceipt {
+            checker_id: "lean4".to_string(),
+            toolchain_version: "Lean 4.0.0-test".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+            artifact_digest: "ab".repeat(32),
+            axioms: vec!["Quot.sound".to_string(), "propext".to_string()],
+            has_sorry: false,
+            verdict: ProofVerdict::Pass,
+            statement_digest: "cd".repeat(32),
+            type_digest: "cd".repeat(32),
+            toolchain_digest: "ef".repeat(32),
+            checker_run_id: "run-1".to_string(),
+        }
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R009
+    // One predicate: pass, no sorry, a well-formed receipt, every binding
+    // field present, and only the standard axioms (exact, case-sensitive).
+    #[test]
+    fn is_proven_needs_pass_no_sorry_bindings_and_standard_axioms() {
+        assert!(bound_receipt().is_proven());
+        let user_axiom = ProofReceipt {
+            axioms: vec!["propext".to_string(), "My.axiom".to_string()],
+            ..bound_receipt()
+        };
+        assert!(user_axiom.is_passing());
+        assert!(!user_axiom.is_proven(), "a user axiom never proves");
+        let lower = ProofReceipt {
+            axioms: vec!["quot.sound".to_string()],
+            ..bound_receipt()
+        };
+        assert!(!lower.is_proven(), "axiom names compare exactly");
+        let failing = ProofReceipt {
+            verdict: ProofVerdict::Fail,
+            ..bound_receipt()
+        };
+        assert!(!failing.is_passing() && !failing.is_proven());
+        let sorry = ProofReceipt {
+            has_sorry: true,
+            verdict: ProofVerdict::Fail,
+            ..bound_receipt()
+        };
+        assert!(!sorry.is_proven());
+        let malformed = ProofReceipt {
+            artifact_digest: "not-hex".to_string(),
+            ..bound_receipt()
+        };
+        assert!(!malformed.is_passing() && !malformed.is_proven());
+        for unbound in [
+            ProofReceipt {
+                statement_digest: String::new(),
+                ..bound_receipt()
+            },
+            ProofReceipt {
+                type_digest: String::new(),
+                ..bound_receipt()
+            },
+            ProofReceipt {
+                toolchain_digest: String::new(),
+                ..bound_receipt()
+            },
+            ProofReceipt {
+                checker_run_id: String::new(),
+                ..bound_receipt()
+            },
+        ] {
+            assert!(unbound.is_passing());
+            assert!(!unbound.is_proven(), "an unbound receipt never proves");
+        }
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R009
+    // A receipt recorded before the binding fields existed decodes, and
+    // reads unproven.
+    #[test]
+    fn a_receipt_without_binding_fields_decodes_and_never_proves() {
+        let legacy = r#"{"checker_id":"lean4","toolchain_version":"Lean 4.0.0-test","declaration":"d","artifact_digest":"abababababababababababababababababababababababababababababababab","axioms":["propext"],"has_sorry":false,"verdict":"pass"}"#;
+        let receipt: ProofReceipt = serde_json::from_str(legacy).unwrap();
+        assert!(receipt.is_passing());
+        assert!(!receipt.is_proven());
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R007
+    // The checker vocabulary is pinned: `lean4-kernel` refuses
+    // PROOF_RECEIPT_INVALID and `lean4` passes.
+    #[test]
+    fn receipt_check_pins_the_checker_vocabulary() {
+        assert_eq!(bound_receipt().check(), Ok(()));
+        let drift = ProofReceipt {
+            checker_id: "lean4-kernel".to_string(),
+            ..bound_receipt()
+        };
+        assert_eq!(drift.check(), Err(ServerErrorCode::ProofReceiptInvalid));
     }
 }

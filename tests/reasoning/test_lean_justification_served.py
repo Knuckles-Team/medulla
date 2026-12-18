@@ -94,7 +94,7 @@ NOOP_SHAPES = (
 
 
 def _receipt(declaration: str, verdict: str, has_sorry: bool) -> dict[str, Any]:
-    """The connector's seven-field receipt JSON, as the door answers."""
+    """The checker receipt JSON, binding fields included."""
     return {
         "checker_id": "lean4",
         "toolchain_version": TOOLCHAIN_VERSION,
@@ -103,6 +103,10 @@ def _receipt(declaration: str, verdict: str, has_sorry: bool) -> dict[str, Any]:
         "axioms": STANDARD_AXIOMS,
         "has_sorry": has_sorry,
         "verdict": verdict,
+        "statement_digest": "cd" * 32,
+        "type_digest": "cd" * 32,
+        "toolchain_digest": "ef" * 32,
+        "checker_run_id": "run-1",
     }
 
 

@@ -374,9 +374,10 @@ pub enum ClaimOp {
         stances: BTreeMap<String, Stance>,
         #[serde(default)]
         feed: Option<FeedItem>,
-        /// A machine-checked proof receipt (MEDULLA-DECISION-ENGINE-R652.10).
+        /// A machine-checked proof receipt (MEDULLA-DECISION-ENGINE-R652.10), boxed so the
+        /// operation enum stays small; the wire shape is the receipt itself.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        proof: Option<ProofReceipt>,
+        proof: Option<Box<ProofReceipt>>,
     },
     /// Seal and store a research artifact over a cohort.
     CompileArtifact {
@@ -531,6 +532,10 @@ mod tests {
             axioms: vec!["propext".to_string(), "Quot.sound".to_string()],
             has_sorry: false,
             verdict: ProofVerdict::Pass,
+            statement_digest: "cd".repeat(32),
+            type_digest: "cd".repeat(32),
+            toolchain_digest: "ef".repeat(32),
+            checker_run_id: "run-1".to_string(),
         }
     }
 

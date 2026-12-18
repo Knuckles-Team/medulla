@@ -135,6 +135,10 @@ def _receipt(
         "axioms": axioms,
         "has_sorry": has_sorry,
         "verdict": verdict,
+        "statement_digest": "cd" * 32,
+        "type_digest": "cd" * 32,
+        "toolchain_digest": "ef" * 32,
+        "checker_run_id": "run-1",
     }
 
 

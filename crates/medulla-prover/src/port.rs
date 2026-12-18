@@ -18,7 +18,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use medulla_types::proof::{CheckTarget, Proof, ProofReceipt, ProofVerdict};
+use medulla_types::proof::{CheckTarget, Proof, ProofReceipt};
 use serde::{Deserialize, Serialize};
 
 /// The typed reason a proof backend refused a check.
@@ -261,13 +261,15 @@ pub struct ProofCheck {
 /// at its cited anchor `crates/medulla-types/src/proof.rs`); this binds
 /// through it, there is no second wire shape.
 ///
-/// The proof binds ONLY from a passing, sorry-free receipt (R003/R007): a
-/// failing receipt, a `sorry` receipt, or a partial check with no receipt
-/// binds to `None` — the receipt itself still rides the result for
-/// recording, and no surface can report the claim proven from it.
+/// The proof binds ONLY when the one predicate `ProofReceipt::is_proven`
+/// holds (MEDULLA-LEAN-JUSTIFICATION-R009): a failing receipt, a `sorry`
+/// receipt, a receipt resting on a user axiom, an unbound receipt or a
+/// partial check with no receipt binds to `None` — the receipt itself still
+/// rides the result for recording, and no surface can report the claim
+/// proven from it.
 pub fn bind_proof(check: &ProofCheck, generation: &str) -> Option<Proof> {
     let receipt = check.receipt.as_ref()?;
-    if receipt.verdict != ProofVerdict::Pass || receipt.has_sorry {
+    if !receipt.is_proven() {
         return None;
     }
     Some(Proof {
@@ -344,6 +346,7 @@ impl ProverRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_types::proof::ProofVerdict;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A well-formed receipt in the pinned checker vocabulary.
@@ -356,6 +359,10 @@ mod tests {
             axioms: vec!["propext".to_string(), "Quot.sound".to_string()],
             has_sorry: false,
             verdict,
+            statement_digest: "cd".repeat(32),
+            type_digest: "cd".repeat(32),
+            toolchain_digest: "ef".repeat(32),
+            checker_run_id: "run-1".to_string(),
         }
     }
 
@@ -475,5 +482,20 @@ mod tests {
             ..check.clone()
         };
         assert!(bind_proof(&partial, "gen-1").is_none());
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R009
+    // A passing, sorry-free receipt that rests on a user axiom never binds a
+    // proof: proof binding asks the one predicate, axiom rule included.
+    #[test]
+    fn a_receipt_on_a_user_axiom_binds_no_proof() {
+        let mut on_user_axiom = receipt("Lean 4.0.0-test", ProofVerdict::Pass);
+        on_user_axiom.axioms = vec!["propext".to_string(), "My.unsound_axiom".to_string()];
+        let check = ProofCheck {
+            theorem_digest: "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c"
+                .to_string(),
+            receipt: Some(on_user_axiom),
+        };
+        assert!(bind_proof(&check, "gen-1").is_none());
     }
 }

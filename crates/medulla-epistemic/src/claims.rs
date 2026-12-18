@@ -18,7 +18,6 @@ use {
     medulla_decision_statistical_types::claims::ObserverRef,
     medulla_decision_statistical_types::claims::ProofReceipt,
     medulla_decision_statistical_types::claims::ProofStanding,
-    medulla_decision_statistical_types::claims::ProofVerdict,
     medulla_decision_statistical_types::claims::ProvenClaim,
     medulla_decision_statistical_types::claims::ResearchArtifact,
     medulla_decision_statistical_types::claims::Stance,
@@ -28,9 +27,9 @@ use {
 pub const ARTIFACT_DIGEST_DOMAIN: &str = "research_artifact";
 
 /// The axioms a machine-checked proof may rest on and still grant standing
-/// (MEDULLA-DECISION-ENGINE-R652.11). A constant, not a knob: Lean names are
-/// case-sensitive and compare exactly, and the set changes with a release.
-pub const PROOF_STANDARD_AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
+/// (MEDULLA-DECISION-ENGINE-R652.11), anchored beside the receipt with the one
+/// "is proven" predicate (MEDULLA-LEAN-JUSTIFICATION-R009).
+pub use medulla_types::proof::PROOF_STANDARD_AXIOMS;
 
 /// Rule `PROVEN_STANDING`: a claim is `proven` when at least one of its
 /// evidence records holds a receipt with verdict `pass`, no `sorry`, and every
@@ -48,16 +47,10 @@ pub fn proof_standing(evidence: &[Evidence]) -> ProofStanding {
     }
 }
 
-/// The standing one receipt grants (MEDULLA-DECISION-ENGINE-R652.11): `proven` for a `pass`
-/// verdict with no `sorry` over the standard axioms only, else `unproven`.
+/// The standing one receipt grants (MEDULLA-DECISION-ENGINE-R652.11): `proven` exactly when
+/// the one predicate `ProofReceipt::is_proven` holds (MEDULLA-LEAN-JUSTIFICATION-R009).
 pub fn receipt_standing(receipt: &ProofReceipt) -> ProofStanding {
-    let proven = receipt.verdict == ProofVerdict::Pass
-        && !receipt.has_sorry
-        && receipt
-            .axioms
-            .iter()
-            .all(|axiom| PROOF_STANDARD_AXIOMS.contains(&axiom.as_str()));
-    if proven {
+    if receipt.is_proven() {
         ProofStanding::Proven
     } else {
         ProofStanding::Unproven
@@ -73,7 +66,7 @@ pub fn proven_rows(record: &ClaimRecord) -> Vec<ProvenClaim> {
         .evidence
         .iter()
         .filter_map(|item| item.proof.as_ref())
-        .filter(|receipt| receipt.verdict == ProofVerdict::Pass && !receipt.has_sorry)
+        .filter(|receipt| receipt.is_passing())
         .map(|receipt| ProvenClaim {
             claim_id: record.claim_id.clone(),
             declaration: receipt.declaration.clone(),
@@ -346,6 +339,7 @@ pub fn claim_visible_to(claim: &ClaimRecord, reader: &ReaderView) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_decision_statistical_types::claims::ProofVerdict;
 
     fn knobs() -> ClaimKnobs {
         ClaimKnobs {
@@ -602,6 +596,10 @@ mod tests {
                 axioms: axioms.iter().map(|axiom| axiom.to_string()).collect(),
                 has_sorry,
                 verdict,
+                statement_digest: "cd".repeat(32),
+                type_digest: "cd".repeat(32),
+                toolchain_digest: "ef".repeat(32),
+                checker_run_id: "run-1".to_string(),
             }),
         }
     }

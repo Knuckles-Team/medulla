@@ -454,7 +454,7 @@ pub mod served {
                         weight_ppm,
                         source_digest,
                         session_id,
-                        proof,
+                        proof: proof.map(|receipt| *receipt),
                     })?;
                     payload_of::<ClaimsRecordEvidence>(
                         self.record_evidence(evidence, stances, feed)?,

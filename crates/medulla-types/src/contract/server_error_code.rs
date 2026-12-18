@@ -1210,6 +1210,17 @@ closed_error_codes! {
         /// `sorry`-marked proof travels as its failing receipt, never refused
         /// with this code (MEDULLA-LEAN-JUSTIFICATION-R007 rule 5).
         ProofDigestMismatch => "PROOF_DIGEST_MISMATCH",
+        /// A proof receipt came from a caller that is not an admitted checker
+        /// worker holding the job (MEDULLA-LEAN-JUSTIFICATION-R008).
+        ProofCheckerNotAdmitted => "PROOF_CHECKER_NOT_ADMITTED",
+        /// A receipt's statement digest is not the job's (MEDULLA-LEAN-JUSTIFICATION-R008).
+        ProofStatementMismatch => "PROOF_STATEMENT_MISMATCH",
+        /// A receipt's declaration is not the job's check target (MEDULLA-LEAN-JUSTIFICATION-R008).
+        ProofDeclarationMismatch => "PROOF_DECLARATION_MISMATCH",
+        /// A receipt's elaborated type digest is not the statement digest (MEDULLA-LEAN-JUSTIFICATION-R008).
+        ProofTypeMismatch => "PROOF_TYPE_MISMATCH",
+        /// A receipt's toolchain digest is not the engine's pinned toolchain (MEDULLA-LEAN-JUSTIFICATION-R008).
+        ProofToolchainMismatch => "PROOF_TOOLCHAIN_MISMATCH",
         /// A read whose serving generation differs from the generation the
         /// proof was checked under refuses this code, and never silently
         /// drops the claim to unproven (MEDULLA-LEAN-JUSTIFICATION-R003;
