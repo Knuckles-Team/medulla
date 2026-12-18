@@ -517,6 +517,227 @@ Each key is added to the named thresholds file by its owning row; the file's sch
 | `multivector_pool_1024` | `MEDULLA-FEDERATED-QUERY-R759` |
 | `reembed_finalize_check_1m` | `MEDULLA-UNIFIED-DATA-PLANE-R797` |
 
+### Complete benchmark and threshold sweep
+
+Every key a row cites in the thresholds file it names (`crates/medulla-plan/benches/thresholds.json` unless the owning row names another), every criterion bench target a row runs, and every row that states a latency budget in its Limits. A key is added to its thresholds file by the owning row; the file's schema is unchanged.
+
+#### Threshold keys
+
+| Key | Owning row |
+|---|---|
+| `formal/proof_check` | `MEDULLA-ANN-INDEX-QUALITY-R004.1` |
+| `ann_half_search_100k` | `MEDULLA-ANN-INDEX-QUALITY-R007` |
+| `alert_case/apply` | `MEDULLA-DECISION-ENGINE-R911.1` |
+| `decide_classifier_premise_seal` | `MEDULLA-DECISION-ENGINE-R907` |
+| `overlay_closure_100k` | `MEDULLA-FEDERATED-QUERY-R941.3` |
+| `shacl/compile_triple_rules` | `MEDULLA-FEDERATED-QUERY-R942.1` |
+| `reasoning/materialize_with_provenance` | `MEDULLA-FEDERATED-QUERY-R943.2` |
+| `sparql/explain_with_sources` | `MEDULLA-FEDERATED-QUERY-R943.6` |
+| `nl/explain_overhead` | `MEDULLA-FEDERATED-QUERY-R944.4` |
+| `late_interaction_200x1024` | `MEDULLA-FEDERATED-QUERY-R760` |
+| `embedding_space_digest` | `MEDULLA-FEDERATED-QUERY-R761` |
+| `embedding_space_compare` | `MEDULLA-FEDERATED-QUERY-R762` |
+| `tensor_half_blob_roundtrip` | `MEDULLA-FEDERATED-QUERY-R763` |
+| `tensor_half_cast_4m` | `MEDULLA-FEDERATED-QUERY-R764` |
+| `prover/admit_receipt` | `MEDULLA-LEAN-JUSTIFICATION-R012` |
+| `proof_check/audit` | `MEDULLA-LEAN-JUSTIFICATION-R010` |
+| `prover/network_parse` | `MEDULLA-LEAN-JUSTIFICATION-R011.1` |
+| `network/attach_claim` | `MEDULLA-LEAN-JUSTIFICATION-R011.2` |
+| `prover/toolchain_set` | `MEDULLA-LEAN-JUSTIFICATION-R011.3` |
+| `shacl/device_profile` | `MEDULLA-MACHINE-R011.1` |
+| `machine/profile_from_probe` | `MEDULLA-MACHINE-R011.2` |
+| `network/cq_fit` | `MEDULLA-CQ-NETWORK-R001.1` |
+| `network/cq_why` | `MEDULLA-CQ-NETWORK-R001.2` |
+| `network/cq_proved` | `MEDULLA-CQ-NETWORK-R001.3` |
+| `ontology/load_core_modules` | `MEDULLA-NETWORK-DESIGN-R001.1` |
+| `shacl/network_description` | `MEDULLA-NETWORK-DESIGN-R001.2` |
+| `network/catalogue_load` | `MEDULLA-NETWORK-DESIGN-R001.3` |
+| `network/generate` | `MEDULLA-NETWORK-DESIGN-R001.4` |
+| `network/estimate_footprint` | `MEDULLA-NETWORK-DESIGN-R001.5` |
+| `network/eliminate` | `MEDULLA-NETWORK-DESIGN-R001.6` |
+| `network/rank` | `MEDULLA-NETWORK-DESIGN-R001.7` |
+| `network/lifecycle_apply` | `MEDULLA-NETWORK-DESIGN-R001.8` |
+| `network/design_request` | `MEDULLA-NETWORK-DESIGN-R001.9` |
+| `network/check_basis` | `MEDULLA-NETWORK-DESIGN-R002.1` |
+| `network/finality` | `MEDULLA-NETWORK-DESIGN-R002.3` |
+| `network/profile_use` | `MEDULLA-NETWORK-DESIGN-R003.1` |
+| `network/drift` | `MEDULLA-NETWORK-DESIGN-R003.2` |
+| `quantum_run_provenance` | `MEDULLA-QUANTUM-WISDOM-R001` |
+| `proposal_verify_gate` | `MEDULLA-QUANTUM-WISDOM-R002` |
+| `lean_certificate_check` | `MEDULLA-QUANTUM-WISDOM-R003` |
+| `planner_routing` | `MEDULLA-QUANTUM-WISDOM-R005` |
+| `hardware_budget_gate` | `MEDULLA-QUANTUM-WISDOM-R006` |
+| `vqe_ground_state_4q` | `MEDULLA-QUANTUM-WISDOM-R007` |
+| `qaoa_maxcut_baseline` | `MEDULLA-QUANTUM-WISDOM-R008` |
+| `exact_expectation_certify` | `MEDULLA-QUANTUM-WISDOM-R009` |
+| `delta_index_one_file` | `MEDULLA-REPO-INGEST-R006.7` |
+| `statgeom/build_5k` | `MEDULLA-STATISTICAL-GEOMETRY-R001.1` |
+| `statgeom/nystrom_insert` | `MEDULLA-STATISTICAL-GEOMETRY-R001.2` |
+| `statgeom/procrustes_fit` | `MEDULLA-STATISTICAL-GEOMETRY-R001.3` |
+| `statgeom/shape_sweep` | `MEDULLA-STATISTICAL-GEOMETRY-R001.4` |
+| `statgeom/ledger_write` | `MEDULLA-STATISTICAL-GEOMETRY-R001.5` |
+| `decide/resolve_mentions` | `MEDULLA-UNIFIED-DATA-PLANE-R030.11` |
+| `latency_p99_ns_max.vocab_shape_check` | `MEDULLA-DATAPLAT-VOCAB-R003.4` |
+
+#### Bench targets
+
+| Bench target | First owning row |
+|---|---|
+| `vocab_shape_check` | `MEDULLA-DATAPLAT-VOCAB-R003.4` |
+| `revision_history` | `MEDULLA-DECISION-ENGINE-R805.16` |
+| `materialise_proof_facts` | `MEDULLA-DECISION-ENGINE-R652.15` |
+| `proof_required` | `MEDULLA-DECISION-ENGINE-R652.16` |
+| `workspace_records` | `MEDULLA-SDLC-R040.1` |
+| `redb_write_latency_bench` | `MEDULLA-DURABLE-KERNEL-R039.4.2` |
+| `recall_eval` | `MEDULLA-DURABLE-KERNEL-R083.10.8` |
+| `thresholds` | `MEDULLA-CQ-NETWORK-R001.1` |
+| `hybrid_queries` | `MEDULLA-NETWORK-DESIGN-R001.1` |
+| `code_search` | `MEDULLA-REPO-INGEST-R803.3` |
+| `code_impact` | `MEDULLA-REPO-INGEST-R804.3` |
+| `robotics_vocab_load` | `MEDULLA-ROBOTICS-MODALITIES-R007.1` |
+| `source_footprint` | `MEDULLA-SCM-R006.2` |
+| `gate_select` | `MEDULLA-SCM-R015.9` |
+| `source_draft` | `MEDULLA-SCM-R020.1` |
+| `glossary_read` | `MEDULLA-TYPED-PACKS-R801.8` |
+| `connector_pack_projection` | `MEDULLA-TYPED-PACKS-R002.14` |
+| `resolve_mentions` | `MEDULLA-UNIFIED-DATA-PLANE-R030.11` |
+
+#### Latency budgets stated in a row's Limits
+
+The key of each budget is the row's own bench or test; the row id is the key here.
+
+| Owning row | Budget as stated |
+|---|---|
+| `MEDULLA-ANN-INDEX-QUALITY-R007` | search p99 at most 1.2 times f32 on 100,000 vectors of 768 dimensions. |
+| `MEDULLA-ANN-INDEX-QUALITY-R006` | widening adds at most 20 microseconds p99 at 768 dimensions. |
+| `MEDULLA-DATAPLAT-VOCAB-R003.4` | - Limits: one space is checked in at most 2 ms at p99 (`latency_p99_ns_max.vocab_shape_check = 2000000` in `crates/medulla-plan/benches/thre |
+| `MEDULLA-DECISION-ENGINE-R805.16` | the history read over a 1,000-revision chain has p99 under 30 ms and memory under 32 MiB, measured by the nightly bench |
+| `MEDULLA-DECISION-ENGINE-R817.2` | p99 under 5 minutes and memory under 512 MiB for the 10,000-trace pass |
+| `MEDULLA-DECISION-ENGINE-R911.1` | one `apply` stays under 20 ms at p99 on the served fixture of 10,000 cases (benchmark key `alert_case/apply`). |
+| `MEDULLA-DECISION-ENGINE-R911.8` | the call is a point read of at most 2 keys and stays under 5 ms at p99 on the fixture of 10,000 cases |
+| `MEDULLA-DECISION-ENGINE-R906` | p99 at most 10 ms for 64 options |
+| `MEDULLA-DECISION-ENGINE-R652.15` | `materialise_proof_facts` p99 at most 3 ms on 100 evidence items per claim (3000000 ns in `latency_p99_ns_max`) |
+| `MEDULLA-DECISION-ENGINE-R652.16` | - Limits: one focus node validates in at most 100 microseconds p99 (100000 ns in `latency_p99_ns_max`) |
+| `MEDULLA-DECISION-ENGINE-R652.17` | one record takes p99 at most 3 ms (3000000 ns). |
+| `MEDULLA-DECISION-ENGINE-R652.18` | a 64 MiB export checks in at most 120 seconds and 2 GiB (ceiling 120000000000 ns in `latency_p99_ns_max`) |
+| `MEDULLA-DECISION-ENGINE-R652.20` | - Limits: reading the header takes at most 1 ms p99 (1000000 ns in `latency_p99_ns_max`) |
+| `MEDULLA-DECISION-ENGINE-R907` | - Limits: at most 512 bytes per premise and p99 at most 1 ms added to the seal |
+| `MEDULLA-DECISION-ENGINE-R826.1` | `budget` is at least 0. |
+| `MEDULLA-SDLC-R040.1` | - Limits: `apply` and write at most 5 ms p99 and 8 MiB peak |
+| `MEDULLA-SDLC-R040.2` | a batch of 500 commits at most 120 ms p99 and 32 MiB peak |
+| `MEDULLA-DURABLE-KERNEL-R068.2` | - Limits: reporting budget 120000 ms (at the bound the engine logs once and keeps recovering) |
+| `MEDULLA-DURABLE-KERNEL-R884.2` | the flush of healthy stores shares that budget and the watchdog exits with code 74 when it ends. |
+| `MEDULLA-DURABLE-KERNEL-R083.10.3` | the recompute round trip target is 500 ms at p99 (R083.10.8). |
+| `MEDULLA-DURABLE-KERNEL-R083.10.8` | budgets: accuracy at least 0.95 of the full-cache fraction, resident tally at 1000000 tokens within 1.05 of the tally at 100000 tokens, reco |
+| `MEDULLA-FEDERATED-QUERY-R941.3` | p99 at most 2 s to close 100,000 triples with the builtin rules (2,000,000,000 ns, benchmark `overlay_closure_100k`) |
+| `MEDULLA-FEDERATED-QUERY-R941.4` | p99 at most 1 ms to widen a 50-predicate query set against a 5,000-axiom schema once the premises are cached |
+| `MEDULLA-FEDERATED-QUERY-R765` | admission of 1,024 vectors of 768 dimensions (the benchmark workload) stays at p99 50 ms with peak memory at most twice the payload |
+| `MEDULLA-FEDERATED-QUERY-R759` | - Limits: p99 at most 5 ms to pool 1,024 vectors of 768 dimensions (5,000,000 ns, benchmark `multivector_pool_1024`) |
+| `MEDULLA-FEDERATED-QUERY-R760` | p99 at most 150 ms for 200 candidates of 1,024 patches against 32 query vectors |
+| `MEDULLA-FEDERATED-QUERY-R761` | - Limits: p99 at most 1 ms to validate and digest a space (1,000,000 ns, benchmark `embedding_space_digest`) |
+| `MEDULLA-FEDERATED-QUERY-R762` | - Limits: p99 at most 100 microseconds (100,000 ns, benchmark `embedding_space_compare`) and no allocation when the digests are equal |
+| `MEDULLA-FEDERATED-QUERY-R763` | - Limits: p99 at most 20 ms to encode or decode a 4096x1024 half tensor (20,000,000 ns, benchmark `tensor_half_blob_roundtrip`) and peak mem |
+| `MEDULLA-FEDERATED-QUERY-R764` | - Limits: p99 at most 30 ms to cast 4,194,304 elements (30,000,000 ns, benchmark `tensor_half_cast_4m`) |
+| `MEDULLA-FORMAL-VERIFICATION-R001.2` | - Limits: the gate budget is 6,600 s wall clock (110 minutes) inside the job timeout of 120 minutes |
+| `MEDULLA-FORMAL-VERIFICATION-R001.7` | - Limits: at most 3 attempts (the `StepMeter` budget), each candidate checked within the 900 s and 8 GiB bounds, the proposer command killed |
+| `MEDULLA-INGEST-WORKER-R605.10` | p99 page ack under 250 ms |
+| `MEDULLA-LEAN-JUSTIFICATION-R010` | one append at most 5 ms p99 (benchmark `proof_check/audit` in `crates/medulla-plan/benches/thresholds.json`). |
+| `MEDULLA-LEAN-JUSTIFICATION-R011.2` | - Limits: at most 7 claims per result (one per kind), the evidence list limits of the claims store apply, and one record takes p99 at most 5 |
+| `MEDULLA-MACHINE-R011.1` | - Limits: validation of one profile takes p99 at most 1 ms (1,000 microseconds) |
+| `MEDULLA-MACHINE-R011.4` | - Limits: one declaration validates in p99 at most 1 ms (1,000 microseconds) |
+| `MEDULLA-MODEL-SERVING-R002` | p99 at most 400 ms for a graph of 1000000000 multiply-adds at F32 on one thread of the x86-64-v2 reference host |
+| `MEDULLA-MODEL-SERVING-R003` | - Limits: p99 at most 25 ms per encoder run at F16 on the reference accelerator |
+| `MEDULLA-MODEL-SERVING-R005` | p99 at most 3 ms to write one record |
+| `MEDULLA-MODEL-SERVING-R006` | method overhead p99 at most 1 ms over the runtime. Above the inline bound the call refuses `INFER_INPUT_SIGNATURE_MISMATCH` with the byte co |
+| `MEDULLA-MODEL-SERVING-R007` | - Limits: engine overhead p99 at most 2 ms over the round trip |
+| `MEDULLA-CQ-NETWORK-R001.1` | - Limits: p99 at most 50 ms over 1000 records (bench `network/cq_fit`) |
+| `MEDULLA-CQ-NETWORK-R001.2` | - Limits: p99 at most 50 ms over 1000 records (bench `network/cq_why`) |
+| `MEDULLA-CQ-NETWORK-R001.3` | - Limits: p99 at most 80 ms over 1000 records (bench `network/cq_proved`) |
+| `MEDULLA-NETWORK-DESIGN-R001.2` | - Limits: one description of at most 64 layers validates in p99 at most 2 ms (benchmark `shacl/network_description`) |
+| `MEDULLA-NETWORK-DESIGN-R001.4` | 64 candidates generate in p99 at most 5 ms and 2 MiB (2,097,152 bytes) (benchmark `network/generate`) |
+| `MEDULLA-NETWORK-DESIGN-R001.6` | - Limits: 64 candidates against 6 requirements eliminate in p99 at most 3 ms (benchmark `network/eliminate`) |
+| `MEDULLA-NETWORK-DESIGN-R001.8` | - Limits: one transition takes p99 at most 5 ms and writes exactly 1 batch (benchmark `network/lifecycle_apply`) |
+| `MEDULLA-NETWORK-DESIGN-R001.9` | - Limits: a request of 64 candidates answers in p99 at most 40 ms excluding the `Decide` call and within 16 MiB (16,777,216 bytes) of memory |
+| `MEDULLA-NETWORK-DESIGN-R002.2` | - Limits: one attachment takes p99 at most 5 ms (benchmark `network/attach_claim`) |
+| `MEDULLA-NETWORK-DESIGN-R002.3` | - Limits: one finality check takes p99 at most 20 ms (benchmark `network/finality`) |
+| `MEDULLA-NETWORK-DESIGN-R003.1` | - Limits: reading a profile takes p99 at most 5 ms (benchmark `network/profile_use`) |
+| `MEDULLA-NETWORK-DESIGN-R003.2` | - Limits: a drift check over 100 records takes p99 at most 30 ms (benchmark `network/drift`) |
+| `MEDULLA-NETWORK-DESIGN-R004.1` | - Limits: recording an unchecked claim takes p99 at most 5 ms (benchmark `network/attach_claim`) |
+| `MEDULLA-NETWORK-DESIGN-R004.2` | - Limits: one event takes p99 at most 10 ms (benchmark `network/lifecycle_apply`) |
+| `MEDULLA-CONTRACT-R074.7` | - Limits: the budget table has exactly 4 rows with the values 1,342,177,280 bytes, 12,884,901,888 bytes, 75,161,927,680 bytes and 120 execut |
+| `MEDULLA-CONTRACT-R075.8` | each stage budget in `.config/stage-budgets.toml` is at most `ceil(1.2 x after seconds)`. |
+| `MEDULLA-QUANTUM-WISDOM-R001` | the write adds at most 5 ms p99 to job completion (benchmark key `quantum_run_provenance`) |
+| `MEDULLA-QUANTUM-WISDOM-R005` | - Limits: planning at most 10 ms p99 |
+| `MEDULLA-QUANTUM-WISDOM-R006` | - Limits: queue budget 1 to 86400 s |
+| `MEDULLA-REPO-INGEST-R803.3` | bench 1000000 symbols with p50 at most 20 ms and p99 at most 80 ms, key `code_search_fuse` in `crates/medulla-plan/benches/thresholds.json`. |
+| `MEDULLA-REPO-INGEST-R804.3` | bench depth 3 over 1000000 symbols with p50 at most 5 ms and p99 at most 25 ms, key `code_impact_closure` in `crates/medulla-plan/benches/th |
+| `MEDULLA-REPO-INGEST-R809` | end-to-end `CodeContext` depth 3 over 1000000 symbols p50 at most 10 ms and p99 at most 50 ms, bench key `code_context_served` in `crates/me |
+| `MEDULLA-REPO-INGEST-R811` | each question's p99 over 20 runs stays at or under its `p99_ms` (50 ms for reads, 200 ms for `Uql` paths) |
+| `MEDULLA-CQ-RESEARCH-R001.2` | a batch of at most 10,000 statements validates in p99 at most 200 ms |
+| `MEDULLA-CQ-RESEARCH-R002.2` | p99 at most 5 ms for 1,000 rows |
+| `MEDULLA-CQ-RESEARCH-R005` | a verdict answers in p99 at most 20 ms. |
+| `MEDULLA-CQ-RESEARCH-R003` | one question answers in p99 at most 100 ms over the 36-node corpus. |
+| `MEDULLA-CQ-RESEARCH-R004` | p99 at most 5 ms. |
+| `MEDULLA-CQ-RESEARCH-R008` | one join pass of at most 1,000 rows, p99 at most 20 ms. |
+| `MEDULLA-CQ-RESEARCH-R010` | the method answers in p99 at most 100 ms. |
+| `MEDULLA-CQ-RESEARCH-R013` | p99 at most 500 ms |
+| `MEDULLA-ROBOTICS-MODALITIES-R001` | p99 at most 2000 ms for a 10 million point LAS tile |
+| `MEDULLA-ROBOTICS-MODALITIES-R002` | radius query p99 at most 50 ms on 10 million points |
+| `MEDULLA-ROBOTICS-MODALITIES-R003` | - Limits: p99 at most 100 ms for 1 million fixes over 100 scans |
+| `MEDULLA-ROBOTICS-MODALITIES-R004` | - Limits: p99 at most 5000 ms to dispatch a 1 GiB recording of 12 topics |
+| `MEDULLA-ROBOTICS-MODALITIES-R005` | - Limits: p99 at most 200 ms to the first row of a one-hour window |
+| `MEDULLA-ROBOTICS-MODALITIES-R006` | - Limits: p99 at most 5 ms for a pose on a 64-frame graph with 100000 stamped transforms |
+| `MEDULLA-ROBOTICS-MODALITIES-R007` | - Limits: shape check overhead at most 10 percent of the write path p99 |
+| `MEDULLA-ROBOTICS-MODALITIES-R009` | p99 at most 100 ms to admit one batch |
+| `MEDULLA-ROBOTICS-MODALITIES-R011` | p99 at most 20 ms to admit 256 steps of 768 dimensions |
+| `MEDULLA-ROBOTICS-MODALITIES-R012` | - Limits: p99 at most 25 ms for 256 steps against 100000 bound embeddings |
+| `MEDULLA-ROBOTICS-MODALITIES-R013` | - Limits: rehydrate p99 grows by at most 5 percent of the graph rehydrate p99 |
+| `MEDULLA-ROBOTICS-MODALITIES-R014` | - Limits: p99 at most 5 ms per binding write |
+| `MEDULLA-ROBOTICS-MODALITIES-R015` | - Limits: p99 at most 10 ms added to a 100-row result |
+| `MEDULLA-ROBOTICS-MODALITIES-R016` | - Limits: p99 at most 10 ms for a window with 1000 bindings |
+| `MEDULLA-ROBOTICS-MODALITIES-R017` | - Limits: p99 at most 150 ms to admit a 4096 x 2048 PNG |
+| `MEDULLA-ROBOTICS-MODALITIES-R017.1` | - Limits: p99 at most 2 microseconds per tile mapped |
+| `MEDULLA-ROBOTICS-MODALITIES-R018` | - Limits: p99 at most 200 ms to read a 60 s episode of 8 scalar channels and one camera reference at a 30 Hz step grid |
+| `MEDULLA-ROBOTICS-MODALITIES-R018.1` | - Limits: p99 at most 50 ms to materialise the view of a 60 s episode at 30 Hz (1799 steps) |
+| `MEDULLA-ROBOTICS-MODALITIES-R019` | - Limits: p99 at most 20 ms to write one 16 x 32 x 1024 f16 latent (1 MiB) |
+| `MEDULLA-ROBOTICS-MODALITIES-R019.1` | - Limits: p99 at most 4 ms to convert a 16 x 32 x 1024 tensor either way on the baseline x86-64 host |
+| `MEDULLA-ROBOTICS-MODALITIES-R019.2` | - Limits: p99 at most 25 ms for a top-10 query over 10 million pooled vectors on the product-quantised index |
+| `MEDULLA-ROBOTICS-MODALITIES-R020` | - Limits: p99 at most 5 ms to score one frame of 512 tiles at 1024 dimensions |
+| `MEDULLA-ROBOTICS-MODALITIES-R021` | - Limits: p99 at most 40 ms to record a cycle of 256 candidates over a horizon of 8 |
+| `MEDULLA-ROBOTICS-MODALITIES-R021.1` | - Limits: p99 at most 3 ms per candidate for a 512-tile, 1024-dimension payload under the fuel cap of 50000000 instructions |
+| `MEDULLA-ROBOTICS-MODALITIES-R022` | - Limits: p99 at most 25 ms to record a proposal |
+| `MEDULLA-ROBOTICS-MODALITIES-R023` | - Limits: p99 at most 50 ms from admission to queryable for a 2 MiB frame at a sustained 30 Hz on the reference gateway |
+| `MEDULLA-ROBOTICS-MODALITIES-R024` | - Limits: p99 at most 2 s to freeze a manifest of 100000 frames |
+| `MEDULLA-SCM-R006.1` | the enqueue adds at most 5 ms p99 to `SubmitChangeset` for 200 changed symbols on the reference host. |
+| `MEDULLA-SCM-R006.2` | the estimate of a 10,000-commit pack is computed in at most 50 ms p99 on the reference host |
+| `MEDULLA-SCM-R015.1` | the projection of 512 gates takes at most 20 ms p99. |
+| `MEDULLA-SCM-R015.2` | - Limits: a native gate finishes within its `wall_budget_ms` or records `Fail` with the single finding rule `GATE_TIMEOUT` |
+| `MEDULLA-SCM-R015.3` | selection over 512 gates and a 100-path changeset takes at most 150 ms p99 on a 200,000-symbol graph on the reference host. |
+| `MEDULLA-SCM-R015.4` | the lookup is one indexed read and takes at most 2 ms p99 |
+| `MEDULLA-SCM-R015.5` | `check_satisfiable` and `push` take at most 1 ms p99 at 4096 queued gates. |
+| `MEDULLA-SCM-R015.6` | listing the jobs of one changeset takes at most 10 ms p99 over 10,000 registered rows. |
+| `MEDULLA-SCM-R015.7` | a listing of 5,000 entries takes at most 20 ms p99 on the reference host |
+| `MEDULLA-SCM-R015.8` | the mode check adds at most 1 ms p99 to the accept phase. |
+| `MEDULLA-SCM-R015.9` | - Limits: the bench fails above a selection p99 of 1000 ms for a 100-path changeset on a 200,000-symbol graph, the native-gate target of MED |
+| `MEDULLA-SCM-R016.1` | the comparison takes at most 1 ms p99. |
+| `MEDULLA-SCM-R016.2` | the check reads at most 64 verdict nodes and 1000 decision nodes and takes at most 20 ms p99. |
+| `MEDULLA-SCM-R020.1` | `SubmitDraft` of 200 files and 1000 hunks at most 80 ms p99 and 64 MiB peak |
+| `MEDULLA-SCM-R020.2` | accepting 50 hunks in 20 files after the head moved takes at most 60 ms p99 and 48 MiB peak on the reference host |
+| `MEDULLA-SCM-R020.3` | a draft of 100 changed paths over a code graph of 200,000 symbols answers in at most 150 ms p99 and 96 MiB peak on the reference host |
+| `MEDULLA-SCM-R020.4` | - Limits: gate selection and the first verdict of a 50-path draft take at most 2 s p95 and 256 MiB peak on the reference host |
+| `MEDULLA-SCM-R020.5` | - Limits: a 5000-entry subtree with 50 overlaid paths adds at most 5 ms p99 and 16 MiB peak to the same read without the overlay on the refe |
+| `MEDULLA-STATISTICAL-GEOMETRY-R001.1` | - Limits: build at most 30000 ms p99 and 2048 MiB peak for the 5000-document fixture |
+| `MEDULLA-STATISTICAL-GEOMETRY-R001.2` | - Limits: at most 50 ms p99 per document |
+| `MEDULLA-STATISTICAL-GEOMETRY-R001.3` | - Limits: at most 200 ms p99 for 1000 anchor pairs and 128 MiB peak |
+| `MEDULLA-STATISTICAL-GEOMETRY-R001.4` | - Limits: one sweep at most 5000 ms p99 and 512 MiB peak for the fixture vocabulary |
+| `MEDULLA-STATISTICAL-GEOMETRY-R001.5` | - Limits: one write at most 10 ms p99 and 32 MiB peak |
+| `MEDULLA-TYPED-PACKS-R801.8` | p99 under 20 ms and peak memory growth under 64 MiB for a 10,000-term scheme. |
+| `MEDULLA-TYPED-PACKS-R002.14` | the p99 wall time on the full pack fixture is at most 15 s at host load at most 8 |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.11` | bench `decide/resolve_mentions` resolves 1,024 mentions against 100,000 nodes with p50 at most 80 ms, p99 at most 400 ms and resident memory |
+| `MEDULLA-UNIFIED-DATA-PLANE-R760.8` | - Limits: one anomaly call adds at most as many edges as readings in the batch (at most 100,000, the budget of R760.6) |
+| `MEDULLA-UNIFIED-DATA-PLANE-R766.3` | the submit check is one table read per submit and adds at most 20 microseconds p99. |
+| `MEDULLA-UNIFIED-DATA-PLANE-R797` | - Limits: the check sums one counter per generation, finalize check p99 at most 50 ms (50,000,000 ns) for a 1,000,000 row manifest, memory a |
+
 ## Authoritative types
 
 `ServerErrorCode` in `server_error_code.rs` is authoritative for the codes; `method_descriptors()` in `crates/medulla-capabilities` is authoritative for the methods; the exit codes are in `contracts/exit-code-table.md`.
