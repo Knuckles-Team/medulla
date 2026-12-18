@@ -1090,4 +1090,66 @@ mod tests {
         assert!(check_work_item_kind("research_web").is_ok());
         assert!(check_work_item_kind("").is_err());
     }
+
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind arbora submits. Each
+    /// names its wire string literally, so a rename or a dropped kind fails here
+    /// and not only in a derived loop.
+    macro_rules! admitted_kind_test {
+        ($name:ident, $wire:literal) => {
+            // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+            #[test]
+            fn $name() {
+                let temp = open(concat!("admitted-", stringify!($name)));
+                let submitted = submit(&temp.shard, $wire, "admitted-1")
+                    .unwrap_or_else(|error| panic!("{} must submit: {error}", $wire));
+                assert!(submitted.created);
+                assert_eq!(
+                    WorkItemKind::from_wire($wire).map(WorkItemKind::as_str),
+                    Some($wire)
+                );
+            }
+        };
+    }
+
+    admitted_kind_test!(arbora_effect, "arbora.effect");
+    admitted_kind_test!(orchestrator_task, "orchestrator_task");
+    admitted_kind_test!(child_input, "child_input");
+    admitted_kind_test!(tool_task, "tool_task");
+    admitted_kind_test!(a2a_push, "a2a_push");
+    admitted_kind_test!(workflow_run, "workflow.run");
+    admitted_kind_test!(scale_intent, "scale_intent");
+    admitted_kind_test!(scale_intent_revision, "scale_intent_revision");
+    admitted_kind_test!(browser_control_call, "browser.control.call");
+    admitted_kind_test!(webui_contact_delivery, "webui.contact.delivery");
+    admitted_kind_test!(ingest_source_sync, "arbora.ingest.source_sync");
+    admitted_kind_test!(ingest_submission, "arbora.ingest.submission");
+
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: a near miss of an admitted kind is still
+    /// refused, and the registry has no duplicate wire string.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766.1
+    #[test]
+    fn near_miss_kinds_still_refuse_and_the_registry_has_no_duplicates() {
+        let temp = open("near-miss-kind");
+        for (index, kind) in [
+            "browser.control.calls",
+            "arbora",
+            "Arbora.Effect",
+            "workflow",
+            "tool-task",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let refused = submit(&temp.shard, kind, &format!("near-{index}")).unwrap_err();
+            assert!(
+                refused.starts_with("WORK_ITEM_KIND_UNKNOWN"),
+                "{kind}: {refused}"
+            );
+        }
+        let mut wires: Vec<&str> = WorkItemKind::REGISTRY.iter().map(|k| k.as_str()).collect();
+        wires.sort_unstable();
+        wires.dedup();
+        assert_eq!(wires.len(), WorkItemKind::REGISTRY.len());
+    }
 }
