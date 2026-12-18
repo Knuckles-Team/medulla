@@ -210,6 +210,14 @@ The 50 modules below are still in the crate at head and are the debt: the target
 
 `access_request_machine`, `archimate_exchange`, `capability_machine`, `change_request_machine`, `claim_machine`, `clock`, `code_explanation`, `code_map`, `contradiction_machine`, `deployment_profile`, `design_read`, `durable_unit_machine`, `edit_machine`, `finance_forecast`, `gap_machine`, `gap_topic_machine`, `geo_task_machine`, `glossary_term_machine`, `harness_session`, `ingest_lanes`, `ingest_machine`, `ingest_materialize`, `ingest_throughput`, `knowledge_bundle`, `materialization_status_machine`, `node_body`, `numeric_kernel`, `ontology_base`, `ontology_proposal_machine`, `participant_refusals`, `policy_document`, `process_exchange`, `process_import`, `profile_grant_machine`, `projection_read`, `proof`, `quality_rule_machine`, `reservation_machine`, `retrieval`, `retrieval_round`, `row_change`, `run_trace_export`, `semantic_enrichment`, `shape_report`, `spec_report`, `tenant_identity`, `throughput_machine`, `unified_row`, `usage_limits`, `viewport`
 
+## I. Crates added by other specs
+
+| Crate | Row | Layer | Notes |
+|---|---|---|---|
+| `medulla-infer` | MEDULLA-MODEL-SERVING-R001 | `engine` | new; the handler glue stays in `medulla-h-compute` (handler layer); the crate gets its `Layer: engine` header, one entry in the `cargo_layers` list of the coupling configuration in `pyproject.toml` placed with the other `engine` crates, and the 250th `lib.rs` of the `Layer:` header count of step 5 |
+
+The `ort =2.0.0-rc.15` pin that `medulla-tts-piper` carries moves to `medulla-infer` in the same change that deletes `medulla-tts-piper` (R085.7, step 3), so no step leaves the pin without a manifest; the `model-inference-device` feature of `medulla-infer` is the only feature that links `ort`. `medulla-infer` is reachable through `--all-features` of the root package, which `crate-reachability` (R085.7) includes, so it is counted as reachable.
+
 ## Provider and consumer
 
 Provider: medulla MEDULLA-CONTRACT-R085

@@ -154,6 +154,164 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_conf
 | `pack.projection_parallelism` | u64 | 4 | [1, 16] | projections | Tunable | `MEDULLA_PACK_PROJECTION_PARALLELISM` |
 | `pack.reproject_ready_wait_ms` | u64 | 5000 | [0, 600000] | milliseconds | Tunable | `MEDULLA_PACK_REPROJECT_READY_WAIT_MS` |
 
+## Knobs declared by their owning rows
+
+Every knob below is named by a spec row that declares it in `KNOB_TABLE` (a row of the file above is added by the owning row, not by this one). The owning row holds the authoritative default, range and class; a blank cell means the owning row states it in prose and the knob is registered with it. A knob that is in no row of this table and in no owning row is refused `KNOB_UNKNOWN`.
+
+| Knob | Owning row | Default | Range | Class |
+|---|---|---|---|---|
+| `agent_admission.chat_reserve_divisor` | `MEDULLA-DECISION-ENGINE-R905` | 8 | [1, 64] |  |
+| `agent_admission.promote_after_secs` | `MEDULLA-DECISION-ENGINE-R905` | 600 | [30, 86400] |  |
+| `alert.auto_approve_min_successes` | `MEDULLA-DECISION-ENGINE-R911.3` | 3 | [1, 100] |  |
+| `alert.deadline_received_secs` | `MEDULLA-DECISION-ENGINE-R911.7` | 60 | [10, 86400] | Tunable |
+| `alert.level1_secs` | `MEDULLA-DECISION-ENGINE-R911.2` | 900 | [60, 3600] | Tunable |
+| `alert.level2_secs` | `MEDULLA-DECISION-ENGINE-R911.2` | 3600 | [300, 86400] | Tunable |
+| `alert.page_interval_secs` | `MEDULLA-DECISION-ENGINE-R911.2` | 3600 | [60, 86400] | Tunable |
+| `alert.revert_margin_secs` | `MEDULLA-DECISION-ENGINE-R704.16` | 60 | [0, 600] | Tunable |
+| `alert.tenant_pages_per_hour` | `MEDULLA-DECISION-ENGINE-R911.2` | 10 | [1, 10] | Tunable |
+| `catalog.deprecate_penalty` | `MEDULLA-TYPED-PACKS-R108.16` | 0.5 | [0.1, 1.0] |  |
+| `catalog.endorse_boost` | `MEDULLA-TYPED-PACKS-R108.16` | 1.25 | [1.0, 2.0] |  |
+| `catalog.search_page_max` | `MEDULLA-TYPED-PACKS-R108.16` | 100 | [1, 1000] |  |
+| `cdc.lag_max_ms` | `MEDULLA-UNIFIED-DATA-PLANE-R021.4` | 60 | [1,000, 86,400,000] |  |
+| `cluster.refresh_drift_ratio` | `MEDULLA-CLUSTER-R009.2` | 1.5 |  |  |
+| `code.answer_budget_tokens` | `MEDULLA-REPO-INGEST-R810` |  |  |  |
+| `completion.repeat_limit` | `MEDULLA-DECISION-ENGINE-R121.101.1` | 2 | [1, 10] | Tunable |
+| `connector_pack.seed_max_total_bytes` | `MEDULLA-TYPED-PACKS-R104.2` | 268435456 |  |  |
+| `decision.interpretation_pass_interval_secs` | `MEDULLA-DECISION-ENGINE-R817.2` | 86400 | [3600, 604800] |  |
+| `decision.list_page_max` | `MEDULLA-DECISION-ENGINE-R870.1` |  | [1, 1000] |  |
+| `decision.why_not_budget_ms` | `MEDULLA-DECISION-ENGINE-R870.3` | 2000 | [100, 30000] |  |
+| `drift.quality_decay_pct` | `MEDULLA-DECISION-ENGINE-R174.8.2.1` | 10 |  |  |
+| `drift.quality_window` | `MEDULLA-DECISION-ENGINE-R174.8.2.1` | 256 |  |  |
+| `drift.shift_threshold` | `MEDULLA-DECISION-ENGINE-R174.8.2` | 0.2 |  |  |
+| `drift.vocabulary_growth_points` | `MEDULLA-DECISION-ENGINE-R174.8.2` | 5 |  |  |
+| `engine.saga_recovery_batch` | `MEDULLA-DURABLE-KERNEL-R068.2` | 500 | [1, 10000] | Tunable |
+| `engine.saga_recovery_budget_ms` | `MEDULLA-DURABLE-KERNEL-R068.2` | 120000 | [1000, 3600000] | Tunable |
+| `entailment.sync_refresh_max_triples` | `MEDULLA-FEDERATED-QUERY-R941.2` | 100000 | [0, 10000000] | Tunable |
+| `fleet_event.retention_days` | `MEDULLA-UNIFIED-DATA-PLANE-R760.7` | 30 | [1, 3,650] |  |
+| `forecast.coverage_tolerance` | `MEDULLA-DECISION-ENGINE-R910.6` | 0.1 | [0.01, 0.4] |  |
+| `forecast.licence_use` | `MEDULLA-DECISION-ENGINE-R910.5` | commercial |  |  |
+| `forecast.min_support` | `MEDULLA-DECISION-ENGINE-R910.4` | 20 | [5, 1000] |  |
+| `forecast.resolve_grace_steps` | `MEDULLA-DECISION-ENGINE-R910.3` | 2 | [0, 100] |  |
+| `forecast.target_coverage` | `MEDULLA-DECISION-ENGINE-R910.6` | 0.8 | [0.5, 0.99] |  |
+| `formal.check_timeout_s` | `MEDULLA-ANN-INDEX-QUALITY-R004.1` | 900 |  | Fixed |
+| `formal.repair_max_attempts` | `MEDULLA-FORMAL-VERIFICATION-R001.7` | 3 | 1 to 3 | Fixed |
+| `geometry.dim` | `MEDULLA-STATISTICAL-GEOMETRY-R001.1` | 128 | 2 to 1024 |  |
+| `geometry.enabled` | `MEDULLA-STATISTICAL-GEOMETRY-R001.1` | false |  |  |
+| `geometry.extension_error_bound` | `MEDULLA-STATISTICAL-GEOMETRY-R001.2` | 0.05 |  |  |
+| `geometry.min_anchors` | `MEDULLA-STATISTICAL-GEOMETRY-R001.3` |  |  |  |
+| `geometry.min_graph_nodes` | `MEDULLA-STATISTICAL-GEOMETRY-R001.1` | 1000 | 3 to 1000000 |  |
+| `geometry.min_retained_cosine` | `MEDULLA-STATISTICAL-GEOMETRY-R001.3` | 0.95 |  |  |
+| `governed.execute_deadline_s` | `MEDULLA-ORCH-VOCAB-R821.6` | 60 | [5, 3600] | Tunable |
+| `governed.expiry_batch` | `MEDULLA-ORCH-VOCAB-R821.8` | 500 | [10, 5000] | Tunable |
+| `governed.pending_ttl_s` | `MEDULLA-ORCH-VOCAB-R821.3` |  |  |  |
+| `grounded.min_topic_support` | `MEDULLA-DECISION-ENGINE-R100.101.3` |  |  |  |
+| `infer.batch_wait_ms.bulk` | `MEDULLA-MODEL-SERVING-R004` | 200 | [0, 5000] | Tunable |
+| `infer.batch_wait_ms.interactive` | `MEDULLA-MODEL-SERVING-R004` | 5 | [0, 100] | Tunable |
+| `infer.cache_entries` | `MEDULLA-MODEL-SERVING-R004` | 1280 | [0, 1000000] | Tunable |
+| `infer.control_deadline_ms` | `MEDULLA-MODEL-SERVING-R004` | 50 | [1, 1000] | Tunable |
+| `infer.device_max_bytes` | `MEDULLA-MODEL-SERVING-R003` | 22548578304 | [268435456, 1099511627776] | Tunable |
+| `infer.endpoint_max_output_bytes` | `MEDULLA-MODEL-SERVING-R007` | 268435456 | [1048576, 4294967296] | Tunable |
+| `infer.model_max_bytes` | `MEDULLA-MODEL-SERVING-R002` | 1073741824 | [1048576, 68719476736] | Tunable |
+| `infer.queue_depth` | `MEDULLA-MODEL-SERVING-R004` | 256 | [1, 65536] | Tunable |
+| `infer.record_batch_ms` | `MEDULLA-MODEL-SERVING-R005` | 0 | [0, 1000] | Tunable |
+| `infer.resident_bytes` | `MEDULLA-MODEL-SERVING-R004` | 2147483648 | [16777216, 1099511627776] | Tunable |
+| `infer.threads` | `MEDULLA-MODEL-SERVING-R002` | min(4, physical cores) | [1, 64] | Tunable |
+| `ingest.drain_failed_list_max` | `MEDULLA-INGEST-WORKER-R605.8` | 1000 | [0, 10000] | Tunable |
+| `ingest.drain_page_documents` | `MEDULLA-INGEST-WORKER-R605.7` | 50 | [1, 500] | Tunable |
+| `ingest.receipt_retention` | `MEDULLA-REPO-INGEST-R006.1.1` | 2592000 | [86400, 31536000] | Tunable |
+| `kvcache.recall_max_bytes` | `MEDULLA-DURABLE-KERNEL-R083.10.5` | 1048576 | [4096, 67108864] | Tunable |
+| `machine.memory_reserve_bytes` | `MEDULLA-MACHINE-R011.2` | 0 | [0, 17179869184] | Tunable |
+| `memory.drift_cka_min` | `MEDULLA-DECISION-ENGINE-R651.2.2` | 0.9 |  |  |
+| `memory.export_max_records` | `MEDULLA-DECISION-ENGINE-R651.3` | 10000 |  |  |
+| `memory.importance_floor` | `MEDULLA-DECISION-ENGINE-R651.8` | 0.05 |  |  |
+| `memory.memento_token_cap` | `MEDULLA-DECISION-ENGINE-R651.2.1` | 512 |  |  |
+| `memory.merge_cosine` | `MEDULLA-DECISION-ENGINE-R651.2` | 0.92 |  |  |
+| `network.max_candidates` | `MEDULLA-NETWORK-DESIGN-R001.4` | 64 | 1 to 256 |  |
+| `network.max_depth` | `MEDULLA-NETWORK-DESIGN-R001.4` | 4 | 1 to 8 |  |
+| `network.max_provable_params` | `MEDULLA-NETWORK-DESIGN-R005.4` | 1 | 1,000 to 100,000,000 |  |
+| `network.width_grid` | `MEDULLA-NETWORK-DESIGN-R001.4` |  |  |  |
+| `orchestration_limits.window_samples_max` | `MEDULLA-ORCH-VOCAB-R009.18.1` | 1000 | [10, 10000] |  |
+| `playbook.destructive_quorum` | `MEDULLA-DECISION-ENGINE-R704.14` | 2 | [1, 5] | Tunable |
+| `playbook.heal_deadline_secs` | `MEDULLA-DECISION-ENGINE-R704.12` | 1800 | [60, 7200] | Tunable |
+| `playbook.host_disk_used_max_ppm` | `MEDULLA-DECISION-ENGINE-R704.10` | 900000 | [500000, 990000] | Tunable |
+| `playbook.recurrence_threshold` | `MEDULLA-DECISION-ENGINE-R704.9` | 3 | [2, 100] | Tunable |
+| `playbook.recurrence_window_secs` | `MEDULLA-DECISION-ENGINE-R704.9` | 604800 | [3600, 2592000] | Tunable |
+| `playbook.verify_window_secs` | `MEDULLA-DECISION-ENGINE-R704.15` | 300 | [30, 3600] | Tunable |
+| `program.preplan_max_age_ms` | `MEDULLA-DECISION-ENGINE-R135.7` | 24 |  |  |
+| `promotion.min_cases` | `MEDULLA-DECISION-ENGINE-R811.6` |  |  |  |
+| `proofcheck.format_min` | `MEDULLA-DECISION-ENGINE-R652.20` | 1 |  |  |
+| `proofcheck.max_export_bytes` | `MEDULLA-DECISION-ENGINE-R652.18` |  |  |  |
+| `proofcheck.max_memory_mib` | `MEDULLA-DECISION-ENGINE-R652.18` | 4096 | [256, 65536] |  |
+| `proofcheck.stack_mib` | `MEDULLA-DECISION-ENGINE-R652.18` | 256 | [8, 4096] |  |
+| `proofcheck.timeout_s` | `MEDULLA-DECISION-ENGINE-R652.18` | 600 | [10, 3600] |  |
+| `quantum.backend_queue_cap_s` | `MEDULLA-QUANTUM-WISDOM-R006` | 3600 |  |  |
+| `quantum.queue_budget_s` | `MEDULLA-QUANTUM-WISDOM-R006` | 300 | 1 to 86400 |  |
+| `query.analytical_as_of_exact` | `MEDULLA-FEDERATED-QUERY-R731.2` | false |  | Tunable |
+| `query.entailment_max_triples` | `MEDULLA-FEDERATED-QUERY-R941.3` |  | [10000, 50000000] | Tunable |
+| `query.path_max_hops` | `MEDULLA-FEDERATED-QUERY-R754` |  |  |  |
+| `reasoning.causal_nrmse_max` | `MEDULLA-FEDERATED-QUERY-R608.3` |  |  |  |
+| `reasoning.prover_max_steps` | `MEDULLA-LEAN-JUSTIFICATION-R004` |  |  |  |
+| `recommend.codes_per_level` | `MEDULLA-DECISION-ENGINE-R175.2` | 256 |  |  |
+| `recommend.kmeans_iters` | `MEDULLA-DECISION-ENGINE-R175.2` | 20 |  |  |
+| `recommend.levels` | `MEDULLA-DECISION-ENGINE-R175.2` | 4 |  |  |
+| `recommend.nearest_pull` | `MEDULLA-DECISION-ENGINE-R175.2` | 0.25 |  |  |
+| `recommend.pause_alpha` | `MEDULLA-DECISION-ENGINE-R175.2` | 0.5 |  |  |
+| `replay.max_file_bytes` | `MEDULLA-DURABLE-KERNEL-R885.2` | 1073741824 |  |  |
+| `replay.retention_margin_secs` | `MEDULLA-DURABLE-KERNEL-R885.1` |  |  | Tunable |
+| `resolve_entity.alpha` | `MEDULLA-DECISION-ENGINE-R032.2.2` | 0.1 s |  |  |
+| `resolve_entity.gold_min_pairs` | `MEDULLA-DECISION-ENGINE-R032.2.3` | 200 |  |  |
+| `retrieval.multivector.candidate_pool` | `MEDULLA-FEDERATED-QUERY-R760` | 200 | [1, 10000] | Fixed |
+| `retrieval.multivector.max_vectors` | `MEDULLA-FEDERATED-QUERY-R765` | 1024 | [1, 16384] | Fixed |
+| `retrieval.reranker_model` | `MEDULLA-FEDERATED-QUERY-R081.7.3` | unset |  |  |
+| `review.every_steps` | `MEDULLA-DECISION-ENGINE-R134.11.1` | 20 | [0, 1000] |  |
+| `robotics.clock.max_uncertainty_ms` | `MEDULLA-ROBOTICS-MODALITIES-R008` | 5 | [0, 1000] | Tunable |
+| `robotics.episode.max_steps` | `MEDULLA-ROBOTICS-MODALITIES-R018` | 1000000 | [100, 100000000] | Tunable |
+| `robotics.frames.staleness_ns` | `MEDULLA-ROBOTICS-MODALITIES-R006` | 10000000000 | [1000000, 86400000000000] | Tunable |
+| `robotics.ingest.batch_bytes_max` | `MEDULLA-ROBOTICS-MODALITIES-R009` | 4194304 | [4096, 67108864] | Tunable |
+| `robotics.ingest.batch_records_max` | `MEDULLA-ROBOTICS-MODALITIES-R009` | 500 | [1, 100000] | Tunable |
+| `robotics.ingest.device_queue_max` | `MEDULLA-ROBOTICS-MODALITIES-R009` | 1000 | [1, 100000] | Tunable |
+| `robotics.join.tolerance_ns` | `MEDULLA-ROBOTICS-MODALITIES-R003` | 1000000000 | [1, 3600000000000] | Tunable |
+| `robotics.lane.deadline_ms` | `MEDULLA-ROBOTICS-MODALITIES-R023` | 50 | [1, 5000] | Tunable |
+| `robotics.lane.ring_slots` | `MEDULLA-ROBOTICS-MODALITIES-R023` | 64 | [4, 4096] | Tunable |
+| `robotics.latent.max_dim` | `MEDULLA-ROBOTICS-MODALITIES-R019` | 8192 | [64, 65536] | Tunable |
+| `robotics.latent_index.cone_overfetch` | `MEDULLA-ROBOTICS-MODALITIES-R019.2` | 16 | [1, 256] | Tunable |
+| `robotics.latent_index.hnsw_max_vectors` | `MEDULLA-ROBOTICS-MODALITIES-R019.2` | 100000 | [1000, 100000000] | Tunable |
+| `robotics.pano.max_pixels` | `MEDULLA-ROBOTICS-MODALITIES-R017` | 33554432 | [1048576, 268435456] | Tunable |
+| `robotics.pointcloud.index_threads` | `MEDULLA-ROBOTICS-MODALITIES-R002` | 1 | [1, 16] | Tunable |
+| `robotics.pointcloud.max_points` | `MEDULLA-ROBOTICS-MODALITIES-R001` | 100000000 | [1000, 1000000000] | Tunable |
+| `robotics.pointcloud.voxel_min_m` | `MEDULLA-ROBOTICS-MODALITIES-R002` | 0.5 | [0.01, 100.0] | Tunable |
+| `robotics.prediction.cusum_k_sigma` | `MEDULLA-ROBOTICS-MODALITIES-R020` | 5.0 | [1.0, 20.0] | Tunable |
+| `robotics.prediction.cusum_warmup` | `MEDULLA-ROBOTICS-MODALITIES-R020` | 30 | [2, 10000] | Tunable |
+| `robotics.prediction.match_tolerance_ms` | `MEDULLA-ROBOTICS-MODALITIES-R012` | 50 | [0, 60000] | Fixed |
+| `robotics.prediction.max_horizon` | `MEDULLA-ROBOTICS-MODALITIES-R020` | 64 | [1, 1024] | Fixed |
+| `robotics.prediction.max_steps` | `MEDULLA-ROBOTICS-MODALITIES-R011` | 256 | [1, 4096] | Fixed |
+| `robotics.profile.latent_working_set_seconds` | `MEDULLA-ROBOTICS-MODALITIES-R010.1` | 1 | [0, 10] | Tunable |
+| `robotics.profile.max_rss_bytes` | `MEDULLA-ROBOTICS-MODALITIES-R010` | 268435456 | [33554432, 17179869184] | Tunable |
+| `robotics.proposal.max_age_ms` | `MEDULLA-ROBOTICS-MODALITIES-R022` | 2000 | [10, 3600000] | Tunable |
+| `robotics.proposal.max_state_lag_steps` | `MEDULLA-ROBOTICS-MODALITIES-R022` | 2 | [0, 1000] | Tunable |
+| `robotics.recording.max_topics` | `MEDULLA-ROBOTICS-MODALITIES-R004` | 256 | [1, 4096] | Tunable |
+| `robotics.replay.page_rows` | `MEDULLA-ROBOTICS-MODALITIES-R005` | 1000 | [1, 100000] | Tunable |
+| `robotics.rollout.max_candidates` | `MEDULLA-ROBOTICS-MODALITIES-R021` | 1024 | [1, 65536] | Tunable |
+| `scheduler.draft_max_files` | `MEDULLA-SCM-R020.1` | 256 | [1, 2048] | Tunable |
+| `scheduler.draft_max_hunks` | `MEDULLA-SCM-R020.1` | 4096 | [1, 65536] | Tunable |
+| `scheduler.draft_ttl_days` | `MEDULLA-SCM-R020.1` | 14 | [1, 90] | Tunable |
+| `scheduler.embed_batch_symbols` | `MEDULLA-SCM-R006.1` | 64 | [1, 1024] |  |
+| `scheduler.gate_compile_slots_per_worker` | `MEDULLA-SCM-R015.5` | 1 | [1, 8] | Tunable |
+| `scheduler.gate_queue_max_waiting` | `MEDULLA-SCM-R015.5` | 4096 | [16, 65536] | Tunable |
+| `scheduler.repo_footprint_bytes_per_source_byte` | `MEDULLA-SCM-R006.2` | 20 | [4, 200] | Tunable |
+| `spend.lease_ttl_ms` | `MEDULLA-DURABLE-KERNEL-R867.1.2` | 604800000 | 3600000 to 2592000000 | Tunable |
+| `spend.min_reservation` | `MEDULLA-DURABLE-KERNEL-R867.1.1` | 1000 | 1 to 10000000 | Tunable |
+| `spend.warn_ppm` | `MEDULLA-DURABLE-KERNEL-R867.1.1` | 200000 | 0 to 1000000 | Tunable |
+| `stall.failed_calls` | `MEDULLA-DECISION-ENGINE-R133.9.1` | 10 | [3, 100] | Tunable |
+| `stall.no_progress_s` | `MEDULLA-DECISION-ENGINE-R133.9.1` | 10800 | [0, 604800] | Tunable |
+| `stall.suspend_gap_ms` | `MEDULLA-DECISION-ENGINE-R133.9.1` | 30000 | [1000, 3600000] | Tunable |
+| `storage.fault_exit_deadline_ms` | `MEDULLA-DURABLE-KERNEL-R884.2` | 30000 | [1000, 300000] | Tunable |
+| `team_score.prior_strength` | `MEDULLA-ORCH-VOCAB-R751.751` |  |  |  |
+| `tls.operator_ca_file` | `MEDULLA-DURABLE-KERNEL-R886.1` | unset |  |  |
+| `work.registered_kinds_max` | `MEDULLA-UNIFIED-DATA-PLANE-R766.2` | 256 | [1, 4,096] |  |
+| `worktree.hold_max_ms` | `MEDULLA-PLACEMENT-R786.11` | 14400000 | [60000, 86400000] | Tunable |
+| `worktree.hold_ttl_ms` | `MEDULLA-PLACEMENT-R786.11` | 7200000 | [60000, 86400000] | Tunable |
+
 ## Wire shape
 
 Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<NAME>`; no wire message. Output: `KnobConfig`, one typed field per table row, handed to the listeners at startup.
