@@ -606,6 +606,25 @@ The plan source `Op::UsageScan { view }` (`crates/medulla-exec-incremental/src/e
 
 Manifest, mapping and op types: `crates/medulla-catalog-types/src/domain_pack/manifest.rs`. Pure evaluator: `crates/medulla-core/src/domain_pack/mapping.rs`. Handler and gateway route: `crates/medulla-h-graph-ops/src/graph_ops/domain_pack.rs`. Refusals `DOMAIN_PACK_INTEGRITY_MISMATCH`, `DOMAIN_PACK_INVALID`, `DOMAIN_PACK_CASE_FAILED`.
 
+#### MEDULLA-TYPED-PACKS-R823 — schema members carry vocabulary only
+
+Component: Connector packs
+References: MEDULLA-TYPED-PACKS-R061, MEDULLA-TYPED-PACKS-R104, `SCION-CONNECTOR-CONTROL-R936`, `CONN-CRAFT-SUITE-API-CONNECTOR-CONTENT-R013`
+
+The schema cap stays at 2 MiB. A schema member (`ontology`, `shapes`) holds classes, properties, shapes and the ontology header, and the engine declaration classes the importer reads. Every other individual (tool-use contracts, steps, parameter bindings, prompts, skills, roles, data locations, any typed individual) is catalog data and ships as the `seed://catalog` part (R104), validated by SHACL and bounded at 50,000 triples and 8 MiB.
+
+Call path: connector pack build (`SCION-CONNECTOR-CONTROL-R936`) → served `ConnectorPack.Import` → `validate_index` (`IndexValidator::validate_ontology`) → `first_schema_individual` (R823.1); and `GraphSchema` attach → `compose_pack_documents` → `first_schema_individual`. Seed side: `plan_seed` → `prepare_seed_import` → `validate_seed_part` with the part-scoped `seed:admittedPart` admission (R823.2).
+
+Rollout order (the check is hard cutover code; it merges last):
+
+1. `scion-sdk` ships the seed catalog serving, the contracts move into it, and a build-time check with the same rule (`SCION-CONNECTOR-CONTROL-R936`). It needs a `medulla` wheel whose `PackEntryKind` has `SEED_PART`, so the engine release that carries R104.3 is published first and the SDK floor moves to it.
+2. First priority, live defects: on the published engine, `ciso-assistant-api`, `arr-mcp`, `atlassian-agent`, `mattermost-mcp`, `leanix-agent`, `onetrust-api` and `container-manager-mcp` import but their projection fails (`ATTACH_PACK_SCHEMA_TOO_LARGE`, and `SCHEMA_SOURCES_TOO_LARGE` for `ciso-assistant-api`), so their ontology never reaches the graph; `camunda-mcp` is over the bound once its upstream tool contracts render and is also refused with `ONTOLOGY_ORPHAN`. They move first, and the generated-contract packs among them need only the `scion-sdk` release and a rebuild. `craft-suite-api` (726 bytes under the bound) and `jellyfin-mcp` (3,308 bytes under) are one added class from the same failure and move in the same step: `craft-suite-api` moves its workflow individuals and the generated contracts to the catalog (`CONN-CRAFT-SUITE-API-CONNECTOR-CONTENT-R013`).
+3. The other connectors that hand-author individuals move theirs: `arr-mcp`, `blender-connector`, `container-manager-mcp`, `emerald-exchange`, `immich-api`, `legal-peripherals-mcp`, `objectstore-mcp` and `qbittorrent-agent`. The connectors whose only individuals are generated contracts need the SDK release and nothing else.
+4. R823.6 consumers read the seed catalog, so contracts and data locations stay visible to `AgentExecutionAnswer` and source selection.
+5. R823.1 to R823.5 merge: the refusal is active from then on, for every pack, with no switch. A fleet gate in step 3 lists any connector still shipping an individual in a schema member before the merge.
+
+Sizing: measured with the engine's parser and writer on current sources (external `owl:imports` removed as the pack carries them), 8 connectors exceed the schema cap and 2 are within 4 KiB of it; after the move the largest schema projection is under 20 percent of the cap. The two largest seed catalogs (`ciso-assistant-api`, `arr-mcp`) are over the 8 MiB body bound of one sub-part, so they ship as numbered sub-parts (R104.2 to R104.4): each sub-part keeps the 8 MiB and 50,000-triple bounds and is replaced alone, and the whole import is bounded by `connector_pack.seed_max_total_bytes`.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row, grouped by user story and ordered producer first: a model row precedes the rows that wire it. A row lands in one slice with its caller, so no type lands without a production caller. Tasks that edit the shared dispatch file or `metadata_catalog-v1.ttl` run in series; tasks in different crates run in parallel.

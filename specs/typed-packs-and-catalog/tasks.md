@@ -195,9 +195,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T182 [US4] MEDULLA-TYPED-PACKS-R103.5 Runtime ontology revision evidence
 - [ ] T183 [US4] MEDULLA-TYPED-PACKS-R103.6 Runtime ontology hot-path proof
 - [ ] T184 [US4] MEDULLA-TYPED-PACKS-R104.1 Model
-- [x] T185 [US4] MEDULLA-TYPED-PACKS-R104.2 Seed graph import behaviour
+- [x] T185 [US4] MEDULLA-TYPED-PACKS-R104.2 Seed graph import behaviour: per-sub-part replacement, `retired`, `connector_pack.seed_max_total_bytes`
 - [x] T186 [US4] MEDULLA-TYPED-PACKS-R104.3 Seed graph import wiring: `PackEntryKind::SeedPart`, `validate_seed_entries`, `write_projection_triples`
-- [ ] T187 [US4] MEDULLA-TYPED-PACKS-R104.4 Seed graph refusals
+- [ ] T187 [US4] MEDULLA-TYPED-PACKS-R104.4 Seed graph refusals: per-sub-part and total `SEED_TOO_LARGE`, numbering `SEED_INVALID`
 - [x] T188 [US4] MEDULLA-TYPED-PACKS-R104.5 Seed graph receipt
 - [x] T189 [US4] MEDULLA-TYPED-PACKS-R104.6 Seed graph hot-path proof
 - [ ] T190 [US4] MEDULLA-TYPED-PACKS-R105.1 Delete the orphan warn switch; the parent-link check refuses
@@ -383,3 +383,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
 - [x] T377 MEDULLA-TYPED-PACKS-R822 Every engine-issued commit of one served call carries its own attempt identity
 - [ ] T376 [US7] MEDULLA-TYPED-PACKS-R801.8 Glossary reads come from the ontology: `ReadGlossary` returns label, definition, superclass, source ontology and the defined flag per term, and a term without a definition is reported undefined
+- [ ] T366 MEDULLA-TYPED-PACKS-R823 Schema members carry vocabulary only; instance data ships as the seed catalog (rollup).
+- [ ] T367 MEDULLA-TYPED-PACKS-R823.1 Model: what counts as a schema individual.
+- [ ] T368 MEDULLA-TYPED-PACKS-R823.2 Behavior: the catalog part admits the pack's own catalog vocabulary.
+- [ ] T369 MEDULLA-TYPED-PACKS-R823.3 Wiring: both schema chokepoints call the one rule.
+- [ ] T370 MEDULLA-TYPED-PACKS-R823.4 Refusal: an individual in a schema member refuses and writes nothing.
+- [ ] T371 MEDULLA-TYPED-PACKS-R823.5 Evidence: the refusal names the member, the subject and the class.
+- [ ] T372 MEDULLA-TYPED-PACKS-R823.6 Behavior: consumers of contracts and data locations read the seed catalog.
+- [ ] T373 MEDULLA-TYPED-PACKS-R823.7 Hot-path proof: instance data ships as seed catalog and the same data in a schema member refuses.
