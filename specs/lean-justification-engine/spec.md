@@ -74,6 +74,7 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - **FR-005**: pack import carries proof payloads as typed individuals with the connector check target and verifies their digests at import; a mismatch refuses the payload, and a non-passing receipt is never laundered into a justification. Rows: `MEDULLA-LEAN-JUSTIFICATION-R005`.
 - **FR-006**: the verdict-to-evidence-class mapping is total and additive: `PROVEN` is granted only by a verified proof; testimony, empirical, and contested classes are never upgraded by the prover, and a missing proof never downgrades a claim. Rows: `MEDULLA-LEAN-JUSTIFICATION-R006`.
 - **FR-007**: every justification lands as a `ProofReceipt` through `Claims::RecordEvidence` (one receipt type, one anchor, no mirror); the checker vocabulary is pinned; the connector is the sole axiom source; sorry travels as a receipt; `PROOF_DIGEST_MISMATCH` stays reserved for actual digest mismatches; `JustifyClaim` stays engine-internal. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.
+- **FR-008**: A network check returns typed claims with a level each. The engine records them on the one evidence path. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011`, `MEDULLA-LEAN-JUSTIFICATION-R011.1`, `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
 
 ## Success Criteria
 
@@ -99,6 +100,8 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - **SC-003**: a digest-mismatched payload is refused at import and an unbound receipt is refused at submission; no served surface reports it proven. A `sorry` receipt is never refused with `PROOF_DIGEST_MISMATCH`: it records as-is and reads `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R005`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-004**: the served journey consumes a worker-submitted receipt end to end — no test-fabricated axioms, no `lean4-kernel` drift, and a failing receipt records with standing `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`, `MEDULLA-LEAN-JUSTIFICATION-R012`.
 - **SC-005**: no engine thread waits on a checker, no receipt is accepted from a caller that is not an admitted checker worker, and every request and receipt leaves one audit record. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R012`, `MEDULLA-LEAN-JUSTIFICATION-R010`.
+- **SC-005**: A claim of level checked, tested, assumed or trusted never grants PROVEN standing. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
+- **SC-006**: A receipt from an accepted older toolchain counts and shows that it did not use the pin. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011.3`.
 
 ## Assumptions
 

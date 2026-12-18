@@ -70,4 +70,4 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 
 ## Cross-repo seams
 
-none
+- Receipt: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes CONN-LEAN-MCP-R001 (contracts/receipt-use.md).

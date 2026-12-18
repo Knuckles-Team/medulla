@@ -35,3 +35,13 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T012 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.1 model the subsystem in the planned model file, prove `lj/proves_edge_binds_content_hash` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proves_edge.py::test_stale_edge_never_reports_proven` (planned).
 - [ ] T013 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.2 model the subsystem in the planned model file, prove `lj/answers_carry_current_proofs` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proof_carrying_answers.py::test_standing_reads_proven_only_while_current` (planned).
 - [ ] T013 [US1] MEDULLA-LEAN-JUSTIFICATION-R007 run the repo gates; confirm the engine opens no outbound connection for a check, one receipt type, one predicate, one proof shape, one budget counter family and one retraction authority. Confirm SC-001 through SC-004.
+
+## Network claims
+
+- [ ] T014 [US1] MEDULLA-LEAN-JUSTIFICATION-R011 Network claims keep their level (rollup)
+- [ ] T015 [US1] MEDULLA-LEAN-JUSTIFICATION-R011.1 The network check result type carries a level per claim
+- [ ] T016 [US1] MEDULLA-LEAN-JUSTIFICATION-R011.2 Each claim lands as evidence. The level is kept
+
+## Toolchain set
+
+- [ ] T017 [US1] MEDULLA-LEAN-JUSTIFICATION-R011.3 The engine accepts a set of toolchains and requires one for new proofs

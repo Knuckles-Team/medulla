@@ -21,3 +21,11 @@ Run the served Python tests of the family:
 ```text
 uv run pytest tests/decide -k served
 ```
+
+## Series forecasts
+
+Run the served forecast journey. It builds a synthetic seasonal series at run time, ingests backtest records for the baselines and a pretrained model, and asks `Decide` with `forecast_model`:
+
+```text
+uv run pytest tests/forecast -k served
+```

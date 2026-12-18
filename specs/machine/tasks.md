@@ -42,3 +42,11 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T035 [US1] MEDULLA-MACHINE-R012.1 Hosts file keys `substrate` and `environments`.
 - [ ] T036 [US1] MEDULLA-MACHINE-R012.2 The machine record carries the declarations as facts.
 - [ ] T037 [US1] MEDULLA-MACHINE-R012.3 Competency question: which hosts may run a production instance, and on what substrate.
+
+## Device capability profile
+
+- [ ] T035 [US1] MEDULLA-MACHINE-R011 Device capability profile (rollup)
+- [ ] T036 [US1] MEDULLA-MACHINE-R011.1 Profile classes, properties and shapes
+- [ ] T037 [US1] MEDULLA-MACHINE-R011.2 A probe derives the profile
+- [ ] T038 [US1] MEDULLA-MACHINE-R011.3 A changed profile is a new digest and wakes the drift check
+- [ ] T039 [US1] MEDULLA-MACHINE-R011.4 A declared profile for devices that cannot be probed

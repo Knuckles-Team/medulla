@@ -1082,6 +1082,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1064 [US7] MEDULLA-DECISION-ENGINE-R805.16 Meaning changes carry their evidence: Concept, Shape and Mapping revision subjects store their trace, evaluation and feedback evidence, and the history read returns the chain
 - [ ] T1065 [US7] MEDULLA-DECISION-ENGINE-R817.2 A scheduled interpretation evaluation drafts evaluated meaning revisions; the human review applies them and the next runs measure the effect
 - [ ] T1066 [US8] MEDULLA-DECISION-ENGINE-R814 System-prompt selection rollup: open while R814.9 (the pack prompt RDF projection) is planned
+- [ ] T1101 [US10] MEDULLA-DECISION-ENGINE-R910 Series forecasts are recorded, scored and chosen on evidence (rollup)
+- [ ] T1102 [US10] MEDULLA-DECISION-ENGINE-R910.1 A forecast is one typed `ForecastRecord` with an explicit lifecycle
+- [ ] T1103 [US10] MEDULLA-DECISION-ENGINE-R910.2 Seasonal naive joins the engine's classical forecast algorithms
+- [ ] T1104 [US10] MEDULLA-DECISION-ENGINE-R910.3 A record is scored when its actual values arrive
+- [ ] T1105 [US10] MEDULLA-DECISION-ENGINE-R910.4 A track record keeps scores per model and kind of series, backtest apart from live
+- [ ] T1106 [US10] MEDULLA-DECISION-ENGINE-R910.5 The question `forecast_model` chooses among the offered models on the track record
+- [ ] T1107 [US10] MEDULLA-DECISION-ENGINE-R910.6 Calibrated quantiles, or no forecast when the evidence is thin
+- [ ] T1108 [US10] MEDULLA-DECISION-ENGINE-R910.7 A forecast is never a deterministic input of finance sizing or backtests
+- [ ] T1109 [US10] MEDULLA-DECISION-ENGINE-R910.8 Wiring: the connector tool and the engine meet at two named call sites
+- [ ] T1110 [US10] MEDULLA-DECISION-ENGINE-R910.9 Hot-path proof: selection follows the backtest and abstains when thin
 - [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R905 Add QuestionKind::AgentAdmission and its handler with the endpoint-configured limit, the reserved chat share and the class priorities. Bound to crates/medulla-h-decide-family-tests/src/decide/stat_tests/agent_admission_tests.rs::the_reserved_chat_share_is_never_spent_by_background_admissions.
 - [ ] T1067 [US1] MEDULLA-DECISION-ENGINE-R704.7 Add the test-binding list and the tested flag to the playbook model. Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_playbook_is_tested_only_with_recorded_bindings.
 - [ ] T1068 [US1] MEDULLA-DECISION-ENGINE-R704.8 Split the playbook triage answer into run (tested and approved playbook) and propose, with a per-run receipt for destructive steps. Bound to crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_a_receipt.
@@ -1121,3 +1131,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1066 MEDULLA-DECISION-ENGINE-R121.101.6 Hot-path proof: green is refused without evidence and reopens per criterion.
 - [ ] T1067 MEDULLA-DECISION-ENGINE-R653.9 A repeated finding files a missing-rule gap that settles only with a linked rule.
 - [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R908 re-rank the land-plan phases after each venue event through the engine decision
+
+## Network ranking and independent proof checking
+
+- [ ] T1111 [US1] MEDULLA-DECISION-ENGINE-R906 The question `network.rank` orders surviving network candidates
+- [ ] T1112 [US1] MEDULLA-DECISION-ENGINE-R652.15 Proof standing is materialised as graph facts
+- [ ] T1113 [US1] MEDULLA-DECISION-ENGINE-R652.16 A shape may require a current proof
+- [ ] T1114 [US1] MEDULLA-DECISION-ENGINE-R652.17 A receipt is believed. An independent check confirms it
+- [ ] T1115 [US1] MEDULLA-DECISION-ENGINE-R652.18 The independent checker runs as a bounded worker process
+- [ ] T1116 [US1] MEDULLA-DECISION-ENGINE-R652.19 Hot-path proof: the graph refuses to finalise without a proof
+
+## Checker format window
+
+- [ ] T1117 [US1] MEDULLA-DECISION-ENGINE-R652.20 The independent checker accepts an export by format window and toolchain digest

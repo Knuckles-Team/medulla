@@ -194,6 +194,20 @@ Decisions. Answers are never reused across runs: the answer cache of MEDULLA-DUR
 - A `safety.measurements` param of another type is refused `PARAMETER_INVALID`.
 - Replay applies the same stage to the re-run outcome at the record's `created_at_ms`, so a withheld record replays to the same abstention.
 
+### Series forecasts (`MEDULLA-DECISION-ENGINE-R910`)
+
+1. **Owner.** The engine owns the record, the score, the track record, the choice and the abstention. The connector `data-science-mcp` owns the model runs. arbora needs no row, because the run-time method catalog serves every `eg.*` method (`ARBORA-FLEET-R012.1`).
+2. **Cohesion.** The record, its score and its track record change together and live beside `track_record.rs` and `ForecastSample`. Model licences and weights fetch change for another reason and stay in the connector.
+3. **Dependency direction.** The new family points down to `medulla-decision-stats`, `medulla-numeric` and `medulla-types`. The finance gate points to the class name only. No cycle.
+4. **Interface depth.** One class, one question (`forecast_model`) and one read. New abstraction: the `ForecastModel` family, with two call sites, `crates/medulla-h-decide/src/decide/family/registry.rs` and `crates/medulla-h-decide-runlog/src/decide/family/forecast_model.rs`. The scoring and calibration reuse existing kernels.
+5. **Special cases.** A baseline is an ordinary model with `origin` and `licence_class` like any other, so no branch treats it apart except that it is always offered. A backtest record and a live record share one shape and differ in `origin`.
+6. **State.** The record lifecycle `forecast-record` is an explicit machine in `data-model.md` with the states Issued, Resolved and Expired.
+7. **Environment.** The thresholds are knobs: `forecast.min_support`, `forecast.target_coverage`, `forecast.coverage_tolerance`, `forecast.resolve_grace_steps` and `forecast.licence_use`. A deployment varies them as configuration of this feature.
+
+Boundary with the verified network design spec: a small forecaster built for one device enters as one more model with a weights digest and goes through R910.4 and R910.5 unchanged. That spec owns the device limits and the proof of its network. This spec owns the score and the choice. Neither holds a second scorer or ranker.
+
+Trade-offs: the choice reads the backtest track record, never a published benchmark. The classical engines (ARIMA, Holt-Winters, STL) already run in the engine through `MineForecast`, so the baselines need no new runtime. The engine never links a neural runtime (R910 scope).
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row in table order, producer first. A model row precedes the rows that wire it. A row lands in one slice with its caller, so no type lands without a production caller. Tasks of different question families run in parallel. Tasks that edit the shared `decision_plane.rs` dispatch file run in series.
@@ -418,6 +432,7 @@ membership writes and `ParticipantRead` change nothing — implementing the same
 one-tenant-one-identity rule R651.4's amendment applied to the memory gate. A
 participant of another canonical identity still reads as absent; the
 cross-tenant negative is unchanged.
+- Series forecasts: connector tool `forecast` to `Method::Decide` question `forecast_model` (`crates/medulla-h-decide/src/decide/stat_decide.rs:132`), then `Method::SourceIngest` to `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs:70`); baseline runs through `Method::MineForecast` to `materialize_forecast` (`crates/medulla-h-mining/src/mining/classic.rs:285`).
 
 ### Withdrawn verification evidence
 
@@ -432,3 +447,6 @@ cross-tenant negative is unchanged.
 - Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
 - Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
 Decisions. An alert case is one explicit machine (`MEDULLA-DECISION-ENGINE-R911`), and heal execution is a governed action (`R704.12`). The engine decides each edge. Arbora and the triage agent only carry events and run approved steps. Auto-approve stays limited to declared low-risk playbooks on targets that are not data-bearing, under a governed declaration, after three verified successes per target. Every live state has a deadline, so no case waits for ever.
+- Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `CONN-DATA-SCIENCE-MCP-R013` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
+- Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `CONN-DATA-SCIENCE-MCP-R014` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).
+- Proof export: MEDULLA-DECISION-ENGINE-R652.18 consumes CONN-LEAN-MCP-R010 (contracts/proof-export.md).

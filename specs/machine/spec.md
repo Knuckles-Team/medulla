@@ -77,6 +77,7 @@ An operator writes a small YAML hosts file. The engine validates it, refuses a s
 - **FR-006**: A public hosts-file schema normalizes to deterministic records that enter the tenant graph through source ingestion. Rows: `MEDULLA-MACHINE-R006`, `MEDULLA-MACHINE-R006.1`, `MEDULLA-MACHINE-R006.2`, `MEDULLA-MACHINE-R006.3`, `MEDULLA-MACHINE-R006.4`.
 - **FR-007**: The pure functions reach callers through the Python wheel. Rows: `MEDULLA-MACHINE-R007`.
 - **FR-008**: The vocabulary answers one competency question across three connectors, and a served proof covers the ingest path. Rows: `MEDULLA-MACHINE-R008`, `MEDULLA-MACHINE-R009`.
+- **FR-009**: A machine carries one immutable device capability profile whose facts keep their basis, derived from a probe or declared. Rows: `MEDULLA-MACHINE-R011`, `MEDULLA-MACHINE-R011.1`, `MEDULLA-MACHINE-R011.2`, `MEDULLA-MACHINE-R011.3`, `MEDULLA-MACHINE-R011.4`.
 
 - **FR-009**: A host declares its substrate and the environments it may carry, and the machine answers both. Rows: `MEDULLA-MACHINE-R012`, `MEDULLA-MACHINE-R012.1`, `MEDULLA-MACHINE-R012.2`, `MEDULLA-MACHINE-R012.3`.
 
@@ -87,6 +88,7 @@ An operator writes a small YAML hosts file. The engine validates it, refuses a s
 - **SC-003**: Every illegal pair of lifecycle state and event returns `TRANSITION_REFUSED`. Rows: `MEDULLA-MACHINE-R005.3`.
 - **SC-004**: The ontology edge set equals the Rust edge table. Rows: `MEDULLA-MACHINE-R005.4`.
 - **SC-005**: Normalizing one hosts file twice returns identical bytes. Rows: `MEDULLA-MACHINE-R006.3`.
+- **SC-006**: A missing instruction feature stays absent in the profile and is never defaulted. Rows: `MEDULLA-MACHINE-R011.2`.
 
 ## Assumptions
 

@@ -14,6 +14,8 @@
 - Data source: the recorded trace ring of MEDULLA-DURABLE-KERNEL-R013 (the consensus traces the trace-validation row replays).
 - Planned paths: rows MEDULLA-FORMAL-VERIFICATION-R001.1 to R001.8 land under `formal/`, `crates/medulla-prover/src/`, `scripts/` and `tests/formal/`; the capability-family models land under `formal/models/` (rows MEDULLA-FORMAL-VERIFICATION-R001.9 to R001.11).
 - Existing rows: MEDULLA-LEAN-JUSTIFICATION-R001, MEDULLA-LEAN-JUSTIFICATION-R004, MEDULLA-DURABLE-KERNEL-R013, MEDULLA-DURABLE-KERNEL-R053.
+- Theorem rows: MEDULLA-BRANCH-MERGE-R011.1 (merge laws), MEDULLA-DURABLE-KERNEL-R881.7 (serializable commits).
+- Existing rows: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.3. No `.lean` file exists in the repository today and the theorem rows are planned.
 
 ## Assumptions
 
@@ -21,6 +23,7 @@
 - A-2: The quantum, statistical-geometry and time-series capability families are not present at this branch's base. Status: decided D-2. Decision: this family states their proof obligations now; the rows link when the families land on the default branch.
 - A-3: Float code can never carry an exactness theorem. Status: decided D-3. Decision: every float kernel carries a declared bound proved over the exact-arithmetic model and measured by the oracle.
 - A-4: The repair loop must not invent a second budget. Status: decided D-4. Decision: the loop meters through the MEDULLA-LEAN-JUSTIFICATION-R004 counter family.
+- A-12: The merge algebra can be modelled without the server. Status: decided D-12. Decision: the merge laws are the first theorem. Tenant isolation is second.
 
 ## Decisions
 
@@ -34,6 +37,7 @@
 - D-9: The model-only rows R001.9 to R001.11 prove properties of models of capability families that are absent at this base (D-2); the aggregate-merge kernel in particular does not exist yet, so R001.11 proves the merge algebra and compares it to the existing single-pass `downsample`. The production merge kernel is filed by the time-series family. Rejected: a merge-kernel row in this family — kernel ownership belongs to the tsdb owner.
 - D-10: The proof registry of R001.3 is a CI cache keyed by the model digest and the prover toolchain pin, restored before the check and saved after it; it is never committed. A cache miss re-proves the model, so a lost cache costs time and never yields a stale pass. Rejected: a committed registry (a committed generated artifact, which the workspace forbids) and an engine-side store (the check runs in CI before any engine exists).
 - D-5: The check benchmark baseline is recorded on first run into the planned thresholds file; the Budget clause names the knob and its fixed default. Rejected: inventing benchmark numbers with no measurement behind them.
+- D-12: The merge laws come first because they are closed algebra with no input or output. Their failure will be a real engine defect.
 
 ## Gap sweep
 
@@ -61,6 +65,8 @@
 - The engine runs the prover toolchain at runtime. Rejected: the served engine never spawns a toolchain; only the CI check runner does, out-of-band of the engine.
 - A second proof registry beside the lean-justification receipt surface. Rejected: one registry has one anchor; the receipt surface of MEDULLA-LEAN-JUSTIFICATION-R007 stays the served proof record.
 - Exactness theorems for float kernels. Rejected: decided D-3.
+- Tenant isolation first. Rejected: it needs a model of the whole authorization path and is a larger first proof.
+- Commit serializability first. Rejected: it needs a model of concurrent writers.
 
 ## Review
 

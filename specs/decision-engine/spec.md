@@ -109,6 +109,19 @@ The user is a caller or operator of the decision engine. The outcome is a govern
 
 Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this story through a production entry point.
 
+### User Story 10 - Forecast a series and know which model to trust (Priority: P2)
+
+The user is a person or agent that needs a forecast of a measured series, such as disk use, energy, token load, stock or a body measure. The outcome is a forecast with calibrated quantiles from the model that has earned its place on that kind of series, or an honest no forecast.
+
+**Acceptance scenarios**
+
+1. **Given** a series with a backtest for two baselines and a pretrained model, **When** the engine is asked which model to use, **Then** the pretrained model ranks only if its paired loss difference to both baselines is below zero with at least the minimum number of origins.
+2. **Given** the actual values arrive for a stored forecast, **When** the window is complete, **Then** the record is scored once and the track record of its model and series kind changes.
+3. **Given** a model whose weights licence forbids commercial use, **When** a commercial tenant asks, **Then** the engine refuses it by name.
+4. **Given** too few resolved forecasts, **When** a caller reads a forecast, **Then** the answer is no forecast.
+
+Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this story through a production entry point.
+
 ### Edge Cases
 
 - A candidate outside the caller tenant never reaches feature extraction or counts.
@@ -139,6 +152,9 @@ Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this s
 - **FR-016**: Evolution-tuned decision knobs. Rows: `MEDULLA-DECISION-ENGINE-R179`, `MEDULLA-DECISION-ENGINE-R178`, `MEDULLA-DECISION-ENGINE-R812`.
 - **FR-017**: Task plans carry branch, join, decision and approval-wait steps, and process decisions evaluate DMN tables and gateway branches. Rows: `MEDULLA-DECISION-ENGINE-R134.111.14`, `MEDULLA-DECISION-ENGINE-R180`.
 - **FR-018**: A request text finds a stored program by embedding similarity and binds its parameters; reported replay fallbacks demote it. Rows: `MEDULLA-DECISION-ENGINE-R135.16`, `MEDULLA-DECISION-ENGINE-R135.17`.
+- **FR-019**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
+- **FR-020**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
+- **FR-021**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
 
 ## Success Criteria
 
@@ -150,6 +166,10 @@ Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this s
 - **SC-006**: A rollback of a champion pointer is one compare-and-set. Rows: `MEDULLA-DECISION-ENGINE-R805`.
 - **SC-007**: Decide meets its latency budget at 64 candidates and 32 capabilities. Rows: `MEDULLA-DECISION-ENGINE-R178`.
 - **SC-008**: Each refusal code is unique and registered once. Rows: `MEDULLA-DECISION-ENGINE-R010.100`.
+- **SC-009**: A pretrained forecasting model never ranks ahead of a baseline on a kind of series where its backtest does not beat both. Rows: `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.9`.
+- **SC-010**: A node with a missing, stale, nonstandard or low-level proof yields one violation of that kind. Rows: `MEDULLA-DECISION-ENGINE-R652.16`.
+- **SC-011**: A hostile export never takes down the engine process. Rows: `MEDULLA-DECISION-ENGINE-R652.18`.
+- **SC-012**: An export outside the format window or the accepted toolchains never runs. Rows: `MEDULLA-DECISION-ENGINE-R652.20`.
 
 ## Assumptions
 
@@ -188,3 +208,7 @@ The engine owns certified multi-resolution context-package selection under the t
 Medulla produces a read-only, revision-pinned `ComparativeAnalysisPlan` through public `Method::Decide`. It reuses caller-supplied query-vector and completed `UnifiedQuery` results for zero-model vector discovery. It selects normalized-importance `>= 0.50` candidates for one or two Meristem synthesis calls. It selects only `>= 0.80` candidates for budgeted deep extraction. The versioned thresholds, candidate order/universe, query and space revisions, and each stage and total call ceiling are bound into the plan. The existing 64-candidate decision limit applies.
 
 Medulla returns a typed refusal before exposing a plan for stale or malformed inputs or impossible budgets. Medulla never generates text or invokes a model. Meristem consumes the plan and calls its configured service only afterward at `agent_utilities/knowledge_graph/retrieval/context_compiler_serving.py::compiled_chat_completion`. Meristem owns a separate invocation receipt bound to the plan digest. `MERISTEM-HARNESS-R024.3` trace digests are not a comparative-analysis consumer contract. This Medulla-only slice does not add a Meristem requirement or runtime receipt; the served Meristem consumer remains a dependency hold. R080.1 and R136.3 are adjacent mechanisms only. These definitions remain SPECIFIED until both Medulla and Meristem served receipts exist.
+
+## Series forecasts (MEDULLA-DECISION-ENGINE-R910)
+
+The engine owns the meaning of a forecast and the choice of the model. It runs no neural model: a connector runs the model and the engine stores, scores and chooses. A pretrained forecasting model is optional. It is used only where its own backtest on the tenant's series beats the seasonal naive baseline and a classical statistical model. A published benchmark result is never an acceptance input.
