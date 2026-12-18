@@ -244,6 +244,8 @@ for its platform at `medulla/_bin/medulla-server` (`.exe` on Windows).
 
 ## Release
 
+Release process: article XXXV of the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md) and the [release process](https://github.com/Knuckles-Team/pipelines/blob/main/reference/release-process.md) are the one statement. Build on our own build hosts, smoke the sealed files in a Kubernetes prerelease, take the owner's sign-off, and publish only the files whose sha256 the evidence lists. What differs for the engine: the server wheel is built on a build host for each supported platform, and the pre-seal platform check never decides publication.
+
 Summary in `AGENTS.md` "Release". Bump first, tag last. A tag on a commit with the previous version rebuilds the old version. PyPI then refuses it.
 
 1. Bump first: run `bump2version --config-file .config/bumpversion.cfg --no-tag patch` (or `minor`, `major`, or `--new-version X.Y.Z`). The wheel version is dynamic from `crates/medulla-pyengine/Cargo.toml` `[package].version`. The config also moves root `Cargo.toml`, `Cargo.lock`, `README.md` and `docker/Dockerfile`. Refresh the lock (`cargo update --workspace`) and any fixture that embeds the version. Then open the PR.
