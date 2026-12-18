@@ -291,9 +291,16 @@ impl QueueState {
             QueueEvent::Approve => QueueEventKind::Approve,
             QueueEvent::Release { .. } => QueueEventKind::Release,
         };
-        let fully_approved = matches!(event, QueueEvent::Release { fully_approved: true });
-        transition(&PROPOSAL_QUEUE_MACHINE, self, kind, |guard| guard == fully_approved)
-            .map(|edge| edge.to)
+        let fully_approved = matches!(
+            event,
+            QueueEvent::Release {
+                fully_approved: true
+            }
+        );
+        transition(&PROPOSAL_QUEUE_MACHINE, self, kind, |guard| {
+            guard == fully_approved
+        })
+        .map(|edge| edge.to)
     }
 }
 
@@ -868,8 +875,9 @@ mod tests {
         .unwrap_err()
         .code;
         assert_eq!(early_code, PROPOSAL_UNAPPROVED);
-        let late_code =
-            queue_transition(QueueState::Released, QueueEvent::Approve).unwrap_err().code;
+        let late_code = queue_transition(QueueState::Released, QueueEvent::Approve)
+            .unwrap_err()
+            .code;
         assert_eq!(late_code, WRITEBACK_QUEUE_TRANSITION_REFUSED);
     }
 }

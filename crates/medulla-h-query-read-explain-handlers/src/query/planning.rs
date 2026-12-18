@@ -1131,10 +1131,12 @@ impl QueryHandlerCtx<'_> {
                 )
                 .map_err(|error| Response::err(self.req_id, error.to_string()))?;
                 let view = scoped.view;
-                Some(Arc::new(move |seeds: &[String]| {
-                    super::entity_link::approved_same_as_components(&view, seeds)
-                })
-                    as medulla_server_ops::api::query_txn::foreign_read::SameAsResolver)
+                Some(
+                    Arc::new(move |seeds: &[String]| {
+                        super::entity_link::approved_same_as_components(&view, seeds)
+                    })
+                        as medulla_server_ops::api::query_txn::foreign_read::SameAsResolver,
+                )
             } else {
                 None
             };

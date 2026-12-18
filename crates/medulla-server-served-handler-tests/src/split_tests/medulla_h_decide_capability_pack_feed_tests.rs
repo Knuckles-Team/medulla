@@ -715,7 +715,10 @@ async fn an_active_generation_re_seats_a_pinned_index() {
     served.feed(TENANT).await;
     let held = index.shard(Some(&tenant)).unwrap().snapshot();
     assert_eq!(held.pin().unwrap().embedding_version, version);
-    assert!(held.record(&tool_id("a")).is_some(), "the pack tool is indexed");
+    assert!(
+        held.record(&tool_id("a")).is_some(),
+        "the pack tool is indexed"
+    );
     assert!(
         held.record(&stale).is_none(),
         "a record of the previous space is not carried into the new one"

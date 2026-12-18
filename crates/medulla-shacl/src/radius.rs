@@ -108,7 +108,9 @@ fn path_depth(shapes: &Graph, path: &Term) -> Reach {
     // A sequence: the blank node is itself the list.
     let mut total = 0usize;
     for member in &list_members(shapes, &node)? {
-        total = total.checked_add(path_depth(shapes, member)?).ok_or(MALFORMED)?;
+        total = total
+            .checked_add(path_depth(shapes, member)?)
+            .ok_or(MALFORMED)?;
     }
     Ok(total)
 }
@@ -205,7 +207,11 @@ fn shape_name(subject: &NamedOrBlankNode) -> String {
 /// The hops one named shape reaches from its focus node; `Err` names why it has no bound.
 pub fn shape_reach_of(shapes: &Graph, iri: &str) -> Result<usize, &'static str> {
     let node = NamedNode::new(iri).map_err(|_| MALFORMED)?;
-    shape_depth(shapes, &NamedOrBlankNode::NamedNode(node), &mut BTreeSet::new())
+    shape_depth(
+        shapes,
+        &NamedOrBlankNode::NamedNode(node),
+        &mut BTreeSet::new(),
+    )
 }
 
 /// [`focus_radius`] with the evidence behind an unbounded answer: every shape that has no bound.
@@ -247,7 +253,10 @@ pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
     } else {
         FocusRadius::Unbounded
     };
-    RadiusReport { radius, unbounded_by }
+    RadiusReport {
+        radius,
+        unbounded_by,
+    }
 }
 
 /// The focus radius of a shapes graph: the widest reach of any of its shapes.
@@ -281,7 +290,8 @@ mod tests {
 
     #[test]
     fn a_sequence_adds_and_an_alternative_takes_the_widest() {
-        let sequence = radius("ex:S a sh:NodeShape ; sh:property [ sh:path ( ex:a ex:b ) ; sh:minCount 1 ] .");
+        let sequence =
+            radius("ex:S a sh:NodeShape ; sh:property [ sh:path ( ex:a ex:b ) ; sh:minCount 1 ] .");
         let alternative = radius("ex:S a sh:NodeShape ; sh:property [ sh:path [ sh:alternativePath ( ex:a ( ex:b ex:c ) ) ] ; sh:minCount 1 ] .");
         assert_eq!(sequence, FocusRadius::Bounded(5));
         assert_eq!(alternative, FocusRadius::Bounded(5));
@@ -315,7 +325,10 @@ mod tests {
         ));
         assert_eq!(bounded, FocusRadius::Bounded(7));
         // A target alone is its own reach.
-        assert_eq!(radius(&format!("ex:S a sh:NodeShape ; {target} .")), FocusRadius::Bounded(5));
+        assert_eq!(
+            radius(&format!("ex:S a sh:NodeShape ; {target} .")),
+            FocusRadius::Bounded(5)
+        );
     }
 
     // spec: MEDULLA-TYPED-PACKS-R051.2
@@ -376,7 +389,10 @@ mod tests {
             named,
             vec![
                 ("http://example.org/Deep", "oneOrMorePath"),
-                ("http://example.org/Query", "a pattern that does not connect to $this"),
+                (
+                    "http://example.org/Query",
+                    "a pattern that does not connect to $this"
+                ),
             ]
         );
     }
@@ -386,12 +402,36 @@ mod tests {
     fn the_core_sparql_shapes_have_a_bounded_reach() {
         let core = "https://knuckles-team.github.io/ontology/core#";
         let files: [(&str, &str, usize); 6] = [
-            (include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"), "ApprovalRuleShape", 1),
-            (include_str!("../../medulla-core/ontology/state-machines-v1.shapes.ttl"), "CurrentStateShape", 2),
-            (include_str!("../../medulla-core/ontology/machine-v1.shapes.ttl"), "MachineComponentOwnerShape", 1),
-            (include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"), "MeasuredModelFactShape", 1),
-            (include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"), "RefundShape", 2),
-            (include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"), "RunTraceCompletedShape", 1),
+            (
+                include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"),
+                "ApprovalRuleShape",
+                1,
+            ),
+            (
+                include_str!("../../medulla-core/ontology/state-machines-v1.shapes.ttl"),
+                "CurrentStateShape",
+                2,
+            ),
+            (
+                include_str!("../../medulla-core/ontology/machine-v1.shapes.ttl"),
+                "MachineComponentOwnerShape",
+                1,
+            ),
+            (
+                include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"),
+                "MeasuredModelFactShape",
+                1,
+            ),
+            (
+                include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"),
+                "RefundShape",
+                2,
+            ),
+            (
+                include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"),
+                "RunTraceCompletedShape",
+                1,
+            ),
         ];
         for (document, shape, expected) in files {
             let shapes = graph_from_turtle(document).unwrap();

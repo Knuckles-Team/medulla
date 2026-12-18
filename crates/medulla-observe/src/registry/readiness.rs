@@ -74,14 +74,15 @@ impl ReadinessRegistry {
         reason: Option<DegradeReason>,
     ) -> Result<ReadinessState, TransitionRefused> {
         let mut graphs = self.graphs.lock();
-        let row: &mut GraphReadinessRow = graphs
-            .entry(graph.to_string())
-            .or_insert_with(|| GraphReadinessRow {
-                graph: graph.to_string(),
-                state: ReadinessState::initial(),
-                reason: None,
-                since_unix_ms: now_ms(),
-            });
+        let row: &mut GraphReadinessRow =
+            graphs
+                .entry(graph.to_string())
+                .or_insert_with(|| GraphReadinessRow {
+                    graph: graph.to_string(),
+                    state: ReadinessState::initial(),
+                    reason: None,
+                    since_unix_ms: now_ms(),
+                });
         let from = row.state;
         let next = match from.apply(event) {
             Ok(next) => next,

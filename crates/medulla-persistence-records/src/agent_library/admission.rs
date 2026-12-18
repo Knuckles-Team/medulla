@@ -18,9 +18,7 @@
 use medulla_storage::{
     AGENT_COMPONENT_HEADS, AGENT_COMPONENT_REVISIONS, DECISION_ARTIFACTS, DECISION_RETRY_ALLOWANCES,
 };
-use medulla_types::reservation_machine::{
-    ReservationEvent, ReservationState, RESERVATION_MACHINE,
-};
+use medulla_types::reservation_machine::{ReservationEvent, ReservationState, RESERVATION_MACHINE};
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 

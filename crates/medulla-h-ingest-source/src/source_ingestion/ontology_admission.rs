@@ -633,7 +633,10 @@ fn validate_candidates(
         .collect();
     let witness_without = |surviving: &[usize], skipped: Option<usize>| {
         let mut triples = held.clone();
-        for position in surviving.iter().filter(|position| Some(**position) != skipped) {
+        for position in surviving
+            .iter()
+            .filter(|position| Some(**position) != skipped)
+        {
             triples.extend(candidates[*position].triples.iter().cloned());
         }
         inconsistency_witness_within(&triples, budget)
@@ -658,9 +661,10 @@ fn validate_candidates(
             Ok(None) => break,
             Ok(Some(witness)) => {
                 let individual = bare(&witness).to_string();
-                let position = restoring_candidate(candidates, &surviving, &individual, |skipped| {
-                    witness_without(&surviving, Some(skipped))
-                });
+                let position =
+                    restoring_candidate(candidates, &surviving, &individual, |skipped| {
+                        witness_without(&surviving, Some(skipped))
+                    });
                 let Some(position) = position else { break };
                 rejected.insert(
                     candidates[position].index,

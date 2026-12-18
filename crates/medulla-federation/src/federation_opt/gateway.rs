@@ -130,7 +130,9 @@ impl ConnectorRowSource for HttpConnectorGateway {
     }
 
     fn web_capability(&self, server: &str, tool: &str) -> Option<WebSearchCapability> {
-        let reply = match self.post(&json!({"op": "web_capability", "server": server, "tool": tool})) {
+        let reply = match self
+            .post(&json!({"op": "web_capability", "server": server, "tool": tool}))
+        {
             Ok(reply) => reply,
             Err(error) => {
                 tracing::debug!(target: "medulla::gateway", server, tool, %error, "web capability request failed");

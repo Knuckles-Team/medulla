@@ -253,11 +253,11 @@ async fn published_components(
     let knobs = DesignationKnobs::from_policy(&DecisionPolicy::engine_default());
     let max_rows = knobs.max_records_per_shard;
     let (blocking_store, owned_tenant) = (Arc::clone(store), tenant.to_string());
-    let components = medulla_server_api::api::dispatch_support::blocking_task(
-        BLOCKING_TASK,
-        move || blocking_store.component_heads_with_prefix(&owned_tenant, "", max_rows),
-    )
-    .await?;
+    let components =
+        medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
+            blocking_store.component_heads_with_prefix(&owned_tenant, "", max_rows)
+        })
+        .await?;
     Ok(components
         .into_iter()
         .filter(|component| component.lifecycle == AgentLibraryLifecycle::Published)

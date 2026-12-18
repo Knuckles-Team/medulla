@@ -3359,9 +3359,8 @@ pub fn process_job_store(
     PROCESS_STORE.get_or_init(open).clone()
 }
 
-static PROCESS_STORE: std::sync::OnceLock<
-    std::result::Result<std::sync::Arc<JobStore>, String>,
-> = std::sync::OnceLock::new();
+static PROCESS_STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
+    std::sync::OnceLock::new();
 
 /// Close the process job store if this process opened one, so `jobs.redb` is released and
 /// its clean-shutdown marker is written (MEDULLA-DURABLE-KERNEL-R006.7). The slot above lives
@@ -4782,7 +4781,10 @@ mod tests {
         // The store is still held (as the process slot holds it), and close marks the file.
         store.close();
         assert!(marker.exists(), "close writes the clean-shutdown marker");
-        assert!(store.due_intents(1_000).is_err(), "a closed store refuses reads");
+        assert!(
+            store.due_intents(1_000).is_err(),
+            "a closed store refuses reads"
+        );
         store.close();
     }
 }

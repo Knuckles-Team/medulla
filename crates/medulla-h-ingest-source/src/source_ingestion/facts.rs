@@ -1076,7 +1076,10 @@ pub fn focus_reader(
     let (triples, nodes) = match radius {
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
             let nodes = medulla_rdf::mapping::expand_focus(core, &seeds, hops);
-            (medulla_rdf::mapping::export_focus_triples(core, &nodes)?, nodes)
+            (
+                medulla_rdf::mapping::export_focus_triples(core, &nodes)?,
+                nodes,
+            )
         }
         medulla_shacl::radius::FocusRadius::Unbounded => (
             medulla_rdf::mapping::export_triples(core, "")?,
@@ -1093,7 +1096,9 @@ pub fn focus_reader(
 
 /// The focus radius of the policy admission validates against; with no policy nothing is
 /// validated, and the named nodes' own triples are all that is read.
-pub fn admission_radius(policy: Option<&medulla_shacl::policy::IcvPolicy>) -> medulla_shacl::radius::FocusRadius {
+pub fn admission_radius(
+    policy: Option<&medulla_shacl::policy::IcvPolicy>,
+) -> medulla_shacl::radius::FocusRadius {
     policy.map_or(medulla_shacl::radius::FocusRadius::Bounded(1), |policy| {
         medulla_shacl::radius::focus_radius(&policy.shapes)
     })

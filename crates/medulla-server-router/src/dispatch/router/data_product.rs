@@ -257,7 +257,10 @@ async fn register(
         )
         .await?;
     }
-    commit_authority_write(state, || store.put_data_product(tenant, &product, &contract)).await?;
+    commit_authority_write(state, || {
+        store.put_data_product(tenant, &product, &contract)
+    })
+    .await?;
     Ok(DataProductRegistered {
         product: product.id,
         version: product.version,

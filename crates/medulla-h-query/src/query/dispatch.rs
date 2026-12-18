@@ -910,8 +910,16 @@ async fn handle_cross_modal_with_lease(
         Err(refusal) => return Ok(refusal),
     };
     // Verified-carrier legs (tsdb scope + the caller's owner-scoped foreign registry, EH-373).
-    let legs = ServedPlanLegs::resolve(state, ctx.graph_name, ctx.read_authority, &plan, None, &[], None)
-        .await?;
+    let legs = ServedPlanLegs::resolve(
+        state,
+        ctx.graph_name,
+        ctx.read_authority,
+        &plan,
+        None,
+        &[],
+        None,
+    )
+    .await?;
     let (snap, _version) = lease_filtered_snapshot(core, policy_lease, store)?;
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
     let resp = match run_unified_off_lock(state, req_id, core, snap, plan, legs, &scope).await {

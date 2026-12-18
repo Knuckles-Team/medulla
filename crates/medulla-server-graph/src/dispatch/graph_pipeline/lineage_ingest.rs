@@ -89,16 +89,14 @@ async fn lower(
     // A build without attached catalogs holds no catalog to resolve a statement against: every
     // batch that carries SQL is refused, so it needs neither the query seam nor the caller.
     #[cfg(not(feature = "federation"))]
-    let derive = |_: &str,
-                  _: medulla_catalog_source_types::lineage::LineageDialect,
-                  _: &str,
-                  _: &str| {
-        Err::<medulla_catalog_source_types::lineage::LineageResult, _>(
-            ColumnDeriveFailure::Refused(
-                "LINEAGE_CATALOG_MISSING: this build holds no attached catalogs".to_string(),
-            ),
-        )
-    };
+    let derive =
+        |_: &str, _: medulla_catalog_source_types::lineage::LineageDialect, _: &str, _: &str| {
+            Err::<medulla_catalog_source_types::lineage::LineageResult, _>(
+                ColumnDeriveFailure::Refused(
+                    "LINEAGE_CATALOG_MISSING: this build holds no attached catalogs".to_string(),
+                ),
+            )
+        };
     #[cfg(feature = "federation")]
     let seam = medulla_server_ops::api::query_txn::query_seam(ctx.state).await;
     #[cfg(feature = "federation")]

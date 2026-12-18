@@ -1197,8 +1197,10 @@ impl ActivityState {
         event: ActivityEvent,
         in_transaction: bool,
     ) -> Result<ActivityState, TransitionRefused> {
-        transition(&ACTIVITY_MACHINE, self, event, |guard| guard == in_transaction)
-            .map(|edge| edge.to)
+        transition(&ACTIVITY_MACHINE, self, event, |guard| {
+            guard == in_transaction
+        })
+        .map(|edge| edge.to)
     }
 }
 
@@ -1230,7 +1232,11 @@ impl MachineEvent for ActivityEvent {
 /// statement-end edges split on it, every other edge is unguarded.
 pub const ACTIVITY_MACHINE: MachineDef<ActivityState, ActivityEvent, bool> = MachineDef {
     name: "activity_session",
-    states: &[ActivityState::Idle, ActivityState::Active, ActivityState::IdleInTransaction],
+    states: &[
+        ActivityState::Idle,
+        ActivityState::Active,
+        ActivityState::IdleInTransaction,
+    ],
     initial: ActivityState::Idle,
     terminals: &[],
     events: &[ActivityEvent::StatementStart, ActivityEvent::StatementEnd],
@@ -1406,7 +1412,10 @@ fn pg_stat_activity_batch(
                 starts.iter().map(String::as_str).collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
-                sessions.iter().map(|r| r.state.as_str()).collect::<Vec<_>>(),
+                sessions
+                    .iter()
+                    .map(|r| r.state.as_str())
+                    .collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
                 sessions
@@ -3238,7 +3247,9 @@ mod tests {
     #[test]
     fn statement_start_from_idle_reaches_active() {
         assert_eq!(
-            ActivityState::Idle.apply(ActivityEvent::StatementStart, false).unwrap(),
+            ActivityState::Idle
+                .apply(ActivityEvent::StatementStart, false)
+                .unwrap(),
             ActivityState::Active
         );
     }
@@ -3247,7 +3258,9 @@ mod tests {
     #[test]
     fn statement_start_from_idle_in_transaction_reaches_active() {
         assert_eq!(
-            ActivityState::IdleInTransaction.apply(ActivityEvent::StatementStart, true).unwrap(),
+            ActivityState::IdleInTransaction
+                .apply(ActivityEvent::StatementStart, true)
+                .unwrap(),
             ActivityState::Active
         );
     }
@@ -3256,7 +3269,9 @@ mod tests {
     #[test]
     fn statement_end_from_active_returns_to_idle_outside_a_transaction() {
         assert_eq!(
-            ActivityState::Active.apply(ActivityEvent::StatementEnd, false).unwrap(),
+            ActivityState::Active
+                .apply(ActivityEvent::StatementEnd, false)
+                .unwrap(),
             ActivityState::Idle
         );
     }
@@ -3265,7 +3280,9 @@ mod tests {
     #[test]
     fn statement_end_from_active_returns_to_idle_in_transaction() {
         assert_eq!(
-            ActivityState::Active.apply(ActivityEvent::StatementEnd, true).unwrap(),
+            ActivityState::Active
+                .apply(ActivityEvent::StatementEnd, true)
+                .unwrap(),
             ActivityState::IdleInTransaction
         );
     }
@@ -3275,7 +3292,9 @@ mod tests {
     fn statement_end_from_idle_is_refused() {
         // A session that never began a statement has no StatementEnd edge out of
         // Idle: the typed refusal names the machine, the state and the event.
-        let refused = ActivityState::Idle.apply(ActivityEvent::StatementEnd, false).unwrap_err();
+        let refused = ActivityState::Idle
+            .apply(ActivityEvent::StatementEnd, false)
+            .unwrap_err();
         assert_eq!(refused.machine, "activity_session");
         assert_eq!(refused.from, "idle");
         assert_eq!(refused.event, "statement_end");

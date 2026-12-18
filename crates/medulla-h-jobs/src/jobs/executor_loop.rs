@@ -71,11 +71,7 @@ pub(super) fn ensure_job_workers(
         // deployment (zero analytics workers) runs none.
         if workers > 0 {
             medulla_observe::lifecycle::spawn_until_stopped(
-                super::downtime_worker::downtime_worker_loop(
-                    state.clone(),
-                    store.clone(),
-                    timing,
-                ),
+                super::downtime_worker::downtime_worker_loop(state.clone(), store.clone(), timing),
             );
         }
     });

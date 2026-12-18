@@ -223,8 +223,10 @@ pub(super) fn replace_undecodable_rows(
         .get((tenant, connector))
         .map_err(|error| error.to_string())?
         .is_some_and(|row| {
-            medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(row.value())
-                .is_err()
+            medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(
+                row.value(),
+            )
+            .is_err()
         });
     drop(heads);
     let mut members = write.open_table(medulla_storage::CONNECTOR_PACK_MEMBERS)?;
