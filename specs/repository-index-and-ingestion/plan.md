@@ -293,3 +293,20 @@ refuses an empty universe the way `tools/xtask/src/mint_lease_call_sites.rs` doe
 the scan paths drifted or the feature was deleted"). No baseline files, no
 `--update-baseline` flag; the reviewed-ledger shape of
 `tools/xtask/src/integration_baseline.rs` is the only permitted exception shape.
+
+## 3.3.7 hardening decisions (implementation-ready rows)
+
+One sentence each; the rejected design follows the chosen one.
+
+- **`MeasureIngestThroughput` is served by `MEDULLA-REPO-INGEST-R006.1`.** The method types, the policy-table descriptor and the generated Python client already exist, `MEDULLA-IDENTITY-R768` already classifies the method `RLS_ROUTED` for serving, and `MEDULLA-DECISION-ENGINE-R826.1` and `ARBORA-OPS-R886` consume its answer; the removal proposed in `MEDULLA-CONTRACT-R092` is rejected because it is a wire change that deletes a variant three rows depend on, where serving it adds one handler.
+- **Ordering with `MEDULLA-CONTRACT-R092`.** Its gate check "policy-table method with no registered handler" must not see `MeasureIngestThroughput` unserved, so R006.1 lands before that gate lands; if it cannot, the gate's declared exception list names the method until R006.1 lands. Rejected: removing the method to satisfy the gate.
+- **The receipt is carried in `TaskQueueAck.detail`, prefix `stage_receipt:` plus JSON.** This adds no field to a released method and reuses the ack the worker already sends; rejected: a new field on `TaskQueueAck` (wire change) and a new `RecordStageReceipt` method (a second ingest route).
+- **`completed_at_ms` is the engine clock at ack, never the worker's clock.** A worker clock could place a completion outside the window; rejected: trusting a worker-supplied time.
+- **Receipt retention is not decided by R006.1.** Recommended value: a 7-day prune of `StageReceipt` nodes older than the window by the maintenance operation of `ARBORA-OPS-R886`; until it exists a label scan that reaches 4000000 nodes reports `unknown`. Rejected: deleting receipts inside `measure` (a read must commit nothing).
+- **`measure` and the ack write both use `default_ingest_graph()`.** The method has no `graph` field and the drain nodes already live there; rejected: reading the request header graph, which would split writes and reads across graphs.
+- **R803.1 adds the knobs `code.embed_doc_chars` and `code.rrf_k`; R810 adds `code.answer_budget_tokens`; R006.1 registers `ingest.daily_paper_target` and `ingest.window_fresh_for`.** The constants for the last two already exist in `crates/medulla-types/src/ingest_throughput.rs` and only the registry entries are missing.
+- **New refusal codes are declared in `server_error_code.rs`.** `CHANGESET_UNKNOWN`, `INDEX_BASE_MISMATCH` (moved from the constant in `delta.rs`), `SYMBOL_INDEX_MALFORMED`, `CODE_INDEX_STALE` and `INGEST_STAGE_RECEIPT_INVALID`; `ACCESS_DENIED` replaces the undeclared `PERMISSION_DENIED` that R804.2 named. Rejected: per-handler string literals.
+- **R807 and R808 extend the request scope with optional fields** (`IndexRepositoryScope.symbol_index`, `IndexCommit.hunks`) rather than adding methods; rejected: `ImportSymbolIndex` and `IngestHistoryHunks` methods, which would be second ingest routes.
+- **R809 keeps the index in memory, derived, keyed by tenant scope and generation.** Rejected: persisting it, because a persisted derived index needs its own migration and a second source of truth.
+- **R012.4 judges a model `verified` only by an exact artifact-digest match with a passing, sorry-free `lean4` receipt.** Rejected: matching by path, which would leave a changed file marked verified.
+- **R012.5 keeps the dialect coverage record as a compiled table checked by a test.** Rejected: a committed generated document, which the no-committed-generated-artifacts rule forbids.
