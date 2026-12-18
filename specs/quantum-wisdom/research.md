@@ -94,7 +94,7 @@ These limits are part of the spec's honesty contract, not caveats:
 
 ## Assumptions
 
-- A-1: The quantum feature surface is default-off and stays so. Status: resolved-by-fact `Cargo.toml:1353`. Decision: the family specifies behaviour when the features are on and enables nothing by default.
+- A-1: The quantum feature surface is default-off and stays so for the crate-level `default` of every quantum crate; the root `full` carries the features since MEDULLA-QUANTUM-WISDOM-R010 (this assumption is superseded for the root package). Status: resolved-by-fact `Cargo.toml:1353`. Decision: the family specifies behaviour when the features are on and enables nothing by default.
 - A-2: Results are always proposals today. Status: resolved-by-fact `crates/medulla-quantum-core/src/result.rs:204`. Decision: R002 keeps the proposal as the default state; admission requires a recorded verdict.
 - A-3: `into_hard_constraint` is reserved for exact results. Status: resolved-by-fact `crates/medulla-quantum-core/src/result.rs:192`. Decision: R009 is the only path that lifts the reservation, and only with a recorded certificate.
 - A-4: The hardware adapters exist but nothing registers them. Status: resolved-by-fact `crates/medulla-quantum-hardware/src/registry.rs:611`. Decision: R004 wires registration behind secret-store credentials; no adapter code changes.

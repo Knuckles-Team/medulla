@@ -198,3 +198,13 @@ now reads "opens no connection" rather than "constructs no HTTP
 client" — the row's own Shape reuses each adapter's `::new()`, which
 constructs the provider's idle, never-connected transport once with
 the registration; the probe itself performs no network I/O.
+
+## Amendments 2026-12-18 (3.3.7 hardening)
+
+- Wiring (R001, R004, R008, R010). Three new features carry the three crates that MEDULLA-CONTRACT-R085.7 names: `quantum-jobs` (`medulla-h-jobs`, call site `jobs/executor_loop.rs`), `quantum-hardware` and `quantum-workloads` (`medulla-h-compute`, call site `quantum.rs`). The root `full` carries them (R010 lists five features). Rejected: a single umbrella `quantum` feature that pulls all three, because the base `quantum` feature of the root package means "contracts only" and a build that wants simulators without network adapters must stay possible.
+- R001 writes through the job worker, not through the synchronous `Quantum` handler, because that handler has no graph write and its policy row has no durability domain. Rejected: giving the handler a write path, which would change the policy row of a method the public contract owns.
+- R002 puts the verifier trait in `medulla-quantum-core` and the three adapters in `medulla-h-jobs`, because SHACL and OWL checks live in crates that `medulla-quantum-core` must not depend on.
+- R005 adds rule R6 instead of widening R0, because R0 means "caller names hardware" and the overflow route is automatic.
+- R007 adds a served op `ground_state` (wire change) instead of hiding VQE inside `expectation`, so the 600 s bound is enforced by the loop's owner.
+- R009 certificate error bound is `8 * G * 2^-53`, a conservative per-gate bound; rejected: a data-dependent bound, which a test cannot state before the run.
+- R009 and R008 add response fields (wire change, additive); rejected: new ops, which would duplicate the request shapes.
