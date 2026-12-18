@@ -1,5 +1,6 @@
 # Contract — Panoramic multi-sensor episode source
 
+Provider: medulla MEDULLA-ROBOTICS-MODALITIES-R018
 Consumer: medulla MEDULLA-ROBOTICS-MODALITIES-R018
 
 The gateway process runs the source-adapter lifecycle of the connector

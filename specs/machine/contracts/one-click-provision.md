@@ -9,6 +9,7 @@ Provider: medulla MEDULLA-MACHINE-R012.3
 Provider: medulla MEDULLA-PLACEMENT-R700.3
 Provider: medulla MEDULLA-PLACEMENT-R700.7
 Provider: medulla MEDULLA-PLACEMENT-R700.8
+Consumer: medulla MEDULLA-MACHINE-R006
 
 ## Wire shape
 

@@ -1,5 +1,6 @@
 # Seam: a device profile derived from a probe
 
+Provider: medulla MEDULLA-MACHINE-R011.2
 Consumer: medulla MEDULLA-MACHINE-R011.2
 
 ## Wire shape

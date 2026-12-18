@@ -1,6 +1,7 @@
 # Seam: the choice of a forecasting model
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R910.5
+Consumer: medulla MEDULLA-DECISION-ENGINE-R910.5
 
 ## Wire shape
 

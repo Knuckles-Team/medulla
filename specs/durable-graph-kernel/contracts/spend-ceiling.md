@@ -3,6 +3,7 @@
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.3
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.4
+Consumer: medulla MEDULLA-DURABLE-KERNEL-R867.1
 
 ## Wire shape
 

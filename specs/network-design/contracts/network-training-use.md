@@ -1,5 +1,6 @@
 # Seam: training and export as the design engine uses them
 
+Provider: medulla MEDULLA-NETWORK-DESIGN-R004.2
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R004.2
 
 ## Wire shape

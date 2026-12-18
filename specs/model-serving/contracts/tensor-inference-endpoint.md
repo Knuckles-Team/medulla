@@ -1,5 +1,6 @@
 # Contract — Tensor inference endpoint
 
+Provider: medulla MEDULLA-MODEL-SERVING-R007
 Consumer: medulla MEDULLA-MODEL-SERVING-R007
 
 A model too large for the engine host runs on a remote tensor service. The

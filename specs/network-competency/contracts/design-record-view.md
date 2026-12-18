@@ -3,6 +3,7 @@
 Provider: medulla MEDULLA-CQ-NETWORK-R001.1
 Provider: medulla MEDULLA-CQ-NETWORK-R001.2
 Provider: medulla MEDULLA-CQ-NETWORK-R001.3
+Consumer: medulla MEDULLA-CQ-NETWORK-R001.1
 
 ## Wire shape
 

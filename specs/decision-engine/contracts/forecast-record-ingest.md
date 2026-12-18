@@ -1,6 +1,7 @@
 # Seam: forecast record ingest
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R910.8
+Consumer: medulla MEDULLA-DECISION-ENGINE-R910.8
 
 ## Wire shape
 

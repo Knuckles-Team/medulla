@@ -1,5 +1,6 @@
 # Contract — Governed robot actuation
 
+Provider: medulla MEDULLA-ROBOTICS-MODALITIES-R022
 Consumer: medulla MEDULLA-ROBOTICS-MODALITIES-R022
 
 A robot moves only through one governed path. The engine decides which

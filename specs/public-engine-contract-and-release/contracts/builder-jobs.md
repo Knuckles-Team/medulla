@@ -3,6 +3,7 @@
 Provider: medulla MEDULLA-CONTRACT-R070.14
 Provider: medulla MEDULLA-CONTRACT-R070.8
 Provider: medulla MEDULLA-CONTRACT-R070.9
+Consumer: medulla MEDULLA-CONTRACT-R070.14
 
 ## Wire shape
 

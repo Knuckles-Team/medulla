@@ -1,5 +1,6 @@
 # Seam: a measurement taken on the device
 
+Provider: medulla MEDULLA-NETWORK-DESIGN-R002.3
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R002.3
 
 ## Wire shape
