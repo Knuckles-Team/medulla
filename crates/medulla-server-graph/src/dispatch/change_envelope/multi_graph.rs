@@ -512,7 +512,7 @@ mod fanout_cap_tests {
 mod prepared_saga_refusal_tests {
     use super::prepared_saga_refusal;
 
-    // MEDULLA-DURABLE-KERNEL-R068.1
+    // spec: MEDULLA-DURABLE-KERNEL-R068.1
     #[test]
     fn a_prepared_saga_refusal_leads_with_its_code_and_names_the_saga() {
         let text = prepared_saga_refusal("saga-7");
