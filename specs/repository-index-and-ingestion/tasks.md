@@ -120,3 +120,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T114 [US5] MEDULLA-REPO-INGEST-R012.1 The Lean 4 dialect is recognized and parses.
 - [ ] T115 [US5] MEDULLA-REPO-INGEST-R012.2 Lean declarations are typed nodes and proof terms are references, never text.
 - [ ] T116 [US5] MEDULLA-REPO-INGEST-R012.3 A declared Lean 4 formalization corpus ingests as a code graph mapped to statute-corpus paths.
+- [ ] T117 [US1] MEDULLA-REPO-INGEST-R012.4 Add the formal-model declaration and its check-receipt recording. Bound to tests/repo_index/test_lean_formal_models_served.py::test_declared_models_carry_their_check_receipts.
+- [ ] T118 [US1] MEDULLA-REPO-INGEST-R012.5 Add the dialect coverage record re-derived from the grammar table. Bound to tests/repo_index/test_dialect_coverage.py::test_every_parsed_dialect_is_enumerated.

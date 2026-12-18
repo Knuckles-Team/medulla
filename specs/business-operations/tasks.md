@@ -32,3 +32,5 @@ Tasks mirror the rows of requirements.md, producer first: vocabulary, then rules
 - [ ] T026 [US1] MEDULLA-BUSINESS-OPS-R001.10 Incident opening time and priority
 - [ ] T027 [US3] MEDULLA-BUSINESS-OPS-R004 Approval gate question, answered from the graph's approval rules.
 - [ ] T027 [US1] MEDULLA-BUSINESS-OPS-R004 Approval gate question, answered from the graph's approval rules
+- [ ] T028 [US1] MEDULLA-BUSINESS-OPS-R005 Bind the tax classes to venue-sourced records and the item and invoice joins. Bound to crates/medulla-core/tests/business_ops_vocab.rs::tax_terms_carry_venue_provenance.
+- [ ] T029 [US1] MEDULLA-BUSINESS-OPS-R006 Add the loop fixture and the served question over the existing joins. Bound to crates/medulla-core/tests/business_ops_vocab.rs::the_loop_question_names_each_link_or_the_first_missing_one.

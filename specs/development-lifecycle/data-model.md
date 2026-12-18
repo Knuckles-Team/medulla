@@ -57,3 +57,38 @@ The derived stage is not a record. `derive_stage` computes it on each read (R019
 ## Row-level spec vocabulary (R014.10)
 
 A spec row is a `:Requirement`. Its computed state is a `:RowStatus` (`:SpecifiedStatus`, `:LandedStatus`, `:VerifiedStatus`). A row links to rows it needs by `dependsOnRow`. It links to the provider and consumer `:SeamSide` of each seam. It links to its `:BoundTest` by `boundTest`, and by `verifiedBy` when the test file exists. It links to each `:Commit` by `implementedByCommit`. A `:Commit` carries one `commitHash`. A row links to its `:RefusalCode`, `:ShapeStatement` and `:GlossaryTerm` records. Every new class extends a class that rolls up to the core.
+
+## Release builders (R018.5 to R018.8)
+
+| Class | Parent | Meaning |
+|---|---|---|
+| `:Builder` | `bfo:0000040` | One machine class that builds artifacts for named targets |
+| `:BuildJob` | `bfo:0000015` | One build job record of R018.4, with its builder, target and members |
+| `:ArtifactMember` | `bfo:0000031` | One named artifact of a build job, with its sha256 digest and size |
+
+| Property | Domain | Range |
+|---|---|---|
+| `:buildsTarget` | `:Builder` | `xsd:string` |
+| `:hostClass` | `:Builder` | `xsd:string` (`owned` or `hosted`) |
+| `:builtBy` | `:BuildJob` | `:Builder` |
+| `:memberOf` | `:ArtifactMember` | `:BuildJob` |
+| `:requiredTarget`, `:optionalTarget` | `:Release` | `xsd:string` |
+
+Rust records: `Builder{id, targets, capabilities, host_class, concurrency, toolchain_digest, state}`, `BuildJobFields{builder, target, source_tree, toolchain_digest, log_digest, members: Vec<ArtifactMember>}` and `ArtifactMember{name, sha256, size}`. The artifact set of a Release is derived on each read and is not stored.
+
+## State machine: builder
+
+Owner: `BuilderMachine::apply` in `crates/medulla-source-types/src/builder_machine.rs` (MEDULLA-SDLC-R018.5). Stored field: the builder node's `state`.
+
+| From | Event | To |
+|---|---|---|
+| Registered | Activated | Active |
+| Active | DrainRequested | Draining |
+| Draining | Resumed | Active |
+| Draining | Retired | Retired |
+| Registered | Retired | Retired |
+
+Initial: Registered (set when the builder record is first written)
+Terminal: Retired
+Refusal: TRANSITION_REFUSED
+Illegal pairs: Registered+DrainRequested, Registered+Resumed, Active+Activated, Active+Retired, Draining+Activated, Retired+Activated, Retired+Resumed

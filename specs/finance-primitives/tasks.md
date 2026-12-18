@@ -211,3 +211,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T475 [US1] MEDULLA-FINANCE-PRIMITIVES-R908.3 model the subsystem in the planned model file, prove `fin/ledger_conservation` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_ledger_conservation.py::test_postings_conserve_the_ledger` (planned).
 - [x] T473 [US1] MEDULLA-FINANCE-PRIMITIVES-R900.6.1 The finance nightly sizes cargo jobs to the warm runner via the cgroup-build-jobs step
 - [ ] T490 [US1] MEDULLA-FINANCE-PRIMITIVES-R002.1 Shared-kernel inventory rollup: open until R002.1.1 to R002.1.29 are built and bound
+- [ ] T490 [US1] MEDULLA-FINANCE-PRIMITIVES-R015.2 State the propose-only invariant at the admission boundary and test refusal without a receipt. Bound to tests/finance_order_proposal_served.rs::placement_without_a_receipt_is_refused.

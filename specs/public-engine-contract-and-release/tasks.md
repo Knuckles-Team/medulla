@@ -246,6 +246,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T248 MEDULLA-CONTRACT-R070.5 A local publication uploads only files a passing candidate run tested.
 - [ ] T215 MEDULLA-CONTRACT-R070.10 The packaged server starts, writes, restarts and reads on every platform we ship, and no platform without a working server is published.
 - [ ] T216 MEDULLA-CONTRACT-R070.11 Windows has real private directories, file identity and owner-only files; what Windows cannot hold is refused by name.
+- [ ] T245 [US1] MEDULLA-CONTRACT-R070.14 Build the Windows release set on a Linux builder in a clean offline container.
+- [ ] T246 [US1] MEDULLA-CONTRACT-R070.6 Split release symbols by the target, not by the host.
+- [ ] T247 [US1] MEDULLA-CONTRACT-R070.7 Reach every compiler with the path remap in the form its driver honours.
+- [ ] T248 [US1] MEDULLA-CONTRACT-R070.8 Test the Windows wheel on a Windows VM from a fresh overlay.
+- [ ] T249 [US1] MEDULLA-CONTRACT-R070.9 Build builder artifacts twice and compare the receipts.
 - [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
 - [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
 - [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
