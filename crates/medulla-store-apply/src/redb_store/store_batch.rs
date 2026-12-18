@@ -641,13 +641,10 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
             // (`graph_owner_tenant`); the R765.6 owner upgrade step then skips
             // the row instead of refusing the engine's own `tenant__` storage
             // naming as malformed.
-            let owner = batch
-                .graph_owner_tenant
-                .clone()
-                .or_else(|| {
-                    (graph_type == GraphType::Tenant)
-                        .then(|| batch.identity.tenant().as_str().to_string())
-                });
+            let owner = batch.graph_owner_tenant.clone().or_else(|| {
+                (graph_type == GraphType::Tenant)
+                    .then(|| batch.identity.tenant().as_str().to_string())
+            });
             let encoded = encode_meta_record(
                 &graph_name,
                 graph_type,

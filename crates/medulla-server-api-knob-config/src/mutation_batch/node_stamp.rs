@@ -52,12 +52,7 @@ type Properties = std::collections::BTreeMap<String, Value>;
 /// not decode as a property map (an undecodable blob is refused elsewhere, never masked here).
 /// `exists` tells the stamp the graph already holds a node under this id (see
 /// [`stamp_one_create_aware`]): the owner stamp then leaves the stored owner alone.
-fn stamped(
-    blob: &[u8],
-    writer: &NodeWriter<'_>,
-    principal: &str,
-    exists: bool,
-) -> Option<Vec<u8>> {
+fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str, exists: bool) -> Option<Vec<u8>> {
     let mut map: Properties = medulla_types::msgpack::decode_property_object(blob)
         .ok()?
         .into_iter()
@@ -627,11 +622,8 @@ mod tests {
             Some("principal:sha256:abc")
         );
         // The single-node shapes honour the same probe: a held id is not re-owned.
-        let single = stamp_one_create_aware(
-            add(json!({"type": "Doc"})),
-            &WRITER,
-            &|id: &str| id == "n",
-        );
+        let single =
+            stamp_one_create_aware(add(json!({"type": "Doc"})), &WRITER, &|id: &str| id == "n");
         let props = props_of(&single);
         assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
         assert!(!props.contains_key(RLS_OWNER_ID_KEY));
@@ -645,18 +637,13 @@ mod tests {
     #[cfg(feature = "security")]
     #[test]
     fn a_row_owned_by_the_writer_is_not_held_by_someone_else() {
-        let row = rmp_serde::to_vec_named(&json!({"_owner_id": "principal:sha256:abc"}))
-            .unwrap();
+        let row = rmp_serde::to_vec_named(&json!({"_owner_id": "principal:sha256:abc"})).unwrap();
         assert!(row_owned_by(&row, "principal:sha256:abc"));
         assert!(!row_owned_by(&row, "principal:sha256:other"));
         let unowned = rmp_serde::to_vec_named(&json!({"type": "Doc"})).unwrap();
         assert!(!row_owned_by(&unowned, "principal:sha256:abc"));
         // The writer's own row (probe false) is re-stamped with its owner on a replace.
-        let own = stamp_one_create_aware(
-            add(json!({"type": "Doc"})),
-            &WRITER,
-            &|_: &str| false,
-        );
+        let own = stamp_one_create_aware(add(json!({"type": "Doc"})), &WRITER, &|_: &str| false);
         assert_eq!(props_of(&own)[RLS_OWNER_ID_KEY], "principal:sha256:abc");
     }
 

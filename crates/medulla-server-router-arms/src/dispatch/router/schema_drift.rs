@@ -140,15 +140,13 @@ fn composed_digest_of(response: &Response) -> Result<String, String> {
             })?;
             Ok(committed.composed_digest)
         }
-        Some(ResultPayload::Json(value)) => {
-            value
-                .get("composed_digest")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .ok_or_else(|| {
-                    "INVALID_ARGUMENT: the schema answer names no composed digest".to_string()
-                })
-        }
+        Some(ResultPayload::Json(value)) => value
+            .get("composed_digest")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                "INVALID_ARGUMENT: the schema answer names no composed digest".to_string()
+            }),
         _ => Err("INVALID_ARGUMENT: the schema gateway answered no result".to_string()),
     }
 }

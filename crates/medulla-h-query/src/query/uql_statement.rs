@@ -149,7 +149,10 @@ pub(crate) async fn handle_uql(
     let policy_tenant = ctx
         .read_authority
         .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
-        .map_or_else(|| ctx.graph_name.to_owned(), |carrier| carrier.tenant_scope().to_owned());
+        .map_or_else(
+            || ctx.graph_name.to_owned(),
+            |carrier| carrier.tenant_scope().to_owned(),
+        );
     let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
         &policy_tenant,
         &ctx.core.analysis_snapshot(),

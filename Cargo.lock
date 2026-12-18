@@ -5729,7 +5729,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-engine"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "ahash",
  "anyhow",
@@ -9386,6 +9386,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-server-api-knob-config",
+ "medulla-shacl",
  "medulla-storage",
  "medulla-storage-recovery",
  "medulla-transaction",
@@ -9886,7 +9887,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-pyengine"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "medulla-capabilities",
  "medulla-compute",
@@ -13180,7 +13181,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-version"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "medulla-workspace-hack",
 ]

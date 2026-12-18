@@ -124,15 +124,15 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    const LINUX_X86: &str = "medulla-3.3.6-py3-none-manylinux_2_28_x86_64.whl";
-    const LINUX_ARM: &str = "medulla-3.3.6-py3-none-manylinux_2_28_aarch64.whl";
-    const WINDOWS: &str = "medulla-3.3.6-py3-none-win_amd64.whl";
-    const MACOS_WHEEL: &str = "medulla-3.3.6-py3-none-macosx_11_0_arm64.whl";
+    const LINUX_X86: &str = "medulla-9.9.9-py3-none-manylinux_2_28_x86_64.whl";
+    const LINUX_ARM: &str = "medulla-9.9.9-py3-none-manylinux_2_28_aarch64.whl";
+    const WINDOWS: &str = "medulla-9.9.9-py3-none-win_amd64.whl";
+    const MACOS_WHEEL: &str = "medulla-9.9.9-py3-none-macosx_11_0_arm64.whl";
 
     #[test]
     fn a_set_without_windows_is_refused_naming_the_platform() {
         let error =
-            verify_names(&names(&[LINUX_X86, LINUX_ARM, MACOS_WHEEL]), "3.3.6", false).unwrap_err();
+            verify_names(&names(&[LINUX_X86, LINUX_ARM, MACOS_WHEEL]), "9.9.9", false).unwrap_err();
         assert!(error.starts_with("RELEASE_WHEEL_SET_INCOMPLETE"), "{error}");
         assert!(error.contains("windows-x86_64"), "{error}");
         assert!(!error.contains("linux"), "{error}");
@@ -141,12 +141,12 @@ mod tests {
     #[test]
     fn a_full_set_passes_and_macos_is_optional_unless_required() {
         let full = names(&[LINUX_X86, LINUX_ARM, WINDOWS]);
-        verify_names(&full, "3.3.6", false).expect("complete without macOS");
-        let error = verify_names(&full, "3.3.6", true).unwrap_err();
+        verify_names(&full, "9.9.9", false).expect("complete without macOS");
+        let error = verify_names(&full, "9.9.9", true).unwrap_err();
         assert!(error.contains("macos-aarch64"), "{error}");
         verify_names(
             &names(&[LINUX_X86, LINUX_ARM, WINDOWS, MACOS_WHEEL]),
-            "3.3.6",
+            "9.9.9",
             true,
         )
         .expect("complete with macOS");
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn wheels_of_another_version_do_not_count() {
-        let error = verify_names(&full_for("3.3.5"), "3.3.6", false).unwrap_err();
+        let error = verify_names(&full_for("9.9.8"), "9.9.9", false).unwrap_err();
         assert!(
             error.contains("linux-x86_64") && error.contains("windows-x86_64"),
             "{error}"
@@ -164,7 +164,7 @@ mod tests {
     fn full_for(version: &str) -> Vec<String> {
         [LINUX_X86, LINUX_ARM, WINDOWS]
             .iter()
-            .map(|n| n.replace("3.3.6", version))
+            .map(|n| n.replace("9.9.9", version))
             .collect()
     }
 

@@ -102,7 +102,10 @@ pub fn eval_select(
     pattern::eval_pattern(&ctx, &pattern, &init)
 }
 
-pub(super) fn parse_prefixed(query_text: &str, prefixes: &[(String, String)]) -> Result<Query, String> {
+pub(super) fn parse_prefixed(
+    query_text: &str,
+    prefixes: &[(String, String)],
+) -> Result<Query, String> {
     let mut text = String::new();
     for (p, ns) in prefixes {
         text.push_str("PREFIX ");

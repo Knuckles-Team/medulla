@@ -201,10 +201,16 @@ fn raw_and_opaque_spellings_name_one_tenant() {
     let raw = remember(record("tenant-a", "m:1", MemoryTier::Semantic, "x"), vec![]);
     store(&core, &scope, &raw);
     assert_eq!(
-        recall(&core, &scope, NOW, &recall_request(vec![], &["x"], 100), None)
-            .unwrap()
-            .hits
-            .len(),
+        recall(
+            &core,
+            &scope,
+            NOW,
+            &recall_request(vec![], &["x"], 100),
+            None
+        )
+        .unwrap()
+        .hits
+        .len(),
         1
     );
     // A repeat of the same record under the same verified scope is a replay.
@@ -217,10 +223,16 @@ fn raw_and_opaque_spellings_name_one_tenant() {
     let opaque = remember(record(&scope, "m:2", MemoryTier::Semantic, "y"), vec![]);
     store(&core, "tenant-a", &opaque);
     assert_eq!(
-        recall(&core, "tenant-a", NOW, &recall_request(vec![], &["y"], 100), None)
-            .unwrap()
-            .hits
-            .len(),
+        recall(
+            &core,
+            "tenant-a",
+            NOW,
+            &recall_request(vec![], &["y"], 100),
+            None
+        )
+        .unwrap()
+        .hits
+        .len(),
         1
     );
 

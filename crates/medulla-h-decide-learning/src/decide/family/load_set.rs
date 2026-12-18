@@ -556,9 +556,7 @@ pub(crate) fn load_set_outcome(
             // revision.
             premises.push(PremiseRef {
                 subject: capability.to_string(),
-                fact: format!(
-                    "load_set:component={capability}/{capability}/{Q32_ONE}"
-                ),
+                fact: format!("load_set:component={capability}/{capability}/{Q32_ONE}"),
                 class: PremiseClass::Observation,
                 provenance: PremiseProvenance::Observation {
                     evaluation_id: format!("graph@{}", read.graph_revision),

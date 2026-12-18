@@ -15,8 +15,8 @@ use medulla_work_types_orchestration::orchestration::org::{
 };
 use medulla_work_types_orchestration::work_market::selection::{MarketFacts, OfferExclusion};
 use medulla_work_types_orchestration::work_market::{
-    BlastRadius, GapEvidenceInput, GapUpsertRequest, GapView, GapWorkSpec, WorkOffer, WorkOfferStage,
-    WorkOfferView,
+    BlastRadius, GapEvidenceInput, GapUpsertRequest, GapView, GapWorkSpec, WorkOffer,
+    WorkOfferStage, WorkOfferView,
 };
 use {
     medulla_decision_program_types::decision::recruit::RecruitCandidate,

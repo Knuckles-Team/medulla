@@ -545,7 +545,10 @@ async fn a_replay_reads_the_declared_tiers_from_the_sealed_inputs() {
     let CandidateSource::Declared { options } = &replayed.candidates else {
         panic!("a replayed run_adjustment declares its models")
     };
-    assert_eq!(options.as_slice(), record.inputs.declared_options.as_slice());
+    assert_eq!(
+        options.as_slice(),
+        record.inputs.declared_options.as_slice()
+    );
     assert!(options
         .iter()
         .all(|option| option.numbers.iter().any(|n| n.key == "tier")));

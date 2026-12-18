@@ -29,7 +29,11 @@ async fn a_stopped_token_ends_a_running_loop_and_quiesce_answers_once_it_has() {
     assert_eq!(lifecycle.live(), 0);
     let at_stop = turns.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(turns.load(Ordering::SeqCst), at_stop, "no turn after the stop");
+    assert_eq!(
+        turns.load(Ordering::SeqCst),
+        at_stop,
+        "no turn after the stop"
+    );
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R006.7
@@ -46,7 +50,10 @@ async fn a_loop_started_after_the_stop_ends_at_once() {
         })
         .await
         .expect("the loop ended without panicking");
-    assert!(!ran_a_turn.load(Ordering::SeqCst), "a stopped token starts no turn");
+    assert!(
+        !ran_a_turn.load(Ordering::SeqCst),
+        "a stopped token starts no turn"
+    );
     assert!(lifecycle.quiesce(Duration::from_secs(1)).await);
 }
 
