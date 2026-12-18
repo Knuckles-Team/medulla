@@ -1,5 +1,26 @@
 # Join questions (MEDULLA-CQ-XSRC-R029.1 to R029.3 and R030)
 
+Provider: medulla MEDULLA-CQ-XSRC-R029.1
+Consumer: medulla MEDULLA-CQ-XSRC-R008.5
+
+## Wire shape
+
+Request `Method::CrossSourceQuestion { question }` with `question` one of `incident_projects`, `shopping_list_items`, `incident_symbols`, `meals_nutrition_targets`; the answer is `CrossSourceReport` with `items` and `joins`.
+
+## Refusal codes
+
+`CQ_XSRC_UNKNOWN_QUESTION` for a name outside the 15 served names; `CQ_XSRC_ITEM_WITHOUT_SOURCE` for a visible answer node without a `source` property; both are declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+
+## Authoritative types
+
+`JoinQuestion` in `crates/medulla-source-types/src/join_question.rs` (new); `JoinStatus` in `crates/medulla-source-types-machine/src/join_grounding.rs` (new).
+
+## Test vectors
+
+Each question's fixture and expected rows are in the cards of MEDULLA-CQ-XSRC-R029.1, R029.2, R029.3 and R030; fixtures are built by `tests/federated/join_fixture.py::build(question)` (new).
+
+## Definition
+
 Four served question names of `Method::CrossSourceQuestion`. Each is one static entry of `crates/medulla-source-types/src/join_question.rs` (new). The answer carries `items`, and the field `joins` of MEDULLA-CQ-XSRC-R004.6.
 
 | Question | Start label | Join | End label | Grounding property IRI |

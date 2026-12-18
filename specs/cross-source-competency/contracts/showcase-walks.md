@@ -1,5 +1,26 @@
 # Showcase walks (MEDULLA-CQ-XSRC-R040 to R047)
 
+Provider: medulla MEDULLA-CQ-XSRC-R040
+Consumer: medulla MEDULLA-CQ-XSRC-R008.5
+
+## Wire shape
+
+Request `Method::CrossSourceQuestion { question }` with `question` one of `uc_q1`, `uc_q2`, `uc_q3`, `uc_q4`, `uc_q5`, `uc_q7`, `uc_q8`, `uc_q9`; the answer is `CrossSourceReport { question, items, sources_used, abstentions, joins }`.
+
+## Refusal codes
+
+`CQ_XSRC_UNKNOWN_QUESTION` for a name outside the 15 served names; `CQ_XSRC_ITEM_WITHOUT_SOURCE` for a visible answer node without a `source` property; both are declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+
+## Authoritative types
+
+`CrossSourceQuestionId` in `crates/medulla-source-types/src/cross_source_report.rs`; the walk tables in `crates/medulla-source-types/src/showcase_walk.rs` (new) and `crates/medulla-source-types/data/showcase_walks.json` (new).
+
+## Test vectors
+
+The expected rows per question are the hop tables below; the fixtures are built by `tests/federated/showcase_fixture.py::build(question, variant)` (new).
+
+## Definition
+
 Each walk answers one served question name of `Method::CrossSourceQuestion`. The authoritative data is `crates/medulla-source-types/data/showcase_walks.json` (new); this document is the human-readable form that the data file and its test are written from. Hop `k` joins class `k-1` to class `k` by the typed edge `reaches<ToClass>` (the `relationship` property of the edge blob). An INFERABLE hop has no stored edge: its source node has an edge `reaches<ToClass>Via1` to a node of type `<ToClass>Link`, and that node has an edge `reaches<ToClass>Via2` to the target node. A node id is `<question>:<Class>` (for example `uc_q1:PublicCommit`) and a via node id is `<question>:hop<kk>:via`; every node carries the property `source` = `ucq<N>-source`.
 
 Item model of the report: one item per hop with `subject_iri` = `urn:medulla:walk:<question>:hop:<kk>`, `related` = [(`from`, class), (`join_state`, state), (`property`, `reaches<ToClass>`), (`to`, class)] and, for a MISSING hop, (`unblocked_by`, the property); one `Disconnected { class: <ToClass> }` abstention per MISSING hop; when no hop is MISSING, also one item per check `urn:medulla:walk:<question>:check:<name>` with `related` [(`verdict`, `pass` or `deferred`)] and one per action `urn:medulla:walk:<question>:action:<name>` with `related` [(`approvers`, roles joined by `;`), (`gate`, `approval_required`)]. A native check reports `pass`; a deferred check (statistical decision or prover claim) reports `deferred`. No check or action item is served while any hop is MISSING.
