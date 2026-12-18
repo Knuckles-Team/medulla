@@ -93,3 +93,13 @@ method outside the existing retrieval family is added.
 ## Cross-repo seams
 
 none
+
+## Amendments 2026-12-18 (3.3.7 hardening)
+
+- Raw co-occurrence counts weight the graph, not pointwise mutual information. Rejected: PPMI weights, because the path fixture then has no closed-form eigenvectors and the numeric tolerance of the row could not be stated; the ship bar decides whether a later weighting change is worth a new row.
+- The row owns a small tokenizer (lower-cased Unicode alphanumeric runs of 2 or more characters) instead of reusing `TextIndex`, which exposes no term list and holds a search writer.
+- The runtime extension bound of R001.2 is the coverage error (share of the document's other new terms with no known neighbour), a quantity computable at insert time. Rejected: relative L2 against a full recompute at insert time, which would need the rebuild the row exists to avoid; that comparison remains the offline check on the 5000-document fixture.
+- Terms in components other than the largest get no coordinate, because several components make the leading eigenvalue repeat and the coordinates undefined.
+- R001.3 allows reflections (orthogonal, determinant either sign); rejected: rotations only, which cannot align two embedders that differ by a mirror.
+- R001.4 defines the bar per shape in the ontology annotation, as decided in D-6; the cyclic statistic is the modulus of the mean phase residual, chosen because it is 1 for a perfect circle and invariant to rotation and reflection.
+- R001.5 keeps the outcome out of the record id (decision D-7), so the first write of a given experiment wins.
