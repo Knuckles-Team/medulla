@@ -43,3 +43,5 @@ Report 'engine-roundtrip' ($LASTEXITCODE -eq 0) $out
 $env:NO_COLOR = '1'
 $out = & $py (Join-Path $Dir 'roundtrip.py') 2>&1 | Out-String
 Report 'server-roundtrip' ($LASTEXITCODE -eq 0) $out
+$out = & $py (Join-Path $Dir 'roundtrip.py') --hard-kill 2>&1 | Out-String
+Report 'server-hard-kill' ($LASTEXITCODE -eq 0) $out

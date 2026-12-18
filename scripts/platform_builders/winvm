@@ -262,7 +262,7 @@ cmd_run() {
     cat "$out/serial.log"
     local golden_sha; golden_sha="$(grep -s '^golden_sha256=' "$META" | cut -d= -f2)"
     python3 "$here/smoke_receipt.py" "$out/serial.log" "$out/smoke-receipt.json" "$wheel" "${golden_sha:-unknown}" "$rc" \
-        "wheel-present,install,no-console-script,numeric-kernel,engine-kernel,server-version,medulla-version,wheel-has-server,wheel-has-database-library,engine-roundtrip,server-roundtrip" \
+        "wheel-present,install,no-console-script,numeric-kernel,engine-kernel,server-version,medulla-version,wheel-has-server,wheel-has-database-library,engine-roundtrip,server-roundtrip,server-hard-kill" \
         || { log "receipt: failed (see $out/smoke-receipt.json)"; trap - EXIT; do_down; exit 1; }
     trap - EXIT INT TERM HUP
     do_down
