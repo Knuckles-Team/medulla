@@ -31,3 +31,90 @@ This file describes the entities of the refusal taxonomy that `MEDULLA-DECISION-
 - Fields: request digest, visible candidate facts with provenance, ontology, policy, catalog and head digests, quantized feature matrix when used, solver identity, eliminated constraints, derivations, `ResolutionKind`, `EvidenceClass`, result and record digest.
 - Owner: `crates/medulla-decision-types/src/decision/record.rs`.
 - Relation: a committed record is stored as the component `decision:<digest>`.
+
+## State machine: AlertCase
+
+Row: `MEDULLA-DECISION-ENGINE-R911.1`. One record follows one root cause key from the first event to a recorded outcome.
+
+| From | Event | To |
+|---|---|---|
+| Received | dedupe_hit | Suppressed |
+| Received | rate_limit | Suppressed |
+| Received | admit | Open |
+| Received | timeout | Escalated |
+| Open | begin_investigation | Investigating |
+| Open | resolve_signal | Resolved |
+| Open | timeout | Escalated |
+| Open | attach | Open |
+| Investigating | evidence_complete | Proposed |
+| Investigating | escalate | Escalated |
+| Investigating | resolve_signal | Resolved |
+| Investigating | timeout | Escalated |
+| Investigating | attach | Investigating |
+| Proposed | auto_approve | Remediating |
+| Proposed | request_approval | AwaitingApproval |
+| Proposed | resolve_signal | Resolved |
+| Proposed | timeout | Escalated |
+| Proposed | attach | Proposed |
+| AwaitingApproval | approve | Remediating |
+| AwaitingApproval | deny | Escalated |
+| AwaitingApproval | escalate | Escalated |
+| AwaitingApproval | resolve_signal | Resolved |
+| AwaitingApproval | timeout | Escalated |
+| AwaitingApproval | attach | AwaitingApproval |
+| Remediating | remediation_ok | Verifying |
+| Remediating | remediation_failed | Escalated |
+| Remediating | rollback | Reverting |
+| Remediating | timeout | Escalated |
+| Remediating | attach | Remediating |
+| Verifying | verify_ok | Resolved |
+| Verifying | verify_failed | Escalated |
+| Verifying | rollback | Reverting |
+| Verifying | timeout | Escalated |
+| Verifying | attach | Verifying |
+| Reverting | revert_ok | Escalated |
+| Reverting | revert_failed | Escalated |
+| Reverting | timeout | Escalated |
+| Reverting | attach | Reverting |
+| Resolved | reopen | Open |
+| Resolved | close_case | Closed |
+| Resolved | timeout | Closed |
+| Escalated | acknowledge | Escalated |
+| Escalated | raise_level | Escalated |
+| Escalated | resolve_signal | Resolved |
+| Escalated | close_case | Closed |
+| Escalated | age_out | Closed |
+| Escalated | attach | Escalated |
+
+Initial: `Received`.
+
+Terminal: `Suppressed`, `Closed`.
+
+Refusal: `CASE_TRANSITION_REFUSED`, naming the machine, the state and the event.
+
+Illegal pairs: every pair of the 12 states and 25 events that the table does not list. That is 253 of 300 pairs. For example `Closed` accepts no event, `Suppressed` accepts no event, and `Remediating` refuses `approve`.
+
+Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared`, `revert_approved` (a valid unspent proof read live) and `revision_matches` (live revision equals the recorded post-heal revision) on `rollback`; `playbook_matched` on `request_approval` and `auto_approve`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` and `reopen_budget` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
+
+Edge effects: edge `resolve_signal` withdraws a previewed governed action and revokes an approved one that has not begun, in the same batch. Every edge into `Closed` writes one `AlertOutcome`. Edge `attach` stores the event and raises `max_severity` when the event is higher.
+
+Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R911.7`). Edge `timeout` takes `Resolved` to `Closed` and every other live state to `Escalated`. Edge `age_out` ends `Escalated` 24 hours after the case opened or after its last state change, whichever is later. Event `attach`, `acknowledge` and `raise_level` do not restart the clock. Edge `reopen` refuses `CASE_REOPEN_EXHAUSTED` once the reopen count reaches `case.reopen_max`. The edge and event counts do not change.
+
+### AlertCase
+
+- Row: `MEDULLA-DECISION-ENGINE-R911.6`.
+- Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, time of the last state change, reopen count, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id, and the post-heal revision the heal recorded.
+- Relation: `evidenceOf` links fleet events to the case incident; one case per live root cause key.
+- Lookup: `case_exists_nonterminal` (`MEDULLA-DECISION-ENGINE-R911.8`) reads this record and returns the case id, state and lease holder; it writes nothing.
+
+### HealTarget
+
+- Row: `MEDULLA-DECISION-ENGINE-R704.17`.
+- Fields: target id, workload reference, host machine key, `data_bearing`, owner role.
+- Source: the host inventory records ingested under `MEDULLA-MACHINE-R006`.
+
+### AlertOutcome
+
+- Fields: tenant, case id, root cause key, playbook id and revision, target id, three durations in seconds, action taken, approval basis, verified flag, false-positive flag.
+- The durations are time to detect, time to triage and time to resolve.
+- Relation: one node per closed case, created once by case id, by the engine alone (`MEDULLA-DECISION-ENGINE-R911.4`).

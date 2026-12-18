@@ -350,3 +350,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T356 [US3] MEDULLA-DURABLE-KERNEL-R006.8 A connection with a request in flight is not idle
 - [ ] T357 MEDULLA-DURABLE-KERNEL-R068.1 A Prepared multi-graph saga retry is refused with a coded error
 - [ ] T358 MEDULLA-DURABLE-KERNEL-R068.2 Startup recovery drives every Prepared multi-graph saga to a terminal state (3.3.7)
+- [ ] T345 MEDULLA-DURABLE-KERNEL-R884 A latched storage fault stops the engine.
+- [ ] T346 MEDULLA-DURABLE-KERNEL-R884.1 Latched storage fault reports STORAGE_FAULT_LATCHED within 5 seconds.
+- [ ] T347 MEDULLA-DURABLE-KERNEL-R884.2 Latched storage fault exits non-zero so the supervisor restarts the engine.
+- [ ] T348 MEDULLA-DURABLE-KERNEL-R885 The request replay store is bounded.
+- [ ] T349 MEDULLA-DURABLE-KERNEL-R885.1 Replay store retention, size cap and compaction.
+- [ ] T350 MEDULLA-DURABLE-KERNEL-R885.2 Replay store full refusal that does not latch.

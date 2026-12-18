@@ -1233,3 +1233,5 @@ Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medul
 Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-PACKS-R104.2. The document part reuses the content-addressed blob store (R050, R059). Arbora serves the transfer through `ARBORA-OPS-R923`.
 
 Decisions. A bundle is not an archive of the store. The offline archive of R007.1 restores a whole store to a point in time. A bundle moves chosen graphs between tenants or deployments and re-runs target admission.
+
+Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.

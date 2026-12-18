@@ -244,3 +244,5 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T241 MEDULLA-UNIFIED-DATA-PLANE-R792 Action list: the registered actions with their parameter schemas.
 - [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R794.3 The write guard's refusal reaches the wire as SHACL_VIOLATION.
 - [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).
+- [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R760.7 FleetEvent record: dedupe by fingerprint, bounded retention, no raw payload.
+- [ ] T243 MEDULLA-UNIFIED-DATA-PLANE-R760.8 FleetEvent to Incident link.

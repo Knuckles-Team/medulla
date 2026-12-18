@@ -462,3 +462,44 @@ residency, backend outcome, durable cold reads and the restart read.
 - Author: the medulla-split spec pass (the crate-split path and readiness edits)
 - Reviewer: independent-review-split-A
 - R-1: The caller chain of R011.2 cited stale lines of `pre_merge_test_module.rs`. The manifest, `EmptyTestSelection` and both tests hold. Closed by: MEDULLA-DURABLE-KERNEL-R011.2
+## Latched storage fault and bounded replay store (R884, R885)
+
+## Grounding
+
+- Entry point: owner store write path in `crates/medulla-storage-owner` and the ledger `crates/medulla-server-api/src/request_replay.rs:42` (`MAX_REPLAY_ENTRIES`), `:88` (`prune`), `:153` (`REPLAY_TABLE`).
+- Existing rows: `MEDULLA-DURABLE-KERNEL-R006.3` (clean-shutdown marker), `MEDULLA-OBSERVE-R004.2` (readiness machine), `MEDULLA-OBSERVE-R007.6`.
+- Failure mode: an I/O error can latch the store files. The engine then keeps running, every authenticated request fails closed, and an unbounded replay file grows large.
+
+## Assumptions
+
+- A-1: the storage layer cannot clear a latch without a reopen. Status: resolved-by-fact the log text of the incident: close and re-open the database.
+- A-2: exit is safe because the supervisor restarts the pod. Status: decided D-1. Decision: the row requires a non-zero exit so the restart policy applies.
+
+## Gap sweep
+
+- crud: n/a: the latch is process state
+- consumers: MEDULLA-OBSERVE-R007.6 (readiness) and the probe
+- config: MEDULLA-DURABLE-KERNEL-R884.1 (deadline knobs) and MEDULLA-DURABLE-KERNEL-R885.1 (retention and cap knobs)
+- docs: n/a: the knob guide is generated
+- observability: MEDULLA-DURABLE-KERNEL-R884.1 (typed code and one log line)
+- security-privacy: MEDULLA-DURABLE-KERNEL-R885.2 (the replay refusal holds no principal data)
+- performance: MEDULLA-DURABLE-KERNEL-R885.1 (prune and compaction)
+- deploy: MEDULLA-DURABLE-KERNEL-R884.2 (the supervisor restarts the process)
+- non-goals: n/a: finding the root cause of the first I/O error is outside the engine
+
+## Contradictions
+
+- same-repo: `R006.3` lets a clean exit skip the recovery scan. R884.2 must skip the marker. Resolution: resolved `MEDULLA-DURABLE-KERNEL-R006.3`.
+- cross-repo-index: none found.
+- constitution: none found.
+- ecosystem-boundaries: none found.
+
+## Alternatives
+
+- Reopen the store inside the process. Rejected: the layer has no safe reopen path while readers hold handles.
+- Raise the in-memory cap only. Rejected: the durable file still grows without bound.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending

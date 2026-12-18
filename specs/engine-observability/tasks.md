@@ -112,3 +112,4 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
 - The contract spec holds the release symbol artifacts and the symbolization command (rows R060, R060.1 to R060.3).
 - The arbora spec holds the caller half of the trace id (consumer of R002.2).
 - [ ] T061 MEDULLA-OBSERVE-R006.12 Introspection reads the resolved knobs
+- [ ] T062 MEDULLA-OBSERVE-R007.6 Readiness reports storage_faulted with the store name.
