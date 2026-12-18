@@ -709,7 +709,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: log line `nl_endpoint_client_built` at debug level with field `ca_files`; a refusal logs `outbound_tls_refused` of R886.1.
   - Security: certificate and hostname verification stay mandatory and no verifier override exists; tenant isolation: the client carries the prompt of one request and shares no connection state across tenants because each call builds its own agent.
   - Out of scope: the configuration builder (R886.1), the knob (R886.2), the S3 and iceberg clients (R886.3, R886.5).
-  - Accept: `cargo test -p medulla-nlq --features test-support the_endpoint_client_builds_without_a_process_default_provider`.
+  - Accept: `cargo test -p medulla-nlq the_endpoint_client_builds_without_a_process_default_provider`.
   - Docs: `docs/deployment.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R886.1, MEDULLA-DURABLE-KERNEL-R886.2.
 - [ ] T3147 MEDULLA-DURABLE-KERNEL-R886.5 The iceberg object I/O client runs on the explicit configuration
@@ -823,7 +823,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: `medulla_kvcache_recall_total{event="stored"}` and the log line `kvcache_recall_stored` with the fields `hash` and `graph_version` (R083.10.7 owns the counter).
   - Security: the bearer guard of `handle` covers the route; the fact is written under the tenant of the verified bearer, and a read returns only records of that tenant.
   - Out of scope: retirement is R083.10.2; the recall read is R083.10.3; the knob and the client methods are R083.10.5; the codes are R083.10.6.
-  - Accept: `cargo test -p medulla-kvcache recall`; `cargo test -p medulla-wire-msg --features kvcache-server,redb recall`.
+  - Accept: `cargo test -p medulla-kvcache recall`; `cargo test -p medulla-wire-msg --features kvcache-server recall`.
   - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.1.
 - [ ] T3156 [US6] MEDULLA-DURABLE-KERNEL-R083.10.2 Behavior: a block with a stored record may leave the block tiers
@@ -851,11 +851,11 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Storage: reads the recall fact through `RecallFactSink::find`; writes nothing. Migration: none.
   - Flags: cargo feature `kvcache-server`; `full` profile.
   - Semantics: Concurrency: a read takes no store lock beyond the ladder lookup of `block`. Idempotency: a repeated recall returns the same bytes. Durability: n/a for the contract of this row, because the read changes nothing on disk.
-  - Limits: the answer holds at most `kvcache.recall_max_bytes` of text plus 512 bytes of JSON; the recompute round trip target is 500 ms at p99 (R083.10.8).
+  - Limits: the answer holds at most `kvcache.recall_max_bytes` of text plus 512 bytes of JSON; the recompute round trip target is 500 ms at p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) (R083.10.8).
   - Observability: `medulla_kvcache_recall_total{event="hit"}`, `{event="unavailable"}` and `{event="stale"}`; histogram `medulla_kvcache_recompute_seconds` (R083.10.7).
   - Security: bearer guard; the lookup is scoped to the tenant of the bearer, so a recall never returns another tenant's text, and an unknown hash and a foreign hash both answer `KV_RECALL_UNAVAILABLE`.
   - Out of scope: the engine does no model computation; the inference runtime recomputes the cache entries and re-puts the block through the ordinary put of R083.5.
-  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server,redb recall_answers_text_and_stale_version_refuses`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb evicted_block_is_recalled_as_text_and_the_reput_block_is_a_hit`.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server recall_answers_text_and_stale_version_refuses`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb evicted_block_is_recalled_as_text_and_the_reput_block_is_a_hit`.
   - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.10.2.
 - [ ] T3158 [US6] MEDULLA-DURABLE-KERNEL-R083.10.4 Behavior: a session's resident bytes stay under a bound for any history length
@@ -871,7 +871,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: `medulla_kvcache_recall_total{event="retired"}` per retired block; log line `kvcache_session_bound_retire` with the fields `session`, `retired` and `freed_bytes`.
   - Security: the loop retires only blocks of the session being charged, so one tenant's put never retires another tenant's block.
   - Out of scope: the tally and its refusal are R083.9.4; the block retirement is R083.10.2.
-  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server,redb session_stays_under_its_bound_by_retiring_recallable_blocks`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb resident_bytes_stay_flat_as_history_grows_tenfold`.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server session_stays_under_its_bound_by_retiring_recallable_blocks`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb resident_bytes_stay_flat_as_history_grows_tenfold`.
   - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.10.2, MEDULLA-DURABLE-KERNEL-R083.9.4.
 - [ ] T359 [US6] MEDULLA-DURABLE-KERNEL-R083.10.5 Wiring: the recall routes, the knobs and the client methods
@@ -887,7 +887,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: n/a: the routes report through the counters of R083.10.7.
   - Security: the bearer guard of `handle` runs before `recall::route`, so an unauthenticated call never reaches a recall route, and each route scopes its record access to the tenant of the bearer.
   - Out of scope: the record, retire and recall behaviour are R083.10.1 to R083.10.3; the codes are R083.10.6.
-  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server,redb routes_resolve_and_other_methods_answer_405`; `cargo test -p medulla-server-api-knob-config recall_knob_has_default_and_bounds`; `python3 -m pytest tests/test_kvcache_connector.py -k recall`.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server routes_resolve_and_other_methods_answer_405`; `cargo test -p medulla-server-api-knob-config recall_knob_has_default_and_bounds`; `python3 -m pytest tests/test_kvcache_connector.py -k recall`.
   - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`, `docs/reference/knobs.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.10.3, MEDULLA-DURABLE-KERNEL-R083.10.4.
 - [ ] T360 [US6] MEDULLA-DURABLE-KERNEL-R083.10.6 Refusal: recall refusals are typed codes
@@ -903,7 +903,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: counter `medulla_kvcache_recall_total` with the events `refused`, `unavailable` and `stale`; log line `kvcache_recall_refused` with the field `code`.
   - Security: a refusal body holds the code and a fixed message and never the record text or the bearer token, and an unknown hash and another tenant's hash answer the same `KV_RECALL_UNAVAILABLE`, so the tenant boundary leaks nothing.
   - Out of scope: the conditions are set by R083.10.1 to R083.10.5; this row owns the code table and the status mapping.
-  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server,redb each_refusal_answers_its_code_and_changes_no_state`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb recall_refusals_map_to_their_statuses`.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server each_refusal_answers_its_code_and_changes_no_state`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb recall_refusals_map_to_their_statuses`.
   - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`, `docs/reference/error-codes.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.10.5.
 - [ ] T361 [US6] MEDULLA-DURABLE-KERNEL-R083.10.7 Evidence: recall counters, stats and trace
@@ -919,7 +919,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: `medulla_kvcache_recall_total{event}` with the events `stored`, `hit`, `unavailable`, `stale`, `retired` and `refused`; `medulla_kvcache_recompute_seconds`; ring trace entry `kvcache_recall` with the fields `digest`, `graph_version` and `outcome`.
   - Security: no counter, stat or trace entry holds recall text, a session token, a bearer credential or a tenant name, and the stats answer sits behind the bearer guard, so the totals are never tenant-scoped data of another tenant.
   - Out of scope: the conditions that move a counter are R083.10.1 to R083.10.4; the ring trace itself is R800.5.
-  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server,redb recall_counters_render_without_text_or_tokens`; `python3 -m pytest tests/test_kvcache_policy_served.py -k recall`.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server recall_counters_render_without_text_or_tokens`; `python3 -m pytest tests/test_kvcache_policy_served.py -k recall`.
   - Docs: `docs/reference/metrics.md`, `specs/durable-graph-kernel/contracts/kv-recall.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R083.10.5, MEDULLA-DURABLE-KERNEL-R083.9.7.
 - [ ] T362 [US6] MEDULLA-DURABLE-KERNEL-R083.10.8 Evaluation: recall accuracy against the full-cache baseline on a long-context task
@@ -967,7 +967,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: metric `medulla_schedule_ticks_skipped_total` with label `reason="overlap"`; log line `agent_run_schedule_fired` at info level with fields `schedule`, `run_id` and `window_ms`; log line `agent_run_schedule_skipped` at info level with field `run_id`.
   - Security: scope `schedule:write` creates and updates the schedule; the run executes under the delegation principal and only the delegation operations (R744); tenant isolation: the delegation and the agent graph are looked up under the schedule tenant, so another tenant's id resolves to nothing.
   - Out of scope: the delegation record itself (MEDULLA-IDENTITY-R744), the agent execution loop (owned by the harness repository), the queue claim protocol (MEDULLA-DURABLE-KERNEL-R072).
-  - Accept: `cargo test -p medulla-h-jobs --features test-support agent_run_schedule_tests`, `cargo test -p medulla-jobs schedule`.
+  - Accept: `cargo test -p medulla-h-jobs agent_run_schedule_tests`, `cargo test -p medulla-jobs schedule`.
   - Docs: `docs/deployment.md` (schedules).
   - Depends: MEDULLA-IDENTITY-R744.
 - [ ] T3123 MEDULLA-DURABLE-KERNEL-R068.3 An operator resolves a Prepared saga forward or by compensation.
@@ -1015,7 +1015,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Observability: lint output line `PROCESS_GLOBAL_STATE_FORBIDDEN <path>:<line>`; no metric; the engine logs `engine_knobs_resolved` at info level once per engine with field `knob_count`.
   - Security: no scope gates the lint or the state move; tenant isolation: a registry that held tenant rows (view status, drift) is owned by one engine, so two engines in a process share no tenant data.
   - Out of scope: observability knobs `observe.*`, which configure the process-wide task and readiness registry of MEDULLA-OBSERVE-R006 and stay process scoped; certification fault arming (R882); the operator CA slot (R886.2).
-  - Accept: `cargo test -p medulla-engine --test two_engines_one_process --features security,test-support`, `cargo test -p xtask process_global_state`, `cargo test -p medulla-engine --test memory_sync_served --features security,test-support`.
+  - Accept: `cargo test -p medulla-engine --test two_engines_one_process --features security`, `cargo test -p xtask process_global_state`, `cargo test -p medulla-engine --test memory_sync_served --features security`.
   - Docs: `docs/architecture/engine-state.md` (new section on per-engine knobs).
   - Depends: MEDULLA-DURABLE-KERNEL-R882.
 - [ ] T3126 MEDULLA-DURABLE-KERNEL-R889 Every writer takes the graph lock.

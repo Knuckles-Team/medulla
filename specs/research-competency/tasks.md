@@ -24,12 +24,12 @@
   - Storage: n/a: a refused statement is never graph data and nothing is stored for it. Migration: none.
   - Flags: the cargo feature `shacl` of `medulla-h-sparql` (in `full`); no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: six shapes; a batch of at most 10,000 statements validates in p99 at most 200 ms; a refused batch commits 0 statements.
+  - Limits: six shapes; a batch of at most 10,000 statements validates in p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 200 ms; a refused batch commits 0 statements.
   - Observability: metric `medulla_research_shape_refusals_total{code}`, log line `research_fact_refused` with fields `code` and `claim_id`.
   - Security: admission runs under scope `source:ingest`; tenant isolation: a shape sees only the request tenant's graph.
   - Out of scope: the vocabulary (`MEDULLA-CQ-RESEARCH-R001.1`); the admission engine itself (`MEDULLA-INGEST-WORKER-R921.4`).
   - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
-  - Accept: `cargo nextest run -p medulla-rdf --features rdf,shacl research_shapes`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf --test research_shapes`.
 - [ ] T003 [US1] MEDULLA-CQ-RESEARCH-R001.3 Load the research ontology at bootstrap (depends T001, T002)
   - Files: `crates/medulla-graph-schema-sources/src/lib.rs`, `crates/medulla-core/ontology/research-v1.ttl` (new: `crates/medulla-core/ontology/research-v1.ttl`), `crates/medulla-core/ontology/research-v1.shapes.ttl` (new: `crates/medulla-core/ontology/research-v1.shapes.ttl`), `crates/medulla-rdf/tests/research_declarations.rs` (new: `crates/medulla-rdf/tests/research_declarations.rs`)
   - Types: two new `CoreSpec` entries in `core_specs()` (`crates/medulla-graph-schema-sources/src/lib.rs`): module `research` version 1 and module `research-shapes` version 1, copied from the `supply_chain` and `supply_chain-shapes` entries.
@@ -69,7 +69,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: the function sorts at most 1,000 rows in O(n log n); p99 at most 5 ms for 1,000 rows; rows beyond 1,000 are dropped after sorting and one `Unanswerable{term: "row_limit"}` is added.
+  - Limits: the function sorts at most 1,000 rows in O(n log n); p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 5 ms for 1,000 rows; rows beyond 1,000 are dropped after sorting and one `Unanswerable{term: "row_limit"}` is added.
   - Observability: n/a: a pure function emits no metric, log line or trace event.
   - Security: the function is pure and holds no tenant data between calls; the caller passes only request-tenant rows.
   - Out of scope: reading the facts (`MEDULLA-CQ-RESEARCH-R003`); the row model (`MEDULLA-CQ-RESEARCH-R002.1`).
@@ -84,7 +84,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: the seed holds 3 `vg:SourceConnection` rows and 4 `vg:SourceAuthority` rows; a verdict answers in p99 at most 20 ms.
+  - Limits: the seed holds 3 `vg:SourceConnection` rows and 4 `vg:SourceAuthority` rows; a verdict answers in p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 20 ms.
   - Observability: metric `medulla_source_coverage_total{concept,outcome}` owned by `MEDULLA-SRC-AUTH-R004.6.1`; this row adds no name.
   - Security: requires scope `federation:read`; tenant isolation: authority rows are read from the request tenant's graph only.
   - Out of scope: the planner (`MEDULLA-SRC-AUTH-R005.1`) and the abstention reasons (`MEDULLA-SRC-AUTH-R006.2`); no connector code.
@@ -114,7 +114,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: cargo feature `sparql` of `medulla-h-sparql`; the `machine_checked` question needs feature `epistemic`, and without it answers the abstention `EngineUnavailable{method: "Claims"}`.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: at most 1,000 rows per report and at most 64 KiB per `quote`; a report over 1,000 rows is cut at 1,000 in `claim_id` order with a typed abstention `Unanswerable{term: "row_limit"}`; one question answers in p99 at most 100 ms over the 36-node corpus.
+  - Limits: at most 1,000 rows per report and at most 64 KiB per `quote`; a report over 1,000 rows is cut at 1,000 in `claim_id` order with a typed abstention `Unanswerable{term: "row_limit"}`; one question answers in p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 100 ms over the 36-node corpus.
   - Observability: metric `medulla_research_evidence_total{question,outcome}` (outcome `answered`, `abstained`, `refused`), log line `research_evidence_served`, trace event `research.evidence`.
   - Security: the served read requires scope `federation:read` and the claims read requires `agent:claim-read`; tenant isolation: every read is bounded to the request tenant, and a second tenant sees no row.
   - Out of scope: the abstention mapper (`MEDULLA-CQ-RESEARCH-R004`), the authority seed (`MEDULLA-CQ-RESEARCH-R005`), the Arbora door (`MEDULLA-CQ-RESEARCH-R010`).
@@ -129,7 +129,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: at most 1,000 abstentions per report; one abstention per missing item, sorted by variant then name; p99 at most 5 ms.
+  - Limits: at most 1,000 abstentions per report; one abstention per missing item, sorted by variant then name; p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 5 ms.
   - Observability: metric `medulla_research_abstentions_total{kind}` with kind `source`, `engine_unavailable`, `no_prediction`, `unanswerable`; log line `research_abstained`.
   - Security: the served read requires scope `federation:read` and the claims read requires `agent:claim-read`; tenant isolation: every read is bounded to the request tenant, and a second tenant sees no row.
   - Out of scope: the source reasons themselves (`MEDULLA-SRC-AUTH-R006.1`, `MEDULLA-CQ-XSRC-R006.3`); the report model (`MEDULLA-CQ-RESEARCH-R002.1`).
@@ -159,7 +159,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: the cargo feature `epistemic` of `medulla-h-sparql`; without it the question abstains `EngineUnavailable`.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: `ProvenClaims` is read with `limit` 1000 (its ceiling); one join pass of at most 1,000 rows, p99 at most 20 ms.
+  - Limits: `ProvenClaims` is read with `limit` 1000 (its ceiling); one join pass of at most 1,000 rows, p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 20 ms.
   - Observability: metric `medulla_research_evidence_total{question,outcome}`, log line `research_evidence_served` with fields `question`, `rows`, `abstentions`, trace event `research.evidence` on the request span.
   - Security: requires `agent:claim-read` for the claims read and `federation:read` for the question; tenant isolation: `ProvenClaims` lists only the request tenant's claims.
   - Out of scope: proof checking (`MEDULLA-LEAN-JUSTIFICATION-R012`) and the standing rule (`MEDULLA-DECISION-ENGINE-R652.11`); no receipt store here.
@@ -189,7 +189,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: the door adds 0 rows and 0 fields; the method answers in p99 at most 100 ms.
+  - Limits: the door adds 0 rows and 0 fields; the method answers in p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 100 ms.
   - Observability: the Arbora tool owns its metric names (`ARBORA-FLEET-R052.6`); the engine side is `medulla_research_evidence_total{question,outcome}`.
   - Security: the door forwards the caller's verified tenant; tenant isolation: the engine reads only that tenant. The Arbora scope rule is owned by `ARBORA-FLEET-R052.6`.
   - Out of scope: the Arbora intent tool, registry and admission (owner `ARBORA-FLEET-R052.6`).
@@ -221,7 +221,7 @@
   - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
   - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
   - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
-  - Limits: 22 hops; the walk issues at most 22 `ASK` queries; p99 at most 500 ms; at most 50 disagreeing lines returned.
+  - Limits: 22 hops; the walk issues at most 22 `ASK` queries; p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) at most 500 ms; at most 50 disagreeing lines returned.
   - Observability: metric `medulla_research_evidence_total{question="uc_q6",outcome}`, log line `research_ucq6_walked` with `joined` and `missing` counts.
   - Security: requires `federation:read` and `agent:claim-read`; tenant isolation: the walk reads the request tenant's graph and claims only; the gated actions are proposals and write nothing.
   - Out of scope: filing spec rows and opening issues (the actions are proposals gated by their owners); the machine check itself (`MEDULLA-CQ-RESEARCH-R008`).

@@ -425,9 +425,9 @@ Each entry below is planned. The test file or function does not exist in the tre
   - Negative: a `non_commercial` model under `commercial` use refuses `FORECAST_LICENCE_REFUSED`; a pretrained model with no digest refuses `FORECAST_MODEL_UNKNOWN`.
 - `MEDULLA-DECISION-ENGINE-R910.6`: `crates/medulla-decision-stats/src/decision/forecast_calibration.rs::tests::too_few_resolved_records_or_a_coverage_miss_abstain` (planned, L1).
   - Tests: `crates/medulla-decision-stats/src/decision/forecast_calibration.rs::tests::too_few_resolved_records_or_a_coverage_miss_abstain` (new: `crates/medulla-decision-stats/src/decision/forecast_calibration.rs`).
-  - Fixture: 30 resolved live scores with coverage 0.8, 3 resolved scores, and 30 scores whose last 20 cover only 0.5.
-  - Asserts: the 30-score fixture returns widened quantiles with evidence size 30.
-  - Negative: the 3-score fixture and the 0.5-coverage fixture each refuse `FORECAST_INSUFFICIENT_EVIDENCE`.
+  - Fixture: 30 resolved live scores with coverage 0.8 whose step-0 `step_abs_errors` of the 10 oldest are 1.0 to 10.0 and whose record has median 100.0 and an issued half-width of 3.0 at coverage 0.8; 23 resolved scores; 3 resolved scores; and 30 scores whose newest 20 cover only 0.5.
+  - Asserts: the 30-score fixture takes `k = ceil(11 * 0.8) = 9`, so `q_0` is 9.0 and every step-0 offset from the median 100.0 is multiplied by 9.0 / 3.0 = 3.0 with the median unchanged, and it reports evidence size 30; two runs give identical quantiles.
+  - Negative: the 23-score fixture (3 calibration records, fewer than `conformal_minimum_n` 4), the 3-score fixture and the 0.5-coverage fixture each refuse `FORECAST_INSUFFICIENT_EVIDENCE`.
 - `MEDULLA-DECISION-ENGINE-R910.7`: `tests/finance_served_sizing.rs::a_forecast_record_is_refused_as_kernel_input` (planned, L2).
   - Tests: `tests/finance_served_sizing.rs::a_forecast_record_is_refused_as_kernel_input`.
   - Fixture: one stored `ForecastRecord` node and one `ForecastSample` node in the request graph, and a `FinancePositionSize` request naming each.

@@ -255,7 +255,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Observability: n/a: the classification adds no metric or log line; the test prints its existing coverage summary line `L-RLS-1 read coverage`.
   - Security: the classification fails closed: an unclassified read method fails the test, and a method classified `RLS_ROUTED` must filter by the caller's tenant row view when it is served; today the terminal catch-all refuses the four before any read, so no tenant data is reachable through them.
   - Out of scope: serving `MeasureIngestThroughput` (MEDULLA-REPO-INGEST-R006.1) and serving the cluster hierarchy methods (the VIZ-1 cluster rows); the job-kind classification stays in `jobs_read_rls_architecture.rs`.
-  - Accept: `cargo test -p medulla-server-auth --features full read_rls_coverage_tests`; `cargo test -p medulla-h-jobs jobs_read_rls_architecture`.
+  - Accept: `cargo test -p medulla-server-auth read_rls_coverage_tests`; `cargo test -p medulla-h-jobs jobs_read_rls_architecture`.
   - Docs: `specs/engine-identity-and-scope/data-model.md`.
   - Depends: MEDULLA-IDENTITY-R760, MEDULLA-REPO-INGEST-R804.2, MEDULLA-TYPED-PACKS-R801.8.
 - [ ] T144 MEDULLA-IDENTITY-R769 The engine scope catalog holds the three model-serving scopes `model:infer`, `model:manage` and `model:read`.

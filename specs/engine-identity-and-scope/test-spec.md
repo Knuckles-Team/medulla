@@ -60,7 +60,7 @@ design change, and does not promote the related acceptance criteria to passed.
 
 ## Reproducible gates
 
-Use `cargo run -q --locked -p medulla-capabilities --features contract --bin gen_contract -- --check` and focused Rust tests for OIDC, isolation identity admin, RBAC persistence and audit. Run `pre-commit run --config .config/pre-commit.yaml --all-files` on the exact PR head. Hosted CI generates JWTs and attestations locally, uses disposable redb files and needs no live identity provider or network.
+Use `cargo run -q --locked -p medulla-capabilities --features contract-schema,canonical-ledger --example emit_wire_vectors` and focused Rust tests for OIDC, isolation identity admin, RBAC persistence and audit. Run `pre-commit run --config .config/pre-commit.yaml --all-files` on the exact PR head. Hosted CI generates JWTs and attestations locally, uses disposable redb files and needs no live identity provider or network.
 
 ## Bound tests
 

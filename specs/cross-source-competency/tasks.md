@@ -303,7 +303,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Flags: The cargo feature `owl` of `medulla-rdf` for the reasoning test; the shape rides the `shacl` feature of the root package in the profile `full`.
   - Semantics: Concurrency: the derivation reads one snapshot and no lock is taken. Idempotency: saturating the same triples twice gives the same facts, so a retry derives nothing new. Durability: the test writes nothing; at run time derived edges are materialised by `RunDatalogReasoning`, which commits them as one reasoning pass.
   - Limits: The fixture holds 5 nodes and 3 asserted edges; the shape checks 1 key node per record side, and a key id carries at most 255 characters after its prefix.
-  - Observability: The existing reasoning event `reasoning_pass` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` reports the derived edge count; this row adds no event.
+  - Observability: The existing span `medulla.reasoning.rules` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` carries the derived edge count in its `steps` and `rules_fired` fields; this row adds no event.
   - Security: The join reads edges through the tenant-scoped read gate (MEDULLA-IDENTITY-R610.3 and MEDULLA-IDENTITY-R023.3); the key node id embeds the contract, never a tenant, and a record of another tenant has no edge into the caller's view, so it never joins.
   - Out of scope: The connectors that emit the key edges (`SCION-SOURCE-INGEST` rows and each connector repository); the property chain declaration (MEDULLA-CQ-XSRC-R027); the served question over the join (none in this family).
   - Docs: `specs/cross-source-competency/contracts/customer-commitment-link.md` (the test vectors section).
@@ -318,7 +318,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Flags: The cargo feature `owl` of `medulla-rdf` for the reasoning test; the shape rides the `shacl` feature of the root package in the profile `full`.
   - Semantics: Concurrency: the derivation reads one snapshot and no lock is taken. Idempotency: saturating the same triples twice gives the same facts, so a retry derives nothing new. Durability: the test writes nothing; at run time derived edges are materialised by `RunDatalogReasoning`, which commits them as one reasoning pass.
   - Limits: The fixture holds 5 nodes and 3 asserted edges; the shape checks 1 key node per record side, and a key id carries at most 255 characters after its prefix.
-  - Observability: The existing reasoning event `reasoning_pass` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` reports the derived edge count; this row adds no event.
+  - Observability: The existing span `medulla.reasoning.rules` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` carries the derived edge count in its `steps` and `rules_fired` fields; this row adds no event.
   - Security: The join reads edges through the tenant-scoped read gate (MEDULLA-IDENTITY-R610.3 and MEDULLA-IDENTITY-R023.3); the key node id embeds the contract, never a tenant, and a record of another tenant has no edge into the caller's view, so it never joins.
   - Out of scope: The connectors that emit the key edges (`SCION-SOURCE-INGEST` rows and each connector repository); the property chain declaration (MEDULLA-CQ-XSRC-R027); the served question over the join (none in this family).
   - Docs: `specs/cross-source-competency/contracts/identity-alias-links.md` (the test vectors section).
@@ -333,7 +333,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Flags: The cargo feature `owl` of `medulla-rdf` for the reasoning test; the shape rides the `shacl` feature of the root package in the profile `full`.
   - Semantics: Concurrency: the derivation reads one snapshot and no lock is taken. Idempotency: saturating the same triples twice gives the same facts, so a retry derives nothing new. Durability: the test writes nothing; at run time derived edges are materialised by `RunDatalogReasoning`, which commits them as one reasoning pass.
   - Limits: The fixture holds 6 nodes and 4 asserted edges; the shape checks 1 key node per record side, and a key id carries at most 255 characters after its prefix.
-  - Observability: The existing reasoning event `reasoning_pass` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` reports the derived edge count; this row adds no event.
+  - Observability: The existing span `medulla.reasoning.rules` of `crates/medulla-h-sparql/src/rdf/reasoning.rs` carries the derived edge count in its `steps` and `rules_fired` fields; this row adds no event.
   - Security: The join reads edges through the tenant-scoped read gate (MEDULLA-IDENTITY-R610.3 and MEDULLA-IDENTITY-R023.3); the key node id embeds the contract, never a tenant, and a record of another tenant has no edge into the caller's view, so it never joins.
   - Out of scope: The connectors that emit the key edges (`SCION-SOURCE-INGEST` rows and each connector repository); the property chain declaration (MEDULLA-CQ-XSRC-R027); the served question over the join (MEDULLA-CQ-XSRC-R030).
   - Docs: `specs/cross-source-competency/contracts/meal-nutrition-link.md` (the test vectors section).
