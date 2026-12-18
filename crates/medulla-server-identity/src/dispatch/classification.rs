@@ -200,7 +200,9 @@ async fn write(
     // stamps the asset — every engine-issued write of the one call carries
     // its own derived attempt identity, so the ledger's one-nonce rule
     // refuses no follow-up write.
-    let derived = target.verified.with_derived_attempt(&write_attempt_purpose(&method));
+    let derived = target
+        .verified
+        .with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,

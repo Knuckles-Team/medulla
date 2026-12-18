@@ -395,7 +395,10 @@ mod tests {
         assert_eq!(record.applied_to_id.as_deref(), Some("agent:gateway"));
         // Ignoring the engine stamps does not loosen the record's shape: a
         // field the vocabulary does not own still refuses.
-        props.insert("supersedes_id".into(), serde_json::json!("harness-component:x"));
+        props.insert(
+            "supersedes_id".into(),
+            serde_json::json!("harness-component:x"),
+        );
         assert_eq!(
             decode_component_write(&props),
             Err(HarnessComponentRefusal::RecordMalformed)

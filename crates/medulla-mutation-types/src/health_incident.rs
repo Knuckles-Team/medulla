@@ -255,10 +255,7 @@ mod tests {
         let mut book = IncidentBook::default();
         let id = book.ingest(&anomaly("svc:a", 0)).unwrap();
         book.set_status(id, IncidentStatus::Acknowledged).unwrap();
-        assert_eq!(
-            book.get(id).unwrap().status,
-            IncidentStatus::Acknowledged
-        );
+        assert_eq!(book.get(id).unwrap().status, IncidentStatus::Acknowledged);
     }
 
     // spec: MEDULLA-ORCH-VOCAB-R815.5

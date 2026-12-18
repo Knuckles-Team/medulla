@@ -113,7 +113,7 @@ serde_json = "1.0"
 [package]
 name = "medulla-engine"
 autotests = false
-version = "3.3.5"
+version = "3.3.6"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Rust-native durable multimodal and epistemic database for governed SI systems"
@@ -123,6 +123,59 @@ license = "MIT"
 path = "docker/Dockerfile"
 template = "ARG EGS_VERSION={version}"
 reason = "The image build argument defaults to the release version and a build reads it before any wheel exists."
+
+[[package.metadata.autoversioner.exclude]]
+path = ".github/actions/pinned-rust-toolchain/action.yml"
+contains = "escaped"
+reason = "Cites a past dispatch run as evidence of why the step exists; a fact about an earlier release."
+
+[[package.metadata.autoversioner.exclude]]
+path = ".github/workflows/stable-release.yml"
+contains = "required platform"
+reason = "States which earlier releases shipped without the Windows wheel."
+
+[[package.metadata.autoversioner.exclude]]
+path = ".github/workflows/stable-release.yml"
+contains = "shipped without it"
+reason = "States which earlier releases shipped without the Windows wheel."
+
+[[package.metadata.autoversioner.exclude]]
+path = ".github/workflows/release.yml"
+contains = "shipped without the Windows wheel"
+reason = "States which earlier releases shipped without the Windows wheel and the sdist."
+
+[[package.metadata.autoversioner.exclude]]
+path = "crates/medulla-statechart/src/model.rs"
+contains = "sorted them"
+reason = "Records how an earlier release behaved; the comment explains a test that pins the later behavior."
+
+[[package.metadata.autoversioner.exclude]]
+path = "scripts/build_release_server.sh"
+contains = "release cancelled the same link"
+reason = "Cites the earlier release that cancelled the fat-LTO link, as evidence for the thin-LTO targets."
+
+[[package.metadata.autoversioner.exclude]]
+path = "scripts/build_release_server.sh"
+contains = "exit 0xc000001d"
+reason = "Comment citing the earlier release that hit the fat-LTO out-of-memory link, as evidence for the thin-LTO targets."
+
+[[package.metadata.autoversioner.exclude]]
+path = "scripts/check_release_artifact_set.py"
+contains = "or the source archive"
+reason = "States which earlier releases shipped partial sets, the reason the gate exists."
+
+[[package.metadata.autoversioner.exclude]]
+path = "tests/test_release_windows_wheel.py"
+contains = "shipped partial sets"
+reason = "States which earlier releases shipped partial sets."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/public-engine-contract-and-release/requirements.md"
+reason = "Spec rows that cite earlier releases as the evidence behind each rule; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/public-engine-contract-and-release/research.md"
+reason = "Research record of earlier release build timings; history, not the current version."
 
 [lib]
 name = "medulla"

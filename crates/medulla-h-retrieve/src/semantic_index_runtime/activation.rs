@@ -139,7 +139,11 @@ fn digest_file(path: &Path, max_bytes: u64) -> Result<([u8; 32], u64, u64, u64),
     #[cfg(not(unix))]
     {
         let _ = (path, max_bytes);
-        Err(format!("{}: RF-019 activation requires no-follow Unix files", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
+        Err(format!(
+            "{}: RF-019 activation requires no-follow Unix files",
+            medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported
+                .as_str()
+        ))
     }
 }
 
@@ -296,7 +300,11 @@ fn fixed_authority(persist_dir: &Path) -> Result<[u8; 32], String> {
     #[cfg(not(unix))]
     {
         let _ = persist_dir;
-        Err(format!("{}: RF-019 activation requires Unix fixed authority", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
+        Err(format!(
+            "{}: RF-019 activation requires Unix fixed authority",
+            medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported
+                .as_str()
+        ))
     }
 }
 
@@ -336,7 +344,11 @@ fn fixed_claim_matches(grant: &Grant) -> Result<(), String> {
     #[cfg(not(unix))]
     {
         let _ = grant;
-        Err(format!("{}: RF-019 activation requires no-follow Unix claim files", medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported.as_str()))
+        Err(format!(
+            "{}: RF-019 activation requires no-follow Unix claim files",
+            medulla_types_contract::contract::ServerErrorCode::SemanticIndexPlatformUnsupported
+                .as_str()
+        ))
     }
 }
 

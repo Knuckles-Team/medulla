@@ -135,11 +135,7 @@ fn derive_commit_identity(ctx: &MutationCtx<'_>, purpose: &str) -> (String, Opti
 
 /// The commit context of one derived identity: everything but the replay identity is the
 /// caller's.
-fn commit_ctx<'a>(
-    ctx: &'a MutationCtx<'_>,
-    key: &'a str,
-    nonce: Option<Nonce>,
-) -> MutationCtx<'a> {
+fn commit_ctx<'a>(ctx: &'a MutationCtx<'_>, key: &'a str, nonce: Option<Nonce>) -> MutationCtx<'a> {
     MutationCtx {
         anonymous: ctx.anonymous,
         req_id: ctx.req_id,

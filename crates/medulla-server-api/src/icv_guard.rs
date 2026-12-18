@@ -879,22 +879,21 @@ pub fn check_before_write(
         Ok(radius) => radius,
         Err(_) => medulla_shacl::radius::FocusRadius::Unbounded,
     };
-    let read_error = |error: String| GuardRejection {
+    let read_error = |error: String| {
+        GuardRejection {
         graph: Some(graph_name.to_string()),
         message: format!(
             "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
         ),
         details: serde_json::Value::Null,
+    }
     };
     let (exported, focus) = match radius {
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
-            let focus = medulla_rdf::mapping::expand_focus(
-                core,
-                &write_focus(additions, removals),
-                hops,
-            );
-            let exported = medulla_rdf::mapping::export_focus_triples(core, &focus)
-                .map_err(read_error)?;
+            let focus =
+                medulla_rdf::mapping::expand_focus(core, &write_focus(additions, removals), hops);
+            let exported =
+                medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(read_error)?;
             (exported, Some(focus))
         }
         medulla_shacl::radius::FocusRadius::Unbounded => (
@@ -1144,10 +1143,17 @@ ex:PersonShape a sh:NodeShape ;
         assert_eq!(focus_reads(10), focus_reads(1000));
         assert_eq!(
             write_focus(
-                &[triple("http://example.org/a", "http://example.org/p", "http://example.org/b")],
+                &[triple(
+                    "http://example.org/a",
+                    "http://example.org/p",
+                    "http://example.org/b"
+                )],
                 &[]
             ),
-            vec!["<http://example.org/a>".to_string(), "<http://example.org/b>".to_string()]
+            vec![
+                "<http://example.org/a>".to_string(),
+                "<http://example.org/b>".to_string()
+            ]
         );
     }
 
@@ -1179,9 +1185,21 @@ ex:PersonShape a sh:NodeShape ;
         load(
             &core,
             vec![
-                triple("http://example.org/a", rdf_type, "http://example.org/Person"),
-                triple("http://example.org/a", "http://example.org/manager", "http://example.org/m1"),
-                triple("http://example.org/m1", "http://example.org/dept", "http://example.org/d1"),
+                triple(
+                    "http://example.org/a",
+                    rdf_type,
+                    "http://example.org/Person",
+                ),
+                triple(
+                    "http://example.org/a",
+                    "http://example.org/manager",
+                    "http://example.org/m1",
+                ),
+                triple(
+                    "http://example.org/m1",
+                    "http://example.org/dept",
+                    "http://example.org/d1",
+                ),
             ],
         );
         let second_dept = [triple(

@@ -4,8 +4,8 @@
 //! alphabet prevents multiple Unicode spellings without another normalizer.
 
 use super::{
-    MAX_IDEMPOTENCY_KEY_BYTES, MAX_METHOD_ID_BYTES, MAX_OPAQUE_ID_BYTES, MAX_RESOURCE_ID_BYTES,
-    Digest256, MAX_TENANT_ID_BYTES,
+    Digest256, MAX_IDEMPOTENCY_KEY_BYTES, MAX_METHOD_ID_BYTES, MAX_OPAQUE_ID_BYTES,
+    MAX_RESOURCE_ID_BYTES, MAX_TENANT_ID_BYTES,
 };
 use serde::de::{Error as _, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -123,9 +123,10 @@ impl ResourceId {
     pub fn from_logical_graph_name(name: &str) -> Result<Self, String> {
         match Self::new(name) {
             Ok(id) => Ok(id),
-            Err(_) if !name.is_empty() && name.is_ascii() => {
-                Self::new(format!("iri:{}", Digest256::sha256(name.as_bytes()).to_hex()))
-            }
+            Err(_) if !name.is_empty() && name.is_ascii() => Self::new(format!(
+                "iri:{}",
+                Digest256::sha256(name.as_bytes()).to_hex()
+            )),
             Err(error) => Err(error),
         }
     }
@@ -420,8 +421,10 @@ mod tests {
     fn an_iri_graph_name_has_a_distinct_bounded_authority_resource() {
         let plain = ResourceId::from_logical_graph_name("tenant:a/graph").unwrap();
         assert_eq!(plain.as_str(), "tenant:a/graph");
-        let first = ResourceId::from_logical_graph_name("https://example.test/g#frag%20one").unwrap();
-        let second = ResourceId::from_logical_graph_name("https://example.test/g#frag%20two").unwrap();
+        let first =
+            ResourceId::from_logical_graph_name("https://example.test/g#frag%20one").unwrap();
+        let second =
+            ResourceId::from_logical_graph_name("https://example.test/g#frag%20two").unwrap();
         assert_ne!(first, second);
         assert!(first.as_str().starts_with("iri:") && first.as_str().len() == 4 + 64);
         assert!(ResourceId::from_logical_graph_name("").is_err());

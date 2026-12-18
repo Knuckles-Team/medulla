@@ -207,12 +207,14 @@ fn invalid_trace_is_refused_and_not_stored() {
 /// The properties of one observation window exactly as the writer sends them
 /// (the shape `tests/decide/test_error_adjustment_served.py` stores).
 fn observation_window_props(run: &str, window: &str) -> serde_json::Map<String, serde_json::Value> {
-    let measured = |value: serde_json::Value| {
-        serde_json::json!({"state": "measured", "value": value})
-    };
+    let measured =
+        |value: serde_json::Value| serde_json::json!({"state": "measured", "value": value});
     let unknown = serde_json::json!({"state": "unknown", "value": "not reported"});
     let mut props = serde_json::Map::new();
-    props.insert("node_type".into(), serde_json::json!("RunObservationWindow"));
+    props.insert(
+        "node_type".into(),
+        serde_json::json!("RunObservationWindow"),
+    );
     props.insert("run_id".into(), serde_json::json!(run));
     props.insert("run_revision".into(), serde_json::json!(1));
     props.insert("window_id".into(), serde_json::json!(window));
@@ -256,7 +258,10 @@ fn observation_window_ignores_the_writer_stamps_and_refuses_every_other_field() 
     // The window admits on its own properties: the strict decoder reads the
     // record the writer sent.
     let admitted = direct_add_node(
-        &add_node("run:w-0".into(), &observation_window_props("run:w", "run:w-0")),
+        &add_node(
+            "run:w-0".into(),
+            &observation_window_props("run:w", "run:w-0"),
+        ),
         &core,
         100,
         None,
@@ -271,13 +276,8 @@ fn observation_window_ignores_the_writer_stamps_and_refuses_every_other_field() 
     stamped.insert("tenant".into(), serde_json::json!("tenant:burn-b"));
     stamped.insert("_owner".into(), serde_json::json!("writer"));
     stamped.insert("_owner_id".into(), serde_json::json!("writer"));
-    let admitted = direct_add_node(
-        &add_node("run:w-1".into(), &stamped),
-        &core,
-        200,
-        None,
-    )
-    .unwrap();
+    let admitted =
+        direct_add_node(&add_node("run:w-1".into(), &stamped), &core, 200, None).unwrap();
     assert!(matches!(admitted, Method::AddNode { .. }));
 
     // A field that is not engine-owned is still refused: the decoder ignores
@@ -285,16 +285,8 @@ fn observation_window_ignores_the_writer_stamps_and_refuses_every_other_field() 
     // else.
     let mut forged = observation_window_props("run:w", "run:w-2");
     forged.insert("surprise".into(), serde_json::json!(1));
-    let error = direct_add_node(
-        &add_node("run:w-2".into(), &forged),
-        &core,
-        300,
-        None,
-    )
-    .unwrap_err();
-    assert!(
-        error.starts_with("HarnessRecordMalformed:"),
-        "got: {error}"
-    );
+    let error =
+        direct_add_node(&add_node("run:w-2".into(), &forged), &core, 300, None).unwrap_err();
+    assert!(error.starts_with("HarnessRecordMalformed:"), "got: {error}");
     assert!(!core.has_node("run:w-2"));
 }

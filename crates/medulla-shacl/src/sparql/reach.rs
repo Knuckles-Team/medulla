@@ -27,7 +27,8 @@ type Bound<T> = Result<T, &'static str>;
 
 /// The hops from `$this` the query reads; `Err` names why it has no bound.
 pub fn select_reach(query_text: &str, prefixes: &[(String, String)]) -> Bound<usize> {
-    let query = parse_prefixed(query_text, prefixes).map_err(|_| "an unparseable SPARQL constraint")?;
+    let query =
+        parse_prefixed(query_text, prefixes).map_err(|_| "an unparseable SPARQL constraint")?;
     let spargebra::Query::Select { pattern, .. } = query else {
         return Err("a SPARQL constraint that is not a SELECT");
     };
@@ -68,14 +69,18 @@ fn node_of(term: &TermPattern) -> Bound<Option<String>> {
 
 fn path_hops(path: &PropertyPathExpression) -> Bound<usize> {
     match path {
-        PropertyPathExpression::NamedNode(_) | PropertyPathExpression::NegatedPropertySet(_) => Ok(1),
+        PropertyPathExpression::NamedNode(_) | PropertyPathExpression::NegatedPropertySet(_) => {
+            Ok(1)
+        }
         PropertyPathExpression::Reverse(inner) | PropertyPathExpression::ZeroOrOne(inner) => {
             path_hops(inner)
         }
         PropertyPathExpression::Sequence(first, second) => path_hops(first)?
             .checked_add(path_hops(second)?)
             .ok_or("a property path too long to count"),
-        PropertyPathExpression::Alternative(first, second) => Ok(path_hops(first)?.max(path_hops(second)?)),
+        PropertyPathExpression::Alternative(first, second) => {
+            Ok(path_hops(first)?.max(path_hops(second)?))
+        }
         PropertyPathExpression::ZeroOrMore(_) | PropertyPathExpression::OneOrMore(_) => {
             Err("a property path of unbounded length")
         }
@@ -121,7 +126,9 @@ fn collect(pattern: &GraphPattern, edges: &mut Vec<Edge>) -> Bound<()> {
         } => {
             collect(left, edges)?;
             collect(right, edges)?;
-            expression.as_ref().map_or(Ok(()), |e| expression_edges(e, edges))
+            expression
+                .as_ref()
+                .map_or(Ok(()), |e| expression_edges(e, edges))
         }
         GraphPattern::Filter { expr, inner } => {
             expression_edges(expr, edges)?;
@@ -218,7 +225,10 @@ mod tests {
     #[test]
     fn a_chain_adds_its_hops_and_an_incoming_edge_counts() {
         assert_eq!(reach("$this ex:p ?a . ?a ex:q ?b"), Ok(2));
-        assert_eq!(reach("OPTIONAL { ?owner ex:has $this } FILTER (!BOUND(?owner))"), Ok(1));
+        assert_eq!(
+            reach("OPTIONAL { ?owner ex:has $this } FILTER (!BOUND(?owner))"),
+            Ok(1)
+        );
         assert_eq!(reach("$this ex:p/ex:q ?b"), Ok(2));
     }
 

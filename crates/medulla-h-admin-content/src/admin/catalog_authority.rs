@@ -405,13 +405,15 @@ async fn verify_observed_registration(
     {
         return Err(format!(
             "{}: stale or disabled MCP server registration",
-            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationStale.as_str()
+            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationStale
+                .as_str()
         ));
     }
     if registration_config_digest(&registration) != observed.registration_config_digest {
         return Err(format!(
             "{}: MCP registration configuration changed",
-            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationConfigChanged.as_str()
+            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationConfigChanged
+                .as_str()
         ));
     }
     Ok(())
@@ -573,8 +575,7 @@ mod tests {
             last_heartbeat_ms: 2,
             lease_expires_at_ms: 3,
         };
-        let expected =
-            "74f26b30000f6bc2210476e24e8a09f8ebed20921bb2b4d5e085fe05fe5bac09";
+        let expected = "74f26b30000f6bc2210476e24e8a09f8ebed20921bb2b4d5e085fe05fe5bac09";
         assert_eq!(registration_config_digest(&view).to_hex(), expected);
         // The same configuration in another insertion order digests alike.
         let mut reordered = view.clone();

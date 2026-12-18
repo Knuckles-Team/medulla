@@ -239,8 +239,13 @@ impl Served {
         key: &str,
         op: ConnectorPackOp,
     ) -> Response {
-        self.call_as(principal, &["*"], key, Method::ConnectorPack { op: Box::new(op) })
-            .await
+        self.call_as(
+            principal,
+            &["*"],
+            key,
+            Method::ConnectorPack { op: Box::new(op) },
+        )
+        .await
     }
 
     /// Upload `archive` through the Blob CAS and return its blob digest.
@@ -631,7 +636,10 @@ pub(crate) async fn imported_as(
     pack: &(ConnectorPackIndex, Vec<u8>),
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
 ) -> medulla_catalog_types::connector_pack::PackImportReceipt {
-    match ok("Import", import_as(served, principal, pack, expected_head).await) {
+    match ok(
+        "Import",
+        import_as(served, principal, pack, expected_head).await,
+    ) {
         medulla_catalog_types::connector_pack::PackImportResult::Imported { receipt } => *receipt,
         other => panic!("import did not land: {other:?}"),
     }
