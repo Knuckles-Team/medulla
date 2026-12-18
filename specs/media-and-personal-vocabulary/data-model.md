@@ -35,7 +35,7 @@ This file describes the ontology classes and the Rust types that the rows of thi
 
 ### Refusal tables
 
-- Each new family declares a `REFUSALS` const (`meeting_transcript.rs`, `bookmark_query.rs`, `media_tag.rs`, `paper_ingest.rs` in `crates/medulla-types/src/`, and the `memory` family in `memory.rs`), collected by the uniqueness test of `MEDULLA-DECISION-ENGINE-R010.100.1`.
+- Each new family declares a `REFUSALS` const (`bookmark_query.rs`, `media_tag.rs` and `paper_ingest.rs` in `crates/medulla-types/src/`, `meeting_transcript.rs` in `crates/medulla-source-types/src/`, and the `memory` family in `memory.rs`), collected by the uniqueness test of `MEDULLA-DECISION-ENGINE-R010.100.1`.
 
 ### Term decisions
 

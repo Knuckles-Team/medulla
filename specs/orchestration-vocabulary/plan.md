@@ -129,14 +129,14 @@ none
 
 ## Production caller chain
 
-- Schema: `core_specs` (`crates/medulla-graph-core/src/graph/schema_sources.rs:711`) embeds the orchestration sources; `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:92`) composes them on every restore and read.
-- Node write: `Method::AddNode` to `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) to `harness_admission::direct_add_node` (`crates/medulla-h-graph-gateway/src/harness_admission.rs:745`) to the admission functions of that file; run-trace, step, window, unit and gap validation extend `harness_add_node_admission` (`crates/medulla-h-graph-gateway/src/harness_admission.rs:673`).
-- Envelope write: `Method::ApplyChangeEnvelopes` to `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) to `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:580`).
-- Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:138`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`).
-- Assembly: `Method::AgentAssemble` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:64`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:46`).
-- Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide/src/decide/commit.rs:22`).
-- Spec folders: `Method::IndexRepository { scope: Some }` to `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`).
-- Agent Library projection: `src/main.rs` bootstrap (`src/main.rs:488`) starts the worker beside the connector-pack worker.
+- Schema: `core_specs` (`crates/medulla-graph-core/src/graph/schema_sources.rs:1091`) embeds the orchestration sources; `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:100`) composes them on every restore and read.
+- Node write: `Method::AddNode` to `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) to `harness_admission::direct_add_node` (`crates/medulla-h-graph-gateway/src/harness_admission.rs:1191`) to the admission functions of that file; run-trace, step, window, unit and gap validation extend `harness_add_node_admission` (`crates/medulla-h-graph-gateway/src/harness_admission.rs:1105`).
+- Envelope write: `Method::ApplyChangeEnvelopes` to `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) to `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:583`).
+- Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:402`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:28`).
+- Assembly: `Method::AgentAssemble` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:294`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:73`).
+- Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide/src/decide/commit.rs:56`).
+- Spec folders: `Method::IndexRepository { scope: Some }` to `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:439`).
+- Agent Library projection: `src/main.rs` bootstrap (`src/main.rs:614`) starts the worker beside the connector-pack worker.
 - Obsolete paths to delete in R801.7: the write-time supersession of `register_version`, `current_harness_component`, `HarnessSupersession`, `AdoptionSupersession`, `current_adopted_harness`, the head-relative check of `component_admission` and the `supersedes_id` stamp of `stamp_new_record` for components.
 
 ### Machine wiring

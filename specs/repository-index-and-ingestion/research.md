@@ -92,6 +92,18 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - Enrichment: `crates/medulla-enrich/src/code.rs:226` (`EdgeSet::apply`), `crates/medulla-enrich/src/history.rs:224`, `crates/medulla-enrich/src/links.rs:188`.
 - Existing rows: `MEDULLA-REPO-INGEST-R006.3`, `R006.4`, `R009`, `R600.2`, `R601.2`, `R602.2`, `R603.2`; `MEDULLA-FEDERATED-QUERY-R654.2`, `R654.4`, `R654.8`, `R650.1`; `MEDULLA-SCM-R005.2`, `MEDULLA-SCM-R006`.
 - Cross-repository rows: `ARBORA-OPS-R987` and `ARBORA-HARNESS-PLUGINS-R019`, bound by `contracts/arbora-code-intelligence.md`.
+- Skill binding read: `crates/medulla-h-decide-learning/src/decide/stat_task_plan_hi.rs:38` calls `check_skill_binding` at `crates/medulla-h-decide-runlog/src/decide/stat_task_plan.rs:454` (`MEDULLA-REPO-INGEST-R002.1.3`).
+- Staleness function: `crates/medulla-ingestion-types/src/skill_plan.rs:59` (`skill_binding_stale`).
+- Hydration binding: `crates/medulla-h-ingest/src/ingest_readback.rs:213` (`bind_hydration_run`, `MEDULLA-REPO-INGEST-R002.101`).
+- Supersession check: `crates/medulla-h-graph/src/supersession_admission.rs:33` (`MEDULLA-REPO-INGEST-R002.651.2`).
+- Dead-letter store: `crates/medulla-jobs/src/store/task_queue.rs:335` and `:374` (`MEDULLA-REPO-INGEST-R002.651.3`).
+- Conformance: `crates/medulla-mining/src/mining/process_mining.rs:157` and `crates/medulla-h-mining/src/mining/process.rs:230` (`MEDULLA-REPO-INGEST-R002.651.4`).
+- Code health read: `crates/medulla-h-query-read/src/query/code_context.rs:394` (`MEDULLA-REPO-INGEST-R700.3`).
+- Document sections: `crates/medulla-h-ingest/src/web_ingest.rs:371` and `crates/medulla-document/src/processing.rs:538` (`MEDULLA-REPO-INGEST-R652.3`).
+- File fingerprints: `crates/medulla-h-ingest-repository/src/repository_index/enrich/fingerprint.rs:32` (`MEDULLA-REPO-INGEST-R603.3`).
+- Throughput method: declared at `crates/medulla-protocol-types/src/protocol/method/method_10.rs:328`, not yet served (`crates/medulla-server-auth/src/access/read_classification.rs:946`).
+- Parse verdicts: `crates/medulla-compute/src/parser/tree_sitter.rs:223` (`parse_failed`, `MEDULLA-REPO-INGEST-R012.1`).
+- Declared relationship endpoints: `crates/medulla-h-ingest/src/source_ingestion.rs:2929` refuses an absent endpoint (`MEDULLA-REPO-INGEST-R012.3`).
 
 ## Assumptions
 
@@ -121,14 +133,43 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 
 - same-repo: none found against the rows of this repository after `MEDULLA-REPO-INGEST-R601.2` and `MEDULLA-REPO-INGEST-R603.2`
 - cross-repo-index: none found with `pipelines-hook spec-id-index`; `ARBORA-OPS-R987` and `ARBORA-HARNESS-PLUGINS-R019` consume these rows
-- constitution: none found
+- constitution: C-2 below, against article R-III
 - ecosystem-boundaries: none found; medulla owns ingest, storage and query, and arbora owns the served tools
+- C-2: Article R-III asks every row for a latency budget, a memory budget and a benchmark. Model, refusal and evidence rows state none. Resolution: decided D-5.
+- C-3: `MEDULLA-REPO-INGEST-R002.1.3` named `stat_task_plan.rs::plan_of_request` as the reader. The code reads in `check_skill_binding`. Resolution: resolved `crates/medulla-h-decide-runlog/src/decide/stat_task_plan.rs:454`.
+- C-4: `MEDULLA-REPO-INGEST-R012.3` named no refusal code for a binding to an absent declaration. Resolution: decided D-6.
+- C-5: `MEDULLA-REPO-INGEST-R004` names `SeriesDefine` with many sources. The code serves `TsDefineSeries` with one source and keeps lineage in the receipt. Resolution: decided D-7.
+- C-6: `MEDULLA-REPO-INGEST-R005` asks for group-committed nonces. The ledger keeps a memory window and checks only non-mutating requests. Resolution: decided D-7.
+- C-7: `MEDULLA-REPO-INGEST-R007` puts `REPOSITORY_BATCH_TOO_LARGE` on `SourceIngest`. Only the `IndexRepository` write-set runs `check_commit_budget`. Resolution: decided D-7.
+- C-8: `MEDULLA-REPO-INGEST-R008` says the detail names bytes and items. The code names the operation count only. Resolution: decided D-7.
+- C-9: `MEDULLA-REPO-INGEST-R009.1` promises a collision receipt. The code overwrites one blob per triple and emits no receipt. Resolution: decided D-7.
+- C-10: `MEDULLA-REPO-INGEST-R009.2` names an edge id holding `relation_type`. The code dedupes by triple and stores a `relationship` property. Resolution: decided D-7.
+- C-11: `MEDULLA-REPO-INGEST-R010` names a custom DreamMaker extractor. The code uses a grammar in `tree_sitter_grammars_extended.rs`. Resolution: decided D-7.
+- C-12: `MEDULLA-REPO-INGEST-R602.4` returns ties for review. The hook counts ties and discards them. Resolution: decided D-7.
+- C-13: `MEDULLA-REPO-INGEST-R700.2` names a time budget, and `R700.5` names a stored record. The code counts steps and returns findings unstored. Resolution: decided D-7.
+- C-14: `MEDULLA-REPO-INGEST-R801` refuses one edge set on a layer cycle. The code refuses the whole batch with `LAYER_CYCLE`. Resolution: decided D-7.
+- C-15: `MEDULLA-REPO-INGEST-R006.6` names queue `ingest-general` and the engine principal. The code uses queue `ingest` and a captured service principal. Resolution: decided D-7.
+- C-16: `MEDULLA-REPO-INGEST-R006.2`, `R006.4` and `R602.3` name functions that exist without a served caller. Resolution: decided D-8.
+- C-17: the benches of `MEDULLA-REPO-INGEST-R600.6`, `R601.6`, `R602.6` and `R700.6` call worker functions directly. They do not enforce every stated budget. Resolution: decided D-7.
+- C-18: `MEDULLA-REPO-INGEST-R002.651.3` store functions take a tenant argument the row omits. Resolution: decided D-7.
 - C-1: `MEDULLA-REPO-INGEST-R804.1` first said the closure walks `uses` and `implements`, but the code context read walks `calls` only. Resolution: decided D-3. The closure walks `calls`.
+
+## Decisions
+
+- D-1: `MEDULLA-REPO-INGEST-R803.1` registers the `code_symbol` label through the existing label table.
+- D-2: `MEDULLA-REPO-INGEST-R006.7` states stable symbol ids and binds the test. A failing test points to the id derivation.
+- D-3: the change-impact closure walks `calls` only, as the code context read does.
+- D-4: test-spec levels follow each row's first test. A rollup closes through its children.
+- D-5: each family's hot-path row carries the budgets and the benchmark for its siblings. Those rows are `MEDULLA-REPO-INGEST-R600.6`, `R601.6`, `R602.6`, `R603.6`, `R652.6`, `R002.655` and `R700.6`.
+- D-6: a Lean binding rides the declared relationships of `SourceIngest`. An absent endpoint refuses `SOURCE_RELATIONSHIP_ENDPOINT_UNKNOWN`, as the code does today.
+- D-7: the readiness clauses state what the code does today. The row text keeps the specified target. The delivering change builds the target or amends the row.
+- D-9: the Lean fixture submits each bound declaration as a source record, because the endpoint check reads only `SourceIngest` nodes. An index-only symbol node would refuse as unknown.
+- D-8: the unwired functions stay open build work. Their rows keep the served caller chain as the target.
 
 ## Review
 
-- Author: the authoring agent of the medulla spec lane
-- Reviewer: an independent read-only review agent in a separate session
+- Author: spec-readiness author agent RII
+- Reviewer: spec-readiness reviewer agent RIV
 - R-1: line citations for `handle_uql`, `execute`, `dispatch_query_family` and `route_repository_index` were stale. Closed by: MEDULLA-REPO-INGEST-R805.1
 - R-2: `Op::FuseRrf` and `SemanticStore` were cited in the wrong files. Closed by: MEDULLA-REPO-INGEST-R803.1
 - R-3: new error codes and knobs were unmarked or said to exist. Closed by: MEDULLA-REPO-INGEST-R807
@@ -137,3 +178,7 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - R-6: the closure edge set and the new wire fields were loose. Closed by: MEDULLA-REPO-INGEST-R804.1
 - R-7: the index cache named a crate that cannot read the graph core. Closed by: MEDULLA-REPO-INGEST-R809
 - R-8: test levels and rollup test names did not match the rows. Closed by: decided D-4. Test-spec levels follow each row's first test, and a rollup says it closes through its children.
+- R-9: R012.3 refused only the unknown endpoint, but the code also refuses SOURCE_RELATIONSHIP_ENDPOINT_TYPE_MISMATCH and SOURCE_RELATIONSHIP_ENDPOINT_WITHDRAWN (source_ingestion.rs:2909-2970). Closed by: MEDULLA-REPO-INGEST-R012.3
+- R-10: the unknown-endpoint check reads only SourceIngest nodes, so a declaration known only to IndexRepository would refuse. Closed by: decided D-9
+- R-11: R006.1 said the method variant and descriptor were new, but both exist, and the method refuses METHOD_NOT_YET_SERVED. Closed by: MEDULLA-REPO-INGEST-R006.1
+- R-12: R006.2 claimed REEMBED_SUPERSEDED as a refusal, but no code returns it, and the pure function never can. Closed by: MEDULLA-REPO-INGEST-R006.2

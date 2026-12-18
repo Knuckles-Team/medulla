@@ -90,11 +90,21 @@ asked which of them it holds.
 
 ## Contradictions
 
-- same-repo: C-1 below
-- cross-repo-index: none found with `pipelines-hook spec-id-index`
-- constitution: none found
+- same-repo: C-1, C-4
+- cross-repo-index: none found; every cited row ID resolves in the index except `US-SECOND-BRAIN-SYNC-R003`, which C-3 records
+- constitution: C-2
 - ecosystem-boundaries: none found; arbora serves the door and medulla answers the question
-- C-1: `MEDULLA-CQ-RESEARCH-R001.1` adds the ontology class `:EvidenceStatus` with five statuses, while `crates/medulla-epistemic/src/evidence.rs:90` already holds the `ResearchVerdict` enum of `MEDULLA-LEAN-JUSTIFICATION-R006` with the same five plus two more. One concept has two names. Resolution: open; the owner picks the canonical vocabulary before `R001.1` lands.
+- C-1: `MEDULLA-CQ-RESEARCH-R001.1` adds the ontology class `:EvidenceStatus` with five statuses, while `crates/medulla-epistemic/src/evidence.rs:90` already holds the `ResearchVerdict` enum of `MEDULLA-LEAN-JUSTIFICATION-R006` with the same five plus two more. One concept has two names. Resolution: decided D-1; `:EvidenceStatus` is the stored fact vocabulary, and `ResearchVerdict` stays the one mapping domain.
+
+## Decisions
+
+- D-1: `:EvidenceStatus` names the five statuses a stored research fact carries. Each individual matches one `ResearchVerdict` variant by name (`crates/medulla-epistemic/src/evidence.rs:90`). A unit test in the epistemic crate enforces the name match (`MEDULLA-CQ-RESEARCH-R001.1`). `verdict_evidence_class` stays the one mapping to evidence classes, and its first production caller is the research fact path. `Conjecture` and `Prediction` are verdicts with no stored status. No second mapping exists.
+- D-2: This pass adds no budget numbers, because the questions are planned and no benchmark measures them. The row that lands the handler adds budgets and names its benchmark.
+- D-3: The row `MEDULLA-CQ-RESEARCH-R011` cites `US-SECOND-BRAIN-SYNC-R003` in universal-skills, which the index does not hold. The universal-skills owner files that row or this text drops the cite.
+
+- C-2: Constitution R-III asks each row for budgets and a benchmark, and these rows name none. Resolution: decided D-2.
+- C-3: `MEDULLA-CQ-RESEARCH-R011` cites `US-SECOND-BRAIN-SYNC-R003`, which the cross-repo index does not hold. Resolution: decided D-3.
+- C-4: `MEDULLA-CQ-RESEARCH-R003` and `plan.md` put the dispatch arm in `pipeline.rs`, but `CrossSourceQuestion` dispatches at `crates/medulla-h-sparql/src/rdf/dispatch.rs:29`. Resolution: resolved; both now name `rdf/dispatch.rs`.
 
 ## Alternatives
 
@@ -105,4 +115,10 @@ asked which of them it holds.
 ## Review
 
 - Author: the research competency authoring agent
-- Reviewer: pending
+- Reviewer: spec-readiness reviewer agent RC-R
+- R-1: R003 and the plan named the wrong dispatch file, against the grounding. Closed by: MEDULLA-CQ-RESEARCH-R003
+- R-2: D-1 kept two vocabularies in step by name only, with no check. The status row now carries a name-match test. Closed by: MEDULLA-CQ-RESEARCH-R001.1
+- R-3: R003 named no capability scope or read classification, which every served method needs. Closed by: MEDULLA-CQ-RESEARCH-R003
+- R-4: The six shape refusal codes named no registry. Closed by: MEDULLA-CQ-RESEARCH-R001.2
+- R-5: The cite `US-SECOND-BRAIN-SYNC-R003` is not in the index, and no budget row exists. Closed by: decided D-3
+- R-6: The grounding lines for the reused types and the supply chain entry were checked and are real. Closed by: MEDULLA-CQ-RESEARCH-R002.1

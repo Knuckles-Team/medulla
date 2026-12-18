@@ -6,6 +6,7 @@ Public provenance: none; this spec holds the exit-gate questions of the orchestr
 ## Delivery mapping
 
 Component: ontology and packs for the seven question vocabularies; decision engine for the composed answer.
+Part: eg.packs.cq.orch — Orchestration questions
 
 Depends-on: `MEDULLA-ORCH-VOCAB-R014` (process vocabulary), `MEDULLA-SRC-AUTH-R012` (two-way sync), `MEDULLA-DECISION-ENGINE-R134.111.14` (control steps), `MEDULLA-DECISION-ENGINE-R036` (assembly), `MEDULLA-DECISION-ENGINE-R126` and `R127` (coverage and guardrails), `MEDULLA-ORCH-VOCAB-R800.1` (workflow type), `MEDULLA-TYPED-PACKS-R104` (seed import).
 

@@ -24,7 +24,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 - **R-I. The engine is native Rust and the only fact store**: pass. Every row lands in a Rust crate, an ontology file or an engine test.
 - **R-II. Every wait has a deadline**: pass. No row adds a wait.
-- **R-III. Every row sets budgets and names a benchmark**: pass. Rows R010.6, R700.6 and R701.6 name the nightly groups.
+- **R-III. Every row sets budgets and names a benchmark**: pass. Rows R010.6, R700.6, R701.6, R702.14, R703.7, R704.8 and R705.10 name the nightly groups.
 - **R-IV. Crates are small, layered and cut over hard**: pass. Rows name post-split crates; no handler crate calls a sibling handler crate.
 - **Organization standards**: pass. Rows follow the spec standard and the ecosystem boundaries.
 

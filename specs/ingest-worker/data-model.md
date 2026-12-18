@@ -81,7 +81,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 - `DocumentSetScope`, `DocumentRef`, `DrainStage`, `FailedDocument`: `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7, R605.8).
 - `OntologySample`, `SampleScope`, `SampleStratum`, `SampleUnit`: `crates/medulla-ingestion-types/src/ontology_sample.rs` (MEDULLA-INGEST-WORKER-R002.11). `ProposalEdit` and `ProposalRevision`: `crates/medulla-ingestion-types/src/ontology_proposal.rs` (R002.12). `CompetencyQuestion`, `CqExpect` and `CqVerdict`: `crates/medulla-ingestion-types/src/competency_check.rs` (R002.13).
 
-## State machine: source_drain
+## State machine: source-drain
 
 Owner: `DrainMachine::apply` in `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7). Stored field: the drain node's `state`.
 
@@ -103,7 +103,7 @@ Illegal pairs: Running+ResumeRequested, Paused+LastPageAcked, Paused+PageDeadLet
 
 A page that is in flight when the drain pauses acks as `PageAcked` from `Paused`; it stores its cursor and enqueues nothing.
 
-## State machine: document_text
+## State machine: document-text
 
 Owner: `DocumentTextMachine::apply` in `crates/medulla-types/src/ingest_machine.rs` (MEDULLA-INGEST-WORKER-R922.8). Stored field: the `Document` node's `text_state`.
 

@@ -10,7 +10,7 @@ One physical store layer with two backends. `crates/medulla-storage` already bin
 server bootstrap
   -> open_persistence               crates/medulla-server/src/server_startup.rs
   -> StorageBackendSpec::admit      crates/medulla-storage/src/backend_spec.rs
-  -> ObjectStoreBackend             crates/medulla-persistence/src/object_store_backend.rs
+  -> ObjectStoreBackend             crates/medulla-persistence/src/object_store_backend/mod.rs
   -> ObjectFetcher / ObjectArchive  crates/medulla-storage/src/object/
   -> object_store crate trait       S3-compatible root
 ```
@@ -32,7 +32,7 @@ No new consensus, no new writer authority and no parallel layout registry.
 ## Constitution Check
 
 - **R-I. The engine is native Rust and the only fact store**: pass. The object root holds the engine's own durable copy.
-- **R-II. Every wait has a deadline**: pass. Object calls run under the commit path deadline; the open fetch is bounded by `object_store.open_parallel_fetches`.
+- **R-II. Every wait has a deadline**: pass. Each object-store request runs under the client default timeout (research D-4). The open fetch sends one request at a time.
 - **R-III. Every row sets budgets and names a benchmark**: pass. `benches/graph_copy.rs` and `benches/object_store_cost.rs` carry the budgets.
 - **R-IV. Crates are small, layered and cut over hard**: pass. Pure object logic sits in `medulla-storage`; the `PersistenceBackend` implementation that wraps `RedbBackend` sits in `medulla-persistence`.
 - **Organization standards**: pass. Rows follow the spec standard and the ecosystem boundaries.
@@ -41,9 +41,9 @@ No new consensus, no new writer authority and no parallel layout registry.
 
 ```text
 crates/medulla-storage/src/backend_spec.rs             existing: StorageBackendSpec and admission
-crates/medulla-storage/src/object.rs                   new: module root
-crates/medulla-storage/src/object/                     new: manifest.rs, fetch.rs, archive.rs, counting.rs
-crates/medulla-persistence/src/object_store_backend.rs new: ObjectStoreBackend
+crates/medulla-storage/src/object/mod.rs               new: module root
+crates/medulla-storage/src/object/                     new: fetch.rs, commit.rs, rows.rs, archive.rs, counting.rs
+crates/medulla-persistence/src/object_store_backend/   new: mod.rs (ObjectStoreBackend), client.rs, shard_publisher.rs
 crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs  new: copy_graph
 crates/medulla-persistence/src/redb_backend/backend_shard_routes.rs  existing: paged export beside the snapshot export
 src/operator_command.rs                                existing: graph-copy verb
@@ -53,7 +53,7 @@ tests/test_object_storage_*.py                         new: served tests
 
 ## Phase 0: Research
 
-No unknowns that block planning; no research.md.
+No unknowns block planning. [research.md](research.md) holds the grounding, assumptions and sweeps.
 
 ## Phase 1: Design
 
@@ -62,6 +62,14 @@ No unknowns that block planning; no research.md.
 3. **One S3 client.** Object access reuses the `object_store` trait the blob and cold-tier code already use.
 4. **Layering.** Pure object logic in `medulla-storage` serves both the backend and the recovery archiver; the backend that wraps `RedbBackend` lives at the persistence level.
 5. **The cost gate is a release gate.** One bounded regression guard covers the fixed open cost; it never runs in a pull request.
+
+- **Owner:** medulla owns the durable store, so every row stays in this repository.
+- **Cohesion:** the backend spec, object layout, fetch, publish and archive change together in `crates/medulla-storage/src/object`. The wrapper over the local store lives apart in `crates/medulla-persistence/src/object_store_backend`.
+- **Dependency direction:** `medulla-persistence` calls `medulla-storage`, and `medulla-store` reaches the publisher only through `CommitPublisher` in `crates/medulla-store/src/redb_store/commit_publish.rs`.
+- **Interface depth:** callers see `StorageBackendSpec::admit`, `ObjectStoreBackend` and `ObjectArchive`. `ObjectFetcher` and `ObjectPublisher` stay internal to them.
+- **Special cases:** every commit kind publishes one `BatchSegmentEntry` at the shard seam, so no commit path has its own branch.
+- **State:** none; the root state is an immutable manifest chain and a monotone `HEAD` version, with no lifecycle.
+- **Environment:** `MEDULLA_STORAGE_BACKEND` and `MEDULLA_ARCHIVE_BACKEND` hold a `StorageBackendSpec` with secret references, and the specified key `object_store.open_parallel_fetches` (not yet built, R004) bounds the open fan-out.
 
 Data entities are in [data-model.md](data-model.md); the shortest served proof is in [quickstart.md](quickstart.md).
 
@@ -83,12 +91,12 @@ none
 
 ## Production caller chain
 
-- `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:226`) to `admit_backend_setting` (`shard.rs:1062`) to `StorageBackendSpec::admit` (`crates/medulla-storage/src/backend_spec.rs:117`).
-- `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
+- `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:234`) to `admit_backend_setting` (`shard.rs:1274`) to `StorageBackendSpec::admit` (`crates/medulla-storage/src/backend_spec.rs:218`).
+- `open_persistence` (`crates/medulla-server/src/server_startup.rs:491`) to `resolve_object_store_client` (`crates/medulla-persistence/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
 - Served Python proofs (R002.1, R004.1) start engines through `spawn_object_store_engine` of the loopback object-store fixture `tests/_loopback_object_store.py` (R002.3); `OperatorCommand::run` (`src/operator_command.rs`) to `StoreUpgradeVerb::Layouts` prints the pinned layout digests the fixture's spec names.
-- `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:327`) to `PersistenceBackend::commit_mutation_batch` (`crates/medulla-server-api/src/api/persistence.rs:275`) to `ObjectStoreBackend::commit_mutation_batch`.
-- `OperatorCommand::run` (`src/operator_command.rs:64`) to `copy_graph`.
-- Obsolete paths to delete: the `Unsupported` arm of `StorageBackendSpec::admit` for `object_store`, once R002 lands.
+- `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:343`) to `PersistenceBackend::commit_mutation_batch` (`crates/medulla-server-api/src/api/persistence.rs:281`) to `ObjectStoreBackend::commit_mutation_batch`.
+- `OperatorCommand::run` (`src/operator_command.rs:147`) to `copy_graph`.
+- Obsolete paths to delete: none. `StorageBackendSpec::admit` already admits a valid `object_store` spec.
 
 ## Cross-repo seams
 
