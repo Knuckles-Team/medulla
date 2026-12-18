@@ -151,6 +151,8 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_conf
 | `connector_pack.projection_max_attempts` | u64 | 5 | [1, 50] | attempts | Tunable | `MEDULLA_CONNECTOR_PACK_PROJECTION_MAX_ATTEMPTS` |
 | `connector_pack.projection_backoff_ms` | u64 | 1000 | [10, 600000] | milliseconds | Tunable | `MEDULLA_CONNECTOR_PACK_PROJECTION_BACKOFF_MS` |
 | `graph.node_history_revisions` | u64 | 200000 | [0, 100000000] | revisions | Tunable | `MEDULLA_GRAPH_NODE_HISTORY_REVISIONS` |
+| `pack.projection_parallelism` | u64 | 4 | [1, 16] | projections | Tunable | `MEDULLA_PACK_PROJECTION_PARALLELISM` |
+| `pack.reproject_ready_wait_ms` | u64 | 5000 | [0, 600000] | milliseconds | Tunable | `MEDULLA_PACK_REPROJECT_READY_WAIT_MS` |
 
 ## Wire shape
 
@@ -162,7 +164,7 @@ Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<
 
 ## Owner rows
 
-`MEDULLA-CONTRACT-R058` owns the loader and this table.
+`MEDULLA-CONTRACT-R058` owns the loader and this table. The two `pack.` knobs are consumed by `MEDULLA-TYPED-PACKS-R002.16`.
 
 ## Authoritative types
 
