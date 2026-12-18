@@ -348,8 +348,8 @@ Each entry below is the bound proof of one open row: its tests, fixture, asserti
   - Negative: Tenant `t2`'s `parse` receives no edge from `t1`'s `caller`; indexing `lib` again changes no node and no edge.
 - `MEDULLA-REPO-INGEST-R806.1`: new: `crates/medulla-enrich/src/links.rs::tests::templated_path_matches_one_segment_and_two_matches_link_both_at_lexical` (L1); new: `crates/medulla-compute/src/parser/http_idioms.rs::tests::only_client_idioms_record_a_url` (L1) (planned): proves the Outcome and the refusals of the row.
   - Tests: new: `crates/medulla-enrich/src/links.rs::tests::templated_path_matches_one_segment_and_two_matches_link_both_at_lexical` (L1); new: `crates/medulla-compute/src/parser/http_idioms.rs::tests::only_client_idioms_record_a_url` (L1) (planned).
-  - Fixture: Routes `GET /users/{id}` and `GET /users/me` and call sites `fetch("/users/42")`, `requests.get("/users/${uid}")` and an unrelated `log("/users/42")`.
-  - Asserts: `/users/42` matches only the first route at rung `Structural`; `/users/me` matches both routes and links both at rung `Lexical`; `log(...)` records no `http_url`; a verb absent from the idiom defaults to `GET`.
+  - Fixture: Routes `GET /accounts/{id}` and `GET /accounts/me` and call sites `fetch("/accounts/42")`, `requests.get("/accounts/${uid}")` and an unrelated `log("/accounts/42")`.
+  - Asserts: `/accounts/42` matches only the first route at rung `Structural`; `/accounts/me` matches both routes and links both at rung `Lexical`; `log(...)` records no `http_url`; a verb absent from the idiom defaults to `GET`.
   - Negative: A call to `/orders/1` with no route links nothing and keeps `http_url` on the call site; a template segment never matches two path segments.
 - `MEDULLA-REPO-INGEST-R806.2`: new: `crates/medulla-enrich/src/links.rs::tests::insert_links_writes_with_operation_and_select_links_reads_to_the_shared_table` (L1) (planned): proves the Outcome and the refusals of the row.
   - Tests: new: `crates/medulla-enrich/src/links.rs::tests::insert_links_writes_with_operation_and_select_links_reads_to_the_shared_table` (L1) (planned).
