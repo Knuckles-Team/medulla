@@ -115,7 +115,7 @@ A person attaches an ontology to a graph and asks questions. Every answer alread
 - FR-007 Approved immutable source queries for bounded connector execution (`MEDULLA-FEDERATED-QUERY-R085`).
 - FR-008 SPARQL update through `Method::ApplyMutation` with one atomic batch (`MEDULLA-FEDERATED-QUERY-R707`).
 - FR-009 Entity retrieval returns the source passages that state each returned fact (`MEDULLA-FEDERATED-QUERY-R653.11`, `MEDULLA-FEDERATED-QUERY-R653.12`).
-- FR-009 Every read answers under the request graph's attached schema over stored and virtual triples, with OWL 2 RL and SHACL triple rules and no request-side reasoning code (`MEDULLA-FEDERATED-QUERY-R941`, `MEDULLA-FEDERATED-QUERY-R942`).
+- FR-011 Every read answers under the request graph's attached schema over stored and virtual triples, with OWL 2 RL and SHACL triple rules and no request-side reasoning code (`MEDULLA-FEDERATED-QUERY-R941`, `MEDULLA-FEDERATED-QUERY-R942`).
 - FR-010 Every entailed answer explains to its rules, premises and source records, and a natural-language answer explains by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`, `MEDULLA-FEDERATED-QUERY-R945`).
 - SC-001 Optimized and full-fetch results are equal on every conformance fixture (`MEDULLA-FEDERATED-QUERY-R046`).
 - SC-002 Every refusal path returns a stable typed code with unchanged durable state (`MEDULLA-FEDERATED-QUERY-R054`).

@@ -90,3 +90,4 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T061 [US7] MEDULLA-CQ-XSRC-R051.1 Fixture: one SQL table, one connector's records, one linking ontology, one scripted question
 - [ ] T062 [US7] MEDULLA-CQ-XSRC-R051.2 Wiring: the question uses only production methods
 - [ ] T063 [US7] MEDULLA-CQ-XSRC-R051.3 Hot-path proof: the answer exists only by entailment and explains to both sources
+- [ ] T072 MEDULLA-CQ-XSRC-R008.5 The Python profile mirrors the cross-source report.

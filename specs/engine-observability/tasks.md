@@ -113,3 +113,4 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
 - The arbora spec holds the caller half of the trace id (consumer of R002.2).
 - [ ] T061 MEDULLA-OBSERVE-R006.12 Introspection reads the resolved knobs
 - [ ] T062 MEDULLA-OBSERVE-R007.6 Readiness reports storage_faulted with the store name.
+- [ ] T063 MEDULLA-OBSERVE-R007.5 The report names the background warm-ups of the process.

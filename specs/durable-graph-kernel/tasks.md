@@ -388,3 +388,5 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3124 MEDULLA-DURABLE-KERNEL-R882.1 A release build refuses to arm a fault outside the certification posture.
 - [ ] T3125 MEDULLA-DURABLE-KERNEL-R888 Every mutable registry and every limit belongs to one engine, not to the process.
 - [ ] T3126 MEDULLA-DURABLE-KERNEL-R889 Every writer takes the graph lock.
+- [ ] T3127 MEDULLA-DURABLE-KERNEL-R882 The certification fault seam names a batch by its kind and either its request number or its ordinal.
+- [ ] T3128 MEDULLA-DURABLE-KERNEL-R883 A durable per-principal record kind with no expiry (planned for 3.3.7).

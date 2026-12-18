@@ -148,7 +148,7 @@ An operator registers a virtual graph over a SQL source and binds it to a graph.
 - **FR-017**: Profile datasets, score data quality, derive column lineage and rank catalog search with usage. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R761`, `MEDULLA-UNIFIED-DATA-PLANE-R762`, `MEDULLA-UNIFIED-DATA-PLANE-R763`, `MEDULLA-UNIFIED-DATA-PLANE-R764`, `MEDULLA-UNIFIED-DATA-PLANE-R701`, `MEDULLA-UNIFIED-DATA-PLANE-R702`.
 - **FR-018**: Serve the foreign source catalog; accept web research work items. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R765`, `MEDULLA-UNIFIED-DATA-PLANE-R766`, `MEDULLA-UNIFIED-DATA-PLANE-R766.1`, `MEDULLA-UNIFIED-DATA-PLANE-R766.2`, `MEDULLA-UNIFIED-DATA-PLANE-R766.3`.
 - **FR-019**: Cascade document deletes, govern actions, store scoped history and gate embedding promotion per modality. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651`, `MEDULLA-UNIFIED-DATA-PLANE-R700`, `MEDULLA-UNIFIED-DATA-PLANE-R750`, `MEDULLA-UNIFIED-DATA-PLANE-R040`.
-- **FR-020**: Persist a registered virtual graph with its bound graph and a credential locator, and include its triples in every read of that graph. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940`.
+- **FR-021**: Persist a registered virtual graph with its bound graph and a credential locator, and include its triples in every read of that graph. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940`.
 
 ## Success Criteria
 

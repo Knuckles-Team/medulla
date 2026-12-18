@@ -168,3 +168,4 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T140 [US1] MEDULLA-IDENTITY-R765.6 Add the one offline upgrade step that records the owning tenant of every existing tenant graph from its canonical name once, and bind `crates/medulla-persistence-ops/src/store_upgrade/owner_record.rs::tests::the_owner_upgrade_records_every_tenant_graph_once_and_is_a_no_op_on_the_second_run` (planned)
 - [ ] T141 MEDULLA-IDENTITY-R767 The engine scope catalog holds one `workspace:exec` scope.
 - [ ] T142 MEDULLA-IDENTITY-R768 Every served read method is classified; there is no "not yet audited" category.
+- [ ] T143 MEDULLA-IDENTITY-R766 Engine scopes for arbora's share and process operations: reuse or add, decided per scope (planned for 3.3.7).

@@ -67,21 +67,8 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 
 ## Requirements
 
-- **FR-001**: the engine gains one prover-backend port with exactly one adapter — a lean-mcp client adapter: the engine never spawns the Lean toolchain; check execution is the connector's `lean_check` through the arbora door, and a second backend registration is refused. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`.
-- **FR-002**: the justification pass dispatches decidable claims to the backend and refuses non-decidable claims with `CLAIM_NOT_DECIDABLE`, leaving the claim's evidence class unchanged. Rows: `MEDULLA-LEAN-JUSTIFICATION-R002`.
-- **FR-003**: the receipt rides every justification result; a passing, `sorry`-free receipt binds the R006 proof shape (premises + generation) served unchanged through `WITH PROOF` and the claim-state standing surfaces; no second proof surface exists. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`.
-- **FR-004**: every backend call is bounded by the existing derivation-budget family (one counter family, no second counter); exhaustion and backend failure fail closed with typed refusals; time bounds stay at their layers. Rows: `MEDULLA-LEAN-JUSTIFICATION-R004`.
-- **FR-005**: pack import carries proof payloads as typed individuals with the connector check target and verifies their digests at import; a mismatch refuses the payload, and a non-passing receipt is never laundered into a justification. Rows: `MEDULLA-LEAN-JUSTIFICATION-R005`.
-- **FR-006**: the verdict-to-evidence-class mapping is total and additive: `PROVEN` is granted only by a verified proof; testimony, empirical, and contested classes are never upgraded by the prover, and a missing proof never downgrades a claim. Rows: `MEDULLA-LEAN-JUSTIFICATION-R006`.
-- **FR-007**: every justification lands as a `ProofReceipt` through `Claims::RecordEvidence` (one receipt type, one anchor, no mirror); the checker vocabulary is pinned; the connector is the sole axiom source; sorry travels as a receipt; `PROOF_DIGEST_MISMATCH` stays reserved for actual digest mismatches; `JustifyClaim` stays engine-internal. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.
-- **FR-008**: A network check returns typed claims with a level each. The engine records them on the one evidence path. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011`, `MEDULLA-LEAN-JUSTIFICATION-R011.1`, `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
+- **FR-011**: A network check returns typed claims with a level each. The engine records them on the one evidence path. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011`, `MEDULLA-LEAN-JUSTIFICATION-R011.1`, `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
 
-## Success Criteria
-
-- **SC-001**: the three bound tests pass: a decidable pack round-trips to `PROVEN` through the served surfaces; a testimony-only pack returns `CLAIM_NOT_DECIDABLE` with evidence classes unchanged; an exhausted budget returns a typed refusal and no proof. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R002`, `MEDULLA-LEAN-JUSTIFICATION-R004`.
-- **SC-002**: the no-duplicate-authority check stays green: one prover port, one client adapter, one receipt type, one proof shape (R006), one budget counter family (R001/R003), one retraction authority (R034), and the engine spawns no `lean` or `lake` process. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R004`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
-- **SC-003**: a digest-mismatched proof is refused at import and at read; no served surface reports it proven. A `sorry` receipt is never refused with `PROOF_DIGEST_MISMATCH`: it records as-is and reads `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R005`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
-- **SC-004**: the served journey consumes the connector-produced receipt end to end — no test-fabricated axioms, no `lean4-kernel` drift, and a failing receipt records with standing `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **FR-001**: proof checking is a worker job: the engine enqueues one proof-check job and returns at once; it never calls out for a check. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`.
 - **FR-002**: the justification pass admits decidable claims for a job and refuses non-decidable claims with `CLAIM_NOT_DECIDABLE`, leaving the claim's evidence class unchanged. Rows: `MEDULLA-LEAN-JUSTIFICATION-R002`.
 - **FR-003**: the request returns a job reference; the published job carries the admitted receipt and the bound R006 proof; a consumer lands the receipt by job reference and the standing reads back through the existing surfaces. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`.
@@ -100,7 +87,7 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - **SC-003**: a digest-mismatched payload is refused at import and an unbound receipt is refused at submission; no served surface reports it proven. A `sorry` receipt is never refused with `PROOF_DIGEST_MISMATCH`: it records as-is and reads `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R005`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-004**: the served journey consumes a worker-submitted receipt end to end — no test-fabricated axioms, no `lean4-kernel` drift, and a failing receipt records with standing `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`, `MEDULLA-LEAN-JUSTIFICATION-R012`.
 - **SC-005**: no engine thread waits on a checker, no receipt is accepted from a caller that is not an admitted checker worker, and every request and receipt leaves one audit record. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R012`, `MEDULLA-LEAN-JUSTIFICATION-R010`.
-- **SC-005**: A claim of level checked, tested, assumed or trusted never grants PROVEN standing. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
+- **SC-007**: A claim of level checked, tested, assumed or trusted never grants PROVEN standing. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011.2`.
 - **SC-006**: A receipt from an accepted older toolchain counts and shows that it did not use the pin. Rows: `MEDULLA-LEAN-JUSTIFICATION-R011.3`.
 
 ## Assumptions

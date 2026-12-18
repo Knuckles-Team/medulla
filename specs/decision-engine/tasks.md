@@ -1145,3 +1145,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 
 - [ ] T1117 [US1] MEDULLA-DECISION-ENGINE-R652.20 The independent checker accepts an export by format window and toolchain digest
 - [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R907 Add the `Embedding` premise provenance and the space check at seal; prove the premises and the mismatch refusal.
+- [ ] T1118 MEDULLA-DECISION-ENGINE-R044.2.3 The A2A route answer carries the routed agent's model profile, task class and tool refs (planned for 3.3.7).
+- [ ] T1119 MEDULLA-DECISION-ENGINE-R128.17 A harness config evaluation seals its expiry when the request carries `valid_for_ms` (planned for 3.3.7).
+- [ ] T1120 MEDULLA-DECISION-ENGINE-R167.7 The Python client builds the `skill_upgrade` question.
+- [ ] T1121 MEDULLA-DECISION-ENGINE-R752.756 The Python client builds the `autonomy_verdict` question.
+- [ ] T1122 MEDULLA-DECISION-ENGINE-R826.1 The Python client mirrors and builds the `ingest_shortfall` question.
+- [ ] T1123 MEDULLA-DECISION-ENGINE-R832.1 The credential reuse answer is a typed family answer (planned for 3.3.7).
+- [ ] T1124 MEDULLA-DECISION-ENGINE-R142.104 Read a stored attestation by digest.

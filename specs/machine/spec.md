@@ -79,7 +79,7 @@ An operator writes a small YAML hosts file. The engine validates it, refuses a s
 - **FR-008**: The vocabulary answers one competency question across three connectors, and a served proof covers the ingest path. Rows: `MEDULLA-MACHINE-R008`, `MEDULLA-MACHINE-R009`.
 - **FR-009**: A machine carries one immutable device capability profile whose facts keep their basis, derived from a probe or declared. Rows: `MEDULLA-MACHINE-R011`, `MEDULLA-MACHINE-R011.1`, `MEDULLA-MACHINE-R011.2`, `MEDULLA-MACHINE-R011.3`, `MEDULLA-MACHINE-R011.4`.
 
-- **FR-009**: A host declares its substrate and the environments it may carry, and the machine answers both. Rows: `MEDULLA-MACHINE-R012`, `MEDULLA-MACHINE-R012.1`, `MEDULLA-MACHINE-R012.2`, `MEDULLA-MACHINE-R012.3`.
+- **FR-010**: A host declares its substrate and the environments it may carry, and the machine answers both. Rows: `MEDULLA-MACHINE-R012`, `MEDULLA-MACHINE-R012.1`, `MEDULLA-MACHINE-R012.2`, `MEDULLA-MACHINE-R012.3`.
 
 ## Success Criteria
 
