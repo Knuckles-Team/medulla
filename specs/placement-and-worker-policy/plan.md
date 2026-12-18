@@ -248,3 +248,24 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 
 ### Placement decide wiring (R001.7)
 `serve` calls `stat_placement::with_read` for `QuestionKind::Placement` (graph read under the caller's ACL, ledger headroom read at the request priority), then `decide_blocking` reaches `PlacementFamily::conclude` → `placement_outcome` → `place`. Premises `lease:<cell>:<class>=<available>` (observation, capacity-cell provenance) and one declared-facts premise per target come from `PlacementFamily::premises`. Policy caps come from `knob_families::placement`.
+
+## 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-PLACEMENT-R786.10 -->
+Decision R786.10: a checkout cell denies through a new `CapacityCell.queues` flag on the existing build-slot class; the rejected alternative is a new `Checkout` resource class, which would split the priority admission table of R786.1 for one boolean.
+<!-- /frag:MEDULLA-PLACEMENT-R786.10 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.11 -->
+Decision R786.11: the engine enforces the hold TTL and the renewal cap through the existing guard `CanRenew` and a fact `past_hold_max`; the rejected alternative is a client-side cap in the conductor, which a second conductor could bypass.
+<!-- /frag:MEDULLA-PLACEMENT-R786.11 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.12 -->
+Decision R786.12: the proof runs through the served Python client; the rejected alternative is a Rust-only test, which would not prove the wire fields.
+<!-- /frag:MEDULLA-PLACEMENT-R786.12 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.7 -->
+Decision R700.7: the environment and substrate are closed string sets validated in `check_plan_request`; the rejected alternative is a serde enum, which would turn an unknown value into a decode error instead of the typed `PARAMETER_INVALID`.
+<!-- /frag:MEDULLA-PLACEMENT-R700.7 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.8 -->
+Decision R700.8: three fixtures in one Rust journey plus one wire test; the rejected alternative is three separate files, which would repeat the harness.
+<!-- /frag:MEDULLA-PLACEMENT-R700.8 -->
+<!-- frag:MEDULLA-PLACEMENT-R791.1 -->
+Decision R791.1: the model covers the plan solver and the capacity quota as data and not the Rust source; the rejected alternative is extracting the solver from Rust, which the formal-verification rows (R001.5) leave to the differential oracle.
+<!-- /frag:MEDULLA-PLACEMENT-R791.1 -->

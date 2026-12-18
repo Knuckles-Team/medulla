@@ -108,5 +108,13 @@ Each row's acceptance test binds its ID where the test lands. The lines below re
 
 ## Row test entries
 
-- `MEDULLA-BRANCH-MERGE-R011.1`: `tests/formal/test_merge_laws.py::test_merge_laws_hold` (planned): the theorem checks against the current model content; a planted law violation is rejected with FORMAL_CHECK_FAILED.
-- `MEDULLA-BRANCH-MERGE-R011.2`: `tests/formal/test_conflict_completeness.py::test_every_conflict_is_reported` (planned): the theorem checks against the current model content; a planted dropped conflict is rejected with FORMAL_CHECK_FAILED.
+- `MEDULLA-BRANCH-MERGE-R011.1`: `tests/formal/test_merge_laws.py::test_merge_laws_hold` (L2, planned; new: `tests/formal/test_merge_laws.py`) proves the Outcome.
+  - Tests: `tests/formal/test_merge_laws.py::test_merge_laws_hold`
+  - Fixture: `branch_merge_model`, the model file `formal/models/branch-merge.lean` under the pinned toolchain and library cache, plus a planted-violation copy.
+  - Asserts: the check of `bm/merge_laws` reports no error and no open goal and the verdict is the same on two runs.
+  - Negative: a model whose `merge` is left-biased (the planted law violation) fails `merge_laws` with FORMAL_CHECK_FAILED; a model that exceeds 900 s fails with FORMAL_CHECK_FAILED reason `timeout`.
+- `MEDULLA-BRANCH-MERGE-R011.2`: `tests/formal/test_conflict_completeness.py::test_every_conflict_is_reported` (L2, planned; new: `tests/formal/test_conflict_completeness.py`) proves the Outcome.
+  - Tests: `tests/formal/test_conflict_completeness.py::test_every_conflict_is_reported`
+  - Fixture: `branch_merge_model`, the model file `formal/models/branch-merge.lean`, plus two planted copies (a dropped pair and an extra pair).
+  - Asserts: the check of `bm/conflict_completeness` reports no error and no open goal; both directions of the equivalence hold, so no conflict is dropped and no non-conflict is reported.
+  - Negative: a model that drops one conflicting pair fails with FORMAL_CHECK_FAILED; a model that reports a non-conflicting pair fails with FORMAL_CHECK_FAILED.

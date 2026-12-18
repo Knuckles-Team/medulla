@@ -115,10 +115,10 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - Mode transition: `crates/medulla-identity-core-types-store/src/store/modes.rs` (`transition`) owns the epoch compare-and-set of `MEDULLA-IDENTITY-R003.4`.
 - Offline conversion: `crates/medulla-server/src/identity_mode_offline.rs:70` (`set_local`) serves `MEDULLA-IDENTITY-R003.7`.
 - Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`) and `crates/medulla-server-api-knob-config/src/read_scope.rs` (`check_unit_read`) are the read chokepoints of `MEDULLA-IDENTITY-R023.3` and `MEDULLA-IDENTITY-R023.4`.
-- Unit visibility: `crates/medulla-identity-core-types-relations/src/segment.rs` (`visible_units`).
+- Unit visibility: `crates/medulla-identity-core-types-relations/src/segment.rs` (`visible_units`). Row MEDULLA-IDENTITY-R023.2 owns it.
 - Read audit: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `identity.read_audit_queue_depth` of `MEDULLA-IDENTITY-R610.5`.
 - Operation audit: `crates/medulla-store/src/redb_store/operation_audit.rs:442` (`operation_audit_list`) serves `MEDULLA-IDENTITY-R023.14`.
-- Delegation: `crates/medulla-server-api-knob-config/src/authority_context.rs` (`acting_under_delegation`) and `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs` (`check_agent_run_delegation`).
+- Delegation: `crates/medulla-server-api-knob-config/src/authority_context.rs` (`acting_under_delegation`) and `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs` (`check_agent_run_delegation`). Row MEDULLA-IDENTITY-R742 owns it.
 - Fixed service actors: `crates/medulla-server-api-knob-config/src/authority_context.rs` (`authenticated_fixed_service_actor`) is the mint site `MEDULLA-IDENTITY-R762` removes.
 - Row visibility: `crates/medulla-isolation/src/isolation/access_policy.rs:274` (`can_see_node`).
 - Row write guard: `crates/medulla-server-mutation/src/mutation/row_write_guard.rs:22` (`refuse_row_writes`) of `MEDULLA-IDENTITY-R760.5`.
@@ -133,6 +133,30 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - Service graph grants: `crates/medulla-server-api-knob-config/src/service_grant.rs:21` (`ServiceGraphGrant`), used by the CDC impact watch, the namespace migration, the agent library projection, the schedule tick and the lake lineage — the writers `MEDULLA-IDENTITY-R762` and `MEDULLA-IDENTITY-R765.4` remove.
 - Tenant tree: `crates/medulla-identity-core-types-relations/src/tenancy.rs:151` (`TenantTree` links and shares) and `:189` (`accessible_graphs`: own graph, sharing ancestors and commons).
 - Upgrade machinery: `crates/medulla-storage/src/owner/offline_upgrade.rs:157` (`OFFLINE_STORE_UPGRADES`), `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs:145` (`migrate_on_open`) and `crates/medulla-persistence-ops/src/store_upgrade.rs` (`store-upgrade apply`).
+<!-- frag:MEDULLA-IDENTITY-R764.1 -->
+- The enforced chokepoint is `crates/medulla-server-router/src/dispatch/router.rs:298` and the proved property is `eid/tenant_non_interference` (row MEDULLA-IDENTITY-R764.1).
+<!-- /frag:MEDULLA-IDENTITY-R764.1 -->
+<!-- frag:MEDULLA-IDENTITY-R764.2 -->
+- The enforced chokepoint is `crates/medulla-server-router/src/dispatch/router.rs:298` and the proved property is `eid/policy_evaluation_is_total` (row MEDULLA-IDENTITY-R764.2).
+<!-- /frag:MEDULLA-IDENTITY-R764.2 -->
+<!-- frag:MEDULLA-IDENTITY-R764.3 -->
+- The enforced chokepoint is `crates/medulla-server-router/src/dispatch/router.rs:298` and the proved property is `eid/single_dispatch_chokepoint` (row MEDULLA-IDENTITY-R764.3).
+<!-- /frag:MEDULLA-IDENTITY-R764.3 -->
+<!-- frag:MEDULLA-IDENTITY-R760.7 -->
+- The gate is `crates/medulla-server-api-knob-config/src/carrier.rs:757`, the bulk twin is `crates/medulla-isolation/src/isolation/access_policy.rs:387` and the steward scan is `crates/medulla-isolation/src/isolation/steward_rows.rs:39` (row MEDULLA-IDENTITY-R760.7).
+- The point-read caller is `crates/medulla-h-graph/src/graph_ops/nodes.rs:172` (row MEDULLA-IDENTITY-R760.7).
+<!-- /frag:MEDULLA-IDENTITY-R760.7 -->
+<!-- frag:MEDULLA-IDENTITY-R766 -->
+- The catalog is `crates/medulla-capabilities/src/scopes.rs:57` and the share gate is `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/share.rs:16` (row MEDULLA-IDENTITY-R766).
+- `workflow:read` is `crates/medulla-capabilities/src/scopes.rs:371` and `runs:control` is `:288` (row MEDULLA-IDENTITY-R766).
+<!-- /frag:MEDULLA-IDENTITY-R766 -->
+<!-- frag:MEDULLA-IDENTITY-R767 -->
+- The neighbours are `crates/medulla-capabilities/src/scopes.rs:376` (`workspace:read`) and `:377` (`workspace:write`) and the role table is `crates/medulla-identity-core-types-store/src/store/modes.rs:30` (row MEDULLA-IDENTITY-R767).
+<!-- /frag:MEDULLA-IDENTITY-R767 -->
+<!-- frag:MEDULLA-IDENTITY-R768 -->
+- The parked list is `crates/medulla-server-auth/src/access/read_classification.rs:934` and the gate test is `crates/medulla-server-auth/src/access.rs:1507` (row MEDULLA-IDENTITY-R768).
+- The not-yet-served refusal is `crates/medulla-h-graph/src/graph_ops/terminal.rs:95` (row MEDULLA-IDENTITY-R768).
+<!-- /frag:MEDULLA-IDENTITY-R768 -->
 
 ## Assumptions
 

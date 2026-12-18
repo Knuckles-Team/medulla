@@ -375,3 +375,27 @@ none
 ### Explicit state machines
 
 Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R722` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
+
+## 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-IDENTITY-R764.1 -->
+Decision MEDULLA-IDENTITY-R764.1: the model proves tenant isolation over data and a Rust-level proof is left to the differential oracle of MEDULLA-FORMAL-VERIFICATION-R001.5; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.1 -->
+<!-- frag:MEDULLA-IDENTITY-R764.2 -->
+Decision MEDULLA-IDENTITY-R764.2: the model proves totality over the evaluator's input classes and exhaustive Rust matching is already enforced by the compiler for the enum; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.2 -->
+<!-- frag:MEDULLA-IDENTITY-R764.3 -->
+Decision MEDULLA-IDENTITY-R764.3: the model proves the single path over the registration interface as data and the architecture census of MEDULLA-CONTRACT keeps the Rust side honest; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.3 -->
+<!-- frag:MEDULLA-IDENTITY-R760.7 -->
+Decision R760.7: the stewardship leg is a new method beside `can_see_node` that is used by the one point-read caller; the rejected alternative is adding `node_id` to `can_see_node`, which edits about 40 callers, several of which pass no id.
+<!-- /frag:MEDULLA-IDENTITY-R760.7 -->
+<!-- frag:MEDULLA-IDENTITY-R766 -->
+Decision R766: `access:share` is added and the three process names reuse `workflow:read`, `runs:control` and `approvals:decide`; the rejected alternative is three new process scopes, which would split the one approval authority and the run-control authority.
+<!-- /frag:MEDULLA-IDENTITY-R766 -->
+<!-- frag:MEDULLA-IDENTITY-R767 -->
+Decision R767: `workspace:exec` is added as its own User scope; the rejected alternative is reusing `workspace:write`, which would let a principal that may edit files also run commands.
+<!-- /frag:MEDULLA-IDENTITY-R767 -->
+<!-- frag:MEDULLA-IDENTITY-R768 -->
+Decision R768: all four methods become `RLS_ROUTED` because cluster membership discloses graph structure and the ingest receipts are graph rows; the rejected alternative is `NON_ROW_SCOPED` for the cluster reads, which the old note itself called an untraced disclosure.
+<!-- /frag:MEDULLA-IDENTITY-R768 -->

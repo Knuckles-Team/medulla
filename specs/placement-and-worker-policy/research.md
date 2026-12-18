@@ -66,6 +66,28 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - Reservation upgrade: `crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
 - Job authority: `crates/medulla-h-jobs/src/jobs/submit.rs:86` (`captured_authority`), owned by MEDULLA-PLACEMENT-R790.1.
 - Client placement: `medulla/placement.py:315` (`PlacementDirectory`) and `medulla/placement.py:191` (`Breaker`), owned by MEDULLA-PLACEMENT-R611.1.
+<!-- frag:MEDULLA-PLACEMENT-R786.10 -->
+- The queue-or-deny line is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs:619` and the in-memory twin is `crates/medulla-mutation-types/src/capacity_lease.rs:960` (row MEDULLA-PLACEMENT-R786.10).
+- The served answer type is `CapacityAcquireResult` at `crates/medulla-work-types-orchestration/src/native_control.rs:223` (row MEDULLA-PLACEMENT-R786.10).
+<!-- /frag:MEDULLA-PLACEMENT-R786.10 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.11 -->
+- The renew edges are B05 and B06 in `crates/medulla-mutation-types/src/capacity_lease.rs:400` to `:440` and the guard facts at `:332` (row MEDULLA-PLACEMENT-R786.11).
+- The knob declaration style is `crates/medulla-server-api-knob-config/src/knob_config.rs:467` (row MEDULLA-PLACEMENT-R786.11).
+<!-- /frag:MEDULLA-PLACEMENT-R786.11 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.12 -->
+- The helpers are in `tests/durable/test_capacity_lease_served.py:51` and `:88` (row MEDULLA-PLACEMENT-R786.12).
+<!-- /frag:MEDULLA-PLACEMENT-R786.12 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.7 -->
+- The request and host types are `crates/medulla-decision-types/src/decision/statistical/placement_plan.rs:21` to `:105` and the size bounds at `:12` (row MEDULLA-PLACEMENT-R700.7).
+- The abstain enum is `crates/medulla-decision-types/src/decision/record/outcome.rs:29` and the host fact parse is `crates/medulla-h-decide-base/src/decide/stat_placement_plan.rs:97` (row MEDULLA-PLACEMENT-R700.7).
+- The host facts are declared by MEDULLA-MACHINE-R012.2 (row MEDULLA-PLACEMENT-R700.7).
+<!-- /frag:MEDULLA-PLACEMENT-R700.7 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.8 -->
+- The harness is `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/placement_plan_tests.rs:24` and the wire client test is `tests/decide/test_placement_plan_served.py:78` (row MEDULLA-PLACEMENT-R700.8).
+<!-- /frag:MEDULLA-PLACEMENT-R700.8 -->
+<!-- frag:MEDULLA-PLACEMENT-R791.1 -->
+- The proved functions are `crates/medulla-decision-policy/src/solve/placement.rs:98` and `crates/medulla-mutation-types/src/capacity_lease.rs:216` (row MEDULLA-PLACEMENT-R791.1).
+<!-- /frag:MEDULLA-PLACEMENT-R791.1 -->
 
 ## Assumptions
 

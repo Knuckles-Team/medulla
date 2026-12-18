@@ -24,18 +24,26 @@
 - The conflict seam is `crates/medulla-server-api/src/api/conflict_decider.rs:63`; `CONFLICT_DECIDER_MISSING` is at `crates/medulla-server-api/src/api/conflict_decider.rs:22` (MEDULLA-DECISION-ENGINE-R828).
 - The schema pin is `conflict_schema_pin` at `crates/medulla-h-decide/src/decide/stat_decide.rs:156`; it refuses `CONFLICT_SCHEMA_MISSING` today.
 - `handle_branch_read_at` and `handle_branch_diff` live at `crates/medulla-h-graph/src/graph_ops/branch/time_travel.rs:748` and `crates/medulla-h-graph/src/graph_ops/branch/time_travel.rs:777` (MEDULLA-BRANCH-MERGE-R006).
-- Knob `branch.diff_page_size` is declared at `crates/medulla-server-api-knob-config/src/knob_config.rs` with default 1000 and bounds 1 to 10000.
+- Knob `branch.diff_page_size` is declared at `crates/medulla-server-api-knob-config/src/knob_config.rs` with default 1000 and bounds 1 to 10000. (row MEDULLA-BRANCH-MERGE-R001)
 - `publish_merge` at `crates/medulla-h-graph/src/graph_ops/branch/publish.rs:496` plans and writes nothing (MEDULLA-BRANCH-MERGE-R007).
 - `MergeApplyPlan::commit` at `crates/medulla-h-graph/src/graph_ops/branch/publish.rs:354` checks the head, applies the batch, then the registry step.
 - `plan_trunk_merge` at `crates/medulla-h-graph/src/graph_ops/branch/publish.rs:780` plans a `main` merge with no registry step.
 - The merge router arm is `crates/medulla-server-router-arms/src/dispatch/router/branch_merge.rs:27`.
 - The registry transaction is `BranchRegistry::publish_merge` at `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs` (MEDULLA-DURABLE-KERNEL-R009).
-- The branch codes are registered at `crates/medulla-types-contract/src/contract/server_error_code.rs` through `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+- The branch codes are registered at `crates/medulla-types-contract/src/contract/server_error_code.rs` through `crates/medulla-types-contract/src/contract/server_error_code.rs`. (row MEDULLA-BRANCH-MERGE-R001)
 - `merge_lines` lives at `crates/medulla-compute-assemble/src/line_merge.rs:111`; its test is at `crates/medulla-compute-assemble/src/line_merge.rs:203` (MEDULLA-BRANCH-MERGE-R008).
 - The landing check is `check` at `crates/medulla-h-graph/src/graph_ops/branch/landing_policy.rs:61` (MEDULLA-BRANCH-MERGE-R009, MEDULLA-SCM-R008).
 - `merge_file` lives at `crates/medulla-h-graph/src/graph_ops/branch/line_merge.rs:21` (MEDULLA-BRANCH-MERGE-R010, MEDULLA-SCM-R003).
 - The arbora seam consumes the served methods (ARBORA-OPS-R006, `contracts/arbora-branch-operations.md:3`).
 - Upstream rows: MEDULLA-DURABLE-KERNEL-R003, MEDULLA-DURABLE-KERNEL-R023, MEDULLA-DURABLE-KERNEL-R029, MEDULLA-DECISION-ENGINE-R102.1, MEDULLA-SCM-R001, MEDULLA-SCM-R002, MEDULLA-REPO-INGEST-R009.1.
+<!-- frag:MEDULLA-BRANCH-MERGE-R011.1 -->
+- Merge code: `crates/medulla-h-graph/src/graph_ops/branch/merge.rs` (`merge_entities`, MEDULLA-BRANCH-MERGE-R004); branch types: `crates/medulla-mutation-types/src/branch.rs`.
+- Dependencies: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.2. Related: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes this theorem.
+<!-- /frag:MEDULLA-BRANCH-MERGE-R011.1 -->
+<!-- frag:MEDULLA-BRANCH-MERGE-R011.2 -->
+- Conflict relation: entity identity and three-way rule of MEDULLA-BRANCH-MERGE-R004 in `crates/medulla-h-graph/src/graph_ops/branch/merge.rs`.
+- Dependencies: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-BRANCH-MERGE-R011.2 -->
 
 ## Assumptions
 
