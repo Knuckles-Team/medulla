@@ -18,8 +18,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest import mock
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.server_binary import resolve_server_binary
 
 AGENT = "service:release-smoke"
@@ -117,7 +118,8 @@ def connect(port: int, context: dict[str, object]) -> SyncMedullaClient:
     )
 
 
-def main() -> None:
+def main(hard_kill: bool = False) -> None:
+    second = 0
     work = Path(tempfile.mkdtemp(prefix="medulla-release-smoke-"))
     (work / "security").mkdir()
     (work / "data").mkdir()
@@ -139,15 +141,28 @@ def main() -> None:
         try:
             client.nodes.add("smoke:hello", {"type": "Greeting", "text": "hi"})
             assert client.nodes.has("smoke:hello") is True, "write not visible"
+            if hard_kill:
+                # One read signed one second ahead of every earlier request: the last
+                # second this server accepts, and so the floor an unclean stop leaves.
+                second = int(time.time()) + 1
+                with mock.patch.object(time, "time", return_value=float(second)):
+                    assert client.nodes.has("smoke:hello") is True
         finally:
             client.close()
         print("ok write: one node written and read back before the stop")
     finally:
-        stop(proc, "first-stop")
+        if hard_kill:
+            proc.kill()
+            proc.wait(10)
+            print("ok first-stop: server killed without a graceful stop")
+        else:
+            stop(proc, "first-stop")
     proc, port = start(work, "restart")
     try:
         client = connect(port, CONTEXT)
         try:
+            if hard_kill:
+                refused_unsealed(client, second)
             assert client.nodes.has("smoke:hello") is True, "node missing after restart"
             got = client.nodes.properties("smoke:hello")
             assert got and got.get("text") == "hi", got
@@ -156,6 +171,20 @@ def main() -> None:
         print("ok read: the node survived the restart")
     finally:
         stop(proc, "second-stop")
+
+
+def refused_unsealed(client: SyncMedullaClient, second: int) -> None:
+    """A valid read in the last accepted second gets the retryable typed refusal."""
+    with mock.patch.object(time, "time", return_value=float(second)):
+        try:
+            client.nodes.has("smoke:hello")
+        except EngineResponseError as refusal:
+            assert refusal.code == "AUTH_REPLAY_WINDOW_UNSEALED", refusal
+            assert "retryable" in (refusal.detail or ""), refusal
+            assert str(second + 1) in (refusal.detail or ""), refusal
+        else:
+            raise AssertionError("a request in the unsealed second was accepted")
+    print("ok refusal: AUTH_REPLAY_WINDOW_UNSEALED, retryable, names the next second")
 
 
 def show_logs(work: Path) -> None:
@@ -167,7 +196,7 @@ def show_logs(work: Path) -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        main(hard_kill="--hard-kill" in sys.argv[1:])
     except BaseException:
         for directory in sorted(
             Path(tempfile.gettempdir()).glob("medulla-release-smoke-*")

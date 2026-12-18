@@ -24,6 +24,13 @@ pub trait ReplayLedger: Send + Sync {
     /// Atomically record `nonce` of an envelope signed at `timestamp`.
     /// `Ok(false)` means it is (or may be) a replay.
     fn check_and_record(&self, presented: PresentedNonce<'_>) -> Result<bool, String>;
+
+    /// The second at or below which no envelope is accepted, when that floor came from an
+    /// unclean stop and so is not a replay of anything. `None` when the ledger keeps no
+    /// such floor, or is closed for shutdown.
+    fn unsealed_floor(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// One nonce as a verified envelope presents it: the nonce, the envelope's
@@ -81,6 +88,11 @@ impl NonceWindow {
         self.seen
             .insert(presented.nonce.to_string(), presented.timestamp);
         true
+    }
+
+    /// The floor, unless the window is sealed (a sealed floor is `u64::MAX`).
+    pub(crate) fn open_floor(&self) -> Option<u64> {
+        (self.floor != u64::MAX).then_some(self.floor)
     }
 
     /// Drops entries signed before `now - 2 * window` — at most once per
@@ -146,6 +158,12 @@ impl ReplayLedger for ReplayCache {
             .window
             .lock_recovering("replay nonce cache")
             .admit(presented))
+    }
+
+    fn unsealed_floor(&self) -> Option<u64> {
+        self.window
+            .lock_recovering("replay nonce cache")
+            .open_floor()
     }
 }
 
@@ -350,6 +368,12 @@ impl ReplayLedger for RedbReplayLedger {
             .lock_recovering("replay ledger window")
             .admit(presented))
     }
+
+    fn unsealed_floor(&self) -> Option<u64> {
+        self.window
+            .lock_recovering("replay ledger window")
+            .open_floor()
+    }
 }
 
 #[cfg(test)]
@@ -458,6 +482,27 @@ mod durable_tests {
             );
         }
         assert!(accept(&ledger, "after-restart", 1_001));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// MEDULLA-CONTRACT-R014.2: after an unclean stop the ledger names its floor, so the
+    /// verifier can refuse with the retryable code; after a graceful stop it does not need to.
+    #[test]
+    fn an_unclean_stop_leaves_a_named_floor_and_a_sealed_one_does_not() {
+        let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-request-replay", "named");
+        {
+            let ledger = RedbReplayLedger::open(&dir).unwrap();
+            assert!(accept(&ledger, "nonce", 1_000));
+            assert_eq!(ledger.unsealed_floor(), Some(0));
+        }
+        let ledger = RedbReplayLedger::open(&dir).unwrap();
+        assert_eq!(ledger.unsealed_floor(), Some(1_000));
+        ledger.seal().unwrap();
+        assert_eq!(
+            ledger.unsealed_floor(),
+            None,
+            "a ledger closed for shutdown names no floor"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
