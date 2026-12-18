@@ -83,7 +83,7 @@ The check itself is `lake env lean <wrapper>` run with the working directory `fo
 
 A theorem is proved when the wrapper elaborates with no `error` message, no `sorry` warning, the named declaration exists, and `#print axioms` lists only `propext`, `Classical.choice` and `Quot.sound` (the same set as `PROOF_STANDARD_AXIOMS` of `MEDULLA-LEAN-JUSTIFICATION-R009`) or none.
 
-## The refusal codes of the family
+## Refusal codes: the refusal codes of the family
 
 All eleven codes are declared once, as the enum `FormalRefusal` in `crates/medulla-prover/src/proof_check.rs`; the Python adapter reads them from the verdict JSON and declares none.
 
@@ -99,3 +99,11 @@ The content hash of a binding is the lowercase-hex SHA-256 of the byte stream bu
 
 - Log line, one JSON object per check on stderr: `formal check finished` with fields `model`, `theorem`, `verdict` (`proved` or the refusal code) and `seconds`.
 - Metric, one gauge line per check appended to `target/formal/metrics.prom` in Prometheus text format: `medulla_formal_check_seconds{model="<path>",theorem="<id>",verdict="<proved|CODE>"} <seconds>`.
+
+## Authoritative types
+
+`FormalRefusal`, `ToolchainPin`, `CheckLimits` and `CheckVerdict` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1) are authoritative on the Rust side; `CheckVerdict` in `tests/formal/_check.py` mirrors the verdict JSON field for field.
+
+## Test vectors
+
+`tests/formal/fixtures/trivial.lean` (one theorem `fv/trivial`, proved) and the verdict JSON of the verdict section are the vectors every runner and adapter test loads; the fixtures named by each row's test-spec entry extend them.
