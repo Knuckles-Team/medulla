@@ -1042,6 +1042,9 @@ closed_error_codes! {
         PolicyDenied => "POLICY_DENIED",
         /// MEDULLA-TYPED-PACKS-R102.8: a connector-surface node authors a property the engine stamps.
         ContractShaclViolation => "CONTRACT_SHACL_VIOLATION",
+        /// MEDULLA-DURABLE-KERNEL-R068.1: a retry meets its own multi-graph saga still Prepared and the
+        /// engine will not run it a second time; the refusal names the saga.
+        SagaPreparedRequiresResolution => "SAGA_PREPARED_REQUIRES_RESOLUTION",
         StateBudgetExceeded => "STATE_BUDGET_EXCEEDED",
         StatechartNoTransition => "STATECHART_NO_TRANSITION",
         /// MEDULLA-INCREMENTAL-VIEWS-R008.2: an incremental view disagreed with a recompute and fell back to recompute.

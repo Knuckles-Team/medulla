@@ -582,6 +582,10 @@ class Scenario:
     mutate: Mutation
     observe: Observe
     retry_after_restart: bool = False
+    # Phases at which the stopped attempt left its coordinator saga Prepared. The exact
+    # retry is then refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` and runs nothing
+    # (MEDULLA-DURABLE-KERNEL-R068.1); at the other phases the retry runs and completes.
+    prepared_refusal_phases: tuple[str, ...] = ()
     warm_graphs: tuple[str, ...] = ()
     # A batch without a usable request number is named by its ordinal instead: the
     # work-item lease family carries a request number derived from its idempotency
@@ -762,6 +766,12 @@ def _lifecycle_present(engine: ExactEngine, _state: State) -> bool:
     return False
 
 
+SAGA_REFUSAL_CODE = "SAGA_PREPARED_REQUIRES_RESOLUTION"
+MULTI_GRAPH_PREPARED_PHASES = (
+    "after_rows_before_metadata",
+    "before_commit",
+    "after_commit_before_ack",
+)
 _BLOB_PAYLOAD = b"exact-certification-payload"
 
 
@@ -1173,6 +1183,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             _multi_graph_mutation,
             _multi_graph_present,
             retry_after_restart=True,
+            prepared_refusal_phases=MULTI_GRAPH_PREPARED_PHASES,
             warm_graphs=MULTI_GRAPHS,
         ),
         Scenario(
@@ -1259,11 +1270,17 @@ def _run_fault_case(
             # before execution it starts, after children it resumes, and after a
             # lost acknowledgement it returns the terminal stored result.
             _warm_graphs(engine, scenario.warm_graphs)
-            scenario.mutate(engine, state)
+            refusal = _retry_outcome(scenario, engine, state)
+            if (refusal is not None) != (phase in scenario.prepared_refusal_phases):
+                _fail("prepared_saga_retry_mismatch")
         present = scenario.observe(engine, state)
         expected_present = (
             scenario.retry_after_restart or phase == "after_commit_before_ack"
         )
+        if phase in scenario.prepared_refusal_phases:
+            # A refused retry runs nothing: the saga stays Prepared and what the
+            # stopped attempt wrote is reported, not asserted away.
+            expected_present = present
         passed = present == expected_present
         if not passed:
             _fail("restart_atomicity_mismatch")
@@ -1291,6 +1308,17 @@ def _run_fault_case(
     finally:
         engine.stop()
         shutil.rmtree(case_root, ignore_errors=True)
+
+
+def _retry_outcome(scenario: Scenario, engine: ExactEngine, state: State) -> str | None:
+    """Run the exact retry; return the refusal code it met, or None if it ran."""
+    try:
+        scenario.mutate(engine, state)
+    except Exception as error:
+        if SAGA_REFUSAL_CODE in str(error):
+            return SAGA_REFUSAL_CODE
+        raise
+    return None
 
 
 def _digest_json(value: Any) -> str:

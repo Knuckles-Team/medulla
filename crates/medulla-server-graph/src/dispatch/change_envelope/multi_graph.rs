@@ -156,6 +156,17 @@ fn begin_multi_graph_authorized_saga(
     .map_err(|error| Box::new(Response::err(req_id, error)))
 }
 
+/// The refusal for a retry that meets its own saga still Prepared: the attempt may have written
+/// part of its graphs, so the engine does not run it a second time. It carries its wire code and
+/// the saga id (MEDULLA-DURABLE-KERNEL-R068.1).
+#[cfg(any(feature = "redb", test))]
+fn prepared_saga_refusal(saga_id: &str) -> String {
+    format!(
+        "SAGA_PREPARED_REQUIRES_RESOLUTION: multi-graph saga {saga_id} is Prepared; \
+         the engine refuses to re-execute it and the saga needs resolution"
+    )
+}
+
 #[cfg(feature = "redb")]
 fn finish_multi_graph_saga_begin(
     req_id: u64,
@@ -164,7 +175,7 @@ fn finish_multi_graph_saga_begin(
     if saga.prepared {
         return Err(Box::new(Response::err(
             req_id,
-            "multi-graph saga is Prepared; refusing to re-execute",
+            prepared_saga_refusal(&saga.batch.durable.batch_id),
         )));
     }
     if let Some(result) = saga.replayed.clone() {
@@ -494,5 +505,18 @@ mod fanout_cap_tests {
             seen += group.len();
         }
         assert_eq!(seen, 8, "every sub-batch lands in exactly one group");
+    }
+}
+
+#[cfg(test)]
+mod prepared_saga_refusal_tests {
+    use super::prepared_saga_refusal;
+
+    // MEDULLA-DURABLE-KERNEL-R068.1
+    #[test]
+    fn a_prepared_saga_refusal_leads_with_its_code_and_names_the_saga() {
+        let text = prepared_saga_refusal("saga-7");
+        assert!(text.starts_with("SAGA_PREPARED_REQUIRES_RESOLUTION: "));
+        assert!(text.contains("saga-7"));
     }
 }

@@ -59,6 +59,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any write can name a governance record and meet the one refusal for a writer that is not the
     // System identity (MEDULLA-IDENTITY-R760.8).
     "POLICY_DENIED",
+    // A retry of a saga-coordinated write can meet its own saga still Prepared
+    // (MEDULLA-DURABLE-KERNEL-R068.1).
+    "SAGA_PREPARED_REQUIRES_RESOLUTION",
     // Any durable commit can lose the object-store root's `HEAD` fence (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
     "OBJECT_PUBLISH_STALE",
     // So can a write over a graph with no catalog row to publish under.
