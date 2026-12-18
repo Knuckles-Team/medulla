@@ -67,10 +67,12 @@ pub mod pregel;
 pub mod harness_support;
 
 /// The in-process Raft cluster fixture. It is shared by the `harness` gauntlets
-/// (through `harness::cluster::fixture`) and the `compute-dist` modality harness,
-/// so it is declared once, here, under the union of their gates. Loading the file
+/// (through `harness::cluster::fixture`) and the `compute-dist` modality harness, which
+/// itself builds only for tests or with `harness`, so it is declared once, here, under
+/// their common gate; it calls the kernel's test-only at-rest config, so no shipped
+/// feature may enable it. Loading the file
 /// from both places compiled it twice (`clippy::duplicate_mod`).
-#[cfg(any(test, feature = "harness", feature = "compute-dist"))]
+#[cfg(any(test, feature = "harness"))]
 #[path = "harness/fixture.rs"]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 #[cfg(feature = "raft")]
@@ -106,10 +108,10 @@ mod xread_harness;
 /// proof that closes MEDULLA-396: a cross-shard txn spanning the property-graph + RDF
 /// modalities across two Raft groups stays all-or-nothing when the coordinator is
 /// killed mid-2PC (recovery resolves to a SINGLE decision). Gated on `compute-dist`
-/// (which `cluster` implies) so the pub proof entry is reachable from an external
-/// `--features cluster` integration test, and its `#[cfg(test)]` scenarios ride the
+/// (which `cluster` implies) and `harness`, so the pub proof entry is reachable from an external
+/// `--features cluster,harness` integration test, and its `#[cfg(test)]` scenarios ride the
 /// `cargo test --features cluster` gate.
-#[cfg(feature = "compute-dist")]
+#[cfg(all(feature = "compute-dist", any(test, feature = "harness")))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 #[cfg(feature = "raft")]
 pub mod xshard_modality_harness;
