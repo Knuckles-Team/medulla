@@ -185,6 +185,9 @@ def refused_unsealed(client: SyncMedullaClient, second: int) -> None:
         else:
             raise AssertionError("a request in the unsealed second was accepted")
     print("ok refusal: AUTH_REPLAY_WINDOW_UNSEALED, retryable, names the next second")
+    # The refusal says when to retry: sign again once the named second has come.
+    while time.time() < second + 1:
+        time.sleep(0.1)
 
 
 def show_logs(work: Path) -> None:
