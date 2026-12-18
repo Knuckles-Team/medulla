@@ -553,9 +553,9 @@ def test_the_smoke_accepts_both_spellings_of_one_version(tmp_path: Path) -> None
     # The metadata spelling itself also passes (the first tuple member).
     assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0.dev17") == 0
     # A plain release: one spelling, the check is unchanged (R053.10).
-    assert run_step_three("3.3.5", "medulla-server 3.3.5") == 0
+    assert run_step_three("7.7.7", "medulla-server 7.7.7") == 0
     # A server reporting any other version fails.
-    assert run_step_three("3.3.5", "medulla-server 9.9.9") != 0
+    assert run_step_three("7.7.7", "medulla-server 9.9.9") != 0
     assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0") != 0
 
 
