@@ -128,7 +128,7 @@ none
   registry write). Differing both-sides versions stay conflicts, unchanged. The
   R004 row carries the rule.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-BRANCH-MERGE-R011.1 -->
 - Rejected for R011.1: a property test over random changesets as the proof, because a test samples inputs and the row claims the laws for every changeset; the theorem is checked by the prover.

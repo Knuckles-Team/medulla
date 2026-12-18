@@ -106,9 +106,9 @@ none
 ## Cross-repo seams
 
 - lean-mcp: the checker worker, the elaborated type digest and its rendering, the toolchain digest and the run id are `CONN-LEAN-MCP` rows; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R012`. Also, `CONN-LEAN-MCP-R001` owns the `lean_check` tool and the seven receipt fields; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R001` and the seam row `MEDULLA-LEAN-JUSTIFICATION-R007`. The arbora door routes the call to the connector and files no operation row — the justification method stays engine-internal (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 7); an operation row and error mapping are filed only when a served consumer emerges. Document: [contracts/lean-check-receipt-seam.md](contracts/lean-check-receipt-seam.md).
-- Network check: MEDULLA-LEAN-JUSTIFICATION-R011.1 consumes CONN-LEAN-MCP-R033 (contracts/network-check.md).
+- Network check: MEDULLA-LEAN-JUSTIFICATION-R011.1 consumes a connector row not yet filed (contracts/network-check.md).
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-LEAN-JUSTIFICATION-R008.1 -->
 - MEDULLA-LEAN-JUSTIFICATION-R008.1: the edge theorem models the standing as a pure function of a bound hash and a current hash over the existing `proof_standing`, bound to its source files by `covers`; a model that re-states the whole claims store was rejected as too large to keep in step with the code.

@@ -1,6 +1,5 @@
 # Seam: a measurement taken on the device
 
-Provider: tunnel-manager CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R003
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R002.3
 
 ## Wire shape

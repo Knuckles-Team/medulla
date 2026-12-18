@@ -130,7 +130,7 @@ none
 
 - Stored queries and rule results: `MEDULLA-BUSINESS-OPS-R003` provides, an ARBORA row (to file) consumes. Contract: [arbora-digest-queries.md](contracts/arbora-digest-queries.md).
 
-## 3.3.7 hardening decisions (rows R005 and R006)
+### 3.3.7 hardening decisions (rows R005 and R006)
 
 - R005 adds the two provenance properties `:venueConnector` and `:venueRecordId` and one shape for the three tax classes. Rejected: reading provenance from the ingest receipt node only, because the report of R006 reads graph nodes and a receipt lookup is a second route.
 - R006 stores a venue's invoice to the business as a `:PurchaseInvoice` (owner ruling 2026-12-18; `commercial-v1.ttl` declares it, linked to its issuer by `:invoiceSupplier`) and adds no `:SalesInvoice` class. The loop joins it through three new properties, `:lineOfInvoice`, `:paymentOfInvoice` and `:returnCoversInvoice`, because the order-side properties have `:Order` as their range. The line of a venue invoice stays `:OrderLine` because no invoice-line class is declared (checked 2026-12-18). Rejected: a new invoice class, and widening the order-side ranges.

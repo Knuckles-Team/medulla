@@ -103,9 +103,9 @@ Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNod
 
 ## Cross-repo seams
 
-- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `RM-GOVERNANCE-R038` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).
+- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `a repository-manager row not yet filed` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-MACHINE-R004.4 -->
 - Rejected for R004.4: a separate monitoring class, because a monitoring record is a probe snapshot of another kind and `:probeKind` already distinguishes it.

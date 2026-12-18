@@ -3,7 +3,6 @@
 Provider: medulla MEDULLA-CQ-XSRC-R051
 Provider: medulla MEDULLA-CQ-XSRC-R051.2
 Provider: medulla MEDULLA-CQ-XSRC-R051.1
-Consumer: arbora ARBORA-ACCEPTANCE-R006.9
 
 ## Wire shape
 

@@ -1,6 +1,5 @@
 # Seam: the proof export for the independent check
 
-Provider: lean-mcp CONN-LEAN-MCP-R010
 Consumer: medulla MEDULLA-DECISION-ENGINE-R652.17
 Consumer: medulla MEDULLA-DECISION-ENGINE-R652.18
 

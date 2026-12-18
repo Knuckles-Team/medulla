@@ -4,11 +4,6 @@ Provider: medulla MEDULLA-SDLC-R018.5
 Provider: medulla MEDULLA-SDLC-R018.6
 Provider: medulla MEDULLA-SDLC-R018.7
 Provider: medulla MEDULLA-SDLC-R018.8
-Consumer: arbora ARBORA-OPS-R070.3
-Consumer: arbora ARBORA-OPS-R070.4
-Consumer: arbora ARBORA-OPS-R070.5
-Consumer: arbora ARBORA-OPS-R070.6
-Consumer: arbora ARBORA-OPS-R070.7
 Consumer: repository-manager RM-RELEASE-R010
 
 ## Wire shape
@@ -43,5 +38,5 @@ The artifact set read takes one Release and returns `required` and `optional` ta
 ## Owner rows
 
 - Provider: medulla MEDULLA-SDLC-R018.5, MEDULLA-SDLC-R018.6, MEDULLA-SDLC-R018.7 and MEDULLA-SDLC-R018.8.
-- Consumer: arbora ARBORA-OPS-R070.3, ARBORA-OPS-R070.4, ARBORA-OPS-R070.5, ARBORA-OPS-R070.6 and ARBORA-OPS-R070.7.
+- Consumer: arbora an arbora row not yet filed, an arbora row not yet filed, an arbora row not yet filed, an arbora row not yet filed and an arbora row not yet filed.
 - Consumer: repository-manager RM-RELEASE-R010.

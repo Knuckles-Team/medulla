@@ -111,7 +111,7 @@ then the runtime (R002), the accelerator class (R003) and the admission
 queue (R004), then the run record (R005) and the method (R006), and the
 remote provider (R007) last. Each task lands its row's bound tests.
 
-## Rejected alternatives (one sentence each)
+### Rejected alternatives (one sentence each)
 
 - A hand-written operator interpreter: rejected for `tract-onnx =0.23.12` (pure Rust, run-time kernel detection with portable fallback, no AVX2 needed) because the dense kernels in the numeric crate are f64 and a second interpreter would re-implement 32 operators.
 - A trait extension of the tensor backend seam: rejected for a dynamically loaded `ort =2.0.0-rc.15` provider that is never loaded unless the operator configures an accelerator and is not linked by the CPU path because the seam is f64 elementwise and a C dependency must not enter the tensor crate.
@@ -144,4 +144,4 @@ outputs. The chain per row is named in its `Caller chain:` clause.
 
 ## Cross-repo seams
 
-- Tensor inference endpoint — a registry entry names a remote tensor service and the SDK client calls it with a deadline and a pinned artifact digest — provider arbora `ARBORA-CAPACITY-R757`, provider scion-sdk `SCION-CENTRALIZED-CAPABILITIES-R062`; consumer medulla `MEDULLA-MODEL-SERVING-R007` — [contracts/tensor-inference-endpoint.md](contracts/tensor-inference-endpoint.md)
+- Tensor inference endpoint — a registry entry names a remote tensor service and the SDK client calls it with a deadline and a pinned artifact digest — provider arbora `an arbora row not yet filed`, provider scion-sdk `a scion-sdk row not yet filed`; consumer medulla `MEDULLA-MODEL-SERVING-R007` — [contracts/tensor-inference-endpoint.md](contracts/tensor-inference-endpoint.md)

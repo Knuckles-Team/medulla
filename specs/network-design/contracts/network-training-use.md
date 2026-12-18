@@ -1,6 +1,5 @@
 # Seam: training and export as the design engine uses them
 
-Provider: data-science-mcp CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R004.2
 
 ## Wire shape

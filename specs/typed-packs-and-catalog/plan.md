@@ -712,7 +712,7 @@ MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprov
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
-## 3.3.7 hardening decisions (typed packs, rows R002.14, R002.15, R002.16, R051.1, R105.10.5, R106.4.1, R801.8)
+### 3.3.7 hardening decisions (typed packs, rows R002.14, R002.15, R002.16, R051.1, R105.10.5, R106.4.1, R801.8)
 
 - MEDULLA-TYPED-PACKS-R002.14: the read is parallelised by contiguous chunks on the blocking pool; rejected: a per-member task, because 5000 tiny tasks cost more in scheduling than they save, and a rayon pool, because the engine has no second thread pool and the blocking pool is already bounded.
 - MEDULLA-TYPED-PACKS-R002.14: schema validation stays one blocking task; rejected: splitting the composition per member, because the tableau is one composition over all members and a split changes the composed digest.

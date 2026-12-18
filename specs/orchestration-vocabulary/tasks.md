@@ -237,7 +237,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: canonical params 65536 bytes, `idempotency_key` 128 bytes, list page `limit` 1 to 100 (default 50), at most 5 approvals and 64 `covers` per action, at most 10000 live actions per tenant (the 10001st propose refuses INVALID_ARGUMENT).
   - Observability: metrics `medulla_governed_action_transitions_total{kind,event,outcome}` and `medulla_governed_action_pending{kind}`, log line `governed_action.transition` with `action_id`, `kind`, `from`, `event`, `to`, `outcome`, and trace event `governed_action.transition` (all new, registered in `crates/medulla-kernel/src/metrics/series.rs`).
   - Security: scopes `governance:propose` (propose), `governance:approve-action` (approve, deny, revoke, class Approver), `governance:execute-action` (begin, finish_ok, finish_err, class ServiceOnly) and `governance:read` (read), registered in `crates/medulla-capabilities/src/scopes.rs`; a foreign tenant reads an action as absent (MEDULLA-ORCH-VOCAB-R821.9).
-  - Out of scope: the machine (MEDULLA-ORCH-VOCAB-R821.2), the guard atoms (MEDULLA-ORCH-VOCAB-R821.5 and .6), the audit rules (MEDULLA-ORCH-VOCAB-R821.7), the expiry job (MEDULLA-ORCH-VOCAB-R821.8) and the arbora serving of the methods (`ARBORA-OPS-R997`).
+  - Out of scope: the machine (MEDULLA-ORCH-VOCAB-R821.2), the guard atoms (MEDULLA-ORCH-VOCAB-R821.5 and .6), the audit rules (MEDULLA-ORCH-VOCAB-R821.7), the expiry job (MEDULLA-ORCH-VOCAB-R821.8) and the arbora serving of the methods (`an arbora row not yet filed`).
   - Docs: `specs/orchestration-vocabulary/data-model.md` (GovernedAction fields), `specs/orchestration-vocabulary/contracts/governed-actions.md`.
   - Accept: `cargo nextest run -p medulla-work-store governed_action`, `cargo nextest run -p medulla-capabilities` and `pytest tests/governed_actions/test_governed_action_served.py -q`.
 - [ ] T209 [US10] MEDULLA-ORCH-VOCAB-R821.5 Separation of duties and quorum guards.
@@ -252,7 +252,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: the delegation lineage read stops at 8 hops (`MAX_LINEAGE_HOPS`); a longer chain counts as the proposer's lineage in full and refuses GOVERNED_SELF_APPROVAL; `approver_scopes` holds at most 8 entries.
   - Observability: metric `medulla_governed_action_refusals_total{kind,code}` and the audit event of MEDULLA-ORCH-VOCAB-R821.7 with `refusal` set (new metric, registered in `crates/medulla-kernel/src/metrics/series.rs`).
   - Security: scope `governance:approve-action` (class Approver, humans only, group `governed-action-approvers`) plus one of the kind's `approver_scopes`; the approver's tenant must equal the action's tenant (MEDULLA-ORCH-VOCAB-R821.9).
-  - Out of scope: quorum counting (MEDULLA-ORCH-VOCAB-R821.12), the declared self approval (MEDULLA-ORCH-VOCAB-R821.13), approval by reference (MEDULLA-ORCH-VOCAB-R821.10) and the arbora approval screens (`ARBORA-OPS-R997`).
+  - Out of scope: quorum counting (MEDULLA-ORCH-VOCAB-R821.12), the declared self approval (MEDULLA-ORCH-VOCAB-R821.13), approval by reference (MEDULLA-ORCH-VOCAB-R821.10) and the arbora approval screens (`an arbora row not yet filed`).
   - Docs: `specs/orchestration-vocabulary/data-model.md` (guard table) and `specs/orchestration-vocabulary/contracts/governed-actions.md` (refusal codes).
   - Accept: `cargo nextest run -p medulla-work-types governed_action::tests::self_approval` and `pytest tests/governed_actions/test_governed_action_served.py -q -k approve` and `pytest tests/formal/test_governed_action_proofs.py -q -k approver_distinct_from_proposer`.
 - [ ] T210 [US10] MEDULLA-ORCH-VOCAB-R821.6 Begin as the single spend, bound to the reviewed digest.
@@ -267,7 +267,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: `execute_deadline_s` 5 to 3600 seconds; one `begin` per action (`begun_at_ms` set once); `reason` text at most 256 bytes; a `finish_ok` after the deadline but before the job is accepted, and the job runs every 30 seconds.
   - Observability: metrics `medulla_governed_action_transitions_total{kind,event,outcome}` and `medulla_governed_action_executor_lost_total{kind}` (new), trace event `governed_action.transition` with `event` `begin`, `finish_ok` or `finish_err`.
   - Security: scope `governance:execute-action` (class ServiceOnly) held by the process identity of the kind's owner; tenant rule: the executor must carry the action's tenant (MEDULLA-ORCH-VOCAB-R821.9), and a foreign tenant's executor reads the action as absent.
-  - Out of scope: the single-spend race proof (MEDULLA-ORCH-VOCAB-R821.14), the expiry job (MEDULLA-ORCH-VOCAB-R821.8), the effect itself (the kind's owner) and connector-side retries (`SCION-CONNECTOR-CONTROL-R948`).
+  - Out of scope: the single-spend race proof (MEDULLA-ORCH-VOCAB-R821.14), the expiry job (MEDULLA-ORCH-VOCAB-R821.8), the effect itself (the kind's owner) and connector-side retries (`a scion-sdk row not yet filed`).
   - Docs: `specs/orchestration-vocabulary/data-model.md` (guard table) and `specs/orchestration-vocabulary/contracts/governed-actions.md`.
   - Accept: `cargo nextest run -p medulla-work-store governed_action` and `cargo nextest run -p medulla-work-types governed_action::tests::begin` and `pytest tests/formal/test_governed_action_proofs.py -q -k no_effect_without_approval`.
 - [ ] T211 [US10] MEDULLA-ORCH-VOCAB-R821.7 Immutable audit events and the decision log entry.
@@ -327,7 +327,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: one level deep (a parent has no parent), at most 64 covered children per parent, a child names exactly one parent.
   - Observability: audit event `reason` `by_reference:<parent_action_id>` (MEDULLA-ORCH-VOCAB-R821.7) and metric `medulla_governed_action_refusals_total{kind,code}` with code `GOVERNED_REFERENCE_INVALID`.
   - Security: scope `governance:approve-action` held by the parent's approver plus a scope of the child kind; the parent and child must be in one tenant, and a parent of another tenant reads as absent (MEDULLA-ORCH-VOCAB-R821.9).
-  - Out of scope: the guard atoms for direct approval (MEDULLA-ORCH-VOCAB-R821.5), the pack admission flow of `ARBORA-FLEET-R101.2` and any blanket approval.
+  - Out of scope: the guard atoms for direct approval (MEDULLA-ORCH-VOCAB-R821.5), the pack admission flow of `an arbora row not yet filed` and any blanket approval.
   - Docs: `specs/orchestration-vocabulary/data-model.md` (GovernedAction `covers`).
   - Accept: `cargo nextest run -p medulla-work-types governed_action::tests::a_child_outside` and `pytest tests/governed_actions/test_governed_action_served.py -q -k pack_admission` and `pytest tests/formal/test_governed_action_proofs.py -q -k child_never_exceeds_parent`.
 - [ ] T215 [US10] MEDULLA-ORCH-VOCAB-R821.11 Migrate rbac.elevation onto the record and delete the lease kind.
@@ -342,7 +342,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: `span_ms` 1000 to 86,400,000, at most 16 scopes, justification 1024 bytes, at most 8 live elevations per grantee (a ninth propose refuses GOVERNED_PARAMS_INVALID), pending ttl 3600 seconds, 1024 elevation actions per tenant held live.
   - Observability: metric `medulla_governed_action_elevation_migrated_total{status}` (new), log line `governed_action.elevation_migrated` with `status` and `count`, and the audit events of MEDULLA-ORCH-VOCAB-R821.7 with kind `rbac.elevation`.
   - Security: scope `rbac:approve-elevation` (group `elevation-approvers`, humans only) approves; the proposer holds `governance:propose`; the kind has scope `engine` and is readable by every tenant, while each elevation action belongs to its tenant (MEDULLA-ORCH-VOCAB-R821.9); an elevation names a literal graph, never `*`, `?` or `__admin__`, and action `read` or `write` only.
-  - Out of scope: the machine (MEDULLA-ORCH-VOCAB-R821.2), the generic lease reservation rule (MEDULLA-DURABLE-KERNEL-R030), the elevation request screens of arbora (`ARBORA-OPS-R997`) and permanent grants.
+  - Out of scope: the machine (MEDULLA-ORCH-VOCAB-R821.2), the generic lease reservation rule (MEDULLA-DURABLE-KERNEL-R030), the elevation request screens of arbora (`an arbora row not yet filed`) and permanent grants.
   - Docs: `specs/orchestration-vocabulary/data-model.md` (governed-action section).
   - Accept: `cargo nextest run -p medulla-isolation elevation_tests`, `cargo nextest run -p medulla-work-store governed_action::tests::an_active_elevation` and `pytest tests/test_control_lease_kind_policy.py -q` and `pytest tests/formal/test_governed_action_proofs.py -q -k migration_keeps_window`.
 - [ ] T216 [US10] MEDULLA-ORCH-VOCAB-R821.12 A quorum counts distinct principals once each.
@@ -367,12 +367,12 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Refusal triggers: GOVERNED_SELF_APPROVAL: the proposer approves and `self_approval_holds` is false: the kind declares `none`, the rule is `quorum`, the session is delegated, not human or without a second factor, the evidence is older than 300 seconds, the caller lacks a kind scope, the kind is `financial` under `console_reauth`, or `directory.active_humans` is not exactly the caller under `sole_operator_reauth` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`)
   - Machine: n/a: the function feeds the atom `approver_distinct` on edges G07, G08, G09 and G13 of MEDULLA-ORCH-VOCAB-R821.2 and adds no state.
   - Storage: no new storage; the evidence digest rides in the audit event (MEDULLA-ORCH-VOCAB-R821.7) and the evidence itself is not stored. Migration: none.
-  - Flags: no cargo feature and no knob; the 300 second bound is the constant `SELF_APPROVAL_MAX_AGE_S` and is fixed by the rule of `ARBORA-OPS-R918.9`.
+  - Flags: no cargo feature and no knob; the 300 second bound is the constant `SELF_APPROVAL_MAX_AGE_S` and is fixed by the rule of `an arbora row not yet filed`.
   - Semantics: concurrency: the function is pure over its arguments and runs inside the write transaction; idempotency: the same evidence and directory give the same answer; durability: nothing is written by the function, the audit event is written by MEDULLA-ORCH-VOCAB-R821.7.
   - Limits: evidence age at most 300 seconds (equal to 300 passes, 301 refuses); the directory view lists at most 1000 active humans and a longer list is truncated to the caller check `len == 1` as false.
   - Observability: metric `medulla_governed_action_self_approvals_total{kind,mode}` (new, mode `console_reauth` or `sole_operator_reauth`) and the audit `reason` `single_operator_reauth`.
   - Security: scope `governance:approve-action` plus one of the kind's `approver_scopes`; the session must be human and undelegated, so an agent, a service identity and a delegated token never hold it; the directory view is read for the action's tenant only.
-  - Out of scope: the second-factor ceremony itself (`ARBORA-OPS-R918.9`), the distinct-approver rule (MEDULLA-ORCH-VOCAB-R821.5) and any self approval of a quorum kind, which is refused.
+  - Out of scope: the second-factor ceremony itself (`an arbora row not yet filed`), the distinct-approver rule (MEDULLA-ORCH-VOCAB-R821.5) and any self approval of a quorum kind, which is refused.
   - Docs: `specs/orchestration-vocabulary/data-model.md` (self_approval field).
   - Accept: `cargo nextest run -p medulla-work-types governed_action::tests::the_declared_self_approval` and `pytest tests/formal/test_governed_action_proofs.py -q -k self_approval_is_narrow`.
 - [ ] T218 [US10] MEDULLA-ORCH-VOCAB-R821.14 Begin succeeds at most once per action under concurrency.

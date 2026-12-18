@@ -19,7 +19,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
   - Limits: p99 at most 50 ms over 1000 records (bench `network/cq_fit`); at most 64 candidates and 6 requirements per record; a record over 64 candidates refuses at write time under `MEDULLA-NETWORK-DESIGN-R001.9`, never here.
   - Observability: metric `medulla_network_cq_total{question,outcome}` incremented once per call, log line `network_cq_answered` with fields `question`, `machine_id`, `outcome`, trace event `network.cq` on the `UnifiedQuery` span.
   - Security: requires scope `query:unified`; the read keeps the caller's tenant: a record of another tenant reads as absent and refuses `DESIGN_RECORD_NOT_FOUND`, never as denied.
-  - Out of scope: the writes of a record (`MEDULLA-NETWORK-DESIGN-R001.9`); the elimination reasons (`MEDULLA-CQ-NETWORK-R001.2`); the claim list (`MEDULLA-CQ-NETWORK-R001.3`); the reading view (`OVERSTORY-DECIDE-R012.1`).
+  - Out of scope: the writes of a record (`MEDULLA-NETWORK-DESIGN-R001.9`); the elimination reasons (`MEDULLA-CQ-NETWORK-R001.2`); the claim list (`MEDULLA-CQ-NETWORK-R001.3`); the reading view (`an overstory row not yet filed`).
   - Docs: `specs/network-competency/contracts/design-record-view.md` (response fields) and `specs/network-competency/quickstart.md` (the three queries).
   - Accept: `pytest tests/network/test_network_cq_served.py -q -k which_network`, `cargo nextest run -p medulla-h-sparql --features full network_design` and `cargo bench -p medulla-plan --bench thresholds -- network/cq_fit`.
 - [ ] T003 [US1] MEDULLA-CQ-NETWORK-R001.2 Why this one and why the others were dropped

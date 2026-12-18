@@ -202,8 +202,8 @@ family adds no background worker and no scheduled path.
 - Edge device ingest — the device gateway batches robot streams over the source-adapter lifecycle and the served Records surface, with device identity and idempotent resend — provider scion-sdk `SCION-SOURCE-INGEST-R001`, provider adb-manager `CONN-ADB-MANAGER-R002`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R009` — [contracts/edge-device-ingest.md](contracts/edge-device-ingest.md)
 - CAD frame source — a design tool's frame anchors enter the frame tree as stamped transforms — provider blender-connector `CONN-BLENDER-CONNECTOR-R002`, provider craft-suite-api `CONN-CRAFT-SUITE-API-R004`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R006` — [contracts/cad-frame-source.md](contracts/cad-frame-source.md)
 
-- Panoramic episode source — the gateway batches a panoramic camera, depth, inertial, joint and action streams with projection metadata and per-sensor clock samples — provider scion-sdk `SCION-SOURCE-INGEST-R930`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R018` — [contracts/panoramic-episode-source.md](contracts/panoramic-episode-source.md)
-- Governed robot actuation — the engine records the action proposal and the served door gates, executes and receipts it through the actuator port — provider arbora `ARBORA-OPS-R994`, provider scion-sdk `SCION-GOVERNED-WRITEBACK-R009`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R022` — [contracts/governed-robot-actuation.md](contracts/governed-robot-actuation.md)
+- Panoramic episode source — the gateway batches a panoramic camera, depth, inertial, joint and action streams with projection metadata and per-sensor clock samples — provider scion-sdk `a scion-sdk row not yet filed`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R018` — [contracts/panoramic-episode-source.md](contracts/panoramic-episode-source.md)
+- Governed robot actuation — the engine records the action proposal and the served door gates, executes and receipts it through the actuator port — provider arbora `an arbora row not yet filed`, provider scion-sdk `a scion-sdk row not yet filed`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R022` — [contracts/governed-robot-actuation.md](contracts/governed-robot-actuation.md)
 
 Seam filing: the device-side capture rows (serial capture, pin maps) are
 filed in their owning connector repos when those repos exist; the two
@@ -211,7 +211,7 @@ connector repos this direction names for streams and pin maps do not
 exist yet (research.md, Gap sweep), so nothing in this repo waits on
 them. The consumption rows are cited here, never duplicated.
 
-## Amendments
+### Amendments
 
 ### 2026-12-18 — world-model data (R017 to R024, R007.1, R010.1)
 

@@ -1,6 +1,5 @@
 # Contract — Panoramic multi-sensor episode source
 
-Provider: scion-sdk SCION-SOURCE-INGEST-R930
 Consumer: medulla MEDULLA-ROBOTICS-MODALITIES-R018
 
 The gateway process runs the source-adapter lifecycle of the connector

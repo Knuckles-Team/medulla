@@ -132,7 +132,7 @@ none
 
 - Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).
 
-## Amendments 2026-12-18 (3.3.7 hardening of the numeric, margin and proof rows)
+### Amendments 2026-12-18 (3.3.7 hardening of the numeric, margin and proof rows)
 
 Each decision below was taken in the row; the rejected alternative is stated once.
 

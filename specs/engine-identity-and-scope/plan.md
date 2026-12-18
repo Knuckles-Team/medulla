@@ -376,7 +376,7 @@ none
 
 Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R722` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-IDENTITY-R764.1 -->
 Decision MEDULLA-IDENTITY-R764.1: the model proves tenant isolation over data and a Rust-level proof is left to the differential oracle of MEDULLA-FORMAL-VERIFICATION-R001.5; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.

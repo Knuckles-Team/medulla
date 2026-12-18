@@ -254,7 +254,7 @@ none
 
 Decisions. Readiness names a faulted store (`R007.6`) so a probe failure carries its cause in one call.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-OBSERVE-R007.5 -->
 Decision R007.5: a warm-up never blocks readiness; the rejected alternative is a not-ready report while a warm-up runs, which would fail the probe during every boot.

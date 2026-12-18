@@ -1490,7 +1490,7 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Proof standing: `crates/medulla-epistemic/src/claims.rs:38` (`proof_standing`), `:52` (`receipt_standing`).
 - Validation: `crates/medulla-shacl/src/validate.rs:40` (`validate`), `crates/medulla-shacl/src/report.rs:34` (`ValidationResult`).
 - Worker admission: MEDULLA-PLACEMENT-R002.1 and R002.4.
-- Cross-repo row: CONN-LEAN-MCP-R010 (the proof export).
+- Cross-repo row: a connector row not yet filed (the proof export).
 
 ## Assumptions
 
@@ -1691,7 +1691,7 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 ## Assumptions
 
-- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R821 and `ARBORA-OPS-R997` live on the parked branch `spec/governed-actions`, which the gate cannot resolve, so the rows cite them in a `Cross-repo:` sentence and land after both.
+- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R821 and `an arbora row not yet filed` live on the parked branch `spec/governed-actions`, which the gate cannot resolve, so the rows cite them in a `Cross-repo:` sentence and land after both.
 - A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes the pair of playbook revision and target.
 - A-3: a data-bearing target never auto-approves. Status: decided D-3. Decision: the flag comes from the inventory record of the target (`R704.17`), never from an alert label.
 - A-4: the engine, not arbora, writes the outcome and holds the auto-approve policy. Status: decided D-4. Decision: `R911.4` and `R704.18`.
@@ -1743,7 +1743,7 @@ Findings, stated as capabilities and techniques:
 
 Decisions. Stall, review-due and completion are three served `Decide` question kinds because each is a choice among a closed set of answers from facts; none is a store. The loop engine keeps the gap, and no second counter of repeats exists. Plan-scoped credit accounting of R134.11 stays a record of one plan; the enforcing spend ledger is a capacity cell (MEDULLA-DURABLE-KERNEL-R867.1).
 
-Residual owner rows. The harness applies the verdicts (MERISTEM-HARNESS-CYCLE-R103). The host supervises, asks and admits the stop (ARBORA-A2A-R027).
+Residual owner rows. The harness applies the verdicts (MERISTEM-HARNESS-CYCLE-R103). The host supervises, asks and admits the stop (an arbora row not yet filed).
 ## Forecasting research (MEDULLA-DECISION-ENGINE-R910)
 
 Question: does a pretrained time-series forecasting model help the engine, and what does the engine own if it does? Sources were read at their primary location on 2026-12-17. Nothing was downloaded and nothing was run.

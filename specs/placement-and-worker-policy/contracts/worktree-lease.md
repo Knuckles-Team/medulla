@@ -1,7 +1,6 @@
 # Seam: exclusive checkout lease
 
 Provider: medulla MEDULLA-PLACEMENT-R786.10
-Consumer: arbora ARBORA-HOST-R031.3
 
 ## Wire shape
 

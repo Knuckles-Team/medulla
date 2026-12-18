@@ -44,4 +44,4 @@ A source test alone is not served acceptance: the answer must come back through 
 pytest tests/federated/test_reasoning_over_any_data_served.py
 ```
 
-The journey registers the `allergens` virtual graph bound to `recipes`, ingests the recipe records, attaches `allergens.ttl`, asks "Which recipes contain peanut?" through `NlQueryExplain` and explains row 0 through `ExplainAnswer`. Through arbora's door the same fixture runs as `ARBORA-ACCEPTANCE-R006.9`.
+The journey registers the `allergens` virtual graph bound to `recipes`, ingests the recipe records, attaches `allergens.ttl`, asks "Which recipes contain peanut?" through `NlQueryExplain` and explains row 0 through `ExplainAnswer`. Through arbora's door the same fixture runs as `an arbora row not yet filed`.

@@ -1,6 +1,5 @@
 # Seam: the network check as the design engine uses it
 
-Provider: lean-mcp CONN-LEAN-MCP-R033
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R001.5
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R004.1
 Consumer: medulla MEDULLA-NETWORK-DESIGN-R004.3

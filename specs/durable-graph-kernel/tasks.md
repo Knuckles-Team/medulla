@@ -773,7 +773,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Limits: `spend_lease_id` at most 128 bytes; a longer value is refused by the existing metadata bound; one settle per terminal commit.
   - Observability: the trace event `work_item.spend_settled` with fields `run_id`, `lease_id`, `charged` and `overshoot_tokens`.
   - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
-  - Out of scope: the settlement arithmetic (MEDULLA-DURABLE-KERNEL-R867.1.2) and the arbora operation that forwards the status (ARBORA-HOST-R031.2).
+  - Out of scope: the settlement arithmetic (MEDULLA-DURABLE-KERNEL-R867.1.2) and the arbora operation that forwards the status (an arbora row not yet filed).
   - Accept: `python3 -m pytest tests/durable/test_spend_ceiling_served.py -k test_commit_settles_the_cell_in_the_same_transaction_after_a_restart`.
   - Docs: n/a: no document changes beyond this spec.
   - Depends: MEDULLA-DURABLE-KERNEL-R867.1.2.
@@ -789,7 +789,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Limits: the denial detail carries four u64 numbers and no free text; the refusal line is at most 256 bytes.
   - Observability: the metric `medulla_capacity_denied_total` with `reason` `ceiling_exceeded`, and the served error `SPEND_CAP_EXCEEDED` in the request log.
   - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
-  - Out of scope: the pricing rule (MEDULLA-DURABLE-KERNEL-R867.1.1) and the arbora error mapping (ARBORA-HOST-R031.2).
+  - Out of scope: the pricing rule (MEDULLA-DURABLE-KERNEL-R867.1.1) and the arbora error mapping (an arbora row not yet filed).
   - Accept: `cargo test -p medulla-capabilities capacity_methods_list_the_spend_codes`; `cargo test -p medulla-server-served-tests denial_changes_no_lease_and_no_consumed`.
   - Docs: n/a: the generated contract lists the codes and no hand-written page changes.
   - Depends: MEDULLA-DURABLE-KERNEL-R867.1.3.

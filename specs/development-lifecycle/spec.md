@@ -9,7 +9,7 @@ References: [MEDULLA-SCM](../source-changesets/spec.md), [MEDULLA-REPO-INGEST](.
 Cross-repo IDs: `ARBORA-OPS-R853` and `ARBORA-OPS-R896` serve the lifecycle and artifact operations. `PIPE-GATES-R004` and
 `PIPE-CONNSPEC-R009` publish gate verdicts and read the derived status. `PIPE-RELEASE-R025` computes release plans. `MERISTEM-SCM-R002` applies
 graph-native edits inside a run. `ARBORA-OPS-R896.7` to `R896.13`, `MERISTEM-SCM-R012`, `SCION-SCM-R003`, `CONN-GITHUB-AGENT-CONNECTOR-CONTENT-R007`,
-`CONN-GITLAB-API-R004` and `PIPE-GATES-R016.116.1` consume the delivery rows of R019. Each owner files its own row. `RM-WORKSPACE-HOST-R005.1` consumes the workspace rows of R040.
+`CONN-GITLAB-API-R004` and `PIPE-GATES-R016.116.1` consume the delivery rows of R019. Each owner files its own row. `a repository-manager row not yet filed` consumes the workspace rows of R040.
 Public provenance: operator decision on graph-driven development and release planning.
 
 ## User Scenarios & Testing

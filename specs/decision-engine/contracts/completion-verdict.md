@@ -3,7 +3,6 @@
 Provider: medulla MEDULLA-DECISION-ENGINE-R121.101
 Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.3
 Provider: medulla MEDULLA-DECISION-ENGINE-R653.9
-Consumer: meristem MERISTEM-HARNESS-CYCLE-R103.2
 
 ## Wire shape
 

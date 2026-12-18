@@ -9,17 +9,6 @@ Provider: medulla MEDULLA-MACHINE-R012.3
 Provider: medulla MEDULLA-PLACEMENT-R700.3
 Provider: medulla MEDULLA-PLACEMENT-R700.7
 Provider: medulla MEDULLA-PLACEMENT-R700.8
-Provider: repository-manager RM-GOVERNANCE-R038
-Provider: repository-manager RM-GOVERNANCE-R039
-Provider: container-manager-mcp CONN-CONTAINER-MANAGER-MCP-R028
-Provider: systems-manager CONN-SYSTEMS-MANAGER-CONNECTOR-CONTENT-R010
-Consumer: arbora ARBORA-DEPLOY-R605
-Consumer: arbora ARBORA-DEPLOY-R605.1
-Consumer: arbora ARBORA-DEPLOY-R605.2
-Consumer: arbora ARBORA-DEPLOY-R605.4
-Consumer: arbora ARBORA-DEPLOY-R605.5
-Consumer: arbora ARBORA-DEPLOY-R605.6
-Consumer: arbora ARBORA-DEPLOY-R605.7
 
 ## Wire shape
 
@@ -33,7 +22,7 @@ Consumer: arbora ARBORA-DEPLOY-R605.7
 
 ## Authoritative types
 
-`HostsFile` and `HostEntry` (`MEDULLA-MACHINE-R006.1`); `PlacementPlanQuestion` (`MEDULLA-PLACEMENT-R700.3`); `ProvisionPlan` and `ProvisionRun` in `arbora/deployment/provision/`; the workspace provisioning receipt of `RM-GOVERNANCE-R038`.
+`HostsFile` and `HostEntry` (`MEDULLA-MACHINE-R006.1`); `PlacementPlanQuestion` (`MEDULLA-PLACEMENT-R700.3`); `ProvisionPlan` and `ProvisionRun` in `arbora/deployment/provision/`; the workspace provisioning receipt of `a repository-manager row not yet filed`.
 
 ## Test vectors
 

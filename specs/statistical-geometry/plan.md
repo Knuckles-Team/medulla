@@ -94,7 +94,7 @@ method outside the existing retrieval family is added.
 
 none
 
-## Amendments 2026-12-18 (3.3.7 hardening)
+### Amendments 2026-12-18 (3.3.7 hardening)
 
 - Raw co-occurrence counts weight the graph, not pointwise mutual information. Rejected: PPMI weights, because the path fixture then has no closed-form eigenvectors and the numeric tolerance of the row could not be stated; the ship bar decides whether a later weighting change is worth a new row.
 - The row owns a small tokenizer (lower-cased Unicode alphanumeric runs of 2 or more characters) instead of reusing `TextIndex`, which exposes no term list and holds a search writer.

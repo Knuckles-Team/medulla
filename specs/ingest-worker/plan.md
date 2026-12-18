@@ -210,7 +210,7 @@ Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL eng
 - Ontology-guided extraction and derived text: `MEDULLA-INGEST-WORKER-R913.5`, `MEDULLA-INGEST-WORKER-R921.1`, `MEDULLA-INGEST-WORKER-R922.3` and `MEDULLA-INGEST-WORKER-R002.11` provide, `SCION-SOURCE-INGEST-R921.1`, `SCION-SOURCE-INGEST-R921.3`, `SCION-SOURCE-INGEST-R922.2` and `SCION-SOURCE-INGEST-R923.1` consume. Contract: [scion-ontology-extraction.md](contracts/scion-ontology-extraction.md).
 - Document intelligence operations: `MEDULLA-INGEST-WORKER-R002.14`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R605.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.8` provide, `ARBORA-OPS-R988.2`, `ARBORA-OPS-R988.3` and `ARBORA-OPS-R988.4` consume. Contract: [arbora-document-intelligence-ops.md](contracts/arbora-document-intelligence-ops.md).
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-INGEST-WORKER-R605.7 -->
 - Rejected for R605.7: a boolean `paused` flag beside `state`, because a flag lets a drain be paused and complete at once; one closed enum with one writer is used.

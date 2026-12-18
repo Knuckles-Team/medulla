@@ -1,6 +1,5 @@
 # Seam: the network check through the arbora door
 
-Provider: lean-mcp CONN-LEAN-MCP-R033
 Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R011.1
 Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R011.2
 

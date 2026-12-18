@@ -294,7 +294,7 @@ the scan paths drifted or the feature was deleted"). No baseline files, no
 `--update-baseline` flag; the reviewed-ledger shape of
 `tools/xtask/src/integration_baseline.rs` is the only permitted exception shape.
 
-## 3.3.7 hardening decisions (implementation-ready rows)
+### 3.3.7 hardening decisions (implementation-ready rows)
 
 One sentence each; the rejected design follows the chosen one.
 

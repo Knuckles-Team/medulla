@@ -7,16 +7,7 @@ Provider: medulla MEDULLA-ORCH-VOCAB-R821.6
 Provider: medulla MEDULLA-ORCH-VOCAB-R821.13
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R766.3
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R766.2
-Consumer: arbora ARBORA-OPS-R997
-Consumer: arbora ARBORA-OPS-R997.1
-Consumer: arbora ARBORA-OPS-R997.5
-Consumer: arbora ARBORA-OPS-R997.6
 Consumer: arbora ARBORA-OPS-R901
-Consumer: arbora ARBORA-OPS-R918.9
-Consumer: arbora ARBORA-FLEET-R101.2
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R944
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948.1
 
 ## Wire shape
 

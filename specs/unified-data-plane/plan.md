@@ -348,7 +348,7 @@ none
 
 ## Cross-repo seams
 
-- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `ARBORA-MONITORING-R002` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
+- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `an arbora row not yet filed` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
 - Served catalog and schema operations: `MEDULLA-UNIFIED-DATA-PLANE-R765` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
 - Governed write-back and its idempotency key: `MEDULLA-UNIFIED-DATA-PLANE-R012.1` provides, `SCION-GOVERNED-WRITEBACK-R001` consumes. Contract: [scion-governed-writeback.md](contracts/scion-governed-writeback.md).
 - Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
@@ -361,9 +361,9 @@ none
 
 `MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
 Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
-- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `ARBORA-ACCEPTANCE-R006.9` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).
+- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `an arbora row not yet filed` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).
 
-## Bound virtual graphs (R940)
+### Bound virtual graphs (R940)
 
 Summary. A registered graph view is persisted with its bound graph and a credential reference, reloaded at boot, and joins every read of the bound graph as virtual triples built per request; nothing is copied into the store.
 
@@ -379,7 +379,7 @@ Pre-untangled design, one line per answer.
 - State. A registration exists or not; replacing it is an upsert under the existing saga. No lifecycle.
 - Environment. `MEDULLA_BOUND_VIEW_MAX_TRIPLES` is configuration of this feature; credentials come from `env://` locators supplied by the deployment.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R021.4 -->
 - MEDULLA-UNIFIED-DATA-PLANE-R021.4: a lag record per source and table in an in-memory book was chosen over a stored lag table, because lag is a live reading that the next event replaces and a stored copy would only age.

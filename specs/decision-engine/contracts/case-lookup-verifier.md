@@ -1,7 +1,6 @@
 # Seam: the non-terminal case lookup used by the verifier port
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R911.8
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R951
 
 ## Wire shape
 

@@ -1370,7 +1370,7 @@ Decisions. `node_ids` absent means the whole visible graph and `Some([])` means 
 - `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
 - `ARBORA-OPS-R990` and `ARBORA-OPS-R991` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
 
-## Reasoning over any data (R941 to R945)
+### Reasoning over any data (R941 to R945)
 
 Summary. Attaching an ontology or shapes document to a graph is the whole act that turns reasoning on. Stored triples keep materialized entailments; the triples of a bound virtual view are closed at query time together with the stored triples that share their predicates. Every entailed answer explains to its rules and to the connector record or source row of each asserted premise, and a natural-language answer is explained later by reference.
 
@@ -1395,7 +1395,7 @@ Decisions. The overlay closes the union of virtual triples and stored triples of
 
 Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MEDULLA-FEDERATED-QUERY-R944` provides, `ARBORA-OPS-R990` and `ARBORA-OPS-R991` consume. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-FEDERATED-QUERY-R731.2 -->
 - MEDULLA-FEDERATED-QUERY-R731.2: the exact read is a refusal when the graph advanced, because replaying an older graph state would need versioned graph storage that the graph core does not have and that was rejected as out of proportion for one job class.

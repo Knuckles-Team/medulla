@@ -72,7 +72,7 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 
 - Receipt: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes CONN-LEAN-MCP-R001 (contracts/receipt-use.md).
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-FORMAL-VERIFICATION-R001.1 -->
 - MEDULLA-FORMAL-VERIFICATION-R001.1: the pin lives in `formal/toolchain.toml` and a runner in `medulla-prover` behind the feature `formal-check`; a runner inside the served crate graph without a feature gate was rejected because the served engine must contain no process spawn, and a pin read from `formal/lean-toolchain` alone was rejected because it does not carry the library digest.

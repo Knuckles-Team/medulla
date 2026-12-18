@@ -249,7 +249,7 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 ### Placement decide wiring (R001.7)
 `serve` calls `stat_placement::with_read` for `QuestionKind::Placement` (graph read under the caller's ACL, ledger headroom read at the request priority), then `decide_blocking` reaches `PlacementFamily::conclude` → `placement_outcome` → `place`. Premises `lease:<cell>:<class>=<available>` (observation, capacity-cell provenance) and one declared-facts premise per target come from `PlacementFamily::premises`. Policy caps come from `knob_families::placement`.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-PLACEMENT-R786.10 -->
 Decision R786.10: a checkout cell denies through a new `CapacityCell.queues` flag on the existing build-slot class; the rejected alternative is a new `Checkout` resource class, which would split the priority admission table of R786.1 for one boolean.

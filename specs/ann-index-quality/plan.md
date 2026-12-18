@@ -72,7 +72,7 @@ None.
 
 None.
 
-## Hardening decisions for 3.3.7 (rejected alternatives)
+### Hardening decisions for 3.3.7 (rejected alternatives)
 
 - R002: the scratch pools are already delivered; the row records the delivered shape. Rejected: one shared global pool behind a mutex, because concurrent queries would serialize on it.
 - R003: a `DigestMismatch` variant separates a digest refusal from other corrupt state, so only a digest failure answers `SEMANTIC_INDEX_CORRUPT`. Rejected: mapping every `Corrupt` to the new code, because truncated rows and a bad digest need different operator action.

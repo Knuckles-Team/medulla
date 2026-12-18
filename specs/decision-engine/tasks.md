@@ -1235,7 +1235,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: at most 99 quantile levels, at most 4,096 horizon steps and at most 1,048,576 stored quantile values per record (levels times steps); a larger record refuses `FORECAST_RECORD_INVALID`.
   - Observability: metric `medulla_forecast_records_total` with labels `origin` and `outcome` (`stored` or `refused`); log line `forecast_record_refused` with the code and the series id.
   - Security: the writer needs `source:ingest` or `mining:write`; every node carries the verified tenant and a foreign tenant reads it as absent.
-  - Out of scope: scoring (`MEDULLA-DECISION-ENGINE-R910.3`), model choice (`MEDULLA-DECISION-ENGINE-R910.5`) and the connector tool (`CONN-DATA-SCIENCE-MCP-R014`).
+  - Out of scope: scoring (`MEDULLA-DECISION-ENGINE-R910.3`), model choice (`MEDULLA-DECISION-ENGINE-R910.5`) and the connector tool (`a connector row not yet filed`).
   - Docs: `specs/decision-engine/data-model.md` section `ForecastRecord` and `specs/decision-engine/contracts/forecast-record-ingest.md`.
   - Accept: `cargo test -p medulla-types --locked series_forecast` and `cargo test -p medulla-h-mining --locked forecast`.
 - [ ] T1103 [US10] MEDULLA-DECISION-ENGINE-R910.2 Seasonal naive joins the engine's classical forecast algorithms
@@ -1340,7 +1340,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: the test sends 1 record of 3 quantile levels and 7 steps and finishes in under 30 seconds.
   - Observability: asserts the metric `medulla_forecast_records_total` rises by 1 for origin `live`.
   - Security: the test runs as a verified tenant principal with `source:ingest`; tenant B reads zero records.
-  - Out of scope: the connector tool (`CONN-DATA-SCIENCE-MCP-R014`), the record shape (`MEDULLA-DECISION-ENGINE-R910.1`) and the arbora operations (generated from the method catalog).
+  - Out of scope: the connector tool (`a connector row not yet filed`), the record shape (`MEDULLA-DECISION-ENGINE-R910.1`) and the arbora operations (generated from the method catalog).
   - Docs: `specs/decision-engine/contracts/forecast-record-ingest.md` names the two call sites.
   - Accept: `pytest tests/forecast/test_forecast_wiring.py::test_the_connector_result_is_stored_through_source_ingest`.
 - [ ] T1110 [US10] MEDULLA-DECISION-ENGINE-R910.9 Hot-path proof: selection follows the backtest and abstains when thin
@@ -1400,7 +1400,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: `rate_per_minute` 1 to 600 and `max_concurrent_targets` 1 to 16 per approval; the steps of a playbook are at most `MAX_PLAYBOOK_STEPS`.
   - Observability: counter `medulla_playbook_steps_total` with labels `disposition` and `effect` (new in `crates/medulla-kernel/src/metrics/series.rs`) and existing `medulla_decision_refusals_total{method,code}`.
   - Security: the `Decide` scope `agent:decision-read` and, for the governed action methods, the scopes of `MEDULLA-ORCH-VOCAB-R821.4`; the playbook, the target and the governed action are read under the verified tenant, so a playbook, an inventory record or an action of another tenant is absent and never matches; no agent or service identity approves a heal (`MEDULLA-ORCH-VOCAB-R821.5`).
-  - Out of scope: the lifecycle (`MEDULLA-DECISION-ENGINE-R704.9`), the target flag source (`MEDULLA-DECISION-ENGINE-R704.17`), the receipt service (`ARBORA-OPS-R070.1`) and the operation effect declaration (`ARBORA-OPS-R070.2`).
+  - Out of scope: the lifecycle (`MEDULLA-DECISION-ENGINE-R704.9`), the target flag source (`MEDULLA-DECISION-ENGINE-R704.17`), the receipt service (`an arbora row not yet filed`) and the operation effect declaration (`an arbora row not yet filed`).
   - Docs: n/a: the policy is this row and its test entry.
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_tested_approved_playbook_runs_and_a_destructive_step_needs_a_receipt`, `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::a_recoverable_step_runs_only_within_the_approved_operation_scope_and_limit_and_stops_at_the_first_failed_check` and `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::an_irreversible_step_and_a_money_step_always_need_a_receipt`.
 - [ ] T1069 [US1] MEDULLA-DECISION-ENGINE-R704.9 Add the recurrence counter and the playbook lifecycle (Proposed, Approved, AutoRunnable). Bound to crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_recurring_incident_proposes_a_playbook.
@@ -1475,8 +1475,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: one heal action per case per playbook revision; `preview_digest` is 64 hex characters; the deadline is at most 7,200 s; the step count of a playbook is at most `MAX_PLAYBOOK_STEPS`.
   - Observability: counter `medulla_heal_actions_total{kind,event}` (new in `crates/medulla-kernel/src/metrics/series.rs`), existing `medulla_decision_refusals_total{method,code}` for the refusals, and log line `playbook.heal` with the playbook id, step id, target id and action id.
   - Security: the `Decide` scope `agent:decision-read` and, for the governed action methods, the scopes of `MEDULLA-ORCH-VOCAB-R821.4`; the playbook, the target and the governed action are read under the verified tenant, so a playbook, an inventory record or an action of another tenant is absent and never matches; no agent or service identity approves a heal (`MEDULLA-ORCH-VOCAB-R821.5`).
-  - Out of scope: the effect classes and low-risk guard (`MEDULLA-DECISION-ENGINE-R704.13`), the approver rule and quorum (`MEDULLA-DECISION-ENGINE-R704.14`), verification (`MEDULLA-DECISION-ENGINE-R704.15`), rollback (`MEDULLA-DECISION-ENGINE-R704.16`), the target record (`MEDULLA-DECISION-ENGINE-R704.17`) and the kind declarations (`MEDULLA-DECISION-ENGINE-R704.18` and `ARBORA-OPS-R997`).
-  - Docs: n/a: the contract is this row, its test entry and the kind registration of `ARBORA-OPS-R997`.
+  - Out of scope: the effect classes and low-risk guard (`MEDULLA-DECISION-ENGINE-R704.13`), the approver rule and quorum (`MEDULLA-DECISION-ENGINE-R704.14`), verification (`MEDULLA-DECISION-ENGINE-R704.15`), rollback (`MEDULLA-DECISION-ENGINE-R704.16`), the target record (`MEDULLA-DECISION-ENGINE-R704.17`) and the kind declarations (`MEDULLA-DECISION-ENGINE-R704.18` and `an arbora row not yet filed`).
+  - Docs: n/a: the contract is this row, its test entry and the kind registration of `an arbora row not yet filed`.
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::heal_runs_only_after_approval_of_the_same_digest`.
 - [ ] T1067 MEDULLA-DECISION-ENGINE-R911 An alert case is one explicit machine from received event to closed outcome.
 - [ ] T1068 [US8] MEDULLA-DECISION-ENGINE-R911.1 The AlertCase machine: 14 states, 28 events, 57 edges and the typed refusal.
@@ -1658,7 +1658,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Observability: counter `medulla_playbook_declarations_total{event}` (`approved`, `weakened`, `revoked`; new in `crates/medulla-kernel/src/metrics/series.rs`) and the audit events of `MEDULLA-ORCH-VOCAB-R821.7`.
   - Security: the `Decide` scope `agent:decision-read` and, for the governed action methods, the scopes of `MEDULLA-ORCH-VOCAB-R821.4`; the playbook, the target and the governed action are read under the verified tenant, so a playbook, an inventory record or an action of another tenant is absent and never matches; no agent or service identity approves a heal (`MEDULLA-ORCH-VOCAB-R821.5`).
   - Out of scope: the governed action machinery (`MEDULLA-ORCH-VOCAB-R821`), the effect class table (`MEDULLA-DECISION-ENGINE-R704.13`), the approver rule (`MEDULLA-DECISION-ENGINE-R704.14`) and the demotion counter (`MEDULLA-DECISION-ENGINE-R911.4`).
-  - Docs: n/a: the declaration contract is this row and the kind registration of `ARBORA-OPS-R997`.
+  - Docs: n/a: the declaration contract is this row and the kind registration of `an arbora row not yet filed`.
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide playbook_triage_tests::auto_approve_reads_only_an_active_declaration`.
 - [ ] T1079 MEDULLA-DECISION-ENGINE-R911.6 The AlertCase record, source-checked resolve and action withdraw.
   - Files: new: `crates/medulla-types/src/alert_case_machine.rs` (created by `MEDULLA-DECISION-ENGINE-R911.1`); new: `crates/medulla-h-decide-commit/src/decide/alert_case.rs` (created by `MEDULLA-DECISION-ENGINE-R911.1`); new: `crates/medulla-decision-policy-types/src/alert_case.rs` (created by `MEDULLA-DECISION-ENGINE-R911.1`); new: `crates/medulla-store/src/alert_case_statechart.rs` (created by `MEDULLA-DECISION-ENGINE-R911.1`); `crates/medulla-server-api-knob-config/src/authority_context.rs` (read only: `roles`, `principal`, `delegation_claim`); `crates/medulla-types-contract/src/contract/server_error_code.rs`.
@@ -1702,7 +1702,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: one case per call; the call is a point read of at most 2 keys and stays under 5 ms at p99 on the fixture of 10,000 cases; `fingerprint` at most 256 bytes.
   - Observability: counter `medulla_alert_case_lookups_total{exists}` (new in `crates/medulla-kernel/src/metrics/series.rs`) and log line `alert_case.lookup` with the key kind and the answer.
   - Security: scope `agent:alert-case-write` for `admit` and `apply` and `agent:alert-case-read` for `lookup` and `get` (the `authz_action` of `AlertCaseOp`, declared in `crates/medulla-decision-policy-types/src/alert_case.rs`); the tenant comes from `VerifiedRequestContext` and the store key derives from the verified tenant plus the case id, so a case of another tenant reads as `CASE_NOT_FOUND` and is never listed; only the role `monitoring.source` may send `resolve_signal`, only a person with the role `owner` may send `close_case`, and no agent or service identity approves.
-  - Out of scope: the verifier port itself and the producer that calls it (`SCION-CONNECTOR-CONTROL-R951`, another repository) and writing or changing a case (`MEDULLA-DECISION-ENGINE-R911.1`).
+  - Out of scope: the verifier port itself and the producer that calls it (`a scion-sdk row not yet filed`, another repository) and writing or changing a case (`MEDULLA-DECISION-ENGINE-R911.1`).
   - Docs: `specs/decision-engine/data-model.md` (the AlertCase lookup line).
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests --locked --features decide alert_case_tests::case_exists_nonterminal_answers_with_state_and_lease_holder_from_the_case_store_alone`.
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R133.9 A run stall verdict is a served Decide question (rollup).
@@ -1748,7 +1748,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: 3 premises per answer; the request carries at most 7 params; the family adds no loop.
   - Observability: `medulla_decisions_total` (labels `outcome`, `evidence`, `reason`) and `medulla_decision_refusals_total` (labels `method`, `code`), both declared in `crates/medulla-kernel/src/metrics/series.rs`; no new metric.
   - Security: `Decide` needs scope `query:decide` (declared for `Decide` in `crates/medulla-capabilities/src/domains/query.rs`) and the tenant of the verified request; `request.tenant_id` must equal the verified tenant or the call refuses `ACCESS_DENIED`, and the policy pin, the premises and any read record belong to that one tenant, so a foreign tenant reads nothing. The supervisor that calls it holds no write scope through this question.
-  - Out of scope: the stall rule (`MEDULLA-DECISION-ENGINE-R133.9.2`), the refusal of incoherent facts (`MEDULLA-DECISION-ENGINE-R133.9.4`) and the arbora consumer `ARBORA-A2A-R027.2`.
+  - Out of scope: the stall rule (`MEDULLA-DECISION-ENGINE-R133.9.2`), the refusal of incoherent facts (`MEDULLA-DECISION-ENGINE-R133.9.4`) and the arbora consumer `an arbora row not yet filed`.
   - Docs: `specs/decision-engine/data-model.md` section `RunStallFacts and RunStallVerdict`.
   - Accept: `cargo test -p medulla-h-decide-family-tests --locked --features decide run_stall_tests::served_run_stall_reaches_its_family_and_carries_premises`.
 - [ ] T1057 MEDULLA-DECISION-ENGINE-R133.9.4 Refusal: incoherent stall facts.
@@ -1778,7 +1778,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: the whole test finishes in under 60 seconds on the engine fixture; six requests.
   - Observability: `medulla_decisions_total` (labels `outcome`, `evidence`, `reason`) and `medulla_decision_refusals_total` (labels `method`, `code`), both declared in `crates/medulla-kernel/src/metrics/series.rs`; no new metric. Step 5 raises `medulla_decision_refusals_total{method="Decide",code="STALL_CLOCK_REGRESSED"}` by 1.
   - Security: `Decide` needs scope `query:decide` (declared for `Decide` in `crates/medulla-capabilities/src/domains/query.rs`) and the tenant of the verified request; `request.tenant_id` must equal the verified tenant or the call refuses `ACCESS_DENIED`, and the policy pin, the premises and any read record belong to that one tenant, so a foreign tenant reads nothing. Step 6 uses tenant U with its own policy pin of `stall.failed_calls` and must never read tenant T's pin.
-  - Out of scope: the family, rule and refusals (`MEDULLA-DECISION-ENGINE-R133.9.1` to `MEDULLA-DECISION-ENGINE-R133.9.4`) and the arbora consumer `ARBORA-A2A-R027.2`.
+  - Out of scope: the family, rule and refusals (`MEDULLA-DECISION-ENGINE-R133.9.1` to `MEDULLA-DECISION-ENGINE-R133.9.4`) and the arbora consumer `an arbora row not yet filed`.
   - Docs: `specs/decision-engine/quickstart.md` keeps no entry; `medulla/decision_client.py` docstring documents the builder.
   - Accept: `pytest tests/decide/test_run_stall_served.py::test_supervisor_facts_return_stalled_healthy_held_and_refused -q`.
 - [ ] T1059 MEDULLA-DECISION-ENGINE-R134.11.1 Review due is a served Decide question over horizons and cleared steps.
@@ -1839,7 +1839,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: the log scan reads at most 100000 rows (`MAX_LOG_ROWS` in `stat_log_reader.rs`) and refuses beyond; 1 option per answer.
   - Observability: `medulla_decisions_total` (labels `outcome`, `evidence`, `reason`) and `medulla_decision_refusals_total` (labels `method`, `code`), both declared in `crates/medulla-kernel/src/metrics/series.rs`; no new metric.
   - Security: `Decide` needs scope `query:decide` (declared for `Decide` in `crates/medulla-capabilities/src/domains/query.rs`) and the tenant of the verified request; `request.tenant_id` must equal the verified tenant or the call refuses `ACCESS_DENIED`, and the policy pin, the premises and any read record belong to that one tenant, so a foreign tenant reads nothing. The history read applies the log visibility rule of `LogReader::sees`, so a principal-visible record of another principal is not counted.
-  - Out of scope: the rule (`MEDULLA-DECISION-ENGINE-R121.101.2`), the other refusals (`MEDULLA-DECISION-ENGINE-R121.101.4`), premises (`MEDULLA-DECISION-ENGINE-R121.101.5`) and the harness consumer `MERISTEM-HARNESS-CYCLE-R103.2`.
+  - Out of scope: the rule (`MEDULLA-DECISION-ENGINE-R121.101.2`), the other refusals (`MEDULLA-DECISION-ENGINE-R121.101.4`), premises (`MEDULLA-DECISION-ENGINE-R121.101.5`) and the harness consumer `a meristem row not yet filed`.
   - Docs: `specs/decision-engine/data-model.md` section `CompletionFacts and CompletionVerdict`.
   - Accept: `cargo test -p medulla-h-decide-family-tests --locked --features decide completion_tests::served_completion_reads_its_own_history_not_the_request`.
 - [ ] T1064 MEDULLA-DECISION-ENGINE-R121.101.4 Refusal: unsupported claims and the repeated send-back.
@@ -1884,7 +1884,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: six steps in under 90 seconds; at most 3 criteria; `completion.repeat_limit` 2.
   - Observability: `medulla_decisions_total` (labels `outcome`, `evidence`, `reason`) and `medulla_decision_refusals_total` (labels `method`, `code`), both declared in `crates/medulla-kernel/src/metrics/series.rs`; no new metric. Step 5 raises `medulla_decision_refusals_total{method="Decide",code="SENDBACK_LOOP_DETECTED"}` by 1.
   - Security: the test uses one tenant with scopes `query:decide`, `agent:decision-write` and `agent:loop-write`; a second tenant reads no record of the first (tenant isolation).
-  - Out of scope: the rule, family, refusals and premises (`MEDULLA-DECISION-ENGINE-R121.101.1` to `MEDULLA-DECISION-ENGINE-R121.101.5`) and the harness consumer `MERISTEM-HARNESS-CYCLE-R103.2`.
+  - Out of scope: the rule, family, refusals and premises (`MEDULLA-DECISION-ENGINE-R121.101.1` to `MEDULLA-DECISION-ENGINE-R121.101.5`) and the harness consumer `a meristem row not yet filed`.
   - Docs: `medulla/decision_client.py` docstring documents the builder.
   - Accept: `pytest tests/decide/test_completion_verdict_served.py::test_green_without_evidence_is_never_answered_and_expiry_is_per_criterion -q`.
 - [ ] T1067 MEDULLA-DECISION-ENGINE-R653.9 A repeated finding files a missing-rule gap that settles only with a linked rule.
@@ -1899,7 +1899,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: `settled_by` at most 256 bytes, a longer value refuses `PARAMETER_INVALID`; gaps per loop keep the existing bound of the loop view.
   - Observability: counter `medulla_loop_gaps_filed_total` with label `kind` (`capability` or `missing_rule`) declared in `crates/medulla-kernel/src/metrics/series.rs`; the existing `medulla_decision_refusals_total` counts the two refusals under method `Loops`.
   - Security: `Loops` writes need scope `agent:loop-write` and reads `agent:loop-read` (declared in `crates/medulla-capabilities/src/domains/coordination.rs`); the loop store opens per tenant and principal, so a foreign tenant reads no gap.
-  - Out of scope: the completion verdict that files the draft (`MEDULLA-DECISION-ENGINE-R121.101.2`), the send-back refusal (`MEDULLA-DECISION-ENGINE-R121.101.4`) and the harness consumer `MERISTEM-HARNESS-CYCLE-R103.2`.
+  - Out of scope: the completion verdict that files the draft (`MEDULLA-DECISION-ENGINE-R121.101.2`), the send-back refusal (`MEDULLA-DECISION-ENGINE-R121.101.4`) and the harness consumer `a meristem row not yet filed`.
   - Docs: `specs/decision-engine/data-model.md` gap record; `medulla/generated/coordination.py` stays in step with the op fields.
   - Accept: `cargo test -p medulla-statechart --locked loops::tests::missing_rule_gap_settles_only_with_a_linked_rule` and `cargo test -p medulla-h-decide-family-tests --locked --features statechart loops_tests::missing_rule_gap_journey`.
 - [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R908 re-rank the land-plan phases after each venue event through the engine decision
@@ -1977,7 +1977,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: at most 1 independent check per evidence item; `permitted_axioms` at most 16 entries; one record takes p99 at most 3 ms (3000000 ns).
   - Observability: counter `medulla_proof_facts_written_total` with label `level` (declared by `MEDULLA-DECISION-ENGINE-R652.15`); `medulla_decision_refusals_total` counts the two codes under method `Claims`.
   - Security: `Claims` writes need scope `agent:claim-write` and reads `agent:read` of the claim surface (declared in `crates/medulla-capabilities/src/domains/coordination.rs`); every claim, fact and evidence record carries the tenant of the verified request, so a foreign tenant reads none of them.
-  - Out of scope: the checker process (`MEDULLA-DECISION-ENGINE-R652.18`), the facts (`MEDULLA-DECISION-ENGINE-R652.15`) and the connector that produces the receipt (`CONN-LEAN-MCP-R010`).
+  - Out of scope: the checker process (`MEDULLA-DECISION-ENGINE-R652.18`), the facts (`MEDULLA-DECISION-ENGINE-R652.15`) and the connector that produces the receipt (`a connector row not yet filed`).
   - Docs: `specs/decision-engine/data-model.md` claim record section; `medulla/generated/coordination.py` evidence model.
   - Accept: `cargo test -p medulla-epistemic --locked --lib claims::tests::an_independent_check_of_a_different_statement_does_not_raise_the_level`.
 - [ ] T1115 [US1] MEDULLA-DECISION-ENGINE-R652.18 The independent checker runs as a bounded worker process
@@ -1992,7 +1992,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: 268435456 bytes of input, 600 seconds, 4096 MiB of address space, 256 MiB of stack and 16 open files by default; a 64 MiB export checks in at most 120 seconds and 2 GiB (ceiling 120000000000 ns in `latency_p99_ns_max`); a value outside its range is refused at scheduler setting time.
   - Observability: log line `proofcheck.job` with `export_digest`, `verdict` and `elapsed_ms` from the worker; counter `medulla_proofcheck_jobs_total` with label `result` (`ok`, `unavailable`, `too_large`, `export_invalid`) declared in `crates/medulla-kernel/src/metrics/series.rs` and incremented by `run_job`.
   - Security: the worker runs with the privileges of the lane runner, opens only the export file named by the job as read-only, holds no credential and no network access, and the job names the tenant whose claim it serves; the result is written back to that tenant's claim only, so no other tenant sees it.
-  - Out of scope: recording the verdict as evidence (`MEDULLA-DECISION-ENGINE-R652.17`), the format window and toolchain set (`MEDULLA-DECISION-ENGINE-R652.20`) and the connector that exports the proof (`CONN-LEAN-MCP-R010`).
+  - Out of scope: recording the verdict as evidence (`MEDULLA-DECISION-ENGINE-R652.17`), the format window and toolchain set (`MEDULLA-DECISION-ENGINE-R652.20`) and the connector that exports the proof (`a connector row not yet filed`).
   - Docs: `specs/decision-engine/plan.md` worker lanes note; `AGENTS.md` crate list gains `medulla-proof-checker`.
   - Accept: `cargo test -p medulla-proof-checker --locked --test integration limits::` and `cargo test -p medulla-work-types --locked scheduler_config`.
 - [ ] T1116 [US1] MEDULLA-DECISION-ENGINE-R652.19 Hot-path proof: the graph refuses to finalise without a proof

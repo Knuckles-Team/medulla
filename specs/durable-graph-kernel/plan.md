@@ -1256,7 +1256,7 @@ Decisions. A bundle is not an archive of the store. The offline archive of R007.
 
 Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.
 
-## 3.3.7 hardening decisions
+### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
 - MEDULLA-DURABLE-KERNEL-R881.1: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.

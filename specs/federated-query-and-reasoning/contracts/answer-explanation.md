@@ -9,7 +9,6 @@ Provider: medulla MEDULLA-FEDERATED-QUERY-R941
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R940
 Consumer: arbora ARBORA-OPS-R990
 Consumer: arbora ARBORA-OPS-R991
-Consumer: arbora ARBORA-OPS-R990.4
 Consumer: arbora ARBORA-OPS-R991.1
 
 ## Provider

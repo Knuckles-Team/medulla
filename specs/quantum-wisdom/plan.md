@@ -199,7 +199,7 @@ client" — the row's own Shape reuses each adapter's `::new()`, which
 constructs the provider's idle, never-connected transport once with
 the registration; the probe itself performs no network I/O.
 
-## Amendments 2026-12-18 (3.3.7 hardening)
+### Amendments 2026-12-18 (3.3.7 hardening)
 
 - Wiring (R001, R004, R008, R010). Three new features carry the three crates that MEDULLA-CONTRACT-R085.7 names: `quantum-jobs` (`medulla-h-jobs`, call site `jobs/executor_loop.rs`), `quantum-hardware` and `quantum-workloads` (`medulla-h-compute`, call site `quantum.rs`). The root `full` carries them (R010 lists five features). Rejected: a single umbrella `quantum` feature that pulls all three, because the base `quantum` feature of the root package means "contracts only" and a build that wants simulators without network adapters must stay possible.
 - R001 writes through the job worker, not through the synchronous `Quantum` handler, because that handler has no graph write and its policy row has no durability domain. Rejected: giving the handler a write path, which would change the policy row of a method the public contract owns.

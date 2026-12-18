@@ -185,7 +185,7 @@ One engine, medulla, holds all facts. There is no second database and no sync. E
 
 Rows `MEDULLA-CQ-XSRC-R012.1` and `MEDULLA-CQ-XSRC-R012.2` serve P5. They supply the engine side of `ARBORA-ACCEPTANCE-R006.7`.
 
-Rows `MEDULLA-CQ-XSRC-R051.1` to `MEDULLA-CQ-XSRC-R051.3` are the exit gate of the headline capability "reasoning over any data". The question is answered only by entailment across a bound virtual graph (`MEDULLA-UNIFIED-DATA-PLANE-R940`) and one connector's ingested records, under an attached ontology (`MEDULLA-FEDERATED-QUERY-R941`), and explained by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`). The journey calls production methods only; the planner endpoint is the one test seam. They supply the engine side of `ARBORA-ACCEPTANCE-R006.9`.
+Rows `MEDULLA-CQ-XSRC-R051.1` to `MEDULLA-CQ-XSRC-R051.3` are the exit gate of the headline capability "reasoning over any data". The question is answered only by entailment across a bound virtual graph (`MEDULLA-UNIFIED-DATA-PLANE-R940`) and one connector's ingested records, under an attached ontology (`MEDULLA-FEDERATED-QUERY-R941`), and explained by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`). The journey calls production methods only; the planner endpoint is the one test seam. They supply the engine side of `an arbora row not yet filed`.
 
 ## Phase 2: Task approach
 
@@ -219,9 +219,9 @@ none
 - Connected-source list for the live run: `ARBORA-FLEET-R052.2` provides, `MEDULLA-CQ-XSRC-R007.2` consumes. Contract: [connected-source-list.md](contracts/connected-source-list.md).
 - Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
 - UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
-- The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `ARBORA-ACCEPTANCE-R006.9` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
+- The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `an arbora row not yet filed` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
 
-## Hardening decisions (3.3.7)
+### Hardening decisions (3.3.7)
 
 - **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-source-types-machine` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
 - **D10. The showcase walks ride the existing method (`MEDULLA-CQ-XSRC-R040` to `R047`).** Each walk is one more closed question name of `CrossSourceQuestion`; a new served method per question is rejected because it would add 8 methods for one report shape. A MISSING hop is a `Disconnected` abstention inside a report, and the report withholds every check and action item while a hop is MISSING; refusing the whole call is rejected because the competency question asks which joins are missing.

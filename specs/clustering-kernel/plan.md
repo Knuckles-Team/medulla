@@ -167,6 +167,6 @@ Obsolete paths to delete: `crates/medulla-ann/src/kmeans.rs` (R008.2); the Lloyd
 
 - No other repository is involved. The progress seam is inside medulla: `MEDULLA-OBSERVE` provides the background-task registry and `MEDULLA-CLUSTER-R004.3` consumes it. Provider row: not yet filed; task `T-OBSERVE-BIND` binds it. Contract: [contracts/progress-sink.md](contracts/progress-sink.md).
 
-## Hardening decisions for 3.3.7 (rejected alternatives)
+### Hardening decisions for 3.3.7 (rejected alternatives)
 
 - R012.1 and R012.2 model the `IvfPq` posting structure (`list_of`, `deleted`, `postings`) and its `add`, `delete` and `rebuild_postings` operations. Rejected: modelling centroid motion of `CentroidTracker`, because k-means centroids move on every observation, so a connectivity or rebuild-equality theorem over centroids would be false.

@@ -1,8 +1,6 @@
 # Seam: heal execution approval receipt
 
 Provider: arbora ARBORA-OPS-R070
-Provider: arbora ARBORA-OPS-R070.1
-Provider: arbora ARBORA-OPS-R070.2
 Consumer: medulla MEDULLA-DECISION-ENGINE-R704.8
 
 ## Wire shape
