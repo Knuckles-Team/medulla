@@ -1913,9 +1913,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../medulla-core/ontology/link-keys-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/link-keys-v1.ttl")),
         },
         CoreSpec {
             module: "link-keys-shapes",

@@ -269,8 +269,7 @@ pub async fn resolve_profile(
             StatisticalErrorCode::CandidatePlanRefused,
         )
         .await?;
-        let tenant_scope =
-            medulla_types::tenant_identity::tenant_scope_of(verified.tenant());
+        let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(verified.tenant());
         medulla_isolation::profile_access::visible_profile(
             &core,
             &isolation,

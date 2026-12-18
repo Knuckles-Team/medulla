@@ -488,13 +488,17 @@ pub(super) async fn serve(
         let ctx = ExecutionContext {
             store: store.as_ref(),
             tenant_id: &reader.tenant_id,
-            now_ms: replay_windows.as_ref().map_or(now_ms, |(sealed, _)| *sealed),
+            now_ms: replay_windows
+                .as_ref()
+                .map_or(now_ms, |(sealed, _)| *sealed),
             server_secret: secret.as_bytes(),
             matched: &[],
             designation: None,
             reader: None,
             assistant_profile: None,
-            observation_windows: replay_windows.as_ref().map(|(_, windows)| windows.as_slice()),
+            observation_windows: replay_windows
+                .as_ref()
+                .map(|(_, windows)| windows.as_slice()),
             type_digest: None,
             recommend_catalog: None,
             defect_triage: replay_triage.as_ref(),

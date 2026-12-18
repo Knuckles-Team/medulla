@@ -742,7 +742,10 @@ pub fn plan_graph(
         moved_pairs.insert((source.as_str(), target.as_str()));
         let there = stored_edges.get(&(new_source.as_str(), new_target.as_str()));
         match there {
-            Some(existing) if existing.iter().any(|stored| **stored == properties_msgpack[..]) => {}
+            Some(existing)
+                if existing
+                    .iter()
+                    .any(|stored| **stored == properties_msgpack[..]) => {}
             Some(_) => kept_different += 1,
             None => edge_adds.push(Method::AddEdge {
                 source_id: new_source,
@@ -759,11 +762,15 @@ pub fn plan_graph(
     }
     let mut writes = node_adds;
     writes.extend(edge_adds);
-    writes.extend(moved_pairs.iter().map(|(source, target)| Method::RemoveEdge {
-        source_id: (*source).to_string(),
-        target_id: (*target).to_string(),
-        relationship: None,
-    }));
+    writes.extend(
+        moved_pairs
+            .iter()
+            .map(|(source, target)| Method::RemoveEdge {
+                source_id: (*source).to_string(),
+                target_id: (*target).to_string(),
+                relationship: None,
+            }),
+    );
     writes.extend(node_removals);
     Ok(GraphPlan {
         writes,
@@ -1253,7 +1260,9 @@ mod tests {
         let writes = plan_graph(&nodes, &edges).unwrap().writes;
         let first_removal = writes
             .iter()
-            .position(|write| matches!(write, Method::RemoveEdge { .. } | Method::RemoveNode { .. }))
+            .position(|write| {
+                matches!(write, Method::RemoveEdge { .. } | Method::RemoveNode { .. })
+            })
             .expect("the plan removes the old copies");
         // A refusal at any write before the first removal stops the pass with no
         // removal submitted: only adds were applied, so nothing is lost.

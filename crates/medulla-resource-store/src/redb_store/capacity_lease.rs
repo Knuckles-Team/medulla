@@ -215,7 +215,8 @@ fn idle_sweep_result(
     let Method::ReclaimExpiredCapacity { request } = method else {
         return None;
     };
-    if request.tenant_ref != CAPACITY_SWEEP_ALL_TENANTS || validate_reclaim_request(request).is_err()
+    if request.tenant_ref != CAPACITY_SWEEP_ALL_TENANTS
+        || validate_reclaim_request(request).is_err()
     {
         return None;
     }

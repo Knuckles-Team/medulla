@@ -1911,14 +1911,12 @@ mod tests {
     /// outside Rust; the same items in another key order digest alike.
     #[test]
     fn array_digest_is_the_sorted_key_digest_whatever_the_item_key_order() {
-        let a: Vec<serde_json::Value> = serde_json::from_str(
-            r#"[{"b":1,"a":{"z":"é","y":[{"q":2,"p":null}]}},{"k":true}]"#,
-        )
-        .unwrap();
-        let b: Vec<serde_json::Value> = serde_json::from_str(
-            r#"[{"a":{"y":[{"p":null,"q":2}],"z":"é"},"b":1},{"k":true}]"#,
-        )
-        .unwrap();
+        let a: Vec<serde_json::Value> =
+            serde_json::from_str(r#"[{"b":1,"a":{"z":"é","y":[{"q":2,"p":null}]}},{"k":true}]"#)
+                .unwrap();
+        let b: Vec<serde_json::Value> =
+            serde_json::from_str(r#"[{"a":{"y":[{"p":null,"q":2}],"z":"é"},"b":1},{"k":true}]"#)
+                .unwrap();
         let expected = "b50628d4466ce97b635f29c261ad1c66be0ad9385899663815854d807b100624";
         assert_eq!(array_digest(&a).to_hex(), expected);
         assert_eq!(array_digest(&b).to_hex(), expected);

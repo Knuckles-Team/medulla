@@ -179,7 +179,11 @@ async fn seal_branch_plan(h: &Harness) -> serde_json::Value {
     serde_json::to_value(record.task_plan().unwrap()).unwrap()
 }
 
-fn branch_request(schema: &ComponentDependency, plan: &serde_json::Value, tier: &str) -> DecideRequest {
+fn branch_request(
+    schema: &ComponentDependency,
+    plan: &serde_json::Value,
+    tier: &str,
+) -> DecideRequest {
     branch_request_of(schema, plan, "fork", tier)
 }
 
@@ -308,7 +312,10 @@ async fn premises_cite_rules_and_inputs() {
         "{facts:?}"
     );
     assert!(
-        facts.contains(&format!("plan_digest={}", plan["plan_digest"].as_str().unwrap())),
+        facts.contains(&format!(
+            "plan_digest={}",
+            plan["plan_digest"].as_str().unwrap()
+        )),
         "the record cites the plan's digest: {facts:?}"
     );
 }

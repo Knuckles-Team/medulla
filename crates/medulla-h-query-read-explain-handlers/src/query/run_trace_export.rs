@@ -56,9 +56,8 @@ fn label_of(props: &Props) -> Option<&str> {
 
 fn digest_of(props: &Props) -> String {
     // `serde_json::Map` keeps insertion order here, so the text is made canonical explicitly.
-    let text = medulla_types_contract::contract::canonical_json(&serde_json::Value::Object(
-        props.clone(),
-    ));
+    let text =
+        medulla_types_contract::contract::canonical_json(&serde_json::Value::Object(props.clone()));
     format!("sha256:{}", Digest256::sha256(text.as_bytes()).to_hex())
 }
 

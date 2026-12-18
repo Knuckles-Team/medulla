@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::gap::{GapEvidence, GapView};
 use super::gap_machine::GapEvent;
 use super::offer::{
-    work_offer_utility_rate, WorkOffer, WorkOfferStage, WorkOfferView, DEFAULT_COST_FLOOR_MICROUNITS,
+    work_offer_utility_rate, WorkOffer, WorkOfferStage, WorkOfferView,
+    DEFAULT_COST_FLOOR_MICROUNITS,
 };
 use super::{bounded, evidence_digest, GapStatus, MAX_MARKET_REF_BYTES};
 use crate::work_item_read::WorkItemStatus;

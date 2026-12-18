@@ -119,7 +119,8 @@ pub(super) async fn execute_analytical_claim(
             "analytics job result refused"
         );
     };
-    let result = typed_analytical_result(job, found, read_version).inspect_err(|error| refused(error))?;
+    let result =
+        typed_analytical_result(job, found, read_version).inspect_err(|error| refused(error))?;
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
         .inspect_err(|error| refused(error))
@@ -347,7 +348,7 @@ fn typed_analytical_result(
 
 #[cfg(all(test, feature = "query"))]
 mod tests {
-    use super::{SNAPSHOT_ATTEMPTS, snapshot_at_a_version};
+    use super::{snapshot_at_a_version, SNAPSHOT_ATTEMPTS};
     use std::cell::Cell;
 
     // spec: MEDULLA-FEDERATED-QUERY-R731.1

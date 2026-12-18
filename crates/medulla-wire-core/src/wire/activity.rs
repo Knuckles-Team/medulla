@@ -108,7 +108,10 @@ impl ActivityGuard {
             let row: &mut ActivityRow = row;
             // A registered session is Idle or IdleInTransaction here: StatementStart
             // is total on both, so a refusal is unreachable and the state stands.
-            row.state = row.state.apply(ActivityEvent::StatementStart, false).unwrap_or(row.state);
+            row.state = row
+                .state
+                .apply(ActivityEvent::StatementStart, false)
+                .unwrap_or(row.state);
             row.graph = graph.to_string();
             row.query_start_ms = now_ms();
             row.query = bounded_query(query);

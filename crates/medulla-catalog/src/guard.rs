@@ -87,8 +87,7 @@ pub struct CatalogGuardContext<'a> {
 /// (MEDULLA-TYPED-PACKS-R106.4 names no subject restriction).
 pub fn check_batch_size(triples: &[Triple], max: usize) -> Result<(), CatalogGuardError> {
     let declares_asset = triples.iter().any(|t| {
-        t.predicate == RDF_TYPE
-            && matches!(&t.object, Object::Iri(class) if class.starts_with(CAT))
+        t.predicate == RDF_TYPE && matches!(&t.object, Object::Iri(class) if class.starts_with(CAT))
     });
     if declares_asset && triples.len() > max {
         return Err(CatalogGuardError::BatchTooLarge {
@@ -209,8 +208,9 @@ mod tests {
     fn orphan_class_and_marked_person_field_are_refused_and_held_marking_passes() {
         let held: BTreeSet<Marking> = [marking("internal")].into();
         let email = format!("{CAT}email");
-        let is_asset =
-            |class: &str| class == format!("{CAT}ProductAsset") || class == format!("{CAT}PersonAsset");
+        let is_asset = |class: &str| {
+            class == format!("{CAT}ProductAsset") || class == format!("{CAT}PersonAsset")
+        };
         let field_marking = |predicate: &str| (predicate == email).then(|| marking("pii"));
         let context = CatalogGuardContext {
             is_asset_class: &is_asset,
@@ -254,7 +254,10 @@ mod tests {
         let product = format!("{CAT}ProductAsset");
         let under_the_mint = vec![
             typed(&format!("{ASSET_NODE_PREFIX}product:p1"), &product),
-            field(&format!("{ASSET_NODE_PREFIX}product:p1"), &format!("{CAT}hasOwner")),
+            field(
+                &format!("{ASSET_NODE_PREFIX}product:p1"),
+                &format!("{CAT}hasOwner"),
+            ),
         ];
         let elsewhere = vec![
             typed("https://example.org/asset:p1", &product),
@@ -264,10 +267,7 @@ mod tests {
             field("urn:x:node", &format!("{CAT}displayName")),
             field("urn:x:node", &format!("{CAT}columnName")),
         ];
-        let too_large = || CatalogGuardError::BatchTooLarge {
-            triples: 2,
-            max: 1,
-        };
+        let too_large = || CatalogGuardError::BatchTooLarge { triples: 2, max: 1 };
         assert_eq!(check_batch_size(&under_the_mint, 1), Err(too_large()));
         assert_eq!(check_batch_size(&elsewhere, 1), Err(too_large()));
         assert_eq!(check_batch_size(&no_asset, 1), Ok(()));

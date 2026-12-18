@@ -308,9 +308,7 @@ async fn create_declared_graph(
     if let Some(owner) = graph_owner_tenant.as_deref() {
         lifecycle = lifecycle.with_graph_owner_tenant(owner);
     }
-    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle)
-        .await
-    {
+    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle).await {
         return Response::err(
             req_id,
             medulla_protocol_types_result_contract::error_registry::classify_refusal(

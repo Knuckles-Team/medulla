@@ -74,9 +74,7 @@ pub fn handle_run_metrics(ctx: &QueryHandlerCtx<'_>, request: RunMetricsRequest)
         return Response::err(ctx.req_id, error);
     }
     // A tenant other than the verified one is refused alike whether or not it exists.
-    if medulla_types::tenant_identity::tenant_scope_of(&request.tenant)
-        != carrier.tenant_scope()
-    {
+    if medulla_types::tenant_identity::tenant_scope_of(&request.tenant) != carrier.tenant_scope() {
         return Response::err(
             ctx.req_id,
             "ACCESS_DENIED: run metrics tenant must match the verified request tenant",
