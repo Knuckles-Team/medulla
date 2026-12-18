@@ -107,7 +107,7 @@ polars-core = { version = "0.54.4", default-features = false, features = ["dtype
 polars-error = { version = "0.54.4", default-features = false, features = ["arrow-format", "regex"] }
 polars-io = { version = "0.54.4", default-features = false, features = ["dtype-datetime", "parquet"] }
 postgres-types = { version = "0.2.14", default-features = false, features = ["array-impls"] }
-pulley-interpreter = { version = "48.0.11", default-features = false, features = ["disas", "interp", "std"] }
+pulley-interpreter = { version = "48.0.12", default-features = false, features = ["disas", "interp", "std"] }
 quick-xml-4beaf6d1349630b6 = { package = "quick-xml", version = "0.41.0", features = ["overlapped-lists", "serialize"] }
 quick-xml-b32c9ddb6d93a9d2 = { package = "quick-xml", version = "0.42.0", features = ["encoding", "serialize"] }
 rand-93f6ce9d446188ac = { package = "rand", version = "0.10.3" }
@@ -150,7 +150,7 @@ tracing-core = { version = "0.1.36" }
 twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash32", "xxhash64"] }
 typenum = { version = "1.20.1", default-features = false, features = ["const-generics"] }
 uuid = { version = "1.28.0", features = ["js", "serde", "v4", "v7"] }
-wasmtime-internal-core = { version = "48.0.11", default-features = false, features = ["serde", "std"] }
+wasmtime-internal-core = { version = "48.0.12", default-features = false, features = ["serde", "std"] }
 whoami = { version = "2.1.3" }
 x509-cert = { version = "0.3.1" }
 zerocopy = { version = "0.8.63", default-features = false, features = ["derive", "simd"] }
@@ -257,7 +257,7 @@ polars-error = { version = "0.54.4", default-features = false, features = ["arro
 polars-io = { version = "0.54.4", default-features = false, features = ["dtype-datetime", "parquet"] }
 postgres-types = { version = "0.2.14", default-features = false, features = ["array-impls"] }
 proc-macro2 = { version = "1.0.107" }
-pulley-interpreter = { version = "48.0.11", default-features = false, features = ["disas", "interp", "std"] }
+pulley-interpreter = { version = "48.0.12", default-features = false, features = ["disas", "interp", "std"] }
 quick-xml-4beaf6d1349630b6 = { package = "quick-xml", version = "0.41.0", features = ["overlapped-lists", "serialize"] }
 quick-xml-b32c9ddb6d93a9d2 = { package = "quick-xml", version = "0.42.0", features = ["encoding", "serialize"] }
 quote = { version = "1.0.47" }
@@ -303,7 +303,7 @@ tracing-core = { version = "0.1.36" }
 twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash32", "xxhash64"] }
 typenum = { version = "1.20.1", default-features = false, features = ["const-generics"] }
 uuid = { version = "1.28.0", features = ["js", "serde", "v4", "v7"] }
-wasmtime-internal-core = { version = "48.0.11", default-features = false, features = ["serde", "std"] }
+wasmtime-internal-core = { version = "48.0.12", default-features = false, features = ["serde", "std"] }
 whoami = { version = "2.1.3" }
 x509-cert = { version = "0.3.1" }
 zerocopy = { version = "0.8.63", default-features = false, features = ["derive", "simd"] }
