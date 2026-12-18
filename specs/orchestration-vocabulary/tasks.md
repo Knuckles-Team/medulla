@@ -179,3 +179,15 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
 - [ ] T201 [US9] MEDULLA-ORCH-VOCAB-R820.1.1 A technique measure is RunMetrics with a technique, arm and configuration filter
 - [ ] T202 [US9] MEDULLA-ORCH-VOCAB-R820.2 RunMetrics answers carry accounting evidence and pages
 - [ ] T203 [US9] MEDULLA-ORCH-VOCAB-R820.3 The engine publishes its usage query limit
+- [ ] T204 [US10] MEDULLA-ORCH-VOCAB-R821 One metatype and one machine for every governed action (rollup).
+- [ ] T205 [US10] MEDULLA-ORCH-VOCAB-R821.1 Add the GovernedAction ontology classes, properties and machine block.
+- [ ] T206 [US10] MEDULLA-ORCH-VOCAB-R821.2 One transition function for the GovernedAction machine.
+- [ ] T207 [US10] MEDULLA-ORCH-VOCAB-R821.3 Kind declarations as stored data, with governed change and a weakening guard.
+- [ ] T208 [US10] MEDULLA-ORCH-VOCAB-R821.4 The governed action record, tables and three served methods.
+- [ ] T209 [US10] MEDULLA-ORCH-VOCAB-R821.5 Separation of duties and quorum guards.
+- [ ] T210 [US10] MEDULLA-ORCH-VOCAB-R821.6 Begin as the single spend, bound to the reviewed digest.
+- [ ] T211 [US10] MEDULLA-ORCH-VOCAB-R821.7 Immutable audit events and the decision log entry.
+- [ ] T212 [US10] MEDULLA-ORCH-VOCAB-R821.8 Expiry as one written event, two knobs.
+- [ ] T213 [US10] MEDULLA-ORCH-VOCAB-R821.9 Tenant isolation of governed actions.
+- [ ] T214 [US10] MEDULLA-ORCH-VOCAB-R821.10 Approval by reference to a digest-bound parent.
+- [ ] T215 [US10] MEDULLA-ORCH-VOCAB-R821.11 Migrate rbac.elevation onto the record and delete the lease kind.

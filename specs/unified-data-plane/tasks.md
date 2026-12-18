@@ -246,3 +246,5 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).
 - [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R760.7 FleetEvent record: dedupe by fingerprint, bounded retention, no raw payload.
 - [ ] T243 MEDULLA-UNIFIED-DATA-PLANE-R760.8 FleetEvent to Incident link.
+- [ ] T244 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.2 Arbora's twelve kinds leave the enum and register per tenant (planned, 3.3.7).
+- [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.3 Governed kind registration: a governed action of kind work_item_kind.register registers a kind per tenant (planned, 3.3.7).
