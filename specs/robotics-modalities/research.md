@@ -221,6 +221,12 @@ for the class; a measurement on this platform replaces each of them.
 - D-11: Latent grids are retained for a bounded window and tile-pooled vectors are kept for search. Rejected: indexing every token of every frame — 512 vectors per frame at 30 Hz is 15360 vectors per second per camera.
 - D-12: Element types F16, Bf16 and I8 land in the existing tensor crate with a versioned blob tag. Rejected: storing half-precision tensors as byte tensors with the type in a side field — the type would be invisible to slice, reduce and the planner.
 - D-13: The sphere kernel lands in `crates/medulla-geo`, beside the great-circle distance and the quaternion-bearing frame types it composes. Rejected: a new crate (crate limits) and `medulla-image` (geometry is not image decoding).
+- D-15: The robotics module registers as `core:robotics@1` with shapes `core:robotics-shapes@1`. Rejected: one module per class family — one catalog import line keeps the load gate simple.
+- D-16: Cubemap faces order `px nx py ny pz nz` and tile grids are closed lists. Rejected: free-form grids — a grid that does not divide the image has no tile addresses.
+- D-17: R019.1 adds only the scaled 8-bit type because MEDULLA-FEDERATED-QUERY-R763 and R764 own the half types. Rejected: a second half-precision definition — two tags for one type would never compare equal.
+- D-18: The latent, rollout and cost modules live in `crates/medulla-exec`, which already composes the graph, tensor, series and sandbox crates. Rejected: placing the rollout module in the graph crate — it would depend on the sandbox crate.
+- D-19: A proposal records an envelope breach as a verdict and refuses only delivery. Rejected: refusing the record — the breach itself is the evidence the door needs.
+- D-20: R011 and R012 (embedding-space sequences) stay beside R020 (per-tile latent predictions): the first scores a vector sequence in a declared space, the second a token grid on a panorama. Rejected: merging them — the keys and metrics differ.
 - D-14: Training manifests split by episode. Rejected: splitting by frame — neighbouring frames of one episode are near-duplicates and a frame split leaks the test set into training.
 
 ## Alternatives
