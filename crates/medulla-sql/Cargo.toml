@@ -44,7 +44,7 @@ iceberg = { version = "0.10", optional = true }
 # TLS configuration handed to a reqwest client, injected into the catalog's S3 storage
 # as its opendal HTTP client.
 medulla-outbound-tls = { path = "../medulla-outbound-tls", optional = true }
-opendal = { version = "0.57", default-features = false, optional = true }
+opendal = { version = "0.60", default-features = false, optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
 iceberg-catalog-rest = { version = "0.10", optional = true }
 iceberg-storage-opendal = { version = "0.10", optional = true, default-features = false, features = [
