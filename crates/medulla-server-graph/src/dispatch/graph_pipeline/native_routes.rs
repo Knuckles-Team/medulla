@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 async fn route_native_resource_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
@@ -585,9 +586,24 @@ fn staging_target(
         .and_then(|decoded| decoded.batch.staging)
 }
 
+/// A staged sample extraction needs the ontology-modelling surface, which exists only with the
+/// `blob` and `decide` features: refuse it rather than commit it to the request graph.
+#[cfg(not(all(feature = "blob", feature = "decide")))]
+async fn route_staging(
+    ctx: GraphOpRouting<'_>,
+    _request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
+    _target: medulla_ingestion_types::extracted_fact::StagingTarget,
+) -> Response {
+    Response::err(
+        ctx.req_id,
+        "METHOD_NOT_YET_SERVED: staged sample extraction requires the blob and decide features",
+    )
+}
+
 /// Route a staged sample extraction (MEDULLA-INGEST-WORKER-R002.14): the sample and the proposal
 /// must be this tenant's, the staging graph is created from the proposal, and the batch then
 /// commits there and never in the request graph.
+#[cfg(all(feature = "blob", feature = "decide"))]
 async fn route_staging(
     ctx: GraphOpRouting<'_>,
     request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
