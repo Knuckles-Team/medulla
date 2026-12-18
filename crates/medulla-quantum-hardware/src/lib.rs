@@ -33,10 +33,10 @@
 //!   integration point, matching this repo's existing `S3_SECRET_KEY_ENV`/
 //!   `KVCACHE_TOKEN_ENV` convention) -- never a literal default, never committed;
 //! - is entirely feature-gated (`ibm`/`braket`/`azure`, each implying
-//!   `reqwest-transport`), all OFF by default, and the root `medulla`
-//!   package's `quantum-hardware` feature is the ONLY thing that turns any of them
-//!   on -- a default build of this workspace links none of this crate's network
-//!   code.
+//!   `reqwest-transport`), all OFF by default, and no other package depends on it
+//!   -- a default build of this workspace links none of this crate's network
+//!   code; it is built and tested on its own (`cargo test -p medulla-quantum-hardware
+//!   --all-features`).
 //!
 //! # What is deliberately NOT done here (scope boundary)
 //!
@@ -60,10 +60,8 @@
 // credentials/error/quota/transport/registry): this whole crate exists only to
 // serve the `ibm`/`braket`/`azure` provider adapters. Nothing outside this
 // crate names anything in it either (`grep -rln medulla_quantum_hardware` from the
-// workspace root matches only this crate's own files) -- the root package's
-// `quantum-hardware` facade is the ONLY thing that links it at all, and that
-// facade always turns on all three providers together, so "linked with zero
-// providers" is a state that never occurs in a real build; it is purely an
+// workspace root matches only this crate's own files), so "linked with zero
+// providers" is a state that only occurs as an
 // artifact of `cargo ... --workspace` compiling every member crate with its
 // own (empty) `default` features regardless of what the root package asked
 // for. `credentials`/`error`/`quota`/`transport` each say so in their own

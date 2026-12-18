@@ -16,7 +16,7 @@ Component: Quantum wisdom.
 Part: eg.quantum — Quantum wisdom
 
 Depends-on: the quantum feature surface (default-off `quantum` features:
-`quantum-sim`, `quantum-jobs`, `quantum-hardware`, `quantum-agent-api`),
+`quantum-sim`, `quantum-agent-api`; the jobs and hardware crates are built on their own),
 the served quantum method (`Method::Quantum`,
 `crates/medulla-protocol-types/src/protocol/method/method_04.rs:578`),
 the epistemic edge spine, the write guard, and the ontology catalog.

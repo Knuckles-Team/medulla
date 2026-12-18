@@ -1,8 +1,7 @@
 """Quantum hardware provider adapters stay behind their own Cargo features.
 
 Static-assertion checks over the medulla-quantum-hardware crate manifest, its
-module gates in ``src/lib.rs``, and the root package's ``quantum-hardware``
-facade feature. They do not replace the native clippy (dead-code) and
+and module gates in ``src/lib.rs``. They do not replace the native clippy (dead-code) and
 provider test-suite evidence.
 """
 
@@ -66,11 +65,3 @@ def test_provider_adapters_are_feature_gated_and_off_by_default() -> None:
     assert re.search(r"macro_rules!\s*impl_hardware_backend\s*\{", registry)
     assert re.search(r"pub\(crate\)\s+type\s+HardwareResult\s*=", registry)
     assert re.search(r"pub\(crate\)\s+use\s+impl_hardware_backend\s*;", registry)
-
-    # (3) Root facade: one feature turns on the crate and all three
-    # providers together.
-    root = tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8"))
-    facade = root["features"]["quantum-hardware"]
-    assert "dep:medulla-quantum-hardware" in facade
-    for provider in PROVIDERS:
-        assert f"medulla-quantum-hardware/{provider}" in facade
