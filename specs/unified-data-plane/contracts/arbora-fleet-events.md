@@ -1,7 +1,7 @@
 # Seam: fleet events from the alert receiver
 
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R760.7
-Consumer: medulla MEDULLA-UNIFIED-DATA-PLANE-R760.7
+Consumer: arbora ARBORA-OPS-R999
 
 ## Wire shape
 

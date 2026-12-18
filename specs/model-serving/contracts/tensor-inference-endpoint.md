@@ -1,13 +1,14 @@
 # Contract — Tensor inference endpoint
 
-Provider: medulla MEDULLA-MODEL-SERVING-R007
+Provider: arbora ARBORA-CAPACITY-R757
+Provider: scion-sdk SCION-CENTRALIZED-CAPABILITIES-R062
 Consumer: medulla MEDULLA-MODEL-SERVING-R007
 
 A model too large for the engine host runs on a remote tensor service. The
 served door holds the endpoint in its model registry with its capacity
-bounds (an arbora row not yet filed); the connector SDK provides the client that
+bounds (ARBORA-CAPACITY-R757); the connector SDK provides the client that
 sends tensors and returns tensors under a deadline and a pinned artifact
-digest (a scion-sdk row not yet filed). The engine treats the
+digest (SCION-CENTRALIZED-CAPABILITIES-R062). The engine treats the
 endpoint as a provider of the inference method, checks the input signature
 before the call and the output signature and digest after it, and records
 the run.

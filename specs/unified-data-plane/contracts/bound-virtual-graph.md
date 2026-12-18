@@ -1,7 +1,7 @@
 # Seam contract: bound virtual graph registration
 
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R940
-Consumer: medulla MEDULLA-UNIFIED-DATA-PLANE-R940
+Consumer: arbora ARBORA-ACCEPTANCE-R006.9
 
 ## Wire shape
 

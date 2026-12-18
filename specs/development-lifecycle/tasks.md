@@ -302,7 +302,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Limits: `apply` and write at most 5 ms p99 and 8 MiB peak; id at most 128 bytes; 4 locations; 5 states; bench regression limit 10 percent.
   - Observability: metric `medulla_workspace_transitions_total` with labels `machine` (`state`, `trust`), `from` and `to`; metric `medulla_workspace_refusals_total` with label `code`; log line `workspace_transition id=<id> machine=<machine> from=<state> to=<state> rev=<n>` at info level.
   - Security: written only by the ingest path under the connector principal's `source:ingest` scope; the tenant is the batch tenant and another tenant reads the record as `WORKSPACE_NOT_FOUND`; the record holds no credential.
-  - Out of scope: the ingest mapping (R040.2), the draft record and its methods (`MEDULLA-SCM-R020.1`), provisioning or running a workspace (the workspace host, `a repository-manager row not yet filed`).
+  - Out of scope: the ingest mapping (R040.2), the draft record and its methods (`MEDULLA-SCM-R020.1`), provisioning or running a workspace (the workspace host, `RM-WORKSPACE-HOST-R005.1`).
   - Docs: `specs/development-lifecycle/data-model.md` (both edge tables, which already match this row), `specs/development-lifecycle/contracts/workspace-facts.md`.
   - Accept: `cargo nextest run -p medulla-source-types -E 'test(workspace_machine)'`, `cargo nextest run -p medulla-rdf --test state_machine_vocabulary` and `cargo bench -p medulla-engine --bench workspace_records -- workspace_apply --test`.
   - Depends: MEDULLA-SDLC-R001.1, MEDULLA-SDLC-R030.

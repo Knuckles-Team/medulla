@@ -1,9 +1,9 @@
 # MEDULLA-MODEL-SERVING — Model artifacts and native inference
 
 Owner: medulla. Cross-repo IDs (seams, filed in this repo's
-[contracts/](contracts/)): an arbora row not yet filed (the served door's model
-registry entry for a tensor endpoint) and a scion-sdk row not yet filed
-(the tensor transport of the connector SDK). Served callers: an arbora row not yet filed
+[contracts/](contracts/)): ARBORA-CAPACITY-R757 (the served door's model
+registry entry for a tensor endpoint) and SCION-CENTRALIZED-CAPABILITIES-R062
+(the tensor transport of the connector SDK). Served callers: ARBORA-OPS-R995
 (the served inference operation) consumes the engine method of R006.
 Public provenance: the owner direction of 2026-12-18 that the engine
 support robotics workloads built on learned world models, and the question
@@ -143,8 +143,8 @@ with batching, residency and cache, the run record, the engine method and
 the remote provider seam. Cited, not re-specified: the tensor modality and
 its element types (MEDULLA-ROBOTICS-MODALITIES-R019.1), the latent record
 (MEDULLA-ROBOTICS-MODALITIES-R019), the served registry entry
-(an arbora row not yet filed) and the SDK tensor transport
-(a scion-sdk row not yet filed). Non-goals: training, serving
+(ARBORA-CAPACITY-R757) and the SDK tensor transport
+(SCION-CENTRALIZED-CAPABILITIES-R062). Non-goals: training, serving
 operations and admission (arbora), the transport itself (scion-sdk), a
 general-purpose graph compiler, and the control loop of any robot.
 

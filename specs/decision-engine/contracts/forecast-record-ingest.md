@@ -1,11 +1,11 @@
 # Seam: forecast record ingest
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R910.8
-Consumer: medulla MEDULLA-DECISION-ENGINE-R910.8
+Consumer: data-science-mcp CONN-DATA-SCIENCE-MCP-R014
 
 ## Wire shape
 
-The connector maps each result of the tool `forecast` to one `ForecastRecord` and sends it through `Method::SourceIngest`. The record holds the series, the cut-off, the last input time, the step, the horizon, the quantile levels and values, the model id, the weights digest, the licence class and id, the provenance and the origin (`live` or `backtest`). A backtest sends one record per origin. Row `MEDULLA-DECISION-ENGINE-R910.8` wires this seam to the connector row `a connector row not yet filed`.
+The connector maps each result of the tool `forecast` to one `ForecastRecord` and sends it through `Method::SourceIngest`. The record holds the series, the cut-off, the last input time, the step, the horizon, the quantile levels and values, the model id, the weights digest, the licence class and id, the provenance and the origin (`live` or `backtest`). A backtest sends one record per origin. Row `MEDULLA-DECISION-ENGINE-R910.8` wires this seam to the connector row `CONN-DATA-SCIENCE-MCP-R014`.
 
 ## Refusal codes
 

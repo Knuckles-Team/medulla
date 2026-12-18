@@ -1,8 +1,8 @@
 # MEDULLA-ROBOTICS-MODALITIES — Robotics data modalities: scans, recordings, frames and clocks
 
 Owner: medulla. Cross-repo IDs (seams, filed in this repo's
-[contracts/](contracts/)): a scion-sdk row not yet filed (the panoramic multi-sensor
-episode source), a scion-sdk row not yet filed and an arbora row not yet filed (governed
+[contracts/](contracts/)): SCION-SOURCE-INGEST-R930 (the panoramic multi-sensor
+episode source), SCION-GOVERNED-WRITEBACK-R009 and ARBORA-OPS-R994 (governed
 robot actuation, of which this family records only the proposal),
 SCION-SOURCE-INGEST-R001 (the source-adapter
 lifecycle a device gateway rides), CONN-ADB-MANAGER-R002 (the device

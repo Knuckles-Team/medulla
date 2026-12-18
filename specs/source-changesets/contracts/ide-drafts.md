@@ -8,6 +8,8 @@ Provider: medulla MEDULLA-SCM-R020.2
 Provider: medulla MEDULLA-SCM-R020.3
 Provider: medulla MEDULLA-SCM-R020.4
 Provider: medulla MEDULLA-SCM-R020.5
+Consumer: arbora ARBORA-OPS-R996.1
+Consumer: arbora ARBORA-OPS-R996.8
 Consumer: arbora-ide IDE-EDITOR-R003.1
 Consumer: arbora-ide IDE-EDITOR-R003.2
 

@@ -3,7 +3,8 @@
 Provider: medulla MEDULLA-CONTRACT-R070.14
 Provider: medulla MEDULLA-CONTRACT-R070.8
 Provider: medulla MEDULLA-CONTRACT-R070.9
-Consumer: medulla MEDULLA-CONTRACT-R070.14
+Consumer: arbora ARBORA-OPS-R853.5
+Consumer: arbora ARBORA-OPS-R853.7
 
 ## Wire shape
 
@@ -31,4 +32,4 @@ A test job takes the wheel, a directory of dependency wheels, the golden image d
 ## Owner rows
 
 - Provider: medulla MEDULLA-CONTRACT-R070.14, MEDULLA-CONTRACT-R070.8 and MEDULLA-CONTRACT-R070.9.
-- Consumer: arbora an arbora row not yet filed and an arbora row not yet filed.
+- Consumer: arbora ARBORA-OPS-R853.5 and ARBORA-OPS-R853.7.

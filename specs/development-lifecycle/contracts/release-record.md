@@ -4,6 +4,7 @@ Provider: medulla MEDULLA-SDLC-R002
 Provider: medulla MEDULLA-SDLC-R002.3
 Consumer: arbora ARBORA-HOST-R037
 Consumer: arbora ARBORA-HOST-R037.1
+Consumer: arbora ARBORA-OPS-R853.3
 Provider: medulla MEDULLA-SDLC-R018.4
 
 ## Wire shape
@@ -28,4 +29,4 @@ Provider: medulla MEDULLA-SDLC-R018.4
 - Provider: medulla MEDULLA-SDLC-R002 and MEDULLA-SDLC-R002.3.
 - Consumer: arbora ARBORA-HOST-R037 and ARBORA-HOST-R037.1.
 
-The release job records of `MEDULLA-SDLC-R018.4` carry the job kind, the Release node id, the inputs digest, the result, the evidence digests, the principal and the time, and never a secret value. Arbora's release jobs (`an arbora row not yet filed`) write them.
+The release job records of `MEDULLA-SDLC-R018.4` carry the job kind, the Release node id, the inputs digest, the result, the evidence digests, the principal and the time, and never a secret value. Arbora's release jobs (`ARBORA-OPS-R853.3`) write them.

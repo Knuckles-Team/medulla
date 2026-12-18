@@ -97,7 +97,7 @@ The user is a person who added two kinds of data: a virtual graph over a SQL tab
 1. **Given** the fixture of `MEDULLA-CQ-XSRC-R051.1` and the attached ontology, **When** the question is asked, **Then** exactly the `satay-noodles` recipe returns, and its explanation names `prp-spo2`, `prp-key`, the connector record and the SQL row.
 2. **Given** the ontology is detached, **When** the same question is asked, **Then** no row returns.
 
-Independent test: `MEDULLA-CQ-XSRC-R051.3`; through arbora's door, `an arbora row not yet filed`.
+Independent test: `MEDULLA-CQ-XSRC-R051.3`; through arbora's door, `ARBORA-ACCEPTANCE-R006.9`.
 
 ### Edge Cases
 

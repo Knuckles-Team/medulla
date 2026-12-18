@@ -1,15 +1,16 @@
 # Contract — Governed robot actuation
 
-Provider: medulla MEDULLA-ROBOTICS-MODALITIES-R022
+Provider: arbora ARBORA-OPS-R994
+Provider: scion-sdk SCION-GOVERNED-WRITEBACK-R009
 Consumer: medulla MEDULLA-ROBOTICS-MODALITIES-R022
 
 A robot moves only through one governed path. The engine decides which
 candidate action sequence to propose and records the proposal with its
 digest, envelope and expiry; it never executes. The served door
-(an arbora row not yet filed) binds an approval to the proposal digest, checks the
+(ARBORA-OPS-R994) binds an approval to the proposal digest, checks the
 envelope, simulates the sequence in the world model, and hands the
 approved sequence to the actuator port of the connector SDK
-(a scion-sdk row not yet filed), which applies it once and returns a
+(SCION-GOVERNED-WRITEBACK-R009), which applies it once and returns a
 receipt. The engine receives the receipt and links it to the proposal.
 
 ## Wire shape

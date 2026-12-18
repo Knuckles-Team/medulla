@@ -154,7 +154,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Limits: 8 holder ids per denial (`MAX_DENIAL_HOLDERS`), ascending by work item id, the ninth and later are dropped without a marker; cell capacity 1; checkout key 64 lowercase hex characters; `cell_id` at most `MAX_CAPACITY_ID_BYTES`.
   - Observability: metric `capacity_acquire_denied_total` with labels `cell_class` and `priority`; log line `capacity.checkout_held` with fields `cell_id`, `requested_by`, `holders`; the existing lease transition facts of R786.6 are unchanged.
   - Security: `capacity:lease` gates the acquire and `capacity:admin` gates the cell registration; the cell and its leases live in the caller's graph shard, so a holder list names only work items of the same tenant and never another tenant's.
-  - Out of scope: the arbora reservation client (an arbora row not yet filed), the hold TTL and renewal cap (MEDULLA-PLACEMENT-R786.11) and expiry of a dead holder (MEDULLA-PLACEMENT-R786.4).
+  - Out of scope: the arbora reservation client (ARBORA-HOST-R031.3), the hold TTL and renewal cap (MEDULLA-PLACEMENT-R786.11) and expiry of a dead holder (MEDULLA-PLACEMENT-R786.4).
   - Accept: `cargo test -p medulla-mutation-types capacity_lease::tests::second_lane_on_a_one_slot_checkout_is_denied_with_the_holder`; `cargo test -p medulla-resource-store capacity_lease`.
   - Docs: `specs/placement-and-worker-policy/data-model.md`.
   - Depends: MEDULLA-PLACEMENT-R786.1, MEDULLA-PLACEMENT-R786.4.
@@ -170,7 +170,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Limits: TTL 7200000 ms default, 86400000 ms upper bound; cap 14400000 ms from issue; a renewal past the cap is refused and the lease keeps its old expiry; `worktree.hold_max_ms` below `worktree.hold_ttl_ms` is refused at knob load.
   - Observability: log line `capacity.hold.renew_refused` with fields `lease_id`, `issued_at_ms`, `cap_ms`; metric `capacity_hold_reclaimed_total` with label `cell_class`.
   - Security: `capacity:lease` gates acquire, renew and release and `capacity:admin` gates revoke; a release needs the exact fence the engine issued, and every lease row lives in the tenant's own graph shard, so one tenant cannot release or renew another tenant's hold.
-  - Out of scope: the one-slot cell and the holder list (MEDULLA-PLACEMENT-R786.10), the state machine itself (MEDULLA-PLACEMENT-R786.2) and the conductor that releases on every exit (an arbora row not yet filed).
+  - Out of scope: the one-slot cell and the holder list (MEDULLA-PLACEMENT-R786.10), the state machine itself (MEDULLA-PLACEMENT-R786.2) and the conductor that releases on every exit (ARBORA-HOST-R031.3).
   - Accept: `cargo test -p medulla-mutation-types capacity_lease::tests::hold_expires_after_its_ttl_and_renewal_stops_at_the_max`; `cargo test -p medulla-server-api-knob-config worktree`.
   - Docs: `specs/placement-and-worker-policy/data-model.md`.
   - Depends: MEDULLA-PLACEMENT-R786.10, MEDULLA-PLACEMENT-R786.2, MEDULLA-PLACEMENT-R786.4.
@@ -186,7 +186,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Limits: the whole test finishes within 120 s; the clock is injected through `now_ms`, so the 2 hour expiry takes no wall time.
   - Observability: n/a: the test reads the answers of the served methods and no log line.
   - Security: the test runs as one tenant and adds a step 7 as a second tenant; the lease rows live in each tenant's own graph shard, so the second tenant's acquire of the same cell id never names a holder of the first tenant.
-  - Out of scope: the unit proofs of the denial and the hold (MEDULLA-PLACEMENT-R786.10, MEDULLA-PLACEMENT-R786.11) and the arbora reservation client (an arbora row not yet filed).
+  - Out of scope: the unit proofs of the denial and the hold (MEDULLA-PLACEMENT-R786.10, MEDULLA-PLACEMENT-R786.11) and the arbora reservation client (ARBORA-HOST-R031.3).
   - Accept: `python3 -m pytest tests/durable/test_working_tree_lease_served.py -k second_writer_is_denied_naming_the_holder`.
   - Docs: n/a: the journey is documented by this row only.
   - Depends: MEDULLA-PLACEMENT-R786.10, MEDULLA-PLACEMENT-R786.11.

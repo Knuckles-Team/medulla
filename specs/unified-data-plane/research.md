@@ -234,7 +234,7 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 
 - Entry point: served `CreateNodeIfAbsent` and `Method::IncidentCorrelate` (`crates/medulla-server-router-arms/src/dispatch/incident.rs`).
 - Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.3` (correlate), `MEDULLA-DURABLE-KERNEL-R039.2` (control lease checks), `MEDULLA-OBSERVE-R008` (retention sweep pattern).
-- Cross-repo row: `an arbora row not yet filed` (the receiver writes the event) and `ARBORA-OPS-R069`.
+- Cross-repo row: `ARBORA-OPS-R999` (the receiver writes the event) and `ARBORA-OPS-R069`.
 
 ## Assumptions
 

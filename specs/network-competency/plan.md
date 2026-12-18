@@ -61,4 +61,4 @@ Each question meets its budget in the thresholds file (planned).
 
 ## Cross-repo seams
 
-- MEDULLA-CQ-NETWORK-R001.1 is consumed by an overstory row not yet filed (contracts/design-record-view.md).
+- MEDULLA-CQ-NETWORK-R001.1 is consumed by OVERSTORY-DECIDE-R012.1 (contracts/design-record-view.md).

@@ -7,9 +7,9 @@ Provider: medulla MEDULLA-FEDERATED-QUERY-R944.1
 Provider: medulla MEDULLA-FEDERATED-QUERY-R944.3
 Provider: medulla MEDULLA-FEDERATED-QUERY-R941
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R940
-Consumer: arbora ARBORA-OPS-R990
-Consumer: arbora ARBORA-OPS-R991
-Consumer: arbora ARBORA-OPS-R991.1
+Consumer: arbora ARBORA-OPS-R998
+Consumer: arbora ARBORA-OPS-R998.1
+Consumer: arbora ARBORA-OPS-R998.2
 
 ## Provider
 
@@ -17,7 +17,7 @@ Repository: medulla. Rows `MEDULLA-FEDERATED-QUERY-R944` and its children, with 
 
 ## Consumer
 
-Repository: arbora. `ARBORA-OPS-R991` binds `query.nl` to `NlQueryExplain` and returns `answer_ref` in the result and the envelope `meta`. `ARBORA-OPS-R990` serves `answer.explain` (verb `why`), which forwards `answer_ref` and `row` to `ExplainAnswer`. Arbora computes no explanation.
+Repository: arbora. `ARBORA-OPS-R998.1` binds `query.nl` to `NlQueryExplain` and returns `answer_ref` in the result and the envelope `meta`. `ARBORA-OPS-R998` serves `answer.explain` (verb `why`), which forwards `answer_ref` and `row` to `ExplainAnswer`. Arbora computes no explanation.
 
 ## Wire shape
 

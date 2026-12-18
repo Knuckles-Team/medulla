@@ -430,7 +430,7 @@ Pre-untangled design, one line per answer.
 
 ## Cross-repo seams
 
-- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `an arbora row not yet filed` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
+- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `ARBORA-OPS-R999` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
 - Served catalog and schema operations: `MEDULLA-UNIFIED-DATA-PLANE-R765` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
 - Governed write-back and its idempotency key: `MEDULLA-UNIFIED-DATA-PLANE-R012.1` provides, `SCION-GOVERNED-WRITEBACK-R001` consumes. Contract: [scion-governed-writeback.md](contracts/scion-governed-writeback.md).
 - Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
@@ -443,4 +443,4 @@ Pre-untangled design, one line per answer.
 
 `MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
 Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
-- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `an arbora row not yet filed` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).
+- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `ARBORA-ACCEPTANCE-R006.9` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).

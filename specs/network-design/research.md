@@ -21,11 +21,11 @@
 - Contract: `crates/medulla-shacl/src/icv.rs:164` (`check_write`) guards the writes of the shapes.
 - Config: `crates/medulla-work-types/src/scheduler_config.rs:887` shows where knobs live.
 - Existing rows: MEDULLA-MACHINE-R003.1, MEDULLA-MACHINE-R004.2, MEDULLA-MACHINE-R005.3, MEDULLA-MACHINE-R006.4, MEDULLA-DECISION-ENGINE-R001, MEDULLA-DECISION-ENGINE-R009, MEDULLA-DECISION-ENGINE-R652.10, MEDULLA-DECISION-ENGINE-R652.11, MEDULLA-LEAN-JUSTIFICATION-R001, MEDULLA-LEAN-JUSTIFICATION-R007, MEDULLA-TYPED-PACKS-R051.2, MEDULLA-FEDERATED-QUERY-R650.3.
-- Cross-repo rows: a connector row not yet filed, a connector row not yet filed, a connector row not yet filed, a connector row not yet filed, an arbora row not yet filed, OVERSTORY-DECIDE-R012.
+- Cross-repo rows: CONN-LEAN-MCP-R033, CONN-LEAN-MCP-R010, CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001, ARBORA-OPS-R995, OVERSTORY-DECIDE-R012.
 
 ## Assumptions
 
-- A-1: The connector can state shape, parameter-count and memory claims for the first-slice blocks with plain Lean. Status: decided D-1. Decision: the first-slice row depends on a connector row not yet filed only for these claims.
+- A-1: The connector can state shape, parameter-count and memory claims for the first-slice blocks with plain Lean. Status: decided D-1. Decision: the first-slice row depends on CONN-LEAN-MCP-R033 only for these claims.
 - A-2: A device profile exists before a design request. Status: decided D-7. Decision: a request without a profile refuses `DEVICE_PROFILE_MISSING`.
 - A-3: The pinned checker refuses quantised operators at import. Status: decided D-1. Decision: the microcontroller roundoff claim has the level `assumed` (R005.1) until a fixed-point model is checked.
 - A-4: Candidate counts stay below 64 for the first slice. Status: decided D-5. Decision: knob `network.max_candidates`, default 64, replaced by a measurement.
@@ -48,7 +48,7 @@
 - cross-repo-index: none found. Each cited row ID is filed in its owner or marked planned
 - constitution: C-2 below
 - ecosystem-boundaries: C-3 below
-- C-1: MEDULLA-LEAN-JUSTIFICATION-R001 says the engine never spawns a toolchain, and this spec needs claims about a network. Resolution: resolved. The claims arrive through the connector tool of a connector row not yet filed and the engine records them.
+- C-1: MEDULLA-LEAN-JUSTIFICATION-R001 says the engine never spawns a toolchain, and this spec needs claims about a network. Resolution: resolved. The claims arrive through the connector tool of CONN-LEAN-MCP-R033 and the engine records them.
 - C-2: Constitution R-III asks each row for a benchmark, and the benchmark entries do not exist yet. Resolution: decided D-4. The entries are planned in the thresholds file by the owning change.
 - C-3: Training and deployment are not facts or choices, and a design record spans both. Resolution: decided D-7. The engine records their results only and the connectors own the work.
 

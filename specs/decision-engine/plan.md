@@ -319,14 +319,14 @@ Order: R829.1, R829.2, R829.3.
 
 ### Decisions recorded with the cross-repo seams
 
-- Case lookup for the verifier port: `MEDULLA-DECISION-ENGINE-R911.8` provides, `a scion-sdk row not yet filed` consumes. Contract: [contracts/case-lookup-verifier.md](contracts/case-lookup-verifier.md).
+- Case lookup for the verifier port: `MEDULLA-DECISION-ENGINE-R911.8` provides, `SCION-CONNECTOR-CONTROL-R951` consumes. Contract: [contracts/case-lookup-verifier.md](contracts/case-lookup-verifier.md).
 - Credential reuse answer: `MEDULLA-DECISION-ENGINE-R832.1` provides, `ARBORA-IDENTITY-R023.3` consumes. Contract: [contracts/credential-reuse-answer.md](contracts/credential-reuse-answer.md).
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
 - A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
 - Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
 - Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
 - Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
-- Governed heal actions: `MEDULLA-DECISION-ENGINE-R704.12` provides, `an arbora row not yet filed` consumes. Contract: [arbora-governed-actions.md](contracts/arbora-governed-actions.md).
+- Governed heal actions: `MEDULLA-DECISION-ENGINE-R704.12` provides, `ARBORA-OPS-R997` consumes. Contract: [arbora-governed-actions.md](contracts/arbora-governed-actions.md).
 - Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
 
 ### Amendments
@@ -508,6 +508,6 @@ cross-tenant negative is unchanged.
 ## Cross-repo seams
 
 Decisions. An alert case is one explicit machine (`MEDULLA-DECISION-ENGINE-R911`), and heal execution is a governed action (`R704.12`). The engine decides each edge. Arbora and the triage agent only carry events and run approved steps. Auto-approve stays limited to declared low-risk playbooks on targets that are not data-bearing, under a governed declaration, after three verified successes per target. Every live state has a deadline, so no case waits for ever.
-- Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `a connector row not yet filed` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
-- Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `a connector row not yet filed` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).
-- Proof export: MEDULLA-DECISION-ENGINE-R652.18 consumes a connector row not yet filed (contracts/proof-export.md).
+- Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `CONN-DATA-SCIENCE-MCP-R013` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
+- Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `CONN-DATA-SCIENCE-MCP-R014` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).
+- Proof export: MEDULLA-DECISION-ENGINE-R652.18 consumes CONN-LEAN-MCP-R010 (contracts/proof-export.md).

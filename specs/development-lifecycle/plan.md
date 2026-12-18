@@ -423,7 +423,7 @@ unchanged.
 - `PIPE-GATES-R004`, `PIPE-CONNSPEC-R009` and `PIPE-RELEASE-R025` publish verdicts, read the derived state and compute release plans. Contract: `contracts/gate-verdicts-and-release.md`.
 - `MERISTEM-SCM-R011.2` performs one task run for `MEDULLA-SDLC-R015.3`. Contract: `contracts/task-run.md`.
 - `ARBORA-OPS-R896` serves the delivery methods of `MEDULLA-SDLC-R019.14`. Contract: `contracts/autonomous-delivery.md`.
-- `a repository-manager row not yet filed` reports workspace facts and trust. `MEDULLA-SDLC-R040.1` and `MEDULLA-SDLC-R040.2` provide. Contract: `contracts/workspace-facts.md`.
+- `RM-WORKSPACE-HOST-R005.1` reports workspace facts and trust. `MEDULLA-SDLC-R040.1` and `MEDULLA-SDLC-R040.2` provide. Contract: `contracts/workspace-facts.md`.
 
 The decisions this spec consumes stay inside medulla: `MEDULLA-DECISION-ENGINE-R134.111`, `R705`, `R654`, `R811`, `R817`, `R805` and `R179`.
 

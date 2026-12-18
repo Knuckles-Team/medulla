@@ -1,6 +1,6 @@
 # Seam: a device profile derived from a probe
 
-Provider: medulla MEDULLA-MACHINE-R011.2
+Provider: tunnel-manager CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001
 Consumer: medulla MEDULLA-MACHINE-R011.2
 
 ## Wire shape

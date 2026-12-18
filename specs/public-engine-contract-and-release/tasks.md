@@ -468,7 +468,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Semantics: concurrency is one container per job and the jobs of one builder run one after the other; idempotency holds because the same commit, toolchain digest and pins give the same member digests (checked by MEDULLA-CONTRACT-R070.9); durability is the receipt written after the files, so a receipt that reads `passed` always names files that exist.
   - Limits: 18000 seconds and 24 GiB per job by default; a job past either bound is killed and writes a `failed` receipt; a receipt holds at most 64 members.
   - Observability: log lines `JOB: <state>` for each state of the machine in `build.log`; the receipt fields above; the refusal codes on standard error.
-  - Security: the container holds no credential and no network after the fetch step; the receipt holds no environment, no host path and no secret value; the job is started by the host operation `an arbora row not yet filed`, which carries the caller's tenant scope, and a receipt is stored under that tenant only.
+  - Security: the container holds no credential and no network after the fetch step; the receipt holds no environment, no host path and no secret value; the job is started by the host operation `ARBORA-OPS-R853.5`, which carries the caller's tenant scope, and a receipt is stored under that tenant only.
   - Out of scope: the test of the wheel on a Windows machine (MEDULLA-CONTRACT-R070.8), the comparison of two receipts (MEDULLA-CONTRACT-R070.9), storing the receipt as a Release record (MEDULLA-SDLC-R018.6) and the hosted release leg that builds the 3.3.6 wheel.
   - Docs: `docs/development/build-footprint.md` is not changed; the header comment of `scripts/platform_builders/windows_cross_build.sh` states the arguments, and `AGENTS.md` gains one line under `## Commands` naming the script.
   - Accept: `pytest tests/test_platform_builders.py -q`.
@@ -514,7 +514,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Limits: 3600 seconds per run by default, 14400 at most; a run that passes the bound is killed and reads `failed`; the serial log is truncated to 8 MiB.
   - Observability: serial line prefixes `CHECK` and `RESULT`; the receipt fields `checks` and `result`; host script lines with the prefix `SMOKE:` (`SMOKE: <state>`) for each state of the machine.
   - Security: the VM has no network device and holds no credential; the receipt holds digests and names only; there is no tenant data and no tenant rule applies.
-  - Out of scope: building the wheel (MEDULLA-CONTRACT-R070.14), the hosted runner smoke (`scripts/release_wheel_smoke.sh`, MEDULLA-CONTRACT-R070.3) and the host job operation that calls this script (`an arbora row not yet filed`).
+  - Out of scope: building the wheel (MEDULLA-CONTRACT-R070.14), the hosted runner smoke (`scripts/release_wheel_smoke.sh`, MEDULLA-CONTRACT-R070.3) and the host job operation that calls this script (`ARBORA-OPS-R853.7`).
   - Docs: n/a: the script header comment states the arguments and the receipt.
   - Accept: `pytest tests/test_platform_builders.py -k smoke -q`.
 - [ ] T249 [US1] MEDULLA-CONTRACT-R070.9 Build builder artifacts twice and compare the receipts.

@@ -123,7 +123,7 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - Python wheel: `crates/medulla-pyengine/src/lib.rs:885` (`fn engine`) and `crates/medulla-pyengine/src/machine.rs:1`. Row MEDULLA-MACHINE-R007.
 - Served proofs: `tests/test_machine_inventory_ingest_served.py:418` and `tests/test_machine_wiring.py:1`. Rows MEDULLA-MACHINE-R008, MEDULLA-MACHINE-R009.
 - Cross-repo consumers: ARBORA-OPS-R959.2 consumes MEDULLA-MACHINE-R007, ARBORA-OPS-R959.7 consumes MEDULLA-MACHINE-R006.4, and ARBORA-OPS-R959.13 consumes MEDULLA-MACHINE-R010. Each consumer holds the seam contract in its own repository.
-- Device profile entry: `crates/medulla-source-types-machine/src/machine/` (new `profile.rs`) beside `identity.rs` and `lifecycle.rs`. The probe source is `tunnel_manager/system_intelligence.py` (`get_hardware_inventory`), owned by a connector row not yet filed.
+- Device profile entry: `crates/medulla-source-types-machine/src/machine/` (new `profile.rs`) beside `identity.rs` and `lifecycle.rs`. The probe source is `tunnel_manager/system_intelligence.py` (`get_hardware_inventory`), owned by CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
 - Consumer: MEDULLA-NETWORK-DESIGN-R003.1 reads the profile.
 <!-- frag:MEDULLA-MACHINE-R004.4 -->
 - Probe snapshot terms: `crates/medulla-core/ontology/machine-v1.ttl:68` (`:ProbeSnapshot`), `:145` (`:observes`), `:371` (`:probeKind`), `:377` (`:connector`).
@@ -150,7 +150,7 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 <!-- /frag:MEDULLA-MACHINE-R011.1 -->
 <!-- frag:MEDULLA-MACHINE-R011.2 -->
 - Machine record set: `crates/medulla-source-types-machine/src/machine/records.rs` (MEDULLA-MACHINE-R006.3); identity: `crates/medulla-source-types-machine/src/machine/identity.rs` (MEDULLA-MACHINE-R002).
-- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.4, a connector row not yet filed.
+- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.4, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
 - Codes: new in `crates/medulla-types-contract/src/contract/server_error_code.rs` (MEDULLA-MACHINE-R011.2).
 <!-- /frag:MEDULLA-MACHINE-R011.2 -->
 <!-- frag:MEDULLA-MACHINE-R011.3 -->

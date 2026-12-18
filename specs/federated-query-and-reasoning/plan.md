@@ -1385,7 +1385,7 @@ Pre-untangled design, one line per answer.
 
 Decisions. The overlay closes the union of virtual triples and stored triples of the widened predicate set, not the whole stored graph, so its cost follows the question; an overlay that does not fit refuses rather than answering from a partial fixpoint. Answer references live in memory because an explanation of an answer older than its graph version is refused anyway. Full description-logic classification runs on the schema only and is cached per schema digest; instance reasoning is the OWL 2 RL rule set, which is what bounded query-time reasoning can afford. Rule names use the OWL 2 RL rule identifiers, a public standard, so an explanation names a rule a reader can look up.
 
-Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MEDULLA-FEDERATED-QUERY-R944` provides, `ARBORA-OPS-R990` and `ARBORA-OPS-R991` consume. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
+Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MEDULLA-FEDERATED-QUERY-R944` provides, `ARBORA-OPS-R998` and `ARBORA-OPS-R998.1` consume. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
 
 ### 3.3.7 hardening decisions
 
@@ -1559,4 +1559,4 @@ Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MED
 - `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
 - `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
 - `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
-- `ARBORA-OPS-R990` and `ARBORA-OPS-R991` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
+- `ARBORA-OPS-R998` and `ARBORA-OPS-R998.1` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).

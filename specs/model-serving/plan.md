@@ -144,4 +144,4 @@ outputs. The chain per row is named in its `Caller chain:` clause.
 
 ## Cross-repo seams
 
-- Tensor inference endpoint — a registry entry names a remote tensor service and the SDK client calls it with a deadline and a pinned artifact digest — provider arbora `an arbora row not yet filed`, provider scion-sdk `a scion-sdk row not yet filed`; consumer medulla `MEDULLA-MODEL-SERVING-R007` — [contracts/tensor-inference-endpoint.md](contracts/tensor-inference-endpoint.md)
+- Tensor inference endpoint — a registry entry names a remote tensor service and the SDK client calls it with a deadline and a pinned artifact digest — provider arbora `ARBORA-CAPACITY-R757`, provider scion-sdk `SCION-CENTRALIZED-CAPABILITIES-R062`; consumer medulla `MEDULLA-MODEL-SERVING-R007` — [contracts/tensor-inference-endpoint.md](contracts/tensor-inference-endpoint.md)

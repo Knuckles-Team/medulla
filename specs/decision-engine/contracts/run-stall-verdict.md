@@ -2,7 +2,8 @@
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R133.9
 Provider: medulla MEDULLA-DECISION-ENGINE-R133.9.3
-Consumer: medulla MEDULLA-DECISION-ENGINE-R133.9
+Consumer: arbora ARBORA-A2A-R027
+Consumer: arbora ARBORA-A2A-R027.2
 
 ## Wire shape
 

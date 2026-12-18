@@ -20,7 +20,7 @@
 - Cross-repo row: `CONN-LEAN-MCP-R001` (the check tool and the receipt fields).
 - Adapter: `crates/medulla-prover/src/lean_adapter.rs:155`. The network adapter reuses its transport (R009.1).
 - Types: `crates/medulla-types/src/proof.rs:92` (`ProofReceipt`).
-- Cross-repo row: a connector row not yet filed (the network check tool).
+- Cross-repo row: CONN-LEAN-MCP-R033 (the network check tool).
 
 ## Assumptions
 

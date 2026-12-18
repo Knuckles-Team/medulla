@@ -1,12 +1,12 @@
 # MEDULLA-NETWORK-DESIGN — Neural network design with proof levels for one device
 
-Owner: Medulla. Cross-repo IDs: a connector row not yet filed, a connector row not yet filed, a connector row not yet filed, a connector row not yet filed, a connector row not yet filed, an arbora row not yet filed, ARBORA-BUILTIN-R020, OVERSTORY-DECIDE-R012.
+Owner: Medulla. Cross-repo IDs: CONN-LEAN-MCP-R033, CONN-LEAN-MCP-R010, CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R003, ARBORA-OPS-R995, ARBORA-BUILTIN-R020, OVERSTORY-DECIDE-R012.
 
 ## Delivery mapping
 
 Component: Network design
 Part: eg.network.design — Network design
-Depends-on: [MEDULLA-MACHINE-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/machine/requirements.md), [MEDULLA-DECISION-ENGINE-R906](https://github.com/Knuckles-Team/medulla/blob/main/specs/decision-engine/requirements.md), [MEDULLA-LEAN-JUSTIFICATION-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/lean-justification-engine/requirements.md), [a connector row not yet filed](https://github.com/Knuckles-Team/lean-mcp/blob/main/specs/lean-mcp/requirements.md)
+Depends-on: [MEDULLA-MACHINE-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/machine/requirements.md), [MEDULLA-DECISION-ENGINE-R906](https://github.com/Knuckles-Team/medulla/blob/main/specs/decision-engine/requirements.md), [MEDULLA-LEAN-JUSTIFICATION-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/lean-justification-engine/requirements.md), [CONN-LEAN-MCP-R033](https://github.com/Knuckles-Team/lean-mcp/blob/main/specs/lean-mcp/requirements.md)
 Extends: [Machine inventory vocabulary](../machine/spec.md)
 References: [Lean justification](../lean-justification-engine/spec.md), [Decision engine](../decision-engine/spec.md)
 Code: `../../crates/medulla-core/ontology/network-v1.ttl ../../crates/medulla-network/src/lib.rs ../../crates/medulla-h-sparql/src/rdf/network_design.rs`
