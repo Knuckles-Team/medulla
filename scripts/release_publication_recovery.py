@@ -1,4 +1,4 @@
-"""Verify the fixed 2.27.0 release inputs before a publication-only continuation."""
+"""Verify the fixed 2.27.0 release inputs and the wheel set; it publishes nothing (the cluster release Job does)."""
 
 from __future__ import annotations
 
@@ -253,49 +253,11 @@ def prepare(directory: Path, evidence: Path, pins: dict) -> None:
     )
 
 
-def quota_gate(mib: int, evidence_url: str, pins: dict) -> None:
-    import re
-
-    require(mib >= 500, "verified quota must be at least 500 MiB")
-    require(
-        re.fullmatch(
-            r"https://github.com/pypi/support/issues/12510#issuecomment-[0-9]+",
-            evidence_url,
-        )
-        is not None,
-        "quota approval evidence required",
-    )
-    require(
-        all(a["bytes"] <= mib * 1024 * 1024 for a in pins["artifacts"]),
-        "wheel exceeds verified quota",
-    )
-
-
-def verify_quota_evidence(url: str) -> None:
-    comment_id = url.rsplit("-", 1)[1]
-    comment = api("repos/pypi/support/issues/comments/" + comment_id)
-    require(
-        comment["issue_url"]
-        == "https://api.github.com/repos/pypi/support/issues/12510",
-        "quota evidence belongs to another issue",
-    )
-    require(
-        comment["author_association"] in {"OWNER", "MEMBER", "COLLABORATOR"},
-        "quota evidence is not from the support repository team",
-    )
-    require(bool(comment["body"].strip()), "empty quota evidence")
-    # The dispatching operator must verify that this comment approves the limit.
-    # PyPI does not expose the project's private quota through its public JSON API.
-    Path("quota-approval.json").write_text(json.dumps(comment, indent=2) + "\n")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "recheck", "quota"))
+    parser.add_argument("mode", choices=("prepare", "recheck"))
     parser.add_argument("--directory", type=Path, default=Path("dist"))
     parser.add_argument("--evidence", type=Path, default=Path("evidence.json"))
-    parser.add_argument("--quota-mib", type=int, default=0)
-    parser.add_argument("--quota-evidence", default="")
     args = parser.parse_args()
     pins = read_json(PINS.read_bytes())
     if args.mode == "prepare":
@@ -305,9 +267,6 @@ def main() -> None:
         check_tag(pins)
         check_staged(args.directory, pins)
         check_wheel_set([p.name for p in args.directory.iterdir()])
-    else:
-        quota_gate(args.quota_mib, args.quota_evidence, pins)
-        verify_quota_evidence(args.quota_evidence)
 
 
 if __name__ == "__main__":

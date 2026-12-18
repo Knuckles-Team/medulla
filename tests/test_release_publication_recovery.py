@@ -99,18 +99,6 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RECOVERY.read_json(b'{"outer":{"digest":"one","digest":"two"}}')
 
-    def test_quota_defaults_block_upload(self):
-        for mib, url in [
-            (0, ""),
-            (100, "https://github.com/pypi/support/issues/12510#issuecomment-123"),
-            (500, "https://example.com/approval"),
-        ]:
-            with self.subTest(mib=mib, url=url), self.assertRaises(ValueError):
-                RECOVERY.quota_gate(mib, url, PINS)
-        RECOVERY.quota_gate(
-            500, "https://github.com/pypi/support/issues/12510#issuecomment-123", PINS
-        )
-
     def test_archive_members_and_staged_bytes_fail_closed(self):
         receipt = b"{}"
         wheel_buffer = io.BytesIO()
@@ -193,25 +181,6 @@ class RecoveryTests(unittest.TestCase):
         ):
             RECOVERY.check_tag(PINS)
 
-    def test_quota_comment_must_be_real_support_team_evidence(self):
-        comment = {
-            "issue_url": "https://api.github.com/repos/pypi/support/issues/12510",
-            "author_association": "MEMBER",
-            "body": "Operator must assess approval text.",
-        }
-        for key, value in [
-            ("issue_url", "https://api.github.com/repos/pypi/support/issues/1"),
-            ("author_association", "NONE"),
-            ("body", ""),
-        ]:
-            with (
-                patch.object(RECOVERY, "api", return_value={**comment, key: value}),
-                self.assertRaises(ValueError),
-            ):
-                RECOVERY.verify_quota_evidence(
-                    "https://github.com/pypi/support/issues/12510#issuecomment-123"
-                )
-
     def test_central_proof_runs_in_frozen_source_with_nested_contract(self):
         workflow = yaml.safe_load(
             (ROOT / ".github/workflows/release-publication-recovery.yml").read_text()
@@ -224,12 +193,18 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(contract["with"]["path"], ".frozen-source/.pipeline-contract")
         self.assertEqual(contract["with"]["ref"], PINS["contract_commit"])
         proof = [s for s in steps if "publication.py" in s.get("run", "")]
-        self.assertEqual(len(proof), 3)
+        self.assertEqual(len(proof), 1)
         for step in proof:
             self.assertEqual(step["working-directory"], ".frozen-source")
             self.assertIn("--directory ../dist", step["run"])
-        uploads = next(s for s in steps if "TWINE_PASSWORD" in s.get("env", {}))
-        self.assertEqual(uploads["if"], "inputs.publish")
+        # MEDULLA-CONTRACT-R070.12: verification only. No input, step or
+        # secret can upload; the cluster release Job is the one publisher.
+        text = (ROOT / ".github/workflows/release-publication-recovery.yml").read_text()
+        for forbidden in ("twine", "TWINE_", "PYPI_API_TOKEN", "inputs.publish", "quota", "postverify", "missing"):
+            self.assertNotIn(forbidden, text, forbidden)
+        self.assertNotIn("inputs", workflow[True]["workflow_dispatch"] or {})
+        self.assertFalse(hasattr(RECOVERY, "quota_gate"))
+        self.assertFalse(hasattr(RECOVERY, "verify_quota_evidence"))
         self.assertEqual(
             workflow["permissions"], {"contents": "read", "actions": "read"}
         )

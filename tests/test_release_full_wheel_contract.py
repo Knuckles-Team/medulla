@@ -400,14 +400,16 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         assert job["if"] == (
             main_only if name == "finance-budgets" else dispatch_allowed
         )
-        assert job.get("timeout-minutes") == 180
+        # R074.10: two memory-bound jobs build a cold release tree for longer
+        # than three hours, so these jobs carry the six hour limit.
+        assert job.get("timeout-minutes") == 360
     elif (workflow.name, name) == ("ci.yml", "kvcache-promotion-benches"):
         # MEDULLA-DURABLE-KERNEL-R042.8: the promotion benches (predictor plan,
         # recall and memory; HOT q8 rendition read) run on the schedule alone --
         # never a pull request, never a push -- on the warm self-hosted runners;
         # the same scheduled-bench class as the nightly budgets above.
         assert job["if"] == "github.event_name == 'schedule'"
-        assert job.get("timeout-minutes") == 180
+        assert job.get("timeout-minutes") == 360  # R074.10, as the nightly budgets
     elif (workflow.name, name) == ("macos-release-probe.yml", "probe"):
         assert job["runs-on"] == "${{ matrix.runner }}"
         assert job.get("timeout-minutes") == 15
