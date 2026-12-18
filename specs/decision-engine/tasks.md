@@ -1080,7 +1080,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1073 MEDULLA-DECISION-ENGINE-R704.13 Playbook effect class and low-risk auto-approve declaration.
 - [ ] T1074 MEDULLA-DECISION-ENGINE-R704.14 Governed path for every non-low-risk heal.
 - [ ] T1075 MEDULLA-DECISION-ENGINE-R704.15 Post-heal verification query and window.
-- [ ] T1076 MEDULLA-DECISION-ENGINE-R704.16 Rollback plan recorded at preview and run only when reversible.
+- [ ] T1076 MEDULLA-DECISION-ENGINE-R704.16 Rollback plan recorded at preview and run only when reversible, with its own live proof and an unchanged revision.
 - [ ] T1077 MEDULLA-DECISION-ENGINE-R704.17 Heal targets resolve from inventory records, never from labels alone.
 - [ ] T1078 MEDULLA-DECISION-ENGINE-R704.18 The auto-approve policy is a governed declaration.
 - [ ] T1079 MEDULLA-DECISION-ENGINE-R911.6 The AlertCase record, source-checked resolve and action withdraw.
