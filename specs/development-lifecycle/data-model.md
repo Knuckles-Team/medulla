@@ -91,7 +91,8 @@ Owner: `BuilderMachine::apply` in `crates/medulla-source-types/src/builder_machi
 Initial: Registered (set when the builder record is first written)
 Terminal: Retired
 Refusal: TRANSITION_REFUSED
-Illegal pairs: Registered+DrainRequested, Registered+Resumed, Active+Activated, Active+Retired, Draining+Activated, Retired+Activated, Retired+Resumed
+Illegal pairs: the 11 pairs Registered+DrainRequested, Registered+Resumed, Active+Activated, Active+Resumed, Active+Retired, Draining+Activated, Draining+DrainRequested, Retired+Activated, Retired+DrainRequested, Retired+Resumed, Retired+Retired
+
 ## Workspace records (R040)
 
 `Workspace` extends `bfo:0000031`. The kind `workspace` joins `LifecycleKind`. The closed fields are `schema_version`, `id`, `tenant`, `repository`, `branch`, `location`, `location_machine`, `principal`, `trust`, `state`, `updated_at`, `rev` and `seq`. The field `rev` is the host revision that orders facts. The field `location` holds `local`, `remote`, `container` or `cloud`. The field `seq` counts the stored events. The drafts of a workspace are the targets of its `holdsDraft` edges, so no field repeats them. The edges `checkoutOf`, `onBranch`, `atLocation`, `ownedBy`, `holdsDraft` and `acceptedFrom` join the closed edge set.

@@ -17,7 +17,7 @@ reads one snapshot and writes nothing; an unconnected side abstains.
 
 A side without a key node abstains with `Unconnected`
 (MEDULLA-SRC-AUTH-R006); a key node that fails the module shape refuses at
-import (MEDULLA-WORLD-VIEW-R005).
+import (MEDULLA-CQ-XSRC-R013).
 
 ## Authoritative types
 

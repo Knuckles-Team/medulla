@@ -220,3 +220,13 @@ none
 - Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
 - UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
 - The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `ARBORA-ACCEPTANCE-R006.9` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
+
+## Hardening decisions (3.3.7)
+
+- **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-source-types-machine` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
+- **D10. The showcase walks ride the existing method (`MEDULLA-CQ-XSRC-R040` to `R047`).** Each walk is one more closed question name of `CrossSourceQuestion`; a new served method per question is rejected because it would add 8 methods for one report shape. A MISSING hop is a `Disconnected` abstention inside a report, and the report withholds every check and action item while a hop is MISSING; refusing the whole call is rejected because the competency question asks which joins are missing.
+- **D11. The hop tables are public engine data (`MEDULLA-CQ-XSRC-R040`).** `data/showcase_walks.json` is the one source for Rust and Python; copying a private catalogue is rejected, and statistical and prover checks report `deferred` instead of running inside the walk.
+- **D12. `requiresNutrient` stays chain-free (`MEDULLA-CQ-XSRC-R050`).** The nutrient join reads the shared key node, following `MEDULLA-CQ-XSRC-R027`; adding a peer chain is rejected because it contradicts the declared domain and range.
+- **D13. The join questions read committed edges only (`MEDULLA-CQ-XSRC-R029.1`).** An approved edge or a key node edge is read from the graph; a similarity or label match is rejected, so an unlinked pair is `NotConnected`.
+- **D14. `shopping-item-link` is engine-local until the scion-sdk registry names it (`MEDULLA-CQ-XSRC-R031`).** The census of `MEDULLA-CQ-XSRC-R028` stays at 16 contracts.
+

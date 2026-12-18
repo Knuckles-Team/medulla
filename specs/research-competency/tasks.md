@@ -1,19 +1,229 @@
 # MEDULLA-CQ-RESEARCH tasks
 
 - [ ] T001 [P] [US1] MEDULLA-CQ-RESEARCH-R001.1 Add the research terms to research-v1.ttl
+  - Files: `crates/medulla-core/ontology/research-v1.ttl` (new: `crates/medulla-core/ontology/research-v1.ttl`), `crates/medulla-epistemic/src/evidence.rs`, `crates/medulla-core/ontology/content-v1.ttl`, `crates/medulla-core/ontology/retrieval-v1.ttl`, `crates/medulla-rdf/tests/research_declarations.rs` (new: `crates/medulla-rdf/tests/research_declarations.rs`)
+  - Types: Turtle in `research-v1.ttl`: 5 `owl:Class` (`:ResearchClaim`, `:Theme`, `:TestablePrediction`, `:EvidenceStatus`, `:ResearchLayer`); 8 `owl:NamedIndividual` (`:Established`, `:ActiveFrontier`, `:Unreplicated`, `:ExcludedByConservation`, `:NonFalsifiable`, `:LayerInterpretive`, `:LayerPattern`, `:LayerEmpirical`); 8 `owl:ObjectProperty` with the ranges of the row; 5 `owl:DatatypeProperty` (`:claimId`, `:quote`, `:span`, `:channel`, `:nextTest`, each `xsd:string`). Every term carries `rdfs:label` and `rdfs:comment`.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: a vocabulary file holds no lifecycle.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: the file ships in every build because `core_specs()` embeds it; no cargo feature, no knob.
+  - Semantics: concurrency: the module is composed once at startup behind the one-time initializer, so no lock is contended; idempotency: composing twice yields the same catalog; durability: the module text is compiled into the engine, nothing is written at run time.
+  - Limits: the file declares exactly 5 classes, 8 individuals and 13 properties; the test asserts these 26 IRIs each appear once.
+  - Observability: n/a: a compiled-in vocabulary emits no metric, log line or trace event.
+  - Security: the vocabulary is the same for every tenant and carries no tenant data; tenant isolation applies to the facts written with it, not to the terms.
+  - Out of scope: the shapes (`MEDULLA-CQ-RESEARCH-R001.2`) and the load entry (`MEDULLA-CQ-RESEARCH-R001.3`); the terms `:Document`, `:cites`, `:ResearchPaper` (core and content modules) and `:formalizes` (`MEDULLA-DECISION-ENGINE-R652.12`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf research_declarations` and `cargo nextest run -p medulla-epistemic status_individuals_match_the_verdict_variants`.
 - [ ] T002 [US1] MEDULLA-CQ-RESEARCH-R001.2 Add the claim-discipline shapes to research-v1.shapes.ttl (depends T001)
+  - Files: `crates/medulla-core/ontology/research-v1.shapes.ttl` (new: `crates/medulla-core/ontology/research-v1.shapes.ttl`), `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-rdf/tests/research_shapes.rs` (new: `crates/medulla-rdf/tests/research_shapes.rs`)
+  - Types: six SHACL `sh:NodeShape` in `research-v1.shapes.ttl`, one per code; six variants of `ServerErrorCode` in `server_error_code.rs`: `ResearchClaimUnsourced => "RESEARCH_CLAIM_UNSOURCED"`, `ResearchStatusOpenSet => "RESEARCH_STATUS_OPEN_SET"`, `ResearchExcludedUnlinked => "RESEARCH_EXCLUDED_UNLINKED"`, `ResearchUnreplicatedUntested => "RESEARCH_UNREPLICATED_UNTESTED"`, `ResearchLayerMismatch => "RESEARCH_LAYER_MISMATCH"`, `ResearchInterpretiveVerified => "RESEARCH_INTERPRETIVE_VERIFIED"`.
+  - Wire: n/a: no method changes; the codes ride the existing `SourceIngest` refusal. Wire change: no.
+  - Refusal triggers: RESEARCH_CLAIM_UNSOURCED: a `:ResearchClaim` with `:hasStatus` has no `:quote` or no `:span` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_STATUS_OPEN_SET: `:hasStatus` points at an IRI outside the five individuals (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_EXCLUDED_UNLINKED: status `:ExcludedByConservation` with no `:conservationFact` or no `:reinterpretation` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_UNREPLICATED_UNTESTED: status `:Unreplicated` with no `:predicts` edge to a `:TestablePrediction` that has a `:nextTest` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_LAYER_MISMATCH: status `:NonFalsifiable` without `:hasLayer :LayerInterpretive` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_INTERPRETIVE_VERIFIED: a claim with `:hasLayer :LayerInterpretive` holds a `:verifiedBy` edge (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: a refused statement is never graph data and nothing is stored for it. Migration: none.
+  - Flags: the cargo feature `shacl` of `medulla-h-sparql` (in `full`); no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: six shapes; a batch of at most 10,000 statements validates in p99 at most 200 ms; a refused batch commits 0 statements.
+  - Observability: metric `medulla_research_shape_refusals_total{code}`, log line `research_fact_refused` with fields `code` and `claim_id`.
+  - Security: admission runs under scope `source:ingest`; tenant isolation: a shape sees only the request tenant's graph.
+  - Out of scope: the vocabulary (`MEDULLA-CQ-RESEARCH-R001.1`); the admission engine itself (`MEDULLA-INGEST-WORKER-R921.4`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf,shacl research_shapes`.
 - [ ] T003 [US1] MEDULLA-CQ-RESEARCH-R001.3 Load the research ontology at bootstrap (depends T001, T002)
+  - Files: `crates/medulla-graph-schema-sources/src/lib.rs`, `crates/medulla-core/ontology/research-v1.ttl` (new: `crates/medulla-core/ontology/research-v1.ttl`), `crates/medulla-core/ontology/research-v1.shapes.ttl` (new: `crates/medulla-core/ontology/research-v1.shapes.ttl`), `crates/medulla-rdf/tests/research_declarations.rs` (new: `crates/medulla-rdf/tests/research_declarations.rs`)
+  - Types: two new `CoreSpec` entries in `core_specs()` (`crates/medulla-graph-schema-sources/src/lib.rs`): module `research` version 1 and module `research-shapes` version 1, copied from the `supply_chain` and `supply_chain-shapes` entries.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: module registration holds no lifecycle.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature; the entries are in every build.
+  - Semantics: concurrency: `core_specs()` is a static list read by one startup composition, so no lock is contended; idempotency: composing twice yields the same catalog; durability: the entries are compiled in and nothing is written at run time.
+  - Limits: the catalog gains exactly 2 modules; the research module lists each of its 26 IRIs exactly once.
+  - Observability: n/a: startup composition logs through the existing `schema_compose` line and adds no name.
+  - Security: the modules are tenant-independent vocabulary; tenant isolation applies to the facts, not to the module list.
+  - Out of scope: the terms and shapes themselves (`MEDULLA-CQ-RESEARCH-R001.1`, `MEDULLA-CQ-RESEARCH-R001.2`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf research_declarations` and `cargo nextest run -p medulla-graph-schema-sources`.
 - [ ] T004 [P] [US1] MEDULLA-CQ-RESEARCH-R002.1 Add the ResearchEvidenceReport model and its refusals (depends T001)
+  - Files: `crates/medulla-source-types/src/research_report.rs` (new: `crates/medulla-source-types/src/research_report.rs`), `crates/medulla-source-types/src/lib.rs`, `crates/medulla-source-types-machine/src/supply_chain_report.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`
+  - Types: in `research_report.rs`: `pub struct ResearchEvidenceReport { pub rows: Vec<ResearchClaimRow>, pub sources_used: Vec<SourceUsed>, pub abstentions: Vec<ResearchAbstention> }`; `pub struct ResearchClaimRow { pub claim_id: String, pub quote: String, pub span: String, pub channel: Option<String>, pub source_document: String, pub layer: String, pub status: String, pub verified_by: Vec<String>, pub predictions: Vec<String>, pub next_test: Option<String>, pub receipts: Vec<String> }`; `pub enum ResearchAbstention { Source(ReportAbstention), EngineUnavailable { method: String }, NoPrediction { claim_id: String }, Unanswerable { term: String } }`; `pub fn build_row(...) -> Result<ResearchClaimRow, ResearchReportError>` that refuses an empty `quote` or `span`. `SourceUsed` and `ReportAbstention` are reused from `medulla-source-types-machine`.
+  - Wire: the types are the response body of `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`); serde field names equal the Rust names in snake_case and `ResearchAbstention` is externally tagged by variant name. Wire change: no (new type behind a new method).
+  - Refusal triggers: RESEARCH_CLAIM_UNSOURCED: `build_row` is called with an empty `quote` or an empty `span` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: the cargo feature `contract-schema` of `medulla-source-types` derives `JsonSchema` for the types; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: a row holds a `quote` of at most 65,536 bytes; a report holds at most 1,000 rows (see `MEDULLA-CQ-RESEARCH-R003`).
+  - Observability: n/a: the type module emits no metric, log line or trace event.
+  - Security: a report holds only rows of the request tenant because the assembler reads the tenant-bound graph; tenant isolation is the caller's, not the type's.
+  - Out of scope: the assembly (`MEDULLA-CQ-RESEARCH-R002.2`) and the handler (`MEDULLA-CQ-RESEARCH-R003`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-source-types research_report`.
 - [ ] T005 [US2] MEDULLA-CQ-RESEARCH-R002.2 Assemble the report deterministically from ingested facts (depends T004)
+  - Files: `crates/medulla-source-types/src/research_report.rs` (new: `crates/medulla-source-types/src/research_report.rs`), `crates/medulla-source-types/src/lib.rs`
+  - Types: `pub fn assemble_research_report(facts: &[ResearchFact], claims: &[ProvenClaimRow], sources: &[SourceUsed], abstentions: Vec<ResearchAbstention>) -> ResearchEvidenceReport` in `research_report.rs`; `ResearchFact` is the plain node-and-edge view of one `:ResearchClaim`, `ProvenClaimRow` is the `ProvenClaim` of `MEDULLA-DECISION-ENGINE-R652.13` as read.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: the function sorts at most 1,000 rows in O(n log n); p99 at most 5 ms for 1,000 rows; rows beyond 1,000 are dropped after sorting and one `Unanswerable{term: "row_limit"}` is added.
+  - Observability: n/a: a pure function emits no metric, log line or trace event.
+  - Security: the function is pure and holds no tenant data between calls; the caller passes only request-tenant rows.
+  - Out of scope: reading the facts (`MEDULLA-CQ-RESEARCH-R003`); the row model (`MEDULLA-CQ-RESEARCH-R002.1`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-source-types research_report`.
 - [ ] T006 [P] [US1] MEDULLA-CQ-RESEARCH-R005 Source-authority seed for the research concepts (depends T001)
+  - Files: `crates/medulla-rdf/tests/fixtures/research_authority_seed.ttl` (new: `crates/medulla-rdf/tests/fixtures/research_authority_seed.ttl`), `crates/medulla-rdf/tests/source_authority_fixture.rs`, `crates/medulla-virtual-graph/src/source_selection.rs`, `crates/medulla-h-query/src/query/dispatch.rs`, `tests/federated/test_source_coverage_served.py` (new: `tests/federated/test_source_coverage_served.py`), `tests/federated` (new: `tests/federated`)
+  - Types: n/a: the seed is Turtle that reuses `vg:SourceConnection` and `vg:SourceAuthority`; the planner type is `CoverageFixture` of `source_selection.rs`.
+  - Wire: `Method::SourceCoverage` (owned by `MEDULLA-SRC-AUTH-R004.6.1`), request `concept: String`, response the coverage verdict with the selected source; no field is added. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: the seed holds 3 `vg:SourceConnection` rows and 4 `vg:SourceAuthority` rows; a verdict answers in p99 at most 20 ms.
+  - Observability: metric `medulla_source_coverage_total{concept,outcome}` owned by `MEDULLA-SRC-AUTH-R004.6.1`; this row adds no name.
+  - Security: requires scope `federation:read`; tenant isolation: authority rows are read from the request tenant's graph only.
+  - Out of scope: the planner (`MEDULLA-SRC-AUTH-R005.1`) and the abstention reasons (`MEDULLA-SRC-AUTH-R006.2`); no connector code.
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf source_authority_fixture` and `pytest tests/federated/test_source_coverage_served.py -q -k research_concept`.
 - [ ] T007 [P] [US2] MEDULLA-CQ-RESEARCH-R006 Class-only question fixtures (depends T001, T006)
+  - Files: `crates/medulla-rdf/tests/research_query_fixtures.rs` (new: `crates/medulla-rdf/tests/research_query_fixtures.rs`), `crates/medulla-rdf/tests/fixtures/research_status_report.sparql` (new: `crates/medulla-rdf/tests/fixtures/research_status_report.sparql`), `crates/medulla-rdf/tests/fixtures/research_theme_overlap.sparql` (new: `crates/medulla-rdf/tests/fixtures/research_theme_overlap.sparql`), `crates/medulla-rdf/tests/fixtures/research_open_predictions.sparql` (new: `crates/medulla-rdf/tests/fixtures/research_open_predictions.sparql`), `crates/medulla-rdf/tests/fixtures/research_machine_checked.sparql` (new: `crates/medulla-rdf/tests/fixtures/research_machine_checked.sparql`), `crates/medulla-rdf/tests/fixtures/research_citation_agreement.sparql` (new: `crates/medulla-rdf/tests/fixtures/research_citation_agreement.sparql`), `crates/medulla-virtual-graph/src/source_selection.rs`
+  - Types: n/a: the row adds five text fixtures and one test; the planner entry is `plan_fixture_for` of the test support.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: exactly 5 fixtures; each query names at most 5 classes and 0 connectors; each parses in under 50 ms.
+  - Observability: n/a: a fixture test emits no metric, log line or trace event.
+  - Security: fixtures hold no tenant data; tenant isolation is exercised by `MEDULLA-CQ-RESEARCH-R003`.
+  - Out of scope: serving the queries (`MEDULLA-CQ-RESEARCH-R003`); the authority seed (`MEDULLA-CQ-RESEARCH-R005`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-rdf --features rdf,sparql research_query_fixtures`.
 - [ ] T008 [US1] MEDULLA-CQ-RESEARCH-R003 Serve the five research questions (depends T005, T006, T007)
+  - Files: `crates/medulla-h-sparql/src/research_evidence.rs` (new: `crates/medulla-h-sparql/src/research_evidence.rs`), `crates/medulla-h-sparql/src/lib.rs`, `crates/medulla-h-sparql/src/rdf/dispatch.rs`, `crates/medulla-h-sparql/src/cross_source_question.rs`, `crates/medulla-protocol-types/src/protocol/method/method_10.rs`, `crates/medulla-capabilities/src/domains/query.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-server-auth/src/access/read_classification.rs`, `crates/medulla-source-types/src/research_report.rs` (new: `crates/medulla-source-types/src/research_report.rs`), `crates/medulla-types-contract/src/contract/server_error_code.rs`, `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`)
+  - Types: `pub fn handle(req_id: RequestId, core: &GraphCore, read_authority: GraphReadAuthority<'_>, question: &str) -> Response` in `research_evidence.rs`, mirroring `cross_source_question::handle`; `enum ResearchQuestion { StatusReport, ThemeOverlap, OpenPredictions, MachineChecked, CitationAgreement }` with `fn parse(&str) -> Option<ResearchQuestion>`.
+  - Wire: new variant `Method::ResearchEvidence { question: String }` in `method_10.rs` beside `CrossSourceQuestion`; the question string is one of `status_report`, `theme_overlap`, `open_predictions`, `machine_checked`, `citation_agreement`; the response is `ResearchEvidenceReport` (`MEDULLA-CQ-RESEARCH-R002.1`). Wire change: yes (new method; no released shape changes).
+  - Refusal triggers: RESEARCH_UNKNOWN_QUESTION: `question` is not one of the five names (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`). A report with abstentions is returned, never an error.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: cargo feature `sparql` of `medulla-h-sparql`; the `machine_checked` question needs feature `epistemic`, and without it answers the abstention `EngineUnavailable{method: "Claims"}`.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: at most 1,000 rows per report and at most 64 KiB per `quote`; a report over 1,000 rows is cut at 1,000 in `claim_id` order with a typed abstention `Unanswerable{term: "row_limit"}`; one question answers in p99 at most 100 ms over the 36-node corpus.
+  - Observability: metric `medulla_research_evidence_total{question,outcome}` (outcome `answered`, `abstained`, `refused`), log line `research_evidence_served`, trace event `research.evidence`.
+  - Security: the served read requires scope `federation:read` and the claims read requires `agent:claim-read`; tenant isolation: every read is bounded to the request tenant, and a second tenant sees no row.
+  - Out of scope: the abstention mapper (`MEDULLA-CQ-RESEARCH-R004`), the authority seed (`MEDULLA-CQ-RESEARCH-R005`), the Arbora door (`MEDULLA-CQ-RESEARCH-R010`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research_competency/test_competency_served.py -q -k question_served` and `cargo nextest run -p medulla-h-sparql --features sparql,epistemic research_evidence`.
 - [ ] T009 [US3] MEDULLA-CQ-RESEARCH-R004 Typed abstentions carry every missing thing (depends T004, T008)
+  - Files: `crates/medulla-h-sparql/src/research_evidence.rs` (new: `crates/medulla-h-sparql/src/research_evidence.rs`), `crates/medulla-h-sparql/tests/research_abstentions.rs` (new: `crates/medulla-h-sparql/tests/research_abstentions.rs`), `crates/medulla-h-sparql/tests` (new: `crates/medulla-h-sparql/tests`), `crates/medulla-source-types/src/research_report.rs` (new: `crates/medulla-source-types/src/research_report.rs`), `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`)
+  - Types: `pub fn abstentions_from(missing: &MissingInputs) -> Vec<ResearchAbstention>` in `research_evidence.rs`; `pub struct MissingInputs { pub unconnected: Vec<String>, pub unapproved: Vec<String>, pub claims_refusal: Option<String>, pub claims_without_prediction: Vec<String>, pub unknown_terms: Vec<String> }`.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: at most 1,000 abstentions per report; one abstention per missing item, sorted by variant then name; p99 at most 5 ms.
+  - Observability: metric `medulla_research_abstentions_total{kind}` with kind `source`, `engine_unavailable`, `no_prediction`, `unanswerable`; log line `research_abstained`.
+  - Security: the served read requires scope `federation:read` and the claims read requires `agent:claim-read`; tenant isolation: every read is bounded to the request tenant, and a second tenant sees no row.
+  - Out of scope: the source reasons themselves (`MEDULLA-SRC-AUTH-R006.1`, `MEDULLA-CQ-XSRC-R006.3`); the report model (`MEDULLA-CQ-RESEARCH-R002.1`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-h-sparql --features sparql research_abstentions` and `pytest tests/research_competency/test_competency_served.py -q -k engine_refusal`.
 - [ ] T010 [US1] MEDULLA-CQ-RESEARCH-R007 Acceptance on a recorded research corpus (depends T008, T009)
+  - Files: `tests/research_competency/fixtures/recorded_corpus.json` (new: `tests/research_competency/fixtures/recorded_corpus.json`), `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency/test_competency_client.py` (new: `tests/research_competency/test_competency_client.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`), `medulla/client.py`
+  - Types: n/a: the row adds no Rust or Python type beyond the ones named in Files.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: 36 nodes and 57 edges ingested; case timeout 120 s; the client case timeout 300 s.
+  - Observability: n/a: the case emits no metric of its own; a failing assertion names `question=<kind>`.
+  - Security: the served read requires scope `federation:read` and the claims read requires `agent:claim-read`; tenant isolation: every read is bounded to the request tenant, and a second tenant sees no row.
+  - Out of scope: the handler (`MEDULLA-CQ-RESEARCH-R003`); promotion rules (`MEDULLA-CQ-RESEARCH-R011`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research_competency/test_competency_served.py -q -k status_report_cites` and `pytest tests/research_competency/test_competency_client.py -q -k exit_gate`.
 - [ ] T011 [US4] MEDULLA-CQ-RESEARCH-R008 The machine-checked question projects ProvenClaims (depends T008)
+  - Files: `crates/medulla-h-sparql/src/research_evidence.rs` (new: `crates/medulla-h-sparql/src/research_evidence.rs`), `crates/medulla-epistemic/src/claims.rs`, `crates/medulla-decision-statistical-types/src/claims.rs`, `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`)
+  - Types: `fn join_proven(claims: &[ProvenClaim], facts: &[ResearchFact]) -> Vec<ResearchClaimRow>` in `research_evidence.rs`; `ProvenClaim { claim_id, declaration, checker_id, toolchain_version, artifact_digest, axioms, standing }` is the existing type of `ClaimOp::ProvenClaims` (`MEDULLA-DECISION-ENGINE-R652.13`).
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: the cargo feature `epistemic` of `medulla-h-sparql`; without it the question abstains `EngineUnavailable`.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: `ProvenClaims` is read with `limit` 1000 (its ceiling); one join pass of at most 1,000 rows, p99 at most 20 ms.
+  - Observability: metric `medulla_research_evidence_total{question,outcome}`, log line `research_evidence_served` with fields `question`, `rows`, `abstentions`, trace event `research.evidence` on the request span.
+  - Security: requires `agent:claim-read` for the claims read and `federation:read` for the question; tenant isolation: `ProvenClaims` lists only the request tenant's claims.
+  - Out of scope: proof checking (`MEDULLA-LEAN-JUSTIFICATION-R012`) and the standing rule (`MEDULLA-DECISION-ENGINE-R652.11`); no receipt store here.
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research_competency/test_competency_served.py -q -k machine_checked` and `cargo nextest run -p medulla-h-sparql --features sparql,epistemic research_evidence`.
 - [ ] T012 [US1] MEDULLA-CQ-RESEARCH-R009 Hot-path proof for the research questions (depends T010, T011)
+  - Files: `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency/test_competency_client.py` (new: `tests/research_competency/test_competency_client.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`), `crates/medulla-decision-statistical-types/src/claims.rs`, `medulla/client.py`
+  - Types: n/a: the row adds no Rust or Python type beyond the ones named in Files.
+  - Wire: n/a: the row adds no served method or field. Wire change: no.
+  - Refusal triggers: PROOF_RECEIPT_INVALID: the journey records a malformed receipt through `Method::Claims` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); RESEARCH_CLAIM_UNSOURCED: the journey ingests a status fact with no quote (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the journey checks the claim states of `MEDULLA-DECISION-ENGINE-R805` but owns no lifecycle.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: one journey of 7 steps; case timeout 300 s; 2 tenants.
+  - Observability: n/a: the journey emits no metric of its own; each step names itself in its assertion message.
+  - Security: the journey registers 2 tenants with their own graphs; tenant B holds scope `federation:read` and sees 0 rows of tenant A.
+  - Out of scope: the unit rows it composes (`MEDULLA-CQ-RESEARCH-R007`, `MEDULLA-CQ-RESEARCH-R008`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research_competency/test_competency_served.py -q -k research_journey` and `pytest tests/research_competency/test_competency_client.py -q -k journey_over_client`.
 - [ ] T013 [US1] MEDULLA-CQ-RESEARCH-R010 The served door through Arbora (depends T008)
+  - Files: `specs/research-competency/contracts/arbora-research-door.md` (new: `specs/research-competency/contracts/arbora-research-door.md`), `crates/medulla-h-sparql/tests/research_method_surface.rs` (new: `crates/medulla-h-sparql/tests/research_method_surface.rs`), `crates/medulla-h-sparql/tests` (new: `crates/medulla-h-sparql/tests`), `crates/medulla-protocol-types/src/protocol/method/method_10.rs`
+  - Types: n/a: the row adds no Rust or Python type beyond the ones named in Files.
+  - Wire: the door passes `Method::ResearchEvidence { question }` of `MEDULLA-CQ-RESEARCH-R003` unchanged and returns `ResearchEvidenceReport` unchanged; no field is added here. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: the door adds 0 rows and 0 fields; the method answers in p99 at most 100 ms.
+  - Observability: the Arbora tool owns its metric names (`ARBORA-FLEET-R052.6`); the engine side is `medulla_research_evidence_total{question,outcome}`.
+  - Security: the door forwards the caller's verified tenant; tenant isolation: the engine reads only that tenant. The Arbora scope rule is owned by `ARBORA-FLEET-R052.6`.
+  - Out of scope: the Arbora intent tool, registry and admission (owner `ARBORA-FLEET-R052.6`).
+  - Docs: `specs/research-competency/contracts/arbora-research-door.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `cargo nextest run -p medulla-h-sparql --features sparql research_method_surface`.
 - [ ] T014 [US1] MEDULLA-CQ-RESEARCH-R001 Register the spec in specs/README.md and run the public-spec gate
 - [ ] T015 [US2] MEDULLA-CQ-RESEARCH-R011 Status gates entry, promotion and reporting (depends T002, T005, T010)
 - [ ] T016 [US1] MEDULLA-CQ-RESEARCH-R012 Add the general research request kind to the served door. Bound to tests/research_competency/test_competency_served.py::test_a_general_request_runs_the_loop.
+  - Files: `crates/medulla-h-sparql/src/research_evidence.rs` (new: `crates/medulla-h-sparql/src/research_evidence.rs`), `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`)
+  - Types: `pub struct ResearchRequest { pub question: String, pub sources: Vec<String>, pub all_admitted: bool }` and `pub fn admit_research_request(req: &ResearchRequest, admitted: &[String]) -> Result<Vec<String>, ResearchRequestError>` in `research_evidence.rs`; a source node carries the properties `connector`, `tool`, `read_time_ms: u64`, `content_digest` (64 hex characters).
+  - Wire: the request kind `research_request` is added to the intake of `MEDULLA-CQ-RESEARCH-R010` with fields `question`, `sources`, `all_admitted`; the response is the report of `MEDULLA-CQ-RESEARCH-R002.1`. Wire change: yes (new request kind).
+  - Refusal triggers: RESEARCH_REQUEST_UNADMITTED: the request kind is outside the admitted set, a named connector is not in the admitted list, or `sources` holds more than 8 entries (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: each acquired item is one source `Document` node written through `SourceIngest` with the 4 provenance properties; Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: sources are called one after another in the order given, so no two writes interleave; idempotency: a source node's id derives from `content_digest`, so reading the same content twice stores one node; durability: each source node is committed before its finding cites it.
+  - Limits: at most 8 sources per request; at most 20 results per source; a request runs for at most 600 s and then stops with the findings so far; a 9th source refuses.
+  - Observability: metric `medulla_research_request_total{outcome}`, log line `research_request_admitted` with `sources`, trace event `research.request`.
+  - Security: requires scope `source:ingest` for the store and `federation:read` for the report; tenant isolation: source nodes are written to the request tenant's graph only.
+  - Out of scope: the loop, citation writer and tool routing of `MEDULLA-SDLC-R016.2`, `MEDULLA-SDLC-R016.3`; the connectors themselves.
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research_competency/test_competency_served.py -q -k general_request or any_admitted_connector`.
 - [ ] T016 [US1] MEDULLA-CQ-RESEARCH-R013 Serve showcase question UC-Q6 (paper result and code agreement) with its checks and gated actions (depends T008)
+  - Files: `tests/research/test_showcase_ucq6_served.py` (new: `tests/research/test_showcase_ucq6_served.py`), `tests/research/fixtures/ucq6_hops.json` (new: `tests/research/fixtures/ucq6_hops.json`), `tests/research` (new: `tests/research`), `tests/research/fixtures` (new: `tests/research/fixtures`), `crates/medulla-h-sparql/src/research_evidence.rs` (new: `crates/medulla-h-sparql/src/research_evidence.rs`), `crates/medulla-types-contract/src/contract/server_error_code.rs`
+  - Types: `pub fn walk_ucq6(hops: &[Hop], graph: &GraphCore) -> Ucq6Report` in `research_evidence.rs`; `Hop { from_class, edge, to_class, marked_missing: bool }`; `Ucq6Report { theorem_verdict, disagreeing_lines: Vec<String>, hop_states: Vec<HopState>, actions: Vec<GatedAction>, abstentions: Vec<ResearchAbstention> }`; `HopState` is `joined` or `missing`.
+  - Wire: the question name `uc_q6` is a sixth value of the `question` string of `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`); the response is the report of `MEDULLA-CQ-RESEARCH-R002.1` extended by the `Ucq6Report` fields in a `ucq6` member. Wire change: yes (new optional response member).
+  - Refusal triggers: RESEARCH_CLAIM_UNSOURCED: the theorem claim row is built with an empty `quote` or `span` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`). A hop marked MISSING answers a typed abstention, never an error.
+  - Machine: n/a: the row holds no lifecycle; a research fact keeps the status it was admitted with.
+  - Storage: n/a: the row stores nothing of its own; research facts are ordinary graph nodes and edges. Migration: none.
+  - Flags: no cargo feature of its own; built in every profile that includes `medulla-h-sparql` with the feature `sparql`; no knob.
+  - Semantics: concurrency: reads run on one graph snapshot and take no lock, writes go through the single graph writer lane; idempotency: re-ingesting the same fact set creates no second node because ids derive from `claimId`, and a repeated read returns identical bytes; durability: ingest commits before it returns and reads write nothing.
+  - Limits: 22 hops; the walk issues at most 22 `ASK` queries; p99 at most 500 ms; at most 50 disagreeing lines returned.
+  - Observability: metric `medulla_research_evidence_total{question="uc_q6",outcome}`, log line `research_ucq6_walked` with `joined` and `missing` counts.
+  - Security: requires `federation:read` and `agent:claim-read`; tenant isolation: the walk reads the request tenant's graph and claims only; the gated actions are proposals and write nothing.
+  - Out of scope: filing spec rows and opening issues (the actions are proposals gated by their owners); the machine check itself (`MEDULLA-CQ-RESEARCH-R008`).
+  - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
+  - Accept: `pytest tests/research/test_showcase_ucq6_served.py -q -k ucq6_paper_reproduction_walk`.
