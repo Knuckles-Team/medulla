@@ -25,7 +25,10 @@ use medulla_mutation_types::{
 };
 use medulla_types_contract::contract::ResourceId;
 
-use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, SECOND_APPROVER, TENANT};
+use super::{
+    bind, build_pack, imported, imported_as, ok, tool, Content, Served, ADMIN, SECOND_APPROVER,
+    TENANT,
+};
 use medulla_h_admin::connector_pack_projection::worker::sweep;
 use medulla_h_admin::connector_pack_projection::worker::CONSUMER;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
@@ -1033,12 +1036,15 @@ async fn set_pack_admin(served: &Served, agent_id: &str, held: bool) {
     use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     let mut state = served.state.write().await;
-    let mut identity = state.isolation.get_identity(agent_id).unwrap_or(AgentIdentity {
-        agent_id: agent_id.to_string(),
-        role: AgentRole::Agent,
-        teams: Vec::new(),
-        roles: Vec::new(),
-    });
+    let mut identity = state
+        .isolation
+        .get_identity(agent_id)
+        .unwrap_or(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
     identity.roles.retain(|role| role != PACK_ADMIN_ROLE);
     if held {
         identity.roles.push(PACK_ADMIN_ROLE.to_string());

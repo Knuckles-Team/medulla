@@ -252,11 +252,13 @@ fn load_shacl_data(
     }
     if let Some(triples) = data.triples {
         return super::typed_triples::graph_from_typed_triples(triples)
-            .map_err(|error| format!("ShaclValidate: bad data_triples: {error}"));
+            .map_err(|error| format!("ShaclValidate: bad data_triples: {error}"))
+            .and_then(stamp_authored_surface);
     }
     if has_turtle {
         return medulla_shacl::graph_from_turtle(data.turtle)
-            .map_err(|error| format!("ShaclValidate: bad data graph: {error}"));
+            .map_err(|error| format!("ShaclValidate: bad data graph: {error}"))
+            .and_then(stamp_authored_surface);
     }
     let triples = medulla_rdf::mapping::export_triples(core, graph_name)
         .map_err(|error| format!("ShaclValidate: export live graph: {error}"))?;
@@ -265,6 +267,28 @@ fn load_shacl_data(
         graph.insert(triple);
     }
     Ok(graph)
+}
+
+/// An inline data graph with the engine's connector-surface stamps added
+/// (MEDULLA-TYPED-PACKS-R102.8): the shapes ask for the stamped identity of a
+/// tool, and an author never writes it, so the data is checked in the form the
+/// projection would store. A graph that authors a stamped property is refused.
+/// A graph with no connector-surface node is returned as it came.
+#[cfg(feature = "shacl")]
+fn stamp_authored_surface(
+    graph: medulla_rdf::oxrdf::Graph,
+) -> Result<medulla_rdf::oxrdf::Graph, String> {
+    let authored: Vec<_> = graph.iter().map(|triple| triple.into_owned()).collect();
+    let stamped =
+        medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::stamp_authored(
+            authored,
+        )
+        .map_err(|refusal| format!("{refusal} (ShaclValidate)"))?;
+    let mut out = medulla_rdf::oxrdf::Graph::new();
+    for triple in &stamped {
+        out.insert(triple);
+    }
+    Ok(out)
 }
 
 /// The `ShaclValidate` wire body of an engine SHACL report.

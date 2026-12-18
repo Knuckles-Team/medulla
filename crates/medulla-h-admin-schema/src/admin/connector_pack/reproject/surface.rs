@@ -10,80 +10,18 @@
 
 use std::sync::Arc;
 
-use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::{PackEntryKind, SeedImportReceipt};
-use medulla_persistence_catalog_ledgers::connector_pack::projection::{
-    ConnectorPackProjectionPlan, PackSurfaceMember,
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan;
+use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::{
+    authored_stamp_violation, stamped,
 };
 use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
 
 use crate::admin::connector_pack::surface_vocab::{link_object, CP, RDF_TYPE};
 use crate::graph_schema::PackSchemaDocument;
 
-const XSD_INTEGER: &str = "http://www.w3.org/2001/XMLSchema#integer";
-
-/// The class the engine types each surface member with.
-fn surface_class(kind: PackEntryKind) -> &'static str {
-    match kind {
-        PackEntryKind::Tool => "SurfaceTool",
-        PackEntryKind::Prompt => "SurfacePrompt",
-        PackEntryKind::Skill => "SurfaceSkill",
-        _ => "Connector",
-    }
-}
-
-/// The lifecycle literal a node carries.
-fn lifecycle_label(lifecycle: AgentLibraryLifecycle) -> &'static str {
-    match lifecycle {
-        AgentLibraryLifecycle::Published => "active",
-        AgentLibraryLifecycle::Retired => "retired",
-        AgentLibraryLifecycle::Withdrawn => "withdrawn",
-    }
-}
-
 fn cp(local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{CP}{local}"))
-}
-
-fn node_of(member: &PackSurfaceMember) -> Result<NamedNode, String> {
-    NamedNode::new(&member.uri).map_err(|error| {
-        format!(
-            "PACK_PROJECTION_SURFACE_IRI_INVALID: member '{}' is not an IRI: {error}",
-            member.uri
-        )
-    })
-}
-
-fn stamp(subject: &NamedNode, predicate: &str, value: Literal) -> Triple {
-    Triple::new(subject.clone(), cp(predicate), Term::from(value))
-}
-
-/// The triples the engine stamps on one member's node.
-fn stamped(member: &PackSurfaceMember, digest: &str) -> Result<Vec<Triple>, String> {
-    let node = node_of(member)?;
-    let revision = Literal::new_typed_literal(
-        member.entry_revision.to_string(),
-        NamedNode::new_unchecked(XSD_INTEGER),
-    );
-    Ok(vec![
-        Triple::new(
-            node.clone(),
-            NamedNode::new_unchecked(RDF_TYPE),
-            Term::from(cp(surface_class(member.kind))),
-        ),
-        stamp(
-            &node,
-            "componentId",
-            Literal::new_simple_literal(&member.component_id),
-        ),
-        stamp(&node, "entryRevision", revision),
-        stamp(&node, "packDigest", Literal::new_simple_literal(digest)),
-        stamp(
-            &node,
-            "lifecycle",
-            Literal::new_simple_literal(lifecycle_label(member.lifecycle)),
-        ),
-    ])
 }
 
 /// The surface links the pack ontologies declare, in document order.
@@ -106,6 +44,9 @@ fn pack_triples(ontologies: &[PackSchemaDocument]) -> Result<Vec<Triple>, String
     let mut triples = Vec::new();
     for document in ontologies {
         triples.extend(medulla_rdf::mapping::parse_turtle(&document.body)?);
+    }
+    if let Some(refusal) = authored_stamp_violation(&triples) {
+        return Err(refusal);
     }
     Ok(triples)
 }

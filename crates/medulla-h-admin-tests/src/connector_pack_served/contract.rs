@@ -90,6 +90,26 @@ async fn pack_class_without_core_path_is_refused() {
     assert_eq!(codes, [PackViolationCode::OntologyOrphan]);
 }
 
+// spec: MEDULLA-TYPED-PACKS-R102.8
+#[tokio::test]
+async fn an_authored_stamped_property_is_refused_and_leaves_no_head() {
+    for (connector, property) in [
+        ("r102-forged-id", "componentId \"pack:forged\""),
+        ("r102-forged-rev", "entryRevision 9"),
+        ("r102-forged-digest", "packDigest \"forged\""),
+        ("r102-forged-life", "lifecycle \"active\""),
+    ] {
+        let statements = format!(
+            "{ORDER_CLASS}<tool://{connector}/a> cp:operatesOn ex:Order ; cp:{property} .\n"
+        );
+        assert_eq!(
+            refusal_codes(connector, &statements).await,
+            [PackViolationCode::ContractShaclViolation],
+            "{property}"
+        );
+    }
+}
+
 // spec: MEDULLA-TYPED-PACKS-R102.5
 #[tokio::test]
 async fn surface_refusals_leave_state_unchanged() {

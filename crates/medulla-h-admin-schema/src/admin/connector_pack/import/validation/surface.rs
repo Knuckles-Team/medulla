@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use medulla_catalog_types::connector_pack::PackViolationCode;
+use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored_stamp_violation;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use super::super::contract_rdf::segment;
@@ -57,6 +58,9 @@ impl Scope<'_> {
     }
 
     fn check(&self, triple: &Triple) -> Option<Refusal> {
+        if let Some(detail) = authored_stamp_violation(std::slice::from_ref(triple)) {
+            return Some((PackViolationCode::ContractShaclViolation, detail));
+        }
         let required = link_object(triple.predicate.as_str())?;
         let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
             return None;
