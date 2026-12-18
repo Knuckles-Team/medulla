@@ -42,6 +42,8 @@ pub mod importer_migration;
 mod open_tests;
 mod pins;
 pub mod projection;
+#[cfg(feature = "rdf")]
+pub mod surface_stamp;
 pub mod release;
 pub mod undecodable;
 

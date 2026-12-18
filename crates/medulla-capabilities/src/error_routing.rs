@@ -366,7 +366,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
-    ("ShaclValidate", &["RDF_BODY_TOO_LARGE"]),
+    (
+        "ShaclValidate",
+        &["RDF_BODY_TOO_LARGE", "CONTRACT_SHACL_VIOLATION"],
+    ),
     // MEDULLA-FEDERATED-QUERY-R747.2: the staged bulk write refuses by stage, order, size,
     // parse, digest and the staged commit of R879.
     (
