@@ -125,6 +125,43 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - Cross-repo consumers: ARBORA-OPS-R959.2 consumes MEDULLA-MACHINE-R007, ARBORA-OPS-R959.7 consumes MEDULLA-MACHINE-R006.4, and ARBORA-OPS-R959.13 consumes MEDULLA-MACHINE-R010. Each consumer holds the seam contract in its own repository.
 - Device profile entry: `crates/medulla-source-types-machine/src/machine/` (new `profile.rs`) beside `identity.rs` and `lifecycle.rs`. The probe source is `tunnel_manager/system_intelligence.py` (`get_hardware_inventory`), owned by CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
 - Consumer: MEDULLA-NETWORK-DESIGN-R003.1 reads the profile.
+<!-- frag:MEDULLA-MACHINE-R004.4 -->
+- Probe snapshot terms: `crates/medulla-core/ontology/machine-v1.ttl:68` (`:ProbeSnapshot`), `:145` (`:observes`), `:371` (`:probeKind`), `:377` (`:connector`).
+- Dependencies: MEDULLA-MACHINE-R004.1, MEDULLA-MACHINE-R004.2, MEDULLA-MACHINE-R004.3.
+<!-- /frag:MEDULLA-MACHINE-R004.4 -->
+<!-- frag:MEDULLA-MACHINE-R012.1 -->
+- Hosts parser: `crates/medulla-source-types-machine/src/machine/hosts.rs:45` (`HostEntry`), `:102` (`HostsFileRefusalReason`), `:203` (`parse_hosts_file`), `:534` (`normalize_hosts_file`), `:585` (`hosts_digest`).
+- Dependencies: MEDULLA-MACHINE-R006.1, MEDULLA-MACHINE-R006.2.
+<!-- /frag:MEDULLA-MACHINE-R012.1 -->
+<!-- frag:MEDULLA-MACHINE-R012.2 -->
+- Shape and ontology: `crates/medulla-core/ontology/machine-v1.shapes.ttl:12` (`:MachineShape`), `crates/medulla-core/ontology/machine-v1.ttl`.
+- Dependencies: MEDULLA-MACHINE-R012.1, MEDULLA-MACHINE-R006.2, MEDULLA-MACHINE-R007.
+- The refusal code is new here; MEDULLA-NETWORK-DESIGN-R001.2 declares the sibling `NETWORK_SHAPE_VIOLATION` in the same file.
+<!-- /frag:MEDULLA-MACHINE-R012.2 -->
+<!-- frag:MEDULLA-MACHINE-R012.3 -->
+- Served methods: `SourceIngest` (MEDULLA-MACHINE-R006.4) and `UnifiedQuery`.
+- Dependencies: MEDULLA-MACHINE-R012.2, MEDULLA-MACHINE-R009.
+<!-- /frag:MEDULLA-MACHINE-R012.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.1 -->
+- Probe snapshot parent: `crates/medulla-core/ontology/machine-v1.ttl:68`; accelerator term `:hasAccelerator` at `:119`.
+- Shape style: `crates/medulla-core/ontology/machine-v1.shapes.ttl:12`.
+- Dependencies: MEDULLA-MACHINE-R003.1, MEDULLA-MACHINE-R004.2.
+- The code NETWORK_SHAPE_VIOLATION is owned by MEDULLA-NETWORK-DESIGN-R001.2.
+<!-- /frag:MEDULLA-MACHINE-R011.1 -->
+<!-- frag:MEDULLA-MACHINE-R011.2 -->
+- Machine record set: `crates/medulla-source-types-machine/src/machine/records.rs` (MEDULLA-MACHINE-R006.3); identity: `crates/medulla-source-types-machine/src/machine/identity.rs` (MEDULLA-MACHINE-R002).
+- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.4, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
+- Codes: new in `crates/medulla-types-contract/src/contract/server_error_code.rs` (MEDULLA-MACHINE-R011.2).
+<!-- /frag:MEDULLA-MACHINE-R011.2 -->
+<!-- frag:MEDULLA-MACHINE-R011.3 -->
+- Profile writer: `crates/medulla-source-types-machine/src/machine/profile.rs` (new in MEDULLA-MACHINE-R011.2).
+- Outbox: MEDULLA-DURABLE-KERNEL-R004; consumer MEDULLA-NETWORK-DESIGN-R003.2.
+- Dependencies: MEDULLA-MACHINE-R011.2.
+<!-- /frag:MEDULLA-MACHINE-R011.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.4 -->
+- Hosts entry: `crates/medulla-source-types-machine/src/machine/hosts.rs:45` (`HostEntry`).
+- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.1; consumer MEDULLA-NETWORK-DESIGN-R003.1.
+<!-- /frag:MEDULLA-MACHINE-R011.4 -->
 
 ## Assumptions
 
