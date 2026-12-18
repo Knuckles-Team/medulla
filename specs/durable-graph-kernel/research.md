@@ -15,6 +15,156 @@
 - Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_graph_shards`) restores bundle shards (MEDULLA-DURABLE-KERNEL-R862.1).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables, for example `KV_MODEL_VERSION_MISMATCH` at `crates/medulla-wire-msg/src/kvcache_http/mod.rs:168`.
 - Cross-repo consumers: ARBORA-A2A-R001.7 (peer registry) and MEDULLA-CONTRACT-R001.4.1 (wire vectors) consume rows of this spec.
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+- MEDULLA-DURABLE-KERNEL-R881.1: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+- MEDULLA-DURABLE-KERNEL-R881.2: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+- MEDULLA-DURABLE-KERNEL-R881.3: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+- MEDULLA-DURABLE-KERNEL-R881.4: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+- MEDULLA-DURABLE-KERNEL-R881.5: the modelled code is `crates/medulla-raft-membership/src/lib.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+- MEDULLA-DURABLE-KERNEL-R881.6: the modelled code is `crates/medulla-transaction/src/commit.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+- MEDULLA-DURABLE-KERNEL-R881.7: the modelled code is `crates/medulla-server-graph/src/dispatch/change_envelope.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+- R882.1: the seam is `crates/medulla-protocol-types/src/mutation_batch/fault.rs:56` (`armed`) and the readiness report is built at `crates/medulla-observe/src/report.rs:70`; the campaign flag already exists in `tests/release_campaigns/campaign_runner.py:38`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R880 -->
+- R880: the v1 hello constants are at `crates/medulla-raft/src/raft/network.rs:163`, the session key derivation at `crates/medulla-raft/src/raft/network.rs:282` and the dial site at `crates/medulla-raft/src/raft/network.rs:688`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R880 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+- The crate `crates/medulla-outbound-tls` does not exist at the branch head; row MEDULLA-DURABLE-KERNEL-R886.1 creates it, and the parked work is recorded in specs/durable-graph-kernel/research.md row R860.7.
+- Every outbound client site is named by rows MEDULLA-DURABLE-KERNEL-R886.3, R886.4 and R886.5.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+- A Prepared saga record holds only `sha256:<digest>` of the request: `crates/medulla-server-api/src/batch_compile/compile.rs:413`.
+- The ledger scan: `crates/medulla-transaction/src/read.rs:94` (`read_batches`).
+- The sealed-plan precedent and the whole-graph before image: `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:119` (`SparqlRecoveryPlan`) and `:688` (`sparql_rollback_methods`).
+- The idempotent coordinated child commit: `crates/medulla-h-txn/src/txn/commit_multi_graph.rs:100`.
+- Startup insertion point: `src/main.rs:656` (`recover_durable_catalog`).
+- Readiness structure: `crates/medulla-types-contract/src/readiness_report.rs:56`, row MEDULLA-OBSERVE-R007.5.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+- Path-valued loader precedent: `crates/medulla-server-api-knob-config/src/knob_config.rs:1392` (`load_allowed_roots`) and `:1432` (`install_allowed_roots`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+- S3 client construction sites: `crates/medulla-persistence/src/object_store_backend/client.rs`, `crates/medulla-server-blob/src/blob/s3.rs`, `crates/medulla-persistence-ops/src/cold_tier_impl.rs` and `crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs`, each named by row MEDULLA-DURABLE-KERNEL-R886.3.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+- Planner construction: `crates/medulla-h-query-read/src/nl.rs` `build_nl_planner` and `crates/medulla-nlq/src/nl.rs` `build_agent`, named by row MEDULLA-DURABLE-KERNEL-R886.4.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+- Vendored patch crates: `Cargo.toml:2813` to `Cargo.toml:2815` (`opendal-core`, `opendal-service-s3`, `iceberg-storage-opendal` paths under `vendor/security-patches`).
+- Feature wiring: `crates/medulla-sql/Cargo.toml:73` (`iceberg-federation`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.1: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.2: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.3: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.4: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.5: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R887 -->
+- Task kind table and constant precedent: `crates/medulla-jobs/src/schedule.rs:311` (`PAPER_INTAKE_TASK_KIND`) and `:352` (`job_for_task_kind`).
+- Tick branch precedent: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs:801` and `enqueue_paper_intake` at `:891`.
+- The cited `crates/medulla-h-admin/src/boot_maintenance.rs` holds no schedule tick; row MEDULLA-DURABLE-KERNEL-R887 now names the real file.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R887 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+- The edge stamp and its call site: `crates/medulla-server-api/src/mutation_apply.rs:98` and `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs:333`.
+- The node fields: `crates/medulla-types/src/types.rs:64` (`NodeData.tx_from`).
+- The batch operation names `add_node` and `upsert_node`: `crates/medulla-graph-algos/src/algorithms/batch.rs:203`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
+- Process-wide knob slots at the branch head: `crates/medulla-server-api-knob-config/src/knob_config.rs:1450` (`install`), `crates/medulla-graph-core/src/rls.rs:353` (`SOURCE_ACL_STALE_AFTER_S`) and `crates/medulla-graph-core/src/graph/node_history.rs:29` (`NODE_HISTORY_LIMIT`).
+- Process-wide registries: `crates/medulla-core/src/view_status.rs:83`, `crates/medulla-federation/src/federation_opt/limiter.rs:114`, `crates/medulla-h-decide-base/src/decide/drift_registry.rs:444`.
+- The knob that the retention test shares across tests: `tests/memory_sync_served.rs:28` (`install_knobs`), row MEDULLA-DURABLE-KERNEL-R085.7.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R888 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R889 -->
+- Graph lane: `crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:356` (`lock_graph`), taken by `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs:168`.
+- Maintenance admission without the lane: `crates/medulla-persistence/src/redb_backend/writer_thread.rs:402` and `crates/medulla-store-apply/src/redb_store/control.rs:59`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R889 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+- Production install: `src/main.rs:1679` to `src/main.rs:1693`.
+- Registry install and future graphs: `crates/medulla-core/src/registry.rs:595`.
+- Bound test: `crates/medulla-persistence-tests/src/read_through_wiring_tests.rs:18`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+- The commit that ends a durable write: `crates/medulla-storage/src/physical/root.rs:100` (`ValidatedWrite::commit`); the write begin that will refuse: `:240` (`begin_write`).
+- Readiness report assembly: `crates/medulla-observe/src/report.rs:27` (`report_of`) and the probe `crates/medulla-server-obs/src/obs/http/mod.rs:371`.
+- The blocker kind named by row MEDULLA-OBSERVE-R007.6 is carried by the existing `Blocker.reason_code` (`crates/medulla-types-contract/src/readiness_report.rs:35`); no `ReadinessBlockerKind` type exists at the branch head.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+- Shutdown path: `crates/medulla-server/src/server_startup.rs:380` (`spawn_shutdown_watchdog`) and `crates/medulla-server/src/transport.rs:110` (`ShutdownCoordinator::trigger`); the main exit is `src/main.rs:620` (`flush_durable_state` then `Ok(())`, exit 0 today).
+- The clean-shutdown marker that the exit skips: row MEDULLA-DURABLE-KERNEL-R006.3.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+- The claim and the fence: `crates/medulla-jobs/src/store.rs:880` and `crates/medulla-jobs/src/store.rs:2572`.
+- The caller: `crates/medulla-h-jobs/src/jobs/downtime_worker.rs:52`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+- Current ring default install: `crates/medulla-wire/src/pgwire/mod.rs:423`.
+- Manifest feature lists: `Cargo.toml:1800`, `crates/medulla-wire/Cargo.toml:44`, `crates/medulla-wire-core/Cargo.toml:56`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+- The durable ledger and its table keys: `crates/medulla-server-api-knob-config/src/request_replay.rs:171` (`REPLAY_TABLE`), `:229` (`RedbReplayLedger`), `:261` (`seal`), `:282` (`cover`), `:312` (`restore`); the in-memory cap at `:49`.
+- The path `crates/medulla-server-api/src/request_replay.rs` cited by the draft row does not exist; the ledger lives in `crates/medulla-server-api-knob-config`. (row MEDULLA-DURABLE-KERNEL-R885)
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+- Non-mutating-only ledger use: `crates/medulla-server-auth/src/auth.rs:1126` (`!medulla_capabilities::policy(&req.method).mutates && !replay.check_and_record(presented)?`).
+- Closed code list: `crates/medulla-types-contract/src/contract/server_error_code.rs:8` (`ServerErrorCode`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+- The fact type: `crates/medulla-work-types/src/memory.rs:629` (`MemoryRecord`).
+- The block key: `crates/medulla-kvcache/src/version.rs:57` (`KvBlockKey`).
+- The route pattern: `crates/medulla-wire-msg/src/kvcache_http/promote.rs:26` (`route`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+- Eviction primitive: `crates/medulla-kvcache/src/tiered.rs:657` (`evict`).
+- Rendition keys: row MEDULLA-DURABLE-KERNEL-R083.9.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+- The block route and cold adoption: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097` and `crates/medulla-kvcache/src/tiered.rs:536` (`adopt_cold`).
+- The rebuild-cost header: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:162`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+- The tally and charge: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:373`; the knob: `crates/medulla-server-api-knob-config/src/knob_config.rs:252`.
+- The refusal of the bound: row MEDULLA-DURABLE-KERNEL-R083.9.4.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+- The route pattern: `crates/medulla-wire-msg/src/kvcache_http/promote.rs:26`; the dispatch: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:906`.
+- The knob declaration pattern: `crates/medulla-server-api-knob-config/src/knob_config.rs:252`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+- The tier error table: `crates/medulla-kvcache/src/contract.rs:23`; the mapping: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:1156` (`tier_refusal`).
+- The existing KV codes: `crates/medulla-types-contract/src/contract/server_error_code.rs:701`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+- The policy metrics: `crates/medulla-wire-msg/src/kvcache_http/metrics.rs:180` (`metrics::global`); the stats answer: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:645`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+- Existing bench layout: `crates/medulla-kvcache/benches/promote.rs`; receipt writer: `benches/common/claim.rs:10`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
+- The served test file and its listener: `tests/kvcache_http_served.rs:1`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
 
 ## Assumptions
 
