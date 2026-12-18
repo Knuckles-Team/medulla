@@ -200,6 +200,7 @@ async fn sparql(
             named_graph_uris: Vec::new(),
             graph: None,
             latency_class: Default::default(),
+            graph: None,
         },
     )
     .await;

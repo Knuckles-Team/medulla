@@ -6,8 +6,7 @@
 // `use super::*`, and no module re-exports another crate's items.
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::{
-    agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
-    agent_component::ComponentDependency,
+    agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
 use medulla_decision_program_types::decision::statistical::features::{
@@ -20,10 +19,6 @@ use medulla_decision_run_types::decision::jobs::{
 use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
-    decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
-    decision::statistical::log::OutcomeAggregate,
-    decision::statistical::log::OutcomeAggregateRequest,
-    decision::statistical::log::StoredEvaluation,
 };
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 use medulla_decision_types::decision::statistical::head::HeadKind;

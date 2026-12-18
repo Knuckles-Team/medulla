@@ -120,6 +120,7 @@ async fn direct_sparql(state: &test_support::SharedState, id: u64, query: &str) 
                 named_graph_uris: Vec::new(),
                 graph: None,
                 latency_class: Default::default(),
+                graph: None,
             },
         ),
     )
