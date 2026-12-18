@@ -395,6 +395,102 @@ fn container_writer(schema: &Schema) -> Result<Writer<'_, Vec<u8>>, apache_avro:
     )
 }
 
+/// Finish a container with the schema text it was authored with. The Avro writer serializes the
+/// schema into the header itself and drops the `logicalType: map` an Iceberg stats map carries on its
+/// array, so a reader that binds a map by that marker (PyIceberg 0.12 refuses the array otherwise)
+/// cannot read the file. The header's `avro.schema` entry is replaced with the authored text; the
+/// blocks and the sync marker are untouched.
+fn finish_container(writer: Writer<'_, Vec<u8>>, authored_schema: &str) -> Result<Vec<u8>, String> {
+    let bytes = writer
+        .into_inner()
+        .map_err(|e| format!("avro container: {e}"))?;
+    replace_header_schema(&bytes, authored_schema)
+}
+
+fn read_zigzag_long(bytes: &[u8], at: &mut usize) -> Result<i64, String> {
+    let mut shift = 0u32;
+    let mut raw: u64 = 0;
+    loop {
+        let byte = *bytes.get(*at).ok_or("avro header ends inside a long")?;
+        *at += 1;
+        raw |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift > 63 {
+            return Err("avro header long is too long".to_string());
+        }
+    }
+    Ok(((raw >> 1) as i64) ^ -((raw & 1) as i64))
+}
+
+fn write_zigzag_long(out: &mut Vec<u8>, value: i64) {
+    let mut raw = ((value << 1) ^ (value >> 63)) as u64;
+    while raw >= 0x80 {
+        out.push((raw as u8 & 0x7f) | 0x80);
+        raw >>= 7;
+    }
+    out.push(raw as u8);
+}
+
+fn read_header_bytes<'a>(bytes: &'a [u8], at: &mut usize) -> Result<&'a [u8], String> {
+    let len = usize::try_from(read_zigzag_long(bytes, at)?)
+        .map_err(|_| "avro header length is negative".to_string())?;
+    let end = at
+        .checked_add(len)
+        .filter(|end| *end <= bytes.len())
+        .ok_or("avro header ends inside a value")?;
+    let value = &bytes[*at..end];
+    *at = end;
+    Ok(value)
+}
+
+fn replace_header_schema(bytes: &[u8], authored_schema: &str) -> Result<Vec<u8>, String> {
+    const MAGIC: &[u8] = b"Obj\x01";
+    if !bytes.starts_with(MAGIC) {
+        return Err("avro container has no magic".to_string());
+    }
+    let authored: serde_json::Value =
+        serde_json::from_str(authored_schema).map_err(|e| format!("authored schema: {e}"))?;
+    let authored = authored.to_string();
+    let mut at = MAGIC.len();
+    let mut entries: Vec<(&[u8], &[u8])> = Vec::new();
+    loop {
+        let mut count = read_zigzag_long(bytes, &mut at)?;
+        if count == 0 {
+            break;
+        }
+        if count < 0 {
+            count = -count;
+            read_zigzag_long(bytes, &mut at)?; // the block byte size
+        }
+        for _ in 0..count {
+            let key = read_header_bytes(bytes, &mut at)?;
+            let value = read_header_bytes(bytes, &mut at)?;
+            entries.push((key, value));
+        }
+    }
+    let rest = bytes.get(at..).ok_or("avro header has no sync marker")?;
+    let mut out = Vec::with_capacity(bytes.len() + authored.len());
+    out.extend_from_slice(MAGIC);
+    write_zigzag_long(&mut out, entries.len() as i64);
+    for (key, value) in entries {
+        let value = if key == b"avro.schema" {
+            authored.as_bytes()
+        } else {
+            value
+        };
+        write_zigzag_long(&mut out, key.len() as i64);
+        out.extend_from_slice(key);
+        write_zigzag_long(&mut out, value.len() as i64);
+        out.extend_from_slice(value);
+    }
+    write_zigzag_long(&mut out, 0);
+    out.extend_from_slice(rest);
+    Ok(out)
+}
+
 /// Write the Avro **manifest** file listing every live data file (CONCEPT:MEDULLA-KG.storage.medulla-iceberg-avro-manifest),
 /// with the required Iceberg manifest metadata in the container header.
 fn write_manifest(
@@ -405,8 +501,9 @@ fn write_manifest(
     snapshot_id: i64,
 ) -> Result<Vec<u8>, String> {
     let partition = schema.partition_source();
-    let avro_schema = Schema::parse_str(&manifest_entry_schema(partition))
-        .map_err(|e| format!("manifest schema: {e}"))?;
+    let authored_schema = manifest_entry_schema(partition);
+    let avro_schema =
+        Schema::parse_str(&authored_schema).map_err(|e| format!("manifest schema: {e}"))?;
     let mut writer =
         container_writer(&avro_schema).map_err(|e| format!("manifest avro writer: {e}"))?;
 
@@ -445,9 +542,7 @@ fn write_manifest(
             ))
             .map_err(|e| format!("append manifest_entry: {e}"))?;
     }
-    writer
-        .into_inner()
-        .map_err(|e| format!("manifest avro: {e}"))
+    finish_container(writer, &authored_schema)
 }
 
 /// File and row counts per entry status, for the manifest list record.
@@ -521,9 +616,7 @@ fn write_manifest_list(
     writer
         .append_value(record)
         .map_err(|e| format!("append manifest_file: {e}"))?;
-    writer
-        .into_inner()
-        .map_err(|e| format!("manifest_list avro: {e}"))
+    finish_container(writer, MANIFEST_FILE_SCHEMA)
 }
 
 /// Materialize the real Iceberg Avro manifest + manifest list for the current snapshot
@@ -995,5 +1088,28 @@ mod tests {
         assert!(contains(b"avro.codec") && contains(b"deflate"));
         let records = read_avro_records(&bytes).unwrap();
         assert_eq!(records.len(), 1);
+    }
+
+    // A manifest header keeps the `logicalType: map` marker on every stats map, because a reader
+    // binds an Iceberg map by that marker and the Avro writer drops it from the header it writes.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R039.4
+    #[test]
+    fn the_manifest_header_keeps_the_map_logical_type_of_its_stats_maps() {
+        let authored = manifest_entry_schema(None);
+        let schema = Schema::parse_str(&authored).unwrap();
+        let mut writer = container_writer(&schema).unwrap();
+        writer
+            .add_user_metadata("format-version".to_string(), "2")
+            .unwrap();
+        let written = writer.into_inner().unwrap();
+        let bytes = replace_header_schema(&written, &authored).unwrap();
+        let header = &bytes[..bytes.len().min(16_384)];
+        let count = header
+            .windows(b"\"logicalType\":\"map\"".len())
+            .filter(|w| *w == b"\"logicalType\":\"map\"")
+            .count();
+        assert_eq!(count, 6);
+        let contains = |needle: &[u8]| header.windows(needle.len()).any(|w| w == needle);
+        assert!(contains(b"avro.codec") && contains(b"deflate") && contains(b"format-version"));
     }
 }
