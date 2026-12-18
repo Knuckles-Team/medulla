@@ -175,7 +175,7 @@ fn finish_multi_graph_saga_begin(
     if saga.prepared {
         return Err(Box::new(Response::err(
             req_id,
-            prepared_saga_refusal(&saga.batch.durable.batch_id),
+            prepared_saga_refusal(&saga.batch.batch_id),
         )));
     }
     if let Some(result) = saga.replayed.clone() {
