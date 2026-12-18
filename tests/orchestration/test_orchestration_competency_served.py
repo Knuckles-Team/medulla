@@ -880,7 +880,10 @@ def test_q11_downtime_next(clean_graph) -> None:
         f"PREFIX dw: <{_DW}> "
         "SELECT ?job_type ?priority ?budget ?skip_reason WHERE { "
         "?e a dw:SelectionEntry ; dw:jobType ?job_type ; dw:priority ?priority ; dw:cpuMs ?budget . "
-        "OPTIONAL { ?e dw:skipReason ?skip_reason } }"
+        "OPTIONAL { ?e dw:skipReason ?skip_reason } "
+        # Only the entries of the tick read above: an earlier tick ran before the last write
+        # and recorded its own skips (a missing budget, a lease with no capacity cell yet).
+        f'FILTER(STRSTARTS(STR(?e), "{_DW}{record["selection_id"]}/")) }}'
     )
     rows = solution_values(clean_graph.rdf.sparql(query))
     ranked = sorted(
@@ -908,7 +911,6 @@ def test_q11_downtime_next(clean_graph) -> None:
 def test_q11_best_plan(clean_graph, pg_source) -> None:  # noqa: F811
     """Which virtual query plan is best for the shape over connectors A and B: the answer is
     the kept plan digest, its receipt id and the measured gain."""
-    _provision_downtime(clean_graph)
     _seed_locals(clean_graph)
     # Two fixture connectors attached as foreign sources; one shape of 50 runs on A.
     _, connector_a = _register_table(clean_graph, pg_source)
@@ -924,6 +926,9 @@ def test_q11_best_plan(clean_graph, pg_source) -> None:  # noqa: F811
     assert baseline and len(baseline) == 64, baseline
     assert _explain_baseline(clean_graph, connector_b) is None
 
+    # The job type is provisioned only now: a tick that ran while the 50 queries were still
+    # being observed could keep a plan before the baseline above was read.
+    _provision_downtime(clean_graph)
     kept = _kept_digest(clean_graph, connector_a)
     assert kept, "the plan_evolution job kept no plan"
     answer = _explain_kept(clean_graph, connector_a)
