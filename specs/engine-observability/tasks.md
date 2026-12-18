@@ -113,4 +113,34 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
 - The arbora spec holds the caller half of the trace id (consumer of R002.2).
 - [ ] T061 MEDULLA-OBSERVE-R006.12 Introspection reads the resolved knobs
 - [ ] T062 MEDULLA-OBSERVE-R007.6 Readiness reports storage_faulted with the store name.
+  - Files: `crates/medulla-observe/src/report.rs`, `crates/medulla-server-obs/src/obs/http/mod.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+  - Types: `Blocker { graph: String, state_text: String, reason_code: String, since_unix_ms: u64, task: Option<String> }` is unchanged; `report_of` pushes `Blocker { graph: <store file name>, state_text: process_blocker_state().to_string(), reason_code: "STORAGE_FAULT_LATCHED".to_string(), since_unix_ms: <latched at>, task: None }` for each `(store_file, since_unix_ms)` of `storage_faults().snapshot()`.
+  - Wire: `GET /readyz` body and `HealthReport.readiness`: `{ ready: false, blockers: [{ graph: "<store file>", state: "degraded", reason_code: "STORAGE_FAULT_LATCHED", since_unix_ms: <u64> }] }` with HTTP 503. Wire change: no (existing fields; one new reason code value).
+  - Refusal triggers: none: the row has `Refuses: none.`; the 503 status is the probe's not-ready answer, not a refusal code.
+  - Machine: the readiness state names come from `ReadinessMachine` of MEDULLA-OBSERVE-R004.2, edge D06 (Degrade from the initial state) gives `degraded`; the storage blocker adds no state and no edge, and it never clears in the process.
+  - Storage: n/a: the report reads the in-memory fault registry and writes nothing. Migration: none.
+  - Flags: no cargo feature and no knob; the answer is bounded by the existing `observe.health_deadline_ms`.
+  - Semantics: concurrency is a read of the registry under its own short mutex with no server state lock held; idempotency is a pure read, repeated probes return the same body; durability is none, the latch is process memory and the next boot reads the marker of MEDULLA-DURABLE-KERNEL-R884.2.
+  - Limits: at most `MAX_HEALTH_BLOCKERS` = 100 blockers in one report; the probe answers within `observe.health_deadline_ms` (default 250 ms); a fault registry entry is at most one per store file.
+  - Observability: `GET /readyz` status 503 and the metric `storage_faults_latched` (gauge, label `store`); the log line of the latch is owned by MEDULLA-DURABLE-KERNEL-R884.1.
+  - Security: the body names a store file and a reason code only, never a payload, path or token; the probe is served on the observability listener, which gates by the verified tenant owner as for every observe read, and the file name names no tenant data.
+  - Out of scope: the latch, the registry and the exit code (MEDULLA-DURABLE-KERNEL-R884.1 and R884.2) and the readiness report itself (MEDULLA-OBSERVE-R007.2).
+  - Accept: `cargo test -p medulla-server-obs readyz_names_a_storage_faulted_store`; `cargo test -p medulla-observe report`.
+  - Docs: `specs/engine-observability/data-model.md`.
+  - Depends: MEDULLA-OBSERVE-R007.2, MEDULLA-DURABLE-KERNEL-R884.1.
 - [ ] T063 MEDULLA-OBSERVE-R007.5 The report names the background warm-ups of the process.
+  - Files: `crates/medulla-observe/src/registry/warmups.rs`, `crates/medulla-observe/src/report.rs`, `crates/medulla-observe/src/lib.rs`, `crates/medulla-types-contract/src/readiness_report.rs`.
+  - Types: `pub type WarmupProvider = Arc<dyn Fn() -> Warmup + Send + Sync>;` `WarmupRegistry::register(&self, name: &str, provider: WarmupProvider)` and `WarmupRegistry::snapshot(&self) -> Vec<Warmup>`; `Warmup { name: String, state_text: String (wire "state"), since_unix_ms: u64, took_ms: Option<u64>, waiting: u64, waited_calls: u64, waited_ms: u64, gave_up: u64, reason: Option<String> }`; `ReadinessReport.warmups: Vec<Warmup>`; `pub fn warmups() -> &'static WarmupRegistry` in `lib.rs`; the state values are `idle`, `filling`, `ready` and `failed`.
+  - Wire: `HealthReport.readiness.warmups` and the `/readyz` body: `warmups: [{ name, state, since_unix_ms, took_ms?, waiting, waited_calls, waited_ms, gave_up, reason? }]`, ascending by `name`, omitted when empty. Wire change: no (the field is additive with `skip_serializing_if` and is already released).
+  - Refusal triggers: none: the row has `Refuses: none.` and a failing warm-up is reported as state `failed` with a `reason`, never refused.
+  - Machine: n/a: the four state values are reported by each component's own provider and this row keeps no lifecycle; a warm-up in `filling` never makes the report not ready.
+  - Storage: n/a: providers read component memory and nothing is written. Migration: none.
+  - Flags: no cargo feature and no knob; the registry is in every build profile of `medulla-observe`.
+  - Semantics: concurrency is one mutex around the provider map, the providers are cloned out and run with no registry lock held and no server state lock held; idempotency is a pure read, a repeat returns the live state again; a second `register` of one name replaces the first; durability is none, warm-ups are process memory.
+  - Limits: one provider per name, ascending by name; each provider answers in under 1 ms because it reads a mutex; the list is unbounded by design because a component registers one name at boot, and the report builder caps nothing here.
+  - Observability: no new metric; the report field `warmups` is the observation, and a failed warm-up logs its own `reason` at the component.
+  - Security: the report holds names, state words, counts and a refusal text only, never a payload or token, and it names no tenant data; the probe is gated by the observability listener as MEDULLA-OBSERVE-R007.4 states, so a caller of another tenant gets the same body only when the listener admits it.
+  - Out of scope: the warm-up work of each component (the component's own row) and the readiness gate itself (MEDULLA-OBSERVE-R007.2).
+  - Accept: `cargo test -p medulla-observe registry::warmups::tests`.
+  - Docs: `specs/engine-observability/data-model.md`.
+  - Depends: MEDULLA-OBSERVE-R007.2.

@@ -81,14 +81,22 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - Trace context: `crates/medulla-protocol-types/src/protocol.rs:139` holds `Request.trace_id`; `crates/medulla-server-router/src/dispatch/request_boundary.rs:95` (`dispatch_with_context`) bounds it and opens the request span.
 - Task registry: `crates/medulla-observe/src/registry/tasks.rs:167` (`TaskRegistry`), `crates/medulla-observe/src/lib.rs:35` (`global`), `crates/medulla-observe/src/spawn.rs:145` (`spawn`).
 - Stall watchdog: `crates/medulla-observe/src/watchdog.rs:87` (`spawn_watchdog`) degrades a stalled `Materialization` task's graph (MEDULLA-OBSERVE-R005.3).
-- Lazy paging: `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs` (`page_in_remaining`) reports the keyset cursor and reads the chaos hook at `:625`.
+- Lazy paging: `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs` (`page_in_remaining`) reports the keyset cursor and reads the chaos hook at `:625`. Row MEDULLA-OBSERVE-R003.3 owns it.
 - Introspection: `crates/medulla-h-admin-schema/src/admin.rs:89` routes `Method::Introspect` to `crates/medulla-h-admin-content/src/admin/introspect.rs` (`handle`).
 - Scopes: `crates/medulla-capabilities/src/scopes.rs:243` declares `observe:profile` and `:244` declares `observe:read`, both class admin.
 - Health deadline: `crates/medulla-server-router-arms/src/dispatch/router/service_control.rs:90` (`health_response`) bounds the state read by `observe.health_deadline_ms`.
 - Build identity: `crates/medulla-version/src/build_info.rs:26` (`BUILD_INFO`); `crates/medulla-server/src/server_startup.rs:975` logs it.
 - Profiling: `crates/medulla-observe/src/profile.rs:105` (`stacks`) and `:162` (`task_dump`).
-- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`KNOB_TABLE`); `:553` declares `observe.profile_max_seconds` as `Fixed`.
+- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`KNOB_TABLE`); `:553` declares `observe.profile_max_seconds` as `Fixed`. Row MEDULLA-OBSERVE-R011 owns it.
 - Cross-repo rows: `ARBORA-HOST-R008.1007` sends the trace id; `ARBORA-CAPACITY-R753` reads the `knobs` section.
+<!-- frag:MEDULLA-OBSERVE-R007.5 -->
+- The registry is `crates/medulla-observe/src/registry/warmups.rs:19` and the report hook is `crates/medulla-observe/src/report.rs:80` (row MEDULLA-OBSERVE-R007.5).
+- The type is `crates/medulla-types-contract/src/readiness_report.rs:73` (row MEDULLA-OBSERVE-R007.5).
+<!-- /frag:MEDULLA-OBSERVE-R007.5 -->
+<!-- frag:MEDULLA-OBSERVE-R007.6 -->
+- The report builder is `crates/medulla-observe/src/report.rs:27` and the blocker type is `crates/medulla-types-contract/src/readiness_report.rs:35` (row MEDULLA-OBSERVE-R007.6).
+- The probe is `crates/medulla-server-obs/src/obs/http/mod.rs:371` (row MEDULLA-OBSERVE-R007.6).
+<!-- /frag:MEDULLA-OBSERVE-R007.6 -->
 
 ## Assumptions
 
