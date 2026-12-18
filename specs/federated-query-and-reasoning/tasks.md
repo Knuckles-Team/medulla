@@ -582,3 +582,31 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T576 [US1] MEDULLA-FEDERATED-QUERY-R731.1 An analytical job records the version it read: `ReproducibilityManifest.read_snapshot_version`
 - [ ] T577 [US1] MEDULLA-FEDERATED-QUERY-R731.2 Planned: an as-of read for analytical jobs
 - [ ] T578 [US1] MEDULLA-FEDERATED-QUERY-R731.3 Planned: bounded batch publication of a job result
+- [ ] T600 MEDULLA-FEDERATED-QUERY-R941 Every read answers under the request graph's attached schema, over stored and virtual triples alike (rollup).
+- [ ] T601 MEDULLA-FEDERATED-QUERY-R941.1 Model: the entailment regime of a read.
+- [ ] T602 MEDULLA-FEDERATED-QUERY-R941.2 Behavior: attaching an ontology arms materialization for that graph.
+- [ ] T603 MEDULLA-FEDERATED-QUERY-R941.3 Behavior: virtual triples are closed at query time with the stored triples they meet.
+- [ ] T604 MEDULLA-FEDERATED-QUERY-R941.4 Behavior: the schema widens what a virtual read fetches and stops refusing derivable predicates.
+- [ ] T605 MEDULLA-FEDERATED-QUERY-R941.5 Behavior: the builtin rules carry OWL 2 RL rule names and cover keys.
+- [ ] T606 MEDULLA-FEDERATED-QUERY-R941.6 Refusal: an overlay that does not fit, and a schema that cannot be reasoned.
+- [ ] T607 MEDULLA-FEDERATED-QUERY-R941.7 Hot-path proof: one attach turns reasoning on for stored and virtual data.
+- [ ] T625 MEDULLA-FEDERATED-QUERY-R941.8 Wiring: one schema-regime read path for SPARQL, UQL and virtual SPARQL.
+- [ ] T608 MEDULLA-FEDERATED-QUERY-R942 SHACL triple rules in an attached shapes document infer triples (rollup).
+- [ ] T609 MEDULLA-FEDERATED-QUERY-R942.1 Behavior: triple rules compile into the one rule engine.
+- [ ] T610 MEDULLA-FEDERATED-QUERY-R942.2 Refusal: an unsupported rule refuses the attach.
+- [ ] T611 MEDULLA-FEDERATED-QUERY-R942.3 Hot-path proof: a triple rule answers served SPARQL.
+- [ ] T626 MEDULLA-FEDERATED-QUERY-R942.4 Wiring: compiled rules reach materialization and the overlay.
+- [ ] T612 MEDULLA-FEDERATED-QUERY-R943 Every entailed answer explains to its rules, its premises and the source record of each asserted premise (rollup).
+- [ ] T613 MEDULLA-FEDERATED-QUERY-R943.1 Model: the source of an asserted premise.
+- [ ] T614 MEDULLA-FEDERATED-QUERY-R943.2 Behavior: every materialized entailment stores its rule and premises.
+- [ ] T615 MEDULLA-FEDERATED-QUERY-R943.3 Behavior: a virtual triple keeps the row it came from.
+- [ ] T616 MEDULLA-FEDERATED-QUERY-R943.4 Behavior: an asserted stored leaf resolves to its connector record.
+- [ ] T617 MEDULLA-FEDERATED-QUERY-R943.5 Hot-path proof: an entailed row explains to a connector record and a virtual row.
+- [ ] T627 MEDULLA-FEDERATED-QUERY-R943.6 Wiring: every proof path resolves leaves through one resolver.
+- [ ] T618 MEDULLA-FEDERATED-QUERY-R944 A natural-language answer carries a reference that ExplainAnswer resolves to rules and sources (rollup).
+- [ ] T619 MEDULLA-FEDERATED-QUERY-R944.1 Model: the answer reference and the explanation.
+- [ ] T620 MEDULLA-FEDERATED-QUERY-R944.2 Behavior: answers are retained, owner-scoped and bounded.
+- [ ] T621 MEDULLA-FEDERATED-QUERY-R944.3 Refusal: expired, unknown, stale and out-of-range references.
+- [ ] T622 MEDULLA-FEDERATED-QUERY-R944.4 Wiring: the planner and the explanation run under the regime.
+- [ ] T623 MEDULLA-FEDERATED-QUERY-R944.5 Hot-path proof: ask, then explain by reference.
+- [ ] T624 MEDULLA-FEDERATED-QUERY-R945 Reasoning over any data is documented with a runnable example.

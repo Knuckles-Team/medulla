@@ -28,3 +28,11 @@ Run the Rust proofs of the typed models:
 ```text
 cargo test -p medulla-types metadata_acceleration
 ```
+
+Run the bound virtual graph proof (`MEDULLA-UNIFIED-DATA-PLANE-R940.5`):
+
+```text
+uv run pytest tests/federation/test_bound_view_served.py
+```
+
+It registers a view bound to a graph, restarts the server and reads the graph through SPARQL, UQL and natural language.

@@ -88,6 +88,17 @@ The user is the acceptance owner of the final phase scenario. The outcome is a j
 
 Independent test: `MEDULLA-CQ-XSRC-R012.1` and `MEDULLA-CQ-XSRC-R012.2`.
 
+### User Story 7 - Reason over any data: the exit gate (Priority: P1)
+
+The user is a person who added two kinds of data: a virtual graph over a SQL table of allergens and the recipe records of one connector. The outcome is that the question "Which recipes contain peanut?" answers from an ontology that links the two, and that the answer explains itself with the entailment rules and both source records, so that reasoning is free and every answer can be checked.
+
+**Acceptance scenarios**
+
+1. **Given** the fixture of `MEDULLA-CQ-XSRC-R051.1` and the attached ontology, **When** the question is asked, **Then** exactly the `satay-noodles` recipe returns, and its explanation names `prp-spo2`, `prp-key`, the connector record and the SQL row.
+2. **Given** the ontology is detached, **When** the same question is asked, **Then** no row returns.
+
+Independent test: `MEDULLA-CQ-XSRC-R051.3`; through arbora's door, `ARBORA-ACCEPTANCE-R006.9`.
+
 ### Edge Cases
 
 - A rank-1 source that is not connected abstains with `Unconnected`; a lower-ranked alternate is used only when the row sets `vg:allowFallback`.
@@ -114,17 +125,21 @@ Independent test: `MEDULLA-CQ-XSRC-R012.1` and `MEDULLA-CQ-XSRC-R012.2`.
 - **FR-004**: The query names classes only and the planner derives the sources from the authority declarations. Rows: `MEDULLA-CQ-XSRC-R005.1`, `MEDULLA-CQ-XSRC-R005.2`, `MEDULLA-CQ-XSRC-R005.3`, `MEDULLA-CQ-XSRC-R005.4`.
 - **FR-005**: The report gives impact per service, the items behind it, sources used with the reason, freshness and typed abstention. Rows: `MEDULLA-CQ-XSRC-R006.1`, `MEDULLA-CQ-XSRC-R006.2`, `MEDULLA-CQ-XSRC-R006.3`, `MEDULLA-CQ-XSRC-R006.4`, `MEDULLA-CQ-XSRC-R006.5`.
 - **FR-006**: The exit-gate question is answered end to end, and changing only an authority declaration changes the sources used. Rows: `MEDULLA-CQ-XSRC-R007.1`, `MEDULLA-CQ-XSRC-R007.2`, `MEDULLA-CQ-XSRC-R007.3`. The swap row `MEDULLA-CQ-XSRC-R007.4` is retired in favour of the served decisive test in the source-authority family.
+- **FR-006**: The exit-gate question is answered end to end, and changing only an authority declaration changes the sources used. Rows: `MEDULLA-CQ-XSRC-R007.1`, `MEDULLA-CQ-XSRC-R007.2`, `MEDULLA-CQ-XSRC-R007.3`; the authority swap itself is proved by the source-authority spec.
 - **FR-007**: Three further questions reuse the same mechanism through one served method. Rows: `MEDULLA-CQ-XSRC-R008.1.1`, `MEDULLA-CQ-XSRC-R008.1.2`, `MEDULLA-CQ-XSRC-R008.2.1`, `MEDULLA-CQ-XSRC-R008.2.3`, `MEDULLA-CQ-XSRC-R008.2.4`, `MEDULLA-CQ-XSRC-R008.3.1`, `MEDULLA-CQ-XSRC-R008.3.3`, `MEDULLA-CQ-XSRC-R008.3.4`, `MEDULLA-CQ-XSRC-R008.4`.
 - **FR-008**: One UQL program answers the agent-claims question as one plan. Rows: `MEDULLA-CQ-XSRC-R009.1`, `MEDULLA-CQ-XSRC-R009.2`, `MEDULLA-CQ-XSRC-R009.3`, `MEDULLA-CQ-XSRC-R009.4`, `MEDULLA-CQ-XSRC-R009.5`.
 - **FR-009**: The impact report is served as a Medulla method and proven across connectors. Rows: `MEDULLA-CQ-XSRC-R011`, `MEDULLA-CQ-XSRC-R012.1`, `MEDULLA-CQ-XSRC-R012.2`.
+- **FR-010**: One question is answered only by entailment across a bound virtual graph and a connector's records, and explained to both sources. Rows: `MEDULLA-CQ-XSRC-R051.1`, `MEDULLA-CQ-XSRC-R051.2`, `MEDULLA-CQ-XSRC-R051.3`.
 
 ## Success Criteria
 
 - **SC-001**: The served swap test shows byte-identical query text and different sources after an ontology-only change; the local acceptance row `MEDULLA-CQ-XSRC-R007.4` is retired in favour of that served test.
+- **SC-001**: The served authority-swap test of the source-authority spec shows byte-identical query text and different sources after an ontology-only change (`MEDULLA-CQ-XSRC-R005.3`).
 - **SC-002**: Every report item names its source; a source-less item is refused in 100 percent of cases (`MEDULLA-CQ-XSRC-R006.1`).
 - **SC-003**: Every unconnected authoritative source appears as a typed abstention naming the source and class (`MEDULLA-CQ-XSRC-R007.3`).
 - **SC-004**: A join crosses only an approved link (`MEDULLA-CQ-XSRC-R004.5`).
 - **SC-005**: Every fact of a cross-connector answer names its source, mapping and read time (`MEDULLA-CQ-XSRC-R012.1`).
+- **SC-006**: The exit-gate answer exists with the ontology attached and is empty without it, and its explanation names both source records (`MEDULLA-CQ-XSRC-R051.3`).
 
 ## Traceability
 

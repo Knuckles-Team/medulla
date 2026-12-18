@@ -361,3 +361,20 @@ none
 
 `MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
 Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
+- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `ARBORA-ACCEPTANCE-R006.9` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).
+
+## Bound virtual graphs (R940)
+
+Summary. A registered graph view is persisted with its bound graph and a credential reference, reloaded at boot, and joins every read of the bound graph as virtual triples built per request; nothing is copied into the store.
+
+Call paths. `RegisterGraphView` → `crates/medulla-h-sparql/src/foreign_source_handlers.rs:468` → `GraphViewCatalog::register` (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:175`) → the `graph_views` owner table. Boot → `crates/medulla-server-ops/src/api/query_txn.rs:346` → `GraphViewCatalog::load`. Reads → `handle_sparql` (`crates/medulla-h-sparql/src/rdf/sparql.rs:195`) and `sparql_source` (`crates/medulla-exec/src/exec/dispatch.rs:423`) → `bound_view_members` → `build_view` (`crates/medulla-virtual-graph/src/obda/eval.rs:30`).
+
+Pre-untangled design, one line per answer.
+
+- Owner. Medulla: the source registry (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`) and the virtual-graph read (`crates/medulla-h-sparql/src/rdf/obda.rs`).
+- Cohesion. The view registration, its persistence and its boot load live in the one catalog; the read path reuses the existing OBDA builder and snapshot reader.
+- Dependency direction. The catalog depends on the storage owner tables; the read handlers depend on the catalog; the storage layer depends on neither.
+- Interface depth. One new field on `RegisterGraphView`, one on `ViewSource`, and `bound_view_members` (call sites: `crates/medulla-h-sparql/src/rdf/sparql.rs` and `crates/medulla-exec/src/exec/dispatch.rs`).
+- Special cases. None: an engine table and an external SQL source are both members built by `build_view`.
+- State. A registration exists or not; replacing it is an upsert under the existing saga. No lifecycle.
+- Environment. `MEDULLA_BOUND_VIEW_MAX_TRIPLES` is configuration of this feature; credentials come from `env://` locators supplied by the deployment.

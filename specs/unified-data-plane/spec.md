@@ -115,6 +115,17 @@ Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `ME
 - An unreachable catalog, an unsupported file layout or a schema mismatch returns a stable refusal code and no partial result.
 - A web result expires with its time-to-live and is never written as a stored record.
 
+### User Story 8 - Bind a virtual graph to a graph and keep it (Priority: P1)
+
+An operator registers a virtual graph over a SQL source and binds it to a graph. Every later read of that graph, in SPARQL, UQL or natural language, includes the source's rows as triples without copying them, and the binding survives a restart. The reason is that a virtual graph is data the person added, not a per-query argument.
+
+**Independent test**: `MEDULLA-UNIFIED-DATA-PLANE-R940.5`.
+
+**Acceptance scenarios**:
+
+1. **Given** a view bound to graph `recipes`, **When** the server restarts and a SPARQL read of `recipes` runs, **Then** the source rows answer and the store holds none of them.
+2. **Given** a source DSN with an inline password, **When** it is registered, **Then** it refuses `INVALID_ARGUMENT` and nothing is stored.
+
 ## Requirements
 
 - **FR-001**: Record the attached-source default, native-hosting gate, router consistency and pgrx boundary as architecture decisions. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R001`.
@@ -137,6 +148,7 @@ Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `ME
 - **FR-017**: Profile datasets, score data quality, derive column lineage and rank catalog search with usage. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R761`, `MEDULLA-UNIFIED-DATA-PLANE-R762`, `MEDULLA-UNIFIED-DATA-PLANE-R763`, `MEDULLA-UNIFIED-DATA-PLANE-R764`, `MEDULLA-UNIFIED-DATA-PLANE-R701`, `MEDULLA-UNIFIED-DATA-PLANE-R702`.
 - **FR-018**: Serve the foreign source catalog; accept web research work items. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R765`, `MEDULLA-UNIFIED-DATA-PLANE-R766`, `MEDULLA-UNIFIED-DATA-PLANE-R766.1`, `MEDULLA-UNIFIED-DATA-PLANE-R766.2`, `MEDULLA-UNIFIED-DATA-PLANE-R766.3`.
 - **FR-019**: Cascade document deletes, govern actions, store scoped history and gate embedding promotion per modality. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R651`, `MEDULLA-UNIFIED-DATA-PLANE-R700`, `MEDULLA-UNIFIED-DATA-PLANE-R750`, `MEDULLA-UNIFIED-DATA-PLANE-R040`.
+- **FR-020**: Persist a registered virtual graph with its bound graph and a credential locator, and include its triples in every read of that graph. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940`.
 
 ## Success Criteria
 
@@ -152,6 +164,7 @@ Independent test: the bound tests of `MEDULLA-UNIFIED-DATA-PLANE-R651.6` and `ME
 - **SC-010**: A promotion blocked on one modality leaves the prior embedding version active. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R040.4`, `MEDULLA-UNIFIED-DATA-PLANE-R040.6`.
 - **SC-011**: The incident authority correlates 100,000 anomalies in one pass. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.6`.
 - **SC-012**: Gramps P0 to P5 produce typed, reviewed phase exits before any production decision. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R026.1`, `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2`, `MEDULLA-UNIFIED-DATA-PLANE-R026.3.2`.
+- **SC-013**: A bound virtual graph answers SPARQL, UQL and natural-language reads after a restart with no source row in the store. Rows: `MEDULLA-UNIFIED-DATA-PLANE-R940.5`.
 
 ## Assumptions
 

@@ -86,3 +86,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T059 [US6] MEDULLA-CQ-XSRC-R049 Commitment-to-service link: derive `coversService` over the shared `service` key.
 - [ ] T064 [US6] MEDULLA-CQ-XSRC-R048 Identity alias emission: derive `aliasOf` over the shared `person` key.
 - [ ] T071 [US6] MEDULLA-CQ-XSRC-R050 Recipe-to-nutrient link: derive `requiresNutrient` over the shared `nutrient` key.
+- [ ] T060 [US7] MEDULLA-CQ-XSRC-R051 Exit gate: reasoning over any data, one question entailed across a virtual graph and a connector, answered and explained (rollup)
+- [ ] T061 [US7] MEDULLA-CQ-XSRC-R051.1 Fixture: one SQL table, one connector's records, one linking ontology, one scripted question
+- [ ] T062 [US7] MEDULLA-CQ-XSRC-R051.2 Wiring: the question uses only production methods
+- [ ] T063 [US7] MEDULLA-CQ-XSRC-R051.3 Hot-path proof: the answer exists only by entailment and explains to both sources

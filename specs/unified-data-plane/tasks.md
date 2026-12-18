@@ -248,3 +248,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T243 MEDULLA-UNIFIED-DATA-PLANE-R760.8 FleetEvent to Incident link.
 - [ ] T244 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.2 Arbora's twelve kinds leave the enum and register per tenant (planned, 3.3.7).
 - [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.3 Governed kind registration: a governed action of kind work_item_kind.register registers a kind per tenant (planned, 3.3.7).
+- [ ] T240 MEDULLA-UNIFIED-DATA-PLANE-R940 A registered virtual graph is durable and answers every read of the graph it is bound to (rollup).
+- [ ] T241 MEDULLA-UNIFIED-DATA-PLANE-R940.1 Model: a view registration carries its bound graph and a credential reference, and is persisted.
+- [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R940.2 Behavior: reads of a bound graph include the view's virtual triples.
+- [ ] T243 MEDULLA-UNIFIED-DATA-PLANE-R940.3 Wiring: the catalog loads at boot and the planner context lists bound views.
+- [ ] T244 MEDULLA-UNIFIED-DATA-PLANE-R940.4 Refusal: inline secrets, unknown graphs and oversized views.
+- [ ] T245 MEDULLA-UNIFIED-DATA-PLANE-R940.5 Hot-path proof: a bound view survives restart and answers three languages.

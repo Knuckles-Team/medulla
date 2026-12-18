@@ -192,7 +192,6 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
 - [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 The `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
 - [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 Types: `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
-- [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
 - [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 Seam: `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
 - [x] T177 MEDULLA-DURABLE-KERNEL-R102.1 Served contract
 - [x] T178 MEDULLA-DURABLE-KERNEL-R102.2 Scope and authorization

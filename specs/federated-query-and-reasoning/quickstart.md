@@ -34,3 +34,11 @@ uv run pytest tests/federated/test_sparql_update_served.py::test_insert_then_sel
 ```
 
 The scenario sends `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT`, then reads the data back with a served query.
+
+## Reasoning over any data (R941 to R944)
+
+```text
+uv run pytest tests/federated/test_schema_entailment_served.py tests/federated/test_answer_explanation_served.py
+```
+
+The scenario attaches an ontology through `GraphSchema`, reads with served `Sparql` under the default `schema` regime and under `asserted`, then explains a natural-language answer by reference with `ExplainAnswer`. `examples/reasoning_over_any_data.py` (planned, `MEDULLA-FEDERATED-QUERY-R945`) runs the same steps against a local server.
