@@ -22,3 +22,18 @@ Producer first: the point-cloud modality (R001) lands before its index
 - [ ] T014 [US1] MEDULLA-ROBOTICS-MODALITIES-R014 Add the `SensorEmbeddingBinding` class, shape and evidence check; prove the binding, the refusals and the idempotent repeat.
 - [ ] T015 [US1] MEDULLA-ROBOTICS-MODALITIES-R015 Add the `evidence` field to the retrieval receipt and the binding lookup; prove the raw-frame fetch, the empty case and the filter.
 - [ ] T016 [US1] MEDULLA-ROBOTICS-MODALITIES-R016 Add the inverse evidence lookup; prove the one-space and all-space cases and the unknown-address refusal.
+- [ ] T011 [US4] MEDULLA-ROBOTICS-MODALITIES-R017 Land the panoramic image modality: projection record, tile grid, tile evidence addresses and the four refusals.
+- [ ] T012 [US4] MEDULLA-ROBOTICS-MODALITIES-R017.1 Land the spherical direction and tile kernel: pixel and tile directions, solid angles, great-circle angle and rotated tile re-addressing.
+- [ ] T013 [US4] MEDULLA-ROBOTICS-MODALITIES-R018 Land the episode record and its aligned step-grid read with action ordering and the four refusals.
+- [ ] T014 [US4] MEDULLA-ROBOTICS-MODALITIES-R018.1 Land the trajectory view of an episode over the existing trajectory store.
+- [ ] T015 [US4] MEDULLA-ROBOTICS-MODALITIES-R019 Land the latent state record, its grid declaration, provenance binding and tile slice read.
+- [ ] T016 [US4] MEDULLA-ROBOTICS-MODALITIES-R019.1 Land the half-precision, bfloat16 and 8-bit tensor element types with a versioned blob tag.
+- [ ] T017 [US4] MEDULLA-ROBOTICS-MODALITIES-R019.2 Land the tile pooling, the keyed index entries and the filtered similarity search over latents.
+- [ ] T018 [US5] MEDULLA-ROBOTICS-MODALITIES-R020 Land the prediction record, the area-weighted scoring on observation and the error-series reads.
+- [ ] T019 [US5] MEDULLA-ROBOTICS-MODALITIES-R021 Land the rollout and planning-cycle records with costs, selection and trajectory links.
+- [ ] T020 [US5] MEDULLA-ROBOTICS-MODALITIES-R021.1 Land the tensor payload frame for sandboxed cost functions and the three refusals.
+- [ ] T021 [US5] MEDULLA-ROBOTICS-MODALITIES-R022 Land the action proposal record, its digest and envelope, expiry and receipt link; the engine holds no execution path.
+- [ ] T022 [US6] MEDULLA-ROBOTICS-MODALITIES-R023 Land the per-channel drop policy, the bounded ring, gap records and the admit-to-query latency series.
+- [ ] T023 [US6] MEDULLA-ROBOTICS-MODALITIES-R024 Land the manifest freeze, deterministic export and the two-way lineage reads.
+- [ ] T024 [US2] MEDULLA-ROBOTICS-MODALITIES-R007.1 Extend the robotics vocabulary and shapes with the world-model classes and edges.
+- [ ] T025 [US3] MEDULLA-ROBOTICS-MODALITIES-R010.1 Extend the robot-profile feature set and its boot memory check with the world-model paths.

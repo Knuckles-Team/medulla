@@ -29,6 +29,20 @@ module loaded: `pytest tests/test_core_ontology_closed.py -v`.
 `pytest tests/test_robotics_profile.py -v` proves the profile feature set
 is closed and the boot refuses above the named memory bound.
 
+## Scenario: a 360-degree episode with latents and predictions
+
+1. Ingest an equirectangular and a cubemap panorama and resolve a tile:
+   `pytest tests/test_robotics_panorama.py tests/test_robotics_sphere.py -v`.
+2. Declare an episode over a recording window and read it on a step grid:
+   `pytest tests/test_robotics_episode.py tests/test_robotics_trajectory_view.py -v`.
+3. Write latents, search by tile and direction, and score a prediction:
+   `pytest tests/test_robotics_latent.py tests/test_robotics_latent_index.py tests/test_robotics_prediction_error.py -v`.
+4. Record a planning cycle and an action proposal, and prove the engine
+   holds no execution path:
+   `pytest tests/test_robotics_rollout.py tests/test_robotics_action_proposal.py -v`.
+5. Freeze and export a training manifest:
+   `pytest tests/test_robotics_manifest.py -v`.
+
 ## Full family run
 
 `pytest tests/test_robotics_pointcloud.py tests/test_robotics_pointcloud_index.py tests/test_robotics_geo_joins.py tests/test_robotics_recording.py tests/test_robotics_replay.py tests/test_robotics_frames.py tests/test_robotics_ontology.py tests/test_robotics_shapes.py tests/test_robotics_clocks.py tests/test_robotics_edge_ingest.py tests/test_robotics_profile.py -v`

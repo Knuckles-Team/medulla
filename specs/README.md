@@ -153,6 +153,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-NETWORK-DESIGN`](network-design/spec.md) — Neural network design with proof levels for one device: candidates, elimination reasons, evidence per limit and the design record.
 - [`MEDULLA-CQ-NETWORK`](network-competency/spec.md) — Competency questions: which network fits this device, why this one and what is proved about it.
 - [`MEDULLA-ANN-INDEX-QUALITY`](ann-index-quality/spec.md) — vector index hot-path pooled scratch and corruption-triggered derived-index rebuild.
+- [`MEDULLA-MODEL-SERVING`](model-serving/spec.md) — model artifacts and native inference: versioned verified models, a CPU runtime that runs without AVX2, accelerator and remote placement, and one engine method.
 
 - [`MEDULLA-STATISTICAL-GEOMETRY`](statistical-geometry/spec.md) — statistical geometry: training-free co-occurrence coordinates, zero-drift insertion, cross-model alignment, geometry-ontology consistency and a falsification ledger.
 - [MEDULLA-ROBOTICS-MODALITIES — Robotics data modalities](robotics-modalities/spec.md)
