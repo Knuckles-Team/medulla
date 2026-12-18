@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -21,6 +23,7 @@ from medulla.client import SyncMedullaClient
 from medulla.server_binary import resolve_server_binary
 
 AGENT = "service:release-smoke"
+NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 KEY = secrets.token_hex(16)
 SECRET = secrets.token_hex(32)
 AUDIENCE, TENANT, POLICY = "medulla-smoke", "tenant:smoke", "policy:smoke"
@@ -71,7 +74,12 @@ def start(work: Path, step: str) -> tuple[subprocess.Popen[bytes], int]:
     log = work / f"{step}.log"
     with open(log, "wb") as sink:
         proc = subprocess.Popen(
-            command, env=server_environment(work), stdout=sink, stderr=sink, cwd=work
+            command,
+            env=server_environment(work),
+            stdout=sink,
+            stderr=sink,
+            cwd=work,
+            creationflags=NEW_GROUP,
         )
     deadline = time.time() + 90
     while time.time() < deadline:
@@ -89,7 +97,12 @@ def start(work: Path, step: str) -> tuple[subprocess.Popen[bytes], int]:
 
 
 def stop(proc: subprocess.Popen[bytes], step: str) -> None:
-    proc.terminate()
+    # A graceful stop seals the replay window for the next start; a hard kill would
+    # make the restarted server refuse any request signed in the last accepted second.
+    if sys.platform == "win32":
+        proc.send_signal(signal.CTRL_BREAK_EVENT)
+    else:
+        proc.terminate()
     try:
         proc.wait(15)
     except subprocess.TimeoutExpired:
@@ -145,5 +158,19 @@ def main() -> None:
         stop(proc, "second-stop")
 
 
+def show_logs(work: Path) -> None:
+    """Print the tail of each server log so a failed leg says why."""
+    for log in sorted(work.glob("*.log")):
+        tail = log.read_text(errors="replace")[-14000:]
+        print(f"--- {log.name} (tail) ---\n{tail}")
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        for directory in sorted(
+            Path(tempfile.gettempdir()).glob("medulla-release-smoke-*")
+        ):
+            show_logs(directory)
+        raise
