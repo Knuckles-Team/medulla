@@ -14,3 +14,6 @@ Producer first: the vocabulary (R001) lands before the layout derivation (R002),
 - [ ] T008 MEDULLA-WORLD-VIEW-R004.1 One function names a subject's human node
 - [ ] T009 MEDULLA-WORLD-VIEW-R004.2 One read names the live city
 - [ ] T010 MEDULLA-WORLD-VIEW-R004.3 A heartbeat writes only the caller's own node
+- [ ] T011 MEDULLA-WORLD-VIEW-R005 Declare the link-keys vocabulary module (LinkKey, hasLinkKey, referencesLinkKey)
+- [ ] T012 MEDULLA-WORLD-VIEW-R006 Declare the robotics vocabulary (Robot, Controller, Mission)
+- [ ] T013 MEDULLA-WORLD-VIEW-R007 Declare the land-development and community vocabulary

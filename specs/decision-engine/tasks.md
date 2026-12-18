@@ -1120,3 +1120,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1065 MEDULLA-DECISION-ENGINE-R121.101.5 Evidence: every verdict is a committed decision with provenance.
 - [ ] T1066 MEDULLA-DECISION-ENGINE-R121.101.6 Hot-path proof: green is refused without evidence and reopens per criterion.
 - [ ] T1067 MEDULLA-DECISION-ENGINE-R653.9 A repeated finding files a missing-rule gap that settles only with a linked rule.
+- [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R908 re-rank the land-plan phases after each venue event through the engine decision

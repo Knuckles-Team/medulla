@@ -74,3 +74,15 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T068 [US1] MEDULLA-CQ-XSRC-R029.3 Add the incident-to-symbols question fixture, its mapping fixture and the served acceptance. Bound to tests/federated/test_cross_source_questions_served.py::test_incident_to_code_symbols.
 - [ ] T069 [US1] MEDULLA-CQ-XSRC-R030 Add the meals-against-nutrition-targets question fixture and served acceptance over the shared `meal-nutrition-link` key nodes. Bound to tests/federated/test_cross_source_questions_served.py::test_meals_against_nutrition_targets.
 - [ ] T070 [US1] MEDULLA-CQ-XSRC-R031 Declare the derived `listsItem` property over the `shopping-item-link` key nodes. Bound to crates/medulla-rdf/tests/link_keys_declarations.rs::lists_item_is_declared_with_domain_range_and_chain.
+- [ ] T047 [US6] MEDULLA-CQ-XSRC-R040 Serve showcase question UC-Q1 (leaked deploy token) with its checks and gated actions
+- [ ] T048 [US6] MEDULLA-CQ-XSRC-R041 Serve showcase question UC-Q2 (merge-request commitment risk) with its checks and gated actions
+- [ ] T049 [US6] MEDULLA-CQ-XSRC-R042 Serve showcase question UC-Q3 (gross-margin decomposition) with its checks and gated actions
+- [ ] T050 [US6] MEDULLA-CQ-XSRC-R043 Serve showcase question UC-Q4 (application retirement breakage) with its checks and gated actions
+- [ ] T051 [US6] MEDULLA-CQ-XSRC-R044 Serve showcase question UC-Q5 (wildfire approaching the sites) with its checks and gated actions
+- [ ] T052 [US6] MEDULLA-CQ-XSRC-R045 Serve showcase question UC-Q7 (family reunion plan) with its checks and gated actions
+- [ ] T053 [US6] MEDULLA-CQ-XSRC-R046 Serve showcase question UC-Q8 (sensor enclosure and board) with its checks and gated actions
+- [ ] T054 [US6] MEDULLA-CQ-XSRC-R047 Serve the land-development flagship UC-Q9 with its checks and gated actions
+- [ ] T055 [US6] MEDULLA-CQ-XSRC-R011.1 The served report's abstentions are typed verdicts, each named by kind and class
+- [ ] T059 [US6] MEDULLA-CQ-XSRC-R049 Commitment-to-service link: derive `coversService` over the shared `service` key.
+- [ ] T064 [US6] MEDULLA-CQ-XSRC-R048 Identity alias emission: derive `aliasOf` over the shared `person` key.
+- [ ] T071 [US6] MEDULLA-CQ-XSRC-R050 Recipe-to-nutrient link: derive `requiresNutrient` over the shared `nutrient` key.
