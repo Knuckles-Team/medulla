@@ -1384,6 +1384,11 @@ jobs:
           # governance module is gated behind `program-optimization`; build the
           # crate with `jobs` alone so an ungated import cannot rot unnoticed.
           - { name: 'crate-medulla-h-jobs-jobs', flags: '-p medulla-h-jobs --no-default-features --features jobs' }
+          # A crate must build on its own: medulla-uql's `query` once did not forward to
+          # medulla-exec-incremental, so these two feature sets (each pulls uql in alone) failed.
+          - { name: 'crate-medulla-raft-xshard-compute-dist', flags: '-p medulla-raft-xshard --features compute-dist' }
+          - { name: 'crate-medulla-raft-xshard-harness', flags: '-p medulla-raft-xshard --features harness' }
+          - { name: 'crate-medulla-uql-query', flags: '-p medulla-uql --features query' }
     steps:
       - *medulla-gates-checkout
       - *ci-cargo-registry
