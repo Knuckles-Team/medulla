@@ -231,6 +231,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T246 MEDULLA-CONTRACT-R070.13 The tag workflow builds and checks; it never uploads, and it hands one frozen candidate set to the release host.
+- [ ] T247 MEDULLA-CONTRACT-R070.12 No workflow uploads to the index; the cluster release Job is the one publisher and recovery reruns its machine.
 - [ ] T225 [US5] MEDULLA-CONTRACT-R069.5 Release artifacts build from their declared dependency closure, not the unified set.
 - [ ] T224 MEDULLA-CONTRACT-R080.1 A test dependency never changes the features of a spawned binary, and the object-store chunk backend is linted and tested on every code change
 - [ ] T225 MEDULLA-CONTRACT-R080 Test builds keep the features of the binaries they spawn, and the object-store chunk backend is tested against a live store
@@ -241,6 +243,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
 - [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
+- [ ] T248 MEDULLA-CONTRACT-R070.5 A local publication uploads only files a passing candidate run tested.
 - [ ] T215 MEDULLA-CONTRACT-R070.10 The packaged server starts, writes, restarts and reads on every platform we ship, and no platform without a working server is published.
 - [ ] T216 MEDULLA-CONTRACT-R070.11 Windows has real private directories, file identity and owner-only files; what Windows cannot hold is refused by name.
 - [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it

@@ -102,17 +102,16 @@ def test_folded_wheel_builds_the_server_per_target_and_folds_it_in() -> None:
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.9")
-def test_release_builds_publish_and_verify_only_medulla() -> None:
+def test_release_builds_and_freezes_only_medulla() -> None:
     jobs = _yaml(RELEASE)["jobs"]
     assert "build-server" not in jobs
-    assert set(jobs["verify-pypi"]["needs"]) == {
+    assert set(jobs["candidate-set"]["needs"]) == {
         "build",
-        "publish-x86",
+        "build-x86",
         "build-sdist",
         "release-fixed-point",
-        "publish-sdist",
     }
-    verify = _script(jobs["verify-pypi"])
+    verify = _script(jobs["candidate-set"])
     assert "--package medulla " in verify
     for tag in ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "win_amd64"):
         assert tag in verify
@@ -183,16 +182,15 @@ def test_one_version_and_a_build_only_dispatch() -> None:
     for job in doc["jobs"].values():
         for step in job.get("steps", []):
             body = str(step.get("run", "")) + str(step.get("uses", ""))
-            if "publish-distribution" in body or "twine upload" in body:
-                assert tag_push in str(step.get("if", "")) + str(job.get("if", ""))
+            assert "publish-distribution" not in body and "twine upload" not in body
     assert tag_push in doc["jobs"]["server-image"]["if"]
 
 
-def test_tag_release_creates_the_github_release_after_pypi() -> None:
-    """The GitHub release follows the PyPI check and the codec requalification."""
+def test_tag_release_creates_the_github_release_after_the_candidate_set() -> None:
+    """The GitHub release follows the frozen candidate set and the codec requalification."""
     job = _yaml(RELEASE)["jobs"]["github-release"]
     assert job["needs"] == [
-        "verify-pypi",
+        "candidate-set",
         "method-codec",
         "release-fixed-point",
         "symbols-gate",
