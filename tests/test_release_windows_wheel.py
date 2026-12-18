@@ -43,7 +43,7 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
         recovery.check_wheel_set([LINUX_X86, LINUX_ARM, WINDOWS], require_macos=True)
 
     # The workflow's candidate-set job names the same gate before anything is
-    # handed to the release host; the workflow itself uploads nothing (R070.11).
+    # handed to the release host; the workflow itself uploads nothing (R070.13).
     steps = WORKFLOW["jobs"]["candidate-set"]["steps"]
     assert any("xtask verify-release-wheels" in step.get("run", "") for step in steps)
     # The gate and the xtask module agree: macOS stays optional while its leg is.
@@ -124,7 +124,7 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     assert gate["run"] == "python scripts/check_release_artifact_set.py dist"
 
     # The workflow publishes nothing: the sdist is built, set-checked and frozen
-    # into the candidate set beside the wheels (R070.11).
+    # into the candidate set beside the wheels (R070.13).
     assert "publish-sdist" not in WORKFLOW["jobs"]
     assert set(WORKFLOW["jobs"]["candidate-set"]["needs"]) == {
         "build",

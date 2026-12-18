@@ -807,7 +807,7 @@ def test_platform_only_code_declares_its_platform_crates():
 def test_source_distribution_joins_the_candidate_set_with_every_wheel():
     # A version must never be source-only: the archive is frozen into the one
     # candidate set with the wheels, never inside build-sdist, and this workflow
-    # uploads nothing (MEDULLA-CONTRACT-R070.11).
+    # uploads nothing (MEDULLA-CONTRACT-R070.13).
     jobs = yaml.safe_load(
         (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
     )["jobs"]

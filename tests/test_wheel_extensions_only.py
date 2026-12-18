@@ -73,7 +73,7 @@ def test_each_platform_builds_on_its_own_behind_the_guard() -> None:
     smoke = next(i for i, n in enumerate(legs) if n.startswith("Smoke test"))
     upload = next(i for i, n in enumerate(legs) if n.startswith("Upload wheel artifact"))
     assert smoke < upload
-    # The workflow builds only (R070.11): no job publishes, no step holds a
+    # The workflow builds only (R070.13): no job publishes, no step holds a
     # PyPI token, and the candidate set joins every builder.
     assert "publish-x86" not in jobs and "publish-sdist" not in jobs
     assert "verify-pypi" not in jobs

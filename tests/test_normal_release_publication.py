@@ -96,7 +96,7 @@ class ReleasePublication(unittest.TestCase):
             if "xtask sdist-completeness" in step.get("run", "")
         )
         # The archive is validated in build-sdist and frozen into the candidate
-        # set with the wheels; no job of this workflow uploads it (R070.11).
+        # set with the wheels; no job of this workflow uploads it (R070.13).
         self.assertFalse(
             any(
                 step.get("uses") == "./.github/actions/publish-distribution"

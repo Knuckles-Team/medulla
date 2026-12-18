@@ -16,7 +16,7 @@ def _jobs() -> dict:
     return yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]
 
 
-@pytest.mark.spec("MEDULLA-CONTRACT-R070.11")
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.13")
 def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> None:
     text = RELEASE.read_text(encoding="utf-8")
     for forbidden in ("PYPI_API_TOKEN", "twine", "publish-distribution", "pypi-token"):
@@ -49,7 +49,7 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     assert jobs["github-release"]["needs"][0] == "candidate-set"
 
 
-@pytest.mark.spec("MEDULLA-CONTRACT-R070.11")
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.13")
 def test_a_failed_builder_leaves_no_candidate_set() -> None:
     frozen = _jobs()["candidate-set"]
     # `always()` runs the job after a failed need, and the explicit success

@@ -2,7 +2,7 @@ name: Release
 
 # ─────────────────────────────────────────────────────────────────────────
 # Tag pipeline: BUILD and CHECK only (specs MEDULLA-CONTRACT-R053.7 and
-# MEDULLA-CONTRACT-R070.11). Nothing in this workflow uploads to PyPI and it holds
+# MEDULLA-CONTRACT-R070.13). Nothing in this workflow uploads to PyPI and it holds
 # no PyPI token: the owner's release host smoke-tests these exact files in the
 # cluster and a release Job publishes the same bytes. Every test, gate, feature
 # build and benchmark lives in ci.yml and runs on pull requests and main.
