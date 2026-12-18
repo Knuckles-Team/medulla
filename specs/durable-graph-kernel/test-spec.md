@@ -1348,3 +1348,11 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DURABLE-KERNEL-R882.1`: `crates/medulla-protocol-types/src/mutation_batch/fault.rs::tests::a_fault_without_the_posture_refuses_startup_and_names_the_flag` (L1, planned): proves the Outcome and the refusal of the row.
 - `MEDULLA-DURABLE-KERNEL-R888`: `tests/two_engines_one_process.rs::two_engines_keep_their_own_limits_and_registries` and `tools/xtask/src/process_global_state.rs::tests::a_mutable_static_in_served_code_is_refused` (L2, planned): proves the Outcome and the refusal of the row.
 - `MEDULLA-DURABLE-KERNEL-R889`: `crates/medulla-server-mutation/src/mutation_batch/commit/work_item.rs::tests::a_maintenance_batch_cannot_interleave_with_a_caller_commit` (L2, planned): proves the Outcome and the refusal of the row.
+- `MEDULLA-DURABLE-KERNEL-R883`: `crates/medulla-server-served-handler-tests/tests/per_principal_records.rs::per_principal_records_survive_restart_and_hide_from_others` (L3) proves the Outcome.
+  - Fixture: two principals and a restart of the engine between write and read.
+  - Asserts: principal A reads its records after restart and no record carries a TTL.
+  - Negative: principal B reads none of A and a foreign delete refuses ACCESS_DENIED; an unregistered kind refuses INVALID_ARGUMENT.
+- `MEDULLA-DURABLE-KERNEL-R068.2`: `tests/release_campaigns/campaign_fault_restart.py::multi_graph_saga_recovery_ends_terminal` (L4) proves the Outcome.
+  - Fixture: a stopped engine with a Prepared multi-graph saga.
+  - Asserts: after restart and with no client retry the saga is Committed or compensated.
+  - Negative: a retry with the same identity returns the terminal outcome and runs nothing again.

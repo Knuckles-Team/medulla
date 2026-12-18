@@ -359,3 +359,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 - `MEDULLA-IDENTITY-R763`: `tests/control_workitem_tenant_isolation_served.rs::a_tenant_sees_and_changes_only_its_own_control_work_items` (L4): a tenant sees and changes only its own control WorkItems; the graph-ownership basis is the recorded owning tenant (`MEDULLA-IDENTITY-R765.1`).
 - `MEDULLA-IDENTITY-R767`: `crates/medulla-server-auth/src/access.rs::tests::workspace_exec_is_a_user_scope_held_once_and_granted_to_no_role` and `crates/medulla-server-auth/src/access.rs::tests::a_principal_without_workspace_exec_is_refused` (L1, planned): proves the Outcome and the refusal of the row.
 - `MEDULLA-IDENTITY-R768`: `crates/medulla-server-auth/src/access.rs::tests::every_served_read_method_is_classified` and `crates/medulla-server-auth/src/access.rs::tests::the_not_yet_audited_category_does_not_exist` (L1, planned): proves the Outcome and the refusal of the row.
+- `MEDULLA-IDENTITY-R766`: `crates/medulla-server-api/tests/engine_scope_catalog.rs::the_catalog_holds_each_added_scope_once_in_sorted_order` (L1) proves the Outcome.
+  - Fixture: the catalog `SCOPES`.
+  - Asserts: each ADDED scope appears once, sorted, as a User class scope.
+  - Negative: a REUSED name registers no second scope.

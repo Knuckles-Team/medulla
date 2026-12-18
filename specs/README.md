@@ -27,6 +27,50 @@ owner and live wiring before proposing new components. Include CCCC, jscpd, dupe
 language-native and repo release gates where applicable, with exact pass evidence and a
 no-duplicate-authority check.
 
+## Implementation-ready rows
+
+A row is implementation-ready when a coding model that cannot ask questions can build it from the row, its task card in `tasks.md` and its entry in `test-spec.md` alone, with no assumption. The readiness rules of the spec standard (Trigger, Outcome, Refuses, bound test, Depends, failure-mode matrix) are the floor; this checklist is the bar for a row that is built. The `scripts/check_row_readiness.py` checker reports, per row, which element is missing (`MEDULLA-CONTRACT-R097`).
+
+Where each element lives:
+
+- The row (`requirements.md`) holds the row shape: Trigger, Outcome, Refuses, Caller chain, Shape, Depends.
+- The task card is the indented bullet list under the row's task line in `tasks.md`; each bullet starts with its label and a colon.
+- The test-spec entry is the bullet `- <row ID>:` in `test-spec.md` with indented continuation bullets.
+
+A label that does not apply is written `n/a: <reason>` with a reason of at least three words. The labels `Files`, `Refusal triggers`, `Semantics`, `Security`, `Out of scope`, `Tests`, `Accept` and `Depends` always apply. A rollup row is ready when every child row is ready.
+
+| Code | Element | Label | Passes when |
+|---|---|---|---|
+| S01 to S05 | Row shape | `Trigger:`, `Outcome:`, `Refuses:`, `Caller chain:`, `Shape:` | each clause is present; Trigger starts with When, While or If |
+| E01 | Crates and files | `Files:` | every backticked path starts at a repository root folder; an existing path exists at the branch head, a new path is written `new: <path>` and its folder exists or is itself new; paths are current paths, because crate renames come last |
+| E02 | Types and signatures | `Types:` | each public type, enum variant and function signature with field names and types, in the notation of the language |
+| E03 | Wire contract | `Wire:` and `Wire change:` | method name, request fields, response fields and serde names; `Wire change: yes` or `no` flags a change to a released wire shape |
+| E04 | Refusal codes | `Refusal triggers:` | every code of `Refuses:` appears as `CODE: <exact trigger> (declared in <path>)`; the path is the file that declares the code |
+| E05 | State machine | `Machine:` | states, events, legal edges, guards, timeouts and the refusal for an illegal pair; a lifecycle that is a flag, a string or a nullable timestamp is not accepted |
+| E06 | Storage | `Storage:` and `Migration:` | table or key layout with key formats and byte order; `Migration: none.` is a statement |
+| E07 | Flags and profiles | `Flags:` | each cargo feature, each knob with its default, and each build profile that includes the row |
+| E08 | Semantics | `Semantics:` | concurrency (which lock or lane and in what order), idempotency (the key and the replay answer) and durability (what is on disk when the call returns) |
+| E09 | Limits | `Limits:` | every bound with a number and a unit, and what happens at the bound |
+| E10 | Observability | `Observability:` | each metric, log line and trace event by its exact name in backticks, with its labels |
+| E11 | Security | `Security:` | the scope or role that gates the row and the tenant isolation rule |
+| E12 | Dependencies | `Depends:` | every listed row exists; a rollup lists its children |
+| E13 | Out of scope | `Out of scope:` | what the row does not do and which row owns it |
+| E14 | Bound tests | `Tests:` in the entry, plus `Fixture:`, `Asserts:`, `Negative:` | a test as `path::name` whose file exists or is written `new: <path>`; the fixture by name; the exact assertions; each negative case with its expected refusal |
+| E15 | Acceptance commands | `Accept:` | each command in backticks with its crate (`-p <crate>`) or `--workspace`, its features and its test filter |
+| E16 | Documents | `Docs:` | each document path that changes with the section |
+| E17 | No vague text | none | the row, card and entry hold none of: TBD, e.g., i.e., as appropriate, or similar, etc., and so on, if needed, as needed, where applicable, to be decided, suitable, reasonable, appropriate, for example, such as, maybe, possibly; a judgement is written as the chosen value |
+
+Rules for the values:
+
+1. A number, a name, a path or a code is written out. A threshold states its unit and the side that passes.
+2. A choice between two designs is made in the row and the other design is rejected in one sentence in `plan.md`.
+3. A path names the file as it is at the branch head. The row says `new:` for a file it creates. A renamed crate is cited by its current name.
+4. A wire change is flagged. A refusal code that does not exist is declared by the row, at the path named in `Refusal triggers:`.
+5. A test asserts the observable outcome through the production entry point. A negative case names its refusal code.
+6. The checker is a floor and not a proof. A reviewer who is not the author reads each row once against this table.
+
+Run `scripts/check_row_readiness.py --scope open` after computing status with `pipelines-hook spec-status --write`. The command exits 0 only when every open row is ready.
+
 ## States
 
 States are `SPECIFIED`, `LANDED`, and `VERIFIED`. The generator sets them. See the [spec standard](https://github.com/Knuckles-Team/pipelines/blob/main/reference/spec-standard.md#states).

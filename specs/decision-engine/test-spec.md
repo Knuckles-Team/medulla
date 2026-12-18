@@ -3575,3 +3575,23 @@ Each row and the test that proves it, as its Verification cell states.
 
 - **T-007** (`MEDULLA-DECISION-ENGINE-R652.20`): Tests run an export of an accepted older toolchain. They also run an export with a future format and a digest outside the set. (`crates/medulla-proof-checker/tests/limits.rs::an_export_outside_the_format_window_refuses_and_an_accepted_older_toolchain_runs`) (planned).
 - `MEDULLA-DECISION-ENGINE-R907`: `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests.rs::classifier_premise_names_embedding_and_space` (planned, L3) seals a record for a classifier read, finds the `Embedding` and publisher premises, and expects `DECISION_CLASSIFIER_SPACE_MISMATCH` when the embedding comes from another space.
+- `MEDULLA-DECISION-ENGINE-R044.2.3`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/a2a_route_tests.rs::the_route_answer_carries_the_library_capability` (L3) proves the Outcome.
+  - Fixture: a graph library entry with a model profile, a task class and two tool refs, and one entry holding none.
+  - Asserts: the answer holds the three values as stored and `graph_id` equals the chosen option; the empty entry gives absent values.
+  - Negative: an unknown graph refuses A2A_GRAPH_UNKNOWN.
+- `MEDULLA-DECISION-ENGINE-R128.17`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/harness_config_tests.rs::valid_for_ms_seals_the_expiry` (L3) proves the Outcome.
+  - Fixture: a `harness_config` request with `valid_for_ms` 60000 at a fixed engine clock.
+  - Asserts: `expires_at_ms` equals the clock plus 60000; without the param the field is absent.
+  - Negative: `valid_for_ms` of 0, -1 and 1.5 each refuse PARAMETER_INVALID.
+- `MEDULLA-DECISION-ENGINE-R142.104`: `crates/medulla-h-decide-execution-answer-tests/src/decide/stat_tests/certification_tests.rs::a_stored_attestation_reads_back_by_digest_and_nobody_else_sees_it` (L3) proves the Outcome.
+  - Fixture: a stored attestation of tenant A.
+  - Asserts: tenant A reads it by digest; the read writes nothing.
+  - Negative: tenant B and an unknown digest read `attestation: null`; a malformed digest refuses INVALID_ARGUMENT.
+- `MEDULLA-DECISION-ENGINE-R826.1`: `tests/test_decide_question_mirrors.py::test_the_ingest_shortfall_builder_carries_window_goals_budget` (L1) proves the Outcome.
+  - Fixture: one window, two goals and a budget of 10.
+  - Asserts: the built request carries the four params as JSON text and the one declared option `allocation`.
+  - Negative: a missing `window` param fails the builder with ValueError.
+- `MEDULLA-DECISION-ENGINE-R832.1`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/credential_reuse_tests.rs::the_sealed_answer_is_the_typed_verdict` (L3) proves the Outcome.
+  - Fixture: three credential reuse requests: admitted, breaching, unbound.
+  - Asserts: verdicts admit, deny with the first breach code, abstain with CREDENTIAL_BINDING_MISSING.
+  - Negative: the advisory option of R832 is unchanged for all three.

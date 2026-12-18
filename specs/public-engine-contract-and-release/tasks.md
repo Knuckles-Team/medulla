@@ -315,3 +315,18 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T281 MEDULLA-CONTRACT-R094 Every declared gate is blocking at some stage on every change.
 - [ ] T282 MEDULLA-CONTRACT-R095 The release wheel feature set equals the feature set its lake parity tests run under.
 - [ ] T283 MEDULLA-CONTRACT-R096 A row is VERIFIED only while its bound test passes on the head.
+- [ ] T284 MEDULLA-CONTRACT-R097 Write the implementation-ready checklist and the readiness checker.
+  - Files: `scripts/check_row_readiness.py` (new: `scripts/check_row_readiness.py`), `specs/README.md`, `tests/test_check_row_readiness.py` (new: `tests/test_check_row_readiness.py`).
+  - Types: `check_row(root: Path, rid: str, row: dict, cards: list[str], entries: list[str], children: list[str]) -> list[str]`, `clause(text: str, label: str) -> str | None`, `main(argv: list[str] | None = None) -> int`.
+  - Wire: n/a: the tool is a command line script with no engine method. Wire change: no.
+  - Refusal triggers: ROW_NOT_READY: the exit status is 1 when at least one open row lacks an element (declared in `scripts/check_row_readiness.py`).
+  - Machine: n/a: the script keeps no lifecycle and holds no state between runs.
+  - Storage: n/a: the script reads specs and writes nothing. Migration: none.
+  - Flags: n/a: the script has no feature flag and runs in every profile.
+  - Semantics: concurrency is none, one process reads files in order; idempotency holds because two runs on one tree print the same report; durability is not involved because nothing is written.
+  - Limits: the script reads at most 10000 rows and finishes a 700-row tree in under 10 seconds.
+  - Observability: n/a: the script prints a report to standard output and exports no metric.
+  - Security: reads files under the given root only; it holds no tenant data and applies no tenant rule.
+  - Out of scope: computing row status, which `pipelines-hook spec-status` owns, and judging whether a value is right.
+  - Docs: `specs/README.md` section "Implementation-ready rows".
+  - Accept: `pytest tests/test_check_row_readiness.py -q` and `python3 scripts/check_row_readiness.py --scope open`.

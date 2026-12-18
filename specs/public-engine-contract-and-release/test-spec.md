@@ -617,3 +617,8 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R094`: `tests/test_gate_set_blocking.py::test_a_manual_only_hook_without_a_hosted_blocking_job_fails` (L1, planned): proves the Outcome and the refusal of the row.
 - `MEDULLA-CONTRACT-R095`: `tests/test_release_feature_matrix.py::test_a_candidate_with_a_different_lake_feature_set_is_refused` (L1, planned): proves the Outcome and the refusal of the row.
 - `MEDULLA-CONTRACT-R096`: `tests/test_spec_status_demotion.py::test_a_failing_bound_test_demotes_its_row` (L1, planned): proves the Outcome and the refusal of the row.
+- `MEDULLA-CONTRACT-R097`: `tests/test_check_row_readiness.py::test_a_ready_row_passes_and_each_missing_element_is_reported` (L1) proves the Outcome and `tests/test_check_row_readiness.py::test_a_vague_phrase_a_missing_path_and_a_missing_code_location_are_reported` (L1) proves the refusal.
+  - Tests: `tests/test_check_row_readiness.py::test_a_ready_row_passes_and_each_missing_element_is_reported`.
+  - Fixture: a temporary spec tree with one spec directory whose `requirements.md`, `tasks.md` and `test-spec.md` hold one complete row and a copy of it with one element removed at a time.
+  - Asserts: the complete row reports no missing element; each copy reports exactly the code of the removed element; the exit status is 0 for the complete tree and 1 otherwise.
+  - Negative: a row that holds a banned vague phrase reports `E17-vague`; a `Files:` path that does not exist reports `E01-files`; a refusal code with no declared location reports `E04-refusals`; each exits 1.
