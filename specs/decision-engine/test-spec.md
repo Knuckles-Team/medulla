@@ -3485,7 +3485,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DECISION-ENGINE-R911.5`: Test: `tests/formal/test_alert_case_theorems.py::test_thirteen_theorems_check_and_a_planted_edge_fails` (planned).
 - `MEDULLA-DECISION-ENGINE-R911.6`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/alert_case_tests.rs::a_resolve_withdraws_the_pending_action_and_a_forged_resolve_is_refused` (planned).
 - `MEDULLA-DECISION-ENGINE-R911.7`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/alert_case_tests.rs::no_live_state_outlives_its_deadline_and_escalated_ages_out` (planned).
-- `MEDULLA-DECISION-ENGINE-R911.8`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/alert_case_tests.rs::case_exists_nonterminal_answers_from_the_case_store_alone` (planned).
+- `MEDULLA-DECISION-ENGINE-R911.8`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/alert_case_tests.rs::case_exists_nonterminal_answers_with_state_and_lease_holder_from_the_case_store_alone` (planned).
 - `MEDULLA-DECISION-ENGINE-R704.13`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::declared_low_risk_requires_same_digest_at_preview_and_begin` (planned).
 - `MEDULLA-DECISION-ENGINE-R704.14`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::other_effect_classes_need_distinct_approver_and_destructive_needs_quorum` (planned).
 - `MEDULLA-DECISION-ENGINE-R704.15`: Test: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_heal_resolves_only_after_the_verify_window_holds` (planned).

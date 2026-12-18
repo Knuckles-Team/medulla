@@ -94,7 +94,7 @@ Refusal: `CASE_TRANSITION_REFUSED`, naming the machine, the state and the event.
 
 Illegal pairs: every pair of the 12 states and 25 events that the table does not list. That is 253 of 300 pairs. For example `Closed` accepts no event, `Suppressed` accepts no event, and `Remediating` refuses `approve`.
 
-Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared` on `rollback`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` and `reopen_budget` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
+Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared` and `revert_approved` on `rollback`; `playbook_matched` on `request_approval` and `auto_approve`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` and `reopen_budget` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
 
 Edge effects: edge `resolve_signal` withdraws a previewed governed action and revokes an approved one that has not begun, in the same batch. Every edge into `Closed` writes one `AlertOutcome`. Edge `attach` stores the event and raises `max_severity` when the event is higher.
 
@@ -105,6 +105,7 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 - Row: `MEDULLA-DECISION-ENGINE-R911.6`.
 - Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, time of the last state change, reopen count, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id.
 - Relation: `evidenceOf` links fleet events to the case incident; one case per live root cause key.
+- Lookup: `case_exists_nonterminal` (`MEDULLA-DECISION-ENGINE-R911.8`) reads this record and returns the case id, state and lease holder; it writes nothing.
 
 ### HealTarget
 
