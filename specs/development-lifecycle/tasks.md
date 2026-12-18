@@ -170,3 +170,5 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T157 [US2] MEDULLA-SDLC-R018.6 Extend the build job record with builder, target, digests and artifact members.
 - [ ] T158 [US2] MEDULLA-SDLC-R018.7 Compute the Release artifact set and refuse a publish for an incomplete set.
 - [ ] T159 [US2] MEDULLA-SDLC-R018.8 Prove the two-target and one-optional-target journey through the served operations.
+- [ ] T152 [US1] MEDULLA-SDLC-R040.1 Workspace kind, edges and states
+- [ ] T153 [US1] MEDULLA-SDLC-R040.2 Workspace facts through the ingest contract and the trace

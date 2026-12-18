@@ -13,3 +13,9 @@ The pure decisions run as crate tests:
 ```bash
 cargo test -p medulla-sdlc --test delivery_arming --test delivery_stage --test delivery_feedback
 ```
+
+The workspace journey of `MEDULLA-SDLC-R040` reports a workspace, a draft and a landing, then reads the trace:
+
+```bash
+uv run pytest tests/sdlc/test_workspace_records_served.py::test_workspace_facts_trace_to_draft_changeset_and_verdict
+```
