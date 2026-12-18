@@ -103,4 +103,4 @@ Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNod
 
 ## Cross-repo seams
 
-none in this repository. Each consumer holds the contract for the seam it uses, in its own `contracts/` directory.
+- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `RM-GOVERNANCE-R038` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).

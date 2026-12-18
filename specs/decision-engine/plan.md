@@ -254,6 +254,8 @@ Order: R829.1, R829.2, R829.3.
 ### Amendments
 ## Cross-repo seams
 
+- Case lookup for the verifier port: `MEDULLA-DECISION-ENGINE-R911.8` provides, `SCION-CONNECTOR-CONTROL-R951` consumes. Contract: [contracts/case-lookup-verifier.md](contracts/case-lookup-verifier.md).
+- Credential reuse answer: `MEDULLA-DECISION-ENGINE-R832.1` provides, `ARBORA-IDENTITY-R023.3` consumes. Contract: [contracts/credential-reuse-answer.md](contracts/credential-reuse-answer.md).
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
 - A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
 - Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).

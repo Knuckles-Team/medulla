@@ -830,7 +830,6 @@ No cases listed here have run. They describe required future acceptance, not evi
 - MEDULLA-DECISION-ENGINE-R142.102 planned hot-path integration test. tests/decide/test_local_skill_certification_served.py::test_current_attestation_is_checked_before_graphos_workflow_run. Enter the evaluation/normal-invocation path. Verify refusal before effects without a current receipt, then admission with the exact receipt. Meristem and Arbora owner contracts are pending. No test result is claimed. `5df3f5a45d486aeba5765a31b6c6283637adf2bd8ce63a87938eddd28b90f082`: Run `tests/decide/test_local_skill_certification_served.py::test_certification_journey`, which covers attestation, workflow gating and stale-input refusal; Meristem and Arbora served tests remain required. Attach point and owner dependency. DecisionEval validates Meristem local-model receipt and emits a Medulla attestation. Normal Arbora invocation must validate it through R034.7-.12. Meristem receipt schema and Arbora consumption remain pending owner contracts. These are planned acceptance cases only. No served evidence is claimed.
 <!-- /spec-definition-patch -->
 
-
 <!-- spec-definition-patch:owner-dispatch-20261012-tests -->
 ## Planned served acceptance — retrieval evaluation
 
@@ -958,7 +957,6 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R174`: `tests/decide/test_generation
 
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R176.6` | `tests/decide/test_load_set_served.py::test_job_returns_bounded_tool_skill_agent_set`: The answer holds 32 tools or fewer, their skills and 4 agent starts or fewer, and meets the time budget. |
 
-
 Hot-path proof for `MEDULLA-DECISION-ENGINE-R176`: `tests/decide/test_load_set_served.py::test_job_returns_bounded_tool_skill_agent_set`.
 
 ## MEDULLA-DECISION-ENGINE-R177 acceptance
@@ -977,7 +975,6 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R176`: `tests/decide/test_load_set_s
 | Evidence | `MEDULLA-DECISION-ENGINE-R177.5` | `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/usage_guidance_tests.rs::steps_cite_triples`: Each step lists its supporting triples. |
 
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R177.6` | `tests/decide/test_usage_guidance_served.py::test_how_to_use_connector_answers_from_graph`: The answer lists the steps in the order with the higher success rate, with citations. |
-
 
 Hot-path proof for `MEDULLA-DECISION-ENGINE-R177`: `tests/decide/test_usage_guidance_served.py::test_how_to_use_connector_answers_from_graph`.
 ## MEDULLA-DECISION-ENGINE-R174.7 acceptance
@@ -3579,7 +3576,7 @@ Each row and the test that proves it, as its Verification cell states.
   - Fixture: a graph library entry with a model profile, a task class and two tool refs, and one entry holding none.
   - Asserts: the answer holds the three values as stored and `graph_id` equals the chosen option; the empty entry gives absent values.
   - Negative: an unknown graph refuses A2A_GRAPH_UNKNOWN.
-- `MEDULLA-DECISION-ENGINE-R128.17`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/harness_config_tests.rs::valid_for_ms_seals_the_expiry` (L3) proves the Outcome.
+- `MEDULLA-DECISION-ENGINE-R128.17`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/harness_config_tests.rs::valid_for_ms_seals_the_expiry` (L3) proves the Outcome (planned: the file is new).
   - Fixture: a `harness_config` request with `valid_for_ms` 60000 at a fixed engine clock.
   - Asserts: `expires_at_ms` equals the clock plus 60000; without the param the field is absent.
   - Negative: `valid_for_ms` of 0, -1 and 1.5 each refuse PARAMETER_INVALID.
@@ -3587,7 +3584,7 @@ Each row and the test that proves it, as its Verification cell states.
   - Fixture: a stored attestation of tenant A.
   - Asserts: tenant A reads it by digest; the read writes nothing.
   - Negative: tenant B and an unknown digest read `attestation: null`; a malformed digest refuses INVALID_ARGUMENT.
-- `MEDULLA-DECISION-ENGINE-R826.1`: `tests/test_decide_question_mirrors.py::test_the_ingest_shortfall_builder_carries_window_goals_budget` (L1) proves the Outcome.
+- `MEDULLA-DECISION-ENGINE-R826.1`: `tests/test_decide_question_mirrors.py::test_the_ingest_shortfall_builder_carries_window_goals_budget` (L1) proves the Outcome (planned: the file is new).
   - Fixture: one window, two goals and a budget of 10.
   - Asserts: the built request carries the four params as JSON text and the one declared option `allocation`.
   - Negative: a missing `window` param fails the builder with ValueError.
@@ -3595,3 +3592,13 @@ Each row and the test that proves it, as its Verification cell states.
   - Fixture: three credential reuse requests: admitted, breaching, unbound.
   - Asserts: verdicts admit, deny with the first breach code, abstain with CREDENTIAL_BINDING_MISSING.
   - Negative: the advisory option of R832 is unchanged for all three.
+
+- `MEDULLA-DECISION-ENGINE-R167.7`: `tests/test_decide_question_mirrors.py::test_the_skill_upgrade_builder_declares_admit_upgrade` (L1, planned: the file is new) proves the Outcome.
+  - Fixture: one upgrade request and a feature schema.
+  - Asserts: the built request has kind `skill_upgrade`, the one candidate `admit_upgrade` and the typed param `skill_upgrade`.
+  - Negative: an upgrade of the wrong type fails the builder with TypeError.
+
+- `MEDULLA-DECISION-ENGINE-R752.756`: `tests/test_decide_question_mirrors.py::test_the_autonomy_builder_declares_the_action_class` (L1, planned: the file is new) proves the Outcome.
+  - Fixture: one action class with irreversibility `high`.
+  - Asserts: the built request has kind `autonomy_verdict`, the one option `action_class` and the typed param `autonomy_verdict {irreversibility}`.
+  - Negative: a missing irreversibility fails the builder with ValueError.

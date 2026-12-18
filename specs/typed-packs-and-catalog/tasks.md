@@ -397,4 +397,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T382 MEDULLA-TYPED-PACKS-R002.15 Pack projection time and schema write lane hold are measured before any change.
 - [ ] T383 MEDULLA-TYPED-PACKS-R802.7.1 A subscriber reads warning and deprecation trust flags from the served `catalog.trust_flag` topic.
 - [ ] T384 MEDULLA-TYPED-PACKS-R106.4.1 An `AddTriples` batch that breaks `cat:ServesClassShape` returns `UNRESOLVED_REFERENCE`.
-- [ ] T385 MEDULLA-TYPED-PACKS-R002.16 `ConnectorPack.Reproject` before the projection worker has run answers a retryable not-ready state.
+- [ ] T385 MEDULLA-TYPED-PACKS-R002.16 A `ConnectorPack.Reproject` before the projection worker has run answers a retryable not-ready state.

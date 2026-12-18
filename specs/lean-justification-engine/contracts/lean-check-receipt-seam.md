@@ -1,6 +1,7 @@
 # Seam: proof-check job and checker receipt
 
 Provider: lean-mcp CONN-LEAN-MCP-R001
+Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R004
 Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R001
 Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R012
 
