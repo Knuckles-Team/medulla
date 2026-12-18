@@ -42,6 +42,28 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
 
 ### Amendments
 
+#### 2026-12-17: structure follows the domain, landing order after the 3.3.6 cut (R085)
+
+- Rows `MEDULLA-CONTRACT-R085` to `MEDULLA-CONTRACT-R085.12` turn the structure audit into changes. Nothing lands before the cut: 3.3.6 is frozen except for fixes.
+- Decisions, each with its row. The workspace-hack crate is removed by a measured rule (R085.8). The `h` prefix becomes `handler` (R085.3). A crate cut by size is named for its responsibility (R085.4). Test crates get a layer and merge when the compile report allows (R085.5). Empty crates are deleted and unreachable crates fail a gate (R085.6, R085.7). `medulla/generated/` keeps its path, because other repositories import it (R085.9).
+- Each step is one reviewable change. A step starts after the one before it is landed and green.
+
+| Step | Change | Rows |
+|---|---|---|
+| 1 | Layout documents, `build.rs`, `conformance/native_hosting`, the parked split plan, internal-path comments | R085.9 |
+| 2 | Manifest hygiene: `publish = false`, authors, descriptions | R085.2 |
+| 3 | Delete the 12 empty crates and `medulla-tts-piper`, add `CRATE_EMPTY` | R085.6, R085.7 |
+| 4 | Timed A/B on a quiet validator, then remove or rename the hack crate | R085.8 |
+| 5 | The name rule and its gate | R085.1 |
+| 6 | Rename `medulla-h-*` to `medulla-handler-*` | R085.3 |
+| 7 | The `tests` layer, test-crate merges, the dev-edge rule | R085.5 |
+| 8 | Re-cut the cut-named crates, one family per change | R085.4 |
+| 9 | Vendor records | R085.10 |
+| 10 | The root crate holds only entry points | R085.11 |
+| 11 | Overlap reports and merges; quantum wiring by the quantum-wisdom rows, then `crate-reachability` | R085.12, R085.7 |
+
+- Open decisions for after step 10, not rows yet: whether the root becomes a virtual workspace (it moves the version source the autoversioner bumps), and moving `architecture/component-registry.yml` (its path is fixed by workspace discovery, so it needs a pipelines change).
+
 #### 2026-12-14: the R069.3 proof reads each package's feature set as the union over its edges
 
 - `MEDULLA-CONTRACT-R069.3`'s proof compares the feature sets `cargo tree` reports

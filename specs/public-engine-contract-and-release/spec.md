@@ -108,6 +108,7 @@ Independent test: `tests/test_server_split_rollup.py::test_backbone_crates_exist
 - FR-013 A generated workspace-hack crate unifies dependency features (`MEDULLA-CONTRACT-R069`).
 - FR-014 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (`MEDULLA-CONTRACT-R073`).
 - FR-015 The build budget is a 15,000-line crate cap plus a measured 60-second dev-profile compile time per crate (`MEDULLA-CONTRACT-R077`).
+- FR-016 Crate names state their domain, test crates have their own layer, and no empty or unreachable crate ships (`MEDULLA-CONTRACT-R085`).
 - FR-008 Crate layers are downward-only and the architecture map matches the source (`MEDULLA-CONTRACT-R056.2`, `MEDULLA-CONTRACT-R052.1`).
 
 ### Success criteria
@@ -120,6 +121,7 @@ Independent test: `tests/test_server_split_rollup.py::test_backbone_crates_exist
 - SC-006 `Cargo.lock` holds one columnar-array family, one TLS and crypto backend and only reasoned duplicates (`MEDULLA-CONTRACT-R065.4`).
 - SC-007 A default developer build compiles no C++ for the embedded analytical database (`MEDULLA-CONTRACT-R066.1`).
 - SC-008 Every workspace crate is at most 15,000 lines of Rust under `src/` (`MEDULLA-CONTRACT-R067.14`).
+- SC-009 Every workspace crate holds code, is reachable from a shipped artifact and passes the name rule (`MEDULLA-CONTRACT-R085`).
 
 ## Architecture and ownership
 
