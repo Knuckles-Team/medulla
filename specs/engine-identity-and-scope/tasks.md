@@ -153,6 +153,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T124 MEDULLA-IDENTITY-R740 One read-only method serves the layered configuration of its caller
 - [ ] T125 MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, check and disable inside the identity `mfa` ops
 - [ ] T126 MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
+- [ ] T141 [US6] MEDULLA-IDENTITY-R742.1 A person records an agent-run delegation of their own rights
 - [ ] T127 MEDULLA-IDENTITY-R743 The scope `webhook:manage` is registered for the door's webhook subscription operations
 - [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
 - [ ] T130 [US7] MEDULLA-IDENTITY-R707.1 TOTP verification honours the SHA-1, SHA-256 and SHA-512 hash variants
