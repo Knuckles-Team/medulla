@@ -317,7 +317,7 @@ Order: R829.1, R829.2, R829.3.
 - `MEDULLA-DECISION-ENGINE-R911.8`: The lookup is an op of the single-writer method with a read scope, not a Decide family method, so the verifier port reads the same store the writer uses.
 - `MEDULLA-DECISION-ENGINE-R911.5`: The Lean model takes the edge table as generated data rather than a hand-copied table, so a changed edge in the engine changes the proof input and cannot drift from the proof.
 
-## Cross-repo seams
+### Decisions recorded with the cross-repo seams
 
 - Case lookup for the verifier port: `MEDULLA-DECISION-ENGINE-R911.8` provides, `a scion-sdk row not yet filed` consumes. Contract: [contracts/case-lookup-verifier.md](contracts/case-lookup-verifier.md).
 - Credential reuse answer: `MEDULLA-DECISION-ENGINE-R832.1` provides, `ARBORA-IDENTITY-R023.3` consumes. Contract: [contracts/credential-reuse-answer.md](contracts/credential-reuse-answer.md).
@@ -505,7 +505,7 @@ cross-tenant negative is unchanged.
 
 - `MEDULLA-DECISION-ENGINE-R814`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
-### Cross-repo seams
+## Cross-repo seams
 
 Decisions. An alert case is one explicit machine (`MEDULLA-DECISION-ENGINE-R911`), and heal execution is a governed action (`R704.12`). The engine decides each edge. Arbora and the triage agent only carry events and run approved steps. Auto-approve stays limited to declared low-risk playbooks on targets that are not data-bearing, under a governed declaration, after three verified successes per target. Every live state has a deadline, so no case waits for ever.
 - Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `a connector row not yet filed` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).

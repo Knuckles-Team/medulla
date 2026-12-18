@@ -3,6 +3,7 @@
 Provider: medulla MEDULLA-CQ-XSRC-R051
 Provider: medulla MEDULLA-CQ-XSRC-R051.2
 Provider: medulla MEDULLA-CQ-XSRC-R051.1
+Consumer: medulla MEDULLA-CQ-XSRC-R051.3
 
 ## Wire shape
 
