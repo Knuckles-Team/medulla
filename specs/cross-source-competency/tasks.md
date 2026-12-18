@@ -51,3 +51,4 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T045 [US6] MEDULLA-CQ-XSRC-R012.1 Cross-connector join with a provenance record per fact
 - [ ] T046 [US6] MEDULLA-CQ-XSRC-R012.2 An unreadable source is excluded and named in coverage
 - [ ] T049 [US6] MEDULLA-CQ-XSRC-R004.6 Any answer that joins two sources states each join's grounding (a declared link property IRI) or shows it not connected, and an implied join refuses JOIN_UNGROUNDED
+- [ ] T060 [US6] MEDULLA-CQ-XSRC-R060 Each competency question run leaves one record
