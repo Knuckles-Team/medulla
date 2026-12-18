@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
+
+If the engine stops between the row and metadata phases of a multi-graph write, the
+graphs that committed keep their part of the write, and the same request retried is
+refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` (naming the saga) instead of running a
+second time. A stop after the saga commits is unaffected: the retry returns the stored
+result. Startup recovery that drives every Prepared multi-graph saga to a terminal state
+is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
+
+---
+
 ## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
 
 The `win_amd64` wheel of 3.3.3 installs, imports, and its packaged `medulla-server.exe`
