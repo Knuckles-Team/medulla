@@ -27,7 +27,7 @@
 
 ## Decisions
 
-- D-1: This family owns the proof infrastructure (pin, registry, gate, oracle, discipline scan, repair loop, generator) and cites the `ProverBackend` port and the budget counter family of `MEDULLA-LEAN-JUSTIFICATION`; it adds no second prover port. Rejected: a dedicated prover port inside this family — one port has one anchor.
+- D-1: This family owns the proof infrastructure (pin, registry, gate, oracle, discipline scan, repair loop, generator) and cites the proof-check job of `MEDULLA-LEAN-JUSTIFICATION` (`crates/medulla-prover/src/job.rs`, `JobKind::ProofCheck`, `JobOp::WorkerProofReceipt`) and its budget counter family; it adds no prover port (the `ProverBackend` port is deleted by `MEDULLA-LEAN-JUSTIFICATION-R001`). Rejected: a dedicated prover port inside this family — the proof-check job is the one anchor.
 - D-2: The quantum, statistical-geometry and time-series proof obligations are filed here because those capability families are absent at this branch's base; the rows link when the families land. Rejected: waiting for the families — the proof obligations would land with no gate and no bound.
 - D-3: No real-valued theorem is ever claimed for float code; every float kernel carries a declared bound proved over the exact-arithmetic model. Rejected: real-valued theorems for float kernels.
 - D-4: The repair loop meters through the existing budget counter family and adds no second counter. Rejected: a dedicated repair budget — a second counter is a second authority.

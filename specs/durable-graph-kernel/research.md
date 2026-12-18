@@ -16,25 +16,25 @@
 - Refusal codes: every `Refuses:` code is in the engine refusal tables, for example `KV_MODEL_VERSION_MISMATCH` at `crates/medulla-wire-msg/src/kvcache_http/mod.rs:168`.
 - Cross-repo consumers: ARBORA-A2A-R001.7 (peer registry) and MEDULLA-CONTRACT-R001.4.1 (wire vectors) consume rows of this spec.
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
-- MEDULLA-DURABLE-KERNEL-R881.1: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.1: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
-- MEDULLA-DURABLE-KERNEL-R881.2: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.2: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
-- MEDULLA-DURABLE-KERNEL-R881.3: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.3: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
-- MEDULLA-DURABLE-KERNEL-R881.4: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.4: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
-- MEDULLA-DURABLE-KERNEL-R881.5: the modelled code is `crates/medulla-raft-membership/src/lib.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.5: the modelled code is `crates/medulla-raft-membership/src/lib.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
-- MEDULLA-DURABLE-KERNEL-R881.6: the modelled code is `crates/medulla-transaction/src/commit.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.6: the modelled code is `crates/medulla-transaction/src/commit.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
-- MEDULLA-DURABLE-KERNEL-R881.7: the modelled code is `crates/medulla-server-graph/src/dispatch/change_envelope.rs` and the runner is `crates/medulla-prover/src/lean_adapter.rs:199` (`LeanAdapter`); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+- MEDULLA-DURABLE-KERNEL-R881.7: the modelled code is `crates/medulla-server-graph/src/dispatch/change_envelope.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
 - R882.1: the seam is `crates/medulla-protocol-types/src/mutation_batch/fault.rs:56` (`armed`) and the readiness report is built at `crates/medulla-observe/src/report.rs:70`; the campaign flag already exists in `tests/release_campaigns/campaign_runner.py:38`.

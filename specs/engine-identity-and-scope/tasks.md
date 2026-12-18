@@ -166,7 +166,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
   - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
   - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
-  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Observability: metric `medulla_formal_check_seconds` with labels `model`, `theorem` and `verdict`; log line `formal check finished` with fields `model`, `theorem`, `content_hash`, `verdict`.
   - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
   - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the runtime row filter itself (MEDULLA-IDENTITY-R023.3).
   - Accept: `python3 -m pytest tests/formal/test_tenant_non_interference.py -k test_one_tenant_cannot_see_another`.
@@ -182,7 +182,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
   - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
   - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
-  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Observability: metric `medulla_formal_check_seconds` with labels `model`, `theorem` and `verdict`; log line `formal check finished` with fields `model`, `theorem`, `content_hash`, `verdict`.
   - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
   - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the policy bundle validation (MEDULLA-IDENTITY-R702).
   - Accept: `python3 -m pytest tests/formal/test_policy_totality.py -k test_every_input_has_a_typed_decision`.
@@ -198,7 +198,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
   - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
   - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
-  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Observability: metric `medulla_formal_check_seconds` with labels `model`, `theorem` and `verdict`; log line `formal check finished` with fields `model`, `theorem`, `content_hash`, `verdict`.
   - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
   - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the router code (the dispatch chokepoint is `crates/medulla-server-router/src/dispatch/router.rs::dispatch_request_method`).
   - Accept: `python3 -m pytest tests/formal/test_dispatch_chokepoint.py -k test_no_method_bypasses_the_filter`.

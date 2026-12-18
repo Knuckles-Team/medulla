@@ -136,7 +136,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
   - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
   - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
-  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Observability: metric `medulla_formal_check_seconds` with labels `model`, `theorem` and `verdict`; log line `formal check finished` with fields `model`, `theorem`, `content_hash`, `verdict`.
   - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
   - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the solver itself (MEDULLA-PLACEMENT-R700.2) and the partition rules (MEDULLA-PLACEMENT-R700.7).
   - Accept: `python3 -m pytest tests/formal/test_placement_constraints.py -k test_constraints_and_quotas_hold`.
