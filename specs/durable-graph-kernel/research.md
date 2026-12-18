@@ -503,3 +503,34 @@ residency, backend outcome, durable cold reads and the restart read.
 
 - Author: the native monitoring lane
 - Reviewer: pending
+## Outbound TLS clients name an aws-lc-rs provider (MEDULLA-DURABLE-KERNEL-R860.8, MEDULLA-DURABLE-KERNEL-R886)
+
+- Decision: aws-lc-rs is the one TLS and crypto backend, with rustls `prefer-post-quantum`. Each
+  listener and outbound client names its provider; nothing installs a process-wide default.
+- Why: ring has no post-quantum KEM path, and rustls offers the X25519MLKEM768 hybrid only through
+  the aws-lc-rs provider. A process-wide default is first-install-wins: before this change the S3,
+  blob, iceberg and PostgreSQL wire paths each installed ring, so a client's posture depended on
+  which path ran first.
+- Shape: the HTTP client library takes a fully built rustls client configuration through
+  `ClientBuilder::tls_backend_preconfigured` (its older name `use_preconfigured_tls` is a deprecated
+  alias). The object store takes an `HttpConnector`, whose `connect` receives the builder's client
+  options, so the connector rebuilds the client the builder would have built on the explicit
+  configuration. The natural-language client's HTTP library cannot take a rustls configuration; it
+  takes a crypto provider and a root certificate list, so it gets the shared provider and roots.
+- Roots: the bundled web PKI roots plus the operator CA file. The platform verifier is not used, so
+  trust does not change with the host's certificate store.
+- Not kept: the object store's own client shuffles an endpoint's resolved addresses by default.
+  That resolver is private to the object store, so the connector uses the HTTP client's resolver
+  and connects in resolution order. Every other client option the builders set is kept.
+- Iceberg object I/O (R886.5): the catalog's S3 storage builds its HTTP client inside the storage
+  dependency, which took no client. The vendored storage crate now takes an injected HTTP client
+  and applies it as the operator's client layer, so object reads, writes and credential loading
+  go through a client built on the explicit configuration. The vendored storage core built its
+  default client whenever an operator was built, and that client needs a process-wide provider,
+  so it now builds that default only on the first request sent through it. Both patches are
+  recorded in each crate's `PATCHES.md` and are dropped once upstream offers an equivalent.
+- One home: the configuration lives in its own leaf crate, below every crate that builds an
+  outbound client. The federation crate sits above the SQL crate, so the SQL crate could not
+  reach the configuration there.
+- Open: the remaining `ureq` clients select ureq's default rustls feature and stay on its bundled
+  provider until each one is moved to the shared configuration.

@@ -142,7 +142,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T124 [US1] MEDULLA-CONTRACT-R064 No workspace manifest names a date-time crate: `medulla-h-ingest` moves to `jiff`, the root drops `chrono`, the four ignores name their transitive dependents
 - [ ] T132 [US5] MEDULLA-CONTRACT-R065 One version of each dependency family, one TLS and crypto backend (rollup).
 - [ ] T133 [US5] MEDULLA-CONTRACT-R065.1 One columnar-array family.
-- [ ] T134 [US5] MEDULLA-CONTRACT-R065.2 One TLS and crypto backend: ring.
+- [ ] T134 [US5] MEDULLA-CONTRACT-R065.2 One TLS and crypto backend: aws-lc-rs on every surface that offers it.
 - [ ] T135 [US5] MEDULLA-CONTRACT-R065.3 Every remaining multi-version package is unavoidable and carries a reason.
 - [ ] T136 [US5] MEDULLA-CONTRACT-R065.4 A gate fails on any duplicate outside the allow-list, and the allow-list only shrinks.
 - [ ] T137 [US5] MEDULLA-CONTRACT-R065.5 The vendored security patches survive unification.
@@ -176,6 +176,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T163 [US5] MEDULLA-CONTRACT-R069.3 Hot-path proof: a single-crate build uses the workspace feature set.
 - [ ] T164 [US4] MEDULLA-CONTRACT-R065.6 Upgrade `zip` and `url` past their current advisories
 - [ ] T165 [US4] MEDULLA-CONTRACT-R065.7 The lock is current: a clean locked resolve succeeds
+- [ ] T224 [US4] MEDULLA-CONTRACT-R065.8 One version of `untrusted`: vendor pgwire with aws-lc-rs off its default features
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
 - [ ] T224 [US5] MEDULLA-CONTRACT-R066.6 The pinned prebuilt library carries no upstream build root into the wheel.
