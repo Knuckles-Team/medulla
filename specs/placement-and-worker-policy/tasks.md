@@ -66,6 +66,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [x] T061 [US4] MEDULLA-PLACEMENT-R751.752 Refusal: Unified scheduling, leader election and cost-bounded resource allocation.
 - [x] T088 [US4] MEDULLA-PLACEMENT-R751.761 Leader lease record with an explicit state machine
 - [x] T089 [US4] MEDULLA-PLACEMENT-R751.762 Task-kind to job-spec table
+- [ ] T122 [US4] MEDULLA-PLACEMENT-R751.762.1 The agent_run task kind enqueues a task for its consumer
 - [x] T062 [US4] MEDULLA-PLACEMENT-R751.753 Wiring and hot-path proof: tick loop of the executor.
 - [x] T063 [US4] MEDULLA-PLACEMENT-R751.754 Owned schedule record.
 - [x] T064 [US4] MEDULLA-PLACEMENT-R751.755 Per-schedule budget.
