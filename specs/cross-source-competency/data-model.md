@@ -31,3 +31,10 @@ The report types of `MEDULLA-CQ-XSRC-R006` and the served question types of `MED
 ## Proposed terms (owner review)
 
 None. Every ontology term the rows read exists in a registered module under `crates/medulla-core/ontology/`.
+
+## Question names and joins (3.3.7)
+
+`CrossSourceQuestionId` serves 15 wire names, in this order: `exposed_services`, `host_limit_capabilities`, `contract_incidents`, `incident_projects`, `shopping_list_items`, `incident_symbols`, `meals_nutrition_targets`, `uc_q1`, `uc_q2`, `uc_q3`, `uc_q4`, `uc_q5`, `uc_q7`, `uc_q8`, `uc_q9`.
+`CrossSourceReport` and `SupplyChainImpactReport` carry `joins: Vec<JoinStatus>`; `JoinStatus` is `Grounded { left, right, property_iri, edge_ref }` or `NotConnected { left, right }`, tagged `kind` (`grounded`, `not_connected`).
+The property `listsItem` (domain `LinkKey` or `ShoppingListItem`, range `LinkKey` or `Food`, chain `listsItem` then `linkKeyRecord`) is declared in `link-keys-v1.ttl` by MEDULLA-CQ-XSRC-R031.
+
