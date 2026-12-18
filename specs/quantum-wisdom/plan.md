@@ -168,3 +168,33 @@ Seam filing: the molecule-source connector repo the direction names does
 not exist in the organization (research.md, Gap sweep), so the descriptor
 contract rides the source-ingest lifecycle until an owner repo exists;
 the consumption rows are cited here, never duplicated.
+
+### Amendments
+
+#### 2026-12-14: R004 delivers as a one-shot registration probe reading credential environment variables
+
+`MEDULLA-QUANTUM-WISDOM-R004` amended from "register at
+engine start behind secret-store credentials" to the delivered shape:
+a one-shot registration probe per process (cached, refusal included)
+reading named credential environment variables — the `*_ENV` constants
+of the adapter modules, populated from the secret store at deploy time
+under the existing `S3_SECRET_KEY_ENV`/`KVCACHE_TOKEN_ENV` convention.
+None set → the provider stays unregistered; full set → registered with
+identity, capabilities and quota; partial set → registration refused
+naming the missing variable names, never values. The row's planned
+`tests/test_quantum_backends.py` tests (which named a secret-store
+surface and a start-time hook that the delivered code does not have)
+are replaced by Rust unit tests over `credentials::StaticCredentials`
+in `crates/medulla-quantum-hardware/tests/registration.rs` — no
+network, no ambient environment. New rows `R010` (the release feature
+set carries the four quantum features through the root `full`) and
+`R011` (the served `list_backends` read over the existing
+`Method::Quantum` op enum, listing id/family/provider/exactness/
+remaining quota with no secrets) extend the family; `R011` also
+corrects the three pre-existing `QuantumClient` facades, which sent
+an externally tagged op shape the internally tagged wire enum never
+read. Implementation correction (same day): R004's budget sentence
+now reads "opens no connection" rather than "constructs no HTTP
+client" — the row's own Shape reuses each adapter's `::new()`, which
+constructs the provider's idle, never-connected transport once with
+the registration; the probe itself performs no network I/O.
