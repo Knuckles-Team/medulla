@@ -265,6 +265,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T238 [US1] MEDULLA-CONTRACT-R083.5 Archive the nextest test build once per tree SHA (`cargo nextest archive`) and reuse the archive for reruns and shards instead of rebuilding. Bound test: `tests/test_nextest_archive.py::test_the_archive_is_created_once_per_sha_and_reused_by_rerun_and_shard` (planned).
 - [ ] T244 [US1] MEDULLA-CONTRACT-R064.1 An advisory with no released fix rides the reviewed ledger: its deny ignore names the chain and its exit and cites the row
 - [ ] T245 [US1] MEDULLA-CONTRACT-R014.2 A restart after an unclean stop refuses a valid request with a retryable typed code
+- [ ] T245 [US1] MEDULLA-CONTRACT-R086 Add `scripts/crate_feature_sweep.py` and the blocking `crate-feature-sweep` job in `.github/workflows/ci.yml` (sharded, lane host, no continue-on-error), fold the `feature-matrix` job into it, and fix any crate the sweep shows failing alone at its manifest. Bound test: `tests/test_crate_feature_sweep.py::test_the_sweep_covers_every_member_feature_and_is_blocking` (planned). Post-3.3.6.
 - [x] T224 [US1] MEDULLA-CONTRACT-R046.1 The root dev-dependency edge on medulla-store-apply-tests forces no features under the slim-server profile
 - [x] T225 [US5] MEDULLA-CONTRACT-R066.3.1 The wheel completeness check requires one non-empty non-executable library member beside the server
 - [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged
