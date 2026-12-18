@@ -732,3 +732,27 @@ The plan-scope tests read the scope as the verified carrier tenant (`tenant_scop
   - ~0.45 s parse and prepare: `parse_ontology` ~0.09 s, `parse_dl_ontology` ~0.17 s, `Prepared::build` ~0.09 s, `needs_tableau` ~0.08 s, `tbox_index` ~0.02 s.
 - Why the bound is missed: the bench makes one cold call. The build-once cores and the instance-owned decision cache on this branch remove the repeated-call rebuilds — the engine tests prove a second call builds nothing again and a warm piece search answers in ~0.23 s — but the served cross-shard path (`reason_distributed_weighted` → `classify_hybrid_with_instances`) does not use the core/delta split: even a warm call re-gathers the whole core, re-expands the closure and re-classifies EL/RL twice, so it measures ~3.1–3.2 s against the 1 s bound.
 - Remaining work to meet the bound: split the distributed-weighted path so the core portion of the union is the build-once core — its terminology classification, parsed DL ontology, partition and module index shared by `Arc`, keyed by the core content digest — and each call processes only the caller's delta. No bound change, no raised budget, no weakened test.
+
+## Latent-memory program: many vectors, provenance and half precision (R758 to R764)
+
+Context. Self-supervised joint-embedding predictive encoders emit a grid of patch embeddings per image or clip, and a predictor emits a time-ordered sequence of predicted embeddings. These outputs sit beside language-model text and sensor data. The engine had one vector per record, an opaque preprocessing hash on the embedding space, f32 as the only vector element type, and no record for a predicted sequence. The rows R758 to R764 here, ANN-INDEX-QUALITY R005 and R006, UNIFIED-DATA-PLANE R797, DATAPLAT-VOCAB R003.4, ROBOTICS-MODALITIES R011 to R016 and DECISION-ENGINE R905 close those gaps. The rows are model-agnostic by design.
+
+Grounding.
+- One vector per record today: `AddEmbedding { node_id, embedding }` at `crates/medulla-protocol-types/src/protocol/method/method_03.rs:372`; width checks in `check_embedding_dimension`, `crates/medulla-semantic-index/src/semantic.rs:387`.
+- Space identity: `EmbeddingSpaceRef` at `crates/medulla-index-types/src/embedding.rs:155` holds `model_hash` and `preprocessing_hash` as opaque strings; rows MEDULLA-FEDERATED-QUERY-R039.1.1 and R039.1.7 declare and validate it.
+- Max-over-segments scoring precedent: `rerank_with_state`, `crates/medulla-plan/src/doc_state.rs:184` (MEDULLA-FEDERATED-QUERY-R081.101.3). It scores a compressed document state, not stored patches, so R760 adds a separate stage and reuses nothing of the state format.
+- Tensor element types: `DType` at `crates/medulla-tensor/src/tensor.rs:14` is F32, F64, I32, I64, U8; the blob tags 0 to 4 are stable (`crates/medulla-tensor/src/blob.rs`).
+- ANN vectors are f32: `FlatIndex::add` at `crates/medulla-ann/src/flat.rs:147`.
+- Re-embed route: `SemanticIndexOp::RefreshBinding` and `finalize_generation` (MEDULLA-UNIFIED-DATA-PLANE-R040.3; MEDULLA-FEDERATED-QUERY-R723 is retired in favour of them).
+- Cold tier: `ColdTier` at `crates/medulla-graph-durable-tier/src/cold_tier.rs:38` offloads a whole graph.
+- Decision provenance: `PremiseProvenance` at `crates/medulla-decision-statistical-types/src/decision/record/premise.rs:50` has `Publisher` and `GraphRow`, and no embedding variant.
+
+Decisions.
+- D-1. Patches ride `AddEmbedding` as an optional part. A new method would be a second write route (anti-sprawl).
+- D-2. The pooled vector is derived by the engine, never supplied beside patches, so the two cannot disagree.
+- D-3. Late interaction rescoring runs over a bounded pooled candidate set, never over the whole corpus.
+- D-4. Search compares in f32 and widens exactly. A half to f32 cast is lossless, so a mixed-type search needs no lossy step and refuses only a non-float query.
+- D-5. `preprocessing_hash` is removed, not kept beside the typed fields (hard cutover). A graph with an old space re-declares it and re-embeds.
+- D-6. A probe prediction needs only a link row. The decision record already names the probe version through a publisher premise; it lacked the embedding and space link (R905).
+- D-7. Half-precision conversions are hand-written in `medulla-tensor`, keeping the crate free of dependencies. No row adds a crate.
+- D-8. The prediction-error query matches by the as-of join already in the time-series store, not by a new alignment routine.

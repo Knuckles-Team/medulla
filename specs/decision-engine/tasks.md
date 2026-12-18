@@ -1144,3 +1144,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 ## Checker format window
 
 - [ ] T1117 [US1] MEDULLA-DECISION-ENGINE-R652.20 The independent checker accepts an export by format window and toolchain digest
+- [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R907 Add the `Embedding` premise provenance and the space check at seal; prove the premises and the mismatch refusal.

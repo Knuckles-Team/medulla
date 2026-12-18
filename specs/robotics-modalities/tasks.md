@@ -16,3 +16,9 @@ Producer first: the point-cloud modality (R001) lands before its index
 - [ ] T008 [US2] MEDULLA-ROBOTICS-MODALITIES-R008 Land clock alignment: per-sensor offset and drift estimation, multi-rate alignment with per-row uncertainty, and the over-bound refusal.
 - [ ] T009 [US1] MEDULLA-ROBOTICS-MODALITIES-R009 Land the store boundary of device batches: size and record bounds, device identity binding, digest-idempotent resend, queue backpressure — through the existing Records surface.
 - [ ] T010 [US3] MEDULLA-ROBOTICS-MODALITIES-R010 Land the `robot-profile` feature set and the boot memory-bound check, and prove the feature set is closed.
+- [ ] T011 [US1] MEDULLA-ROBOTICS-MODALITIES-R011 Add the `PredictedEmbeddingSequence` class and shape to the robotics module, the tensor blob write and the five refusals; prove the links read back and the refusals.
+- [ ] T012 [US1] MEDULLA-ROBOTICS-MODALITIES-R012 Add the `PREDICTION_ERROR` function, the executor module and the unobserved rule; prove the reference error, the gap case and the provenance refusal.
+- [ ] T013 [US1] MEDULLA-ROBOTICS-MODALITIES-R013 Count the sequence blob reference in the collector's referenced set and prove the offload and rehydrate round trip and the grace-period case.
+- [ ] T014 [US1] MEDULLA-ROBOTICS-MODALITIES-R014 Add the `SensorEmbeddingBinding` class, shape and evidence check; prove the binding, the refusals and the idempotent repeat.
+- [ ] T015 [US1] MEDULLA-ROBOTICS-MODALITIES-R015 Add the `evidence` field to the retrieval receipt and the binding lookup; prove the raw-frame fetch, the empty case and the filter.
+- [ ] T016 [US1] MEDULLA-ROBOTICS-MODALITIES-R016 Add the inverse evidence lookup; prove the one-space and all-space cases and the unknown-address refusal.

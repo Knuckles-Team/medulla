@@ -610,3 +610,10 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T622 MEDULLA-FEDERATED-QUERY-R944.4 Wiring: the planner and the explanation run under the regime.
 - [ ] T623 MEDULLA-FEDERATED-QUERY-R944.5 Hot-path proof: ask, then explain by reference.
 - [ ] T624 MEDULLA-FEDERATED-QUERY-R945 Reasoning over any data is documented with a runnable example.
+- [ ] T572 [US1] MEDULLA-FEDERATED-QUERY-R765 Add the optional `patches` part to `AddEmbedding`, the patch rows in `SemanticStore`, the cap knob and the four refusals; prove ordered storage, the cap and the dimension and space refusals.
+- [ ] T573 [US1] MEDULLA-FEDERATED-QUERY-R759 Add `pool_patches` and the pooled-row rewrite in the same transaction as the patch rows; prove the f64 reference mean, the normalize case and the supplied-pool refusal.
+- [ ] T574 [US1] MEDULLA-FEDERATED-QUERY-R760 Add the `late_interaction` request part, the bounded rescoring stage beside `rerank_with_state`, the shortfall count and the four refusals; prove the reference score and the reordering.
+- [ ] T575 [US1] MEDULLA-FEDERATED-QUERY-R761 Replace `preprocessing_hash` with the typed `InputProcessing`, require the `sha256:` checkpoint digest, cover both in the space digest, and prove the digest and refusals.
+- [ ] T576 [US1] MEDULLA-FEDERATED-QUERY-R762 Add `provenance_diff`, route the space-mismatch check through it and add the provenance refusal; prove one-field-at-a-time naming and the served refusal.
+- [ ] T577 [US1] MEDULLA-FEDERATED-QUERY-R763 Add `Bf16` and `F16` to `DType` and `Buffer` with tags 5 and 6, the pure-Rust bit conversions and the unknown-tag refusal; prove the full bit-pattern round trip.
+- [ ] T578 [US1] MEDULLA-FEDERATED-QUERY-R764 Add `Tensor::cast` half arms, the f32-then-round-once rule for operations and reductions and the overflow refusal; prove ties, subnormals, overflow and the rounded-once equality.
