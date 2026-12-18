@@ -14,7 +14,24 @@ const PERSON: &str = "usr:person";
 const SYSTEM: &str = "engine-root";
 
 async fn served() -> Arc<RwLock<ServerState>> {
-    durable_provisioned_state(&[AGENT, PERSON])
+    let state = durable_provisioned_state(&[AGENT, PERSON]);
+    // A row that carries a `state` is committed through the authoritative MutationBatch route,
+    // which needs the graph's persistence backend (the System identity writes a playbook run).
+    #[cfg(feature = "redb")]
+    {
+        state.write().await.persistence = Some(std::sync::Arc::new(
+            medulla_persistence::redb_backend::RedbBackend::open(
+                medulla_server_api::api::dispatch_support::unique_temp_dir(
+                    "medulla-governance-record-dispatch",
+                )
+                .to_string_lossy()
+                .into_owned(),
+                256,
+            )
+            .expect("open governance record test redb backend"),
+        ));
+    }
+    state
 }
 
 fn encode(value: serde_json::Value) -> Vec<u8> {

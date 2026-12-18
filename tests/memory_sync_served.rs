@@ -1238,7 +1238,8 @@ async fn state_evidence_lists_four_digests() {
         .expect("a search state carries its evidence");
     let value: serde_json::Value = serde_json::from_str(&body).unwrap();
     let digest = |field: &str| {
-        let bytes = serde_json::to_vec(&value[field]).unwrap();
+        // The engine digests the canonical JSON: object keys sorted at every depth.
+        let bytes = medulla_types_contract::contract::canonical_json_bytes(&value[field]);
         Digest256::sha256(&bytes).to_hex()
     };
     assert_eq!(evidence.state_revision, 1);

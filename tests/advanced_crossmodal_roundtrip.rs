@@ -1803,8 +1803,13 @@ async fn explain_plan_surfaces_the_optimizer_rewrite() {
             }],
         },
     ]);
+    // The pin hashes the plan in its one canonical form: object keys sorted at every depth.
     let expected_plan_digest = medulla_types_contract::contract::Digest256::sha256(
-        &rmp_serde::to_vec_named(&plan).expect("serialize ExplainPlan input"),
+        &rmp_serde::to_vec_named(
+            &medulla_types_contract::contract::canonical_value_of(&plan)
+                .expect("canonical ExplainPlan input"),
+        )
+        .expect("serialize ExplainPlan input"),
     );
     let resp = Box::pin(dispatch(&state, req(200, Method::ExplainPlan { plan }))).await;
     assert!(resp.error.is_none(), "ExplainPlan error: {:?}", resp.error);
