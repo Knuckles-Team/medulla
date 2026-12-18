@@ -2,7 +2,7 @@
 
 This repository inherits the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md) version 1.8.1. Every article of that constitution applies here. This file adds only the rules and limits of this repository.
 
-**Inherits**: organization constitution v1.8.1 | **Version**: 1.1.1 | **Ratified**: 2026-10-31 | **Last amended**: 2026-11-07
+**Inherits**: organization constitution v1.15.0 | **Version**: 1.1.1 | **Ratified**: 2026-10-31 | **Last amended**: 2026-11-07
 
 ## Organization standards
 
