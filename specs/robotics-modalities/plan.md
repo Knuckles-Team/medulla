@@ -231,3 +231,4 @@ MEDULLA-MODEL-SERVING spec because no existing spec owns them. Research:
 - Latent, rollout and cost modules sit in `crates/medulla-exec`: rejected the graph crate because it would depend on the sandbox crate.
 - Only the scaled 8-bit tensor type is added here: rejected a second half-precision definition because the federated-query rows own it.
 - A proposal records an envelope breach and refuses delivery only: rejected refusing the record because the breach is the evidence the door needs.
+- LAS and LAZ parsing uses the `las` crate pinned `=0.11.3`: rejected a hand-written LAS reader because LAZ decompression is a separate format.

@@ -44,7 +44,7 @@ predictors (a measurement on this platform replaces each):
 
 ## Grounding
 
-- Speech synthesis provider and its no-AVX2 build path, which carries the pinned `ort =2.0.0-rc.12` that the accelerator row reuses: `crates/medulla-tts-piper/Cargo.toml:44`, `:55` and `crates/medulla-tts-piper/src/lib.rs:1` (the crate is deleted by `MEDULLA-PUBLIC-ENGINE-CONTRACT-R085.7`, after which the pin moves to `crates/medulla-infer/Cargo.toml`).
+- Speech synthesis provider and its no-AVX2 build path, which carries the pinned `ort =2.0.0-rc.15` that the accelerator row reuses: `crates/medulla-tts-piper/Cargo.toml:44`, `:55` and `crates/medulla-tts-piper/src/lib.rs:1` (the crate is deleted by `MEDULLA-PUBLIC-ENGINE-CONTRACT-R085.7`, after which the pin moves to `crates/medulla-infer/Cargo.toml`).
 - Speech recognition provider: `crates/medulla-asr-whisper/src/lib.rs:1` and the method arm `crates/medulla-server-router/src/dispatch/router/control_plane.rs:889`.
 - Tensor type and backend seam: `crates/medulla-tensor/src/tensor.rs:14`, `crates/medulla-tensor/src/gpu.rs:67`.
 - Tiered byte-budgeted cache: `crates/medulla-kvcache/src/tiered.rs:1`.
@@ -86,9 +86,9 @@ predictors (a measurement on this platform replaces each):
 - D-4: The endpoint registry is the served door's model registry. Rejected: a second registry in the engine — one registry is one place to rotate credentials and set capacity.
 - D-5: One method, `Method::Infer`. Rejected: one method per model kind — the artifact signature already says what it takes.
 
-- D-6: The CPU runtime is `tract-onnx =0.21.7`, pure Rust with runtime kernel detection and a portable fallback, so no AVX2 is assumed and no target-cpu flag is set. Rejected: a hand-written operator interpreter on the f64 numeric kernels — it doubles memory for f32 weights and re-implements 32 operators.
+- D-6: The CPU runtime is `tract-onnx =0.23.12`, pure Rust with runtime kernel detection and a portable fallback, so no AVX2 is assumed and no target-cpu flag is set. Rejected: a hand-written operator interpreter on the f64 numeric kernels — it doubles memory for f32 weights and re-implements 32 operators.
 - D-7: The artifact is one ONNX graph (opset 13 to 21, default domain, no `Loop`, `If` or `Scan`) plus optional safetensors files that supply initializers by name. Rejected: accepting PyTorch pickle or zip checkpoints — loading one executes arbitrary code.
-- D-8: The accelerator path is `ort =2.0.0-rc.12` with `load-dynamic` and the CUDA execution provider found through `ORT_DYLIB_PATH` (feature `model-inference-device`). Rejected: extending the tensor backend trait in `crates/medulla-tensor/src/gpu.rs` (the gap note's option) — its f64 elementwise entry cannot carry half-precision matrix multiply, and a second backend inside the tensor crate adds a C dependency to a crate that must stay free of one.
+- D-8: The accelerator path is `ort =2.0.0-rc.15` with `load-dynamic` and the CUDA execution provider found through `ORT_DYLIB_PATH` (feature `model-inference-device`). Rejected: extending the tensor backend trait in `crates/medulla-tensor/src/gpu.rs` (the gap note's option) — its f64 elementwise entry cannot carry half-precision matrix multiply, and a second backend inside the tensor crate adds a C dependency to a crate that must stay free of one.
 - D-9: Model digests are SHA-256 of raw file bytes. Rejected: the tensor store's content hash — it is a 128-bit FNV, not collision resistant.
 - D-10: Three latency classes (control, interactive, bulk) each with a fixed batch and wait. Rejected: one global batcher — batching a control request behind a bulk request breaks its deadline.
 

@@ -113,8 +113,8 @@ remote provider (R007) last. Each task lands its row's bound tests.
 
 ## Rejected alternatives (one sentence each)
 
-- A hand-written operator interpreter: rejected for `tract-onnx =0.21.7` because the dense kernels in the numeric crate are f64 and a second interpreter would re-implement 32 operators.
-- A trait extension of the tensor backend seam: rejected for a dynamically loaded `ort =2.0.0-rc.12` provider because the seam is f64 elementwise and a C dependency must not enter the tensor crate.
+- A hand-written operator interpreter: rejected for `tract-onnx =0.23.12` (pure Rust, run-time kernel detection with portable fallback, no AVX2 needed) because the dense kernels in the numeric crate are f64 and a second interpreter would re-implement 32 operators.
+- A trait extension of the tensor backend seam: rejected for a dynamically loaded `ort =2.0.0-rc.15` provider that is never loaded unless the operator configures an accelerator and is not linked by the CPU path because the seam is f64 elementwise and a C dependency must not enter the tensor crate.
 - Accepting pickle or zip checkpoints: rejected because loading one runs code; only ONNX plus safetensors initializers register.
 - One global batcher: rejected for three latency classes because a control request must never wait behind a bulk batch.
 - A second endpoint registry in the engine: rejected because the served door's registry is the one place for credentials and capacity.
