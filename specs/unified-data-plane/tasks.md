@@ -204,6 +204,7 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T194 [US6] MEDULLA-UNIFIED-DATA-PLANE-R764.8 Frequent users and usage suggestions
 - [ ] T195 [US6] MEDULLA-UNIFIED-DATA-PLANE-R765 Serve the foreign source catalog: type the probe word as `ProbeState` and add the five wire vectors
 - [ ] T211 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766 Engine work item kind for web research
+- [ ] T211.1 MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).
 - [ ] T212 [US1] MEDULLA-UNIFIED-DATA-PLANE-R769 Detach a registered foreign source
 - [ ] T213 [US1] MEDULLA-UNIFIED-DATA-PLANE-R770 Parity read of a registered foreign source
 - [x] T210 [US6] MEDULLA-UNIFIED-DATA-PLANE-R762.9 Shape and freshness rules measured in the served job
