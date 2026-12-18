@@ -20,7 +20,7 @@ The entities the rows add or reshape. The receipt is one type at one anchor; the
 
 ## The engine's toolchain record
 
-`ToolchainPin` (`crates/medulla-prover/src/job.rs`): the 64 lowercase-hex SHA-256 of the trimmed `lean --version` output, from `MEDULLA_LEAN_TOOLCHAIN_PIN`. A receipt's `toolchain_digest` is compared with it; it is never derived from a receipt.
+`ToolchainPin` (`crates/medulla-prover/src/job.rs`): the 64 lowercase-hex SHA-256 of the trimmed `toolchain_version` string (the bare version, `4.37.1` for the pinned release, that the connector extracts from `lean --version`), from `MEDULLA_LEAN_TOOLCHAIN_PIN`. A receipt's `toolchain_digest` is compared with it; it is never derived from a receipt.
 
 ## The served wire
 

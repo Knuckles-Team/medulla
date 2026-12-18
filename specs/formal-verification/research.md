@@ -6,7 +6,7 @@
 - Existing row: MEDULLA-FORMAL-VERIFICATION-R001 (rollup) and its children R001.1–R001.11.
 - Caller: `crates/medulla-statechart/src/transition.rs:140` (the pure transition function the generator exports).
 - Caller: `crates/medulla-statechart/src/check.rs:172` (the definition-time completeness check the generator reuses; reachability at `crates/medulla-statechart/src/check.rs:401`).
-- Caller: `crates/medulla-prover/src/port.rs:288` (the `ProverBackend` port the repair loop re-attempts through).
+- Caller: `crates/medulla-prover/src/proof_check.rs` (new; the runner the repair loop checks each candidate with, MEDULLA-FORMAL-VERIFICATION-R001.7).
 - Caller: `crates/medulla-prover/src/dispatch.rs:154` (the budget-metered dispatch discipline).
 - Caller: `crates/medulla-tsdb/src/query.rs:49` (`time_bucket`, the single-pass bucket kernel) and `crates/medulla-tsdb/src/query.rs:253` (`downsample`, the kernel of MEDULLA-DURABLE-KERNEL-R053); the scalar reference is the test function `crates/medulla-tsdb/tests/tsdb.rs:299`. No partial-aggregate merge kernel exists at this base.
 - Caller: `crates/medulla-raft-xshard/src/harness/trace_capture.rs` (the bounded trace ring of MEDULLA-DURABLE-KERNEL-R013: evicts its oldest entry, dumps only from the panic hook).
@@ -81,4 +81,4 @@
 - R-7: R001.7 says "bounded attempt count" with no value or knob, so the bound is unverifiable. The row now names `formal.repair_max_attempts`, default 3. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7
 - R-8: `formal.check_timeout_s`, the `formal/proof_check` benchmark key and the content-hash binding are stated in both this family and MEDULLA-LEAN-JUSTIFICATION-R008 (R008.1 and R008.2 also refuse FORMAL_PROOF_STALE). One owner is needed. Closed by: decided D-7
 - R-9: R001.3 says the registry holds the verdict of each model and "an untouched model keeps its recorded verdict" (R001.2), but no row names where the registry persists between CI runs. A committed registry would be a committed generated artifact, which the workspace forbids; a CI-only cache loses verdicts of untouched models. The row text does not resolve this, so the finding stays open for the owner. Closed by: decided D-10
-- R-10: Checked and found true: Caller cites `transition.rs:140`, `check.rs:172`, `check.rs:401`, `port.rs:288` and `dispatch.rs:154` resolve to the named items, and `StepMeter` is used by `dispatch.rs`, so R001.7 and D-4 hold. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7
+- R-10: Checked and found true: Caller cites `transition.rs:140`, `check.rs:172`, `check.rs:401`, and `dispatch.rs:154` resolve to the named items, and `StepMeter` is used by `dispatch.rs`, so R001.7 and D-4 hold. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7

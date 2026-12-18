@@ -6,7 +6,7 @@ Consumer: medulla MEDULLA-LEAN-JUSTIFICATION-R011.2
 
 ## Wire shape
 
-The engine posts the `lean_check_network` call as JSON through the same door endpoint as `lean_check`: the canonical network description and its `description_digest`. It also sends the device profile reference (the supported operators and number format only) and the claim kinds requested. The connector answers with `description_digest`, `toolchain_version`, `checker_id` and a `claims` list. Each claim has `kind` (`shape_sound`, `parameter_count`, `memory_bytes`, `operator_supported`, `output_bound`, `roundoff_bound` or `export_matches`), `level` (`proved`, `checked`, `tested`, `assumed` or `trusted`), `value`, `assumptions`, `detail` and, for a proved claim, a seven-field receipt. A claim the connector cannot state is absent and listed under `not_stated` with a reason.
+The engine never calls the connector. A caller (an agent or a workflow) reaches the connector through arbora's door and calls `lean_check_network` with the canonical network description, its `description_digest`, the device profile reference (the supported operators and number format only) and the claim kinds requested; the caller then hands the connector's answer, unchanged, to the engine as the text field `check_result_json` of the `checked` event of `Method::RecordNetworkEvent` (MEDULLA-NETWORK-DESIGN-R001.9). The connector answers with `description_digest`, `toolchain_version`, `checker_id` and a `claims` list. Each claim has `kind` (`shape_sound`, `parameter_count`, `memory_bytes`, `operator_supported`, `output_bound`, `roundoff_bound` or `export_matches`), `level` (`proved`, `checked`, `tested`, `assumed` or `trusted`), `value`, `assumptions`, `detail` and, for a proved claim, a seven-field receipt. A claim the connector cannot state is absent and listed under `not_stated` with a reason.
 
 ## Refusal codes
 
@@ -18,4 +18,4 @@ The claim fields are authoritative in lean-mcp (`lean_mcp/network_check.py`, pla
 
 ## Test vectors
 
-`tests/test_network_check.py` in lean-mcp (planned) and `crates/medulla-prover/src/network_adapter.rs::tests` (planned) load the same JSON vectors. They hold a full response, a response with an assumed claim and a proved claim with a failing receipt.
+`tests/test_network_check.py` in lean-mcp (planned) and `crates/medulla-prover/src/network_check.rs::tests` (planned) load the same JSON vectors. They hold a full response, a response with an assumed claim and a proved claim with a failing receipt.

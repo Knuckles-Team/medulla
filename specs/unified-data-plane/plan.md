@@ -378,3 +378,69 @@ Pre-untangled design, one line per answer.
 - Special cases. None: an engine table and an external SQL source are both members built by `build_view`.
 - State. A registration exists or not; replacing it is an upsert under the existing saga. No lifecycle.
 - Environment. `MEDULLA_BOUND_VIEW_MAX_TRIPLES` is configuration of this feature; credentials come from `env://` locators supplied by the deployment.
+
+## 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R021.4 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R021.4: a lag record per source and table in an in-memory book was chosen over a stored lag table, because lag is a live reading that the next event replaces and a stored copy would only age.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R021.4 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.8 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.8: a revocation node read by `resolve_mentions` was chosen over a deny list inside the scorer, because the node is graph data that survives restart and is explained by the same evidence path.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.8 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.9 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.9: resolving inside `admit_against_ontology` was chosen over a separate pass after admission, because validation must judge the facts against the resolved node.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.9 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.10 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.10: answering a link the caller cannot see with `LINK_NOT_FOUND` was chosen over `ACCESS_DENIED`, because a distinct code would confirm that the link exists.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.10 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.11 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.11: a committed labelled fixture with its generator script was chosen over generating mentions inside the test, because the labelled truth must be reviewable and byte-checkable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.11 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.12 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.12: a served test with two recorded batches was chosen over a unit test only, because the proof must cross ingest, SPARQL, explain and revoke through the wire.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.12 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R766.2 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R766.2: a one-time start pass that registers the twelve kinds was chosen over a compatibility list in the enum, because a list would be a second path that never leaves.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R766.2 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R766.3 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R766.3: a stored per-tenant kind table checked in `check_work_item_kind` was chosen over a System-only `RegisterWorkItemKind` method, because registration must be approved by a distinct principal and be revocable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R766.3 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R760.7 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R760.7: an admission hook beside the finance receipt hook was chosen over a new served method, because create-if-absent already gives the once-only write.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R760.7 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R760.8 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R760.8: carrying `source_node` on the reading was chosen over a separate link method, because the incident authority already commits evidence in one envelope.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R760.8 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R797 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R797: counting receipt rows against the manifest was chosen over sampling vectors for the old space, because only a full count proves that nothing was copied across spaces.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R797 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.1 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.1: storing locators in a `graph_views` table was chosen over holding views in memory only, because a restart must not drop a registration and a stored secret value is never acceptable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.1 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.2 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.2: adding virtual triples to the default graph per request was chosen over materializing them into the store, because the source stays the system of record and the store keeps no copy.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.2 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.3 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.3: skipping an undecodable stored view and counting it was chosen over refusing boot, because one bad row must not take the whole engine down.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.3 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.4 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.4: refusing an inline password at registration was chosen over redacting it in storage, because a secret that is never stored cannot leak.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.4 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.5: one served test over three languages was chosen over one test per language, because the restart is the expensive step and all three reads must see the same stored row.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
