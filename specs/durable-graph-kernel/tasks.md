@@ -348,3 +348,5 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T354 [US3] MEDULLA-DURABLE-KERNEL-R006.6 The idle-shutdown clock runs from the last client disconnect, never from before the first served connection
 - [ ] T355 [US3] MEDULLA-DURABLE-KERNEL-R006.7 Every background loop ends before the durable writer is flushed
 - [ ] T356 [US3] MEDULLA-DURABLE-KERNEL-R006.8 A connection with a request in flight is not idle
+- [ ] T357 MEDULLA-DURABLE-KERNEL-R068.1 A Prepared multi-graph saga retry is refused with a coded error
+- [ ] T358 MEDULLA-DURABLE-KERNEL-R068.2 Startup recovery drives every Prepared multi-graph saga to a terminal state (3.3.7)
