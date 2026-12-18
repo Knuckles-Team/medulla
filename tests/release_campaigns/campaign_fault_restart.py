@@ -584,7 +584,8 @@ class Scenario:
     retry_after_restart: bool = False
     # Phases at which the stopped attempt left its coordinator saga Prepared. The exact
     # retry is then refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` and runs nothing
-    # (MEDULLA-DURABLE-KERNEL-R068.1); at the other phases the retry runs and completes.
+    # (MEDULLA-DURABLE-KERNEL-R068.1); at the other phases the retry runs, or after a
+    # lost acknowledgement returns the stored terminal result.
     prepared_refusal_phases: tuple[str, ...] = ()
     warm_graphs: tuple[str, ...] = ()
     # A batch without a usable request number is named by its ordinal instead: the
@@ -767,11 +768,7 @@ def _lifecycle_present(engine: ExactEngine, _state: State) -> bool:
 
 
 SAGA_REFUSAL_CODE = "SAGA_PREPARED_REQUIRES_RESOLUTION"
-MULTI_GRAPH_PREPARED_PHASES = (
-    "after_rows_before_metadata",
-    "before_commit",
-    "after_commit_before_ack",
-)
+MULTI_GRAPH_PREPARED_PHASES = ("after_rows_before_metadata", "before_commit")
 _BLOB_PAYLOAD = b"exact-certification-payload"
 
 
