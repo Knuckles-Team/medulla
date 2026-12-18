@@ -127,3 +127,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (after identity T102 and T103)
 - [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (after T119; identity T106 follows)
 - [ ] T121 [US1] MEDULLA-PLACEMENT-R791.1 model the subsystem in the planned model file, prove `plc/constraints_and_quotas_hold` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_placement_constraints.py::test_constraints_and_quotas_hold` (planned).
+- [ ] T118 MEDULLA-PLACEMENT-R786.10 A checkout is a one-slot cell and the second writer is denied naming the holder.
+- [ ] T119 MEDULLA-PLACEMENT-R786.11 A cross-checkout hold is a lease with an expiry, released by its fence on every exit.
+- [ ] T120 MEDULLA-PLACEMENT-R786.12 Hot-path proof: two writers contend for one checkout and a hold expires.

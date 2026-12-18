@@ -62,6 +62,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T054 MEDULLA-DURABLE-KERNEL-R035.3 Session and lock catalog views are served read-only (L4 test over .1 and .2)
 - [x] T299 MEDULLA-DURABLE-KERNEL-R035.3.1 `PgStatActivityRow`, `exec_sql_typed_with_tables_in_graph_sessions`, the three catalog views and `READ_ONLY_CATALOG_VIEW`
 - [x] T300 MEDULLA-DURABLE-KERNEL-R035.3.2 The `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
+- [x] T300 MEDULLA-DURABLE-KERNEL-R035.3.2 Types: `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
 - [ ] T055 MEDULLA-DURABLE-KERNEL-R035.4 EXPLAIN returns the engine plan over the wire
 - [ ] T056 MEDULLA-DURABLE-KERNEL-R035.5 Query cancellation stops a running statement
 - [ ] T057 MEDULLA-DURABLE-KERNEL-R035.6 A transaction-mode pooler sees no session state across transactions
@@ -190,6 +191,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 The `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
 - [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
 - [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 The `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
+- [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 Types: `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
+- [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
+- [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 Seam: `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
 - [x] T177 MEDULLA-DURABLE-KERNEL-R102.1 Served contract
 - [x] T178 MEDULLA-DURABLE-KERNEL-R102.2 Scope and authorization
 - [x] T179 MEDULLA-DURABLE-KERNEL-R102.3 Versioned compare-and-swap and bounded paginated scan
@@ -309,6 +313,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T311 [US6] MEDULLA-DURABLE-KERNEL-R876.5 Evidence
 - [ ] T312 [US6] MEDULLA-DURABLE-KERNEL-R876.6 Hot-path proof and budget
 - [ ] T328 [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
+- [ ] T3121 [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
 - [ ] T313 [US5] MEDULLA-DURABLE-KERNEL-R877 A knowledge bundle moves one scoped dataset between deployments (rollup).
 - [ ] T314 [US1] MEDULLA-DURABLE-KERNEL-R877.1 Model: the bundle manifest and parts.
 - [ ] T315 [US1] MEDULLA-DURABLE-KERNEL-R877.2 Behavior: export reads one snapshot, import commits one batch.
@@ -363,3 +368,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T348 MEDULLA-DURABLE-KERNEL-R886.3 The S3 object-store clients run on the explicit configuration
 - [ ] T349 MEDULLA-DURABLE-KERNEL-R886.4 The natural-language endpoint client names its provider
 - [ ] T350 MEDULLA-DURABLE-KERNEL-R886.5 The iceberg object I/O client runs on the explicit configuration
+- [ ] T327 MEDULLA-DURABLE-KERNEL-R867.1 A workstream's token spend is a capacity cell with a hard ceiling (rollup).
+- [ ] T328 MEDULLA-DURABLE-KERNEL-R867.1.1 Model: the SpendTokens class, the consumed counter and the ceiling denial.
+- [ ] T329 MEDULLA-DURABLE-KERNEL-R867.1.2 Behavior: reserve at admission, settle at the terminal commit, charge unknown usage in full.
+- [ ] T330 MEDULLA-DURABLE-KERNEL-R867.1.3 Wiring: settlement inside the commit transaction and the status read.
+- [ ] T331 MEDULLA-DURABLE-KERNEL-R867.1.4 Refusal: the ceiling denial and its registered code.
+- [ ] T332 MEDULLA-DURABLE-KERNEL-R867.1.5 Hot-path proof: three runs reach the cap and the fourth is refused.

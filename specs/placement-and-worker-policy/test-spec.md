@@ -272,3 +272,9 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-PLACEMENT-R751.751`: `crates/medulla-jobs/src/schedule.rs::tests::ticks_are_idempotent_leadership_is_fenced_and_slices_fit`.
 - `MEDULLA-PLACEMENT-R751.752`: `crates/medulla-jobs/src/schedule.rs::tests::replay_after_ack_stale_leader_and_over_budget_are_refused`.
 - `MEDULLA-PLACEMENT-R791.1`: `tests/formal/test_placement_constraints.py::test_constraints_and_quotas_hold` (planned): the theorem checks against the current model content; a planted over-subscription is rejected with FORMAL_CHECK_FAILED.
+
+## Long-running run rows
+
+- `MEDULLA-PLACEMENT-R786.10`: `crates/medulla-mutation-types/src/capacity_lease.rs::tests::second_lane_on_a_one_slot_checkout_is_denied_with_the_holder` (planned, L2): proves It acquires the one slot, denies the second lane with the first holder's id, and frees the slot on release.
+- `MEDULLA-PLACEMENT-R786.11`: `crates/medulla-mutation-types/src/capacity_lease.rs::tests::hold_expires_after_its_ttl_and_renewal_stops_at_the_max` (planned, L2): proves It asserts expiry at 2 hours, release by fence, and the renewal cap at 4 hours.
+- `MEDULLA-PLACEMENT-R786.12`: `tests/durable/test_working_tree_lease_served.py::test_second_writer_is_denied_naming_the_holder_and_a_hold_expires_after_two_hours` (planned, L4): proves It runs the six steps and asserts the holder id, the restart persistence, the expiry and the stale-fence refusal.

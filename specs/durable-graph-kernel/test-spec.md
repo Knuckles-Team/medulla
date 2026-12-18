@@ -1307,3 +1307,12 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DURABLE-KERNEL-R885`: Test: `crates/medulla-server-api/src/request_replay.rs::tests::the_durable_table_stays_inside_its_cap` (planned).
 - `MEDULLA-DURABLE-KERNEL-R885.1`: Test: `crates/medulla-server-api/src/request_replay.rs::tests::the_durable_table_stays_inside_its_cap` (planned).
 - `MEDULLA-DURABLE-KERNEL-R885.2`: Test: `crates/medulla-server-api/src/request_replay.rs::tests::a_full_ledger_refuses_without_latching` (planned).
+## Long-running run rows
+
+- `MEDULLA-DURABLE-KERNEL-R867.1`: `tests/durable/test_spend_ceiling_served.py::test_spend_cell_is_a_hard_ceiling_across_three_runs` (planned, L4): proves The root L4 test binds `.1` to `.5`.
+- `MEDULLA-DURABLE-KERNEL-R867.1.1`: `crates/medulla-mutation-types/src/capacity_lease.rs::tests::spend_cell_available_subtracts_consumed_and_leased_and_ceiling_denial_is_typed` (planned, L2): proves It asserts the availability formula, the single admitted priority, the denial fields and the three verdict thresholds.
+- `MEDULLA-DURABLE-KERNEL-R867.1.2`: `crates/medulla-server-store-tests/src/split_tests/spend_settlement_tests.rs::terminal_commit_settles_usage_overshoot_unknown_and_replay_once` (planned, L2): proves It settles a known usage, an overshoot, an unknown usage, a failed run and a replay, and asserts `consumed` after each.
+- `MEDULLA-DURABLE-KERNEL-R867.1.3`: `tests/durable/test_spend_ceiling_served.py::test_commit_settles_the_cell_in_the_same_transaction_after_a_restart` (planned, L4): proves It commits a run, restarts the engine between the lease and the commit, and reads `consumed` from `CapacityStatus`.
+- `MEDULLA-DURABLE-KERNEL-R867.1.4`: `crates/medulla-capabilities/src/error_routing.rs::tests::capacity_methods_list_the_spend_codes` (planned, L1): proves The first asserts the generated contract lists the codes. The second serves a denial and compares the cell before and after.
+- `MEDULLA-DURABLE-KERNEL-R867.1.4`: `crates/medulla-server-served-tests/src/split_tests/spend_ceiling_served_tests.rs::denial_changes_no_lease_and_no_consumed` (planned, L3): proves The first asserts the generated contract lists the codes. The second serves a denial and compares the cell before and after.
+- `MEDULLA-DURABLE-KERNEL-R867.1.5`: `tests/durable/test_spend_ceiling_served.py::test_spend_cell_is_a_hard_ceiling_across_three_runs` (planned, L4): proves It runs the seven steps and asserts every amount, the typed denial and the raised cap.

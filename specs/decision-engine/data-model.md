@@ -118,3 +118,21 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 - Fields: tenant, case id, root cause key, playbook id and revision, target id, three durations in seconds, action taken, approval basis, verified flag, false-positive flag.
 - The durations are time to detect, time to triage and time to resolve.
 - Relation: one node per closed case, created once by case id, by the engine alone (`MEDULLA-DECISION-ENGINE-R911.4`).
+## Long-run supervision records
+
+### RunStallFacts and RunStallVerdict
+
+- Fields: run id, last act time, last commit time, consecutive failed calls, now, suspended interval, hold flag; verdict, cause, idle time and the limits used.
+- Owner: `crates/medulla-decision-statistical-types/src/decision/run_governance.rs`.
+- Relation: advisory answer to `Decide` kind `run_stall`; stored only when the host commits it through `DecisionLog`.
+
+### ReviewDueFacts and ReviewDueVerdict
+
+- Fields: plan digest, cleared steps, steps left, cleared count at the last review, horizon-closed flag, asked flag; due flag, reasons, next review count.
+- Owner: `crates/medulla-decision-program-types/src/decision/task_plan/horizon.rs`.
+
+### CompletionFacts and CompletionVerdict
+
+- Fields: run id, plan digest, verifier run id, criteria with evidence digests and input digests, deferred items; verdict, per-criterion state and reason, claimed-but-missing list, finding digest, repeat count, optional rule-gap draft.
+- Owner: `crates/medulla-decision-statistical-types/src/decision/completion_verdict.rs` (new).
+- Relation: committed as a decision record with one premise per criterion, evidence entry and the verifier; a rule-gap draft becomes a `Gap` of kind `missing_rule` in the loop engine.

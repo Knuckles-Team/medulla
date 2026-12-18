@@ -1105,3 +1105,18 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1079 MEDULLA-DECISION-ENGINE-R911.6 The AlertCase record, source-checked resolve and action withdraw.
 - [ ] T1080 MEDULLA-DECISION-ENGINE-R911.7 State deadlines, reopen window, acknowledge, close and age-out and the reopen bound.
 - [ ] T1081 MEDULLA-DECISION-ENGINE-R911.8 Read-only lookup of a non-terminal case for the verifier port.
+- [ ] T1053 MEDULLA-DECISION-ENGINE-R133.9 A run stall verdict is a served Decide question (rollup).
+- [ ] T1054 MEDULLA-DECISION-ENGINE-R133.9.1 Model: stall facts, verdict and knobs.
+- [ ] T1055 MEDULLA-DECISION-ENGINE-R133.9.2 Behavior: the stall rule with suspend-gap correction.
+- [ ] T1056 MEDULLA-DECISION-ENGINE-R133.9.3 Wiring: the run-stall family and its evidence.
+- [ ] T1057 MEDULLA-DECISION-ENGINE-R133.9.4 Refusal: incoherent stall facts.
+- [ ] T1058 MEDULLA-DECISION-ENGINE-R133.9.5 Hot-path proof: a supervisor asks and gets a stall verdict.
+- [ ] T1059 MEDULLA-DECISION-ENGINE-R134.11.1 Review due is a served Decide question over horizons and cleared steps.
+- [ ] T1060 MEDULLA-DECISION-ENGINE-R121.101 A completion verdict needs evidence for every criterion and starts every criterion at failed (rollup).
+- [ ] T1061 MEDULLA-DECISION-ENGINE-R121.101.1 Model: criteria, evidence and the five verdicts.
+- [ ] T1062 MEDULLA-DECISION-ENGINE-R121.101.2 Behavior: criteria start failed, evidence flips them, inputs expire them.
+- [ ] T1063 MEDULLA-DECISION-ENGINE-R121.101.3 Wiring: the completion family and its served registration.
+- [ ] T1064 MEDULLA-DECISION-ENGINE-R121.101.4 Refusal: unsupported claims and the repeated send-back.
+- [ ] T1065 MEDULLA-DECISION-ENGINE-R121.101.5 Evidence: every verdict is a committed decision with provenance.
+- [ ] T1066 MEDULLA-DECISION-ENGINE-R121.101.6 Hot-path proof: green is refused without evidence and reopens per criterion.
+- [ ] T1067 MEDULLA-DECISION-ENGINE-R653.9 A repeated finding files a missing-rule gap that settles only with a linked rule.

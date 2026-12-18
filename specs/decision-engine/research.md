@@ -1699,3 +1699,18 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Author: the native monitoring lane
 - Reviewer: independent spec red-team, 2026-12-18
+## Long-running supervised runs (rows R133.9, R134.11.1, R121.101, R653.9)
+
+Question: what makes a multi-hour, many-unit run finish correctly without a person watching, and where does each part live?
+
+Findings, stated as capabilities and techniques:
+
+- A hung run cannot report that it is hung, so the stall test is a question asked by the run's host. Time is a fact the asker supplies: a host that was suspended must subtract the suspended interval, or every resume looks like a stall. The test therefore takes the measured clock gap as an input and the threshold as a knob.
+- A review by a fresh context at a fixed number of cleared steps and at a phase end limits drift in a long plan. Which steps are cleared is a fact the host reads from the executed plan, so the decision takes counts and a horizon-closed flag and never a transcript.
+- A completion claim made by the same worker that did the work is the weakest evidence. A verifier that starts every criterion at failed, may flip one only with a recorded command and its output digest, and reports what the worker claimed but did not evidence, removes the self-report from the loop. A readiness verdict goes stale when an input changes, and only the criterion that depends on that input reopens.
+- A second identical send-back to one finding shows that the instruction, not the worker, is missing something. The useful response is a rule that stops the finding recurring, so a repeated finding becomes a gap that settles only when a rule record is linked to it, and a third attempt is refused until it does.
+- Every verdict is a stored decision with its evidence digests as premises, so an audit can ask who declared a run done and on what.
+
+Decisions. Stall, review-due and completion are three served `Decide` question kinds because each is a choice among a closed set of answers from facts; none is a store. The loop engine keeps the gap, and no second counter of repeats exists. Plan-scoped credit accounting of R134.11 stays a record of one plan; the enforcing spend ledger is a capacity cell (MEDULLA-DURABLE-KERNEL-R867.1).
+
+Residual owner rows. The harness applies the verdicts (MERISTEM-HARNESS-CYCLE-R103). The host supervises, asks and admits the stop (ARBORA-A2A-R027).

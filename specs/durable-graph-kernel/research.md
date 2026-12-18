@@ -534,3 +534,15 @@ residency, backend outcome, durable cold reads and the restart read.
   reach the configuration there.
 - Open: the remaining `ureq` clients select ureq's default rustls feature and stay on its bundled
   provider until each one is moved to the shared configuration.
+## Hard spend ceiling and exclusive checkouts (rows R867.1, R786.10 to R786.12)
+
+Question: how does a workstream get a spend limit that cannot be passed, and how do two writers share one checkout?
+
+Findings, stated as capabilities and techniques:
+
+- A limit that only raises an alarm is a log line. A limit that is a precondition of admission is a ceiling. The engine already refuses admission against a capacity cell with a fence, so a token cap is one more cell: a run reserves its budget before it is claimed, and the terminal commit replaces the reservation with the measured usage.
+- Observed usage is optional on a completion and an absent counter is unknown, never zero. A ceiling that charged unknown as zero would be passed by any run that fails to report. The settle therefore charges the whole reservation when usage is unknown.
+- A run may pass its own budget by at most one model step, so the reservation is the run budget plus the largest step. The sum of reservations and settled spend never passes the cap.
+- A checkout is a resource of capacity one. The same lease machine that holds a build slot holds it, with a priority that never spends a reserved floor, and a hold by a conductor is the same lease with a longer expiry that its holder releases by fence.
+
+Decisions. No new store, method or machine is added: one resource class, one counter on the cell and one denial variant carry the spend ceiling; one denial field carries the holder of a checkout.

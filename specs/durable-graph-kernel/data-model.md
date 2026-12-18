@@ -33,3 +33,9 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 - Row: `MEDULLA-DURABLE-KERNEL-R884.1`.
 - Fields: store name, first failure time, trace id of the failed request.
 - Rule: the latch is set once per process and never cleared. Only a process restart reopens the store.
+## Spend ceiling cell
+
+- `CapacityCell` gains `consumed` (settled tokens, monotonic) and a class `spend_tokens`; the cell id is `spend:<workstream key>`.
+- `CapacityDenial::CeilingExceeded` carries capacity, consumed, leased and requested.
+- Owner: `crates/medulla-mutation-types/src/capacity_lease.rs`; stored by `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
+- A spend lease names its run through the idempotency key `spend:<run id>`, and the work item names its lease in the metadata key `spend_lease_id`.
