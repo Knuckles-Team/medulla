@@ -79,7 +79,7 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 <!-- /frag:MEDULLA-FORMAL-VERIFICATION-R001.2 -->
 
 <!-- frag:MEDULLA-FORMAL-VERIFICATION-R001.3 -->
-- MEDULLA-FORMAL-VERIFICATION-R001.3: the registry is a CI cache file of JSON records keyed by model and theorem, as decided in the research (D-10); a committed registry was rejected because the workspace forbids committed generated artifacts, and a binding-less registry keyed by model alone was rejected because one model holds several theorems that go stale together but are proved one by one.
+- MEDULLA-FORMAL-VERIFICATION-R001.3: the registry is a CI cache file of JSON records keyed by model and theorem, as decided in the decision log of the research; a committed registry was rejected because the workspace forbids committed generated artifacts, and a binding-less registry keyed by model alone was rejected because one model holds several theorems that go stale together but are proved one by one.
 <!-- /frag:MEDULLA-FORMAL-VERIFICATION-R001.3 -->
 
 <!-- frag:MEDULLA-FORMAL-VERIFICATION-R001.4 -->

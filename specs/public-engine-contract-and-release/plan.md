@@ -45,7 +45,7 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
 #### 2026-12-18: 3.3.7 hardening of the structure, contract and debt rows (R014.2 to R096)
 
 - The full old-to-new crate mapping, the dev-edge moves, the description rewrites and the order of the 11 sweep steps are in `contracts/crate-structure-map.md`. Rows cite current crate names; the renames land last.
-- `MEDULLA-CONTRACT-R076.3` (the crate-size split) is retired: the structure program of `MEDULLA-CONTRACT-R085` supersedes it, and no row of this spec carries a trace of it. Two crate descriptions that cite it are rewritten by `MEDULLA-CONTRACT-R085.1`.
+- The crate-size split once numbered third under `MEDULLA-CONTRACT-R076` is retired: the structure program of `MEDULLA-CONTRACT-R085` supersedes it, and no row of this spec carries a trace of it. Two crate descriptions that cite it are rewritten by `MEDULLA-CONTRACT-R085.1`.
 - Rejected, R085.1: enforcing `crate-names` before the renames land. It is registered `standalone: true` at step 5 and blocking from change 5 of R085.4, because 36 handler crates and `medulla-h-decide-base` fail it until then, and an allow-list is forbidden.
 - Rejected, R085.3: renaming 37 handler crates. `medulla-h-packs` is empty and is deleted by R085.6 first, so 36 are renamed.
 - Rejected, R085.4: moving files between crates to re-cut families. Each rename is crate-for-crate, named for the dominant content, so no behavior or boundary moves in a rename.
