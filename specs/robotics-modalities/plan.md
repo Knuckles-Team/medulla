@@ -152,6 +152,10 @@ modality descriptor or the frame graph, and the existing store writes or
 reads. The chain per row is named in its `Caller chain:` clause; the
 family adds no background worker and no scheduled path.
 
+### Withdrawn verification evidence
+
+- `MEDULLA-ROBOTICS-MODALITIES-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
+
 ## Cross-repo seams
 
 - Edge device ingest — the device gateway batches robot streams over the source-adapter lifecycle and the served Records surface, with device identity and idempotent resend — provider scion-sdk `SCION-SOURCE-INGEST-R001`, provider adb-manager `CONN-ADB-MANAGER-R002`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R009` — [contracts/edge-device-ingest.md](contracts/edge-device-ingest.md)
@@ -162,7 +166,3 @@ filed in their owning connector repos when those repos exist; the two
 connector repos this direction names for streams and pin maps do not
 exist yet (research.md, Gap sweep), so nothing in this repo waits on
 them. The consumption rows are cited here, never duplicated.
-
-### Withdrawn verification evidence
-
-- `MEDULLA-ROBOTICS-MODALITIES-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
