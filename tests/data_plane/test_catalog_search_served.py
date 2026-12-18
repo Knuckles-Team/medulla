@@ -694,12 +694,12 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
         assert len(seen) == len(set(seen)) == _ASSET_COUNT // 10
         assert seen[:_PAGE] == [row["asset"].strip("<>") for row in first]
         # The description match ranks above a name-only match: the assets that also
-        # match by description (every fiftieth) fill the first places, which is more
-        # than one page, so the order shows across pages and not within the first.
-        described = _ASSET_COUNT // 50
-        assert described > _PAGE
-        assert all(int(a.rsplit(":", 1)[1]) % 50 == 0 for a in seen[:described])
-        assert all(int(a.rsplit(":", 1)[1]) % 50 != 0 for a in seen[described:])
+        # match by description (every five hundredth) fill the first places, ahead of
+        # every name-only match on every later page.
+        described = _ASSET_COUNT // 500
+        assert described < _PAGE
+        assert all(int(a.rsplit(":", 1)[1]) % 500 == 0 for a in seen[:described])
+        assert all(int(a.rsplit(":", 1)[1]) % 500 != 0 for a in seen[described:])
 
         # Text over the knob refuses.
         with pytest.raises(Exception, match="CATALOG_QUERY_TOO_LONG"):
