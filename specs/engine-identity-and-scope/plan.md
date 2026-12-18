@@ -364,18 +364,6 @@ none
 
 - `MEDULLA-IDENTITY-R760.7`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
-## Cross-repo seams
-
-- Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).
-- Share grant and revoke: `MEDULLA-IDENTITY-R023.13` provides, `ARBORA-IDENTITY-R651` consumes. Contract: [share-grant-and-revoke.md](contracts/share-grant-and-revoke.md).
-- Graph ownership plan and apply: retired — `MEDULLA-IDENTITY-R700` is retired in favour of the recorded ownership of `MEDULLA-IDENTITY-R765`, and the owning change deletes the `Method::GraphOwnershipPlan` surface; `ARBORA-IDENTITY-R652` must be re-targeted by the arbora lane. The contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history until then.
-- Session reference, liveness, approval keys and credential observation: `MEDULLA-IDENTITY-R708` to `MEDULLA-IDENTITY-R713` provide, `ARBORA-IDENTITY-R029.6` consumes. Contract: [session-and-approval-operations.md](contracts/session-and-approval-operations.md).
-- Resource access decision and client session vocabulary: `MEDULLA-IDENTITY-R704` and `MEDULLA-IDENTITY-R705` provide, `ARBORA-IDENTITY-R019.3` and `ARBORA-IDENTITY-R026.2` consume. Contract: [resource-access-and-client-session.md](contracts/resource-access-and-client-session.md).
-
-### Explicit state machines
-
-Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R722` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-IDENTITY-R764.1 -->
@@ -399,3 +387,15 @@ Decision R767: `workspace:exec` is added as its own User scope; the rejected alt
 <!-- frag:MEDULLA-IDENTITY-R768 -->
 Decision R768: all four methods become `RLS_ROUTED` because cluster membership discloses graph structure and the ingest receipts are graph rows; the rejected alternative is `NON_ROW_SCOPED` for the cluster reads, which the old note itself called an untraced disclosure.
 <!-- /frag:MEDULLA-IDENTITY-R768 -->
+
+## Cross-repo seams
+
+- Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).
+- Share grant and revoke: `MEDULLA-IDENTITY-R023.13` provides, `ARBORA-IDENTITY-R651` consumes. Contract: [share-grant-and-revoke.md](contracts/share-grant-and-revoke.md).
+- Graph ownership plan and apply: retired — `MEDULLA-IDENTITY-R700` is retired in favour of the recorded ownership of `MEDULLA-IDENTITY-R765`, and the owning change deletes the `Method::GraphOwnershipPlan` surface; `ARBORA-IDENTITY-R652` must be re-targeted by the arbora lane. The contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history until then.
+- Session reference, liveness, approval keys and credential observation: `MEDULLA-IDENTITY-R708` to `MEDULLA-IDENTITY-R713` provide, `ARBORA-IDENTITY-R029.6` consumes. Contract: [session-and-approval-operations.md](contracts/session-and-approval-operations.md).
+- Resource access decision and client session vocabulary: `MEDULLA-IDENTITY-R704` and `MEDULLA-IDENTITY-R705` provide, `ARBORA-IDENTITY-R019.3` and `ARBORA-IDENTITY-R026.2` consume. Contract: [resource-access-and-client-session.md](contracts/resource-access-and-client-session.md).
+
+### Explicit state machines
+
+Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R722` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.

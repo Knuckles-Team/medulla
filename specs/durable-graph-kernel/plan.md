@@ -1237,25 +1237,6 @@ contract is `crates/medulla-agent-graph-types/src/concept_lineage.rs`; five regi
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
 dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concept_lineage.rs`.
 
-## Cross-repo seams
-
-- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
-- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
-- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
-- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
-- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
-- KV recall of cold history: `MEDULLA-DURABLE-KERNEL-R083.10` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-recall.md](contracts/kv-recall.md).
-
-### Knowledge bundle (R877)
-
-Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → new `crates/medulla-h-admin-content/src/knowledge_bundle.rs`. Export reads one snapshot of the row-projected store and stores the bundle through `BlobBegin`, `BlobChunkPut` and `BlobCommit`. Import reads the blob, verifies every digest, then commits one `MutationBatch`.
-
-Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-PACKS-R104.2. The document part reuses the content-addressed blob store (R050, R059). Arbora serves the transfer through `ARBORA-OPS-R923`.
-
-Decisions. A bundle is not an archive of the store. The offline archive of R007.1 restores a whole store to a point in time. A bundle moves chosen graphs between tenants or deployments and re-runs target admission.
-
-Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
@@ -1384,3 +1365,22 @@ R083.10.9 proves the flow over the served listener; rejected a unit-only proof b
 <!-- frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
 R068.4 releases by one served method with `list`, `retry` and `abandon` instead of three methods because the three share the admin scope, the map and the audit record, and it rejects an automatic timed release because a quarantine exists to stop writes on a graph whose state is unknown until an operator decides.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
+
+## Cross-repo seams
+
+- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
+- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
+- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
+- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
+- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
+- KV recall of cold history: `MEDULLA-DURABLE-KERNEL-R083.10` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-recall.md](contracts/kv-recall.md).
+
+### Knowledge bundle (R877)
+
+Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → new `crates/medulla-h-admin-content/src/knowledge_bundle.rs`. Export reads one snapshot of the row-projected store and stores the bundle through `BlobBegin`, `BlobChunkPut` and `BlobCommit`. Import reads the blob, verifies every digest, then commits one `MutationBatch`.
+
+Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-PACKS-R104.2. The document part reuses the content-addressed blob store (R050, R059). Arbora serves the transfer through `ARBORA-OPS-R923`.
+
+Decisions. A bundle is not an archive of the store. The offline archive of R007.1 restores a whole store to a point in time. A bundle moves chosen graphs between tenants or deployments and re-runs target admission.
+
+Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.

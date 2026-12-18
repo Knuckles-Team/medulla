@@ -64,13 +64,6 @@ Pure functions return the same output for the same input. Each behaviour row nam
 - Evidence: `RecordNetworkEvent` -> `record_check_result` -> `Claims::RecordEvidence` (`crates/medulla-decision-statistical-types/src/claims.rs:362`).
 - Finality: `RecordNetworkEvent` -> `finality_facts` -> `validate` (`crates/medulla-shacl/src/validate.rs:40`).
 
-## Cross-repo seams
-
-- Profile: MEDULLA-MACHINE-R011.2 consumes a connector row not yet filed (contracts/device-profile.md).
-- Measurement: MEDULLA-NETWORK-DESIGN-R002.3 consumes a connector row not yet filed (contracts/device-measurement.md).
-- Check: MEDULLA-NETWORK-DESIGN-R001.5, MEDULLA-NETWORK-DESIGN-R004.1 and MEDULLA-NETWORK-DESIGN-R004.3 consume a connector row not yet filed (contracts/network-check-use.md).
-- Training: MEDULLA-NETWORK-DESIGN-R004.2 consumes a connector row not yet filed (contracts/network-training-use.md).
-
 ### Amendments 2026-12-18 (3.3.7 hardening)
 
 - Ranking reaches the decision engine through a one-slot port (`RankPort`) with one adapter in `medulla-h-decide`. Rejected: a direct call to `handle_decide` from `medulla-h-sparql`, because it makes the SPARQL handler crate depend on the decision handler crate and inverts the layer order.
@@ -80,3 +73,10 @@ Pure functions return the same output for the same input. Each behaviour row nam
 - Bounds are integers in the unit of the requirement (accuracy in parts per million). Rejected: floating point bounds, because tolerance and determinism are exact with integers.
 - The `network` vocabulary parents are core `Artifact`, `Observation` and `Dataset`. Rejected: new core classes `Component`, `Constraint`, `Record`, because no other module needs them.
 
+
+## Cross-repo seams
+
+- Profile: MEDULLA-MACHINE-R011.2 consumes a connector row not yet filed (contracts/device-profile.md).
+- Measurement: MEDULLA-NETWORK-DESIGN-R002.3 consumes a connector row not yet filed (contracts/device-measurement.md).
+- Check: MEDULLA-NETWORK-DESIGN-R001.5, MEDULLA-NETWORK-DESIGN-R004.1 and MEDULLA-NETWORK-DESIGN-R004.3 consume a connector row not yet filed (contracts/network-check-use.md).
+- Training: MEDULLA-NETWORK-DESIGN-R004.2 consumes a connector row not yet filed (contracts/network-training-use.md).

@@ -346,23 +346,6 @@ none
 
 - `MEDULLA-UNIFIED-DATA-PLANE-R038.5.6`'s "No production change" premise was false on three points, all repaired. (1) Its Test column requires the planner to page with `k == 10` — `min(5 * 2, 50)` — so the plan's `Limit` 5 must reach the fused-branch search scan as its hint. `collect_hints` (`crates/medulla-federation-engine/src/federation_opt/session.rs`) derived a hint only from a source op immediately followed by a `Limit` inside the same op list, never from the `Limit` trailing the `FuseRrf` that encloses the branch, so the scan pushed the default 10 doubled to 20 in one page. The hint now propagates the enclosing `FuseRrf`'s trailing `Limit` into its branches' foreign scans. (2) The inline `Mcp` spec dials the connector gateway through the shared outbound guard (MEDULLA-FEDERATED-QUERY-R043), and a plan resolving no registry fell back to deny-all, so the operator-injected `MEDULLA_FEDERATION_ALLOW` — which this suite's conftest adds the loopback port to at collection time — never reached the POST. The served foreign leg binds the catalog registry even for an inline-only plan (federated-query-and-reasoning plan, 2026-12-13). (3) Its Test column also requires each fused row to carry the recorded score in channel `remote`, but `fuse_rrf` (`crates/medulla-exec/src/exec.rs`, private, `text` feature) kept only each branch's ranked ids and rebuilt the answer with `RowSet::from_scored`, so the foreign branch's `with_values` cells — the `remote` channel `search_scan` attaches (`crates/medulla-federation/src/federation_opt/search.rs`) — never reached the served rows (`unified_rows` reads the final RowSet's value/text channels). `fuse_rrf` now carries every branch's named cells into the fused rows (first branch holding a row and channel wins, in branch order; a stored branch attaches nothing, so a fully local fusion is byte-identical). This supersedes `MEDULLA-UNIFIED-DATA-PLANE-R038.5.3`'s "`fuse_rrf` is unchanged" shape note; its ranking rule (remote channel, ties by entity IRI) and its behaviour for registered (Named) sources are unchanged, as are `MEDULLA-UNIFIED-DATA-PLANE-R038.5.2`/`.3`'s refusal codes.
 
-## Cross-repo seams
-
-- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `an arbora row not yet filed` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
-- Served catalog and schema operations: `MEDULLA-UNIFIED-DATA-PLANE-R765` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
-- Governed write-back and its idempotency key: `MEDULLA-UNIFIED-DATA-PLANE-R012.1` provides, `SCION-GOVERNED-WRITEBACK-R001` consumes. Contract: [scion-governed-writeback.md](contracts/scion-governed-writeback.md).
-- Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
-- Gramps pilot corpus and phase exits: `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2` provides, `CONN-GRAMPS-MCP-CONNECTOR-CONTENT-R001` consumes. Contract: [gramps-native-pilot.md](contracts/gramps-native-pilot.md).
-- Cross-application entity links: `MEDULLA-UNIFIED-DATA-PLANE-R030.3` provides, `CONN-IMMICH-API-R001` consumes. Contract: [immich-entity-links.md](contracts/immich-entity-links.md).
-
-### Amendments
-
-### 2026-12-14: the contract-write refusal is declared on its method
-
-`MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
-Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
-- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `an arbora row not yet filed` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).
-
 ### Bound virtual graphs (R940)
 
 Summary. A registered graph view is persisted with its bound graph and a credential reference, reloaded at boot, and joins every read of the bound graph as virtual triples built per request; nothing is copied into the store.
@@ -444,3 +427,20 @@ Pre-untangled design, one line per answer.
 <!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
 - MEDULLA-UNIFIED-DATA-PLANE-R940.5: one served test over three languages was chosen over one test per language, because the restart is the expensive step and all three reads must see the same stored row.
 <!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
+
+## Cross-repo seams
+
+- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `an arbora row not yet filed` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
+- Served catalog and schema operations: `MEDULLA-UNIFIED-DATA-PLANE-R765` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
+- Governed write-back and its idempotency key: `MEDULLA-UNIFIED-DATA-PLANE-R012.1` provides, `SCION-GOVERNED-WRITEBACK-R001` consumes. Contract: [scion-governed-writeback.md](contracts/scion-governed-writeback.md).
+- Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
+- Gramps pilot corpus and phase exits: `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2` provides, `CONN-GRAMPS-MCP-CONNECTOR-CONTENT-R001` consumes. Contract: [gramps-native-pilot.md](contracts/gramps-native-pilot.md).
+- Cross-application entity links: `MEDULLA-UNIFIED-DATA-PLANE-R030.3` provides, `CONN-IMMICH-API-R001` consumes. Contract: [immich-entity-links.md](contracts/immich-entity-links.md).
+
+### Amendments
+
+### 2026-12-14: the contract-write refusal is declared on its method
+
+`MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
+Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
+- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `an arbora row not yet filed` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).

@@ -406,6 +406,16 @@ unchanged.
 - `MEDULLA-SDLC-R014.13` names its two refusals, `REPORT_READ_ONLY` and `SPEC_REPORT_INVALID`, and `spec_intelligence.rs` types both, but neither code was in `ServerErrorCode`, so the wire carried them as unclassified INTERNAL refusals and the served proof (`test_report_never_writes`) could not see them. Both codes are now registered and declared on `UnifiedQuery`, the method the report rides. The row's behavior is unchanged.
 - `MEDULLA-SDLC-R016.3` and `R016.5`'s served proof builds its `research_web` work item in a fixture that hardcoded the context graph to `__commons__`. The engine binds the work item's `RequestContext` to the verified envelope before the command can be proposed (the R763 family: every scope is derived from the authenticated envelope), so the submit refused on the client whose envelope targets the ingest graph. The fixture now names the graph the client's envelope targets; the engine's binding is unchanged and correct.
 
+### 3.3.7 hardening decisions (rows R012.10, R012.11, R018.3 to R018.8, R040.1, R040.2)
+
+- R018.3 adds the served method `ReleaseDependents` over `release_dependents` in `ecosystem.rs`. Rejected: a stored UQL query, because a query row carries no edge property and no path, so the declared constraint and the dependency path could not be answered.
+- R018.4 links a job to its Release by the new lifecycle edge `jobOf` and refuses a text field outside `[A-Za-z0-9._:@/-]`. Rejected: a free-text receipt with a secret scanner, because a scanner cannot prove absence and a closed character set can.
+- R018.5 orders a target read by declared concurrency, largest first. Rejected: tracking in-flight jobs in the engine, because the host owns scheduling and a second count would drift.
+- R018.7 stores `source_tree` and the two target lists as optional `Release` fields that are skipped when empty, so the seal of every existing Release is unchanged. Rejected: a sibling targets node, which adds a second write for one release.
+- R012.10 takes `approval_ref` from the host and checks the verdicts itself. Rejected: the engine verifying the host approval, because the approval lives in the host and the engine holds no forge credential.
+- R012.11 always requires the `formal` gate and lets it pass with the note `no-model`. Rejected: a conditional required set, because a data-dependent policy cannot be read from `required_gates` alone.
+- R040.1 declares the `Draft` lifecycle kind so a trace reaches a draft. Rejected: a trace that stops at the workspace, which would leave the R040 root proof unreachable. `MEDULLA-SCM-R020.1` owns the draft record itself.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R853` and `ARBORA-OPS-R896.1` to `R896.4` serve the lifecycle, artifact, mode and run operations. Contract: `contracts/spec-artifact-graph.md`.
@@ -428,13 +438,3 @@ The R021.4 move carries `assistant_profile` with `acl` and reverses the old `med
 MEDULLA-SDLC-R014.4: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 The row keeps its acceptance requirements. This declaration records the evidence correction without changing test behavior or rewriting earlier commits.
-
-### 3.3.7 hardening decisions (rows R012.10, R012.11, R018.3 to R018.8, R040.1, R040.2)
-
-- R018.3 adds the served method `ReleaseDependents` over `release_dependents` in `ecosystem.rs`. Rejected: a stored UQL query, because a query row carries no edge property and no path, so the declared constraint and the dependency path could not be answered.
-- R018.4 links a job to its Release by the new lifecycle edge `jobOf` and refuses a text field outside `[A-Za-z0-9._:@/-]`. Rejected: a free-text receipt with a secret scanner, because a scanner cannot prove absence and a closed character set can.
-- R018.5 orders a target read by declared concurrency, largest first. Rejected: tracking in-flight jobs in the engine, because the host owns scheduling and a second count would drift.
-- R018.7 stores `source_tree` and the two target lists as optional `Release` fields that are skipped when empty, so the seal of every existing Release is unchanged. Rejected: a sibling targets node, which adds a second write for one release.
-- R012.10 takes `approval_ref` from the host and checks the verdicts itself. Rejected: the engine verifying the host approval, because the approval lives in the host and the engine holds no forge credential.
-- R012.11 always requires the `formal` gate and lets it pass with the note `no-model`. Rejected: a conditional required set, because a data-dependent policy cannot be read from `required_gates` alone.
-- R040.1 declares the `Draft` lifecycle kind so a trace reaches a draft. Rejected: a trace that stops at the workspace, which would leave the R040 root proof unreachable. `MEDULLA-SCM-R020.1` owns the draft record itself.

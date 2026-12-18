@@ -1362,14 +1362,6 @@ Decisions. `node_ids` absent means the whole visible graph and `Some([])` means 
 
 - `MEDULLA-FEDERATED-QUERY-R043` is clarified: the shared outbound guard sees the operator-injected `MEDULLA_FEDERATION_ALLOW` on EVERY dial path. The allow is injected once at server-state composition (`federation_allow_from_env` → `ForeignSourceCatalog::with_allow`) and the catalog's owner-scoped registries carry it. A plan whose foreign ops are all INLINE (operation-bound specs) resolves no registry at all (`plan_needs_foreign` is false), and `FederatedExec::outbound_allow()` falls back to deny-all when no registry is bound — so a served inline search or raw-source POST dialed under a guard that could never see the injection (the served search pushdown of MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 refused its loopback gateway). The served foreign leg now binds the caller's catalog registry even for an inline-only plan (`plan_has_foreign_op`), so the injected allow rides the leg; named-source resolution and owner scoping (R013) are unchanged, and a plan with no foreign op still binds nothing.
 
-## Cross-repo seams
-
-- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
-- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
-- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
-- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
-- `ARBORA-OPS-R990` and `ARBORA-OPS-R991` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
-
 ### Reasoning over any data (R941 to R945)
 
 Summary. Attaching an ontology or shapes document to a graph is the whole act that turns reasoning on. Stored triples keep materialized entailments; the triples of a bound virtual view are closed at query time together with the stored triples that share their predicates. Every entailed answer explains to its rules and to the connector record or source row of each asserted premise, and a natural-language answer is explained later by reference.
@@ -1560,3 +1552,11 @@ Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MED
 <!-- frag:MEDULLA-FEDERATED-QUERY-R757.7 -->
 - MEDULLA-FEDERATED-QUERY-R757.7: the equivalence is stated on the shipped core schema's fragment (subclass, domain, range), the premise the latency row measures, with the locality module as the one optimization it proves harmless; a full OWL model was rejected as outside what the interactive path claims.
 <!-- /frag:MEDULLA-FEDERATED-QUERY-R757.7 -->
+
+## Cross-repo seams
+
+- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
+- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
+- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
+- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
+- `ARBORA-OPS-R990` and `ARBORA-OPS-R991` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).

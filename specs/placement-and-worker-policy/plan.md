@@ -231,24 +231,6 @@ Pre-untangled design, one line per answer.
 
 Order: R781.1, R781.3, R781.4. R781.4 is the offline GraphShard upgrade (a declared predecessor), not an open-time pass. The served wire type changes with R781.3, so the generated schema and clients rebuild at build.
 
-## Cross-repo seams
-
-| Seam | Provider | Consumer |
-|---|---|---|
-| arbora-deployment | medulla MEDULLA-PLACEMENT-R001 | arbora ARBORA-DEPLOY-R017 |
-| worker-registry | medulla MEDULLA-DURABLE-KERNEL-R075 | medulla MEDULLA-PLACEMENT-R002 |
-| capacity-decisions | medulla MEDULLA-DECISION-ENGINE-R112 | medulla MEDULLA-PLACEMENT-R001 |
-| ingest-worker-wording | medulla MEDULLA-INGEST-WORKER-R001 | medulla MEDULLA-PLACEMENT-R002 |
-| worker-runner | medulla MEDULLA-PLACEMENT-R002 | scion-sdk SCION-SOURCE-INGEST-R011.1 |
-| object-storage-route | medulla MEDULLA-PLACEMENT-R611 | medulla MEDULLA-OBJECT-STORAGE-BACKEND-R004 |
-
-### Explicit state machines
-
-Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-PLACEMENT-R780`, `MEDULLA-PLACEMENT-R781`, `MEDULLA-PLACEMENT-R782`, `MEDULLA-PLACEMENT-R783` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
-
-### Placement decide wiring (R001.7)
-`serve` calls `stat_placement::with_read` for `QuestionKind::Placement` (graph read under the caller's ACL, ledger headroom read at the request priority), then `decide_blocking` reaches `PlacementFamily::conclude` → `placement_outcome` → `place`. Premises `lease:<cell>:<class>=<available>` (observation, capacity-cell provenance) and one declared-facts premise per target come from `PlacementFamily::premises`. Policy caps come from `knob_families::placement`.
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-PLACEMENT-R786.10 -->
@@ -269,3 +251,21 @@ Decision R700.8: three fixtures in one Rust journey plus one wire test; the reje
 <!-- frag:MEDULLA-PLACEMENT-R791.1 -->
 Decision R791.1: the model covers the plan solver and the capacity quota as data and not the Rust source; the rejected alternative is extracting the solver from Rust, which the formal-verification rows (R001.5) leave to the differential oracle.
 <!-- /frag:MEDULLA-PLACEMENT-R791.1 -->
+
+## Cross-repo seams
+
+| Seam | Provider | Consumer |
+|---|---|---|
+| arbora-deployment | medulla MEDULLA-PLACEMENT-R001 | arbora ARBORA-DEPLOY-R017 |
+| worker-registry | medulla MEDULLA-DURABLE-KERNEL-R075 | medulla MEDULLA-PLACEMENT-R002 |
+| capacity-decisions | medulla MEDULLA-DECISION-ENGINE-R112 | medulla MEDULLA-PLACEMENT-R001 |
+| ingest-worker-wording | medulla MEDULLA-INGEST-WORKER-R001 | medulla MEDULLA-PLACEMENT-R002 |
+| worker-runner | medulla MEDULLA-PLACEMENT-R002 | scion-sdk SCION-SOURCE-INGEST-R011.1 |
+| object-storage-route | medulla MEDULLA-PLACEMENT-R611 | medulla MEDULLA-OBJECT-STORAGE-BACKEND-R004 |
+
+### Explicit state machines
+
+Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-PLACEMENT-R780`, `MEDULLA-PLACEMENT-R781`, `MEDULLA-PLACEMENT-R782`, `MEDULLA-PLACEMENT-R783` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
+
+### Placement decide wiring (R001.7)
+`serve` calls `stat_placement::with_read` for `QuestionKind::Placement` (graph read under the caller's ACL, ledger headroom read at the request priority), then `decide_blocking` reaches `PlacementFamily::conclude` → `placement_outcome` → `place`. Premises `lease:<cell>:<class>=<available>` (observation, capacity-cell provenance) and one declared-facts premise per target come from `PlacementFamily::premises`. Policy caps come from `knob_families::placement`.

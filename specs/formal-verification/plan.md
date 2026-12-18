@@ -68,10 +68,6 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 
 - `MEDULLA-FORMAL-VERIFICATION-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
-## Cross-repo seams
-
-- Receipt: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes CONN-LEAN-MCP-R001 (contracts/receipt-use.md).
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-FORMAL-VERIFICATION-R001.1 -->
@@ -121,3 +117,7 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 <!-- frag:MEDULLA-FORMAL-VERIFICATION-R001.12 -->
 - MEDULLA-FORMAL-VERIFICATION-R001.12: this row owns only the binding and the receipt vector, and MEDULLA-BRANCH-MERGE-R011.1 owns the Lean source, because one theorem needs one source of truth; a second Lean file for the same laws was rejected as a duplicate that can drift.
 <!-- /frag:MEDULLA-FORMAL-VERIFICATION-R001.12 -->
+
+## Cross-repo seams
+
+- Receipt: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes CONN-LEAN-MCP-R001 (contracts/receipt-use.md).

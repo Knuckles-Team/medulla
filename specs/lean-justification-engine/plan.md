@@ -103,11 +103,6 @@ none
 - Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` → `verify_proof_payloads` → `proof_check_job` → `JobStore::submit_batch`.
 - Obsolete paths to delete: `crates/medulla-prover/src/lean_adapter.rs`, the `ProverBackend` port, `ProverRegistry`, `production_backend`, `LEAN_DOOR_URL_ENV`, the `ureq` dependency of `medulla-prover`, and `crates/medulla-h-sparql/src/rdf/justification.rs`.
 
-## Cross-repo seams
-
-- lean-mcp: the checker worker, the elaborated type digest and its rendering, the toolchain digest and the run id are `CONN-LEAN-MCP` rows; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R012`. Also, `CONN-LEAN-MCP-R001` owns the `lean_check` tool and the seven receipt fields; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R001` and the seam row `MEDULLA-LEAN-JUSTIFICATION-R007`. The arbora door routes the call to the connector and files no operation row — the justification method stays engine-internal (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 7); an operation row and error mapping are filed only when a served consumer emerges. Document: [contracts/lean-check-receipt-seam.md](contracts/lean-check-receipt-seam.md).
-- Network check: MEDULLA-LEAN-JUSTIFICATION-R011.1 consumes a connector row not yet filed (contracts/network-check.md).
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-LEAN-JUSTIFICATION-R008.1 -->
@@ -141,3 +136,8 @@ none
 <!-- frag:MEDULLA-LEAN-JUSTIFICATION-R011.3 -->
 - MEDULLA-LEAN-JUSTIFICATION-R011.3: the set is the pin plus an operator list read once at start, and a receipt for a new job must still carry the pin; letting the set grow from received receipts was rejected because a worker could widen its own acceptance.
 <!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R011.3 -->
+
+## Cross-repo seams
+
+- lean-mcp: the checker worker, the elaborated type digest and its rendering, the toolchain digest and the run id are `CONN-LEAN-MCP` rows; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R012`. Also, `CONN-LEAN-MCP-R001` owns the `lean_check` tool and the seven receipt fields; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R001` and the seam row `MEDULLA-LEAN-JUSTIFICATION-R007`. The arbora door routes the call to the connector and files no operation row — the justification method stays engine-internal (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 7); an operation row and error mapping are filed only when a served consumer emerges. Document: [contracts/lean-check-receipt-seam.md](contracts/lean-check-receipt-seam.md).
+- Network check: MEDULLA-LEAN-JUSTIFICATION-R011.1 consumes a connector row not yet filed (contracts/network-check.md).

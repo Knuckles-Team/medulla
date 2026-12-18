@@ -692,6 +692,19 @@ none
 
 - `MEDULLA-TYPED-PACKS-R821`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
+### 3.3.7 hardening decisions (typed packs, rows R002.14, R002.15, R002.16, R051.1, R105.10.5, R106.4.1, R801.8)
+
+- MEDULLA-TYPED-PACKS-R002.14: the read is parallelised by contiguous chunks on the blocking pool; rejected: a per-member task, because 5000 tiny tasks cost more in scheduling than they save, and a rayon pool, because the engine has no second thread pool and the blocking pool is already bounded.
+- MEDULLA-TYPED-PACKS-R002.14: schema validation stays one blocking task; rejected: splitting the composition per member, because the tableau is one composition over all members and a split changes the composed digest.
+- MEDULLA-TYPED-PACKS-R002.15: the longest lane hold is observed by a probe task that takes `lock_graph`; rejected: adding a `longest_hold_ms` field to the lock registry row, because the row shape belongs to MEDULLA-OBSERVE-R006.4 and changes the served Introspect wire.
+- MEDULLA-TYPED-PACKS-R002.15: thresholds are committed ceilings plus a 10 percent baseline rule, as the finance bench keys do; rejected: baseline-only gating, because the first run would then pass whatever it measured.
+- MEDULLA-TYPED-PACKS-R002.15: the ceilings (wall p99 10000, 15000 and 25000 ms; lane hold p99 2000, 5000 and 10000 ms at idle, load 8 and load 16) are chosen from the 15 s owner target and a lane that holds only the commit; if the first idle run is above a ceiling the row stays open and the ceiling is not raised.
+- MEDULLA-TYPED-PACKS-R002.16: the call waits up to 5000 ms and then refuses retryably; rejected: refusing at once, because a caller in the boot window would then need its own retry loop, and rejected: waiting without a bound, because a worker that never starts would hang the call.
+- MEDULLA-TYPED-PACKS-R051.1: the row describes landed code and adds a served-level compile-count guard; rejected: a new lock-hold metric, because MEDULLA-TYPED-PACKS-R002.15 measures the hold.
+- MEDULLA-TYPED-PACKS-R105.10.5: the old IRI is migrated through `RETIRED_TERMS`; rejected: keeping both names as aliases, because the closed schema allows one local name per term.
+- MEDULLA-TYPED-PACKS-R106.4.1: the existing code mapping stays and the refusal message gains the resource and class IRIs; rejected: a new shape or a second code, because `cat:ServesClassShape` and `UNRESOLVED_REFERENCE` already exist and only the naming and the served proof are missing.
+- MEDULLA-TYPED-PACKS-R801.8: the read is the method `ReadGlossary` with scope `glossary:read`; rejected: an arm of `GlossaryOp`, because every `GlossaryOp` is a write that needs `glossary:write` and a reader would need the write scope.
+
 ## Cross-repo seams
 
 - Skill graph packs: `SCION-CONNECTOR-CONTROL-R071.1` provides, `MEDULLA-TYPED-PACKS-R700.8` consumes. Contract: [skill-graph-pack.md](contracts/skill-graph-pack.md).
@@ -711,16 +724,3 @@ The row keeps its acceptance requirements. This declaration records the evidence
 MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
-
-### 3.3.7 hardening decisions (typed packs, rows R002.14, R002.15, R002.16, R051.1, R105.10.5, R106.4.1, R801.8)
-
-- MEDULLA-TYPED-PACKS-R002.14: the read is parallelised by contiguous chunks on the blocking pool; rejected: a per-member task, because 5000 tiny tasks cost more in scheduling than they save, and a rayon pool, because the engine has no second thread pool and the blocking pool is already bounded.
-- MEDULLA-TYPED-PACKS-R002.14: schema validation stays one blocking task; rejected: splitting the composition per member, because the tableau is one composition over all members and a split changes the composed digest.
-- MEDULLA-TYPED-PACKS-R002.15: the longest lane hold is observed by a probe task that takes `lock_graph`; rejected: adding a `longest_hold_ms` field to the lock registry row, because the row shape belongs to MEDULLA-OBSERVE-R006.4 and changes the served Introspect wire.
-- MEDULLA-TYPED-PACKS-R002.15: thresholds are committed ceilings plus a 10 percent baseline rule, as the finance bench keys do; rejected: baseline-only gating, because the first run would then pass whatever it measured.
-- MEDULLA-TYPED-PACKS-R002.15: the ceilings (wall p99 10000, 15000 and 25000 ms; lane hold p99 2000, 5000 and 10000 ms at idle, load 8 and load 16) are chosen from the 15 s owner target and a lane that holds only the commit; if the first idle run is above a ceiling the row stays open and the ceiling is not raised.
-- MEDULLA-TYPED-PACKS-R002.16: the call waits up to 5000 ms and then refuses retryably; rejected: refusing at once, because a caller in the boot window would then need its own retry loop, and rejected: waiting without a bound, because a worker that never starts would hang the call.
-- MEDULLA-TYPED-PACKS-R051.1: the row describes landed code and adds a served-level compile-count guard; rejected: a new lock-hold metric, because MEDULLA-TYPED-PACKS-R002.15 measures the hold.
-- MEDULLA-TYPED-PACKS-R105.10.5: the old IRI is migrated through `RETIRED_TERMS`; rejected: keeping both names as aliases, because the closed schema allows one local name per term.
-- MEDULLA-TYPED-PACKS-R106.4.1: the existing code mapping stays and the refusal message gains the resource and class IRIs; rejected: a new shape or a second code, because `cat:ServesClassShape` and `UNRESOLVED_REFERENCE` already exist and only the naming and the served proof are missing.
-- MEDULLA-TYPED-PACKS-R801.8: the read is the method `ReadGlossary` with scope `glossary:read`; rejected: an arm of `GlossaryOp`, because every `GlossaryOp` is a write that needs `glossary:write` and a reader would need the write scope.

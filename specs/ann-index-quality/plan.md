@@ -68,10 +68,6 @@ None.
 - `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → the existing rebuild of the same service.
 - `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
 
-## Cross-repo seams
-
-None.
-
 ### Hardening decisions for 3.3.7 (rejected alternatives)
 
 - R002: the scratch pools are already delivered; the row records the delivered shape. Rejected: one shared global pool behind a mutex, because concurrent queries would serialize on it.
@@ -81,3 +77,7 @@ None.
 - R005: partition tasks append in input order, so the generation is byte-identical to the single pass. Rejected: appending in cell order, because it changes row ordinals and the persisted codes.
 - R006: the typed query is a library entry and the served `SemanticSearch` stays `Vec<f32>`. Rejected: a dtype field on the served method, because it would change a released wire shape for no served caller.
 - R007: the half element type applies to `FlatIndex` and `HnswIndex` with a version 4 HNSW artifact. Rejected: half storage in `IvfPq`, because its persisted form is the quantized artifact of `durable_codes.rs` and gains nothing from half rows.
+
+## Cross-repo seams
+
+None.

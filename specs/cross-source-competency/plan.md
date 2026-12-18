@@ -213,14 +213,6 @@ none
 - `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) attaches the seed rows under `Operator` origin.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
-## Cross-repo seams
-
-- Served supply-chain impact method: `MEDULLA-CQ-XSRC-R011` provides, `ARBORA-FLEET-R052.1` consumes. Contract: [supply-chain-impact-method.md](contracts/supply-chain-impact-method.md).
-- Connected-source list for the live run: `ARBORA-FLEET-R052.2` provides, `MEDULLA-CQ-XSRC-R007.2` consumes. Contract: [connected-source-list.md](contracts/connected-source-list.md).
-- Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
-- UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
-- The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `an arbora row not yet filed` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
-
 ### Hardening decisions (3.3.7)
 
 - **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-source-types-machine` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
@@ -230,3 +222,11 @@ none
 - **D13. The join questions read committed edges only (`MEDULLA-CQ-XSRC-R029.1`).** An approved edge or a key node edge is read from the graph; a similarity or label match is rejected, so an unlinked pair is `NotConnected`.
 - **D14. `shopping-item-link` is engine-local until the scion-sdk registry names it (`MEDULLA-CQ-XSRC-R031`).** The census of `MEDULLA-CQ-XSRC-R028` is bumped to 17 contracts with `listsItem` (decided 2026-12-18); the scion-sdk contract row for `shopping-item-link` is an external row, recorded for its owner, and until it lands the census list in the test is the authority for the 17th name.
 
+
+## Cross-repo seams
+
+- Served supply-chain impact method: `MEDULLA-CQ-XSRC-R011` provides, `ARBORA-FLEET-R052.1` consumes. Contract: [supply-chain-impact-method.md](contracts/supply-chain-impact-method.md).
+- Connected-source list for the live run: `ARBORA-FLEET-R052.2` provides, `MEDULLA-CQ-XSRC-R007.2` consumes. Contract: [connected-source-list.md](contracts/connected-source-list.md).
+- Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
+- UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
+- The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `an arbora row not yet filed` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).

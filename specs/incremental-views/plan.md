@@ -180,14 +180,14 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 
 Obsolete paths to delete: `crates/medulla-exec/src/incremental/zset.rs` (R002.1) and the recompute-only reload at `dist_compute.rs:700` (R006).
 
-## Cross-repo seams
-
-- `ARBORA-OPS-R018` serves `CdcRead` on `view:<name>` feeds and the SQL entry as generated operations. Provider row: `MEDULLA-INCREMENTAL-VIEWS-R010.4`. Contract: [contracts/view-change-feed.md](contracts/view-change-feed.md).
-
-Decisions recorded in research.md: output delta regimes (R010.1), catalog scope (R005.3), budget proof knob values (R007.5).
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-INCREMENTAL-VIEWS-R017.1 -->
 - Rejected for R017.1: a randomized comparison test as the proof, because the claim is for every input sequence; the CDC differential tests of MEDULLA-INCREMENTAL-VIEWS-R001 stay as the code-side evidence.
 <!-- /frag:MEDULLA-INCREMENTAL-VIEWS-R017.1 -->
+
+## Cross-repo seams
+
+- `ARBORA-OPS-R018` serves `CdcRead` on `view:<name>` feeds and the SQL entry as generated operations. Provider row: `MEDULLA-INCREMENTAL-VIEWS-R010.4`. Contract: [contracts/view-change-feed.md](contracts/view-change-feed.md).
+
+Decisions recorded in research.md: output delta regimes (R010.1), catalog scope (R005.3), budget proof knob values (R007.5).

@@ -123,15 +123,6 @@ none
 - `MEDULLA-FINANCE-PRIMITIVES-R002.1`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 - `MEDULLA-FINANCE-PRIMITIVES-R009.2`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
-## Cross-repo seams
-
-- Market operations over finance records, positions and strategies: `MEDULLA-FINANCE-PRIMITIVES-R004.3.2` provides, `ARBORA-DATA-MARKET-R003` consumes. Contract: [arbora-market-operations.md](contracts/arbora-market-operations.md).
-- Numeric kernel evaluation for connector analyses: `MEDULLA-FINANCE-PRIMITIVES-R002.2.5` provides, `SCION-FINANCE-SOURCES-R902` and `EMERALD-OPS-R007` consume. Contract: [numeric-evaluate-clients.md](contracts/numeric-evaluate-clients.md).
-- Order proposal staging and promotion: `MEDULLA-FINANCE-PRIMITIVES-R015.1` provides, `ARBORA-DATA-MARKET-R007` and `SCION-GOVERNED-WRITEBACK-R001` consume. Contract: [order-proposal-admission.md](contracts/order-proposal-admission.md).
-- Banking risk calculations: `MEDULLA-FINANCE-PRIMITIVES-R901` provides, `ARBORA-DATA-MARKET-R003.14`, `SCION-FINANCE-SOURCES-R904` and `EMERALD-OPS-R013` consume. Contract: [banking-risk-operations.md](contracts/banking-risk-operations.md).
-
-- Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).
-
 ### Amendments 2026-12-18 (3.3.7 hardening of the numeric, margin and proof rows)
 
 Each decision below was taken in the row; the rejected alternative is stated once.
@@ -147,3 +138,12 @@ Each decision below was taken in the row; the rejected alternative is stated onc
 - The track-record verdict takes kernel numbers from its handler instead of calling kernels itself. Rejected: calling `medulla-finance-quant` from `medulla-finance-market`, which creates a dependency cycle.
 - The propose-only invariant is enforced by a read method a venue connector calls before it places (`FinanceOrderPlacementCheck`) and a census test of served method names. Rejected: a placement method in the engine, which would put execution inside the engine.
 - The survivorship record moves its digest domain to v2. Rejected: keeping v1 with an optional field, because a record sealed before the change would verify under a rule it never met.
+
+## Cross-repo seams
+
+- Market operations over finance records, positions and strategies: `MEDULLA-FINANCE-PRIMITIVES-R004.3.2` provides, `ARBORA-DATA-MARKET-R003` consumes. Contract: [arbora-market-operations.md](contracts/arbora-market-operations.md).
+- Numeric kernel evaluation for connector analyses: `MEDULLA-FINANCE-PRIMITIVES-R002.2.5` provides, `SCION-FINANCE-SOURCES-R902` and `EMERALD-OPS-R007` consume. Contract: [numeric-evaluate-clients.md](contracts/numeric-evaluate-clients.md).
+- Order proposal staging and promotion: `MEDULLA-FINANCE-PRIMITIVES-R015.1` provides, `ARBORA-DATA-MARKET-R007` and `SCION-GOVERNED-WRITEBACK-R001` consume. Contract: [order-proposal-admission.md](contracts/order-proposal-admission.md).
+- Banking risk calculations: `MEDULLA-FINANCE-PRIMITIVES-R901` provides, `ARBORA-DATA-MARKET-R003.14`, `SCION-FINANCE-SOURCES-R904` and `EMERALD-OPS-R013` consume. Contract: [banking-risk-operations.md](contracts/banking-risk-operations.md).
+
+- Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).

@@ -201,15 +201,6 @@ The boundary: the SDK worker calls the language model; the engine validates, rea
 
 Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL engine and one reasoner judge facts; one `owl:sameAs` writer; one drain chain. No new crate and no second store.
 
-## Cross-repo seams
-
-- Ingest worker runner: `MEDULLA-INGEST-WORKER-R001.14` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-ingest-runner.md](contracts/scion-ingest-runner.md).
-- Source batch kinds from connectors: `MEDULLA-INGEST-WORKER-R902.3.1` provides, `SCION-SOURCE-INGEST-R805.1` consumes. Contract: [scion-source-batch-kinds.md](contracts/scion-source-batch-kinds.md).
-- Data-prep declaration: `MEDULLA-INGEST-WORKER-R001.1008` provides, `ARBORA-FLEET-R058` consumes. Contract: [arbora-data-prep-declaration.md](contracts/arbora-data-prep-declaration.md).
-- Document and transcript batches: `MEDULLA-INGEST-WORKER-R003.8` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-document-transcript-ingest.md](contracts/scion-document-transcript-ingest.md).
-- Ontology-guided extraction and derived text: `MEDULLA-INGEST-WORKER-R913.5`, `MEDULLA-INGEST-WORKER-R921.1`, `MEDULLA-INGEST-WORKER-R922.3` and `MEDULLA-INGEST-WORKER-R002.11` provide, `SCION-SOURCE-INGEST-R921.1`, `SCION-SOURCE-INGEST-R921.3`, `SCION-SOURCE-INGEST-R922.2` and `SCION-SOURCE-INGEST-R923.1` consume. Contract: [scion-ontology-extraction.md](contracts/scion-ontology-extraction.md).
-- Document intelligence operations: `MEDULLA-INGEST-WORKER-R002.14`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R605.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.8` provide, `ARBORA-OPS-R988.2`, `ARBORA-OPS-R988.3` and `ARBORA-OPS-R988.4` consume. Contract: [arbora-document-intelligence-ops.md](contracts/arbora-document-intelligence-ops.md).
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-INGEST-WORKER-R605.7 -->
@@ -240,3 +231,12 @@ Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL eng
 - Rejected for R922.9: sending unit bytes inside the derived job payload, because the queue payload would carry megabytes per page; the worker reads on demand.
 - Rejected for R922.9: a second blob reader for units, because `read_owned_blob` already enforces owner scope and the byte bound.
 <!-- /frag:MEDULLA-INGEST-WORKER-R922.9 -->
+
+## Cross-repo seams
+
+- Ingest worker runner: `MEDULLA-INGEST-WORKER-R001.14` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-ingest-runner.md](contracts/scion-ingest-runner.md).
+- Source batch kinds from connectors: `MEDULLA-INGEST-WORKER-R902.3.1` provides, `SCION-SOURCE-INGEST-R805.1` consumes. Contract: [scion-source-batch-kinds.md](contracts/scion-source-batch-kinds.md).
+- Data-prep declaration: `MEDULLA-INGEST-WORKER-R001.1008` provides, `ARBORA-FLEET-R058` consumes. Contract: [arbora-data-prep-declaration.md](contracts/arbora-data-prep-declaration.md).
+- Document and transcript batches: `MEDULLA-INGEST-WORKER-R003.8` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-document-transcript-ingest.md](contracts/scion-document-transcript-ingest.md).
+- Ontology-guided extraction and derived text: `MEDULLA-INGEST-WORKER-R913.5`, `MEDULLA-INGEST-WORKER-R921.1`, `MEDULLA-INGEST-WORKER-R922.3` and `MEDULLA-INGEST-WORKER-R002.11` provide, `SCION-SOURCE-INGEST-R921.1`, `SCION-SOURCE-INGEST-R921.3`, `SCION-SOURCE-INGEST-R922.2` and `SCION-SOURCE-INGEST-R923.1` consume. Contract: [scion-ontology-extraction.md](contracts/scion-ontology-extraction.md).
+- Document intelligence operations: `MEDULLA-INGEST-WORKER-R002.14`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R605.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.8` provide, `ARBORA-OPS-R988.2`, `ARBORA-OPS-R988.3` and `ARBORA-OPS-R988.4` consume. Contract: [arbora-document-intelligence-ops.md](contracts/arbora-document-intelligence-ops.md).

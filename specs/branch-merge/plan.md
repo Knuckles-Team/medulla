@@ -105,6 +105,15 @@ none
 - `Method::BranchWrite` in `dispatch_graph_lifecycle_methods` to `handle_branch_write` (`crates/medulla-server-router/src/dispatch/router/branch_write.rs`), which resolves the target with `resolve_target`, commits the mutation to the branch target graph through `dispatch_graph_op`, then appends the commit with `BranchRegistry::append_commit`.
 - Obsolete paths to delete: none; every path above is new.
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-BRANCH-MERGE-R011.1 -->
+- Rejected for R011.1: a property test over random changesets as the proof, because a test samples inputs and the row claims the laws for every changeset; the theorem is checked by the prover.
+<!-- /frag:MEDULLA-BRANCH-MERGE-R011.1 -->
+<!-- frag:MEDULLA-BRANCH-MERGE-R011.2 -->
+- Rejected for R011.2: proving only that conflicts are reported, because a detector that reports every pair would satisfy it; the theorem is an equivalence so a false report also fails.
+<!-- /frag:MEDULLA-BRANCH-MERGE-R011.2 -->
+
 ## Cross-repo seams
 
 - Served branch operations: `MEDULLA-BRANCH-MERGE-R001` provides, `ARBORA-OPS-R006` consumes. Contract: [arbora-branch-operations.md](contracts/arbora-branch-operations.md).
@@ -127,12 +136,3 @@ none
   write reads this way; the R007 trunk re-run answers `up_to_date` with no
   registry write). Differing both-sides versions stay conflicts, unchanged. The
   R004 row carries the rule.
-
-### 3.3.7 hardening decisions
-
-<!-- frag:MEDULLA-BRANCH-MERGE-R011.1 -->
-- Rejected for R011.1: a property test over random changesets as the proof, because a test samples inputs and the row claims the laws for every changeset; the theorem is checked by the prover.
-<!-- /frag:MEDULLA-BRANCH-MERGE-R011.1 -->
-<!-- frag:MEDULLA-BRANCH-MERGE-R011.2 -->
-- Rejected for R011.2: proving only that conflicts are reported, because a detector that reports every pair would satisfy it; the theorem is an equivalence so a false report also fails.
-<!-- /frag:MEDULLA-BRANCH-MERGE-R011.2 -->

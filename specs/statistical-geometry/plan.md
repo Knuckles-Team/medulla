@@ -90,10 +90,6 @@ method outside the existing retrieval family is added.
 
 - `MEDULLA-STATISTICAL-GEOMETRY-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
-## Cross-repo seams
-
-none
-
 ### Amendments 2026-12-18 (3.3.7 hardening)
 
 - Raw co-occurrence counts weight the graph, not pointwise mutual information. Rejected: PPMI weights, because the path fixture then has no closed-form eigenvectors and the numeric tolerance of the row could not be stated; the ship bar decides whether a later weighting change is worth a new row.
@@ -103,3 +99,7 @@ none
 - R001.3 allows reflections (orthogonal, determinant either sign); rejected: rotations only, which cannot align two embedders that differ by a mirror.
 - R001.4 defines the bar per shape in the ontology annotation, as decided in D-6; the cyclic statistic is the modulus of the mean phase residual, chosen because it is 1 for a perfect circle and invariant to rotation and reflection.
 - R001.5 keeps the outcome out of the record id (decision D-7), so the first write of a given experiment wins.
+
+## Cross-repo seams
+
+none

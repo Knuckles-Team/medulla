@@ -101,10 +101,6 @@ none
 
 Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNode`, `infra:NetworkInterface`, `infra:GPUAccelerator`, `infra:hasInterface` and `EntityClass::Host`.
 
-## Cross-repo seams
-
-- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `a repository-manager row not yet filed` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).
-
 ### 3.3.7 hardening decisions
 
 <!-- frag:MEDULLA-MACHINE-R004.4 -->
@@ -131,3 +127,7 @@ Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNod
 <!-- frag:MEDULLA-MACHINE-R011.4 -->
 - Rejected for R011.4: a second ingest path for declared profiles, because the hosts file and `SourceIngest` already carry machine declarations.
 <!-- /frag:MEDULLA-MACHINE-R011.4 -->
+
+## Cross-repo seams
+
+- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `a repository-manager row not yet filed` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).
