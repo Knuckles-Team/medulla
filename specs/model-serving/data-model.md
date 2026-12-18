@@ -6,7 +6,7 @@ existing stores hold.
 
 ## Vocabulary (data-platform extension)
 
-- `ModelArtifact` (under the trained-model class `dp:TrainedModel`) —
+- `ModelArtifact` (the existing class of `dataplatform-v1.ttl`, reached from a model version by `hasModelArtifact`, extended with these properties) —
   version, format, weight files (blob address and SHA-256 each), input and
   output signatures, preprocessing declaration, output semantics,
   allowed precisions, execution class, terms flag, training manifest
@@ -25,7 +25,7 @@ Events and legal edges: `verify` (Registered to Verified, only when every
 weight digest matches), `activate` (Verified to Active), `deprecate`
 (Active to Deprecated), `revoke` (Registered, Verified, Active or
 Deprecated to Revoked). `Revoked` is terminal. One function decides every
-edge; any other pair is refused `MODEL_TRANSITION_REFUSED`.
+edge; any other pair is refused `TRANSITION_REFUSED` (MEDULLA-MODEL-SERVING-R001 holds the seven edges M01 to M07).
 
 ## Weights and outputs
 
