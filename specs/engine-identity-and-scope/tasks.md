@@ -244,20 +244,36 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Depends: MEDULLA-IDENTITY-R766.
 - [ ] T142 MEDULLA-IDENTITY-R768 Every served read method is classified; there is no "not yet audited" category.
   - Files: `crates/medulla-server-auth/src/access/read_classification.rs`, `crates/medulla-server-auth/src/access.rs`, `crates/medulla-h-graph/src/graph_ops/terminal.rs`, `crates/medulla-h-jobs/src/jobs_read_rls_architecture.rs`.
-  - Types: `pub(super) const RLS_ROUTED: &[&str]` gains `"ClusterHierarchyClusters"`, `"ClusterHierarchyExpand"`, `"ClusterHierarchyRefresh"` and `"MeasureIngestThroughput"` in sorted position; the constant `NOT_YET_AUDITED: &[(&str, &str)]` and the import of it in `access.rs` are deleted.
+  - Types: `pub(super) const RLS_ROUTED: &[&str]` gains `"ClusterHierarchyClusters"`, `"ClusterHierarchyExpand"`, `"ClusterHierarchyRefresh"`, `"ImpactOfChange"`, `"MeasureIngestThroughput"` and `"ReadGlossary"` in sorted position; the constant `NOT_YET_AUDITED: &[(&str, &str)]` and the import of it in `access.rs` are deleted.
   - Wire: n/a: no served method, request or response changes. Wire change: no.
   - Refusal triggers: UNDOCUMENTED_READ_METHOD: a non-mutating method present in the build whose name is in neither `RLS_ROUTED` nor `NON_ROW_SCOPED` fails `every_read_method_routes_through_rls_or_is_a_documented_exception` with the message prefix `UNDOCUMENTED_READ_METHOD` (declared in `crates/medulla-server-auth/src/access.rs`, the test message, not a wire code).
   - Machine: n/a: the classification is static data with no lifecycle.
   - Storage: n/a: the classification is compiled constants. Migration: none.
   - Flags: no knob; cargo feature set `full` makes all four methods present in the policy table, a narrower build checks the names it has.
   - Semantics: concurrency is none, the test reads constants; idempotency is a pure assertion that repeats to the same verdict; durability is not applicable to a compiled table.
-  - Limits: 0 entries remain in `NOT_YET_AUDITED` (the constant is deleted) and each of the 4 names appears exactly 1 time across the two lists, which the existing disjointness assertions check.
+  - Limits: 0 entries remain in `NOT_YET_AUDITED` (the constant is deleted) and each of the 6 names appears exactly 1 time across the two lists, which the existing disjointness assertions check.
   - Observability: n/a: the classification adds no metric or log line; the test prints its existing coverage summary line `L-RLS-1 read coverage`.
   - Security: the classification fails closed: an unclassified read method fails the test, and a method classified `RLS_ROUTED` must filter by the caller's tenant row view when it is served; today the terminal catch-all refuses the four before any read, so no tenant data is reachable through them.
   - Out of scope: serving `MeasureIngestThroughput` (MEDULLA-REPO-INGEST-R006.1) and serving the cluster hierarchy methods (the VIZ-1 cluster rows); the job-kind classification stays in `jobs_read_rls_architecture.rs`.
   - Accept: `cargo test -p medulla-server-auth --features full read_rls_coverage_tests`; `cargo test -p medulla-h-jobs jobs_read_rls_architecture`.
   - Docs: `specs/engine-identity-and-scope/data-model.md`.
-  - Depends: MEDULLA-IDENTITY-R760.
+  - Depends: MEDULLA-IDENTITY-R760, MEDULLA-REPO-INGEST-R804.2, MEDULLA-TYPED-PACKS-R801.8.
+- [ ] T144 MEDULLA-IDENTITY-R769 The engine scope catalog holds the three model-serving scopes `model:infer`, `model:manage` and `model:read`.
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`.
+  - Types: three `ScopeEntry` values in `pub const SCOPES: &[ScopeEntry]`: `{ scope: "model:infer", class: ScopeClass::User, owner: "engine" }`, `{ scope: "model:manage", class: ScopeClass::Admin, owner: "engine" }` and `{ scope: "model:read", class: ScopeClass::User, owner: "engine" }`, each at its strictly sorted position (all three sort after `loops:read` and before `node:read`).
+  - Wire: n/a: the published scope list `contract/scopes.json` gains three entries and no served method changes. Wire change: yes (the published scope list gains `model:infer`, `model:manage` and `model:read`; clients read the list, so none breaks).
+  - Refusal triggers: ACCESS_DENIED: a verified principal without the scope a model-serving method needs asks the gate for it (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`, existing variant).
+  - Machine: n/a: the catalog is static data with no lifecycle.
+  - Storage: n/a: the catalog is a compiled constant. Migration: none.
+  - Flags: no cargo feature and no knob; the entries are in every build profile, including builds without the `model-inference` feature, so the published list does not vary with features.
+  - Semantics: concurrency is none, the catalog is immutable; idempotency is lookup by name, which returns the one entry; durability is the compiled binary and a grant is stored by the identity store as for any scope.
+  - Limits: the catalog gains exactly 3 entries and stays strictly sorted; 1 of the 6 built-in roles (`admin`) lists `model:manage` and 0 roles list `model:infer` or `model:read`.
+  - Observability: n/a: the catalog adds no metric or log line; a refusal is counted by the existing scope gate metric.
+  - Security: `model:infer` and `model:read` are class `User`, so a person or a service may hold them; `model:manage` is class `Admin`, so only an administrator role or an explicit per-tenant grant confers it, and a grant in one tenant gives nothing in another tenant.
+  - Out of scope: the model-serving methods and their handlers (MEDULLA-MODEL-SERVING-R006), the file scopes (MEDULLA-IDENTITY-R004.1) and the share and process scopes (MEDULLA-IDENTITY-R766).
+  - Accept: `cargo test -p medulla-server-api --features test-support --test engine_scope_catalog model_scopes`; `cargo test -p medulla-capabilities scopes::tests`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R767, MEDULLA-MODEL-SERVING-R006.
 - [ ] T143 MEDULLA-IDENTITY-R766 Engine scopes for arbora's share and process operations: reuse or add, decided per scope (planned for 3.3.7).
   - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-capabilities/src/scopes/tests.rs`.
   - Types: one `ScopeEntry { scope: "access:share", class: ScopeClass::User, owner: "engine" }` in `pub const SCOPES: &[ScopeEntry]`, placed before `actions:read` to keep strict order; the test list `ADDED` of `engine_scope_catalog.rs` grows from 5 to 6 names.

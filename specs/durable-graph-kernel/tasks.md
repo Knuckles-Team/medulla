@@ -582,6 +582,22 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `pytest tests/storage/test_latched_fault_served.py -k test_a_latched_store_fails_health_then_exits`, `cargo test -p medulla-server exit_for_storage_fault`.
   - Docs: `docs/deployment.md` (exit codes), `CHANGELOG.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R884.1, MEDULLA-DURABLE-KERNEL-R006.3.
+- [ ] T3138 MEDULLA-DURABLE-KERNEL-R030.2 The reserved lease kinds refuse with one declared code, `CONTROL_LEASE_KIND_RESERVED`.
+  - Files: `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-work-types-orchestration/src/control_lease.rs`, `crates/medulla-types/src/lease_vocab.rs`, `tests/test_control_lease_kind_policy.py`.
+  - Types: in `server_error_code.rs` the variant `ControlLeaseKindReserved` with `#[serde(rename = "CONTROL_LEASE_KIND_RESERVED")]` and `as_str` text `CONTROL_LEASE_KIND_RESERVED`, placed after `ControlLeaseExpired` in alphabetical order; in `lease_vocab.rs` `pub const RESERVED_LEASE_KINDS: &[&str] = &[RBAC_ELEVATION_KIND, "action.approval"];`; in `control_lease.rs` the reserved branch returns `format!("CONTROL_LEASE_KIND_RESERVED: control lease kind '{}' is issued only by the governed-action methods", self.kind)` when `RESERVED_LEASE_KINDS.contains(&self.kind.as_str())`.
+  - Wire: the served error set gains the code `CONTROL_LEASE_KIND_RESERVED` for `IssueControlLease`; the text of the refusal for `rbac.elevation` changes from the generic permission prefix to the new code. Wire change: yes (additive code; a client that matched the permission text of this one refusal must match the new code).
+  - Refusal triggers: CONTROL_LEASE_KIND_RESERVED: the request kind is `rbac.elevation` or `action.approval`, for every principal (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`, new variant).
+  - Machine: n/a: the check runs before any lease exists and changes no lifecycle.
+  - Storage: n/a: a refused issue writes no row. Migration: none.
+  - Flags: no cargo feature and no knob; included in every build profile.
+  - Semantics: concurrency is none, the check is a pure function of the kind; idempotency: the same request refuses the same way every time; durability: nothing is written.
+  - Limits: the reserved list holds exactly 2 kinds; the refusal text is at most 256 bytes.
+  - Observability: the refusal is counted by the existing refusal-code counter under the new label value `CONTROL_LEASE_KIND_RESERVED`; no new metric.
+  - Security: the check runs before the per-principal kind policy, so an unrestricted principal and a principal whose policy permits the kind are refused alike; no scope grants the kind; tenant isolation: the check reads no tenant data and a request body tenant that differs from the verified tenant is refused earlier by dispatch.
+  - Out of scope: the governed-action methods that issue these kinds (MEDULLA-ORCH-VOCAB-R821.4), the deletion of `Method::RbacElevation` (MEDULLA-ORCH-VOCAB-R821.11) and the host-start kind (R030.1).
+  - Accept: `cargo test -p medulla-work-types-orchestration control_lease::tests::reserved_kinds_refuse_with_the_declared_code`; `pytest tests/test_control_lease_kind_policy.py -k reserved_kinds_refuse_with_control_lease_kind_reserved`.
+  - Docs: `CHANGELOG.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R030.
 - [ ] T3138 MEDULLA-DURABLE-KERNEL-R885 The request replay store is bounded.
 - [ ] T3139 MEDULLA-DURABLE-KERNEL-R885.1 Replay store retention, size cap and compaction.
   - Files: `crates/medulla-server-api-knob-config/src/request_replay.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-storage/src/physical/root.rs`, `crates/medulla-store/src/sidecar_store.rs`, `crates/medulla-observe/src/registry/warmups.rs`, `crates/medulla-server-obs/src/obs/otel_export.rs`.
