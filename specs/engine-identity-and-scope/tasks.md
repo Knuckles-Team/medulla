@@ -113,39 +113,39 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T109 [US6] MEDULLA-IDENTITY-R760.6 A create is stamped with its writer's owner and tenant, and a forged stamp is refused (current train)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
-- [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System
-- [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (with T100)
-- [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (with T100)
+- [ ] T144 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System
+- [ ] T145 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (with T100)
+- [ ] T146 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (with T100)
 - [ ] T114 [US6] MEDULLA-IDENTITY-R760.8 A governance record is written only by the System identity, by what it is, on every path (with T107)
-- [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
-- [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
-- [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
-- [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
+- [ ] T147 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
+- [ ] T148 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
+- [ ] T149 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
+- [ ] T150 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
 - [ ] T129 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
 - [ ] T134 [US6] MEDULLA-IDENTITY-R763.1 A SubmitWorkItem command context names the request graph, or the submit refuses INVALID_ARGUMENT
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
-- [ ] T109 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
-- [ ] T110 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
-- [ ] T111 [US7] MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
-- [ ] T112 [US7] MEDULLA-IDENTITY-R731 Session revoke by session handle
-- [ ] T113 [US7] MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
-- [ ] T114 [US7] MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
+- [ ] T151 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
+- [ ] T152 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
+- [ ] T153 [US7] MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
+- [ ] T154 [US7] MEDULLA-IDENTITY-R731 Session revoke by session handle
+- [ ] T155 [US7] MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
+- [ ] T156 [US7] MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
 - [ ] T115 [US7] MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
 - [ ] T116 [US7] MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
 - [ ] T117 [US7] MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, verify and disable inside the identity mfa ops
 - [ ] T118 [US6] MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
 - [ ] T119 [US6] MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
-- [ ] T109 MEDULLA-IDENTITY-R003.9 Under `--auth-mode none` only, a sandbox-minted principal is admitted into a named tenant
-- [ ] T110 [US6] MEDULLA-IDENTITY-R704.3 Resource protocol `ssh` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
-- [ ] T111 [US6] MEDULLA-IDENTITY-R704.4 Resource protocol `database` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
-- [ ] T112 [US6] MEDULLA-IDENTITY-R704.5 Resource protocol `web` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
-- [ ] T113 [US6] MEDULLA-IDENTITY-R704.6 Resource protocol `rdp` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
-- [ ] T114 MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
-- [ ] T115 MEDULLA-IDENTITY-R731 Session revoke by session handle
-- [ ] T116 MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
-- [ ] T117 MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
-- [ ] T118 MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
-- [ ] T119 MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
+- [ ] T157 MEDULLA-IDENTITY-R003.9 Under `--auth-mode none` only, a sandbox-minted principal is admitted into a named tenant
+- [ ] T158 [US6] MEDULLA-IDENTITY-R704.3 Resource protocol `ssh` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T159 [US6] MEDULLA-IDENTITY-R704.4 Resource protocol `database` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T160 [US6] MEDULLA-IDENTITY-R704.5 Resource protocol `web` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T161 [US6] MEDULLA-IDENTITY-R704.6 Resource protocol `rdp` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T162 MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
+- [ ] T163 MEDULLA-IDENTITY-R731 Session revoke by session handle
+- [ ] T164 MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
+- [ ] T165 MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
+- [ ] T166 MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
+- [ ] T167 MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
 - [ ] T120 MEDULLA-IDENTITY-R736 Engine scopes for arbora's served operations: reuse or add, decided per scope
 - [ ] T121 MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions
 - [ ] T122 MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym; the engine derives it
@@ -156,7 +156,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T127 MEDULLA-IDENTITY-R743 The scope `webhook:manage` is registered for the door's webhook subscription operations
 - [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
 - [ ] T130 [US7] MEDULLA-IDENTITY-R707.1 TOTP verification honours the SHA-1, SHA-256 and SHA-512 hash variants
-- [ ] T130 [US1] MEDULLA-IDENTITY-R764.1 model the subsystem in the planned model file, prove `eid/tenant_non_interference` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_tenant_non_interference.py::test_one_tenant_cannot_see_another` (planned).
+- [ ] T168 [US1] MEDULLA-IDENTITY-R764.1 model the subsystem in the planned model file, prove `eid/tenant_non_interference` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_tenant_non_interference.py::test_one_tenant_cannot_see_another` (planned).
   - Files: new: `tests/formal`, new: `tests/formal/test_tenant_non_interference.py`; reads `crates/medulla-plan/benches/thresholds.json` for the benchmark group `formal/proof_check`; the model file `formal/models/identity-isolation.lean` is new and lives under the new folder `formal/models`.
   - Types: Lean theorem `eid/tenant_non_interference` over the data model `formal/models/identity-isolation.lean`; the registry id is `eid/tenant_non_interference`; the test function is `test_one_tenant_cannot_see_another() -> None` and it runs the check runner (`crates/medulla-prover/src/proof_check.rs`, new, owned by MEDULLA-FORMAL-VERIFICATION-R001.2) on the model and reads its verdict `checked` or `FORMAL_CHECK_FAILED`.
   - Wire: n/a: a model proof adds no served method and no wire field. Wire change: no.

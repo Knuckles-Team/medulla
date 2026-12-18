@@ -1381,3 +1381,6 @@ R083.10.8 judges accuracy against a full-cache baseline on a planted-detail task
 <!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
 R083.10.9 proves the flow over the served listener; rejected a unit-only proof because the session bound and the ladder only meet through the listener.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
+R068.4 releases by one served method with `list`, `retry` and `abandon` instead of three methods because the three share the admin scope, the map and the audit record, and it rejects an automatic timed release because a quarantine exists to stop writes on a graph whose state is unknown until an operator decides.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.4 -->

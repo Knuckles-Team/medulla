@@ -52,7 +52,7 @@
 - The sealed-plan precedent and the whole-graph before image: `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:119` (`SparqlRecoveryPlan`) and `:688` (`sparql_rollback_methods`).
 - The idempotent coordinated child commit: `crates/medulla-h-txn/src/txn/commit_multi_graph.rs:100`.
 - Startup insertion point: `src/main.rs:656` (`recover_durable_catalog`).
-- Readiness structure: `crates/medulla-types-contract/src/readiness_report.rs:56`, row MEDULLA-OBSERVE-R007.5.
+- Readiness structure: `crates/medulla-types-contract/src/readiness_report.rs:56`, row MEDULLA-OBSERVE-R007.5. Rejected exiting at the budget (the first design) and rejected refusing to start above 10000 sagas because both turn a slow or large ledger into a crash loop; the budget only reports and the engine pages through the ledger. Rejected a persisted quarantine marker because the quarantine is a pure function of the Prepared sagas recovery could not finish, so it is rebuilt at each start and the only durable act is the admin release of R068.4.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
 - Path-valued loader precedent: `crates/medulla-server-api-knob-config/src/knob_config.rs:1392` (`load_allowed_roots`) and `:1432` (`install_allowed_roots`).

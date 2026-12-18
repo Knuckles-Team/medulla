@@ -187,9 +187,9 @@ Each row names a planned test at an exact path; the owning change adds it there.
 - `MEDULLA-INGEST-WORKER-R002.16`: `tests/ingest/test_ontology_modelling_served.py::test_verdicts_replay_and_revision_chain_reads` (planned, L4): proves evidence: verdicts and lineage are readable on the proposal.
 - `MEDULLA-INGEST-WORKER-R002.17`: `tests/ingest/test_ontology_modelling_served.py::test_question_answered_only_after_revision` (planned, L4): proves hot-path proof: sample, revise and prove a question through the wire.
 - `MEDULLA-INGEST-WORKER-R605.7`: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse` (L1, planned) proves the Outcome.
-  - Tests: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse`
+  - Tests: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse` and `crates/medulla-types-contract/src/contract/server_error_code.rs::tests::invalid_argument_is_a_declared_wire_code` (L1, planned)
   - Fixture: the 5 states and 6 events of the edge table in `data-model.md`.
-  - Asserts: each of the 8 legal pairs returns its target state; `DocumentSetScope` with 1 ref and with 100,000 refs validates; the page size knob reads 50 by default.
+  - Asserts: each of the 8 legal pairs returns its target state; `DocumentSetScope` with 1 ref and with 100,000 refs validates; the page size knob reads 50 by default; `ServerErrorCode::InvalidArgument.as_str()` is `INVALID_ARGUMENT`, the code parses back from that text, and the generated contract catalog lists it.
   - Negative: each of the 22 other pairs returns TRANSITION_REFUSED; a scope with 0 refs, with 100,001 refs, with both fields or with neither refuses INVALID_ARGUMENT; `documents` with `mode` `delta` refuses INVALID_ARGUMENT.
 - `MEDULLA-INGEST-WORKER-R605.8`: `tests/ingest/test_source_drain_served.py::test_document_drain_reports_stages_and_failed_documents` (L4, planned) proves the Outcome.
   - Tests: `tests/ingest/test_source_drain_served.py::test_document_drain_reports_stages_and_failed_documents`
