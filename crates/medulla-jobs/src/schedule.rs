@@ -314,12 +314,27 @@ pub const PAPER_INTAKE_SCHEDULE: &str = "paper_intake";
 /// Refused: a firing whose `run_id` already holds a queue row.
 pub const PAPER_INTAKE_DUPLICATE_RUN: &str = "PAPER_INTAKE_DUPLICATE_RUN";
 
+/// The task kind whose firing enqueues one task on the `agent_run` queue of the schedule's tenant
+/// (MEDULLA-PLACEMENT-R751.762.1). The engine runs nothing: a consumer claims the queued task and
+/// executes the run itself.
+pub const AGENT_RUN_TASK_KIND: &str = "agent_run";
+/// The tenant queue a fired `agent_run` schedule enqueues its task on.
+pub const AGENT_RUN_QUEUE: &str = "agent_run";
+
 /// The closed table of task kinds. A kind has exactly one job spec; a kind without an entry is
 /// refused at schedule creation.
 pub const SCHEDULE_TASK_KINDS: &[ScheduledJob] = &[
     // A queue task, not a mining job: the mining fields are unused.
     ScheduledJob {
         task_kind: PAPER_INTAKE_TASK_KIND,
+        algorithm: "",
+        min_support: 0.0,
+        min_confidence: 0.0,
+        required_capability: "",
+    },
+    // A queue task, not a mining job: the mining fields are unused.
+    ScheduledJob {
+        task_kind: AGENT_RUN_TASK_KIND,
         algorithm: "",
         min_support: 0.0,
         min_confidence: 0.0,
