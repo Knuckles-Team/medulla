@@ -1,5 +1,122 @@
 # Research: durable graph kernel decisions
 
+## Grounding
+
+- Write admission: `crates/medulla-transaction/src/kernel.rs:98` (`MutationKernel::admit`) admits every MutationBatch (MEDULLA-DURABLE-KERNEL-R043).
+- Write envelope: `crates/medulla-protocol-types/src/mutation_batch/model/batch.rs:56` defines `MutationBatch`.
+- Envelope screen: `crates/medulla-protocol-types/src/change_envelope.rs:294` (`ChangeEnvelope::validate`) owns the attested-text rule of MEDULLA-DURABLE-KERNEL-R043.7.
+- Outbox head rule: `crates/medulla-transaction/src/outbox/claim.rs:698` (`head_only_attempt`) and the operator route `crates/medulla-h-jobs/src/mutation_outbox.rs:33` (MEDULLA-DURABLE-KERNEL-R001).
+- Layout lineage: `crates/medulla-storage/src/owner/lineage.rs:913` (`layout_predecessors`) drives upgrade refusal and migration (MEDULLA-DURABLE-KERNEL-R003, MEDULLA-DURABLE-KERNEL-R060).
+- Served dispatch: `crates/medulla-server-router/src/dispatch/request_boundary.rs:95` (`dispatch_with_context`) is the one authorization chokepoint of served methods.
+- Work items: `crates/medulla-work-store/src/redb_store/work_item/dispatch.rs:44` (`apply_work_item_rows`) applies every WorkItem family write.
+- Job plane: `crates/medulla-jobs/src/store.rs:1371` (`fail_attempt_fenced`) applies the durable retry policy (MEDULLA-DURABLE-KERNEL-R082.8).
+- KV modality: `crates/medulla-server-blob/src/kv/dispatch_handlers.rs:183` (`refuse_reserved_namespace`) guards every served KV write (MEDULLA-DURABLE-KERNEL-R102.2).
+- Change feed: `crates/medulla-h-graph/src/graph_ops/graph_change_feed.rs:75` (`live_limits`) answers MEDULLA-DURABLE-KERNEL-R043.100.5.
+- Recovery: `crates/medulla-persistence/src/backup.rs:856` (`restore_graph_shards`) restores bundle shards (MEDULLA-DURABLE-KERNEL-R862.1).
+- Refusal codes: every `Refuses:` code is in the engine refusal tables, for example `KV_MODEL_VERSION_MISMATCH` at `crates/medulla-wire-msg/src/kvcache_http/mod.rs:168`.
+- Cross-repo consumers: ARBORA-A2A-R001.7 (peer registry) and MEDULLA-CONTRACT-R001.4.1 (wire vectors) consume rows of this spec.
+
+## Assumptions
+
+- A-1: A row whose code returns free text and no declared code refuses nothing coded. Status: resolved-by-fact `crates/medulla-transaction/src/outbox/cursor.rs:336`. Decision: such rows say `Refuses: none` or name the nearest declared code the dispatch maps the text to.
+- A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
+- A-3: A `Depends:` line outside the table was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell and replaced a guessed dependency.
+- A-4: Failure-mode cells cite only rows of this spec. Status: resolved-by-fact MEDULLA-DURABLE-KERNEL-R083.9.6. Decision: the R083.9.5 cell that cited a contract row now cites R083.9.6.
+
+## Gap sweep
+
+- crud: MEDULLA-DURABLE-KERNEL-R102.3, MEDULLA-DURABLE-KERNEL-R072.1
+- consumers: MEDULLA-DURABLE-KERNEL-R073, MEDULLA-DURABLE-KERNEL-R028.1.3.2
+- config: MEDULLA-DURABLE-KERNEL-R076.2
+- docs: MEDULLA-DURABLE-KERNEL-R102.1
+- observability: MEDULLA-DURABLE-KERNEL-R820.5, MEDULLA-DURABLE-KERNEL-R013
+- security-privacy: MEDULLA-DURABLE-KERNEL-R018, MEDULLA-DURABLE-KERNEL-R026, MEDULLA-DURABLE-KERNEL-R102.2
+- performance: MEDULLA-DURABLE-KERNEL-R102.5, MEDULLA-DURABLE-KERNEL-R042.7
+- deploy: MEDULLA-DURABLE-KERNEL-R038.100, MEDULLA-DURABLE-KERNEL-R070.4
+- non-goals: n/a: the retired rows record what moved out, for example mirror sinks and finance primitives
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-11
+- cross-repo-index: C-9
+- constitution: C-10; every served wait in this spec carries a deadline, for example `AwaitWatermark` of MEDULLA-DURABLE-KERNEL-R878
+- ecosystem-boundaries: none found; the rows own engine storage, served methods and the engine Python client only
+- C-1: R868 kept `crates/medulla-durable/src/agent_bus.rs`, while R095.1000 deleted it. Resolution: resolved `crates/medulla-work-types/src/agent_bus.rs:1`; R868 now names that file.
+- C-2: R085.1 names `SyncState` and the field `state`, while R875.1 renames them. Resolution: resolved `crates/medulla-mutation-types/src/memory_sync.rs:391`; the code holds `SyncStanding`, and R875.1 owns the rename.
+- C-3: R101.6 reads `DowntimeJobObservation.has_checkpoint`, which R101.5 does not list. Resolution: resolved `crates/medulla-work-types/src/downtime.rs:59`; the field exists.
+- C-4: R082.7 and R082.8 depended on each other after a guessed dependency. Resolution: decided D-2; both depend on R082.1 only.
+- C-5: R076.1 states a `max_queue_depth` range of [100, 1,000,000] that `validate` does not enforce. `validate` does enforce the retry bounds at `crates/medulla-work-types/src/scheduler_config.rs:725` and line 814. Resolution: decided D-3; the clauses follow `crates/medulla-work-types/src/scheduler_config.rs:712`.
+- C-6: R082.7 says the status tick derives from the lease, but the program path keeps a fixed tick. Resolution: decided D-3; `crates/medulla-h-jobs/src/jobs/executor_program.rs:173` keeps 250 ms.
+- C-7: R024.1, R024.6, R024.7 and R024.8 name `register_*` functions the served source path does not call. Resolution: decided D-3; the served path is `foreign_source_handlers::try_handle`.
+- C-8: R028.3, R028.5.x and R861.3 name refusal text the code returns uncoded. Resolution: decided D-3; `Refuses:` lists only declared codes, per A-1.
+- C-10: Article R-III requires a latency budget, a memory budget and a benchmark per row. Most rows here state none. Resolution: decided D-6.
+- C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-types/src/contract/server_error_code.rs:1307` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
+- C-9: R028.1 and R028.1.2.3 name consumers MERISTEM-BOUNDARY-R043.8 and MERISTEM-BOUNDARY-R043.9.2.1, which the cross-repository index lacks. Resolution: decided D-4; the names stay as consumer notes and gate nothing.
+
+## Decisions
+
+- D-1: Status markers stay as written. Status is computed, so this lane adds clauses and fixes paths only.
+- D-2: A stray `Depends:` line is the author's dependency. It replaces a guessed one, and a retired target moves to its live sibling.
+- D-3: Where a row and its code disagree on behaviour, the clauses describe the code. The row text keeps the specified behaviour for the owning lane.
+- D-4: Consumer rows of another repository that the index lacks are reported to the orchestrator, not deleted.
+- D-5: A scope refusal at the request boundary belongs to the dispatch chokepoint of MEDULLA-DURABLE-KERNEL-R026. A row lists it in `Refuses:` only when the row's own path names a method-specific code.
+- D-6: The readiness lane adds no budgets to existing rows. The owning lane adds the Article R-III budgets when it next amends a row.
+
+## Alternatives
+
+- Rewrite each disagreeing row to match the code. Rejected: that changes a specified behaviour without its owner.
+- Drop the stray `Depends:` lines. Rejected: they carried the author's dependency graph.
+- Invent codes for uncoded refusal text. Rejected: a `Refuses:` code must exist in the engine tables.
+
+## Review
+
+- Author: spec-readiness author agent K
+- Reviewer: spec-readiness reviewer agent DGK-R
+- R-1: R028.1.3.2 listed `CHECKPOINT_STALE_REVISION`, which no code declares. A stale revision returns `CONFLICT`. Closed by: MEDULLA-DURABLE-KERNEL-R028.1.3.2
+- R-2: R007.1 repeated its bound test sentence in the Verification cell. Closed by: MEDULLA-DURABLE-KERNEL-R007.1
+- R-3: R043.100.4 carried its `Depends:` clause twice. Closed by: MEDULLA-DURABLE-KERNEL-R043.100.4
+- R-4: R076.1 cited `validate` at line 74, not 712, and its Outcome omitted the enforced retry bounds. C-5 misstated those bounds. Closed by: MEDULLA-DURABLE-KERNEL-R076.1
+- R-5: R082.7 said the tick and renewal were fixed, but `status_tick_ms` derives both from the lease. Closed by: MEDULLA-DURABLE-KERNEL-R082.7
+- R-6: R043.101 triggered on a fresh nonce, which replays and never refuses `REPLAY_NONCE_CONSUMED`. Closed by: MEDULLA-DURABLE-KERNEL-R043.101
+- R-7: R083.5 listed `KNOB_OUT_OF_RANGE` and `KV_FORMAT_UPGRADE_REQUIRED`, which the PUT path never emits. Closed by: MEDULLA-DURABLE-KERNEL-R083.5
+- R-8: R022 triggered on the access check, but its codes come from approval, and two codes were missing. Closed by: MEDULLA-DURABLE-KERNEL-R022
+- R-9: R042.100.1 listed two of the six measurement codes its trigger reaches. Closed by: MEDULLA-DURABLE-KERNEL-R042.100.1
+- R-10: R085.4 listed `MEMSYNC_HOLDER_PENDING`, which is a success warning, and missed `MEMSYNC_NOT_AVAILABLE`. Closed by: MEDULLA-DURABLE-KERNEL-R085.4
+- R-11: R038.100 listed `DURABILITY_CLASS_MISMATCH`, which startup never emits. R038.3 owns it. Closed by: MEDULLA-DURABLE-KERNEL-R038.100
+- R-12: R860.1, R860.2, R860.4, R860.5 and R860.6 listed `ACCESS_DENIED`. The listeners answer native protocol errors and pgwire answers `INVALID_LOGIN`. Closed by: MEDULLA-DURABLE-KERNEL-R860.1
+- R-13: R700.1 missed `RETENTION_HOLD_CHECK_REQUIRED` for an empty hold list. Closed by: MEDULLA-DURABLE-KERNEL-R700.1
+- R-14: R028.5.2 and R028.5.3 listed codes the current-plan store returns as uncoded text. Closed by: MEDULLA-DURABLE-KERNEL-R028.5.3
+- R-15: R039.4.1 described the store, but its code comes from the served refusal before storage. Closed by: MEDULLA-DURABLE-KERNEL-R039.4.1
+- R-16: R084.2 implied the pure resolver names the conflict codes. Its R084.3 caller names them. Closed by: MEDULLA-DURABLE-KERNEL-R084.2
+- R-17: R031.3 missed `AUDIT_WRITER_UNAVAILABLE`, which its matrix line already cites. Closed by: MEDULLA-DURABLE-KERNEL-R031.3
+- R-18: R086.6 marked authz `n/a` for the served `EvictLRU`, which needs the node:admin scope. Closed by: MEDULLA-DURABLE-KERNEL-R086.6
+- R-19: R003 missed `SQL_FORMAT_UPGRADE_REQUIRED`, which the store-upgrade tests reach. Closed by: MEDULLA-DURABLE-KERNEL-R003
+- R-20: R027.2 listed four of the eleven governed codes its dispatcher emits. Closed by: MEDULLA-DURABLE-KERNEL-R027.2
+- R-21: R049 said every retry replays. A re-sent nonce refuses `REPLAY_NONCE_CONSUMED`. Closed by: MEDULLA-DURABLE-KERNEL-R049
+- R-22: R085.1 and R085.5 listed `MEMSYNC_CONTENT_MALFORMED`, which no code constructs. Closed by: MEDULLA-DURABLE-KERNEL-R085.1
+- R-23: R095.1001 missed `BUS_SCOPE_REQUIRED`, and its race cell cited a benchmark row. Closed by: MEDULLA-DURABLE-KERNEL-R095.1001
+- R-24: R028.6 listed `INVALID_ARGUMENT`, but the completion checks return uncoded text. Closed by: MEDULLA-DURABLE-KERNEL-R028.6
+- R-25: R876.2 triggered on an existing node yet refused `NODE_NOT_FOUND`, and missed four neighborhood codes. Closed by: MEDULLA-DURABLE-KERNEL-R876.2
+- R-26: R042.7 listed one of the five codes of its gate script. Closed by: MEDULLA-DURABLE-KERNEL-R042.7
+- R-27: R750.750.1 missed `INVALID_ARGUMENT` for an invalid envelope field. Closed by: MEDULLA-DURABLE-KERNEL-R750.750.1
+- R-28: R031.2 listed `STALE_VERSION`, but its path returns uncoded text. Closed by: MEDULLA-DURABLE-KERNEL-R031.2
+- R-29: R861.3 listed `GRAPH_NOT_FOUND`, but the ensure step answers an uncoded unavailable error. Closed by: MEDULLA-DURABLE-KERNEL-R861.3
+- R-30: R042.6 listed `BENCH_BASELINE_CREATED`, which is a passing line. Closed by: MEDULLA-DURABLE-KERNEL-R042.6
+- R-31: R820.4 listed `GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED`, which an effect request never reaches. Closed by: MEDULLA-DURABLE-KERNEL-R820.4
+- R-32: R085.7 triggered on collection, but `MEMSYNC_RETENTION_EXHAUSTED` fires on a write over capacity. Closed by: MEDULLA-DURABLE-KERNEL-R085.7
+- R-33: R028.4.3 missed `CONVERSATION_UNAVAILABLE` for a missing or foreign predecessor. Closed by: MEDULLA-DURABLE-KERNEL-R028.4.3
+- R-34: R101.5 refused `INVALID_PARAMS` on a read its trigger did not name. Closed by: MEDULLA-DURABLE-KERNEL-R101.5
+- R-35: R102.4 missed `INVALID_ARGUMENT` for a write to the reserved slot namespace. R102.3 lists it for the same guard. Closed by: MEDULLA-DURABLE-KERNEL-R102.4
+- R-36: R063.2 triggered on version 2 only, but its code refuses any version other than 2 and 3. Closed by: MEDULLA-DURABLE-KERNEL-R063.2
+- R-37: R086.7 implied the adapter emits its code. The graph read caller emits it. Closed by: MEDULLA-DURABLE-KERNEL-R086.7
+- R-38: R028.3, R750.751, R079, R080.1 and R080.2 marked authz `n/a` for served methods that R026 covers. Closed by: MEDULLA-DURABLE-KERNEL-R028.3
+- R-39: 48 clause sentences and 11 matrix cells ran past 20 words. Closed by: MEDULLA-DURABLE-KERNEL-R880
+- R-40: The constitution sweep found nothing, but Article R-III budgets are absent from most rows. Closed by: decided D-6
+- R-41: R085.2, R028.2.1 and R871 imply the boundary scope refusal in their matrix lines but omit it from `Refuses:`. Closed by: decided D-5
+- R-42: R028.1 claims `CHECKPOINT_STALE_REVISION` is registered. Closed by: decided D-3
+- R-43: The repaired rows R007.1, R073, R086.6, R101.5, R042.3, R880 and R031.3 each hold three cells. Their clauses end the cell, and code-span pipes are escaped. Closed by: MEDULLA-DURABLE-KERNEL-R086.6
+- R-44: C-1 to C-4 and C-6 to C-9 hold against the code and the index. The matrix line of R024.3 names no third-party product. Closed by: MEDULLA-DURABLE-KERNEL-R024.3
+
 ## RESP listener enters the served KV methods (MEDULLA-DURABLE-KERNEL-R860.3)
 
 Decision: the RESP listener keeps no store. Every served string command enters the
