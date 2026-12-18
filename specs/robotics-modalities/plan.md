@@ -223,3 +223,12 @@ training manifests and lineage, and the profile and vocabulary
 extensions. The model registry and inference runtime live in the new
 MEDULLA-MODEL-SERVING spec because no existing spec owns them. Research:
 [research.md](research.md), World-model class. No row executes an action.
+
+### 2026-12-18 — exact decisions (hardening)
+
+- Panorama grids are a closed list and cubemap faces a fixed order: rejected free-form grids because a grid that does not divide the image has no tile addresses.
+- The module id is `core:robotics@1`: rejected a module per family because one import line keeps the load gate simple.
+- Latent, rollout and cost modules sit in `crates/medulla-exec`: rejected the graph crate because it would depend on the sandbox crate.
+- Only the scaled 8-bit tensor type is added here: rejected a second half-precision definition because the federated-query rows own it.
+- A proposal records an envelope breach and refuses delivery only: rejected refusing the record because the breach is the evidence the door needs.
+- LAS and LAZ parsing uses the `las` crate pinned `=0.11.3`: rejected a hand-written LAS reader because LAZ decompression is a separate format.

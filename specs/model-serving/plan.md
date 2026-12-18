@@ -58,7 +58,7 @@ crates/medulla-infer/src/accel.rs        # R003: execution class, fallback
 crates/medulla-infer/src/admission.rs    # R004: classes, batching, residency, cache
 crates/medulla-infer/src/record.rs       # R005: run record
 crates/medulla-infer/src/provider.rs     # R007: remote tensor endpoint provider
-crates/medulla-tensor/src/gpu.rs         # R003: matrix-multiply and attention entries
+crates/medulla-infer/src/device.rs       # R003: the dynamically loaded accelerator provider (the tensor backend trait stays unchanged)
 crates/medulla-server-router/src/dispatch/router/control_plane.rs  # R006: Method::Infer arm
 crates/medulla-capabilities/src/domains/compute.rs                 # R006: capability entry
 specs/model-serving/contracts/           # the cross-repo seam
@@ -110,6 +110,14 @@ Producer first: the crate manifest entry and the artifact record (R001),
 then the runtime (R002), the accelerator class (R003) and the admission
 queue (R004), then the run record (R005) and the method (R006), and the
 remote provider (R007) last. Each task lands its row's bound tests.
+
+## Rejected alternatives (one sentence each)
+
+- A hand-written operator interpreter: rejected for `tract-onnx =0.23.12` (pure Rust, run-time kernel detection with portable fallback, no AVX2 needed) because the dense kernels in the numeric crate are f64 and a second interpreter would re-implement 32 operators.
+- A trait extension of the tensor backend seam: rejected for a dynamically loaded `ort =2.0.0-rc.15` provider that is never loaded unless the operator configures an accelerator and is not linked by the CPU path because the seam is f64 elementwise and a C dependency must not enter the tensor crate.
+- Accepting pickle or zip checkpoints: rejected because loading one runs code; only ONNX plus safetensors initializers register.
+- One global batcher: rejected for three latency classes because a control request must never wait behind a bulk batch.
+- A second endpoint registry in the engine: rejected because the served door's registry is the one place for credentials and capacity.
 
 ## Complexity Tracking
 
