@@ -9386,6 +9386,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-server-api-knob-config",
+ "medulla-shacl",
  "medulla-storage",
  "medulla-storage-recovery",
  "medulla-transaction",
