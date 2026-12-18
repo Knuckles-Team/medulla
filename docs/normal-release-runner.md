@@ -1,5 +1,9 @@
 # Trusted normal release runner
 
+## The release process
+
+Every release follows article XXXV of the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md), stated in full in the [release process](https://github.com/Knuckles-Team/pipelines/blob/main/reference/release-process.md). Build on our own build hosts, smoke the sealed files in a Kubernetes prerelease, take the owner's sign-off, and publish only the files whose sha256 the evidence lists. This page records only what differs for the engine: the server wheel is built on a build host for each supported platform, and the pre-seal platform check never decides publication.
+
 The normal release retains its eight required product gates, four hosted wheel
 legs and same-run artifact consumers. The x86 wheel runs through an immutable
 reusable workflow; publication credentials remain on hosted jobs. PR events never

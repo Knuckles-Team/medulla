@@ -44,6 +44,14 @@ Each crate has one responsibility and stays at or below the crate size limit. A 
 
 **Plan check:** Does the change keep each touched crate under the size limit, add no dependency edge against the layers and leave no re-export of an old path?
 
+### R-V. The engine release differs only in its server wheel
+
+Releases follow article XXXV of the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md) and the [release process](https://github.com/Knuckles-Team/pipelines/blob/main/reference/release-process.md). This article records only what differs here. The release candidate holds the server wheel for every supported platform, and each is built on a build host. The required-platform check of the engine is a check before sealing and never decides publication.
+
+**Enforced by:** The organization article; `release-standard` in pipelines.
+
+**Plan check:** Does the release differ from the organization process only in the way this article states?
+
 ## Repository limits
 
 The Rust KISS limits below replace the Python limits of the organization table for Rust code. Complexity and clone limits follow the organization table.
