@@ -259,4 +259,4 @@ none
 - Run provenance: `MEDULLA-SCM-R012` provides, `MERISTEM-SCM-R001` consumes. Contract: [harness-run-provenance.md](contracts/harness-run-provenance.md).
 
 - Gate catalog (contract: [gate-catalog.md](contracts/gate-catalog.md)): `MEDULLA-SCM-R015.1` consumes the gate catalog a `PIPE` row owns; `ARBORA` serves gate status over the door; `MERISTEM` runs `Tool` gates in its sandbox (R015.7). The owner rows are listed in research.md and are filed in their repositories before R015 builds.
-- Draft changesets: `MEDULLA-SCM-R020.1` to `.5` provide, `ARBORA-OPS-R996.1` and `ARBORA-OPS-R996.8` consume. The editor review rows `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` reach them only through arbora. Contract: [ide-drafts.md](contracts/ide-drafts.md).
+- Draft changesets: `MEDULLA-SCM-R020.1` to `.5` provide, `ARBORA-OPS-R944.1` and `ARBORA-OPS-R944.8` consume. The editor review rows `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` reach them only through arbora. Contract: [ide-drafts.md](contracts/ide-drafts.md).

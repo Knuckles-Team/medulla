@@ -1,6 +1,6 @@
 # Seam: the release-candidate check run by the publication recovery script
 
-Provider: pipelines PIPE-RELEASE-R029.4
+Provider: pipelines PIPE-RELEASE-R029.7
 Consumer: medulla MEDULLA-CONTRACT-R070.5
 
 ## Wire shape

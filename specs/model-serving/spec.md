@@ -3,7 +3,7 @@
 Owner: medulla. Cross-repo IDs (seams, filed in this repo's
 [contracts/](contracts/)): ARBORA-CAPACITY-R757 (the served door's model
 registry entry for a tensor endpoint) and SCION-CENTRALIZED-CAPABILITIES-R062
-(the tensor transport of the connector SDK). Served callers: ARBORA-OPS-R995
+(the tensor transport of the connector SDK). Served callers: ARBORA-OPS-R943
 (the served inference operation) consumes the engine method of R006.
 Public provenance: the owner direction of 2026-12-18 that the engine
 support robotics workloads built on learned world models, and the question

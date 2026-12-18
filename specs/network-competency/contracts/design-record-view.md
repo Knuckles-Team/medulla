@@ -3,7 +3,7 @@
 Provider: medulla MEDULLA-CQ-NETWORK-R001.1
 Provider: medulla MEDULLA-CQ-NETWORK-R001.2
 Provider: medulla MEDULLA-CQ-NETWORK-R001.3
-Consumer: arbora ARBORA-OPS-R995
+Consumer: arbora ARBORA-OPS-R943
 Consumer: overstory OVERSTORY-DECIDE-R012.1
 Consumer: overstory OVERSTORY-DECIDE-R012.2
 Consumer: overstory OVERSTORY-DECIDE-R012.3
@@ -20,7 +20,7 @@ The view calls the served questions of MEDULLA-CQ-NETWORK-R001.1 to R001.3 throu
 - Each claim with `kind`, `basis`, `phrase`, `receipt_id`, `checker_id`, `toolchain_version`, `check_level` (`receipt_only` or `independently_checked`) and `assumptions`.
 - Each measurement with metric, value, unit, sample count and device digest.
 
-A write comes only as an approval through arbora (ARBORA-OPS-R995).
+A write comes only as an approval through arbora (ARBORA-OPS-R943).
 
 ## Refusal codes
 

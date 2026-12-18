@@ -225,7 +225,7 @@ MEDULLA-MODEL-SERVING spec because no existing spec owns them. Research:
 - CAD frame source — a design tool's frame anchors enter the frame tree as stamped transforms — provider blender-connector `CONN-BLENDER-CONNECTOR-R002`, provider craft-suite-api `CONN-CRAFT-SUITE-API-R004`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R006` — [contracts/cad-frame-source.md](contracts/cad-frame-source.md)
 
 - Panoramic episode source — the gateway batches a panoramic camera, depth, inertial, joint and action streams with projection metadata and per-sensor clock samples — provider scion-sdk `SCION-SOURCE-INGEST-R930`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R018` — [contracts/panoramic-episode-source.md](contracts/panoramic-episode-source.md)
-- Governed robot actuation — the engine records the action proposal and the served door gates, executes and receipts it through the actuator port — provider arbora `ARBORA-OPS-R994`, provider scion-sdk `SCION-GOVERNED-WRITEBACK-R009`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R022` — [contracts/governed-robot-actuation.md](contracts/governed-robot-actuation.md)
+- Governed robot actuation — the engine records the action proposal and the served door gates, executes and receipts it through the actuator port — provider arbora `ARBORA-OPS-R942`, provider scion-sdk `SCION-GOVERNED-WRITEBACK-R009`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R022` — [contracts/governed-robot-actuation.md](contracts/governed-robot-actuation.md)
 
 Seam filing: the device-side capture rows (serial capture, pin maps) are
 filed in their owning connector repos when those repos exist; the two

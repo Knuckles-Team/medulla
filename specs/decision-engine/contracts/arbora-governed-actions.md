@@ -5,7 +5,7 @@ Provider: medulla MEDULLA-DECISION-ENGINE-R704.14
 Provider: medulla MEDULLA-DECISION-ENGINE-R704.16
 Provider: medulla MEDULLA-DECISION-ENGINE-R704.18
 Provider: medulla MEDULLA-DECISION-ENGINE-R911.3
-Consumer: arbora ARBORA-OPS-R997
+Consumer: arbora ARBORA-OPS-R945
 
 ## Wire shape
 

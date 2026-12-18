@@ -563,6 +563,6 @@ Crate split: the generated-contract machinery goes first. Then each subsystem mo
 
 ## Cross-repo seams
 
-- Release-candidate check: `PIPE-RELEASE-R029.4` provides, `MEDULLA-CONTRACT-R070.5` consumes. Contract: [contracts/release-candidate-check.md](contracts/release-candidate-check.md).
+- Release-candidate check: `PIPE-RELEASE-R029.7` provides, `MEDULLA-CONTRACT-R070.5` consumes. Contract: [contracts/release-candidate-check.md](contracts/release-candidate-check.md).
 - scion-sdk's engine client adapter imports the published `medulla` package's client and request and result models (`SCION-CENTRALIZED-CAPABILITIES-R018`): [contracts/scion-sdk-engine-client.md](contracts/scion-sdk-engine-client.md).
 - arbora reads the run-time method catalog `medulla.engine.method_catalog()` for its served operations and scope registry (`ARBORA-OPS-R006`, `ARBORA-IDENTITY-R002.1`): [contracts/arbora-method-catalog.md](contracts/arbora-method-catalog.md).

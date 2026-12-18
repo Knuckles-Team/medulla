@@ -326,7 +326,7 @@ Order: R829.1, R829.2, R829.3.
 - Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
 - Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
 - Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
-- Governed heal actions: `MEDULLA-DECISION-ENGINE-R704.12` provides, `ARBORA-OPS-R997` consumes. Contract: [arbora-governed-actions.md](contracts/arbora-governed-actions.md).
+- Governed heal actions: `MEDULLA-DECISION-ENGINE-R704.12` provides, `ARBORA-OPS-R945` consumes. Contract: [arbora-governed-actions.md](contracts/arbora-governed-actions.md).
 - Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
 
 ### Amendments

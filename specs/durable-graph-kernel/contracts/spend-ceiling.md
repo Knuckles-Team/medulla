@@ -4,7 +4,7 @@ Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.3
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.4
 Consumer: arbora ARBORA-HOST-R031.2
-Consumer: arbora ARBORA-OPS-R918.8
+Consumer: arbora ARBORA-OPS-R918.11
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R105
 
 ## Wire shape
