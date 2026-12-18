@@ -84,10 +84,17 @@ fn request(product: &str) -> AccessRequest {
     }
 }
 
+/// Create a node as the principal it names as its owner: the write chokepoint refuses a created
+/// node that names an owner other than its writer.
 async fn add_node(state: &Arc<RwLock<ServerState>>, node_id: &str, value: serde_json::Value) {
+    let writer = value
+        .get("_owner_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(OWNER)
+        .to_string();
     let created = send_method(
         state,
-        context(OWNER, &["*"]),
+        context(&writer, &["*"]),
         Method::AddNode {
             node_id: node_id.to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&value).expect("encode"),

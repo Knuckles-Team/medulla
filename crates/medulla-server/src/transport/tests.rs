@@ -1139,8 +1139,12 @@ async fn reads_survive_under_max_write_load_on_hot_graph() {
 async fn idle_watcher_triggers_when_idle() {
     let coord = ShutdownCoordinator::new();
     let c = coord.clone();
+    // The idle watch starts only after the engine has served a client
+    // (MEDULLA-DURABLE-KERNEL-R006.6): serve one connection, then let it close.
+    drop(ConnGuard::new(coord.clone()));
+    assert!(coord.has_served());
     let h = tokio::spawn(async move { run_idle_watcher(c, 1).await });
-    // No connections ⇒ after the grace window the watcher must trigger.
+    // No connections left ⇒ after the grace window the watcher must trigger.
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     assert!(coord.is_requested(), "idle watcher did not trigger");
     h.await.unwrap();
