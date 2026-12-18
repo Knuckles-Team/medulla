@@ -587,13 +587,16 @@ mod graph_schema_authority_tests {
         let view = core.analysis_snapshot();
         let expected_digest = view.schema_sources.composed_digest().to_hex();
         let result = owl_reason(
+            &medulla_reasoner::owl::OwlReasoner::default(),
             &[&view],
-            "",
-            "",
-            "https://knuckles-team.github.io/ontology/core#",
-            0,
-            1.0,
-            0.0,
+            OwlReasonInput {
+                ontology: "",
+                target_class: "",
+                class_base: "https://knuckles-team.github.io/ontology/core#",
+                now: 0,
+                half_life: 1.0,
+                min_confidence: 0.0,
+            },
         )
         .unwrap();
 
