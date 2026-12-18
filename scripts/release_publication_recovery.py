@@ -1,4 +1,7 @@
-"""Verify the fixed 2.27.0 release inputs and the wheel set; it publishes nothing (the cluster release Job does)."""
+"""Verify the fixed 2.27.0 release inputs and the wheel set.
+
+It publishes nothing: the cluster release Job does.
+"""
 
 from __future__ import annotations
 

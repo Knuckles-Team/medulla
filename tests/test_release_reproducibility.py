@@ -85,7 +85,9 @@ def test_publish_jobs_need_the_release_fixed_point_job() -> None:
         needs = jobs[name]["needs"]
         needs = [needs] if isinstance(needs, str) else needs
         assert "release-fixed-point" in needs, name
-    assert "needs.release-fixed-point.result == 'success'" in jobs["candidate-set"]["if"]
+    assert (
+        "needs.release-fixed-point.result == 'success'" in jobs["candidate-set"]["if"]
+    )
     image = "\n".join(step.get("run", "") for step in jobs["server-image"]["steps"])
     assert image.count("docker buildx build") == 2
     assert image.count("rewrite-timestamp=true") == 2

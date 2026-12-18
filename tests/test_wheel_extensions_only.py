@@ -71,7 +71,9 @@ def test_each_platform_builds_on_its_own_behind_the_guard() -> None:
     assert jobs["build"]["needs"] == ["guard", "server-binary"]
     legs = [s.get("name", "") for s in jobs["build"]["steps"]]
     smoke = next(i for i, n in enumerate(legs) if n.startswith("Smoke test"))
-    upload = next(i for i, n in enumerate(legs) if n.startswith("Upload wheel artifact"))
+    upload = next(
+        i for i, n in enumerate(legs) if n.startswith("Upload wheel artifact")
+    )
     assert smoke < upload
     # The workflow builds only (R070.13): no job publishes, no step holds a
     # PyPI token, and the candidate set joins every builder.

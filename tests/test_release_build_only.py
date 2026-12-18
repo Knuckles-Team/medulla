@@ -32,7 +32,11 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     assert "refs/tags/v" in frozen["if"]
     steps = frozen["steps"]
     names = [step.get("name", "") for step in steps]
-    upload = next(i for i, step in enumerate(steps) if step.get("with", {}).get("name") == "candidate-set")
+    upload = next(
+        i
+        for i, step in enumerate(steps)
+        if step.get("with", {}).get("name") == "candidate-set"
+    )
     for gate in (
         "Refuse a release wheel set without every required platform",
         "Require a complete Linux x86_64 wheel",
@@ -43,7 +47,12 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     freeze = "\n".join(step.get("run", "") for step in steps)
     assert "publication.py preflight" in freeze and "sha256sum" in freeze
     uploaded = steps[upload]["with"]["path"]
-    for member in ("dist/*.whl", "dist/*.tar.gz", "dist/publication.json", "dist/SHA256SUMS"):
+    for member in (
+        "dist/*.whl",
+        "dist/*.tar.gz",
+        "dist/publication.json",
+        "dist/SHA256SUMS",
+    ):
         assert member in uploaded, member
     assert steps[upload]["with"]["if-no-files-found"] == "error"
     assert jobs["github-release"]["needs"][0] == "candidate-set"
@@ -64,12 +73,23 @@ def test_a_failed_builder_leaves_no_candidate_set() -> None:
 def test_the_recovery_workflow_uploads_nothing_and_has_no_quota_path() -> None:
     workflow = ROOT / ".github" / "workflows" / "release-publication-recovery.yml"
     text = workflow.read_text(encoding="utf-8")
-    for forbidden in ("twine", "TWINE_", "PYPI_API_TOKEN", "inputs.publish", "quota", "postverify", "publication.py missing"):
+    for forbidden in (
+        "twine",
+        "TWINE_",
+        "PYPI_API_TOKEN",
+        "inputs.publish",
+        "quota",
+        "postverify",
+        "publication.py missing",
+    ):
         assert forbidden not in text, forbidden
     document = yaml.safe_load(text)
     assert not (document[True]["workflow_dispatch"] or {}).get("inputs")
-    script = (ROOT / "scripts" / "release_publication_recovery.py").read_text(encoding="utf-8")
+    script = (ROOT / "scripts" / "release_publication_recovery.py").read_text(
+        encoding="utf-8"
+    )
     assert "quota" not in script
-    # no workflow in the tree holds the index token: the cluster release Job is the one publisher
+    # no workflow in the tree holds the index token: the cluster release Job is
+    # the one publisher
     for other in (ROOT / ".github" / "workflows").glob("*.yml"):
         assert "PYPI_API_TOKEN" not in other.read_text(encoding="utf-8"), other.name

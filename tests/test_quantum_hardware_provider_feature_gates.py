@@ -1,8 +1,8 @@
 """Quantum hardware provider adapters stay behind their own Cargo features.
 
 Static-assertion checks over the medulla-quantum-hardware crate manifest, its
-and module gates in ``src/lib.rs``. They do not replace the native clippy (dead-code) and
-provider test-suite evidence.
+and module gates in ``src/lib.rs``. They do not replace the native clippy
+(dead-code) and provider test-suite evidence.
 """
 
 import re

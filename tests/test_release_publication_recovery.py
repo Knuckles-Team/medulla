@@ -200,7 +200,15 @@ class RecoveryTests(unittest.TestCase):
         # MEDULLA-CONTRACT-R070.12: verification only. No input, step or
         # secret can upload; the cluster release Job is the one publisher.
         text = (ROOT / ".github/workflows/release-publication-recovery.yml").read_text()
-        for forbidden in ("twine", "TWINE_", "PYPI_API_TOKEN", "inputs.publish", "quota", "postverify", "missing"):
+        for forbidden in (
+            "twine",
+            "TWINE_",
+            "PYPI_API_TOKEN",
+            "inputs.publish",
+            "quota",
+            "postverify",
+            "missing",
+        ):
             self.assertNotIn(forbidden, text, forbidden)
         self.assertNotIn("inputs", workflow[True]["workflow_dispatch"] or {})
         self.assertFalse(hasattr(RECOVERY, "quota_gate"))

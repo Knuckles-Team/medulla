@@ -187,7 +187,7 @@ def test_one_version_and_a_build_only_dispatch() -> None:
 
 
 def test_tag_release_creates_the_github_release_after_the_candidate_set() -> None:
-    """The GitHub release follows the frozen candidate set and the codec requalification."""
+    """The GitHub release follows the frozen candidate set and the codec requal."""
     job = _yaml(RELEASE)["jobs"]["github-release"]
     assert job["needs"] == [
         "candidate-set",
