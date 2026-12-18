@@ -195,7 +195,7 @@ Append to `crates/medulla-core/ontology/core-foundation-v1.ttl`:
 
 ## State machine: governed-action
 
-Owner: `GovernedActionState::apply` in `crates/medulla-work-types/src/governed_action.rs` (MEDULLA-ORCH-VOCAB-R821.2, planned). Stored field: the `state` of the `governed_action` record (MEDULLA-ORCH-VOCAB-R821.4).
+Owner: `GovernedActionState::apply` in `crates/medulla-work-types/src/governed_action.rs` (MEDULLA-ORCH-VOCAB-R821.2, planned). Stored field: the `state` of the `governed_action` record (MEDULLA-ORCH-VOCAB-R821.4). Machine instance name: `GovernedActionMachine`. The ontology transition of an edge is `:GovernedActionMachine_<id>`.
 
 | From | Event | To |
 |---|---|---|
@@ -215,14 +215,68 @@ Owner: `GovernedActionState::apply` in `crates/medulla-work-types/src/governed_a
 | Applied | revoke | Revoked |
 
 Initial: Proposed
-Terminal: Denied, Withdrawn, Expired, Failed, Revoked; Applied is terminal for a kind that is not revocable
+Terminal: Denied, Withdrawn, Expired, Failed, Revoked; Applied is not terminal, its one exit is G14 and a kind that is not revocable never passes it
 Refusal: TRANSITION_REFUSED
 Illegal pairs: Proposed+approve, Proposed+deny, Proposed+begin, Proposed+finish_ok, Proposed+finish_err, Proposed+revoke, Previewed+preview, Previewed+begin, Previewed+finish_ok, Previewed+finish_err, Previewed+revoke, Approved+preview, Approved+approve, Approved+deny, Approved+withdraw, Approved+finish_ok, Approved+finish_err, Denied+preview, Denied+approve, Denied+deny, Denied+withdraw, Denied+expire, Denied+begin, Denied+finish_ok, Denied+finish_err, Denied+revoke, Withdrawn+preview, Withdrawn+approve, Withdrawn+deny, Withdrawn+withdraw, Withdrawn+expire, Withdrawn+begin, Withdrawn+finish_ok, Withdrawn+finish_err, Withdrawn+revoke, Expired+preview, Expired+approve, Expired+deny, Expired+withdraw, Expired+expire, Expired+begin, Expired+finish_ok, Expired+finish_err, Expired+revoke, Executing+preview, Executing+approve, Executing+deny, Executing+withdraw, Executing+expire, Executing+begin, Executing+revoke, Applied+preview, Applied+approve, Applied+deny, Applied+withdraw, Applied+expire, Applied+begin, Applied+finish_ok, Applied+finish_err, Failed+preview, Failed+approve, Failed+deny, Failed+withdraw, Failed+expire, Failed+begin, Failed+finish_ok, Failed+finish_err, Failed+revoke, Revoked+preview, Revoked+approve, Revoked+deny, Revoked+withdraw, Revoked+expire, Revoked+begin, Revoked+finish_ok, Revoked+finish_err, Revoked+revoke
 
-The two `Previewed` + `approve` edges differ by the guard `quorum_met`. A pair is illegal when no edge names it, whatever the guard. An executor that stops in `Executing` takes `finish_err` with reason `executor_lost` after `execute_deadline_s`.
+Counts: 10 states and 9 events make 90 pairs. The 14 edges cover 13 distinct pairs, because G07 and G08 share (Previewed, approve) and the table evaluates G07 first. The 77 illegal pairs refuse with reason `TerminalState` for the 45 pairs whose state is one of the five terminal states, and with reason `IllegalTransition` for the other 32 (Proposed 6, Previewed 5, Approved 6, Executing 7, Applied 8). The reason `UnknownEvent` never occurs, because every event has an edge. An edge whose guard is false refuses with reason `GuardFailed`.
+
+### Edge ids and guards
+
+| Id | From | Event | Guard |
+|---|---|---|---|
+| G01 | Proposed | preview | ProposerOpen |
+| G02 | Proposed | withdraw | ProposerOpen |
+| G03 | Previewed | withdraw | ProposerOpen |
+| G04 | Proposed | expire | DeadlinePassed |
+| G05 | Previewed | expire | DeadlinePassed |
+| G06 | Approved | expire | DeadlinePassed |
+| G07 | Previewed | approve | ApproveFinal |
+| G08 | Previewed | approve | ApproveRecord |
+| G09 | Previewed | deny | DenyOpen |
+| G10 | Approved | begin | BeginOpen |
+| G11 | Executing | finish_ok | FinishOkOpen |
+| G12 | Executing | finish_err | FinishErrOpen |
+| G13 | Approved | revoke | RevokeApproved |
+| G14 | Applied | revoke | RevokeApplied |
+
+### Guards
+
+Atomic facts (all `bool`, default `false`): `tenant_equal`, `before_deadline`, `after_deadline`, `caller_is_proposer`, `caller_is_engine`, `caller_not_process`, `approver_authorized`, `approver_distinct`, `approver_not_counted`, `quorum_met`, `digest_equal`, `executor_is_process`, `executor_lost`, `revocable`.
+
+| Guard | Holds when | Edges |
+|---|---|---|
+| ProposerOpen | `tenant_equal` and `before_deadline` and `caller_is_proposer` | G01, G02, G03 |
+| DeadlinePassed | `after_deadline` and `caller_is_engine` | G04, G05, G06 |
+| ApproveFinal | `tenant_equal` and `before_deadline` and `approver_authorized` and `caller_not_process` and `approver_distinct` and `approver_not_counted` and `quorum_met` | G07 |
+| ApproveRecord | the same six atoms and not `quorum_met` | G08 |
+| DenyOpen | `tenant_equal` and `before_deadline` and `approver_authorized` and `caller_not_process` and `approver_distinct` | G09 |
+| BeginOpen | `tenant_equal` and `executor_is_process` and `before_deadline` and `digest_equal` | G10 |
+| FinishOkOpen | `tenant_equal` and `executor_is_process` and `digest_equal` | G11 |
+| FinishErrOpen | `tenant_equal` and (`executor_is_process` or `executor_lost`) | G12 |
+| RevokeApproved | `tenant_equal` and `approver_authorized` and `caller_not_process` and `approver_distinct` | G13 |
+| RevokeApplied | `RevokeApproved` and `revocable` | G14 |
+
+### Typed code of the first false atom
+
+`refusal_code` answers the code of the first false atom, in this order, and `TRANSITION_REFUSED` with reason `GuardFailed` alone when that atom has no typed code.
+
+| Order | Atom | Code |
+|---|---|---|
+| 1 | `tenant_equal` | `GOVERNED_ACTION_NOT_FOUND` |
+| 2 | `executor_is_process` | `GOVERNED_EXECUTOR_NOT_PROCESS` |
+| 3 | `before_deadline` | `GOVERNED_EXPIRED` |
+| 4 | `approver_authorized` | `GOVERNED_APPROVER_NOT_AUTHORIZED` |
+| 5 | `caller_not_process` | `GOVERNED_SELF_APPROVAL` |
+| 6 | `approver_distinct` | `GOVERNED_SELF_APPROVAL` |
+| 7 | `approver_not_counted` | `GOVERNED_DUPLICATE_APPROVER` |
+| 8 | `digest_equal` | `GOVERNED_DIGEST_MISMATCH` |
+| 9 | `caller_is_proposer`, `after_deadline`, `caller_is_engine`, `quorum_met`, `executor_lost`, `revocable` | none (`TRANSITION_REFUSED`, reason `GuardFailed`) |
+
+A `begin` on an action whose `begun_at_ms` is set answers `GOVERNED_ALREADY_SPENT` before the machine runs, in every state. An executor that stops in `Executing` takes `finish_err` with reason `executor_lost` after `execute_deadline_s`.
 
 ### GovernedActionKind and GovernedAction fields
 
-- `GovernedActionKind`: kind, owner, effect_class (`registry_extend`, `config_write`, `external_write`, `destructive`, `financial`, `credential`, `access_grant`), approver_rule (`proposer_confirm`, `distinct_approver`, `quorum(n)`, `by_reference(parent_kind)`) with roles, self_approval (`none`, `console_reauth`, `sole_operator_reauth`), scope (`tenant`, `engine`), pending_ttl_s, execute_deadline_s, revocable, params_schema, preview, executor, secret_bearing, revision.
-- `GovernedAction`: action_id, tenant, kind, kind_revision, params, bound_digest, preview_digest, proposed_by, state, approvals, expires_at, covers, result_ref, revision, idempotency_key.
-- `GovernedActionEvent`: action_id, sequence, from, event, to, principal, role, at, bound_digest, reason, refusal.
+- `GovernedActionKind`: kind, owner, effect_class (`registry_extend`, `config_write`, `external_write`, `destructive`, `financial`, `credential`, `access_grant`, in ascending order), approver_rule (`proposer_confirm`, `distinct_approver`, `quorum(n)`, `by_reference(parent_kind)`), approver_scopes, self_approval (`none`, `console_reauth`, `sole_operator_reauth`), scope (`tenant`, `engine`), pending_ttl_s, execute_deadline_s, revocable, params_schema, preview, executor (operation, idempotent_by_action_id, inline), secret_bearing, revision.
+- `GovernedAction`: action_id, tenant, kind, kind_revision, params, params_digest, bound_digest, preview_digest, proposed_by, state, approvals, expires_at_ms, covers, parent_action_id, result_ref, begun_at_ms, revision, idempotency_key, created_at_ms.
+- `GovernedActionAuditEvent`: action_id, sequence, from, event, to, principal, role, at_ms, bound_digest, reason, refusal. It is not named `GovernedActionEvent`, which is the machine's event enum and the ontology event class of the machine block.
