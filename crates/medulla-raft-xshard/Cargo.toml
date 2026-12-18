@@ -57,7 +57,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 
 [features]
 calvin = ["nonblocking", "medulla-raft/calvin", "medulla-raft-command/calvin"]
-compute-dist = ["raft", "medulla-kernel/test-support", "medulla-raft/compute-dist", "medulla-raft-command/compute-dist", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-types/compute-dist"]
+compute-dist = ["raft", "medulla-raft/compute-dist", "medulla-raft-command/compute-dist", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-types/compute-dist"]
 harness = ["raft", "medulla-raft/harness", "medulla-raft-command/harness", "medulla-kernel/test-support"]
 nonblocking = ["raft", "medulla-raft/nonblocking", "medulla-raft-command/nonblocking"]
 query = ["redb", "dep:medulla-plan", "medulla-plan/query", "medulla-raft/query", "medulla-raft-command/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-types/query", "medulla-query-types/query"]
