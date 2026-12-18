@@ -589,7 +589,6 @@ mod graph_schema_authority_tests {
         let reasoner = medulla_reasoner::owl::OwlReasoner::default();
         let result = owl_reason(
             &reasoner,
-            &medulla_reasoner::owl::OwlReasoner::default(),
             &[&view],
             OwlReasonInput {
                 ontology: "",
