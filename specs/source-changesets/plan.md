@@ -190,6 +190,27 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 #### 2026-12-13: the revert carries the citations of the changeset it inverts
 
 - `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-h-ingest-served/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
+#### 2026-12-18: wire shapes, gate reuse and footprint decisions
+
+Each decision names the alternative that was rejected.
+
+- **A pass verdict plus an optional `not_applicable` reason records a skipped gate.** Rejected: a new `NotApplicable` variant of `VerificationVerdict`, because that enum is shared with the work types.
+- **Reuse keys on a separate `closure_digest`; `input_digest` stays the whole-tree digest.** Rejected: redefining `input_digest` as the closure digest, because `record` checks it against the tree digest.
+- **Only original passing verdicts are reused.** Rejected: reusing failures, because a failure may come from the environment and must run again.
+- **Gate tasks use `TaskKind::External` with a hashed 38-byte name.** Rejected: a new `TaskKind` variant and the full gate id in the name, because the name bound is 128 bytes.
+- **Per-class limits are `SchedulerConfig` knobs.** Rejected: a separate gate config record, because the scheduler config already holds the worker limits.
+- **The embedding job reuses `IngestJobKind::Codebase` with the task id `embed:<repo>:<commit>`.** Rejected: a new job kind, because the worker queue already carries codebase jobs.
+- **The repository footprint bound is 20 stored bytes per source byte as a knob.** Rejected: deriving it from the build-footprint rows, because those bound the build and not the stored bytes.
+- **`BUILD_NOT_REPRODUCIBLE` is a failed gate with a task code.** Rejected: a wire refusal, because the build is a gate run and not a request.
+- **Release gates check inside `record_release`, and the published digest travels in `Release.artifact_digests`.** Rejected: a new method for the digest, because the release record already carries it.
+- **`SubmitDraft` is content-addressed and the accept replay uses the envelope key.** Rejected: an `idempotency_key` request field, because the router already derives the batch id from the envelope key.
+- **`AcceptHunks` merges inside the registry write transaction.** Rejected: a merge before the transaction, because the head could move and raise `SOURCE_CONFLICT`.
+- **The draft update follows the changeset commit and a retry completes it.** Rejected: one atomic write across both stores, because the two stores have no shared transaction.
+- **The tree overlay returns digests only.** Rejected: adding a size field, because `TreeEntry` has none and the editor reads sizes through the blob methods.
+- **Draft gate runs reuse `record_for_draft` with the draft id as `changeset`.** Rejected: a second verdict record type, because the seal and the bounds are the same.
+- **Rust tests live in crate `src` modules and use absolute bench ceilings.** Rejected: root `tests/gates` files and a percent-regression rule, because the root package consolidates its tests and the repository forbids moving baselines.
+- **The changeset identity theorem models `Changeset::canonical_id` over the full canonical record.** Rejected: a diff-only hash, because the id covers parents, author and time.
+
 #### 2026-12-17: draft changesets for the editor
 
 A draft is a mutable graph node, not a branch commit. It stays off the chain and adds no second log. Hunks come from the existing line diff (`diff_chunks`) and stale checks from `merge_lines` through `merge_file`. Accept builds one ordinary `SubmitChangesetRequest`. Data model and state machine: [data-model.md](data-model.md).
