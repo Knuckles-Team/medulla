@@ -169,7 +169,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Limits: One property, one domain union of 2 classes, one range union of 2 classes and one chain of 2 elements.
   - Observability: n/a: a compiled-in declaration emits no metric, log line or trace event
   - Security: No scope gates the declaration; it carries no data, and the derived edges inherit the tenant of the two records they join, so a foreign tenant's record never joins.
-  - Out of scope: The served question that reads the property (MEDULLA-CQ-XSRC-R029.2); the census pin of the scion-sdk registry (MEDULLA-CQ-XSRC-R028), which does not name `shopping-item-link` yet.
+  - Out of scope: The served question that reads the property (MEDULLA-CQ-XSRC-R029.2); the census pin (MEDULLA-CQ-XSRC-R028, now 17 names including `listsItem`) and the scion-sdk registry row for `shopping-item-link`, which is an external row.
   - Docs: `specs/cross-source-competency/data-model.md` (the `listsItem` row of the property table).
   - Accept: `cargo nextest run -p medulla-rdf --features owl link_keys_declarations`.
 - [ ] T047 [US6] MEDULLA-CQ-XSRC-R040 Serve showcase question UC-Q1 (leaked deploy token) with its checks and gated actions

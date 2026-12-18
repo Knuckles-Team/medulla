@@ -5,7 +5,7 @@ Consumer: medulla MEDULLA-CQ-XSRC-R008.5
 
 ## Wire shape
 
-Request `Method::CrossSourceQuestion { question }` with `question` one of `uc_q1`, `uc_q2`, `uc_q3`, `uc_q4`, `uc_q5`, `uc_q7`, `uc_q8`, `uc_q9`; the answer is `CrossSourceReport { question, items, sources_used, abstentions, joins }`.
+Request `Method::CrossSourceQuestion { question }` with `question` one of the 15 served names (the seven base names of `MEDULLA-CQ-XSRC-R008` and `uc_q1`, `uc_q2`, `uc_q3`, `uc_q4`, `uc_q5`, `uc_q7`, `uc_q8`, `uc_q9`; `uc_q6` is the proof question of `MEDULLA-CQ-RESEARCH-R003` and is not a walk); the answer is `CrossSourceReport { question, items, sources_used, abstentions, joins }`.
 
 ## Refusal codes
 
@@ -24,6 +24,21 @@ The expected rows per question are the hop tables below; the fixtures are built 
 Each walk answers one served question name of `Method::CrossSourceQuestion`. The authoritative data is `crates/medulla-source-types/data/showcase_walks.json` (new); this document is the human-readable form that the data file and its test are written from. Hop `k` joins class `k-1` to class `k` by the typed edge `reaches<ToClass>` (the `relationship` property of the edge blob). An INFERABLE hop has no stored edge: its source node has an edge `reaches<ToClass>Via1` to a node of type `<ToClass>Link`, and that node has an edge `reaches<ToClass>Via2` to the target node. A node id is `<question>:<Class>` (for example `uc_q1:PublicCommit`) and a via node id is `<question>:hop<kk>:via`; every node carries the property `source` = `ucq<N>-source`.
 
 Item model of the report: one item per hop with `subject_iri` = `urn:medulla:walk:<question>:hop:<kk>`, `related` = [(`from`, class), (`join_state`, state), (`property`, `reaches<ToClass>`), (`to`, class)] and, for a MISSING hop, (`unblocked_by`, the property); one `Disconnected { class: <ToClass> }` abstention per MISSING hop; when no hop is MISSING, also one item per check `urn:medulla:walk:<question>:check:<name>` with `related` [(`verdict`, `pass` or `deferred`)] and one per action `urn:medulla:walk:<question>:action:<name>` with `related` [(`approvers`, roles joined by `;`), (`gate`, `approval_required`)]. A native check reports `pass`; a deferred check (statistical decision or prover claim) reports `deferred`. No check or action item is served while any hop is MISSING.
+
+## Public catalogue binding
+
+Checked on 2026-12-18 against the public use-case catalogue (`use-cases/data/usecases.json`, root-site commit `f144732`): its `aliases` field keeps each old `#uc-q<N>` address and names the case that answers it. Decision: the wire names and chains of this file stay as designed; this table states which public case each number is bound to and what the walk covers of it. A verdict `covers` means every system the case reads is a class on the chain; `partial` lists what is not.
+
+| Name | Public case carrying the address | Verdict | What the chain does not walk |
+|---|---|---|---|
+| `uc_q1` | `secrets-behind-a-repository` (code host workflow runs, vault secrets, firing alerts) | partial | the workflow-run and firing-alert reads: the chain starts at the commit and ends at the closure record, and the alert read is the incident hop 19; the deploy-token and vault hops are the case's centre |
+| `uc_q2` | `incident-to-projects` (incident, code projects, application configuration items, latest pipeline); served by the base name `incident_projects` | differs | the chain walks a merge request to commitments and not an incident to its code project; the public question is answered by `incident_projects` (MEDULLA-CQ-XSRC-R004 family), so `uc_q2` is kept as the engine's showcase of the same legacy number and reports its scenario in its own title |
+| `uc_q3` | `small-business-month-end` (sales invoices, stock bins, supplier invoices) | partial | stock levels: the chain walks invoices, contracts and vendors, and no stock class |
+| `uc_q4`, `uc_q5`, `uc_q9` | `virtual-graph-across-systems` (read each source in place, join, name the sources) | covers | none: each chain is a join across sources, which is the case |
+| `uc_q7` | `plan-the-week-of-meals` (recipes, meal plan, shopping list) | covers | none: `Recipe`, `Menu` (the meal plan) and `ShoppingList` are classes on the chain |
+| `uc_q8` | `hand-a-task-to-agents` (pull requests, check results, review, merge) | differs | the chain walks a sensor enclosure to a board order; the public case is a pull-request review that the arbora agents run, which medulla does not answer, so `uc_q8` stays an engine showcase of the same legacy number |
+
+The three `partial` and `differs` rows are listed for owner sign-off: none changes a wire name, a hop table, a fixture count or a refusal code.
 
 ## uc_q1 (R040): leaked deploy token
 

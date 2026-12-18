@@ -228,5 +228,5 @@ none
 - **D11. The hop tables are public engine data (`MEDULLA-CQ-XSRC-R040`).** `data/showcase_walks.json` is the one source for Rust and Python; copying a private catalogue is rejected, and statistical and prover checks report `deferred` instead of running inside the walk.
 - **D12. `requiresNutrient` stays chain-free (`MEDULLA-CQ-XSRC-R050`).** The nutrient join reads the shared key node, following `MEDULLA-CQ-XSRC-R027`; adding a peer chain is rejected because it contradicts the declared domain and range.
 - **D13. The join questions read committed edges only (`MEDULLA-CQ-XSRC-R029.1`).** An approved edge or a key node edge is read from the graph; a similarity or label match is rejected, so an unlinked pair is `NotConnected`.
-- **D14. `shopping-item-link` is engine-local until the scion-sdk registry names it (`MEDULLA-CQ-XSRC-R031`).** The census of `MEDULLA-CQ-XSRC-R028` stays at 16 contracts.
+- **D14. `shopping-item-link` is engine-local until the scion-sdk registry names it (`MEDULLA-CQ-XSRC-R031`).** The census of `MEDULLA-CQ-XSRC-R028` is bumped to 17 contracts with `listsItem` (decided 2026-12-18); the scion-sdk contract row for `shopping-item-link` is an external row, recorded for its owner, and until it lands the census list in the test is the authority for the 17th name.
 
