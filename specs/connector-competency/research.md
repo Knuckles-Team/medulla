@@ -105,7 +105,7 @@ Decision: the same case imports the finance pack a second time under a derived c
 - Pack import: `crates/medulla-h-admin/src/admin/connector_pack.rs:54` routes `Import` to `serve_import` at `:163`.
 - Pack validation: `crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:78` (`validate_and_commit`). The orphan check is `import/validation.rs:1000`.
 - Missing pack: `crates/medulla-h-sparql/src/rdf/dispatch.rs:427` (`missing_required_pack`) refuses `PACK_NOT_IMPORTED`.
-- Core catalog: `crates/medulla-graph-schema-sources/src/lib.rs` (`default`) and `:1091` (`core_specs`) load every vocabulary module.
+- Core catalog: `crates/medulla-graph-schema-sources/src/lib.rs:490` (`default`) and `:1161` (`core_specs`) load every vocabulary module.
 - Schema compose: `crates/medulla-server-api/src/schema_compose.rs:161` refuses `SHAPES_INVALID` and `:163` refuses `ONTOLOGY_INVALID`.
 - Shape guard: `crates/medulla-shacl/src/policy.rs:161` rejects a shape violation with a message and no code.
 - Harness: `tests/connector_competency/cases.py:193` (`load_cases`), with `CASE_INVALID` at `:20`.
@@ -121,7 +121,7 @@ Decision: the same case imports the finance pack a second time under a derived c
 - A-1: Every question row reaches a source through one served chain. Status: resolved-by-fact `crates/medulla-h-query/src/query/uql_statement.rs:28`. Decision: the clauses cite one chain.
 - A-2: An unreadable source abstains and never fails the query. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:268`. Decision: the clauses name coverage with reason unconnected.
 - A-3: A held mapping refuses at open, chunk or bind. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:574`. Decision: each question row names `SOURCE_APPROVAL_NOT_ADMITTED`.
-- A-4: Vocabulary terms load with the core catalog at bootstrap. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: vocabulary rows need no served write.
+- A-4: Vocabulary terms load with the core catalog at bootstrap. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1161`. Decision: vocabulary rows need no served write.
 - A-5: The rows keep their specified answers where the code falls short. Status: decided D-2. Decision: clauses state the built behaviour, and research records the gap.
 - A-6: Status markers are computed. Status: decided D-4. Decision: the author leaves every planned marker on a row.
 
