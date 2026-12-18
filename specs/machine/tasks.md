@@ -38,3 +38,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T032 [US1] MEDULLA-MACHINE-R004.3 Machine key anchor.
 - [ ] T033 MEDULLA-MACHINE-R010 Machine pressure observations
 - [ ] T034 [US1] MEDULLA-MACHINE-R004.4 Map the monitoring records onto the probe snapshot shape through :observes. Bound to crates/medulla-core/tests/machine_vocab.rs::monitoring_records_satisfy_the_probe_snapshot_shape.
+- [ ] T034 [US1] MEDULLA-MACHINE-R012 A host declares what it may run (rollup).
+- [ ] T035 [US1] MEDULLA-MACHINE-R012.1 Hosts file keys `substrate` and `environments`.
+- [ ] T036 [US1] MEDULLA-MACHINE-R012.2 The machine record carries the declarations as facts.
+- [ ] T037 [US1] MEDULLA-MACHINE-R012.3 Competency question: which hosts may run a production instance, and on what substrate.

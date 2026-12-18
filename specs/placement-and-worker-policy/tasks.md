@@ -130,3 +130,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T118 MEDULLA-PLACEMENT-R786.10 A checkout is a one-slot cell and the second writer is denied naming the holder.
 - [ ] T119 MEDULLA-PLACEMENT-R786.11 A cross-checkout hold is a lease with an expiry, released by its fence on every exit.
 - [ ] T120 MEDULLA-PLACEMENT-R786.12 Hot-path proof: two writers contend for one checkout and a hold expires.
+- [ ] T121 [US4] MEDULLA-PLACEMENT-R700.7 Partition constraint: each environment has its own engine and a reserve.
+- [ ] T122 [US4] MEDULLA-PLACEMENT-R700.8 Hot-path journey: dev and prod on one machine, and on three hosts.

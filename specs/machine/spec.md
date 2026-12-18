@@ -78,6 +78,8 @@ An operator writes a small YAML hosts file. The engine validates it, refuses a s
 - **FR-007**: The pure functions reach callers through the Python wheel. Rows: `MEDULLA-MACHINE-R007`.
 - **FR-008**: The vocabulary answers one competency question across three connectors, and a served proof covers the ingest path. Rows: `MEDULLA-MACHINE-R008`, `MEDULLA-MACHINE-R009`.
 
+- **FR-009**: A host declares its substrate and the environments it may carry, and the machine answers both. Rows: `MEDULLA-MACHINE-R012`, `MEDULLA-MACHINE-R012.1`, `MEDULLA-MACHINE-R012.2`, `MEDULLA-MACHINE-R012.3`.
+
 ## Success Criteria
 
 - **SC-001**: Three connector records resolve to one machine in one query. Rows: `MEDULLA-MACHINE-R009`.
@@ -116,3 +118,4 @@ Non-goals: probing hosts (connectors), serving the build and the description (ar
 | FR-006 | `MEDULLA-MACHINE-R006` | plan.md Phase 1 | T-006 |  |
 | FR-007 | `MEDULLA-MACHINE-R007` | plan.md Phase 1 | T-007 |  |
 | FR-008 | `MEDULLA-MACHINE-R008` | plan.md Phase 1 | T-008 |  |
+| FR-009 | `MEDULLA-MACHINE-R012` | plan.md Phase 1 | T-009 |  |

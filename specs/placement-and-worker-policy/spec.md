@@ -42,7 +42,7 @@ Given a three-host inventory and five services with one service needing a capabi
 - FR-005: A heavy job is claimed only by a worker whose host declares the required capability (MEDULLA-PLACEMENT-R004).
 - FR-006: The tenant client follows the engine's placement route and opens a graph only with one (MEDULLA-PLACEMENT-R611).
 - FR-007: Claims are paced by priority class and schedule ticks run once per window under a fenced leader (MEDULLA-PLACEMENT-R750, MEDULLA-PLACEMENT-R751).
-- FR-008: A placement plan assigns services to hosts within capacity or abstains with a typed reason (MEDULLA-PLACEMENT-R700).
+- FR-008: A placement plan assigns services to hosts within capacity or abstains with a typed reason, and keeps one engine per environment (MEDULLA-PLACEMENT-R700, MEDULLA-PLACEMENT-R700.7, MEDULLA-PLACEMENT-R700.8).
 - FR-009: Each lifecycle is an explicit state machine. It has one transition function and one stored state field. It refuses with a typed record and has an ontology description (MEDULLA-PLACEMENT-R780, MEDULLA-PLACEMENT-R781, MEDULLA-PLACEMENT-R782, MEDULLA-PLACEMENT-R783).
 - SC-001: The seven overlapping ingest-worker rows retire to the ingest-worker spec and no duplicate policy constant remains (MEDULLA-PLACEMENT-R002.6, MEDULLA-PLACEMENT-R002.7, MEDULLA-PLACEMENT-R002.8, MEDULLA-PLACEMENT-R002.9, MEDULLA-PLACEMENT-R002.10, MEDULLA-PLACEMENT-R002.11, MEDULLA-PLACEMENT-R002.12, MEDULLA-PLACEMENT-R002.15).
 
