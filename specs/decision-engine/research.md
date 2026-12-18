@@ -1692,4 +1692,4 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 ## Review
 
 - Author: the native monitoring lane
-- Reviewer: pending
+- Reviewer: independent spec red-team, 2026-12-18

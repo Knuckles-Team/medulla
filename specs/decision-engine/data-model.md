@@ -103,7 +103,7 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 ### AlertCase
 
 - Row: `MEDULLA-DECISION-ENGINE-R911.6`.
-- Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, time of the last state change, reopen count, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id.
+- Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, time of the last state change, reopen count, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id, and the post-heal revision the heal recorded.
 - Relation: `evidenceOf` links fleet events to the case incident; one case per live root cause key.
 - Lookup: `case_exists_nonterminal` (`MEDULLA-DECISION-ENGINE-R911.8`) reads this record and returns the case id, state and lease holder; it writes nothing.
 
