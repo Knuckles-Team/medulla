@@ -46,11 +46,14 @@
 //! retry attempts, whereas an expired publication lease safely replays the same
 //! deterministic claim batch without recomputing or discarding the staged result.
 
+#[cfg(any(test, feature = "raft"))]
 use medulla_kernel::lock_recovery::{LockRecovery, WriteRecovery};
+#[cfg(any(test, feature = "raft"))]
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::RwLock;
 
+#[cfg(any(test, feature = "raft"))]
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::model::InputSnapshotHandle;
 use medulla_jobs::store::{JobStore, SubmitSpec};
@@ -83,6 +86,7 @@ mod executor_loop;
 #[cfg(test)]
 mod graph_tests;
 mod host_capabilities;
+#[cfg(feature = "raft")]
 mod publication;
 mod schedule_tick;
 mod schedules;
@@ -576,6 +580,7 @@ fn handle_status_op(
         Err(error) => Response::err(req_id, error),
     }
 }
+#[cfg(any(test, feature = "raft"))]
 async fn resolve_core_ref(
     state: &Arc<RwLock<ServerState>>,
     graph_ref: &str,
@@ -593,6 +598,7 @@ async fn resolve_core_ref(
 /// `query.rs`'s `TENSOR_STORE` otherwise use) so the architecture test in
 /// `jobs_read_rls_architecture.rs`/`resolve_core_ref_tests` below can exercise
 /// cache-hit, cache-miss, and stale/poisoned-entry self-healing directly.
+#[cfg(any(test, feature = "raft"))]
 fn opaque_graph_ref_index() -> &'static std::sync::RwLock<HashMap<String, String>> {
     static INDEX: OnceLock<std::sync::RwLock<HashMap<String, String>>> = OnceLock::new();
     INDEX.get_or_init(|| std::sync::RwLock::new(HashMap::new()))
@@ -623,6 +629,7 @@ fn opaque_graph_ref_index() -> &'static std::sync::RwLock<HashMap<String, String
 /// a wasted rescan, never resolve to the wrong graph (see
 /// `resolve_core_ref_tests::a_poisoned_cache_entry_can_only_waste_a_rescan_never_resolve_the_wrong_graph`
 /// and `..._a_deleted_graphs_stale_cache_entry_resolves_to_none_not_a_wrong_graph`).
+#[cfg(any(test, feature = "raft"))]
 fn resolve_opaque_graph_ref(
     registry: &medulla_core::registry::GraphRegistry,
     graph_ref: &str,

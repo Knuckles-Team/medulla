@@ -421,6 +421,7 @@ pub async fn try_handle(
 }
 
 #[cfg(not(feature = "raft"))]
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

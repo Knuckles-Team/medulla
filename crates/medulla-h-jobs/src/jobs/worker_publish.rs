@@ -3,7 +3,9 @@
 use medulla_jobs::model::JobState;
 use medulla_jobs::store::JobStore;
 use medulla_jobs::TypedJobResult;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::Response;
+#[cfg(feature = "raft")]
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_work_types::jobs::JobResult;
 
