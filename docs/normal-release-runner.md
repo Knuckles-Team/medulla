@@ -1,42 +1,21 @@
-# Trusted normal release runner
+# Release runner
 
 ## The release process
 
-Every release follows article XXXV of the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md), stated in full in the [release process](https://github.com/Knuckles-Team/pipelines/blob/main/reference/release-process.md). Build on our own build hosts, smoke the sealed files in a Kubernetes prerelease, take the owner's sign-off, and publish only the files whose sha256 the evidence lists. This page records only what differs for the engine: the server wheel is built on a build host for each supported platform, and the pre-seal platform check never decides publication.
+Every release follows article XXXV of the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md), stated in full in the [release process](https://github.com/Knuckles-Team/pipelines/blob/main/reference/release-process.md). Build on our own build hosts, smoke the sealed files in a Kubernetes prerelease, take the owner's sign-off, and publish only the files whose sha256 the evidence lists. This page records only what differs for the engine.
 
-The normal release retains its eight required product gates, four hosted wheel
-legs and same-run artifact consumers. The x86 wheel runs through an immutable
-reusable workflow; publication credentials remain on hosted jobs. PR events never
-enter the self-hosted job, including same-repository PRs and privileged PR events.
+## What the hosted jobs do
 
-The reusable workflow admits only the canonical repository/owner IDs, a
-non-deletion push of `v2.27.0`, the normal `release.yml` caller and the approved
-operator `Knucklessg1` (ID 8661571), including the original sender and rerun actor.
-It independently peels the canonical remote tag, checks out `github.sha`, and
-checks HEAD before source scripts. Other tags/manual builds use hosted x86.
-There are no source/command inputs or inherited publication secrets.
+Hosted jobs build only the wheels our own hosts cannot: macOS, Windows and aarch64. They hold no publishing credentials and publish nothing. Pull request events never enter a job on our own build hosts, including pull requests from the same repository and privileged pull request events.
 
-The runner group must independently select the exact reviewed reusable workflow
-SHA. A job condition is not a substitute for this external policy. The current
-group still selects the earlier fixed-source recovery workflow; changing it needs
-separate approval. Do not broaden repository/workflow access or restore Default.
+The x86 wheel builds through an immutable reusable workflow. It admits only the canonical repository and owner, a non-deletion push of a release tag and the normal `release.yml` caller. It takes no source or command inputs and inherits no publication secrets. It peels the canonical remote tag, checks out `github.sha` and checks HEAD before it runs any source script.
 
-At release cut, validate one exact latest main commit, confirm that PyPI and any
-GitHub release assets do not contain conflicting version bytes, coordinate a
-short merge pause, and retarget the version tag with the observed old tag-object
-lease. Check the peeled remote tag after the push. Use the authenticated approved
-operator route that actually triggers workflows, not a repository GITHUB_TOKEN.
-This is not an atomic lock across main, tag, CI and publication. Later main
-advances do not invalidate an unchanged release tag.
+## What publishes
 
-The publication job preserves required Linux x86, Linux ARM64 and Windows wheel
-completeness and engine/runtime checks. It uses a pinned shared pipelines helper
-to freeze filenames/digests and run/source identity, reject conflicting remote
-files, upload only missing exact files and check the complete published set.
-Image publication waits for PyPI verification. Both publication paths recheck the
-canonical tag against their checkout immediately before the write boundary.
-No artifacts from the earlier release/recovery runs are imported.
+PyPI publishes from a short-lived job inside the cluster that reads its token from the secret store. The job freezes the filenames, digests and run and source identity of the sealed candidate, rejects conflicting remote files, uploads only the exact files the evidence lists and checks the complete published set. The required Linux x86, Linux ARM64 and Windows wheels and the engine and runtime checks must all be present. Image publication waits for that PyPI verification. Both publication paths recheck the canonical tag against their checkout immediately before the write.
 
-Before the release cut, resolve the hosted ARM64 memory-pressure diagnostic and
-validate its bounded build parallelism without relaxing features, LTO or codegen.
-The source PR and focused tests alone do not prove a complete native release.
+## At release cut
+
+Validate one exact latest main commit, confirm that PyPI and any GitHub release assets hold no conflicting version bytes, coordinate a short merge pause and retarget the version tag with the observed old tag-object lease. Check the peeled remote tag after the push. Use the authenticated route that triggers workflows, not a repository token. This is not an atomic lock across main, tag, CI and publication; a later main advance does not invalidate an unchanged release tag.
+
+Before the cut, resolve the hosted ARM64 memory-pressure diagnostic and validate its bounded build parallelism without relaxing features, link-time optimization or codegen. The source change and focused tests alone do not prove a complete native release.
