@@ -856,6 +856,24 @@ Design answers:
 
 Budgets. Plan p99 at most 1 ms for 4 096 blocks; HOT `q8` read p99 at most 4 ms for 16 MiB in process; at most 48 bytes of predictor state per tracked block. R042.8 measures each one nightly.
 
+### Recallable cold history (R083.10)
+
+A long-context session cannot keep every block resident. The engine keeps the exact details a block carried as facts, and the block itself may be evicted. When a later turn needs those details, the engine answers with the stored text and the inference runtime of SCION-CONNECTOR-CONTROL-R937 recomputes the cache entries. The engine never computes model attention.
+
+Call path. `PUT /kv/recall/<hash>` → `recall::serve` (new, `crates/medulla-wire-msg/src/kvcache_http/recall.rs`, resolved in `handle_authorized` at `mod.rs:906`) → `KvCacheStore::store_recall` → `RecallFactSink::remember` → the `MemoryRemember` surface as one `MemoryRecord` of kind `Fact`. `POST /kv/retire/<hash>` → `SharedKvStoreBackend::retire_block` → `TieredCache::evict` (`crates/medulla-kvcache/src/tiered.rs:657`). `GET /kv/<hash>` on a ladder miss → `GET /kv/recall/<hash>` → `KvCacheStore::recall_of`. `PUT /kv/<hash>` over the session bound → `charge_session` (`mod.rs:373`) → `retire_block`.
+
+Design answers:
+
+1. **Owner.** medulla owns the facts and the retirement bound. scion-sdk owns the recompute, because it holds the model and the accelerator (SCION-CONNECTOR-CONTROL-R937).
+2. **Cohesion.** The record type changes with the recall routes and lives in `recall.rs`. The ladder, the cold rung and the predictor do not change.
+3. **Dependency direction.** `medulla-wire-msg` calls `medulla-kvcache`; the leaf crate gains no dependency. The fact write reaches the gateway through the `RecallFactSink` trait bound in `src/main.rs`, so the wire crate does not depend on the gateway.
+4. **Interface depth.** The public surface is three routes, one record type and four refusal codes. `RecallFactSink` has one method and one production implementation.
+5. **Special cases.** Retirement reuses `TieredCache::evict`. The bound reuses the tally of R083.9.4. No second store holds the text.
+6. **State.** A record exists or does not. Retirement is idempotent, so no state machine is needed.
+7. **Environment.** One knob, `kvcache.recall_max_bytes`, with a default and bounds (R083.10.5). No deployment script is needed.
+
+Budgets. Resident bytes at 1 000 000 tokens are within 1.05 of resident bytes at 100 000 tokens. Accuracy is at least 0.95 of the full-cache baseline. R083.10.8 measures both nightly.
+
 
 ### Immutable run submission recovery
 
@@ -1189,6 +1207,7 @@ none
 - Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-h-jobs-executor-quality/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
 - KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).
+- KV recall: `GET /kv/<hash>` on a ladder miss → `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097`) → `recall::serve` → `KvCacheStore::recall_of`; `PUT /kv/<hash>` over the session bound → `charge_session` (`mod.rs:373`) → `SharedKvStoreBackend::retire_block` (`MEDULLA-DURABLE-KERNEL-R083.10`).
 - Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
 
 ### Machine wiring
@@ -1225,6 +1244,7 @@ dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concep
 - Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
 - Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
 - KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
+- KV recall of cold history: `MEDULLA-DURABLE-KERNEL-R083.10` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-recall.md](contracts/kv-recall.md).
 
 ### Knowledge bundle (R877)
 

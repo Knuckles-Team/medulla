@@ -79,6 +79,8 @@ An application writer needs declared durability classes, native point and struct
 - A downgrade of a namespace durability class must be refused (`MEDULLA-DURABLE-KERNEL-R038`).
 - A low-bit rendition put before its `q8` rendition must be refused, so every low-bit block keeps a `q8` copy (`MEDULLA-DURABLE-KERNEL-R083.9.2`).
 - An attention report with an older step must be refused, and a repeated step must replay the stored plan (`MEDULLA-DURABLE-KERNEL-R083.9.3`).
+- A block with no stored recall record must not be retired, so no content is lost (`MEDULLA-DURABLE-KERNEL-R083.10.2`).
+- A recall that names another graph version than the stored record must be refused (`MEDULLA-DURABLE-KERNEL-R083.10.3`).
 
 ## Requirements
 
@@ -99,6 +101,7 @@ An application writer needs declared durability classes, native point and struct
 - **FR-15**: Native row hot/cold union, store-engine choice, replication-out and operational compatibility are admitted only with differential, restore and workload evidence; no mirror or external cache becomes a read authority. Rows: MEDULLA-DURABLE-KERNEL-R032, MEDULLA-DURABLE-KERNEL-R033, MEDULLA-DURABLE-KERNEL-R035, MEDULLA-DURABLE-KERNEL-R042. Proof: ADR, corpus, restore drill and benchmark report.
 - **FR-016**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-DURABLE-KERNEL-R872`, `MEDULLA-DURABLE-KERNEL-R872.1`, `MEDULLA-DURABLE-KERNEL-R872.2`.
 - **FR-017**: The shared KV block store keeps `raw`, `q8` and low-bit renditions of a block, serves the rendition a reader names, and plans attention-guided promotions for an inference session within a host-memory budget. Rows: MEDULLA-DURABLE-KERNEL-R083.9, MEDULLA-DURABLE-KERNEL-R083.9.1, MEDULLA-DURABLE-KERNEL-R083.9.2, MEDULLA-DURABLE-KERNEL-R083.9.3, MEDULLA-DURABLE-KERNEL-R083.9.4, MEDULLA-DURABLE-KERNEL-R083.9.5, MEDULLA-DURABLE-KERNEL-R083.9.6, MEDULLA-DURABLE-KERNEL-R083.9.7, MEDULLA-DURABLE-KERNEL-R083.9.8.
+- **FR-018**: Cold KV-cache history may leave the block tiers as recallable engine facts tied to a block hash and a graph version. A recall answers a request for an evicted block with the stored text, so the inference runtime recomputes the cache entries. A session's resident bytes stay under a configured bound for any history length, and a long-context evaluation measures recall hits, recompute cost and accuracy against the full-cache baseline. Rows: MEDULLA-DURABLE-KERNEL-R083.10, MEDULLA-DURABLE-KERNEL-R083.10.1, MEDULLA-DURABLE-KERNEL-R083.10.2, MEDULLA-DURABLE-KERNEL-R083.10.3, MEDULLA-DURABLE-KERNEL-R083.10.4, MEDULLA-DURABLE-KERNEL-R083.10.5, MEDULLA-DURABLE-KERNEL-R083.10.6, MEDULLA-DURABLE-KERNEL-R083.10.7, MEDULLA-DURABLE-KERNEL-R083.10.8, MEDULLA-DURABLE-KERNEL-R083.10.9.
 
 ## Success Criteria
 

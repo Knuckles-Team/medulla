@@ -373,3 +373,13 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T330 MEDULLA-DURABLE-KERNEL-R867.1.3 Wiring: settlement inside the commit transaction and the status read.
 - [ ] T331 MEDULLA-DURABLE-KERNEL-R867.1.4 Refusal: the ceiling denial and its registered code.
 - [ ] T332 MEDULLA-DURABLE-KERNEL-R867.1.5 Hot-path proof: three runs reach the cap and the fourth is refused.
+- [ ] T354 [US6] MEDULLA-DURABLE-KERNEL-R083.10 Recallable cold history for the KV-cache tier (rollup)
+- [ ] T355 [US6] MEDULLA-DURABLE-KERNEL-R083.10.1 Model: the recall record ties exact details to a block hash and a graph version
+- [ ] T356 [US6] MEDULLA-DURABLE-KERNEL-R083.10.2 Behavior: a block with a stored record may leave the block tiers
+- [ ] T357 [US6] MEDULLA-DURABLE-KERNEL-R083.10.3 Behavior: a recall answers an evicted block's request with the stored text
+- [ ] T358 [US6] MEDULLA-DURABLE-KERNEL-R083.10.4 Behavior: a session's resident bytes stay under a bound for any history length
+- [ ] T359 [US6] MEDULLA-DURABLE-KERNEL-R083.10.5 Wiring: the recall routes, the knobs and the client methods
+- [ ] T360 [US6] MEDULLA-DURABLE-KERNEL-R083.10.6 Refusal: recall refusals are typed codes
+- [ ] T361 [US6] MEDULLA-DURABLE-KERNEL-R083.10.7 Evidence: recall counters, stats and trace
+- [ ] T362 [US6] MEDULLA-DURABLE-KERNEL-R083.10.8 Evaluation: recall accuracy against the full-cache baseline on a long-context task
+- [ ] T363 [US6] MEDULLA-DURABLE-KERNEL-R083.10.9 Hot-path proof: store, retire and recall one block over the served listener

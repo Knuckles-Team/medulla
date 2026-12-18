@@ -369,6 +369,26 @@ Grounding: the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/m
 - Alternative: return rendition bytes inside the plan response. Rejected: a plan of 8 blocks of 16 MiB would exceed the 64 MiB body cap and serialize transfers that the consumer can run in parallel.
 - Alternative: a second store for promoted blocks. Rejected by constitution R-I: the ladder already holds every rendition.
 
+## Recallable cold history for the KV-cache tier (MEDULLA-DURABLE-KERNEL-R083.10)
+
+Source: "Fixed Memory, Long Context: Semantic Gravity Fields for Unmodified Language Models", arXiv 2612.17084 (December 2026), https://arxiv.org/abs/2612.17084. The paper replaces a model's KV cache with a fixed-size state laid out per layer as an exact anchor (the system prompt), gist entries (older history merged at coarser resolution), a recalled pool, a bridge and an exact window of recent tokens. It keeps the exact details (values, dates, names) in an on-disk store as text and rebuilds them into attention only when a later turn needs them. It reports resident memory of about 19 MB from 4K to 4M tokens on a 2B model.
+
+Patent caveat. The paper's method is stated to be patent pending, and its code is not released. We do not implement the method and we do not copy its merge. We adopt only the generic architecture, which rests on published, unpatented prior work:
+
+- Re-prefilling cached segments from stored text on demand: CacheBlend (Yao et al., 2024, "CacheBlend: Fast Large Language Model Serving for RAG with Cached Knowledge Fusion", arXiv 2405.16444) and EM-LLM (Fountas et al., 2025, "Human-inspired Episodic Memory for Infinite Context LLMs", ICLR 2025, arXiv 2407.09450).
+- Bounded context with an exact head and a recent window: StreamingLLM (Xiao et al., 2024, "Efficient Streaming Language Models with Attention Sinks", ICLR 2024, arXiv 2309.17453), and hierarchical summarisation of older turns.
+
+Grounding: the tier ladder `TieredCache` (`crates/medulla-kvcache/src/tiered.rs`) with `evict` (:657) and `adopt_cold` (:536); the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097`) and `put_block` (:1196); the session tally `charge_session` (:373) of R083.9.4; the headers `KVCACHE_DATA_VERSION_HEADER` and `KVCACHE_REBUILD_COST_HEADER`; the fact record `MemoryRecord` (`crates/medulla-work-types/src/memory.rs:629`) written by the `MemoryRemember` surface (`crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`).
+
+- Decision: the exact details are stored as ordinary engine facts keyed by block hash and graph version, not as a new table. The engine already owns facts, so there is one store (constitution Article VII).
+- Decision: the engine returns text and never computes attention. The inference runtime owns the model, so it owns the recompute. This matches the re-prefill step of CacheBlend and EM-LLM, and it keeps medulla out of model code.
+- Decision: a block with no record is never retired, so retirement cannot lose content. The session bound retires only recallable blocks and otherwise refuses with the existing `KV_SESSION_BUDGET_EXCEEDED`.
+- Decision: the session bound reuses the tally and the knob `kvcache.session_max_bytes` of R083.9.4. The row adds one knob, `kvcache.recall_max_bytes`.
+- Decision: accuracy is measured against the full-cache baseline on a planted-detail task at 1 000 000 tokens. The evaluation gates the merge as the organization constitution requires for agent evaluations.
+- Alternative: implement the paper's gist merge of older blocks inside the engine. Rejected: the method is patent pending, its code is not released, and the merge needs per-layer model state that only the inference runtime holds. The engine keeps text, which is exact and needs no merge.
+- Alternative: a second on-disk store of exact details beside `kv.redb`. Rejected by constitution Article VII: the fact store already holds them.
+- Alternative: summarise cold history in the engine. Rejected: a summary loses exact values, dates and names, which is the failure the recall is built to avoid.
+
 ## Comparison with portable knowledge packages (row R877)
 
 TrustGraph packages knowledge into context cores that carry triples, embeddings, provenance and source documents between deployments. It also moves whole workspaces as one portable bundle. The nearest existing rows are the offline archive and restore of the whole store (`MEDULLA-DURABLE-KERNEL-R007.1`, `R862`) and the workflow RDF export (`MEDULLA-ORCH-VOCAB-R809`). Neither moves a scoped dataset with its embeddings and documents.
