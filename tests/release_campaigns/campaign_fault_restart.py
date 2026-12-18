@@ -762,34 +762,33 @@ def _lifecycle_present(engine: ExactEngine, _state: State) -> bool:
     return False
 
 
-def _blob_setup(engine: ExactEngine, state: State) -> None:
-    def operation(client: SyncMedullaClient) -> None:
-        digest = client.blob.store(b"exact-certification-payload")
-        if client.blob.incref(digest) != 1:
-            _fail("blob_setup_refcount_invalid")
-        state["blob_digest"] = digest
-
-    _with_client(engine, COMMONS, operation)
+_BLOB_PAYLOAD = b"exact-certification-payload"
 
 
-def _blob_mutation(engine: ExactEngine, state: State) -> None:
+def _blob_mutation(engine: ExactEngine, _state: State) -> None:
+    # One media object is one request and one blob-store batch. A reference count
+    # cannot show whether a holder change committed (the holder rows are
+    # idempotent per owner), but the object itself can: it reads back only when
+    # its batch committed.
     _with_client(
         engine,
         COMMONS,
-        lambda client: client.blob.unref(state["blob_digest"]),
+        lambda client: client.blob.media_put("text/plain", _BLOB_PAYLOAD),
     )
 
 
-def _blob_present(engine: ExactEngine, state: State) -> bool:
-    # Refcount has no public read API.  Incrementing once distinguishes the two
-    # authoritative states exactly: 2 means the fault rolled back; 1 means unref
-    # committed.  The throwaway store is removed immediately after observation.
-    count = _with_client(
-        engine,
-        COMMONS,
-        lambda client: client.blob.incref(state["blob_digest"]),
-    )
-    return int(count) == 1
+def _blob_present(engine: ExactEngine, _state: State) -> bool:
+    digest = hashlib.sha256(_BLOB_PAYLOAD).hexdigest()
+
+    def read(client: SyncMedullaClient) -> bool:
+        try:
+            return bytes(client.blob.media_get(digest)) == _BLOB_PAYLOAD
+        except Exception as error:
+            if "MEDIA_NOT_FOUND" in str(error):
+                return False
+            raise
+
+    return bool(_with_client(engine, COMMONS, read))
 
 
 def _kv_mutation(engine: ExactEngine, _state: State) -> None:
@@ -1118,7 +1117,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             "blob_mutation",
             "blob_store",
             1,
-            _blob_setup,
+            lambda engine, state: None,
             _blob_mutation,
             _blob_present,
         ),
