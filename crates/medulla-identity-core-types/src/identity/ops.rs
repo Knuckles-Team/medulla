@@ -703,7 +703,7 @@ pub enum DelegationOp {
 impl DelegationOp {
     fn meta(&self) -> OpMeta {
         match self {
-            Self::Record { .. } => meta("record_delegation", true, OpAuthority::Admin),
+            Self::Record { .. } => meta("record_delegation", true, OpAuthority::SelfOrAdmin),
             Self::Revoke { .. } => meta("revoke_delegation", true, OpAuthority::Admin),
         }
     }

@@ -209,6 +209,9 @@ pub const MAX_LOGIN_STATE_LIFETIME_MS: u64 = 600_000;
 pub const MAX_ASSERTION_IDS: usize = 16_384;
 /// Longest an assertion id is remembered past the moment it was registered (one day).
 pub const MAX_ASSERTION_LIFETIME_MS: u64 = 24 * 60 * 60 * 1000;
+/// Longest a self-recorded agent-run delegation may live past the moment it is recorded
+/// (one day; MEDULLA-IDENTITY-R742.1).
+pub const MAX_SELF_DELEGATION_LIFETIME_MS: u64 = 24 * 60 * 60 * 1000;
 /// Shortest accepted high-entropy token (caller-generated session ids,
 /// one-time tokens, API-key secrets): 32 characters of a URL-safe alphabet.
 pub const MIN_TOKEN_CHARS: usize = 32;
@@ -310,6 +313,18 @@ medulla_types_contract::closed_error_codes! {
         /// An ownership apply cannot store its rollback record, or a rollback names no live
         /// record (MEDULLA-IDENTITY-R700.4).
         OwnershipNoRollback => "OWNERSHIP_NO_ROLLBACK",
+        /// A self-recorded agent-run delegation names a principal other than the verified
+        /// caller, or the caller acts through a delegation (MEDULLA-IDENTITY-R742.1).
+        DelegationNotSelf => "IDENTITY_DELEGATION_NOT_SELF",
+        /// A self-recorded delegation names an operation the caller does not hold now
+        /// (MEDULLA-IDENTITY-R742.1).
+        DelegationExceedsGrants => "IDENTITY_DELEGATION_EXCEEDS_GRANTS",
+        /// A self-recorded delegation expires later than the bounded lifetime allows
+        /// (MEDULLA-IDENTITY-R742.1).
+        DelegationTooLong => "IDENTITY_DELEGATION_TOO_LONG",
+        /// A self-recorded delegation names a tenant other than the caller's session tenant
+        /// (MEDULLA-IDENTITY-R742.1).
+        DelegationTenantMismatch => "IDENTITY_DELEGATION_TENANT_MISMATCH",
     }
 }
 

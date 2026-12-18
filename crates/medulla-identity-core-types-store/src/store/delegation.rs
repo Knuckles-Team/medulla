@@ -11,6 +11,7 @@ use medulla_identity_core_types::identity::scope::ScopeClassifier;
 use medulla_identity_core_types::identity::stamp::IdentityStamp;
 use medulla_identity_core_types::identity::text::{bounded, identifier, MAX_NAME_BYTES};
 use medulla_identity_core_types::identity::views::IdentityReply;
+use medulla_identity_core_types::identity::MAX_SELF_DELEGATION_LIFETIME_MS;
 use medulla_identity_core_types::identity::{IdentityEvent, IdentityRefusal};
 
 /// Most delegation records retained; a write past it is refused.
@@ -56,7 +57,7 @@ impl IdentityStore {
         ctx: &ApplyContext<'_>,
     ) -> Result<IdentityReply, IdentityRefusal> {
         match op {
-            DelegationOp::Record { request } => self.record_delegation(request, stamp, ctx.now_ms),
+            DelegationOp::Record { request } => self.record_delegation(request, stamp, ctx),
             DelegationOp::Revoke { request } => self.revoke_delegation(request, stamp, ctx.now_ms),
         }
     }
@@ -65,8 +66,9 @@ impl IdentityStore {
         &mut self,
         request: &DelegationRecordWrite,
         stamp: &IdentityStamp,
-        now_ms: u64,
+        ctx: &ApplyContext<'_>,
     ) -> Result<IdentityReply, IdentityRefusal> {
+        let now_ms = ctx.now_ms;
         identifier(&request.work_item_id)?;
         let record = &request.record;
         bounded(&record.tenant, MAX_NAME_BYTES)?;
@@ -85,6 +87,9 @@ impl IdentityStore {
             }
             DelegationKind::AgentRun => agent_run_shape(record, now_ms)?,
         }
+        if !self.administers(&stamp.actor, ctx.classifier) {
+            self.self_delegation_bounds(record, stamp, ctx)?;
+        }
         if self.delegations.contains_key(&request.work_item_id) {
             return Err(IdentityRefusal::Collision);
         }
@@ -100,6 +105,36 @@ impl IdentityStore {
             Some(&request.work_item_id),
         );
         Ok(IdentityReply::Done { changed: true })
+    }
+
+    /// What a caller without `identity:admin` may record (MEDULLA-IDENTITY-R742.1): an agent-run
+    /// delegation of its own rights, for its own session tenant, bounded in time.
+    fn self_delegation_bounds(
+        &self,
+        record: &DelegationRecord,
+        stamp: &IdentityStamp,
+        ctx: &ApplyContext<'_>,
+    ) -> Result<(), IdentityRefusal> {
+        let actor = &stamp.actor;
+        if actor.delegated
+            || record.principal != actor.principal_id
+            || record.kind != DelegationKind::AgentRun
+        {
+            return Err(IdentityRefusal::DelegationNotSelf);
+        }
+        if stamp.session_tenant.as_deref() != Some(record.tenant.as_str()) {
+            return Err(IdentityRefusal::DelegationTenantMismatch);
+        }
+        if record.expires_at > ctx.now_ms.saturating_add(MAX_SELF_DELEGATION_LIFETIME_MS) {
+            return Err(IdentityRefusal::DelegationTooLong);
+        }
+        let held = self
+            .resolve(&record.principal, ctx.classifier)
+            .map_err(|_| IdentityRefusal::DelegationExceedsGrants)?;
+        if !record.operations.iter().all(|op| held.scopes.contains(op)) {
+            return Err(IdentityRefusal::DelegationExceedsGrants);
+        }
+        Ok(())
     }
 
     fn revoke_delegation(

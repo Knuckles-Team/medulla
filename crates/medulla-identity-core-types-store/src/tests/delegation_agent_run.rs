@@ -182,3 +182,143 @@ fn a_usable_agent_run_delegation_names_the_actor_and_every_other_state_names_non
         None
     );
 }
+
+fn caller(principal: &str, tenant: Option<&str>) -> IdentityStamp {
+    let mut stamp = IdentityStamp::for_actor(actor(principal, &["identity:self"]));
+    stamp.session_tenant = tenant.map(str::to_string);
+    stamp
+}
+
+// spec: MEDULLA-IDENTITY-R742.1
+#[test]
+fn a_person_records_an_agent_run_delegation_of_their_own_rights_and_nothing_wider() {
+    let mut store = store_in(AuthMode::Local);
+    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
+    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    let own = |mutate: &dyn Fn(&mut DelegationRecord)| {
+        let mut shaped = agent_run(&alice);
+        shaped.operations = ["kg:read".to_string()].into_iter().collect();
+        mutate(&mut shaped);
+        shaped
+    };
+    let attempt = |store: &mut IdentityStore,
+                   id: &str,
+                   delegation: DelegationRecord,
+                   stamp: &IdentityStamp| {
+        store.apply(&record(id, delegation), stamp, &ctx_at(NOW))
+    };
+    let alice_in_tenant = caller(&alice, Some(TENANT));
+
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:other",
+            own(&|d| d.principal = bob.clone()),
+            &alice_in_tenant
+        ),
+        Err(IdentityRefusal::DelegationNotSelf),
+        "a person delegates only their own rights"
+    );
+    let mut through_a_delegation = alice_in_tenant.clone();
+    through_a_delegation.actor.delegated = true;
+    assert_eq!(
+        attempt(&mut store, "d:chain", own(&|_| {}), &through_a_delegation),
+        Err(IdentityRefusal::DelegationNotSelf),
+        "a delegated actor cannot delegate again"
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:tool",
+            own(&|d| {
+                d.kind = DelegationKind::ToolTask;
+                d.run_id = None;
+                d.operations.clear();
+                d.tool = "kg:read".to_string();
+            }),
+            &alice_in_tenant
+        ),
+        Err(IdentityRefusal::DelegationNotSelf),
+        "only an agent run is self-recorded"
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:tenant",
+            own(&|_| {}),
+            &caller(&alice, Some("tenant-b"))
+        ),
+        Err(IdentityRefusal::DelegationTenantMismatch)
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:notenant",
+            own(&|_| {}),
+            &caller(&alice, None)
+        ),
+        Err(IdentityRefusal::DelegationTenantMismatch)
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:long",
+            own(&|d| d.expires_at = NOW + MAX_SELF_DELEGATION_LIFETIME_MS + 1),
+            &alice_in_tenant
+        ),
+        Err(IdentityRefusal::DelegationTooLong)
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:wide",
+            own(&|d| {
+                d.operations.insert("kg:admin".to_string());
+            }),
+            &alice_in_tenant
+        ),
+        Err(IdentityRefusal::DelegationExceedsGrants),
+        "an operation the caller does not hold is refused"
+    );
+    assert_eq!(
+        attempt(
+            &mut store,
+            "d:invalid",
+            own(&|d| d.run_id = None),
+            &alice_in_tenant
+        ),
+        Err(IdentityRefusal::InvalidRequest),
+        "the record shape rules still apply"
+    );
+    let no_scope = IdentityStamp::for_actor(actor(&alice, &[]));
+    assert_eq!(
+        store.authorize(&record("d:x", own(&|_| {})), &no_scope, &TestRegistry),
+        Err(IdentityRefusal::NotAuthorized),
+        "a caller without identity:self or identity:admin is refused"
+    );
+    assert!(store
+        .delegation_state("d:long", TENANT, NOW, &TestRegistry)
+        .is_none());
+
+    // The bounded record at the limit is accepted, and an administrator is unchanged.
+    attempt(
+        &mut store,
+        "d:ok",
+        own(&|d| d.expires_at = NOW + MAX_SELF_DELEGATION_LIFETIME_MS),
+        &alice_in_tenant,
+    )
+    .unwrap();
+    assert_eq!(
+        store
+            .delegated_actor("d:ok", TENANT, NOW, &TestRegistry)
+            .map(|actor| actor.principal),
+        Some(alice.clone())
+    );
+    attempt(
+        &mut store,
+        "d:admin",
+        own(&|d| d.principal = bob.clone()),
+        &admin(),
+    )
+    .unwrap();
+}
