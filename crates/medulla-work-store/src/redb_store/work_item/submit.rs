@@ -1127,6 +1127,7 @@ mod tests {
     /// MEDULLA-UNIFIED-DATA-PLANE-R766: a near miss of an admitted kind is still
     /// refused, and the registry has no duplicate wire string.
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766.1
     #[test]
     fn near_miss_kinds_still_refuse_and_the_registry_has_no_duplicates() {
         let temp = open("near-miss-kind");
