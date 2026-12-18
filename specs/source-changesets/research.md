@@ -61,7 +61,7 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 ## Assumptions
 
 - A-1: Every source method enters through one dispatch arm. Status: resolved-by-fact `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:189`. Decision: rows cite this arm, not a second route file.
-- A-2: The path grants of `SetPathGrant` are the one authorization source for path reads. Status: resolved-by-fact `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs`. Decision: `ListPathGrants` decodes the same rows.
+- A-2: The path grants of `SetPathGrant` are the one authorization source for path reads. Status: resolved-by-fact `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs:709`. Decision: `ListPathGrants` decodes the same rows.
 - A-3: The gate rows describe target behaviour that the code does not hold yet. Status: decided D-6. Decision: clauses state the row text, and status stays computed.
 - A-4: A refusal code may appear in a row before the code emits it. Status: decided D-8. Decision: the planned codes stay in the rows that own them.
 

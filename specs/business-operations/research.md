@@ -31,8 +31,8 @@
 
 ## Assumptions
 
-- A-1: A rule never reads a clock or a random source. Status: resolved-by-fact `crates/medulla-numeric-business/tests/business_no_clock.rs`. Decision: the caller supplies the as-of time in every evaluation.
-- A-2: A stored query runs under the caller's read scope. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/read_scope.rs`. Decision: the digest adds no scope logic of its own.
+- A-1: A rule never reads a clock or a random source. Status: resolved-by-fact `crates/medulla-numeric-business/tests/business_no_clock.rs:55`. Decision: the caller supplies the as-of time in every evaluation.
+- A-2: A stored query runs under the caller's read scope. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/read_scope.rs:165`. Decision: the digest adds no scope logic of its own.
 - A-3: The pack carries no jurisdiction data. Status: decided D-1. Decision: holiday calendars and tax regimes are facts the operator ingests.
 - A-4: A rule's configuration lives only in `:ruleParameters`. Status: decided D-2. Decision: the rule digest covers exactly what the engine evaluates.
 

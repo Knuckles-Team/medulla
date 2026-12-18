@@ -25,7 +25,7 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 
 ## Assumptions
 
-- A-1: Every graph composes the core sources of `GraphSchemaSources::default()`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: declaration rows trigger on core schema composition.
+- A-1: Every graph composes the core sources of `GraphSchemaSources::default()`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:489`. Decision: declaration rows trigger on core schema composition.
 - A-2: Only the contract shape names a code in its violation message. Status: resolved-by-fact `crates/medulla-core/ontology/commercial-v1.shapes.ttl:19`. Decision: R003.5 names the two message codes, and the other shape rows state `Refuses: none.`
 - A-3: The served methods reach handlers only after the dispatch chokepoint admits the caller. Status: decided D-8. Decision: authz cells cite the served row that tests the boundary.
 - A-4: The connector file `container.ttl:83` cited by R002.4 lives in the connector repository. Status: decided D-9. Decision: the shared IRI is proven by the bound declaration test in this repository.

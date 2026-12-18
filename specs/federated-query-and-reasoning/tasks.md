@@ -578,3 +578,6 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T572 [US1] MEDULLA-FEDERATED-QUERY-R758.1 add the `LEFT JOIN` head, `JoinKind` on `PlanNode` and the `present_<name>` columns of `unmatched_join`. Bound test: `crates/medulla-exec/src/dag_exec.rs::tests::a_left_join_keeps_every_row_and_marks_each_side`. Size: M, 1 PR, 4 hours.
 - [ ] T573 [US1] MEDULLA-FEDERATED-QUERY-R758.2 add the `ANTI JOIN` head and the `missing` column of `unmatched_join`. Bound test: `crates/medulla-exec/src/dag_exec.rs::tests::an_anti_join_keeps_the_rows_a_side_lacks_and_names_the_side`. Size: M, 1 PR, 2 hours.
 - [ ] T574 [US1] MEDULLA-FEDERATED-QUERY-R758.3 add the `RETURN binding.column AS name` item, the lexer `Dot` token, `CellAlias` and the source-qualified cells of the foreign read. Bound test: `crates/medulla-plan-uql/src/uql/tests/program.rs::a_return_alias_names_the_cell_one_join_input_supplied`. Size: M, 1 PR, 5 hours.
+- [ ] T575 [US3] MEDULLA-FEDERATED-QUERY-R608.7 Served OwlReason names its own cost: a start line and a finish line in `handle_owl_reason`
+- [ ] T576 [US1] MEDULLA-FEDERATED-QUERY-R731.1 An analytical job records the version it read: `ReproducibilityManifest.read_snapshot_version`
+- [ ] T577 [US1] MEDULLA-FEDERATED-QUERY-R731.2 Planned: an as-of read for analytical jobs and bounded batch publication of their results

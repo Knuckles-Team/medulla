@@ -75,7 +75,7 @@ sessions replay against equal envelopes without a second registry.
 
 ## Assumptions
 
-- A-1: The world view is one ontology module, not a separate spatial module. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: the spatial terms live in `worldview-v1.ttl` (MEDULLA-WORLD-VIEW-R001).
+- A-1: The world view is one ontology module, not a separate spatial module. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1737`. Decision: the spatial terms live in `worldview-v1.ttl` (MEDULLA-WORLD-VIEW-R001).
 - A-2: Derived placement is never stored. Status: resolved-by-fact `medulla/world_view.py:78`. Decision: only `OverrideStore` writes, and the placement is computed on each read.
 - A-3: The tenant and principal come from the connection. Status: resolved-by-fact `medulla/world_view.py:139`. Decision: no call carries a tenant parameter.
 - A-4: The engine gains no spatial method. Status: decided D-1. Decision: the envelope is a client read over `GetNodesByLabel`.
