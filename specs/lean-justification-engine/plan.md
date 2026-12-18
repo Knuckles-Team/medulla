@@ -107,3 +107,37 @@ none
 
 - lean-mcp: the checker worker, the elaborated type digest and its rendering, the toolchain digest and the run id are `CONN-LEAN-MCP` rows; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R012`. Also, `CONN-LEAN-MCP-R001` owns the `lean_check` tool and the seven receipt fields; the engine side is `MEDULLA-LEAN-JUSTIFICATION-R001` and the seam row `MEDULLA-LEAN-JUSTIFICATION-R007`. The arbora door routes the call to the connector and files no operation row — the justification method stays engine-internal (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 7); an operation row and error mapping are filed only when a served consumer emerges. Document: [contracts/lean-check-receipt-seam.md](contracts/lean-check-receipt-seam.md).
 - Network check: MEDULLA-LEAN-JUSTIFICATION-R011.1 consumes CONN-LEAN-MCP-R033 (contracts/network-check.md).
+
+## 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R008.1 -->
+- MEDULLA-LEAN-JUSTIFICATION-R008.1: the edge theorem models the standing as a pure function of a bound hash and a current hash over the existing `proof_standing`, bound to its source files by `covers`; a model that re-states the whole claims store was rejected as too large to keep in step with the code.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R008.1 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R008.2 -->
+- MEDULLA-LEAN-JUSTIFICATION-R008.2: the answers theorem has a two-constructor `Standing` so that a downgrade to a refuted state is not expressible, which is stronger than a negative test; a three-valued standing with a `refuted` constructor was rejected because the engine never grants it from a missing proof.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R008.2 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R012 -->
+- MEDULLA-LEAN-JUSTIFICATION-R012: the five bindings run in one fixed order inside one function so the first failure names the code, and the pin is read from the engine; accepting the receipt's own toolchain digest was rejected because a worker could then name any toolchain.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R012 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R009 -->
+- MEDULLA-LEAN-JUSTIFICATION-R009: the predicate lives in `medulla-types` beside the receipt so the claims, binding and listing paths call one function; keeping a copy of the axiom list in the claims crate was rejected because three predicates already disagreed before this row.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R009 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R010 -->
+- MEDULLA-LEAN-JUSTIFICATION-R010: the audit helper hashes identifiers and digests and never the statement, so the chain holds no theorem text; auditing only accepted answers was rejected because a refused receipt is the evidence of a misbehaving worker.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R010 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R011.1 -->
+- MEDULLA-LEAN-JUSTIFICATION-R011.1: the parser takes the connector's text from the design event and the engine does no call, because the engine never reaches the connector (R001); keeping a second tool call in a door transport was rejected as the outbound path R001 deletes.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R011.1 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R011.2 -->
+- MEDULLA-LEAN-JUSTIFICATION-R011.2: the level rides an optional field of the existing `Evidence` struct, which is a struct and not an enum, so there is no second store and no variant to add; a separate network-claim table was rejected as a second evidence path.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R011.2 -->
+
+<!-- frag:MEDULLA-LEAN-JUSTIFICATION-R011.3 -->
+- MEDULLA-LEAN-JUSTIFICATION-R011.3: the set is the pin plus an operator list read once at start, and a receipt for a new job must still carry the pin; letting the set grow from received receipts was rejected because a worker could widen its own acceptance.
+<!-- /frag:MEDULLA-LEAN-JUSTIFICATION-R011.3 -->

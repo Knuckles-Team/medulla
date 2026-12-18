@@ -13,7 +13,7 @@ The engine never calls the connector or the door. A checker worker, built on the
 
 ## Wire shape
 
-The claimed job carries `claim_id`, `theorem_statement`, `statement_digest`, `check_target { project_dir, file, declaration }` and `generation`. The receipt carries `checker_id` (`lean4`), `toolchain_version`, `toolchain_digest` (lowercase-hex SHA-256 of the trimmed `lean --version` output), `declaration`, `statement_digest` (copied from the job), `type_digest` (lowercase-hex SHA-256 of the declaration's elaborated type rendering), `artifact_digest`, `axioms` (every axiom `#print axioms` reports), `has_sorry`, `verdict` and `checker_run_id` (1 to 128 printable characters).
+The claimed job carries `claim_id`, `theorem_statement`, `statement_digest`, `check_target { project_dir, file, declaration }` and `generation`. The receipt carries `checker_id` (`lean4`), `toolchain_version`, `toolchain_digest` (lowercase-hex SHA-256 of the trimmed `toolchain_version` string (the bare version, `4.37.1` for the pinned release, that the connector extracts from `lean --version`)), `declaration`, `statement_digest` (copied from the job), `type_digest` (lowercase-hex SHA-256 of the declaration's elaborated type rendering), `artifact_digest`, `axioms` (every axiom `#print axioms` reports), `has_sorry`, `verdict` and `checker_run_id` (1 to 128 printable characters).
 
 ## Refusal codes
 
