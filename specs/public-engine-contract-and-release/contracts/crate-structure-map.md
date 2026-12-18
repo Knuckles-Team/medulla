@@ -202,6 +202,14 @@ The check bans these phrases in a crate description: `moved partition of`, `spli
 | 4 | `medulla-semantic-index`, `medulla-semantic-index-service`, `medulla-ann-codes` | one semantic index |
 | 5 | `medulla-persistence-ops`, `medulla-persistence-shardops` | both hold shard migration, resharding and backup |
 
+## H. The `medulla-types` module pin (R085.4)
+
+`tests/test_types_slices.py` is deleted by `MEDULLA-CONTRACT-R090`, so its pin moves here. `medulla-types` holds exactly these 15 stay-set modules at the end of change 5: `contract`, `msgpack`, `types`, `keyset_page`, `tenant_cursor`, `runtime_limit`, `lease_vocab`, `concept_id`, `evidence_class`, `modality`, `durable_unit`, `durability_class`, `delta`, `transition_refused`, `test_support`.
+
+The 50 modules below are still in the crate at head and are the debt: the target is 0, each leaves in the row that owns its destination crate, and a module that is in neither list fails `CRATE_TYPES_MODULE_UNPINNED`.
+
+`access_request_machine`, `archimate_exchange`, `capability_machine`, `change_request_machine`, `claim_machine`, `clock`, `code_explanation`, `code_map`, `contradiction_machine`, `deployment_profile`, `design_read`, `durable_unit_machine`, `edit_machine`, `finance_forecast`, `gap_machine`, `gap_topic_machine`, `geo_task_machine`, `glossary_term_machine`, `harness_session`, `ingest_lanes`, `ingest_machine`, `ingest_materialize`, `ingest_throughput`, `knowledge_bundle`, `materialization_status_machine`, `node_body`, `numeric_kernel`, `ontology_base`, `ontology_proposal_machine`, `participant_refusals`, `policy_document`, `process_exchange`, `process_import`, `profile_grant_machine`, `projection_read`, `proof`, `quality_rule_machine`, `reservation_machine`, `retrieval`, `retrieval_round`, `row_change`, `run_trace_export`, `semantic_enrichment`, `shape_report`, `spec_report`, `tenant_identity`, `throughput_machine`, `unified_row`, `usage_limits`, `viewport`
+
 ## Provider and consumer
 
 Provider: medulla MEDULLA-CONTRACT-R085
@@ -230,6 +238,7 @@ None. The map renames build crates and moves tests; no served method, request fi
 | `THIRD_PARTY_PATCH_UNDOCUMENTED` | R085.10 | `scripts/third_party_sources.py` |
 | `FACADE_HOLDS_LOGIC` | R085.11 | `scripts/check_crate_graph.py` |
 | `CRATE_BOUNDARY_UNSTATED` | R085.12 | `scripts/crate_overlap_report.py` |
+| `CRATE_TYPES_MODULE_UNPINNED` | R085.4 | `tools/xtask/src/crate_names.rs` |
 
 ## Authoritative types
 
