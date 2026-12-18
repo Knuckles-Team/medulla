@@ -1488,7 +1488,7 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - A-1: Every decision method enters through one router arm. Status: resolved-by-fact `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283`. Decision: rows name this arm as the head of each caller chain.
 - A-2: Each question kind has exactly one family. Status: resolved-by-fact `crates/medulla-h-decide/src/decide/family/registry.rs:104`. Decision: a new kind adds one family file and no second route.
 - A-3: A refusal code reaches the wire only when a family table registers it. Status: resolved-by-fact `crates/medulla-decision-types/src/decision/code_registry.rs:305`. Decision: rows name registered codes, see D-3.
-- A-4: A knob takes its value from the pinned decision policy. Status: resolved-by-fact `crates/medulla-decision-run-types/src/decision/knob_families.rs`. Decision: rows name the knob family, never a compiled constant.
+- A-4: A knob takes its value from the pinned decision policy. Status: resolved-by-fact `crates/medulla-decision-run-types/src/decision/knob_families.rs:12` (the `REGISTRY` of knob families). Decision: rows name the knob family, never a compiled constant.
 - A-5: A row whose kernel exists but has no production caller is still undelivered. Status: decided D-1. Decision: the row keeps its chain and its delivery wires the caller.
 - A-6: A row that names a bench group needs that group to exist. Status: decided D-2. Decision: the bench clause stays and its delivery adds the group.
 - A-7: A served path may validate before the kernel and shadow kernel codes. Status: decided D-4. Decision: the served reading holds for the listed rows.

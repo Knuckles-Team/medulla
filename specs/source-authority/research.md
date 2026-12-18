@@ -54,10 +54,10 @@
 
 ## Assumptions
 
-- A-1: Arbora supplies a verified principal and tenant on every served request. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs`. Decision: the handler scopes the registry by the verified carrier.
+- A-1: Arbora supplies a verified principal and tenant on every served request. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs:155` (the handler takes the carrier from the read authority and derives the tenant at `:161`). Decision: the handler scopes the registry by the verified carrier.
 - A-2: The owner-scoped foreign catalog is the only registry of connected sources. Status: resolved-by-fact MEDULLA-FEDERATED-QUERY-R013. Decision: MEDULLA-SRC-AUTH-R004.6 builds the connected view from it only.
 - A-3: The identity registry generates the approver scope. Status: resolved-by-fact `crates/medulla-identity-core-types/src/identity.rs:178`. Decision: MEDULLA-SRC-AUTH-R003.1 names the generated scope.
-- A-4: A connector never makes an authority row effective. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: pack and ingestion origins stay proposals.
+- A-4: A connector never makes an authority row effective. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:718` (a truthy `vg:approved` triple is refused at the attach seam, MEDULLA-SRC-AUTH-R003.2). Decision: pack and ingestion origins stay proposals.
 - A-5: The served hot-path tests need a governed-ledger harness. Status: decided D-1. Decision: MEDULLA-SRC-AUTH-R003.6 builds it as test code only.
 - A-6: Sync keeps no second store. Status: resolved-by-fact `crates/medulla-virtual-graph/src/source_sync.rs:293`. Decision: the sync batch carries state and changes as one graph write.
 

@@ -41,8 +41,8 @@
 
 ## Assumptions
 
-- A-1: The orchestration terms load through the existing core source list, with no new loader. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: every ontology row reuses `core_specs` and `compose_validated_sources`.
-- A-2: A run trace has one write path. Status: resolved-by-fact `crates/medulla-h-graph-ops/src/harness_admission.rs`. Decision: run-trace, step, window, unit and gap checks extend `harness_add_node_admission`, and no second trace store exists.
+- A-1: The orchestration terms load through the existing core source list, with no new loader. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1161` (`core_specs`). Decision: every ontology row reuses `core_specs` and `compose_validated_sources`.
+- A-2: A run trace has one write path. Status: resolved-by-fact `crates/medulla-h-graph-ops/src/harness_admission.rs:1122` (`harness_add_node_admission`). Decision: run-trace, step, window, unit and gap checks extend `harness_add_node_admission`, and no second trace store exists.
 - A-3: Per-turn usage needs its own record. Status: decided D-1. Decision: timings ride `RunCompletionInput.timings` and the session read derives turns.
 - A-4: Harness vocabulary refusals use upper-snake wire codes. Status: decided D-3. Decision: the codes stay as the code emits them, and the affected rows name them in Outcome.
 - A-5: A cited `file:line` stays current. Status: decided D-4. Decision: cites follow the code at this revision, and the row text was corrected where it drifted.

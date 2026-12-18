@@ -91,6 +91,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T083 [US2] MEDULLA-TYPED-PACKS-R049 contract_pin is carried as an opaque Graft SDK claim
 - [ ] T084 [US2] MEDULLA-TYPED-PACKS-R050 Per-entry contract_version replaces package-version pinning
 - [ ] T085 [US2] MEDULLA-TYPED-PACKS-R051 Composable per-graph schema source sets
+- [ ] T378 [US2] MEDULLA-TYPED-PACKS-R051.1 A schema read never takes the graph's write lane, and composition runs before it
+- [ ] T379 [US2] MEDULLA-TYPED-PACKS-R051.2 A native RDF write is checked against the neighbourhood its policy reaches
 - [ ] T086 [US2] MEDULLA-TYPED-PACKS-R052 No pack-specific stand-in for pending schema authority
 - [ ] T087 [US2] MEDULLA-TYPED-PACKS-R053 Visible-staleness snapshot for non-pack schema attach
 - [ ] T088 [US2] MEDULLA-TYPED-PACKS-R054 One topic per Agent Library outbox consumer
