@@ -53,12 +53,138 @@ connector (CONN-ADB-MANAGER-R002).
 - Source-adapter lifecycle: SCION-SOURCE-INGEST-R001 (stages, checkpoints, bounded pages).
 - CAD frame sources: CONN-BLENDER-CONNECTOR-R002 (the proxied served surface) and CONN-CRAFT-SUITE-API-R004 (the native content contract).
 
+## World-model class
+
+Questions asked before the world-model rows (R011 to R018): what does the
+class of joint-embedding predictive world models over panoramic imagery
+consume and produce, how is it used for control, and what must a database
+hold and a runtime serve for it. The numbers below are working figures
+for the class; a measurement on this platform replaces each of them.
+
+### What the image-level members of the class are
+
+- They learn dense features of one image by predicting, in latent space,
+  the features of the same physical directions seen from another
+  orientation. A masked student view and an unmasked slowly-updated
+  target view are encoded by two copies of one transformer encoder; a
+  predictor fills the hidden positions. No pixel is reconstructed.
+- Input: an equirectangular RGB panorama, 2:1, resampled to 256 x 512 for
+  the student and 384 x 768 for the target; patches of 16 give a 16 x 32
+  token grid (512 tokens). The student view is rotated by a random 3D
+  rotation known to the trainer; the rotation, not an estimated depth,
+  aligns student tokens to target directions.
+- Masking on the sphere: rectangles of whole patches, one per quadrant of
+  the grid, with the hidden and visible tokens each weighted by the solid
+  angle they cover (proportional to the sine of the colatitude), and the
+  longitude axis treated as periodic.
+- Output: a dense feature grid of 16 x 32 x 1024 values per image (about
+  1 MiB at half precision, 2 MiB at 32-bit); only patch tokens are used
+  downstream; heads for segmentation, depth, normals, restoration and
+  retrieval are trained on the frozen encoder. The target encoder and the
+  predictor are discarded at inference.
+- It has no video, no inertial or joint input, no action input and no
+  planner. It is a perception encoder, and the whole of its output is a
+  per-frame tensor grid.
+- Training data: tens of thousands of panoramas (one pass over about
+  85 thousand), referenced by a manifest of image paths with content
+  hashes, trained on one node with one to eight accelerators in
+  bfloat16, with deterministic seeds and a resumable checkpoint.
+- Runtime: a tensor framework with attention, rotary position encoding,
+  layer normalisation, gated or plain MLPs, bilinear grid sampling with
+  circular padding for training, and gather. Weights are released as a
+  plain tensor checkpoint of about 300 million parameters (roughly
+  0.6 GB at half precision); no portable graph export is provided.
+  Encoder inference at 512 tokens costs about 0.3 teraflop per image;
+  GPU memory for inference is a few gigabytes.
+
+### What the action-conditioned members add
+
+- A video encoder over tubelets of frames (tens of frames at a low frame
+  rate, 4 Hz is typical for manipulation data) produces a latent per
+  frame or tubelet; a second predictor, conditioned on the sequence of
+  actions and proprioceptive states, predicts the next latent states
+  autoregressively with block-causal attention. The action is a short
+  vector, for manipulation the end-effector pose delta plus gripper
+  state (width 7 is typical). Training uses tens to hundreds of hours of
+  unlabeled robot video first, then a small amount of action-labeled
+  data (tens of hours) for the predictor.
+- Planning is model-predictive control in latent space. A sampler
+  (typically the cross-entropy method) proposes a population of action
+  sequences over a short horizon (about 1 to 8 steps), the predictor
+  rolls each out, the energy of a rollout is the L1 or cosine distance
+  between its predicted latent and the latent of a goal image (or a
+  weighted sum over steps), the best sequences refit the sampler, and
+  after a few iterations the first action or the first few actions
+  execute before replanning. A planning cycle is therefore hundreds of
+  predictor passes plus one encoder pass of the current observation and
+  one of the goal.
+- Consequence for a database: the data are token grids per frame and
+  tubelet, action vectors per step, predicted token grids per rollout
+  step, scalar energies, and the realised outcomes that score them.
+
+### Consequences for the engine (measured against this repository)
+
+- Storage volume. A 16 x 32 x 1024 half-precision grid is 1 MiB per
+  frame: 30 MiB per second at 30 Hz, about 108 GB per hour per camera,
+  and 14 GB per hour at 4 Hz. Retaining every grid at video rate is not
+  the design: the latent record keeps the grid for a bounded window and
+  keeps tile-pooled vectors (at most 4096 wide, the maintained index
+  ceiling) with product-quantised codes for search (R013.2). Eight
+  bytes of code per 128 dimensions makes 64 bytes per 1024-wide tile
+  vector, 32 KiB per frame.
+- Element types. The tensor modality stores only 32 and 64 bit floats,
+  32 and 64 bit integers and bytes (`crates/medulla-tensor/src/tensor.rs:14`).
+  Half-precision and 8-bit storage is a prerequisite (R013.1).
+- Compute. Encoding a frame is about 0.3 teraflop. A host without AVX2
+  runs a few tens of gigaflops per core, so a CPU encoder takes seconds
+  per frame there; the encoder belongs on an accelerator or a remote
+  tensor endpoint, while predictors, heads and cost networks of a few
+  tens of millions of parameters fit the CPU runtime (MEDULLA-MODEL-SERVING).
+  A planning cycle of 256 candidates over a horizon of 8 is about 2000
+  predictor passes and is accelerator work for any non-trivial predictor.
+- Alignment. Camera, inertial, joint and action streams run at different
+  rates and clocks; the engine already aligns multi-rate series to a
+  declared grid with a validity mask (`Op::SensorAlign`) and estimates
+  clock offset and drift (R008). The episode (R012) composes them.
+- Geometry. Rotations are unit quaternions in the scene graph
+  (`crates/medulla-graph-core/src/scene.rs:85`) and the frame tree of R006;
+  great-circle distance exists for WGS84 points only
+  (`crates/medulla-geo/src/geodesic.rs:33`). Direction, solid-angle and
+  tile re-addressing on the unit sphere do not exist (R011.1).
+- Provenance. Every latent must name the weights and the input that made
+  it; the engine has an experimental trained-model class
+  (`MEDULLA-DATAPLAT-VOCAB-R004.4`) and no registry of weights (see the
+  model-serving research).
+- Honest limit. An image-level encoder predicts features of views, not
+  the consequence of actions. A store that holds its latents can support
+  surprise queries only once a predictor of the action-conditioned kind
+  supplies predictions; R014 to R016 are written for that class and are
+  exercised with fixtures until such a model is registered.
+
+### Grounding for the world-model rows
+
+- Image artifacts and regions: `crates/medulla-image/src/image.rs:33` and `:69`; the contract impl `crates/medulla-image/src/contract.rs:60`.
+- Tensor type and blob codec: `crates/medulla-tensor/src/tensor.rs:14` and `:131`; `crates/medulla-tensor/src/blob.rs:21`; store `crates/medulla-tensor/src/store.rs:57`.
+- Aligned reads: `crates/medulla-exec/src/exec.rs:1328`, `crates/medulla-tsdb/src/fusion.rs:170`, `crates/medulla-tensor/src/fusion.rs:46`.
+- Trajectory store: `crates/medulla-graph-core/src/graph/core_trajectory.rs:100`.
+- Index limits: `crates/medulla-index-types/src/embedding.rs:26` (16384 generic) and `:32` (4096 maintained); search `crates/medulla-ann/src/hnsw.rs:263`; product-quantised index `crates/medulla-ann/src/ivfpq.rs:112`.
+- Series, change points: `crates/medulla-tsdb/src/store.rs:908`, `crates/medulla-tsdb/src/changepoint.rs:34`.
+- Lake snapshots and table log: `crates/medulla-lake/src/snapshot.rs:115`, `crates/medulla-lake/src/iceberg.rs`.
+- Sandboxed functions: `crates/medulla-wasm/src/lib.rs:167` and `:305`.
+- Decisions: `crates/medulla-h-decide/src/decide/stat_decide.rs:87`.
+- Change stream and ROS 2 transport: `crates/medulla-server-cdc/src/cdc.rs`, `crates/medulla-wire-msg/src/ros2_bridge.rs:1`.
+
 ## Assumptions
 
 - A-1: The modality contract is the one door a new data modality enters. Status: resolved-by-fact `crates/medulla-modality/src/contract.rs:232`. Decision: every robotics modality implements `ModalityContract` and registers a descriptor; no parallel row format.
 - A-2: The Records surface admits device batches with a batch digest and checkpoint. Status: resolved-by-fact `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:520`. Decision: R009 reuses the surface and its digest rule; no new ingest route.
 - A-3: The two connector repos the direction names for serial streams and pin maps do not exist in the organization. Status: decided D-3. Decision: record the gap (Gap sweep, non-goals); specify the store boundary and the contracts only; the device-side rows are filed when the owner repos exist.
 - A-4: The ROS 2 transport features exist and carry topics without a new transport. Status: resolved-by-fact `Cargo.toml:1101`. Decision: recording ingestion and live dispatch ride the bridge and the DDS leg; the family adds no transport code.
+
+- A-5: Latents are tensors with provenance and are not graph properties. Status: resolved-by-fact `crates/medulla-tensor/src/blob.rs:21`. Decision: R013 stores the grid as a content-addressed tensor blob and the record holds the references.
+- A-6: The maintained index ceiling is 4096 dimensions. Status: resolved-by-fact `crates/medulla-index-types/src/embedding.rs:32`. Decision: R013.2 pools a token grid to per-tile vectors within the ceiling; the full grid stays a blob and wider vectors stay on the exact path.
+- A-7: No model of the action-conditioned kind is registered at this base. Status: decided D-10. Decision: R014 to R016 are specified for the class and tested with fixtures; no row claims a particular model's accuracy.
+- A-8: The served door owns approval and effect. Status: resolved-by-fact `ARBORA-OPS-R009` (one invoke pipeline for authority, effect and audit). Decision: R016 records a proposal and links a receipt; it adds no execution.
 
 ## Gap sweep
 
@@ -90,6 +216,13 @@ connector (CONN-ADB-MANAGER-R002).
 - D-8: "Dispatch" in R004 means admit-and-route: the reader splits the recording into topics by its message index and hands each topic's byte ranges to its owning store without decoding payloads in the recording step; decoding and indexing run at the owning store's own rates (R005's replay rate for series, R001's tile rate for point clouds) after admission. The 5000 ms budget bounds admit-and-route only. Rejected: relaxing the budget to cover decoding (it would hide the per-store rates, which the other rows already budget).
 - D-4: Every benchmark is a new key in `crates/medulla-plan/benches/thresholds.json` with the baseline recorded on first run, the pattern the federated-query rows established.
 
+- D-9: The engine records action proposals and never executes them. Rejected: an engine-side actuation method behind a feature — the served door already owns approval, effect and audit in one pipeline, and a second path to a robot is a second place to forget a safety check.
+- D-10: The world-model prediction rows (R014 to R016) are specified for the action-conditioned class and tested with fixtures. Rejected: waiting for a registered model — the data model is what lets a model be evaluated, and the fixture tests prove it without one.
+- D-11: Latent grids are retained for a bounded window and tile-pooled vectors are kept for search. Rejected: indexing every token of every frame — 512 vectors per frame at 30 Hz is 15360 vectors per second per camera.
+- D-12: Element types F16, Bf16 and I8 land in the existing tensor crate with a versioned blob tag. Rejected: storing half-precision tensors as byte tensors with the type in a side field — the type would be invisible to slice, reduce and the planner.
+- D-13: The sphere kernel lands in `crates/medulla-geo`, beside the great-circle distance and the quaternion-bearing frame types it composes. Rejected: a new crate (crate limits) and `medulla-image` (geometry is not image decoding).
+- D-14: Training manifests split by episode. Rejected: splitting by frame — neighbouring frames of one episode are near-duplicates and a frame split leaks the test set into training.
+
 ## Alternatives
 
 - A second blob store for scans and recordings. Rejected: the served blob layer is content-addressed and immutable; a second store would fork the evidence spine.
@@ -97,6 +230,10 @@ connector (CONN-ADB-MANAGER-R002).
 - A new crate for the frame tree. Rejected: the constitution's crate limits; `medulla-geo` owns the transform types the tree needs.
 - Guessing a CRS when a scan declares none. Rejected: a refused join is honest; a guessed frame is a silent wrong answer.
 - Recording ingestion depending on clock alignment. Rejected: alignment reads the series recordings produce; the dependency would be a cycle (research R-2).
+
+- Treating a latent grid as a vector column of the semantic index. Rejected: 512 x 1024 values per row exceeds the maintained width and loses the tile structure the direction queries need.
+- A separate time-series for every latent channel. Rejected: the channels are one tensor; the series carries the scalar error and gap signals only.
+- Computing prediction error at query time. Rejected: the error is a function of two immutable records, so storing it once makes surprise queries scans of a series instead of recomputation.
 
 ## Review
 
@@ -116,3 +253,7 @@ connector (CONN-ADB-MANAGER-R002).
 - R-12: R009's authz cell said the row grants no access although INGEST_DEVICE_UNKNOWN is an identity boundary; the cell now cites it. Closed by: MEDULLA-ROBOTICS-MODALITIES-R009
 - R-13: R001's partial-failure cell says a parse failure "leaves nothing behind", but the blob goes to the served blob store and the typed rows to the rowset path, two stores with no named two-phase rule, so a failure after the blob write leaves an orphan blob. POINT_BLOB_DIGEST_MISMATCH also assumes the caller supplies an expected digest, which the row never says. Closed by: decided D-7
 - R-14: R004 promises a 1 GiB recording dispatched in 5000 ms at 256 MiB per topic, yet R005 requires 50 MiB/s replay throughput and R001 2 s per 10 M-point tile; ingest of 1 GiB in 5 s needs about 205 MiB/s, four times the replay rate, with no row saying where that bandwidth comes from. The budget is plausible only if "dispatch" means indexing the topics without decoding, which no row states. Closed by: decided D-8
+- R-10: The action proposal had an age but no machine, no check of the sequence against its own envelope, and named a read-only decision path as the place it lands. It is now one explicit machine (Proposed, Applied, Expired, Superseded, Withdrawn), the recorder stores an envelope verdict, a revoked model withdraws its proposals, and a separate write stores the record. Closed by: MEDULLA-ROBOTICS-MODALITIES-R016
+- R-11: Several shapes placed code in crates that cannot depend on what it needs (the sphere kernel on the scene graph, the episode module on the graph crate, the latent module on the model-serving crate). The sphere kernel now takes a plain quaternion, and the episode and latent glue sits in the executor layer that already composes the lower crates. Closed by: MEDULLA-ROBOTICS-MODALITIES-R013
+- R-12: The tensor row asked to bump a codec version tag that does not exist; the blob codec's first byte is the element type and an unknown tag already refuses. The row now adds tags and relies on that refusal. Closed by: MEDULLA-ROBOTICS-MODALITIES-R013.1
+- R-13: The robot profile row omitted two dependencies and left the tile index in or out unstated. It now lists them and excludes the tile index so latents stay on the exact path. Closed by: MEDULLA-ROBOTICS-MODALITIES-R010.1

@@ -59,3 +59,34 @@ estimates offset and drift per sensor against the common timeline and
 stamps every aligned row with its uncertainty. The uncertainty bound is
 one named setting (default 5 ms); an aligned read over the bound is a
 refusal, and the raw series is never rewritten by alignment.
+
+## World-model records (robotics-v1 extension)
+
+- `PanoramicImage` (core observation parent) — projection kind, size,
+  wrap flag, capture-frame orientation (unit quaternion), tile grid
+  rows and columns, image artifact digest.
+- `Episode` (core event parent) and `EpisodeChannel` — the window, the
+  recording, per channel its name, kind (camera, depth, inertial, joint,
+  proprioception, action, goal), rate, shape, unit and sensor clock.
+- `LatentState` — episode, step, model artifact digest, input digest, run
+  record, element type, grid (rows, columns, channels), blob address,
+  pooling declaration.
+- `PredictionRecord` — source step, target step, horizon, action sequence
+  reference, model artifact digest, predicted latent reference, metric,
+  state (pending or scored), error series key.
+- `PlanningCycle` and `Rollout` — start step, planner parameters;
+  per candidate the action tensor reference, predicted latent references,
+  per-step and total cost, energy function, goal reference, selected flag,
+  realised trajectory reference.
+- `ActionProposal` — the rollout, the action digest, the envelope, the
+  predicted outcome, the source step, the maximum age, the effect receipt
+  reference when delivered. States are recorded facts, never executed
+  here.
+- `TrainingManifest` — query, lake snapshot, ordered item digests, split
+  assignment, shuffle seed, manifest digest; edges `containsEpisode` and
+  `trainedOn`.
+
+Element types of tensors gain `F16`, `Bf16` and `I8` with a per-tensor
+scale; the blob tag is versioned and an unknown tag is refused.
+Error series are ordinary series keyed (episode, horizon, tile); gap
+records of the stream lane are series points with a reason.
