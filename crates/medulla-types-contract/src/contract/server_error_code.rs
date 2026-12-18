@@ -1040,6 +1040,8 @@ closed_error_codes! {
         /// MEDULLA-IDENTITY-R760.8: a governance record is written only by the System identity; the
         /// refusal names the record kind.
         PolicyDenied => "POLICY_DENIED",
+        /// MEDULLA-TYPED-PACKS-R102.8: a connector-surface node authors a property the engine stamps.
+        ContractShaclViolation => "CONTRACT_SHACL_VIOLATION",
         StateBudgetExceeded => "STATE_BUDGET_EXCEEDED",
         StatechartNoTransition => "STATECHART_NO_TRANSITION",
         /// MEDULLA-INCREMENTAL-VIEWS-R008.2: an incremental view disagreed with a recompute and fell back to recompute.
