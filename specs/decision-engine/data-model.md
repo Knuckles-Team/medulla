@@ -85,6 +85,16 @@ Row: `MEDULLA-DECISION-ENGINE-R911.1`. One record follows one root cause key fro
 | Escalated | close_case | Closed |
 | Escalated | age_out | Closed |
 | Escalated | attach | Escalated |
+| Escalated | offer_to_owner | AwaitingOwner |
+| AwaitingOwner | owner_yes | Remediating |
+| AwaitingOwner | owner_no | OwnerDeclined |
+| AwaitingOwner | timeout | Escalated |
+| AwaitingOwner | attach | AwaitingOwner |
+| AwaitingOwner | resolve_signal | Resolved |
+| OwnerDeclined | timeout | Escalated |
+| OwnerDeclined | attach | OwnerDeclined |
+| OwnerDeclined | close_case | Closed |
+| OwnerDeclined | resolve_signal | Resolved |
 
 Initial: `Received`.
 
@@ -92,7 +102,7 @@ Terminal: `Suppressed`, `Closed`.
 
 Refusal: `CASE_TRANSITION_REFUSED`, naming the machine, the state and the event.
 
-Illegal pairs: every pair of the 12 states and 25 events that the table does not list. That is 253 of 300 pairs. For example `Closed` accepts no event, `Suppressed` accepts no event, and `Remediating` refuses `approve`.
+Illegal pairs: every pair of the 14 states and 28 events that the table does not list. That is 335 of 392 pairs. For example `Closed` accepts no event, `Suppressed` accepts no event, and `Remediating` refuses `approve`.
 
 Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared`, `revert_approved` (a valid unspent proof read live) and `revision_matches` (live revision equals the recorded post-heal revision) on `rollback`; `playbook_matched` on `request_approval` and `auto_approve`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` and `reopen_budget` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
 

@@ -311,6 +311,9 @@ Every knob below is named by a spec row that declares it in `KNOB_TABLE` (a row 
 | `work.registered_kinds_max` | `MEDULLA-UNIFIED-DATA-PLANE-R766.2` | 256 | [1, 4,096] |  |
 | `worktree.hold_max_ms` | `MEDULLA-PLACEMENT-R786.11` | 14400000 | [60000, 86400000] | Tunable |
 | `worktree.hold_ttl_ms` | `MEDULLA-PLACEMENT-R786.11` | 7200000 | [60000, 86400000] | Tunable |
+| `alert.triage_deadline_critical_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 300 | [60, 3600] | Tunable |
+| `alert.triage_deadline_page_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 900 | [60, 7200] | Tunable |
+| `alert.owner_approval_ttl_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 1800 | [60, 86400] | Tunable |
 
 ## Wire shape
 
