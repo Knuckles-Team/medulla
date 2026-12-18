@@ -86,7 +86,7 @@ refusal, and the raw series is never rewritten by alignment.
   assignment, shuffle seed, manifest digest; edges `containsEpisode` and
   `trainedOn`.
 
-Element types: `F16` and `Bf16` (blob tags 5 and 6) belong to
+Element types: `Bf16` (blob tag 5) and `F16` (blob tag 6) belong to
 MEDULLA-FEDERATED-QUERY-R763 and R764; this family adds `I8` with a per-tensor
 scale (blob tag 7, layout `[7][ndim u32][shape u64 each][scale f32][i8 data]`);
 an unknown tag is refused `TENSOR_BLOB_DTYPE_UNKNOWN`.
