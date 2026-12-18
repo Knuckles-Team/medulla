@@ -801,6 +801,9 @@ async fn submit_scheduled_job(
     if record.task_kind == medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND {
         return enqueue_paper_intake(state, record, window_ms).await;
     }
+    if record.task_kind == medulla_jobs::schedule::AGENT_RUN_TASK_KIND {
+        return enqueue_agent_run(state, record, window_ms).await;
+    }
     let job = job_for_task_kind(&record.task_kind).map_err(|e| e.to_string())?;
     let spec = SubmitJobSpec {
         graph: graph.to_string(),
@@ -903,6 +906,68 @@ async fn enqueue_paper_intake(
         "goal_ids": goal_ids,
     }))
     .map_err(|error| error.to_string())?;
+    let (job_id, duplicate) = submit_queue_task(
+        state,
+        record,
+        PAPER_INTAKE_QUEUE,
+        medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND,
+        &run_id,
+        payload,
+        Some(u32::MAX),
+    )
+    .await?;
+    if duplicate {
+        eprintln!(
+            "{}: run {run_id} already holds a queue row",
+            medulla_jobs::schedule::PAPER_INTAKE_DUPLICATE_RUN
+        );
+    }
+    Ok(job_id)
+}
+
+/// Enqueue the one `agent_run` task of the window (MEDULLA-PLACEMENT-R751.762.1): its payload names
+/// the run id, the schedule, the cycle boundary and the originator the run acts for, and its
+/// idempotency key is the run id, so a repeated firing of the same window writes nothing. The
+/// queue row is the only write; the consumer that claims the task runs the agent.
+async fn enqueue_agent_run(
+    state: &Arc<RwLock<ServerState>>,
+    record: &ScheduleRecord,
+    window_ms: u64,
+) -> Result<String, String> {
+    let schedule_id = ScheduleRecord::node_id(&record.tenant, &record.name);
+    let run_id = paper_intake_run_id(&schedule_id, window_ms);
+    let payload = serde_json::to_string(&json!({
+        "kind": medulla_jobs::schedule::AGENT_RUN_TASK_KIND,
+        "run_id": run_id,
+        "schedule": record.name,
+        "cycle_boundary_ms": window_ms,
+        "originator": record.originator,
+    }))
+    .map_err(|error| error.to_string())?;
+    submit_queue_task(
+        state,
+        record,
+        medulla_jobs::schedule::AGENT_RUN_QUEUE,
+        medulla_jobs::schedule::AGENT_RUN_TASK_KIND,
+        &run_id,
+        payload,
+        None,
+    )
+    .await
+    .map(|(job_id, _)| job_id)
+}
+
+/// Submit one queued task for a fired window and answer its job id and whether the run already
+/// held a queue row.
+async fn submit_queue_task(
+    state: &Arc<RwLock<ServerState>>,
+    record: &ScheduleRecord,
+    queue: &str,
+    kind: &str,
+    run_id: &str,
+    payload: String,
+    max_attempts: Option<u32>,
+) -> Result<(String, bool), String> {
     let store = outbox_job_store(state).await?;
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms() as i64;
     let spec = medulla_jobs::TaskSubmit {
@@ -911,24 +976,18 @@ async fn enqueue_paper_intake(
         tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
             &record.tenant,
         ),
-        queue: PAPER_INTAKE_QUEUE.to_string(),
-        kind: medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND.to_string(),
+        queue: queue.to_string(),
+        kind: kind.to_string(),
         payload_ref: payload,
-        idempotency_key: run_id.clone(),
+        idempotency_key: run_id.to_string(),
         priority: medulla_work_types::task_queue::default_priority(),
         not_before_ms: 0,
-        job_id: Some(run_id.clone()),
-        max_attempts: Some(u32::MAX),
+        job_id: Some(run_id.to_string()),
+        max_attempts,
     };
     match store.submit_task(spec, now_ms).map_err(|e| e.to_string())? {
-        medulla_jobs::TaskSubmitOutcome::Enqueued(job) => Ok(job.job_id),
-        medulla_jobs::TaskSubmitOutcome::Duplicate => {
-            eprintln!(
-                "{}: run {run_id} already holds a queue row",
-                medulla_jobs::schedule::PAPER_INTAKE_DUPLICATE_RUN
-            );
-            Ok(run_id)
-        }
+        medulla_jobs::TaskSubmitOutcome::Enqueued(job) => Ok((job.job_id, false)),
+        medulla_jobs::TaskSubmitOutcome::Duplicate => Ok((run_id.to_string(), true)),
     }
 }
 
@@ -1299,6 +1358,105 @@ mod schedule_lifecycle_tick_tests {
             tick_once(state, "engine:test", cache, last_ms, clock, POLL_S),
         )
         .await;
+    }
+
+    #[tokio::test]
+    // spec: MEDULLA-PLACEMENT-R751.762.1
+    async fn an_agent_run_schedule_enqueues_one_task_and_the_engine_runs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = medulla_server::seams_install::new_state_for_test(
+            SECRET,
+            ServerState::test_isolation(ISSUER),
+        );
+        server.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        let backend =
+            RedbBackend::open(dir.path().join("graphs").to_string_lossy().into_owned(), 64)
+                .unwrap();
+        server.persistence = Some(Arc::new(backend));
+        server.seams.external_schedule_tick.set(()).unwrap();
+        std::mem::forget(dir);
+        let state = Arc::new(RwLock::new(server));
+        let clock = ManualClock::new((authoritative_now_ms() + AHEAD_MS) / EVERY_MS * EVERY_MS);
+        let window0 = clock.now_ms();
+        let created = call(
+            &state,
+            &clock,
+            Method::CreateGraph {
+                graph_name: GRAPH.into(),
+                graph_type: GraphType::Global,
+            },
+        )
+        .await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+
+        // Only `agent_run` is admitted; a neighbouring kind is still refused.
+        let refused = job_op(
+            &state,
+            &clock,
+            JobOp::ScheduleCreate {
+                graph: GRAPH.into(),
+                name: "roles".into(),
+                spec: json!({"interval": {"every_ms": EVERY_MS, "start_ms": window0}}),
+                task_kind: "roles.run".into(),
+                max_run_s: None,
+                max_tokens: None,
+                period_s: None,
+                exclusion_group: None,
+                min_spacing_s: None,
+            },
+        )
+        .await;
+        assert!(
+            refused
+                .refusal_text()
+                .is_some_and(|e| e.contains("INVALID_SCHEDULE")),
+            "{:?}",
+            refused.error
+        );
+
+        create(&state, &clock, "agents", "agent_run", None).await;
+        let mut cache = ScheduleCache::default();
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+
+        // The window fired and linked the one task it enqueued.
+        let list = ticks(&state, &clock, "agents").await;
+        assert_eq!(list.ticks.len(), 1, "{:?}", list.ticks);
+        assert_eq!(list.ticks[0].outcome, "fired");
+        assert_eq!(list.ticks[0].window_start_ms, window0);
+        let task_id = list.ticks[0]
+            .work_item_id
+            .clone()
+            .expect("the fired tick links its queued task");
+
+        // The task sits unclaimed on the tenant's `agent_run` queue and carries the run's
+        // identity; nothing in the engine claimed or ran it.
+        let store = outbox_job_store(&state)
+            .await
+            .expect("the process job store resolves");
+        let task = store.get(&task_id).expect("the queued task is stored");
+        assert_eq!(task.algo.family, "task.agent_run");
+        assert_eq!(task.algo.algorithm, "agent_run");
+        assert!(
+            matches!(task.state, medulla_jobs::model::JobState::Submitted { .. }),
+            "{:?}",
+            task.state
+        );
+        let payload: Value =
+            serde_json::from_slice(task.input_payload.as_deref().expect("a payload")).unwrap();
+        assert_eq!(payload["kind"], "agent_run");
+        assert_eq!(payload["run_id"], task_id);
+        assert_eq!(payload["schedule"], "agents");
+        assert_eq!(payload["cycle_boundary_ms"], window0);
+        assert_eq!(payload["originator"], ISSUER);
+        let load = store.task_queue_load(TENANT, "agent_run").unwrap();
+        assert_eq!((load.queued, load.running), (1, 0));
+
+        // A second wake inside the same window enqueues nothing more.
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        let load = store.task_queue_load(TENANT, "agent_run").unwrap();
+        assert_eq!((load.queued, load.running), (1, 0));
     }
 
     #[tokio::test]
