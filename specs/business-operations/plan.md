@@ -129,3 +129,9 @@ none
 ## Cross-repo seams
 
 - Stored queries and rule results: `MEDULLA-BUSINESS-OPS-R003` provides, an ARBORA row (to file) consumes. Contract: [arbora-digest-queries.md](contracts/arbora-digest-queries.md).
+
+## 3.3.7 hardening decisions (rows R005 and R006)
+
+- R005 adds the two provenance properties `:venueConnector` and `:venueRecordId` and one shape for the three tax classes. Rejected: reading provenance from the ingest receipt node only, because the report of R006 reads graph nodes and a receipt lookup is a second route.
+- R006 stores a venue sales invoice as an `:Order` and adds no `:SalesInvoice` class. Rejected: a new class, because `:Order` with `:OrderLine` and `:paymentOfOrder` already carries every link the loop needs.
+- R006 answers the loop with five stored UQL queries and a pure report function. Rejected: one query for the whole loop, because UQL has one traversal chain per query and cannot name a missing leg.
