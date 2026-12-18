@@ -290,6 +290,7 @@ class ExactEngine:
         *,
         tenant: str = TENANT,
         fault: dict[str, object] | None = None,
+        certification_posture: bool = True,
         lazy_page_size: int = 1,
         modality_source_limit: int | None = None,
         redb_shards: int = 1,
@@ -390,6 +391,8 @@ class ExactEngine:
                 env["MEDULLA_CERTIFICATION_FAULT"] = json.dumps(
                     fault, sort_keys=True, separators=(",", ":")
                 )
+                if certification_posture:
+                    env["MEDULLA_EXACT_CERTIFICATION"] = "1"
 
         def apply_modality_configuration(env: dict[str, str]) -> None:
             if modality_source_limit is None:
@@ -1464,6 +1467,33 @@ def _spatial_certification(
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _unarmed_posture_case(
+    binary: ExactBinary, case_root: Path, authority: EphemeralAuthority
+) -> dict[str, object]:
+    """A fault in the environment of a server NOT started in the certification
+    posture is ignored: the write that the fault names runs and commits normally."""
+    scenario = next(s for s in _scenarios() if s.family == "typed_graph_mutation")
+    engine = ExactEngine(binary, case_root, authority)
+    try:
+        engine.start()
+        engine.bootstrap()
+        scenario.setup(engine, {})
+        engine.stop()
+        engine.start(
+            fault=_fault_spec(scenario, "before_rows"), certification_posture=False
+        )
+        _warm_graphs(engine, scenario.warm_graphs)
+        scenario.mutate(engine, {})
+        process = engine.process
+        if process is None or process.poll() is not None:
+            _fail("unarmed_engine_terminated")
+        if not scenario.observe(engine, {}):
+            _fail("unarmed_write_not_committed")
+        return {"family": scenario.family, "armed": False, "passed": True}
+    finally:
+        engine.stop()
+
+
 def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
     authority = _new_ephemeral_authority()
     matrix: list[dict[str, object]] = []
@@ -1490,6 +1520,7 @@ def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
             binary, root / "tenant-ts", authority
         )
         spatial = _spatial_certification(binary, root / "spatial", authority)
+        unarmed = _unarmed_posture_case(binary, root / "unarmed", authority)
     evidence = {
         "binary": {"sha256": binary_digest},
         "certification": "medulla-exact-fault-restart",
@@ -1500,6 +1531,7 @@ def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
         },
         "matrix": matrix,
         "mutation_domains": list(DOMAINS),
+        "posture_refusal": unarmed,
         "schema_version": SCHEMA_VERSION,
         "summary": {
             "matrix_cases": len(matrix),

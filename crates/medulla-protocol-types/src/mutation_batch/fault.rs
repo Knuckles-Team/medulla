@@ -64,26 +64,46 @@ impl CertificationFaultSpec {
     }
 }
 
-/// The armed fault, read from the process environment once. `None` when the process
-/// was not armed, which is every production process: the hook is then one load.
+/// The environment variable that carries the fault. Only a process the operator started
+/// in the certification posture honours it; a request can never set a process
+/// environment, so no client can arm a fault.
+const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT";
+/// The explicit certification posture. A production deploy never sets it; without it a
+/// fault in the environment is ignored and the write runs normally.
+const POSTURE_ENV: &str = "MEDULLA_EXACT_CERTIFICATION";
+
+/// Decide whether this process is armed from its fault variable and its posture
+/// variable. `Ok(None)` is the unarmed process (the hook is then one load); an armed
+/// process needs the posture to be exactly `1`.
+fn arm_from(
+    fault: Option<std::ffi::OsString>,
+    posture: Option<std::ffi::OsString>,
+) -> Result<Option<CertificationFaultSpec>, String> {
+    let Some(raw) = fault else {
+        return Ok(None);
+    };
+    if posture.as_deref() != Some(std::ffi::OsStr::new("1")) {
+        eprintln!(
+            "{FAULT_ENV} is set but {POSTURE_ENV}=1 is not: the certification fault is ignored"
+        );
+        return Ok(None);
+    }
+    let raw = raw
+        .into_string()
+        .map_err(|_| "certification fault configuration is not UTF-8".to_string())?;
+    let spec: CertificationFaultSpec = serde_json::from_str(&raw)
+        .map_err(|_| "certification fault configuration is invalid".to_string())?;
+    if spec.is_well_formed() {
+        Ok(Some(spec))
+    } else {
+        Err("certification fault configuration is invalid".to_string())
+    }
+}
+
+/// The armed fault, read from the process environment once.
 fn armed() -> &'static Result<Option<CertificationFaultSpec>, String> {
-    const ENV: &str = "MEDULLA_CERTIFICATION_FAULT";
     static ARMED: OnceLock<Result<Option<CertificationFaultSpec>, String>> = OnceLock::new();
-    ARMED.get_or_init(|| {
-        let Some(raw) = std::env::var_os(ENV) else {
-            return Ok(None);
-        };
-        let raw = raw
-            .into_string()
-            .map_err(|_| "certification fault configuration is not UTF-8".to_string())?;
-        let spec: CertificationFaultSpec = serde_json::from_str(&raw)
-            .map_err(|_| "certification fault configuration is invalid".to_string())?;
-        if spec.is_well_formed() {
-            Ok(Some(spec))
-        } else {
-            Err("certification fault configuration is invalid".to_string())
-        }
-    })
+    ARMED.get_or_init(|| arm_from(std::env::var_os(FAULT_ENV), std::env::var_os(POSTURE_ENV)))
 }
 
 /// Batches of the armed kind seen at the armed phase and domain, for an ordinal target.
@@ -219,5 +239,30 @@ mod tests {
             r#"{{"schema_version":1,"nonce":"{NONCE}","request_id":3,"domain":"kv_store","phase":"before_rows"}}"#
         ));
         assert!(old.is_err());
+    }
+
+    const FAULT: &str = r#"{"schema_version":2,"nonce":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","target":{"batch_kind":"operation","request_id":3},"domain":"kv_store","phase":"before_rows"}"#;
+
+    fn env(value: &str) -> Option<std::ffi::OsString> {
+        Some(value.into())
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R882
+    #[test]
+    fn a_process_without_the_certification_posture_refuses_to_arm_and_runs_normally() {
+        // No fault: unarmed. A fault without the posture, or with any other posture
+        // value, is ignored rather than armed or refused.
+        assert!(arm_from(None, env("1")).unwrap().is_none());
+        for posture in [None, env(""), env("0"), env("true"), env("yes"), env("2")] {
+            assert!(arm_from(env(FAULT), posture).unwrap().is_none());
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R882
+    #[test]
+    fn the_certification_posture_arms_a_well_formed_fault_and_refuses_a_malformed_one() {
+        assert!(arm_from(env(FAULT), env("1")).unwrap().is_some());
+        assert!(arm_from(env("{}"), env("1")).is_err());
+        assert!(arm_from(env("not json"), env("1")).is_err());
     }
 }

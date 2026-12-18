@@ -590,6 +590,7 @@ async fn signed_dispatch_commit_fault_windows_recover_parent_once() {
             .env(FAULT_CHILD_ENV, "1")
             .env(FAULT_PHASE_ENV, phase)
             .env(FAULT_DIR_ENV, &dir_s)
+            .env("MEDULLA_EXACT_CERTIFICATION", "1")
             .env(
                 "MEDULLA_CERTIFICATION_FAULT",
                 certification_fault_spec(405, phase),

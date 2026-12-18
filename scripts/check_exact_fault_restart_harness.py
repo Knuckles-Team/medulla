@@ -280,16 +280,19 @@ def _check_fault_seam_contract() -> list[str]:
         _require(
             _rust_code_mask(armed_fault),
             {
-                "const ENV: &str =",
-                "std::env::var_os(ENV)",
+                "std::env::var_os(FAULT_ENV)",
+                "std::env::var_os(POSTURE_ENV)",
                 "OnceLock",
             },
             "fault seam arming",
             errors,
         )
         _require(
-            armed_fault,
-            {'const ENV: &str = "MEDULLA_CERTIFICATION_FAULT"'},
+            types,
+            {
+                'const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT"',
+                'const POSTURE_ENV: &str = "MEDULLA_EXACT_CERTIFICATION"',
+            },
             "fault seam arming",
             errors,
         )
