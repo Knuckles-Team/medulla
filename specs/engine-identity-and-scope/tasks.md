@@ -157,9 +157,69 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
 - [ ] T130 [US7] MEDULLA-IDENTITY-R707.1 TOTP verification honours the SHA-1, SHA-256 and SHA-512 hash variants
 - [ ] T130 [US1] MEDULLA-IDENTITY-R764.1 model the subsystem in the planned model file, prove `eid/tenant_non_interference` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_tenant_non_interference.py::test_one_tenant_cannot_see_another` (planned).
+  - Files: new: `tests/formal`, new: `tests/formal/test_tenant_non_interference.py`; reads `crates/medulla-plan/benches/thresholds.json` for the benchmark group `formal/proof_check`; the model file `formal/models/identity-isolation.lean` is new and lives under the new folder `formal/models`.
+  - Types: Lean theorem `eid/tenant_non_interference` over the data model `formal/models/identity-isolation.lean`; the registry id is `eid/tenant_non_interference`; the test function is `test_one_tenant_cannot_see_another() -> None` and it runs the check runner (`crates/medulla-prover/src/proof_check.rs`, new, owned by MEDULLA-FORMAL-VERIFICATION-R001.2) on the model and reads its verdict `checked` or `FORMAL_CHECK_FAILED`.
+  - Wire: n/a: a model proof adds no served method and no wire field. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner finds the theorem unproved, a planted counterexample in the model, or a timeout above 900 s (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.2).
+  - Machine: n/a: a proof run has no lifecycle beyond checked or failed.
+  - Storage: n/a: the verdict is recorded by the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 under the content hash of the model. Migration: none.
+  - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
+  - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
+  - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
+  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
+  - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the runtime row filter itself (MEDULLA-IDENTITY-R023.3).
+  - Accept: `python3 -m pytest tests/formal/test_tenant_non_interference.py -k test_one_tenant_cannot_see_another`.
+  - Docs: n/a: the model file carries its own header comment and the spec holds the theorem.
+  - Depends: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-IDENTITY-R023.3, MEDULLA-IDENTITY-R704.2.
 - [ ] T131 [US1] MEDULLA-IDENTITY-R764.2 model the subsystem in the planned model file, prove `eid/policy_evaluation_is_total` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_policy_totality.py::test_every_input_has_a_typed_decision` (planned).
+  - Files: new: `tests/formal`, new: `tests/formal/test_policy_totality.py`; reads `crates/medulla-plan/benches/thresholds.json` for the benchmark group `formal/proof_check`; the model file `formal/models/identity-policy.lean` is new and lives under the new folder `formal/models`.
+  - Types: Lean theorem `eid/policy_evaluation_is_total` over the data model `formal/models/identity-policy.lean`; the registry id is `eid/policy_evaluation_is_total`; the test function is `test_every_input_has_a_typed_decision() -> None` and it runs the check runner (`crates/medulla-prover/src/proof_check.rs`, new, owned by MEDULLA-FORMAL-VERIFICATION-R001.2) on the model and reads its verdict `checked` or `FORMAL_CHECK_FAILED`.
+  - Wire: n/a: a model proof adds no served method and no wire field. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner finds the theorem unproved, a planted counterexample in the model, or a timeout above 900 s (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.2).
+  - Machine: n/a: a proof run has no lifecycle beyond checked or failed.
+  - Storage: n/a: the verdict is recorded by the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 under the content hash of the model. Migration: none.
+  - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
+  - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
+  - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
+  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
+  - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the policy bundle validation (MEDULLA-IDENTITY-R702).
+  - Accept: `python3 -m pytest tests/formal/test_policy_totality.py -k test_every_input_has_a_typed_decision`.
+  - Docs: n/a: the model file carries its own header comment and the spec holds the theorem.
+  - Depends: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-IDENTITY-R023.3, MEDULLA-IDENTITY-R704.2.
 - [ ] T132 [US1] MEDULLA-IDENTITY-R764.3 model the subsystem in the planned model file, prove `eid/single_dispatch_chokepoint` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_dispatch_chokepoint.py::test_no_method_bypasses_the_filter` (planned).
+  - Files: new: `tests/formal`, new: `tests/formal/test_dispatch_chokepoint.py`; reads `crates/medulla-plan/benches/thresholds.json` for the benchmark group `formal/proof_check`; the model file `formal/models/identity-dispatch.lean` is new and lives under the new folder `formal/models`.
+  - Types: Lean theorem `eid/single_dispatch_chokepoint` over the data model `formal/models/identity-dispatch.lean`; the registry id is `eid/single_dispatch_chokepoint`; the test function is `test_no_method_bypasses_the_filter() -> None` and it runs the check runner (`crates/medulla-prover/src/proof_check.rs`, new, owned by MEDULLA-FORMAL-VERIFICATION-R001.2) on the model and reads its verdict `checked` or `FORMAL_CHECK_FAILED`.
+  - Wire: n/a: a model proof adds no served method and no wire field. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner finds the theorem unproved, a planted counterexample in the model, or a timeout above 900 s (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.2).
+  - Machine: n/a: a proof run has no lifecycle beyond checked or failed.
+  - Storage: n/a: the verdict is recorded by the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 under the content hash of the model. Migration: none.
+  - Flags: knob `formal.check_timeout_s` default 900, `Fixed` per deployment; the CI job `formal-proofs`; no cargo feature.
+  - Semantics: concurrency is none, the runner checks one model at a time; idempotency key is the content hash of the model file plus the toolchain pin, and a replay returns the recorded verdict; durability is the registry record written by R001.3 when the check returns.
+  - Limits: one model check is at most 900 s wall clock and 8 GiB resident memory; at the bound the runner kills the check and the test fails with `FORMAL_CHECK_FAILED`.
+  - Observability: metric `formal_check_duration_seconds` with labels `model` and `verdict`; log line `formal.check` with fields `model`, `theorem`, `content_hash`, `verdict`.
+  - Security: the check is a CI and test surface with no engine scope; the model quantifies over every tenant pair as data, and no tenant data enters the model or the verdict.
+  - Out of scope: the toolchain pin and the check runner (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2), the content-hash binding (MEDULLA-FORMAL-VERIFICATION-R001.3), the router code (the dispatch chokepoint is `crates/medulla-server-router/src/dispatch/router.rs::dispatch_request_method`).
+  - Accept: `python3 -m pytest tests/formal/test_dispatch_chokepoint.py -k test_no_method_bypasses_the_filter`.
+  - Docs: n/a: the model file carries its own header comment and the spec holds the theorem.
+  - Depends: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-IDENTITY-R023.3.
 - [ ] T133 [US6] MEDULLA-IDENTITY-R760.7 A point read answers exactly what the bulk view answers, the stewardship widening included (next train, after T100)
+  - Files: `crates/medulla-server-api-knob-config/src/carrier.rs`, `crates/medulla-h-graph/src/graph_ops/nodes.rs`, `crates/medulla-isolation/src/isolation/steward_rows.rs`, `crates/medulla-isolation/src/isolation/access_policy.rs`, `crates/medulla-server-served-tests/src/split_tests.rs`, new: `crates/medulla-server-served-tests/src/split_tests/steward_point_read_tests.rs`.
+  - Types: `GraphReadAuthority { ..., #[cfg(feature = "security")] stewards: Arc<std::sync::OnceLock<std::collections::BTreeSet<String>>> }`; `#[cfg(feature = "security")] pub fn can_see_node_stewarded(&self, node_id: &str, properties_msgpack: &[u8], is_schema: bool) -> bool`; without the `security` feature the method answers `true` as `can_see_node` does.
+  - Wire: n/a: the served `GetNodeProperties` request and response keep their shape; only the visibility answer for a steward changes. Wire change: no.
+  - Refusal triggers: INVALID_ARGUMENT: a point read of a row the caller neither sees by its own keys nor stewards answers `INVALID_ARGUMENT: node '<id>' does not exist`, the hidden-node answer of MEDULLA-IDENTITY-R023.13.4 (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the gate is a pure decision over one row and one assignment snapshot.
+  - Storage: n/a: the gate reads existing assignment nodes and writes nothing. Migration: none.
+  - Flags: cargo feature `security`, present in the default server profile and absent from the embedded profile, where no row is gated; no knob.
+  - Semantics: concurrency is a read of one core snapshot with no lock held across the scan; idempotency is a pure read, the same graph and caller give the same answer; the memo is filled once per request by `OnceLock` and never shared across requests; durability: nothing is written.
+  - Limits: the assignment scan reads pages of 1024 nodes of label `StewardshipAssignment` and stops at the end of the label; one scan per request at most; a graph with no assignment node costs one empty page read.
+  - Observability: metric `rls_point_read_stewarded_total` with label `outcome` (values `admitted`, `hidden`); no new log line, the hidden answer is the existing absent-node answer.
+  - Security: the scope `kg:read` gates the method and the steward leg widens only to the assets an assignment of the caller's own graph names; the graph is the caller's tenant graph, so another tenant's assignment never widens a read.
+  - Out of scope: the bulk view and the write rule (MEDULLA-IDENTITY-R760.2 and R760.5), the other callers of `can_see_node` and the hidden-node text (MEDULLA-IDENTITY-R023.13.4).
+  - Accept: `cargo test -p medulla-server-served-tests --features security steward_point_read_tests`; `cargo test -p medulla-server-api-knob-config --features security carrier`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R760.2, MEDULLA-TYPED-PACKS-R805.3.
 - [ ] T135 [US1] MEDULLA-IDENTITY-R765.1 Add the `Tenant` GraphType variant and record the owning tenant as a (kind, id) pair in the registry entry at create; bind `crates/medulla-core/src/registry.rs::tests::a_tenant_graph_entry_records_its_owning_tenant_at_creation` (planned)
 - [ ] T136 [US1] MEDULLA-IDENTITY-R765.2 Delete `graph_tenant` and `tenant_slug_from_graph_name`, rebase the tenant reach and provisioning on the recorded owner, and add the census scan `crates/medulla-server-api/tests/no_graph_name_parsing.rs::no_graph_name_parser_remains` (planned)
 - [ ] T137 [US1] MEDULLA-IDENTITY-R765.3 Decide a tenant graph at the access chokepoint by the caller's role in the owning tenant with an absolute explicit Deny, and bind `crates/medulla-isolation/src/isolation/access_policy.rs::tests::a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins` (planned)
@@ -167,5 +227,50 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T139 [US1] MEDULLA-IDENTITY-R765.5 Read tenant graphs in a job through the originator's tenant role with no grant of its own, and bind `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_members_job_reads_its_tenants_graphs_with_no_grant` (planned)
 - [ ] T140 [US1] MEDULLA-IDENTITY-R765.6 Add the one offline upgrade step that records the owning tenant of every existing tenant graph from its canonical name once, and bind `crates/medulla-persistence-ops/src/store_upgrade/owner_record.rs::tests::the_owner_upgrade_records_every_tenant_graph_once_and_is_a_no_op_on_the_second_run` (planned)
 - [ ] T141 MEDULLA-IDENTITY-R767 The engine scope catalog holds one `workspace:exec` scope.
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-identity-core-types-store/src/store/modes.rs`.
+  - Types: one `ScopeEntry { scope: "workspace:exec", class: ScopeClass::User, owner: "engine" }` in `pub const SCOPES: &[ScopeEntry]`, placed after `workspace:write` (strict order: `workspace:exec` sorts before `workspace:read`, so it is placed before `workspace:read`).
+  - Wire: n/a: the published scope list `contract/scopes.json` gains one entry and no served method changes. Wire change: yes (the published scope list gains the entry `workspace:exec`; clients read the list, so none breaks).
+  - Refusal triggers: ACCESS_DENIED: a verified principal without `workspace:exec` asks the gate for it (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the catalog is static data with no lifecycle.
+  - Storage: n/a: the catalog is a compiled constant. Migration: none.
+  - Flags: no cargo feature and no knob; the entry is in every build profile.
+  - Semantics: concurrency is none, the catalog is immutable; idempotency is lookup by name, which returns the one entry; durability is the compiled binary and a grant of the scope is stored by the identity store as for any scope.
+  - Limits: the catalog holds exactly 1 entry `workspace:exec` and stays strictly sorted; 0 of the 6 built-in roles list it.
+  - Observability: n/a: the catalog adds no metric or log line; a refusal is counted by the existing scope gate metric.
+  - Security: the class is `User`, so a person or a service may hold it; it is granted to no built-in role, so only an explicit per-tenant grant confers it and a grant in one tenant gives nothing in another tenant.
+  - Out of scope: the workspace command method and its sandbox (MEDULLA-SDLC-R040), the file read and write scopes (`workspace:read`, `workspace:write`, MEDULLA-IDENTITY-R004.1) and the share and process scopes (MEDULLA-IDENTITY-R766).
+  - Accept: `cargo test -p medulla-server-api --features test-support --test engine_scope_catalog workspace_exec`; `cargo test -p medulla-capabilities scopes::tests`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R766.
 - [ ] T142 MEDULLA-IDENTITY-R768 Every served read method is classified; there is no "not yet audited" category.
+  - Files: `crates/medulla-server-auth/src/access/read_classification.rs`, `crates/medulla-server-auth/src/access.rs`, `crates/medulla-h-graph/src/graph_ops/terminal.rs`, `crates/medulla-h-jobs/src/jobs_read_rls_architecture.rs`.
+  - Types: `pub(super) const RLS_ROUTED: &[&str]` gains `"ClusterHierarchyClusters"`, `"ClusterHierarchyExpand"`, `"ClusterHierarchyRefresh"` and `"MeasureIngestThroughput"` in sorted position; the constant `NOT_YET_AUDITED: &[(&str, &str)]` and the import of it in `access.rs` are deleted.
+  - Wire: n/a: no served method, request or response changes. Wire change: no.
+  - Refusal triggers: UNDOCUMENTED_READ_METHOD: a non-mutating method present in the build whose name is in neither `RLS_ROUTED` nor `NON_ROW_SCOPED` fails `every_read_method_routes_through_rls_or_is_a_documented_exception` with the message prefix `UNDOCUMENTED_READ_METHOD` (declared in `crates/medulla-server-auth/src/access.rs`, the test message, not a wire code).
+  - Machine: n/a: the classification is static data with no lifecycle.
+  - Storage: n/a: the classification is compiled constants. Migration: none.
+  - Flags: no knob; cargo feature set `full` makes all four methods present in the policy table, a narrower build checks the names it has.
+  - Semantics: concurrency is none, the test reads constants; idempotency is a pure assertion that repeats to the same verdict; durability is not applicable to a compiled table.
+  - Limits: 0 entries remain in `NOT_YET_AUDITED` (the constant is deleted) and each of the 4 names appears exactly 1 time across the two lists, which the existing disjointness assertions check.
+  - Observability: n/a: the classification adds no metric or log line; the test prints its existing coverage summary line `L-RLS-1 read coverage`.
+  - Security: the classification fails closed: an unclassified read method fails the test, and a method classified `RLS_ROUTED` must filter by the caller's tenant row view when it is served; today the terminal catch-all refuses the four before any read, so no tenant data is reachable through them.
+  - Out of scope: serving `MeasureIngestThroughput` (MEDULLA-REPO-INGEST-R006.1) and serving the cluster hierarchy methods (the VIZ-1 cluster rows); the job-kind classification stays in `jobs_read_rls_architecture.rs`.
+  - Accept: `cargo test -p medulla-server-auth --features full read_rls_coverage_tests`; `cargo test -p medulla-h-jobs jobs_read_rls_architecture`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R760.
 - [ ] T143 MEDULLA-IDENTITY-R766 Engine scopes for arbora's share and process operations: reuse or add, decided per scope (planned for 3.3.7).
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api/tests/engine_scope_catalog.rs`, `crates/medulla-capabilities/src/scopes/tests.rs`.
+  - Types: one `ScopeEntry { scope: "access:share", class: ScopeClass::User, owner: "engine" }` in `pub const SCOPES: &[ScopeEntry]`, placed before `actions:read` to keep strict order; the test list `ADDED` of `engine_scope_catalog.rs` grows from 5 to 6 names.
+  - Wire: n/a: the scope catalog is published as `contract/scopes.json` by the contract generator and no served method changes. Wire change: yes (the published scope list gains the entry `access:share`; clients read the list, so none breaks).
+  - Refusal triggers: none: the row has `Refuses: none.` and the scope gate keeps its existing missing-scope refusal.
+  - Machine: n/a: the catalog is static data with no lifecycle.
+  - Storage: n/a: the catalog is a compiled constant. Migration: none.
+  - Flags: no cargo feature and no knob; the entry is in every build profile.
+  - Semantics: concurrency is none, the catalog is an immutable constant; idempotency is lookup by scope name through `scope_entry`, which returns the one entry; durability is the compiled binary.
+  - Limits: the catalog holds each scope once and stays strictly sorted, checked by `the_registry_is_strictly_sorted_so_lookup_is_exact`; exactly 1 entry, `access:share`, is added.
+  - Observability: n/a: the catalog adds no metric or log line.
+  - Security: the class is `User`, so a person and a service may hold it, it is no approver or admin scope and it is granted to no role by default; a scope grant is per tenant principal, so holding it in one tenant confers nothing in another.
+  - Out of scope: the owner or `kg:admin` rule of the share operation (MEDULLA-IDENTITY-R023.13), the arbora mapping of `access.share.*` (ARBORA-IDENTITY-R651) and the scopes added by MEDULLA-IDENTITY-R736.
+  - Accept: `cargo test -p medulla-server-api --features test-support --test engine_scope_catalog`; `cargo test -p medulla-capabilities scopes::tests`.
+  - Docs: `specs/engine-identity-and-scope/data-model.md`.
+  - Depends: MEDULLA-IDENTITY-R736, MEDULLA-IDENTITY-R765.
