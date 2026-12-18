@@ -196,9 +196,10 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
     // name made `belongs_to` refuse every gateway-written record, the set loaded
     // empty, and the served SQL read answered the raw column
     // (MEDULLA-FEDERATED-QUERY-R706.7).
-    let policy_tenant = read_authority
-        .carrier()
-        .map_or_else(|| graph_name.to_owned(), |carrier| carrier.tenant_scope().to_owned());
+    let policy_tenant = read_authority.carrier().map_or_else(
+        || graph_name.to_owned(),
+        |carrier| carrier.tenant_scope().to_owned(),
+    );
     let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
         &policy_tenant,
         &core.analysis_snapshot(),

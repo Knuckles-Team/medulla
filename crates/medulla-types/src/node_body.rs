@@ -153,9 +153,10 @@ mod tests {
             "name": "fact-1",
             "type": "CodeFact",
         }));
-        let canonical = r#"{"name":"fact-1","nested":{"a":[2,{"y":null,"z":true}],"b":1},"type":"CodeFact"}"#;
-        let expected = Digest256::framed(b"eg/ingest-readback/node/v1", &[canonical.as_bytes()])
-            .unwrap();
+        let canonical =
+            r#"{"name":"fact-1","nested":{"a":[2,{"y":null,"z":true}],"b":1},"type":"CodeFact"}"#;
+        let expected =
+            Digest256::framed(b"eg/ingest-readback/node/v1", &[canonical.as_bytes()]).unwrap();
         assert_eq!(observe(&first).0, observe(&second).0);
         assert_eq!(observe(&first).0, expected);
     }

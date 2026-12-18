@@ -385,9 +385,8 @@ pub(crate) async fn handle_catalog_read(ctx: &QueryHandlerCtx<'_>, op: CatalogRe
             // the wire — an empty page is `[]`, never an absent key. The
             // shared answer keeps its skip for the other ops, so this op
             // re-emits the answer with the key guaranteed.
-            let mut value = serde_json::to_value(&answer).map_err(|error| {
-                format!("INTERNAL: result serialization failed: {error}")
-            })?;
+            let mut value = serde_json::to_value(&answer)
+                .map_err(|error| format!("INTERNAL: result serialization failed: {error}"))?;
             if value.get("proposals").is_none() {
                 value
                     .as_object_mut()

@@ -64,7 +64,13 @@ impl AccessCheckPort for ForeignAccessCheckPort {
 
     #[cfg(not(feature = "federation"))]
     fn check(&mut self, request: &AccessCheckRequest) -> Option<(AccessCheckAnswer, u64)> {
-        let _ = (&self.servers, &self.allow, request, Instant::now, CHECK_TIMEOUT_MS);
+        let _ = (
+            &self.servers,
+            &self.allow,
+            request,
+            Instant::now,
+            CHECK_TIMEOUT_MS,
+        );
         None
     }
 }

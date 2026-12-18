@@ -400,10 +400,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-CONTRACT-R072.1: the fenced recompute's own refusal reaches the caller with
     // its code (the served boundary was masking STALE_RECOMPUTE_FENCE as INTERNAL for this
     // method; the cf527ed3df pattern declares each handler's code for its method).
-    (
-        "RecomputeMaterialization",
-        &["STALE_RECOMPUTE_FENCE"],
-    ),
+    ("RecomputeMaterialization", &["STALE_RECOMPUTE_FENCE"]),
     // MEDULLA-TYPED-PACKS-R807: the conformance read or revoke finds no current evidence.
     ("ConnectorPack", &["CONFORMANCE_EVIDENCE_ABSENT"]),
     // MEDULLA-DECISION-ENGINE-R160.4: skill package publication refusals.

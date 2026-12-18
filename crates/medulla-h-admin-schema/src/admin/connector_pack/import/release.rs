@@ -111,9 +111,9 @@ impl GraphClassUsage {
             .into_iter()
             .map(|(name, _)| {
                 let entry = state.registry.get(&name);
-                let owning_tenant = entry.as_ref().and_then(|entry| {
-                    entry.owning_tenant().map(|(_, tenant)| tenant.to_string())
-                });
+                let owning_tenant = entry
+                    .as_ref()
+                    .and_then(|entry| entry.owning_tenant().map(|(_, tenant)| tenant.to_string()));
                 let core = entry.map(|entry| entry.core.clone());
                 let complete = core.is_some()
                     && state

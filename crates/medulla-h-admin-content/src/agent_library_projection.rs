@@ -446,16 +446,14 @@ pub mod worker {
             // expires and the row is redelivered under the outbox's bounded
             // attempts; the stored offset keeps the retry idempotent.
             match project(state, &store, &tenant, &lease, stream).await {
-                Ok(reason) => {
-                    match resolve(&store, &tenant, lease, reason, stream).await {
-                        Ok(()) => settled += 1,
-                        Err(error) => tracing::warn!(
-                            code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
-                            %error,
-                            "agent library projection: one row could not be resolved"
-                        ),
-                    }
-                }
+                Ok(reason) => match resolve(&store, &tenant, lease, reason, stream).await {
+                    Ok(()) => settled += 1,
+                    Err(error) => tracing::warn!(
+                        code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
+                        %error,
+                        "agent library projection: one row could not be resolved"
+                    ),
+                },
                 Err(error) => tracing::warn!(
                     code = "AGENT_LIBRARY_PROJECTION_FAILED",
                     %error,

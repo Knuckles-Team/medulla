@@ -774,9 +774,9 @@ fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
         serde_json::Value::String(text) => Some(text.clone()),
         serde_json::Value::Number(number) => Some(number.to_string()),
         serde_json::Value::Bool(flag) => Some(flag.to_string()),
-        serde_json::Value::Null
-        | serde_json::Value::Array(_)
-        | serde_json::Value::Object(_) => None,
+        serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
+            None
+        }
     }
 }
 
@@ -943,7 +943,10 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
             texts.insert(self.row_id(&row.id), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
-            record.rows.iter().map(|row| (self.row_id(&row.id), row.score)),
+            record
+                .rows
+                .iter()
+                .map(|row| (self.row_id(&row.id), row.score)),
         )
         .with_texts(texts))
     }

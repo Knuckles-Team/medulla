@@ -305,8 +305,7 @@ impl OwnedForeignRegistry {
     /// carries no coverage block (`UnifiedQuery`) keeps refusing `SOURCE_UNREACHABLE`
     /// (MEDULLA-FEDERATED-QUERY-R073.3).
     pub fn exclude_portless_mcp(&mut self, names: &[String]) -> Vec<String> {
-        if medulla_federation::federation_opt::mcp::registered_port(self.registry.allow())
-            .is_some()
+        if medulla_federation::federation_opt::mcp::registered_port(self.registry.allow()).is_some()
         {
             return Vec::new();
         }

@@ -765,7 +765,10 @@ mod tests {
         let renewed = record.renewed(2_000);
         assert!(!renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS - 1));
         assert!(renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS));
-        assert!(!record.apply(ImportEvent::Commit).unwrap().lease_lapsed(u64::MAX));
+        assert!(!record
+            .apply(ImportEvent::Commit)
+            .unwrap()
+            .lease_lapsed(u64::MAX));
         assert!(!record
             .apply(ImportEvent::Abort)
             .unwrap()

@@ -154,7 +154,11 @@ pub(super) fn proposals(
                     })
                 }),
         )
-        .filter(|row| state.as_deref().is_none_or(|wanted| row.state.as_str() == wanted))
+        .filter(|row| {
+            state
+                .as_deref()
+                .is_none_or(|wanted| row.state.as_str() == wanted)
+        })
         .filter(|row| target.as_deref().is_none_or(|wanted| row.target == wanted))
         .collect();
     rows.sort_by(|a, b| a.id.cmp(&b.id));

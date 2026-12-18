@@ -265,7 +265,9 @@ fn view_explain_result(
     pushed: &[(String, String)],
 ) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
-    use medulla_federation_engine::federation_opt::trace::{render_trace, FetchStrategy, FragmentTrace};
+    use medulla_federation_engine::federation_opt::trace::{
+        render_trace, FetchStrategy, FragmentTrace,
+    };
     let columns = vec![
         "fragment".to_string(),
         "pushed_statement".to_string(),
