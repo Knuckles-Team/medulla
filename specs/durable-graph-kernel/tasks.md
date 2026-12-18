@@ -383,3 +383,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T361 [US6] MEDULLA-DURABLE-KERNEL-R083.10.7 Evidence: recall counters, stats and trace
 - [ ] T362 [US6] MEDULLA-DURABLE-KERNEL-R083.10.8 Evaluation: recall accuracy against the full-cache baseline on a long-context task
 - [ ] T363 [US6] MEDULLA-DURABLE-KERNEL-R083.10.9 Hot-path proof: store, retire and recall one block over the served listener
+- [ ] T3122 MEDULLA-DURABLE-KERNEL-R887 The schedule task kinds include `agent_run`.
+- [ ] T3123 MEDULLA-DURABLE-KERNEL-R068.3 An operator resolves a Prepared saga forward or by compensation.
+- [ ] T3124 MEDULLA-DURABLE-KERNEL-R882.1 A release build refuses to arm a fault outside the certification posture.
+- [ ] T3125 MEDULLA-DURABLE-KERNEL-R888 Every mutable registry and every limit belongs to one engine, not to the process.
+- [ ] T3126 MEDULLA-DURABLE-KERNEL-R889 Every writer takes the graph lock.

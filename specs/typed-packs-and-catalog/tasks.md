@@ -393,3 +393,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T373 MEDULLA-TYPED-PACKS-R823.7 Hot-path proof: instance data ships as seed catalog and the same data in a schema member refuses.
 - [ ] T378 MEDULLA-TYPED-PACKS-R105.10.5 Rename the core builder tool class to connector-builder in company-v1 and migrate the retired IRI
 - [ ] T379 MEDULLA-TYPED-PACKS-R002.14 Project pack members in parallel and add the wall-budget bench key
+- [ ] T381 MEDULLA-TYPED-PACKS-R824 An Agent Library entry carries `retired_by`, stamped by the engine.
+- [ ] T382 MEDULLA-TYPED-PACKS-R002.15 Pack projection time and schema write lane hold are measured before any change.
+- [ ] T383 MEDULLA-TYPED-PACKS-R802.7.1 A subscriber reads warning and deprecation trust flags from the served `catalog.trust_flag` topic.
+- [ ] T384 MEDULLA-TYPED-PACKS-R106.4.1 An `AddTriples` batch that breaks `cat:ServesClassShape` returns `UNRESOLVED_REFERENCE`.
+- [ ] T385 MEDULLA-TYPED-PACKS-R002.16 `ConnectorPack.Reproject` before the projection worker has run answers a retryable not-ready state.

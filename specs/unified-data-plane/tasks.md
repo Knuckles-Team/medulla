@@ -255,3 +255,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T244 MEDULLA-UNIFIED-DATA-PLANE-R940.4 Refusal: inline secrets, unknown graphs and oversized views.
 - [ ] T245 MEDULLA-UNIFIED-DATA-PLANE-R940.5 Hot-path proof: a bound view survives restart and answers three languages.
 - [ ] T242 [US1] MEDULLA-UNIFIED-DATA-PLANE-R797 Stamp stage receipts with the space digest and the encoded row count, compare them to the manifest in `finalize_generation`, and prove refusal on a partial re-embed and serving of the old space until promotion.
+- [ ] T246 MEDULLA-UNIFIED-DATA-PLANE-R021.4 The bridge reports capture lag per source and table.

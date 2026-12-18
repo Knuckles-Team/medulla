@@ -165,3 +165,4 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 ## Row test entries
 
 - `MEDULLA-ENGINE-PARITY-R022`: `crates/medulla-tables/src/schema.rs::tests::a_declared_dimension_vector_stores_as_a_packed_run` (planned) — a written vector reads back as the same f32 sequence from the packed run; a vector of another length is refused at the existing write-time check; a row stored in the older per-row array form still decodes.
+- `MEDULLA-ENGINE-PARITY-R023`: `tests/test_viz_tiers_served.py::test_tier_three_serves_tiles_or_the_document_does_not_name_it` (L3, planned): proves the Outcome and the refusal of the row.

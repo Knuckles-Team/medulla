@@ -289,3 +289,29 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T255 [US4] MEDULLA-CONTRACT-R085.10 Each vendored upstream tree records why it exists, what it changes and when it goes
 - [ ] T256 [US4] MEDULLA-CONTRACT-R085.11 The root crate holds only entry points and re-exports
 - [ ] T257 [US4] MEDULLA-CONTRACT-R085.12 Crates with a suspected shared responsibility are merged or state their boundary
+- [ ] T258 MEDULLA-CONTRACT-R087 A release compares the connectors the core ontology lists with the published connector packs.
+- [ ] T259 MEDULLA-CONTRACT-R064.2 No advisory acceptance outlives its stated expiry.
+- [ ] T260 MEDULLA-CONTRACT-R065.9 Every cargo-deny invocation reads the same declared config.
+- [ ] T261 MEDULLA-CONTRACT-R074.11 A lane build target stays under its declared budget.
+- [ ] T262 MEDULLA-CONTRACT-R088 The integration suite has no failure baseline file.
+- [ ] T263 MEDULLA-CONTRACT-R088.1 Make `test_persisted_mutation_contract_gate` pass and drop its baseline entry.
+- [ ] T264 MEDULLA-CONTRACT-R088.2 Make `test_live_mutation_inventory_contract` pass and drop its baseline entry.
+- [ ] T265 MEDULLA-CONTRACT-R088.3 Make `test_inventory_drift_fails_closed` pass and drop its baseline entry.
+- [ ] T266 MEDULLA-CONTRACT-R088.4 Make `test_capability_matrix_round_trip` pass and drop its baseline entry.
+- [ ] T267 MEDULLA-CONTRACT-R088.5 Make `test_inline_columns_scatter_renders_a_real_png` pass and drop its baseline entry.
+- [ ] T268 MEDULLA-CONTRACT-R088.6 Make `test_synthetic_scatter_clusters_forces_density_tier` pass and drop its baseline entry.
+- [ ] T269 MEDULLA-CONTRACT-R088.7 Make `test_synthetic_graph_small_renders_at_direct_tier` pass and drop its baseline entry.
+- [ ] T270 MEDULLA-CONTRACT-R088.8 Make `test_synthetic_graph_large_forces_density_tier` pass and drop its baseline entry.
+- [ ] T271 MEDULLA-CONTRACT-R088.9 Make `test_sql_sends_rpc_and_zips_rows` pass and drop its baseline entry.
+- [ ] T272 MEDULLA-CONTRACT-R088.10 Make `test_sql_empty_result` pass and drop its baseline entry.
+- [ ] T273 MEDULLA-CONTRACT-R088.11 Make `test_constrained_gate_routes_every_test_phase_through_runner` pass and drop its baseline entry.
+- [ ] T274 MEDULLA-CONTRACT-R088.12 Make `test_subset_reuse_is_only_the_declared_clippy_proof` pass and drop its baseline entry.
+- [ ] T275 MEDULLA-CONTRACT-R088.13 Make `test_static_wheel_suite_selection_does_not_start_engine` pass and drop its baseline entry.
+- [ ] T276 MEDULLA-CONTRACT-R089 Every ignored Rust test names the scheduled lane that runs it.
+- [ ] T277 MEDULLA-CONTRACT-R090 No gate test skips for a missing tool on the host designated to run it.
+- [ ] T278 MEDULLA-CONTRACT-R091 First-party source carries no lint suppression except a documented `unsafe_code` allow.
+- [ ] T279 MEDULLA-CONTRACT-R092 Nothing the engine serves or documents is a stub.
+- [ ] T280 MEDULLA-CONTRACT-R093 A row that computes VERIFIED carries no "planned" marker.
+- [ ] T281 MEDULLA-CONTRACT-R094 Every declared gate is blocking at some stage on every change.
+- [ ] T282 MEDULLA-CONTRACT-R095 The release wheel feature set equals the feature set its lake parity tests run under.
+- [ ] T283 MEDULLA-CONTRACT-R096 A row is VERIFIED only while its bound test passes on the head.
