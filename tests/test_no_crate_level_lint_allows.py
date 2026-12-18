@@ -40,6 +40,7 @@ PROJECTION = "crates/medulla-h-retrieve/src/reasoning_projection.rs"
 PROFILE = "crates/medulla-observe/src/profile.rs"
 CUDA = "crates/medulla-reasoner-datalog/src/reasoning_closure/cuda.rs"
 DDS = "crates/medulla-wire-msg/src/dds.rs"
+ACL = "crates/medulla-direct-state/src/direct_state/windows_acl.rs"
 UNSAFE_BOUNDARIES = {
     (PROJECTION, "replace_snapshot"): (
         "Windows ReplaceFileW and MoveFileExW with write-through; std::fs::rename "
@@ -52,6 +53,18 @@ UNSAFE_BOUNDARIES = {
     (PROFILE, "resolve"): "resolves a sampled address to its symbol with dladdr",
     (CUDA, "try_join"): "cudarc kernel launches are unsafe fn calls",
     (DDS, "clone_out"): "implements the cyclonedds DdsType::clone_out unsafe fn",
+    (ACL, "drop"): "frees a block the system allocated with LocalAlloc",
+    (ACL, "current_user_sid"): "reads the process token user with GetTokenInformation",
+    (ACL, "sid_to_string"): "writes a SID as text with ConvertSidToStringSidW",
+    (ACL, "sid_from_string"): "reads a well-known SID with ConvertStringSidToSidW",
+    (ACL, "owner_descriptor"): "builds the owner-only descriptor from SDDL",
+    (ACL, "create_private_directory"): (
+        "CreateDirectoryW with SECURITY_ATTRIBUTES: std cannot create a directory "
+        "with its descriptor already set, which keeps a private one never open"
+    ),
+    (ACL, "set_dacl"): "SetSecurityInfo on the open handle; std cannot set a DACL",
+    (ACL, "dacl_trustees"): "GetSecurityInfo and the ACL walk; std cannot read a DACL",
+    (ACL, "same_sid"): "EqualSid on two SIDs",
 }
 UNSAFE_ALLOW = re.compile(r"^\s*#\[allow\(unsafe_code\)\]\s*$")
 ITEM_NAME = re.compile(r"\bfn\s+(\w+)")

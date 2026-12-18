@@ -5210,6 +5210,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-core-lifecycle",
  "medulla-core-vocabulary",
+ "medulla-direct-state",
  "medulla-graph-core",
  "medulla-graph-durable-tier",
  "medulla-graph-schema-sources",
@@ -5663,6 +5664,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "winapi-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9426,6 +9429,7 @@ dependencies = [
  "medulla-test-ambient-auth",
  "medulla-transaction",
  "medulla-types",
+ "medulla-types-contract",
  "medulla-version",
  "medulla-workspace-hack",
  "object_store 0.14.2",
@@ -10940,6 +10944,7 @@ dependencies = [
  "medulla-capabilities",
  "medulla-catalog-types",
  "medulla-cypher",
+ "medulla-direct-state",
  "medulla-edge-index",
  "medulla-epistemic",
  "medulla-exec",
@@ -11538,6 +11543,7 @@ dependencies = [
  "hex",
  "jsonwebtoken",
  "medulla-capabilities",
+ "medulla-direct-state",
  "medulla-graphql",
  "medulla-isolation",
  "medulla-kernel",
@@ -12639,6 +12645,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+ "winapi-util",
 ]
 
 [[package]]

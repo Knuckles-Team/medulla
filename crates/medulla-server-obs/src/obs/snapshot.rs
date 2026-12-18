@@ -197,7 +197,8 @@ fn create_private_directory_tree(path: &Path, error: &str) -> Result<(), String>
 
 #[cfg(not(unix))]
 fn create_private_directory_tree(path: &Path, error: &str) -> Result<(), String> {
-    std::fs::create_dir_all(path).map_err(|_| error.to_string())
+    medulla_direct_state::durable_directory::create_private_directory_all(path)
+        .map_err(|_| error.to_string())
 }
 
 #[cfg(unix)]
@@ -215,9 +216,15 @@ fn require_trusted_directory(handle: &std::fs::File, error: &str) -> Result<(), 
     Ok(())
 }
 
-#[cfg(not(unix))]
-fn require_trusted_directory(_handle: &std::fs::File, _error: &str) -> Result<(), String> {
-    Ok(())
+#[cfg(windows)]
+fn require_trusted_directory(handle: &std::fs::File, error: &str) -> Result<(), String> {
+    medulla_direct_state::durable_directory::require_not_writable_by_others(handle)
+        .map_err(|_| error.to_string())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn require_trusted_directory(_handle: &std::fs::File, error: &str) -> Result<(), String> {
+    Err(error.to_string())
 }
 
 fn require_unsymlinked_existing_ancestry(path: &Path, error: &str) -> Result<(), String> {
@@ -256,9 +263,19 @@ fn open_directory_nofollow(path: &Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(all(unix, not(target_os = "linux")))]
 fn open_directory_nofollow(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::File::open(path)
+}
+
+#[cfg(windows)]
+fn open_directory_nofollow(path: &Path) -> std::io::Result<std::fs::File> {
+    medulla_direct_state::durable_directory::open_directory_no_reparse(path)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn open_directory_nofollow(_path: &Path) -> std::io::Result<std::fs::File> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
 #[cfg(target_os = "linux")]
@@ -288,15 +305,14 @@ fn open_file_nofollow(path: &Path, write_new: bool) -> std::io::Result<std::fs::
     options.open(path)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn open_file_nofollow(path: &Path, write_new: bool) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    if write_new {
-        options.write(true).create_new(true);
-    } else {
-        options.read(true);
-    }
-    options.open(path)
+    medulla_direct_state::durable_directory::open_file_no_reparse(path, write_new)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn open_file_nofollow(_path: &Path, _write_new: bool) -> std::io::Result<std::fs::File> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
 fn require_matching_opened_path(
@@ -306,15 +322,19 @@ fn require_matching_opened_path(
 ) -> Result<std::fs::Metadata, String> {
     let opened = handle.metadata().map_err(|_| error.to_string())?;
     let named = std::fs::symlink_metadata(path).map_err(|_| error.to_string())?;
-    if named.file_type().is_symlink() || !same_file_identity(&opened, &named) {
+    if named.file_type().is_symlink() || !same_file_identity(handle, path, &opened, &named) {
         return Err(error.to_string());
     }
-    require_trusted_file(&opened, error)?;
+    require_trusted_file(handle, &opened, error)?;
     Ok(opened)
 }
 
 #[cfg(unix)]
-fn require_trusted_file(metadata: &std::fs::Metadata, error: &str) -> Result<(), String> {
+fn require_trusted_file(
+    _handle: &std::fs::File,
+    metadata: &std::fs::Metadata,
+    error: &str,
+) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
 
     if metadata.is_file() && metadata.permissions().mode() & 0o022 != 0 {
@@ -323,21 +343,60 @@ fn require_trusted_file(metadata: &std::fs::Metadata, error: &str) -> Result<(),
     Ok(())
 }
 
-#[cfg(not(unix))]
-fn require_trusted_file(_metadata: &std::fs::Metadata, _error: &str) -> Result<(), String> {
+#[cfg(windows)]
+fn require_trusted_file(
+    handle: &std::fs::File,
+    metadata: &std::fs::Metadata,
+    error: &str,
+) -> Result<(), String> {
+    if metadata.is_file() {
+        medulla_direct_state::durable_directory::require_not_writable_by_others(handle)
+            .map_err(|_| error.to_string())?;
+    }
     Ok(())
 }
 
+#[cfg(not(any(unix, windows)))]
+fn require_trusted_file(
+    _handle: &std::fs::File,
+    _metadata: &std::fs::Metadata,
+    error: &str,
+) -> Result<(), String> {
+    Err(error.to_string())
+}
+
 #[cfg(unix)]
-fn same_file_identity(left: &std::fs::Metadata, right: &std::fs::Metadata) -> bool {
+fn same_file_identity(
+    _handle: &std::fs::File,
+    _path: &Path,
+    left: &std::fs::Metadata,
+    right: &std::fs::Metadata,
+) -> bool {
     use std::os::unix::fs::MetadataExt as _;
 
     left.dev() == right.dev() && left.ino() == right.ino()
 }
 
-#[cfg(not(unix))]
-fn same_file_identity(left: &std::fs::Metadata, right: &std::fs::Metadata) -> bool {
-    left.file_type() == right.file_type() && left.len() == right.len()
+/// Windows identity is the volume serial number plus the file index of the open handle,
+/// compared with what the name refers to now.
+#[cfg(windows)]
+fn same_file_identity(
+    handle: &std::fs::File,
+    path: &Path,
+    _left: &std::fs::Metadata,
+    _right: &std::fs::Metadata,
+) -> bool {
+    medulla_direct_state::durable_directory::is_same_object(handle, path).unwrap_or(false)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn same_file_identity(
+    _handle: &std::fs::File,
+    _path: &Path,
+    _left: &std::fs::Metadata,
+    _right: &std::fs::Metadata,
+) -> bool {
+    false
 }
 
 /// Write an owned snapshot through one durable publication transaction:
@@ -555,5 +614,72 @@ impl ObsState {
         })
         .await
         .map_err(|_| "observability persistence worker failed".to_string())?
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    const REFUSED: &str = "snapshot directory is unavailable";
+
+    fn run(program: &str, arguments: &[&str]) {
+        let output = std::process::Command::new(program)
+            .args(arguments)
+            .output()
+            .expect("run");
+        assert!(output.status.success(), "{program} {arguments:?}");
+    }
+
+    #[test]
+    fn a_private_tree_opens_and_each_level_was_created_private() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let path = base.path().join("a").join("b");
+        SnapshotDirectory::open(&path, true, REFUSED).expect("create and open");
+        SnapshotDirectory::open(&path, false, REFUSED).expect("open again");
+    }
+
+    #[test]
+    fn a_directory_that_other_principals_may_change_is_refused() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let path = base.path().join("shared");
+        medulla_direct_state::durable_directory::create_private_directory(&path).expect("create");
+        run(
+            "icacls",
+            &[&path.to_string_lossy(), "/grant", "*S-1-1-0:(OI)(CI)F"],
+        );
+        assert!(SnapshotDirectory::open(&path, false, REFUSED).is_err());
+    }
+
+    #[test]
+    fn a_junction_is_never_followed() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let real = base.path().join("real");
+        medulla_direct_state::durable_directory::create_private_directory(&real).expect("create");
+        let link = base.path().join("link");
+        run(
+            "cmd",
+            &[
+                "/c",
+                "mklink",
+                "/J",
+                &link.to_string_lossy(),
+                &real.to_string_lossy(),
+            ],
+        );
+        assert!(SnapshotDirectory::open(&link, false, REFUSED).is_err());
+    }
+
+    #[test]
+    fn a_swapped_file_is_not_the_one_that_was_opened() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let dir = base.path().join("d");
+        medulla_direct_state::durable_directory::create_private_directory(&dir).expect("create");
+        let name = dir.join("f");
+        let opened = open_file_nofollow(&name, true).expect("new file");
+        assert!(require_matching_opened_path(&opened, &name, REFUSED).is_ok());
+        std::fs::rename(&name, dir.join("old")).ok();
+        std::fs::write(&name, b"substituted").expect("replace");
+        assert!(require_matching_opened_path(&opened, &name, REFUSED).is_err());
     }
 }

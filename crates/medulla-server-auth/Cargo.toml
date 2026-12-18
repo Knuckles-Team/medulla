@@ -19,6 +19,7 @@ hmac = "0.12"
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-types = { path = "../medulla-types" }

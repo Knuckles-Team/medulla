@@ -178,6 +178,7 @@ fn require_durable_current(
     }
 }
 
+#[cfg(unix)] // the generation exchange is refused on Windows by a typed code
 #[tokio::test]
 async fn seven_domain_prepared_crash_recovers_publishes_and_restarts_current() {
     let root = private_tempdir();

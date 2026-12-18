@@ -3,6 +3,7 @@ use super::{
     support::*,
 };
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[test]
 fn registry_domain_order_is_canonical_and_duplicates_fail_closed() {
     let authority = StateImageAuthority::new();

@@ -63,6 +63,7 @@ async fn read_session_pins_whole_generation_until_drop() {
     drop(permit);
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn permits_cannot_cross_authorities() {
     let first = StateImageAuthority::new();
@@ -86,6 +87,7 @@ async fn permits_cannot_cross_authorities() {
         .is_err());
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn durable_tokens_cannot_cross_registries() {
     let first = StateImageAuthority::new();
@@ -142,6 +144,7 @@ async fn durable_tokens_cannot_cross_registries() {
     assert!(registry.recover_all(&permit, Some(&current), None).is_err());
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn one_authority_cannot_cross_compose_different_registry_roots() {
     let authority = StateImageAuthority::new();

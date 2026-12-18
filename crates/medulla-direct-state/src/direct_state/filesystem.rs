@@ -91,7 +91,11 @@ impl PinnedDirectoryRead<'_> {
             use std::os::fd::AsRawFd;
             return PathBuf::from(format!("/dev/fd/{}", self.root.authority.as_raw_fd()));
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            self.root.path.clone()
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             PathBuf::new()
         }
@@ -99,9 +103,9 @@ impl PinnedDirectoryRead<'_> {
 
     pub(super) fn descriptor_path(&self, name: &str) -> Result<PathBuf, String> {
         validate_relative_basename(name)?;
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         return Ok(self.descriptor_root_path().join(name));
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         Err("direct-state descriptor paths are unsupported on this platform".into())
     }
 
@@ -126,7 +130,12 @@ impl PinnedDirectoryRead<'_> {
             }
             Ok(file)
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(name)?;
+            windows_fs::open_regular_nofollow(&self.root.path.join(name), operation)
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -162,7 +171,12 @@ impl PinnedDirectoryRead<'_> {
                 Err(error) => Err(format!("{operation}: {error}")),
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(name)?;
+            windows_fs::open_regular_optional(&self.root.path.join(name), operation)
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -188,7 +202,13 @@ impl PinnedDirectoryMutations<'_> {
             .map_err(|error| format!("{operation}: {error}"))?;
             Ok(File::from(fd))
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(name)?;
+            windows_fs::create_new_file(&self.root.path.join(name))
+                .map_err(|error| format!("{operation}: {error}"))
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -214,7 +234,16 @@ impl PinnedDirectoryMutations<'_> {
                 Err(error) => Err(format!("{operation}: {error}")),
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(name)?;
+            match windows_fs::create_new_file(&self.root.path.join(name)) {
+                Ok(file) => Ok(Some(file)),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+                Err(error) => Err(format!("{operation}: {error}")),
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -242,7 +271,17 @@ impl PinnedDirectoryMutations<'_> {
             .map_err(|error| format!("{operation}: {error}"))?;
             Ok(())
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(source_name)?;
+            validate_relative_basename(target_name)?;
+            std::fs::hard_link(
+                self.root.path.join(source_name),
+                target_root.path.join(target_name),
+            )
+            .map_err(|error| format!("{operation}: {error}"))
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (source_name, target_root, target_name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -281,7 +320,14 @@ impl PinnedDirectoryMutations<'_> {
         _second_name: &str,
         _operation: &str,
     ) -> Result<(), String> {
-        Err("direct-state private files are unsupported on this platform".into())
+        #[cfg(windows)]
+        {
+            Err(windows_fs::EXCHANGE_UNAVAILABLE.into())
+        }
+        #[cfg(not(windows))]
+        {
+            Err("direct-state private files are unsupported on this platform".into())
+        }
     }
 
     #[cfg(all(
@@ -316,7 +362,22 @@ impl PinnedDirectoryMutations<'_> {
         _target_name: &str,
         _operation: &str,
     ) -> Result<(), String> {
-        Err("direct-state private files are unsupported on this platform".into())
+        #[cfg(windows)]
+        {
+            // `std::fs::rename` replaces an existing target on Windows. Link the new name
+            // first (a hard link never replaces), then remove the old one: a crash between
+            // the two leaves both names, never neither, and both name the same file.
+            validate_relative_basename(_source_name)?;
+            validate_relative_basename(_target_name)?;
+            let source = self.root.path.join(_source_name);
+            std::fs::hard_link(&source, self.root.path.join(_target_name))
+                .map_err(|error| format!("{_operation}: {error}"))?;
+            std::fs::remove_file(&source).map_err(|error| format!("{_operation}: {error}"))
+        }
+        #[cfg(not(windows))]
+        {
+            Err("direct-state private files are unsupported on this platform".into())
+        }
     }
 
     pub(super) fn unlink(&self, name: &str, operation: &str) -> Result<(), String> {
@@ -327,7 +388,13 @@ impl PinnedDirectoryMutations<'_> {
                 .map_err(|error| format!("{operation}: {error}"))?;
             Ok(())
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            validate_relative_basename(name)?;
+            std::fs::remove_file(self.root.path.join(name))
+                .map_err(|error| format!("{operation}: {error}"))
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = (name, operation);
             Err("direct-state private files are unsupported on this platform".into())
@@ -498,11 +565,18 @@ impl PinnedDirectoryCollector<'_> {
 }
 
 pub fn ensure_private_directory(path: &Path) -> Result<(), String> {
-    ensure_direct_state_platform_supported()?;
+    ensure_private_directory_platform_supported()?;
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
             Err("direct-state staging root is not a real directory".into())
         }
+        #[cfg(windows)]
+        Ok(metadata) if windows_fs::is_reparse_point(&metadata) => {
+            Err("direct-state staging root is not a real directory".into())
+        }
+        #[cfg(windows)]
+        Ok(_) => windows_fs::validate_private_directory(path),
+        #[cfg(not(windows))]
         Ok(metadata) => validate_private_directory_metadata(&metadata),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             #[cfg(unix)]
@@ -525,7 +599,12 @@ pub fn ensure_private_directory(path: &Path) -> Result<(), String> {
                     .sync_all()
                     .map_err(|error| format!("fsync direct-state staging parent: {error}"))?;
             }
-            #[cfg(not(unix))]
+            #[cfg(windows)]
+            {
+                windows_fs::create_private_directory(path)?;
+                open_directory_nofollow(path, "pin created direct-state staging root").map(|_| ())
+            }
+            #[cfg(not(any(unix, windows)))]
             {
                 Err("direct-state private staging is unsupported on this platform".into())
             }
@@ -544,6 +623,18 @@ pub fn ensure_private_directory(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Private directories and pinned files exist on Unix and on Windows.
+#[cfg(any(unix, windows))]
+pub(super) fn ensure_private_directory_platform_supported() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(super) fn ensure_private_directory_platform_supported() -> Result<(), String> {
+    Err("direct-state private directories are unsupported on this platform".into())
+}
+
+/// The generation registry publishes through an atomic exchange of two names.
 #[cfg(all(
     unix,
     any(target_os = "linux", target_os = "android", target_vendor = "apple")
@@ -557,7 +648,14 @@ pub(super) fn ensure_direct_state_platform_supported() -> Result<(), String> {
     any(target_os = "linux", target_os = "android", target_vendor = "apple")
 )))]
 pub(super) fn ensure_direct_state_platform_supported() -> Result<(), String> {
-    Err("direct-state atomic private-file publication is unsupported on this platform".into())
+    #[cfg(windows)]
+    {
+        Err(windows_fs::EXCHANGE_UNAVAILABLE.into())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("direct-state atomic private-file publication is unsupported on this platform".into())
+    }
 }
 
 #[cfg(unix)]
@@ -575,7 +673,7 @@ pub(super) fn validate_private_directory_metadata(
     Ok(())
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub(super) fn validate_private_directory_metadata(
     _metadata: &std::fs::Metadata,
 ) -> Result<(), String> {
@@ -619,7 +717,11 @@ pub(super) fn open_directory_nofollow(path: &Path, operation: &str) -> Result<Fi
         }
         current
     };
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        windows_fs::open_directory_nofollow(path, operation)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = path;
         Err(format!(
@@ -644,26 +746,36 @@ pub(super) fn validate_same_file_identity(
     actual: &File,
     label: &str,
 ) -> Result<(), String> {
-    let (expected, actual) = (
-        expected
-            .metadata()
-            .map_err(|error| format!("stat {label} authority: {error}"))?,
-        actual
-            .metadata()
-            .map_err(|error| format!("stat {label} path: {error}"))?,
-    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        let (expected, actual) = (
+            expected
+                .metadata()
+                .map_err(|error| format!("stat {label} authority: {error}"))?,
+            actual
+                .metadata()
+                .map_err(|error| format!("stat {label} path: {error}"))?,
+        );
         if expected.dev() != actual.dev() || expected.ino() != actual.ino() {
             return Err(format!("{label} path identity changed"));
         }
         Ok(())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = (expected, actual, label);
+        // The volume serial number plus the file index of the two open handles.
+        if !windows_fs::same_file(expected, actual).map_err(|error| format!("{label}: {error}"))? {
+            return Err(format!("{label} path identity changed"));
+        }
         Ok(())
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (expected, actual);
+        Err(format!(
+            "{label} identity cannot be verified on this platform"
+        ))
     }
 }
 

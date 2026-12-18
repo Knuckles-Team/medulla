@@ -1149,6 +1149,15 @@ fn verify_envelope_v2_with(
         window: skew,
     };
     if !medulla_capabilities::policy(&req.method).mutates && !replay.check_and_record(presented)? {
+        if let Some(floor) = replay
+            .unsealed_floor()
+            .filter(|floor| envelope.timestamp <= *floor)
+        {
+            return Err(format!(
+                "{REPLAY_WINDOW_UNSEALED}{}",
+                floor.saturating_add(1)
+            ));
+        }
         return Err("nonce already used (replay rejected)".to_string());
     }
 
@@ -1173,6 +1182,11 @@ const UNKNOWN_PRINCIPAL_UNVERIFIED: &str =
     "AUTH_UNKNOWN_PRINCIPAL: OIDC bearer token failed verification";
 const UNKNOWN_PRINCIPAL_SUBJECT: &str =
     "AUTH_UNKNOWN_PRINCIPAL: request context principal does not match the verified OIDC subject";
+/// A restart after an unclean stop has no sealed replay window, so a request signed in or
+/// before the last second the old process accepted is refused although it is valid. The
+/// number is the first second a new request is accepted; a client signs again and retries.
+const REPLAY_WINDOW_UNSEALED: &str =
+    "AUTH_REPLAY_WINDOW_UNSEALED: retryable: sign the request again at or after second ";
 /// The redacted refusal for every failure without a published cause class.
 const AUTHENTICATION_FAILED: &str = "AUTHENTICATION_REQUIRED: Authentication failed";
 
@@ -1214,6 +1228,13 @@ pub fn authentication_refusal(error: &str) -> String {
             return error.to_string();
         }
         return audience.to_string();
+    }
+    if error
+        .strip_prefix(REPLAY_WINDOW_UNSEALED)
+        .is_some_and(|second| !second.is_empty() && second.bytes().all(|b| b.is_ascii_digit()))
+    {
+        // Only the verifier authors this shape; the number is a clock second, not a secret.
+        return error.to_string();
     }
     if error == medulla_server_api::anonymous::AUTH_MODE_NOT_NONE_REFUSAL {
         // MEDULLA-IDENTITY-R003.9: fixed text, never caller data.
@@ -2105,6 +2126,57 @@ mod tests {
         }
     }
 
+    /// A ledger that holds the floor an unclean stop leaves and refuses everything at or below it.
+    struct UncleanFloor(u64);
+
+    impl ReplayLedger for UncleanFloor {
+        fn check_and_record(
+            &self,
+            presented: medulla_server_api_knob_config::request_replay::PresentedNonce<'_>,
+        ) -> Result<bool, String> {
+            Ok(presented.timestamp > self.0)
+        }
+        fn unsealed_floor(&self) -> Option<u64> {
+            Some(self.0)
+        }
+    }
+
+    /// MEDULLA-CONTRACT-R014.2: a valid read signed in or before the second an unclean stop
+    /// left is refused with the retryable code naming the next accepted second, not with the
+    /// generic refusal; a request signed after it is accepted.
+    #[test]
+    fn a_request_in_the_unsealed_second_is_refused_with_a_retryable_code() {
+        let now = now_secs();
+        let sign = |timestamp: u64, nonce: &str| {
+            let claims = verified_claims();
+            let params = VerifiedEnvelopeParams {
+                context: &claims,
+                timestamp,
+                nonce,
+                idempotency_key: nonce,
+            };
+            let mut req = ping_request(900, "tenant-a-graph", String::new());
+            req.agent_id = Some(claims.agent_id.clone());
+            req.auth_token = compute_verified_envelope_token(SECRET, &req, &params);
+            req
+        };
+        let ledger = UncleanFloor(now);
+        let refused = verify_envelope_v2_with(SECRET, &sign(now, "a"), &verified_policy(), &ledger)
+            .unwrap_err();
+        let wire = medulla_protocol_types_result_contract::support_04::Response::err(
+            1,
+            authentication_refusal(&refused),
+        );
+        assert_eq!(wire.error.as_deref(), Some("AUTH_REPLAY_WINDOW_UNSEALED"));
+        assert!(
+            wire.error_detail
+                .as_deref()
+                .is_some_and(|d| d.contains("retryable") && d.ends_with(&(now + 1).to_string())),
+            "{wire:?}"
+        );
+        verify_envelope_v2_with(SECRET, &sign(now + 1, "b"), &verified_policy(), &ledger).unwrap();
+    }
+
     fn verified_policy() -> RequestContextPolicy {
         RequestContextPolicy {
             expected_audience: "engine".into(),
@@ -2411,6 +2483,14 @@ mod tests {
             ),
             (
                 "nonce already used (replay rejected)",
+                "AUTHENTICATION_REQUIRED",
+            ),
+            (
+                "AUTH_REPLAY_WINDOW_UNSEALED: retryable: sign the request again at or after second 42",
+                "AUTH_REPLAY_WINDOW_UNSEALED",
+            ),
+            (
+                "AUTH_REPLAY_WINDOW_UNSEALED: retryable: sign the request again at or after second x'",
                 "AUTHENTICATION_REQUIRED",
             ),
             (

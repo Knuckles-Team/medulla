@@ -3,6 +3,7 @@ use super::{
     support::*,
 };
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn local_transport_is_registry_affine_and_remote_import_is_explicit() {
     TRANSPORT_CHUNK_READS.with(|counter| counter.store(0, Ordering::Relaxed));
@@ -81,6 +82,7 @@ async fn local_transport_is_registry_affine_and_remote_import_is_explicit() {
     drop(validated);
 }
 
+#[cfg(unix)] // the generation exchange is refused on Windows by a typed code
 #[tokio::test]
 async fn transported_sections_from_different_capture_sets_cannot_be_mixed() {
     let root = private_tempdir();
@@ -113,6 +115,7 @@ async fn transported_sections_from_different_capture_sets_cannot_be_mixed() {
         .is_err());
 }
 
+#[cfg(unix)] // the registry needs the atomic exchange that Windows lacks
 #[tokio::test]
 async fn invalid_capture_preflight_has_no_provider_effect() {
     PROVIDER_CAPTURE_CALLS.with(|counter| counter.store(0, Ordering::Relaxed));
