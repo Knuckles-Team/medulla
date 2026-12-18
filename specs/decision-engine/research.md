@@ -1651,7 +1651,7 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 - Existing rows: `MEDULLA-DECISION-ENGINE-R704` to `R704.6` (evaluate-only playbook triage), `MEDULLA-DECISION-ENGINE-R652` (claim lifecycle), `MEDULLA-ORCH-VOCAB-R811` (state machine core) and `MEDULLA-ORCH-VOCAB-R821` (governed action).
 - Existing code: `crates/medulla-types/src/gap_machine.rs` (the pattern for `AlertCaseState`).
 - Cross-repo rows: `ARBORA-MONITORING-R001` to `R005` (receiver, admission, triage agent, notification) and `ARBORA-OPS-R069` (no local incident authority).
-- Incident evidence: one outage held hundreds of failed readiness probes for over an hour with no agent started, because the alert path ended at a retired tool name.
+- Failure mode: an alert path that ends at a missing tool leaves a firing alert with no agent started.
 
 ## Assumptions
 
@@ -1659,6 +1659,9 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 - A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes the pair of playbook revision and target.
 - A-3: a data-bearing target never auto-approves. Status: decided D-3. Decision: the flag comes from the inventory record of the target (`R704.17`), never from an alert label.
 - A-4: the engine, not arbora, writes the outcome and holds the auto-approve policy. Status: decided D-4. Decision: `R911.4` and `R704.18`.
+- A-5: a flapping alert needs a bound on reopens. Status: decided D-5. Decision: the knob `case.reopen_max` (default 3) in `R911.7`; the new case after the bound starts at level 1.
+- A-6: a re-sending alert must not hold an escalated case open. Status: decided D-6. Decision: `age_out` counts from case open or the last state change, never from `attach`.
+- A-7: the producer sends no root cause key. Status: decided D-7. Decision: medulla derives it (`R911.2`), and the scion-sdk verifier port reads case state through `R911.8`.
 
 ## Gap sweep
 

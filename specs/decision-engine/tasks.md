@@ -1084,4 +1084,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1077 MEDULLA-DECISION-ENGINE-R704.17 Heal targets resolve from inventory records, never from labels alone.
 - [ ] T1078 MEDULLA-DECISION-ENGINE-R704.18 The auto-approve policy is a governed declaration.
 - [ ] T1079 MEDULLA-DECISION-ENGINE-R911.6 The AlertCase record, source-checked resolve and action withdraw.
-- [ ] T1080 MEDULLA-DECISION-ENGINE-R911.7 State deadlines, reopen window, acknowledge, close and age-out.
+- [ ] T1080 MEDULLA-DECISION-ENGINE-R911.7 State deadlines, reopen window, acknowledge, close and age-out and the reopen bound.
+- [ ] T1081 MEDULLA-DECISION-ENGINE-R911.8 Read-only lookup of a non-terminal case for the verifier port.

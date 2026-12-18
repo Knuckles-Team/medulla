@@ -94,16 +94,16 @@ Refusal: `CASE_TRANSITION_REFUSED`, naming the machine, the state and the event.
 
 Illegal pairs: every pair of the 12 states and 25 events that the table does not list. That is 253 of 300 pairs. For example `Closed` accepts no event, `Suppressed` accepts no event, and `Remediating` refuses `approve`.
 
-Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared` on `rollback`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
+Guards: `dedupe_key_live` on `dedupe_hit`; `rate_budget` on `rate_limit`; `evidence_complete` on `evidence_complete`; `low_risk_declared` on `auto_approve`; `approver_distinct` on `approve`; `after_deadline` on `timeout`; `reversible_declared` on `rollback`; `resolve_corroborated` on `resolve_signal`; `within_reopen_window` and `reopen_budget` on `reopen`; `closer_authorized` on `close_case`; `ack_within_bound` on `acknowledge`; `verify_window_clear` on `verify_ok`; `page_once_per_root_cause` on `raise_level`.
 
 Edge effects: edge `resolve_signal` withdraws a previewed governed action and revokes an approved one that has not begun, in the same batch. Every edge into `Closed` writes one `AlertOutcome`. Edge `attach` stores the event and raises `max_severity` when the event is higher.
 
-Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R911.7`). Edge `timeout` takes `Resolved` to `Closed` and every other live state to `Escalated`. Edge `age_out` ends `Escalated` after 24 hours with no event.
+Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R911.7`). Edge `timeout` takes `Resolved` to `Closed` and every other live state to `Escalated`. Edge `age_out` ends `Escalated` 24 hours after the case opened or after its last state change, whichever is later. Event `attach`, `acknowledge` and `raise_level` do not restart the clock. Edge `reopen` refuses `CASE_REOPEN_EXHAUSTED` once the reopen count reaches `case.reopen_max`. The edge and event counts do not change.
 
 ### AlertCase
 
 - Row: `MEDULLA-DECISION-ENGINE-R911.6`.
-- Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id.
+- Fields: case id, tenant, root cause key, state, level (0 to 2), `max_severity`, last notification time, `acked_until`, cumulative ack seconds, lease holder, lease expiry, state deadline, time of the last state change, reopen count, fingerprint and `starts_at` of the opening event, playbook id and revision, target id, action id, revert action id.
 - Relation: `evidenceOf` links fleet events to the case incident; one case per live root cause key.
 
 ### HealTarget

@@ -463,7 +463,7 @@ residency, backend outcome, durable cold reads and the restart read.
 
 - Entry point: owner store write path in `crates/medulla-storage-owner` and the ledger `crates/medulla-server-api/src/request_replay.rs:42` (`MAX_REPLAY_ENTRIES`), `:88` (`prune`), `:153` (`REPLAY_TABLE`).
 - Existing rows: `MEDULLA-DURABLE-KERNEL-R006.3` (clean-shutdown marker), `MEDULLA-OBSERVE-R004.2` (readiness machine), `MEDULLA-OBSERVE-R007.6`.
-- Incident evidence: on 2026-12-18 an I/O error latched three store files. The engine kept running, every authenticated request failed closed, and the replay file held 3.5 GB.
+- Failure mode: an I/O error can latch the store files. The engine then keeps running, every authenticated request fails closed, and an unbounded replay file grows large.
 
 ## Assumptions
 
