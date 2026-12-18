@@ -70,3 +70,13 @@ Pure functions return the same output for the same input. Each behaviour row nam
 - Measurement: MEDULLA-NETWORK-DESIGN-R002.3 consumes CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R003 (contracts/device-measurement.md).
 - Check: MEDULLA-NETWORK-DESIGN-R001.5, MEDULLA-NETWORK-DESIGN-R004.1 and MEDULLA-NETWORK-DESIGN-R004.3 consume CONN-LEAN-MCP-R033 (contracts/network-check-use.md).
 - Training: MEDULLA-NETWORK-DESIGN-R004.2 consumes CONN-DATA-SCIENCE-MCP-NETWORK-TRAINING-R001 (contracts/network-training-use.md).
+
+## Amendments 2026-12-18 (3.3.7 hardening)
+
+- Ranking reaches the decision engine through a one-slot port (`RankPort`) with one adapter in `medulla-h-decide`. Rejected: a direct call to `handle_decide` from `medulla-h-sparql`, because it makes the SPARQL handler crate depend on the decision handler crate and inverts the layer order.
+- Refusal codes of this spec are declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`, one variant per row, in row order after `TopologyShapeInvalid`, with the first (`NETWORK_SHAPE_VIOLATION`) declared by MEDULLA-NETWORK-DESIGN-R001.2. Rejected: a second code file in `medulla-network`, because the contract crate is the one place the wire code set is closed.
+- Adverse outcomes of recorded events (unchecked claim, accuracy below the bound) return a typed `outcome_code` in a successful response and still commit the record transition. Rejected: a refusal that carries a durable write, because a refused call must write nothing.
+- Number formats are catalogue data (`FormatSpec`) and not a Rust enum. Rejected: an enum, because each new device class would then need a code change.
+- Bounds are integers in the unit of the requirement (accuracy in parts per million). Rejected: floating point bounds, because tolerance and determinism are exact with integers.
+- The `network` vocabulary parents are core `Artifact`, `Observation` and `Dataset`. Rejected: new core classes `Component`, `Constraint`, `Record`, because no other module needs them.
+
