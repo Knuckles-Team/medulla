@@ -4254,6 +4254,17 @@ async fn prepared_point_read_plan_cache_hits() {
         .prepare(&format!("SELECT v FROM {table} WHERE id = $1"))
         .await
         .expect("prepare the point read once");
+    // DIAG (uncommitted): transport round trip vs prepared execution cost.
+    let diag_t0 = std::time::Instant::now();
+    for _ in 0..100 {
+        client.simple_query("SELECT 1").await.expect("diag select 1");
+    }
+    eprintln!("DIAG select1 x100: {:?}", diag_t0.elapsed());
+    let diag_t0 = std::time::Instant::now();
+    for _ in 0..100 {
+        client.query(&stmt, &[&1i64]).await.expect("diag prepared");
+    }
+    eprintln!("DIAG prepared x100: {:?}", diag_t0.elapsed());
     let hits_before = pgwire::plan_cache_hits();
     for execution in 0..EXECUTIONS {
         let id = execution % ROWS;
