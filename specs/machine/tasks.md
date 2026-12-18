@@ -37,3 +37,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T031 [US2] MEDULLA-MACHINE-R002.4 Key anchor id.
 - [ ] T032 [US1] MEDULLA-MACHINE-R004.3 Machine key anchor.
 - [ ] T033 MEDULLA-MACHINE-R010 Machine pressure observations
+- [ ] T034 [US1] MEDULLA-MACHINE-R011 A host declares what it may run (rollup).
+- [ ] T035 [US1] MEDULLA-MACHINE-R011.1 Hosts file keys `substrate` and `environments`.
+- [ ] T036 [US1] MEDULLA-MACHINE-R011.2 The machine record carries the declarations as facts.
+- [ ] T037 [US1] MEDULLA-MACHINE-R011.3 Competency question: which hosts may run a production instance, and on what substrate.

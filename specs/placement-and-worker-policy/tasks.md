@@ -123,3 +123,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (before identity T102)
 - [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (after identity T102 and T103)
 - [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (after T119; identity T106 follows)
+- [ ] T121 [US4] MEDULLA-PLACEMENT-R700.7 Partition constraint: each environment has its own engine and a reserve.
+- [ ] T122 [US4] MEDULLA-PLACEMENT-R700.8 Hot-path journey: dev and prod on one machine, and on three hosts.
