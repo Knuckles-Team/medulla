@@ -92,12 +92,15 @@ def capped_server(tmp_path_factory: pytest.TempPathFactory):
             "--socket-path",
             sock,
         ]
+    # The engine's log goes to a file, not a pipe nobody reads: a full pipe blocks the
+    # engine's own log write, and with it the graceful shutdown the teardown waits for.
+    log = open(runtime / "engine.log", "wb")  # noqa: SIM115 (closed with the process)
     proc = subprocess.Popen(
         command,
         cwd=rust_dir,
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     try:
         for _ in range(120):
@@ -123,6 +126,7 @@ def capped_server(tmp_path_factory: pytest.TempPathFactory):
     finally:
         proc.terminate()
         proc.wait()
+        log.close()
 
 
 def _bounded_node_ids(client: SyncMedullaClient) -> set[str]:
