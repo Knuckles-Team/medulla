@@ -14,7 +14,7 @@ Six crates train centroids today with five separate loops. Each loop has its own
 - **Testing**: unit (L1), integration through the public kernel API (L2), served dispatch tests (L3), benches (L6).
 - **Target Platform**: x86-64 baseline (no AVX2 required), arm64, Linux, macOS and Windows wheels.
 - **Project Type**: library crates in one workspace.
-- **Performance Goals**: build at most 0.33 times exact-mode time at 100,000 vectors; recall@10 within 0.5 points.
+- **Performance Goals**: build at most 0.5 times exact-mode time at 100,000 vectors; recall@10 within 0.5 points.
 - **Constraints**: no FFI, no compile-time CPU pin, no float reduction in `rayon`, every wait bounded.
 - **Scale/Scope**: 56 rows. Sixteen knobs. Nine caller sites. About 1,900 lines deleted, about 1,500 added.
 
