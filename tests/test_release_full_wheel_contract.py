@@ -151,8 +151,12 @@ def _verified_x86_workflow() -> dict:
     )
     assert caller["jobs"]["build-x86"]["uses"] == expected
     source = (WORKFLOW.parent / "medulla-release-x86.yml").read_bytes()
+    # cd0b730b1d (the 1.100.1 toolchain pin) edited the reusable workflow; the
+    # content-hash literal names the edited file's sha256, per the R060.4 pin
+    # procedure, and the `uses:` sha stays at its previous value until the
+    # next pin move.
     assert hashlib.sha256(source).hexdigest() == (
-        "7939829d6690ea0d6ea797832a1c3a5fe9ac923bd318a5dacd6d4919fdc0a70f"
+        "9776a9b3bbbb730a314246285100e50e7d720cfb1ba725d09f8141761dc6d2c9"
     )
     return yaml.safe_load(source)
 
@@ -237,11 +241,18 @@ def test_release_wheels_are_rebuilt_and_compared_reproducibly() -> None:
     shared = yaml.safe_load(
         (REPO / ".github/actions/release-maturin/action.yml").read_text()
     )["runs"]["steps"]
-    assert len(shared) == 1
-    assert shared[0]["uses"] == (
+    # MEDULLA-CONTRACT-R053.14.1: the shared wrapper selects the warmed
+    # registry mount first — the build step's docker-options consume its
+    # output — and then builds through the pinned maturin-action with sccache
+    # off. The shape is exact: the mount step is the one step beside the
+    # pinned build, in that order.
+    assert len(shared) == 2
+    assert shared[0]["id"] == "registry-mount"
+    assert shared[1]["uses"] == (
         "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b"
     )
-    assert shared[0]["with"]["sccache"] == "false"
+    assert shared[1]["with"]["sccache"] == "false"
+    assert "steps.registry-mount.outputs.args" in shared[1]["with"]["docker-options"]
     assert ("CARGO_TARGET_DIR=$RUNNER_TEMP/medulla-release-target") in wheel_pass
     for script in (
         "scripts/inject_numeric_kernel.py",
@@ -377,9 +388,19 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("nightly-finance-budgets.yml", "finance-budgets"),
         ("nightly-work-item-budgets.yml", "work-item-budgets"),
     }:
-        # Main-only nightly release-profile benchmarks: one bench build plus
-        # the measured run, never a pull request.
-        assert job["if"] == "github.ref == 'refs/heads/main'"
+        # Nightly release-profile benchmarks: one bench build plus the measured
+        # run, never a pull request. MEDULLA-CONTRACT-R074.10: the schedule is
+        # main-only; a nightly that carries the measure-rustc-memory dispatch
+        # input also runs on dispatch, so a sizing or budget fix is proven on a
+        # branch before it lands. The finance nightly has no sizing input and
+        # stays schedule-only.
+        triggers = yaml.safe_load(workflow.read_text(encoding="utf-8")).get("on", {})
+        measured = "measure-rustc-memory" in (triggers.get("workflow_dispatch") or {})
+        assert job["if"] == (
+            "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'"
+            if measured
+            else "github.ref == 'refs/heads/main'"
+        )
         assert job.get("timeout-minutes") == 180
     elif (workflow.name, name) == ("ci.yml", "kvcache-promotion-benches"):
         # MEDULLA-DURABLE-KERNEL-R042.8: the promotion benches (predictor plan,

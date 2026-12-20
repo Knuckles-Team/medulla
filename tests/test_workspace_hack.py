@@ -315,13 +315,20 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
     Keyed `name vX`. Dev-dependency edges are left out (the workspace-hack crate
     unifies normal and build dependencies), and so are workspace crates (their own
     features are not unified by it).
+
+    `cargo tree` lists a package once per dependency edge, and the feature set a
+    build activates on a package is the union of the features every one of its
+    edges enables — the last line does not define it. A package with several
+    edges (proc-macro2, quote and syn under the unified set: dozens of edges
+    name the unified set beside a few zero-feature ones) is therefore aggregated
+    across its lines, not read off the last.
     """
     out = _tool(
         "cargo", "tree", "--locked", "-e", "normal,build", "--prefix", "none",
         "--format", "{p}|{f}", *cargo_tree_args,
         cwd=ROOT,
     ).stdout  # fmt: skip
-    found: dict[str, frozenset[str]] = {}
+    found: dict[str, set[str]] = {}
     for line in out.splitlines():
         package, _, enabled = line.partition("|")
         fields = package.split()
@@ -329,8 +336,10 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
             continue
         name, version = fields[:2]
         enabled = enabled.removesuffix(" (*)").removesuffix(" (proc-macro)")
-        found[f"{name} {version}"] = frozenset(filter(None, enabled.split(",")))
-    return found
+        found.setdefault(f"{name} {version}", set()).update(
+            filter(None, enabled.split(","))
+        )
+    return {key: frozenset(features) for key, features in found.items()}
 
 
 # spec: MEDULLA-CONTRACT-R069.3
