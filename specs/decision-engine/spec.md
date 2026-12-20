@@ -109,6 +109,18 @@ The user is a caller or operator of the decision engine. The outcome is a govern
 
 Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this story through a production entry point.
 
+### User Story 10 - Contradicted facts close instead of disappearing (Priority: P2)
+
+The user is an agent or operator that keeps facts about people, systems and events over time. The outcome is a memory that notices when a new statement contradicts a stored one, closes the losing fact with its end time, and still answers what was believed at any earlier time.
+
+**Acceptance scenarios**
+
+1. **Given** two fact edges give one subject two values of a single-valued predicate, **When** a belief pass visits the new edge, **Then** the pair is found as a contradiction candidate by subject and predicate and is marked `unverified` unless a caller verdict arrives.
+2. **Given** a contradiction record with a fact pair moves to `resolved`, **When** the winner is chosen by source reliability times confidence, **Then** one batch closes the loser with `valid_until` and `tx_to`, deletes nothing, and `AS OF TX` before the commit still returns the loser.
+3. **Given** a fact was extracted from a document, an event or a raw record, **When** a caller asks where the fact came from, **Then** one hop names the sealed episode, its kind and the evidence span.
+
+Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R700.8` run this story through a production entry point.
+
 ### Edge Cases
 
 - A candidate outside the caller tenant never reaches feature extraction or counts.
@@ -139,6 +151,9 @@ Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this s
 - **FR-016**: Evolution-tuned decision knobs. Rows: `MEDULLA-DECISION-ENGINE-R179`, `MEDULLA-DECISION-ENGINE-R178`, `MEDULLA-DECISION-ENGINE-R812`.
 - **FR-017**: Task plans carry branch, join, decision and approval-wait steps, and process decisions evaluate DMN tables and gateway branches. Rows: `MEDULLA-DECISION-ENGINE-R134.111.14`, `MEDULLA-DECISION-ENGINE-R180`.
 - **FR-018**: A request text finds a stored program by embedding similarity and binds its parameters; reported replay fallbacks demote it. Rows: `MEDULLA-DECISION-ENGINE-R135.16`, `MEDULLA-DECISION-ENGINE-R135.17`.
+- **FR-019**: Contradiction candidates are found per subject and predicate, with an optional caller verdict. Rows: `MEDULLA-DECISION-ENGINE-R700.9`.
+- **FR-020**: A resolved contradiction closes the losing fact interval in one batch and deletes nothing. Rows: `MEDULLA-DECISION-ENGINE-R700.8`.
+- **FR-021**: Episodes of any kind point to the facts they produced with the evidence span. Rows: `MEDULLA-DECISION-ENGINE-R155.8`.
 
 ## Success Criteria
 
@@ -150,6 +165,8 @@ Independent test: the bound tests of `MEDULLA-DECISION-ENGINE-R133.1` run this s
 - **SC-006**: A rollback of a champion pointer is one compare-and-set. Rows: `MEDULLA-DECISION-ENGINE-R805`.
 - **SC-007**: Decide meets its latency budget at 64 candidates and 32 capabilities. Rows: `MEDULLA-DECISION-ENGINE-R178`.
 - **SC-008**: Each refusal code is unique and registered once. Rows: `MEDULLA-DECISION-ENGINE-R010.100`.
+- **SC-009**: On 500 labelled contradicting pairs the correct loser is closed for at least 0.95 of pairs, and deterministic candidate recall and precision are at least 0.90 for single-valued predicates. Rows: `MEDULLA-DECISION-ENGINE-R700.8`, `MEDULLA-DECISION-ENGINE-R700.9`.
+- **SC-010**: A fact names its episode in one hop, with provenance lookup at most 10 ms at p95 across 1,000,000 facts. Rows: `MEDULLA-DECISION-ENGINE-R155.8`.
 
 ## Assumptions
 

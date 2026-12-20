@@ -51,3 +51,15 @@ This file names the entities that the rows of `requirements.md` add or reuse. Ea
 - Fields: entity, signature digest, window, evidence set, status order.
 - Owner: `crates/medulla-stream`.
 - Rule: one open incident per signature, with a closed status order.
+
+### ClosedNode
+
+- Fields: the node blob keys `valid_until` (the extraction time, milliseconds) and `tx_to` (the engine commit time, milliseconds).
+- Owner: `crates/medulla-graph-core/src/graph/core_node_mutation.rs` (`MEDULLA-UNIFIED-DATA-PLANE-R651.7.8`).
+- Rule: a node with `tx_to` is hidden from a read without `AS OF` and returned by `AS OF TX` before that time.
+
+### VerificationRequest and EntityVerdict
+
+- Fields: `VerificationRequest { pair_id, mention_label, node_id, probability }`; `EntityVerdict` is `same` or `different`.
+- Owner: `crates/medulla-h-ingest-repository/src/source_ingestion/entity_resolve.rs` (`MEDULLA-UNIFIED-DATA-PLANE-R030.13`).
+- Rule: a request exists only for a probability in the verify band, and a verdict is honoured only through a sealed record of the tenant.

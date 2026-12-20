@@ -49,6 +49,9 @@ crates/medulla-persistence/src/redb_backend/backend_shard_routes.rs  existing: p
 src/operator_command.rs                                existing: graph-copy verb
 benches/object_store_cost.rs, benches/graph_copy.rs    new: nightly benches
 tests/test_object_storage_*.py                         new: served tests
+crates/medulla-persistence/src/graph_tier.rs   new       tier machine (R007)
+benches/cold_tier_scale.rs                     new       tier receipt (R007)
+crates/medulla-persistence/src/cost/resource_stats.rs   existing  per-tenant object accounting (R008)
 ```
 
 ## Phase 0: Research
@@ -73,6 +76,13 @@ No unknowns block planning. [research.md](research.md) holds the grounding, assu
 
 Data entities are in [data-model.md](data-model.md); the shortest served proof is in [quickstart.md](quickstart.md).
 
+### Competitive-gap rows (`MEDULLA-OBJECT-STORAGE-BACKEND-R007`, `MEDULLA-OBJECT-STORAGE-BACKEND-R008`)
+
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R007`: chosen design: one explicit four-state machine and the existing worth function for demotion order; a per-graph flag pair is rejected because it allows impossible combinations. Rejected: keeping the older `ColdTier` trait as a second cold path is rejected, because the object backend already holds the verified root.
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R008`: chosen design: counts keyed by owning tenant from the existing counting wrapper and prices as knobs; reading prices from a provider is rejected because prices change outside releases. Rejected: estimating cost from bytes alone is rejected, because requests and egress dominate the cost of a promotion.
+
+The seven answers above stay true: each row has one owner in this repository, adds no layer, and the state machines named in the rows are explicit.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per row, producer first. The backend spec precedes the read path; the commit path precedes the copy and shared-root rows. The archive (T007) runs in parallel.
@@ -88,6 +98,8 @@ none
 - The no-duplicate-authority check confirms the object-store binding shares the store-authority chokepoint and never bypasses it.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
 - Release proof follows `MEDULLA-CONTRACT`.
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R007`: `cargo test -p medulla-persistence --lib crash_at_each_tier_edge_recovers` and `cargo bench -p medulla-persistence --bench cold_tier_scale`.`
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R008`: `cargo test -p medulla-persistence --lib object_accounting_survives_restart` and `cargo bench -p medulla-persistence --bench object_store_cost`.`
 
 ## Production caller chain
 
@@ -97,6 +109,8 @@ none
 - `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:343`) to `PersistenceBackend::commit_mutation_batch` (`crates/medulla-server-api/src/api/persistence.rs:281`) to `ObjectStoreBackend::commit_mutation_batch`.
 - `OperatorCommand::run` (`src/operator_command.rs:147`) to `copy_graph`.
 - Obsolete paths to delete: none. `StorageBackendSpec::admit` already admits a valid `object_store` spec.
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R007`: the idle sweep `offload_cold_tenants` (`crates/medulla-persistence/src/cold_offload.rs`) → the new tier machine `next_tier` (`crates/medulla-persistence/src/graph_tier.rs`) → `copy_graph` export and `ObjectStoreBackend::restore_into` (`crates/medulla-persistence/src/object_store_backend/mod.rs`); a served request → the registry open (`crates/medulla-core/src/registry.rs`) → the promote hook of the same machine.
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R008`: `CountingObjectStore` (`crates/medulla-storage/src/object/counting.rs`) wrapped around the attached store in `attach_configured_object_store` → the per-tenant counters in `crates/medulla-persistence/src/cost/resource_stats.rs` → served `ResourceStats`; the baseline fill → `benches/object_store_cost.rs`.
 
 ## Cross-repo seams
 

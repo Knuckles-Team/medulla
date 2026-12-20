@@ -33,6 +33,7 @@
 - security-privacy: MEDULLA-DURABLE-KERNEL-R018, MEDULLA-DURABLE-KERNEL-R026, MEDULLA-DURABLE-KERNEL-R102.2
 - performance: MEDULLA-DURABLE-KERNEL-R102.5, MEDULLA-DURABLE-KERNEL-R042.7
 - deploy: MEDULLA-DURABLE-KERNEL-R038.100, MEDULLA-DURABLE-KERNEL-R070.4
+- competitive-gap rows: MEDULLA-DURABLE-KERNEL-R078.2, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R820.7, MEDULLA-DURABLE-KERNEL-R891, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892
 - non-goals: n/a: the retired rows record what moved out, for example mirror sinks and finance primitives
 
 ## Contradictions
@@ -52,6 +53,8 @@
 - C-10: Article R-III requires a latency budget, a memory budget and a benchmark per row. Most rows here state none. Resolution: decided D-6.
 - C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-types/src/contract/server_error_code.rs:1307` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
 - C-9: R028.1 and R028.1.2.3 name consumers MERISTEM-BOUNDARY-R043.8 and MERISTEM-BOUNDARY-R043.9.2.1, which the cross-repository index lacks. Resolution: decided D-4; the names stay as consumer notes and gate nothing.
+- C-12: the assignment named one effect receipt per step through R820, but the receipt is one per `(work_item_id, attempt)` and ends the item. Resolution: decided D-3; R820.7 adds a step-keyed journal.
+- C-13: the assignment called the cross-modal commit one redb transaction, but the semantic owner and the blob store are separate files. Resolution: decided D-3; R891 stores vector deltas and the reference in the graph shard.
 
 ## Decisions
 
@@ -61,6 +64,7 @@
 - D-4: Consumer rows of another repository that the index lacks are reported to the orchestrator, not deleted.
 - D-5: A scope refusal at the request boundary belongs to the dispatch chokepoint of MEDULLA-DURABLE-KERNEL-R026. A row lists it in `Refuses:` only when the row's own path names a method-specific code.
 - D-6: The readiness lane adds no budgets to existing rows. The owning lane adds the Article R-III budgets when it next amends a row.
+- D-7: the competitive-gap rows state starting numeric targets; the first measurement on the target host replaces each one through its receipt.
 
 ## Alternatives
 
@@ -456,3 +460,13 @@ residency, backend outcome, durable cold reads and the restart read.
 - Measurement (release build, `crates/medulla-shacl/benches/sparql_constraint_latency.rs`, build host, 2026-12-07): a machine description of about ten thousand triples (211,080 bytes of Turtle) validates against the two `sh:sparql` constraints in **430.7 ms** and conforms — within the 1 s bound.
 - The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
 - No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.
+
+## Competitive techniques and target derivation (MEDULLA-DURABLE-KERNEL-R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R892)
+
+- Time. A specialist memory engine stamps four times per edge and lets a model pick the contradicted edges. Our four stamps sit on nodes and edges and our engine closes intervals by rule. The gap was a unit mismatch between three paths, so the target is a unit gate that stamps through every path and compares orders of magnitude; the 12-digit rule follows from the fact that a seconds value stays under 100,000,000,000 until the year 5138.
+- Durable runs. A common orchestration library persists after each step and lets a caller read and branch from a past checkpoint. We already write before and after each effect and fence by lease, which is stronger; the gap is reading, listing and forking retained revisions. A node that restarts from its beginning re-runs the effects it ran before an interrupt; ours journals each effect by key, so it does not. Targets derive from the 64-revision retention: a list reads at most 64 rows, so 10 ms at 64 KiB allows about 150 microseconds per row.
+- Delta checkpoints. Writing the full state each step makes bytes grow with state size; sending changed slots and folding in the engine keeps reads unchanged. The 10 percent target follows from one to three of 64 slots changing per step.
+- Cold scale. Hosted memory services keep many mostly idle graphs by loading on demand. Ours has the catalog, eviction and cap; the gap is measurement, so the targets come from arithmetic on 1,000,000 graphs: 2 GiB over 1,000,000 graphs is 2,147 bytes each, with 1 KiB for the entry itself.
+- One durable unit for graph, vector and blob. Engines that keep vectors in a separate index acknowledge a graph write before the vector is searchable. A delta row committed with the node makes the vector searchable at acknowledgement; the 50 ms target is one group-commit window plus one search.
+- Sharding. Engines that shard one graph hold topology on one node. Property sharding keeps topology together and spreads the larger property bytes; with node blobs of 512 bytes and edge blobs of 128 bytes the topology is about 12 percent of resident bytes, so one leader holding the topology and one third of properties lands near 0.12 + 0.88 / 3 = 0.41, under the 45 percent target.
+- Receipts. A published number without its measurement is the risk; the table gate removes it.

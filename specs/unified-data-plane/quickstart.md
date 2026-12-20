@@ -28,3 +28,9 @@ Run the Rust proofs of the typed models:
 ```text
 cargo test -p medulla-types metadata_acceleration
 ```
+
+Closed facts and verified entity pairs (R651.7.8, R030.13):
+
+```text
+pytest tests/data_plane/test_fact_reextraction_served.py tests/data_plane/test_entity_resolution_accuracy_served.py
+```

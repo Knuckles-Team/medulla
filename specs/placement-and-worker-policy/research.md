@@ -118,6 +118,16 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - A heuristic solver for large placement plans. Rejected: the exact decomposition keeps the plan optimal and abstains above the variable limit.
 - Rewriting row text to match every code gap. Rejected: the rows state the specified behaviour, and the gaps stay visible as open work.
 
+## Competitive techniques and target derivation (R792, R793)
+
+- Highest random weight placement: every node scores each graph with a hash and a weight, and the graph goes to the top score. Adding a node moves only the graphs for which the new node scores highest, a fraction of 1/(n+1) in expectation, which is 0.111 for 8 to 9 nodes; the 0.125 target allows 12 percent statistical slack at 10^6 graphs.
+- Balance: with 10^6 graphs over 8 nodes the standard deviation of a node's share is below 0.3 percent, so a 1.05 max-to-min ratio holds with a wide margin.
+- Lookup cost: one hash and at most 64 score computations per lookup is about 1 microsecond; the 2 microsecond target covers the cache miss path.
+- Online move: a specialist system copies a snapshot, replays the delta and flips ownership under an epoch; the pause is the final delta replay. A 100,000-node graph has a final delta of a few thousand batches, which fits the 500 ms target. A cold graph has no local rows, so the move is a pointer change.
+
+- MEDULLA-PLACEMENT-R792: Stable placement of graphs on nodes by highest random weight. Closed by: MEDULLA-PLACEMENT-R792
+- MEDULLA-PLACEMENT-R793: Cross-node move of a graph. Closed by: MEDULLA-PLACEMENT-R793
+
 ## Review
 
 - Author: spec-readiness author agent PWP

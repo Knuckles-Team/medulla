@@ -34,3 +34,13 @@ uv run pytest tests/federated/test_sparql_update_served.py::test_insert_then_sel
 ```
 
 The scenario sends `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT`, then reads the data back with a served query.
+
+## Run the graph analytics, delta search and embedder proofs
+
+```text
+cargo test --features full -p medulla-server-served-tests gds_procedures_served_tests gds_write_mode_served_tests semantic_delta_served_tests
+cargo bench -p medulla-graph-algos --bench csr_projection
+cargo bench --features full --bench embed_throughput
+```
+
+The first scenario calls each of the `gds.*` procedures in each mode, writes a result property through `GraphAlgoRun` and searches a vector committed a moment before. It passes when the 31 declared procedures answer and the write mode leaves a whole column. The cluster proof runs with `cargo test -p medulla-server-cluster-tests --features cluster pregel_exchange_tests`.

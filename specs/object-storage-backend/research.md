@@ -83,6 +83,16 @@ The plan found no unknown that blocks planning. This file records the grounding,
 - A whole-shard dump as the version-zero snapshot. Rejected: a snapshot holds the row pages of one graph, so one decoder restores snapshots and copies.
 - A cost gate in every pull request. Rejected: the gate runs a full cold lifecycle and belongs in the nightly suite.
 
+## Competitive techniques and target derivation (R007, R008)
+
+- Tiered tenants: a specialist hosting engine keeps a tenant's data in object storage while idle and restores it on first touch, so idle cost is the storage price only. R007 states this as one explicit tier machine with a promotion latency budget.
+- Promotion budget: a graph of about 8 MiB is one segment-closure fetch of at most 6 requests; at 30 ms per request the network floor is 180 ms, so the 400 ms target leaves 220 ms for verification and restore, and the local target of 150 ms is the restore cost alone.
+- Demotion order: the worth function `(hits + 1) x rebuild_cost / bytes` of the existing key-value tier policy ranks graphs the same way it ranks cached pages.
+- Cost: monthly storage price per gigabyte plus a per-request and a per-gigabyte egress price give the cost of a cold graph; 1 MiB at 0.023 USD per gigabyte-month is 0.0000225 USD, which fixes the 0.00003 USD target, and one promotion adds 6 requests and 1 MiB of egress, which fixes the 0.00010 USD target.
+
+- MEDULLA-OBJECT-STORAGE-BACKEND-R007: Object storage as the cold tier of an idle graph. Closed by: MEDULLA-OBJECT-STORAGE-BACKEND-R007
+- MEDULLA-OBJECT-STORAGE-BACKEND-R008: Cost per graph is measured, not estimated. Closed by: MEDULLA-OBJECT-STORAGE-BACKEND-R008
+
 ## Review
 
 - Author: spec-readiness author agent B

@@ -210,6 +210,7 @@ none
 - A public item in a decision crate has a non-test caller under a handler or server crate. `MEDULLA-CONTRACT-R055` gates this.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
 - Dispatch stays in `decision_plane.rs`; a handler crate never calls a sibling handler crate.
+- The rows R700.8, R700.9 and R155.8 bind their numbers in `benches/memory_temporal.rs` and `tests/memory_temporal_served.rs`, publish the receipt `memory_temporal` (MEDULLA-DURABLE-KERNEL-R042.9), and no claim is published for a case that did not run.
 
 ## Production caller chain
 
@@ -220,6 +221,8 @@ none
 - Program lookup by request text (R135.16): `stat_decide::serve` (`crates/medulla-h-decide/src/decide/stat_decide.rs:77`) to `with_program_candidates` in `crates/medulla-h-decide-learning/src/decide/family/program_store.rs`, then `decide_blocking` (`stat_decide.rs:319`) to `ProgramLookupFamily::conclude`. The commit side is `stat_log::handle_log` (`stat_log.rs:541`) to `run_record::stage` (`run_record.rs:169`).
 - `Method::ConnectorPack` arm (`decision_plane.rs:161`) to `project_head` (`crates/medulla-h-admin/src/admin/connector_pack/reproject.rs:74`), which leaves an outbox row for the capability feed of `MEDULLA-DECISION-ENGINE-R172.7.2`.
 - Obsolete paths to delete: the per-kind `if` chains in `stat_decide.rs` and `candidates.rs` once the family registry lands.
+- `Method::BeliefRevise` arm (`decision_plane.rs`) to `handle_belief_revise` (`crates/medulla-h-decide/src/decide/belief_revise.rs`) to `candidates_for_edge` (R700.9) and, for a move to `resolved`, `close_resolved` (R700.8) in `crates/medulla-h-decide/src/decide/belief_close.rs`, whose batch commits through `crates/medulla-server-mutation/src/mutation_batch/commit.rs`.
+- `Method::MemoryRemember` to `memory_surface` (`crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`) to `Episode::seal_source`, and `Method::SourceIngest` to `admit_facts` to `produced_edges` (R155.8), read by `explain_fact`.
 
 Ranked skill tree (R134.9): `plan_of_request` in `stat_task_plan.rs` ranks each subtask's visible skills with `rank_skill_tree` (`task_plan/skill_tree.rs`) after `plan_over_skills` succeeds, reading prior outcomes from the decision log, and seals the result as `TaskPlan.skill_trees`.
 
@@ -236,6 +239,27 @@ Pre-untangled design, one line per answer.
 - Environment. The two weights are knobs of the feature.
 
 Order: R829.1, R829.2, R829.3.
+
+### Contradiction candidates, closing and episodes (R700.8, R700.9, R155.8)
+
+Pre-untangled design, one line per answer.
+
+- Owner. Medulla. The candidate kernel is `crates/medulla-epistemic/src/contradiction_candidates.rs`, the closing step is `crates/medulla-h-decide/src/decide/belief_close.rs`, and the episode kinds are in `crates/medulla-work-types/src/memory.rs`. The caller's model and the SDK helper belong to scion-sdk (contract [scion-verifier-callback.md](contracts/scion-verifier-callback.md)).
+- Cohesion. Detection, verdict and closing change together for one reason, a contradiction becoming a closed interval; the episode edge changes for another reason, provenance, and stays in R155.8.
+- Dependency direction. The kernel crate `medulla-epistemic` reads two ports (`FactSource`, `NeighbourSource`) and points down only; the handler `belief_revise.rs` implements the ports over the resident graph core; the closing step reaches the winner rule through the existing `ConflictDecider` seam.
+- Interface depth. No new served method: `BeliefRevise` gains fields, `Decide` gains the question `verify_contradiction`, `MemoryRemember` and `SourceIngest` gain optional fields.
+- Special cases. None per caller: a record without a fact pair keeps today's path and a conversation episode keeps its digest.
+- State. The ledger keeps records and the candidate mark; the edge windows keep the closure; the episode node is sealed once.
+- Environment. Two knobs, `belief.candidate_k` and `belief.embedding_similarity_min`, with defaults, bounds and units.
+
+Choices made and the other design rejected:
+
+- The winner of a closure comes from the existing `ResolveConflict` family. Rejected: newest-wins, because a newer statement from a less reliable source would erase the better fact.
+- The verifier is a caller-answered `Decide` question whose sealed record the next pass cites. Rejected: an engine call to a model, because the engine holds no model and a replay must give the same bytes.
+- The closing batch uses `InvalidateEdge` and `SupersedeEdge`. Rejected: deleting the loser, because history and `AS OF TX` would be lost.
+- A non-conversation episode reuses the `Episode` node with a `kind`. Rejected: a second episode type, because seal and immutability rules would be copied.
+
+Order: R700.9, R700.8, R155.8.
 
 ## Cross-repo seams
 
@@ -307,3 +331,4 @@ Friction reports (R710) feed `FailureIngest` (R701) and walk one explicit state 
 - Fitted topics: `Method::SemanticEnrich` op `FitTopics` → `crates/medulla-server-graph/src/dispatch/graph_pipeline/semantic_enrichment.rs` → `fit_topics` in `crates/medulla-enrich/src/semantic.rs`, beside `classify` (`:353`).
 
 Decisions. A foreach step has a fixed maximum, because the engine must prove a bound before any run. A data-dependent loop has no static bound, so it is not adopted. The hold-out floor replaces a fixed confidence cut of R614.2.3 only when a fit exists.
+- Verifier verdicts for contradictions and entity matches: `MEDULLA-DECISION-ENGINE-R700.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.13` provide the questions `verify_contradiction` and `verify_entity_match`, `SCION-SOURCE-INGEST-R932` consumes them. Contract: [scion-verifier-callback.md](contracts/scion-verifier-callback.md).

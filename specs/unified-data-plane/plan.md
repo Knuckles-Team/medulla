@@ -310,6 +310,27 @@ Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_p
 - R039.5: retired. Each of its claims is proven by existing L3 and L4 tests. Rows reaching the lake after a graph write are proven by `MEDULLA-FEDERATED-QUERY-R080.6`.
 - R768.2: closed enums only where the module owns the code set. The TDS flag byte and the two pass-through HTTP codes are renamed (`status_flags`, `http_code`), not given an enum.
 
+### Closed facts and verified entity pairs (R651.7.8, R030.13)
+
+Pre-untangled design, one line per answer.
+
+- Owner. Medulla. The closes are written by `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs`, the node close by `crates/medulla-graph-core/src/graph/core_node_mutation.rs`, and the verifier port by `entity_resolve.rs`. The call to a model and coreference belong to scion-sdk (contract [scion-entity-verifier.md](contracts/scion-entity-verifier.md)).
+- Cohesion. Closing a fact, its atom and its links changes for one reason, history, and lives in one function family; the verifier changes with the scoring bands and lives beside `PairScorer`.
+- Dependency direction. The ingest crates call the graph core only through `Method` values; the verifier is a port that the server assembly implements from the decision log, so no ingest crate calls a decision handler.
+- Interface depth. One new durable method, `InvalidateNode`, mirroring `InvalidateEdge`; no new method for the verifier.
+- Special cases. None per source: every fact closes by the same rule and every band pair follows the same path.
+- State. The node and edge blobs hold `valid_until` and `tx_to`; a pair holds no state of its own.
+- Environment. Two knobs, `entity_link.verify_band_lo` and `entity_link.verify_band_hi`.
+
+Choices made and the other design rejected:
+
+- A close sets `valid_until` and `tx_to` on the blob. Rejected: a `status` property, because `AS OF TX` and the live-view rule read the two stamps and a status would need a second reader.
+- A new method `InvalidateNode`. Rejected: an `AddNode` upsert with stamps, because the served write boundary refuses a caller that names `tx_to` (MEDULLA-DURABLE-KERNEL-R078.1).
+- The live-view rule hides a closed node in the two label reads. Rejected: a hide in every read path in this row, because the kernel rows own the general `AS OF` rule and this row needs the label reads only.
+- A verifier verdict arrives as a sealed decision record cited by id. Rejected: a verdict inline in the batch, because the engine could not tell a model answer from a forged one.
+
+Order: R651.7.8, R030.13.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row in table order, producer first. A model row precedes the rows that wire it. A row lands in one slice with its caller, so no type lands without a production caller. Adapter tasks of different dialects run in parallel after the conformance harness exists. Tasks that edit the shared `foreign_scan` path or the shared dispatch arms run in sequence.
@@ -327,6 +348,7 @@ none
 - A public item in a data-plane crate has a non-test caller under a handler or server crate. `MEDULLA-CONTRACT-R055` gates this.
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
 - A comparative performance claim waits for the durable kernel's benchmark receipt (`MEDULLA-DURABLE-KERNEL-R042`).
+- The rows R651.7.8 and R030.13 bind their numbers in `tests/data_plane/test_fact_reextraction_served.py`, `tests/data_plane/test_entity_resolution_accuracy_served.py` and `benches/resolve_mentions.rs`; the receipt `entity_resolution_2k` is published with the release and no claim is published for a case that did not run.
 
 ## Production caller chain
 
@@ -339,6 +361,7 @@ none
 - `Method::SemanticIndex` arm (`crates/medulla-server-router/src/dispatch/router/control_plane.rs:404`) to `handle_semantic_index` in `crates/medulla-h-retrieve`, where the promotion gate runs before a binding goes `Live`.
 - The Postgres wire listener `serve_prepared` (`crates/medulla-wire/src/pgwire/mod.rs:1940`) classifies each statement and refuses a write to a projected table.
 - Obsolete paths to delete: `CatalogPrincipal` and `authorize_catalog_call` in `crates/medulla-lake/src/catalog.rs`, which have no production caller once the carrier gate is the only authorization.
+- `Method::SourceIngest` kind `facts` through `route_source_ingestion_request` to `admit_facts` and `supersede_chunk_claims` (R651.7.8), whose closes are `Method::InvalidateNode` and `Method::InvalidateEdge`, and to `admit_against_ontology` and `resolve_mentions` with the `PairVerifier` port (R030.13).
 
 ## Cross-repo seams
 
@@ -347,3 +370,4 @@ none
 - Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
 - Gramps pilot corpus and phase exits: `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2` provides, `CONN-GRAMPS-MCP-CONNECTOR-CONTENT-R001` consumes. Contract: [gramps-native-pilot.md](contracts/gramps-native-pilot.md).
 - Cross-application entity links: `MEDULLA-UNIFIED-DATA-PLANE-R030.3` provides, `CONN-IMMICH-API-R001` consumes. Contract: [immich-entity-links.md](contracts/immich-entity-links.md).
+- Verifier verdicts for entity pairs: `MEDULLA-UNIFIED-DATA-PLANE-R030.13` provides the question `verify_entity_match`, `SCION-SOURCE-INGEST-R932` consumes it, and `SCION-SOURCE-INGEST-R931` owns the coreference step before extraction. Contract: [scion-entity-verifier.md](contracts/scion-entity-verifier.md).

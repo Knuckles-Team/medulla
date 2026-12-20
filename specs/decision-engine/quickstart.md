@@ -21,3 +21,9 @@ Run the served Python tests of the family:
 ```text
 uv run pytest tests/decide -k served
 ```
+
+Contradiction closing and episode provenance (R700.8, R700.9, R155.8):
+
+```text
+cargo test -p medulla --features server,security --test memory_temporal_served
+```

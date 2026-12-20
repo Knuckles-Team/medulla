@@ -16,7 +16,7 @@ Document ingestion is complete when ten plain questions about a public-domain no
 - **Project Type**: served acceptance tests and fixtures.
 - **Performance Goals**: the scale question holds the budget of MEDULLA-INGEST-WORKER-R605.10.
 - **Constraints**: no language model runs in this repository; the recorded batches replay the SDK worker; no hand-written answer graph.
-- **Scale/Scope**: 14 rows over 4 user stories and 6 `FR-` labels.
+- **Scale/Scope**: 15 rows over 5 user stories and 7 `FR-` labels.
 
 ## Constitution Check
 
@@ -36,6 +36,7 @@ tests/fixtures/doc_competency/make_corpus.py         new (planned)
 tests/fixtures/doc_competency/corpus/                new (planned)
 tests/fixtures/doc_competency/ontology/              new (planned)
 tests/fixtures/doc_competency/recorded/              new (planned)
+tests/fixtures/doc_competency/retrieval/             new (planned: questions.jsonl, spec.json, make_retrieval.py)
 ```
 
 ## Phase 0: Research
@@ -52,6 +53,17 @@ The unknowns and their resolution are in [research.md](research.md): the choice 
 - **State.** No lifecycle is added; the drain state of R010 is the machine of MEDULLA-INGEST-WORKER-R605.7.
 - **Environment.** Nothing a deployment varies.
 
+### Retrieval quality (R012)
+
+- Owner. Medulla; the capability rows R924 and R925 of the ingest-worker spec own chunking and citations, and this row only measures them.
+- Cohesion. The 200 questions, their judged spans and the recorded embeddings change together and live under `tests/fixtures/doc_competency/retrieval/`.
+- Dependency direction. The test depends on the client and the fixtures; no production code depends on this row.
+- Interface depth. None: one case in the question table.
+- Special cases. None: the three arms differ by the served method and its arguments only.
+- State. None.
+- Environment. The pinned embedding model name and the seed are declared in `spec.json`, never read from the environment.
+- Choice made: relevance is judged on source spans, not on chunk ids. The other design, judging chunk ids, is rejected because every chunking strategy would need its own judgments.
+
 ## Phase 2: Task approach
 
 Fixtures first (R001.1, R001.2), then the harness (R001.3), then one case per question in the order of the capability rows they depend on.
@@ -65,6 +77,7 @@ None.
 - Each case asserts on served responses only and never reads engine internals.
 - Each committed fixture has a recorded content digest in `tests/doc_competency/corpus.py`.
 - The `slow` marker gates R010 to the nightly run.
+- R012 publishes the receipt `retrieval_quality` (MEDULLA-DURABLE-KERNEL-R042.9); no claim is published for a run that did not happen.
 
 ## Production caller chain
 
@@ -73,6 +86,7 @@ None.
 - Q8: `Method::OntologySample`, `Method::ProposalRevise` and `Method::CompetencyCheck` through the `route_web_ingest` arms.
 - Q9: `Method::StartSourceDrain`, `Method::SourceDrainControl` and `Method::SourceDrainStatus` through `dispatch_source_ingest_methods`.
 - Q10: `Method::GraphSchema` `ImportOntology` and `GraphSchemaGet`.
+- Q11: `Method::SemanticSearch` and `Method::Discover` (`crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs`) after `SourceIngest` has chunked and embedded the corpus; citations from `verify_citation` (MEDULLA-INGEST-WORKER-R925).
 
 ## Cross-repo seams
 

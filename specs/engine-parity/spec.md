@@ -108,6 +108,7 @@ Independent test: the bound tests of `MEDULLA-ENGINE-PARITY-R019.2` and `MEDULLA
 - **FR-006**: Change capture and point-in-time recovery over the committed log. Rows: `MEDULLA-ENGINE-PARITY-R015`, `MEDULLA-ENGINE-PARITY-R016`.
 - **FR-007**: Outside databases are sources only. Rows: `MEDULLA-ENGINE-PARITY-R019`.
 - **FR-008**: A capability report and a write benchmark suite. Rows: `MEDULLA-ENGINE-PARITY-R005`, `MEDULLA-ENGINE-PARITY-R020`.
+- **FR-009**: Analytical SQL scans user tables in parallel partitions and streams large results without a silent cap. Rows: `MEDULLA-ENGINE-PARITY-R024`.
 
 ## Success Criteria
 
@@ -117,10 +118,11 @@ Independent test: the bound tests of `MEDULLA-ENGINE-PARITY-R019.2` and `MEDULLA
 - **SC-004**: Every supported and partial entry of the compatibility matrix succeeds over pgwire on its recorded statement, and each of the five refused forms (`create_policy`, `create_role`, `create_publication`, `create_rule`, `create_type`) refuses. Rows: `MEDULLA-ENGINE-PARITY-R009.3`.
 - **SC-005**: A restore loses no committed sequence up to its target. Rows: `MEDULLA-ENGINE-PARITY-R016.3`.
 - **SC-006**: No engine record reaches an outside database. Rows: `MEDULLA-ENGINE-PARITY-R019.2`.
+- **SC-007**: The 22 standard decision-support queries at scale factor 1 return reference answers with a geometric mean of at most 2.0 s, and a 5,000,000-row result streams within 256 MiB. Rows: `MEDULLA-ENGINE-PARITY-R024`.
 
 ## Requirements and acceptance
 
-Every requirement ID lives in [requirements.md](requirements.md): `MEDULLA-ENGINE-PARITY-R001` to `R020`. Rows `R003`, `R017` and `R018` are retired. Architecture and live wiring live in [plan.md](plan.md). The entities are in [data-model.md](data-model.md) and the shortest served proof is in [quickstart.md](quickstart.md). The spec accepts when every row reaches `VERIFIED`. A planned or tested item is not a landed item.
+Every requirement ID lives in [requirements.md](requirements.md): `MEDULLA-ENGINE-PARITY-R001` to `R024`. Rows `R003`, `R017` and `R018` are retired. Architecture and live wiring live in [plan.md](plan.md). The entities are in [data-model.md](data-model.md) and the shortest served proof is in [quickstart.md](quickstart.md). The spec accepts when every row reaches `VERIFIED`. A planned or tested item is not a landed item.
 
 ## Traceability
 

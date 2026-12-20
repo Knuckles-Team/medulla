@@ -150,6 +150,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - Contract: `contracts/arbora-wire-logins.md:1` names `MEDULLA-ENGINE-PARITY-R007.4` and `ARBORA-OPS-R858.1`.
 - Existing rows: `MEDULLA-DURABLE-KERNEL-R035`, `MEDULLA-DURABLE-KERNEL-R099`, `MEDULLA-FEDERATED-QUERY-R706`, `MEDULLA-UNIFIED-DATA-PLANE-R013`.
 - Cross-repo row: `ARBORA-OPS-R858.1` issues outside client identities through `MEDULLA-ENGINE-PARITY-R007.4`.
+- Partitioned scan entry points: `crates/medulla-sql/src/provider.rs` (`scan_full`), `crates/medulla-sql/src/sql/spill.rs` (`MAX_ROWS`), `crates/medulla-sql/src/sql/exec.rs` (the session configuration and `decode_rows`) and `crates/medulla-wire/src/pgwire/mod.rs` (`do_query`) for R024.
 
 ## Assumptions
 
@@ -159,6 +160,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - A-4: The capability report states restore to a target. Status: decided D-2. Decision: `pitr` turns true in the change that completes `MEDULLA-ENGINE-PARITY-R016.2`.
 - A-5: The object archive has one name. Status: decided D-3. Decision: the variable `MEDULLA_ARCHIVE_BACKEND` names it.
 - A-6: Test names marked planned may already exist. Status: decided D-4. Decision: the generator computes status, and the markers stay as written.
+- A-7: The store can serve several range reads at one snapshot. Status: decided D-6. Decision: each partition opens a read transaction at the statement snapshot and the row proves coverage with a test.
 
 ## Gap sweep
 
@@ -171,6 +173,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - performance: MEDULLA-ENGINE-PARITY-R005.1
 - deploy: n/a: the rows change the engine library and its server binary only, and add no service
 - non-goals: n/a: spec.md Scope lists the non-goals, and the retired rows record them
+- performance: MEDULLA-ENGINE-PARITY-R024
 
 ## Contradictions
 
@@ -182,6 +185,8 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - C-2: `MEDULLA-ENGINE-PARITY-R020.2` says R016.2 sets `pitr` true, but `engine_capabilities.rs:106` keeps it false. Resolution: decided D-2.
 - C-3: `MEDULLA-ENGINE-PARITY-R016.2` adds no flag, but `src/offline_tools/restore.rs:96` has `--archive`. Resolution: decided D-3.
 - C-4: research.md held two passes for deferred keys, one over whole tables. Resolution: resolved MEDULLA-ENGINE-PARITY-R011.1; the code checks only recorded keys.
+- C-5: The retired rows R018 to R018.3 name MEDULLA-DURABLE-KERNEL-R038 as the surviving row, but that row is the key-value durability class. Resolution: decided D-6; the redirect now names MEDULLA-ENGINE-PARITY-R024 and the columnar-copy decision stays retired.
+- C-6: The assignment says the result path streams through the existing wire streaming, but pgwire receives a materialised outcome. Resolution: decided D-7; R024 adds a `RowStream` outcome.
 
 ## Decisions
 
@@ -190,6 +195,8 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - D-3: `--archive` names the bundle directory of `MEDULLA-DURABLE-KERNEL-R007.1`, not the object archive.
 - D-4: The status markers stay as written, because status is computed.
 - D-5: `MEDULLA-ENGINE-PARITY-R007.4` does not list `IDENTITY_ILLEGAL_TRANSITION`. The revoke path returns early for a revoked record, so `WireLoginRecord::apply` cannot refuse there.
+- D-6: The retired rows keep their text and their redirect names R024. Status of retired rows stays retired.
+- D-7: The buffered path refuses at 50,000 rows and the streaming path refuses at 10,000,000 rows, each with SQL_RESULT_TOO_LARGE.
 
 ## Alternatives
 
@@ -197,6 +204,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - A separate table for named sequences. Rejected: it needs a storage layout change and an offline upgrade.
 - A second change-feed method for table rows. Rejected: `ReadGraphChanges` already serves the feed.
 - Replay with an unversioned expectation. Rejected: it drops the check that the archive preserves.
+- A larger buffered bound for every statement. Rejected: it moves memory growth to the engine instead of bounding it.
 
 ## Review
 
@@ -215,3 +223,12 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - R-11: C-1 to C-3 match the code. `backup_replay.rs:219` refuses native records, `pitr` is false, and `--archive` names the bundle directory. Closed by: MEDULLA-ENGINE-PARITY-R016.2
 - R-12: New prose named a storage library, a query engine and a codec. Generic terms replace them. Closed by: MEDULLA-ENGINE-PARITY-R001.1
 - R-13: The R016.2 outcome had 21 words. The sentence is shorter now. Closed by: MEDULLA-ENGINE-PARITY-R016.2
+- R-14: R024 carries the implementation-ready sections, a failure-mode row, and the retired-row redirect fix. Closed by: MEDULLA-ENGINE-PARITY-R024
+
+## Decision: partitioned scan and streaming result (MEDULLA-ENGINE-PARITY-R024)
+
+- Technique. A cloud analytical warehouse stores each table as column files split into many partitions, prunes partitions by min and max values and streams results to the client as they are produced. Its scans are parallel because the storage is already partitioned.
+- Our position. The store is a row store with one ordered key space per table. The scan reads every matching row into one batch in one partition, and the buffered result path stops at 50,000 rows without a refusal. The columnar copy that would match the warehouse was retired because it breaks the one-engine rule, so this row parallelises the row scan and streams the result instead.
+- Target derivation. The store decodes about 10,000,000 rows per second per core. Scale factor 1 has about 6,000,000 rows in its largest table, so a scan across 12 partitions takes about 50 ms and the joins and aggregates dominate. A geometric mean of 2.0 s across 22 queries and a ceiling of 15 s are starting defaults that the bench replaces with measurements. Scale factor 10 is ten times the rows, so the working set must spill, and the 4 GiB pool is the bound.
+- Streaming bound. A 5,000,000-row result of three integer columns is about 120 MB as rows. Holding one batch of 8,192 rows keeps the growth under 256 MiB with room for the encoder.
+- Honest limit. This is a row store. A scan touches every column of a row it reads, and the target is therefore a starting default and not a claim of parity with a columnar warehouse.

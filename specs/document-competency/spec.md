@@ -68,6 +68,18 @@ Independent test: `tests/doc_competency/test_competency_served.py::test_q9_scale
 - A corrupt document in a drain fails alone and never fails the drain.
 - A derived passage never counts as source text.
 
+### User Story 5 - Ask many questions and get the right cited passages (Priority: P2)
+
+The user is an analyst who asks many questions of the same corpus. The outcome is a ranked list in which the passages that answer each question come first and each one cites the source span it was cut from.
+
+**Acceptance scenarios**
+
+1. **Given** 200 graded questions over the corpus, **When** each is sent to the served hybrid retrieval, **Then** at least 90 percent of the answering passages are in the top 10.
+2. **Given** a passage that names its subject only by a pronoun, **When** the question names the subject, **Then** the contextual prefix lets the passage rank in the top 10.
+3. **Given** each returned passage, **When** its citation is resolved, **Then** the cited text equals the source text at that span.
+
+Independent test: `tests/doc_competency/test_competency_served.py::test_q11_retrieval_quality_meets_targets`.
+
 ## Requirements
 
 - **FR-001**: one fixture corpus and one served harness run every question. Rows: `MEDULLA-CQ-DOC-R001.1`, `MEDULLA-CQ-DOC-R001.2`, `MEDULLA-CQ-DOC-R001.3`.
@@ -76,6 +88,7 @@ Independent test: `tests/doc_competency/test_competency_served.py::test_q9_scale
 - **FR-004**: one retrieval joins entities and passages. Rows: `MEDULLA-CQ-DOC-R008`.
 - **FR-005**: models are proven by competency checks and move through the portable format. Rows: `MEDULLA-CQ-DOC-R009`, `MEDULLA-CQ-DOC-R011`.
 - **FR-006**: a managed job imports a large corpus and names its failures. Rows: `MEDULLA-CQ-DOC-R010`.
+- **FR-007**: graded retrieval quality over the corpus is measured through the served path and published as a receipt. Rows: `MEDULLA-CQ-DOC-R012`.
 
 ## Success Criteria
 
@@ -83,6 +96,7 @@ Independent test: `tests/doc_competency/test_competency_served.py::test_q9_scale
 - **SC-002**: every answer row cites a passage whose span re-extracts. Rows: `MEDULLA-CQ-DOC-R004`, `MEDULLA-CQ-DOC-R008`.
 - **SC-003**: no refused statement and no staging fact answers a tenant query. Rows: `MEDULLA-CQ-DOC-R005`, `MEDULLA-CQ-DOC-R009`.
 - **SC-004**: the scale corpus imports at least 40 documents per second, model time excluded. Rows: `MEDULLA-CQ-DOC-R010`.
+- **SC-005**: the hybrid arm reaches recall at 10 of at least 0.90, nDCG at 10 of at least 0.75 and citation precision of at least 0.95, and beats the best single arm by at least 3 points. Rows: `MEDULLA-CQ-DOC-R012`.
 
 ## Assumptions
 

@@ -88,6 +88,16 @@ The user is the serving gateway. The outcome is durable session records, a token
 
 Independent test: `MEDULLA-IDENTITY-R709` and `MEDULLA-IDENTITY-R710`.
 
+### User Story 8 - Accounting, keys and retention follow the owning tenant (Priority: P1)
+
+A tenant administrator wants accounting, encryption keys and retention to follow the owning tenant of each graph, and deleting the tenant key to delete the data.
+
+**Acceptance Scenarios**:
+
+1. **Given** a graph named `a:b` owned by `t9`, **When** accounting runs, **Then** it is charged to `t9`.
+2. **Given** a tenant key, **When** `ShredTenant` completes, **Then** no plaintext marker of that tenant remains and every read refuses.
+3. **Given** a graph with a 30-day retention, **When** the sweep runs, **Then** aged rows purge with one audit record each and a legal hold blocks it.
+
 ### Edge Cases
 
 - An ambiguous key or issuer match fails verification before method dispatch; an expired overlap key fails after refresh.
@@ -119,6 +129,9 @@ Independent test: `MEDULLA-IDENTITY-R709` and `MEDULLA-IDENTITY-R710`.
 - **FR-012**: Graph ownership is inferred and applied as reversible grants; delegation, policy bundles, resource access and client sessions are served. Rows: `MEDULLA-IDENTITY-R700.1`, `MEDULLA-IDENTITY-R700.2`, `MEDULLA-IDENTITY-R700.3`, `MEDULLA-IDENTITY-R700.4`, `MEDULLA-IDENTITY-R700.5`, `MEDULLA-IDENTITY-R700.6`, `MEDULLA-IDENTITY-R701`, `MEDULLA-IDENTITY-R702`, `MEDULLA-IDENTITY-R704`, `MEDULLA-IDENTITY-R704.1`, `MEDULLA-IDENTITY-R704.2`, `MEDULLA-IDENTITY-R705`.
 - **FR-013**: Identity domain operations, durable session records, liveness, renewal, approval keys, credential observation and reference inspection are served. Rows: `MEDULLA-IDENTITY-R707`, `MEDULLA-IDENTITY-R708`, `MEDULLA-IDENTITY-R709`, `MEDULLA-IDENTITY-R710`, `MEDULLA-IDENTITY-R711`, `MEDULLA-IDENTITY-R712`, `MEDULLA-IDENTITY-R713`.
 - **FR-014**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R720.1`, `MEDULLA-IDENTITY-R720.2`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R721.1`, `MEDULLA-IDENTITY-R721.2`, `MEDULLA-IDENTITY-R722`, `MEDULLA-IDENTITY-R722.1`, `MEDULLA-IDENTITY-R722.2`.
+- **FR-015**: accounting, budgets, metrics and retention key on the owning tenant of the graph, not on its name. Rows: `MEDULLA-IDENTITY-R770`.
+- **FR-016**: each tenant has its own data key and destroying it makes that tenant's data unreadable, with online re-wrap on engine-key rotation. Rows: `MEDULLA-IDENTITY-R771`.
+- **FR-017**: retention windows, legal holds and attribute predicates attach to the graph and follow it into the hibernated and cold tiers. Rows: `MEDULLA-IDENTITY-R772`.
 
 ## Success Criteria
 
@@ -127,6 +140,9 @@ Independent test: `MEDULLA-IDENTITY-R709` and `MEDULLA-IDENTITY-R710`.
 - **SC-003**: A plan beyond the stored bound is refused with an audit entry (`MEDULLA-IDENTITY-R008.5`).
 - **SC-004**: A shared-then-revoked node is invisible to a second principal after restart (`MEDULLA-IDENTITY-R023.13.6`).
 - **SC-005**: No session or approval-key operation returns or logs a raw token (`MEDULLA-IDENTITY-R709`, `MEDULLA-IDENTITY-R711`).
+- **SC-006**: a graph named `a:b` owned by `t9` is accounted to `t9` and per-tenant sums equal the per-graph sums for 10^4 graphs. Rows: `MEDULLA-IDENTITY-R770`.
+- **SC-007**: after `ShredTenant` a byte scan finds 0 of 1,000 seeded plaintext markers of the tenant and all markers of other tenants remain readable. Rows: `MEDULLA-IDENTITY-R771`.
+- **SC-008**: one retention sweep purges aged rows of a hot and a cold graph with one audit record each, and an attribute predicate check costs <= 20 microseconds p99. Rows: `MEDULLA-IDENTITY-R772`.
 
 ## Typed principal metadata
 

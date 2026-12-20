@@ -227,3 +227,55 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - R-17: R711 now states the current state: the stream adapter files and re-exports are absent, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R711
 - R-18: R750.754 now states the current state: the history module is absent, the guard test exists, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R750.754
 - R-19: R765 part two now matches the code: `build_vectors` (`wire_vectors/mod.rs:221`) rebuilds every row, and no vector file exists. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R765
+
+## Competitive memory techniques: closed facts and verified entity pairs (R651.7.8, R030.13)
+
+A specialist memory engine never deletes a fact it stops believing. It stamps the fact with the time it ended and the time the system retired it, so a question about the past still finds it. It also lets a language model confirm that two mentions name one entity after a candidate search, and it resolves pronouns inside the text window before it extracts.
+
+Our engine closes edges that way for contradicted facts, but the re-extraction path still removes the claim, its atom and its links when a document is read again and a fact is gone, and entity resolution is specified but not yet wired into admission and has no way to use a caller's judgement for the pairs the scorer cannot settle. This section records how the two rows close those gaps and how the targets were derived.
+
+## Grounding
+
+- Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs` (the `SourceIngest` route) for `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8` and `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
+- Caller: `admit_facts` in `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs` and `admit_against_ontology` in `crates/medulla-h-ingest-repository/src/source_ingestion/ontology_admission.rs`.
+- Existing code: `supersede_claim`, `supersede_chunk_claims` and `supersede_removed_chunks` emit removals; `resolve_mentions` and `apply_resolution` in `crates/medulla-h-ingest-repository/src/source_ingestion/entity_resolve.rs` score and act on candidate pairs; `InvalidateEdge` in `crates/medulla-graph-core/src/graph/txn_edges.rs` closes an edge.
+- Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.7` (extraction and supersession), `MEDULLA-UNIFIED-DATA-PLANE-R030.9`, `MEDULLA-UNIFIED-DATA-PLANE-R030.11` and `MEDULLA-UNIFIED-DATA-PLANE-R030.12` (resolution), `MEDULLA-DURABLE-KERNEL-R078.1` and `MEDULLA-DURABLE-KERNEL-R079` (stamps and `AS OF`).
+- Cross-repo rows: `SCION-SOURCE-INGEST-R931` (coreference before extraction) and `SCION-SOURCE-INGEST-R932` (the verifier helper).
+
+## Assumptions
+
+- A-1: closing nodes needs a durable node close method. Status: decided D-1. Decision: `InvalidateNode` mirrors `InvalidateEdge`, because the served write boundary refuses a caller that names `tx_to`.
+- A-2: a fact restated after its closure re-opens the same claim node. Status: decided D-2. Decision: the claim id is a digest of the fact, so one id holds one open interval; the earlier closed interval is read from node history within `graph.node_history_revisions`.
+- A-3: the fixture of 2,000 pairs stands in for real mentions. Status: decided D-3. Decision: a seeded generator writes the pairs and labels, so the gate is repeatable; the targets are replaced by a measurement on this platform.
+
+## Gap sweep
+
+- crud: MEDULLA-UNIFIED-DATA-PLANE-R651.7.8 (the close is an update of a blob and no row is created or deleted)
+- consumers: MEDULLA-UNIFIED-DATA-PLANE-R030.13 (the caller's verifier helper in the SDK)
+- config: MEDULLA-UNIFIED-DATA-PLANE-R030.13 (two band knobs with defaults and bounds)
+- docs: MEDULLA-UNIFIED-DATA-PLANE-R651.7.8 and MEDULLA-UNIFIED-DATA-PLANE-R030.13 (the capability rows)
+- observability: MEDULLA-UNIFIED-DATA-PLANE-R651.7.8 (closure metric) and MEDULLA-UNIFIED-DATA-PLANE-R030.13 (verify metric)
+- security-privacy: MEDULLA-UNIFIED-DATA-PLANE-R030.13 (a verdict of another tenant is ignored)
+- performance: MEDULLA-UNIFIED-DATA-PLANE-R030.13 (15 ms per mention at 1,000,000 entities) and MEDULLA-UNIFIED-DATA-PLANE-R651.7.8 (2 ms per claim close)
+- deploy: n/a: engine code and one additive wire change
+- non-goals: n/a: coreference belongs to the SDK extraction client
+
+## Contradictions
+
+- same-repo: R651.7.7 says a claim read from no remaining chunk is removed; R651.7.8 replaces that rule and R651.7.7 keeps the extraction wiring.
+- cross-repo-index: none found; `SCION-SOURCE-INGEST-R931` and `SCION-SOURCE-INGEST-R932` are the only consumers.
+- constitution: none found; the engine calls no model and keeps history.
+- ecosystem-boundaries: none found; the SDK holds the model call and the coreference step.
+
+## Alternatives
+
+- Keep removing dropped facts and rely on branch history. Rejected: history of a graph branch is not the history of one fact, and a time-travel read of a fact would fail.
+- Resolve every uncertain pair with a model inside the engine. Rejected: the engine holds no model, and a replay would not give the same bytes.
+- Resolve pronouns in the engine before extraction. Rejected: the extraction client owns the text window and the model.
+
+Target derivation. The second extraction drops exactly one fact, so the gate counts one claim, one atom and three links closed, which makes any leftover removal visible. The 0.97 precision with a perfect verifier sits at the level of the existing 1,000-mention gate; the recall of 0.92 is the share of true matches that the scorer plus the verifier can reach when 20 percent of the negatives are hard. Without a verifier the floors are lower (0.95 and 0.85) because the fixture is harder than the existing one, with typos and abbreviations. The 15 ms budget is one blocking lookup, one full-text lookup, one neighbour search and one scoring call per mention.
+
+## Review
+
+- Author: the memory-gap spec lane
+- Reviewer: pending

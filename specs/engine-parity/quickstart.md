@@ -27,3 +27,9 @@ Run the compatibility conformance of `MEDULLA-ENGINE-PARITY-R009.3` (planned):
 ```text
 uv run pytest tests/test_sql_compat_conformance.py
 ```
+
+Run the analytical scan proof of `MEDULLA-ENGINE-PARITY-R024` (planned):
+
+```text
+cargo test --features full --test sql_stream_served
+```

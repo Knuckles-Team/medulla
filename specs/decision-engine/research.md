@@ -1642,3 +1642,55 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Revision lifecycle: `RevisionSubject`, `DefinitionKind` and the champion keys live in `crates/medulla-decision-policy-types/src/decision/held_out.rs:18`; the champion pointer read is the `pointer` arm of `MEDULLA-DECISION-ENGINE-R805.13` (`crates/medulla-h-decide-base/src/decide/stat_pointer.rs`). `MEDULLA-DECISION-ENGINE-R805.16` adds the Concept, Shape and Mapping meaning subjects and the `history` read over the same store.
 - Proposal evidence and review: `MEDULLA-DECISION-ENGINE-R817.1` stores evidence beside a row under `revision-keys:<revision_id>` (`record_revision_keys`, `crates/medulla-h-decide-base/src/decide/stat_proposals.rs`); the human review is `MEDULLA-DECISION-ENGINE-R805.15`; the evaluation jobs are `MEDULLA-DECISION-ENGINE-R060` (`crates/medulla-h-decide/src/decide/jobs.rs::handle_decision_eval`); feedback events are `MEDULLA-DECISION-ENGINE-R100.1`. `MEDULLA-DECISION-ENGINE-R817.2` closes the interpretation loop across these four.
+
+## Competitive memory techniques: contradictions, closed intervals and episode provenance (R700.8, R700.9, R155.8)
+
+A specialist memory engine keeps four times for each stored edge: when the fact started and ended in the world, and when the system learned and retired it. Its way to keep memory consistent is to let a language model read each new statement, pick the stored edges that it contradicts, and close those edges with the new statement's start time. Nothing is deleted, and a question about the past reads the edges that were open then. It also keeps each raw message or record as a first-class episode and links every derived fact back to it.
+
+Our engine already stores the same four times on every node and edge, closes an edge without deleting it (`InvalidateEdge`, `SupersedeEdge`), reads both axes (`AS OF`), and seals conversation episodes. The three gaps are the join between detection and closing, the quality of detection, and the link from an episode to what it produced. This section records how the three rows close them and how the targets were derived.
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs` (the `Method::BeliefRevise` arm) for `MEDULLA-DECISION-ENGINE-R700.8` and `MEDULLA-DECISION-ENGINE-R700.9`; the `MemoryRemember` and `SourceIngest` arms for `MEDULLA-DECISION-ENGINE-R155.8`.
+- Caller: `crates/medulla-h-decide/src/decide/belief_revise.rs` (`handle_belief_revise`) and `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`.
+- Existing code: `run_pass` in `crates/medulla-epistemic/src/belief_revision.rs` finds opposed claim texts by token overlap and 13 antonym pairs; `crates/medulla-graph-core/src/graph/txn_edges.rs` closes and supersedes edges; `crates/medulla-decision-statistical-types/src/decision/resolve_conflict.rs` scores two candidates by source reliability times confidence; `Episode` in `crates/medulla-work-types/src/memory.rs` holds `CONTAINS` edges to records only.
+- Existing rows: `MEDULLA-DECISION-ENGINE-R700.7` (records), `MEDULLA-DECISION-ENGINE-R828` (the conflict winner), `MEDULLA-DECISION-ENGINE-R155.1` and `MEDULLA-DECISION-ENGINE-R155.3` (episodes), `MEDULLA-DURABLE-KERNEL-R080.1` (edge close refusals).
+- Cross-repo rows: `SCION-SOURCE-INGEST-R932` (the call-site verifier helper that consumes the question).
+
+## Assumptions
+
+- A-1: a fixture of 500 labelled contradicting statement pairs stands in for real traffic. Status: decided D-1. Decision: a seeded generator writes the pairs and the labels, so the numbers are repeatable; a measurement on live traffic replaces the targets later.
+- A-2: the caller's model is right when the stub verifier is right. Status: decided D-2. Decision: the stub answers from the label, so the row measures the engine's use of a verdict and not a model's accuracy.
+- A-3: a source without a stated reliability counts as 0.5. Status: decided D-3. Decision: the constant is named in the closing code, and equal scores abstain with `CONFLICT_UNRESOLVED`, so an unknown source never wins by default.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R700.8 (a closure edits two edge blobs and nothing is created or deleted)
+- consumers: MEDULLA-DECISION-ENGINE-R700.9 (the caller's verifier helper) and MEDULLA-DECISION-ENGINE-R155.8 (the explanation read)
+- config: MEDULLA-DECISION-ENGINE-R700.9 (two knobs with defaults, bounds and units)
+- docs: MEDULLA-DECISION-ENGINE-R700.8, MEDULLA-DECISION-ENGINE-R700.9 and MEDULLA-DECISION-ENGINE-R155.8 (the capability rows)
+- observability: MEDULLA-DECISION-ENGINE-R700.8 (closure metric and trace event) and MEDULLA-DECISION-ENGINE-R155.8 (produced-edge metric)
+- security-privacy: MEDULLA-DECISION-ENGINE-R700.9 (a verdict of another tenant is ignored) and MEDULLA-DECISION-ENGINE-R155.8 (an episode of another tenant answers as unknown)
+- performance: MEDULLA-DECISION-ENGINE-R700.9 (5 ms per new edge at 1,000,000 open edges), MEDULLA-DECISION-ENGINE-R700.8 (25 ms for the closing loop), MEDULLA-DECISION-ENGINE-R155.8 (10 ms provenance lookup)
+- deploy: n/a: engine code and one additive wire change
+- non-goals: n/a: running the caller's model belongs to the SDK
+
+## Contradictions
+
+- same-repo: R700.4 retracts a claim below a threshold and R700.8 closes an edge; the two act on different objects (claims and fact edges) and share no state.
+- cross-repo-index: none found; `SCION-SOURCE-INGEST-R932` is the only consumer of the verifier question.
+- constitution: none found; the engine calls no model and the verifier is the caller's.
+- ecosystem-boundaries: none found; the engine decides and closes, the SDK holds the model call and no thresholds.
+
+## Alternatives
+
+- Let a model pick the contradicted edges inside the engine. Rejected: a replay would not give the same bytes and the engine holds no model.
+- Close the older edge whenever a newer one arrives. Rejected: it loses the better-sourced fact when the newer statement is the weaker one; the fixture measures this case at 30 percent of pairs.
+- Keep detection on claim text only. Rejected: two edges with one subject and one single-valued predicate share no tokens that the antonym table can match.
+
+Target derivation. The 0.95 closing accuracy leaves room for the 5 percent of pairs whose scores fall inside `conflict.min_margin` and abstain. The newest-wins baseline scores zero on the 30 percent subset by construction (the newer statement is the weaker one), so the 10-point gate is a floor that a broken weighting still fails. The 25 ms closing budget adds one decision (at most 5 ms), one batch commit at the group-commit interval (at most 15 ms) and one ledger write (at most 5 ms). The 5 ms candidate budget is one adjacency read of a subject, about 20 comparisons and one nearest-neighbour search of 20 results. The 10 ms provenance budget is one reverse-adjacency read that may touch a cold page.
+
+## Review
+
+- Author: the memory-gap spec lane
+- Reviewer: pending
