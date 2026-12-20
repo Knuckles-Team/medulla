@@ -112,6 +112,27 @@ canonical_id_type!(PolicyRevision, MAX_OPAQUE_ID_BYTES, "policy revision");
 canonical_id_type!(IdempotencyKey, MAX_IDEMPOTENCY_KEY_BYTES, "idempotency key");
 canonical_id_type!(SchemaId, MAX_RESOURCE_ID_BYTES, "schema id");
 
+/// Whether `value` is an absolute IRI of a non-filesystem scheme: `scheme:` followed by a
+/// hierarchical part (`//authority/path`) or an opaque one (`urn:x:y`). The `file` scheme is
+/// a filesystem path in IRI clothing, so it is not one.
+///
+/// This is the one answer to "may this name be represented by the `iri:` namespace" (the
+/// graph-name admission question a mutation logical name asks and the graph authority
+/// resource must answer identically, MEDULLA-FEDERATED-QUERY-R750). Two consumers ask it:
+/// the mutation scope's logical-name admission and [`ResourceId::from_logical_graph_name`].
+/// A second, stricter IRI grammar for another surface is a different question and keeps
+/// its own predicate.
+pub fn is_absolute_iri(value: &str) -> bool {
+    let Some((scheme, rest)) = value.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let scheme_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.len() >= 2
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    scheme_ok && !rest.is_empty() && !scheme.eq_ignore_ascii_case("file")
+}
+
 impl ResourceId {
     /// The authority resource of a graph named by `name`.
     ///
@@ -120,10 +141,15 @@ impl ResourceId {
     /// in the name but not in a resource id: such a name is represented by the `iri:` namespace
     /// plus the SHA-256 of its exact bytes, so two distinct names never share a resource and
     /// the name itself is not rewritten anywhere.
+    ///
+    /// Only that absolute-IRI category is represented: any other name outside the canonical
+    /// alphabet stays a refusal, so the caller-authority path rejects an unsanitized physical
+    /// spelling (`~xx` escapes, hash keys) and a malformed branch target instead of minting
+    /// an authority resource for it (MEDULLA-BRANCH-MERGE-R002).
     pub fn from_logical_graph_name(name: &str) -> Result<Self, String> {
         match Self::new(name) {
             Ok(id) => Ok(id),
-            Err(_) if !name.is_empty() && name.is_ascii() => Self::new(format!(
+            Err(_) if is_absolute_iri(name) => Self::new(format!(
                 "iri:{}",
                 Digest256::sha256(name.as_bytes()).to_hex()
             )),
@@ -429,6 +455,36 @@ mod tests {
         assert!(first.as_str().starts_with("iri:") && first.as_str().len() == 4 + 64);
         assert!(ResourceId::from_logical_graph_name("").is_err());
         assert!(ResourceId::from_logical_graph_name("graph\u{e9}").is_err());
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R750, MEDULLA-BRANCH-MERGE-R002
+    #[test]
+    fn only_an_absolute_iri_is_represented_and_everything_else_stays_a_refusal() {
+        // The iri: namespace represents the absolute-IRI category and nothing else:
+        // an out-of-alphabet name without a scheme is a refusal, never a minted resource.
+        for refused in [
+            "tenant~3ascope",
+            "notes~branch~0123",
+            "notes~7e",
+            "~h0123456789abcdef",
+            "graph name with spaces",
+        ] {
+            assert!(
+                ResourceId::from_logical_graph_name(refused).is_err(),
+                "minted an authority resource for {refused:?}"
+            );
+        }
+        // An absolute IRI keeps its exact bytes under the namespace, including one
+        // whose characters the canonical alphabet never admits.
+        let non_ascii =
+            ResourceId::from_logical_graph_name("https://ex\u{e4}mple.test/g?q=1").unwrap();
+        assert!(non_ascii.as_str().starts_with("iri:") && non_ascii.as_str().len() == 4 + 64);
+        // The filesystem scheme is not an absolute IRI here: it is a path in IRI clothing.
+        assert!(ResourceId::from_logical_graph_name("file:/etc/passwd").is_ok());
+        assert!(!ResourceId::from_logical_graph_name("file:/etc/passwd")
+            .unwrap()
+            .as_str()
+            .starts_with("iri:"));
     }
 
     #[test]

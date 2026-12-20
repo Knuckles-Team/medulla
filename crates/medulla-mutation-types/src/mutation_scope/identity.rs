@@ -1,3 +1,4 @@
+use medulla_types_contract::contract::is_absolute_iri;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -322,20 +323,6 @@ impl<'de> Deserialize<'de> for MutationScopeIdentity {
         }
         Ok(identity)
     }
-}
-
-/// Whether `value` is an absolute IRI of a non-filesystem scheme: `scheme:` followed by a
-/// hierarchical part (`//authority/path`) or an opaque one (`urn:x:y`). The `file` scheme is
-/// a filesystem path in IRI clothing, so it stays a refused name.
-fn is_absolute_iri(value: &str) -> bool {
-    let Some((scheme, rest)) = value.split_once(':') else {
-        return false;
-    };
-    let mut chars = scheme.chars();
-    let scheme_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && scheme.len() >= 2
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    scheme_ok && !rest.is_empty() && !scheme.eq_ignore_ascii_case("file")
 }
 
 /// An IRI name keeps `/`, `#` and percent-encoding exactly as written. It still refuses
