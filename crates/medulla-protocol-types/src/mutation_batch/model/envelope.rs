@@ -408,14 +408,90 @@ pub fn batch_method_id(
 /// legitimately differs between two attempts of the SAME operation, which is
 /// exactly why the whole-batch byte comparison this replaces could never accept
 /// a legitimate retry.
+///
+/// This is the one MINT form: every new envelope is sealed with it. Stored
+/// records are checked by `canonical_payload_digest_matches_record`, because a
+/// record minted by a release through v3.3.5 carries the digest of the form that
+/// release minted with.
 pub fn canonical_payload_digest(
     identity: &MutationScopeIdentity,
     operations: &[MutationOperation],
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<Digest256, String> {
+    canonical_payload_digest_in_form(
+        identity,
+        operations,
+        outbox,
+        authoritative_state,
+        OperationByteForm::Canonical,
+    )
+}
+
+/// Does a stored record's digest equal the digest of this batch under a form it
+/// could have been minted with?
+///
+/// A record minted by a release through v3.3.5 carries the digest of the form
+/// that release minted with -- the method's msgpack bytes as they are
+/// ([`OperationByteForm::DirectMsgpack`]). Verification accepts that form so
+/// those records keep opening; the same ruling MEDULLA-DURABLE-KERNEL-R070.3
+/// made for the authority protocol id: a stored record validates under the form
+/// it was minted with, while a new write stays strict under
+/// [`canonical_payload_digest`].
+pub(crate) fn canonical_payload_digest_matches_record(
+    stored: Digest256,
+    identity: &MutationScopeIdentity,
+    operations: &[MutationOperation],
+    outbox: &[MutationOutboxIntent],
+    authoritative_state: Option<&MutationStateDescriptor>,
+) -> Result<bool, String> {
+    if canonical_payload_digest_in_form(
+        identity,
+        operations,
+        outbox,
+        authoritative_state,
+        OperationByteForm::Canonical,
+    )? == stored
+    {
+        return Ok(true);
+    }
+    Ok(canonical_payload_digest_in_form(
+        identity,
+        operations,
+        outbox,
+        authoritative_state,
+        OperationByteForm::DirectMsgpack,
+    )? == stored)
+}
+
+/// Test seam: the record form's payload digest, so a white-box test can mint a
+/// record the way the releases through v3.3.5 did. Validation accepts the record
+/// form via `canonical_payload_digest_matches_record`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn canonical_payload_digest_in_direct_msgpack_form_for_test(
+    identity: &MutationScopeIdentity,
+    operations: &[MutationOperation],
+    outbox: &[MutationOutboxIntent],
+    authoritative_state: Option<&MutationStateDescriptor>,
+) -> Result<Digest256, String> {
+    canonical_payload_digest_in_form(
+        identity,
+        operations,
+        outbox,
+        authoritative_state,
+        OperationByteForm::DirectMsgpack,
+    )
+}
+
+fn canonical_payload_digest_in_form(
+    identity: &MutationScopeIdentity,
+    operations: &[MutationOperation],
+    outbox: &[MutationOutboxIntent],
+    authoritative_state: Option<&MutationStateDescriptor>,
+    form: OperationByteForm,
+) -> Result<Digest256, String> {
     let scope = authority_scope_for_bound_identity(identity)?.digest()?;
-    let operations = digest_operations(operations)?;
+    let operations = digest_operations(operations, form)?;
     let outbox = digest_outbox(outbox)?;
     let state = match authoritative_state {
         Some(state) => Digest256::framed(
@@ -526,17 +602,43 @@ fn identity_normalized_method(
     Cow::Owned(owned)
 }
 
-fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, String> {
+/// The two byte forms a batch's operations have been digested under.
+///
+/// [`OperationByteForm::Canonical`] is the current mint form: every method goes
+/// through `canonical_value_of`, so the nested `serde_json::Value` parts no
+/// longer depend on the order a client wrote their keys, while struct fields keep
+/// their declared order. [`OperationByteForm::DirectMsgpack`] is the form every
+/// release through v3.3.5 minted with: the method's msgpack bytes as they are.
+/// Under the pre-`preserve_order` workspace those bytes already carried sorted
+/// `Value` keys (BTreeMap backing), so a stored record's digest reproduces under
+/// this form alone -- which is why verification accepts it for stored records and
+/// new writes never use it.
+enum OperationByteForm {
+    Canonical,
+    DirectMsgpack,
+}
+
+fn digest_operations(
+    operations: &[MutationOperation],
+    form: OperationByteForm,
+) -> Result<Digest256, String> {
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
         let normalized = identity_normalized_method(&operation.method);
-        // A method embeds `serde_json::Value` fields that keep insertion order under
-        // `preserve_order`; the canonical value sorts them so a retry whose client wrote
-        // nested keys in another order is a replay, not a conflict.
-        let method = rmp_serde::to_vec_named(
-            &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
-        )
-        .map_err(|e| e.to_string())?;
+        let method = match form {
+            OperationByteForm::Canonical => {
+                // A method embeds `serde_json::Value` fields that keep insertion order under
+                // `preserve_order`; the canonical value sorts them so a retry whose client wrote
+                // nested keys in another order is a replay, not a conflict.
+                rmp_serde::to_vec_named(
+                    &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
+                )
+                .map_err(|e| e.to_string())?
+            }
+            OperationByteForm::DirectMsgpack => {
+                rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?
+            }
+        };
         let ordinal = operation.ordinal.to_be_bytes();
         folded = Digest256::framed(
             b"eg/canonical-payload-operation/v1",
@@ -915,8 +1017,8 @@ mod operations_digest_tests {
         let a = call(r#"{"p":{"x":1,"y":[{"b":2,"a":1}],"z":"é"},"q":3}"#);
         let b = call(r#"{"q":3,"p":{"z":"é","y":[{"a":1,"b":2}],"x":1}}"#);
         assert_eq!(
-            digest_operations(&a).unwrap(),
-            digest_operations(&b).unwrap()
+            digest_operations(&a, OperationByteForm::Canonical).unwrap(),
+            digest_operations(&b, OperationByteForm::Canonical).unwrap()
         );
     }
 
@@ -925,8 +1027,36 @@ mod operations_digest_tests {
         let a = call(r#"{"p":{"x":1,"y":2}}"#);
         let changed = call(r#"{"p":{"y":2,"x":9}}"#);
         assert_ne!(
-            digest_operations(&a).unwrap(),
-            digest_operations(&changed).unwrap()
+            digest_operations(&a, OperationByteForm::Canonical).unwrap(),
+            digest_operations(&changed, OperationByteForm::Canonical).unwrap()
+        );
+    }
+
+    /// The record form is the pre-canonical behaviour: the method's msgpack bytes
+    /// hashed as they are, so under `preserve_order` two clients that wrote the
+    /// keys in another order give two digests. That is exactly why stored records
+    /// keep it and new writes must not use it.
+    #[test]
+    fn the_direct_msgpack_form_follows_the_written_key_order() {
+        let a = call(r#"{"p":{"x":1,"y":2}}"#);
+        let b = call(r#"{"p":{"y":2,"x":1}}"#);
+        assert_ne!(
+            digest_operations(&a, OperationByteForm::DirectMsgpack).unwrap(),
+            digest_operations(&b, OperationByteForm::DirectMsgpack).unwrap()
+        );
+    }
+
+    /// The two forms are different byte strings even for one identical batch:
+    /// the record form hashes the method's msgpack as it is (struct fields in
+    /// declared order), the canonical form sorts every object key including the
+    /// struct's own. A record minted under one form never validates under the
+    /// other, which is why verification has to try both.
+    #[test]
+    fn the_two_forms_disagree_on_one_identical_batch() {
+        let ops = call(r#"{"a":1}"#);
+        assert_ne!(
+            digest_operations(&ops, OperationByteForm::Canonical).unwrap(),
+            digest_operations(&ops, OperationByteForm::DirectMsgpack).unwrap()
         );
     }
 }

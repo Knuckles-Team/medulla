@@ -81,17 +81,23 @@ impl MutationBatch {
 ///
 /// A maintenance envelope covers nothing and is exempt by construction: it has
 /// no operation identity, so there is no digest to disagree with.
+///
+/// A record minted by a release through v3.3.5 carries the digest of the form
+/// that release minted with -- the method's msgpack bytes as they are -- so the
+/// check accepts either form: a stored record validates under the form it was
+/// minted with, while a new write stays strict (the ruling
+/// MEDULLA-DURABLE-KERNEL-R070.3 made for the authority protocol id).
 fn validate_envelope_covers_this_batch(batch: &MutationBatch) -> Result<(), String> {
     let Some(operation) = batch.envelope.operation() else {
         return Ok(());
     };
-    let content = canonical_payload_digest(
+    if canonical_payload_digest_matches_record(
+        operation.canonical_payload_digest,
         &batch.identity,
         &batch.operations,
         &batch.outbox,
         batch.authoritative_state.as_ref(),
-    )?;
-    if operation.canonical_payload_digest == content {
+    )? {
         return Ok(());
     }
     Err(

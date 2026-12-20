@@ -416,3 +416,88 @@ fn outbox_requires_committed_version_matching_scope() {
     .validate()
     .is_err());
 }
+
+/// A batch whose method has declared field order different from its sorted key
+/// order (`StoredQueryCall`: name, version, args vs args, name, version), so the
+/// two payload byte forms give two different digests for one identical batch.
+fn stored_query_call_batch() -> MutationBatch {
+    let mut batch = MutationBatch {
+        graph_owner_tenant: None,
+        schema_version: MUTATION_BATCH_VERSION,
+        batch_id: "batch-sq-1".into(),
+        envelope: test_envelope(&graph_identity(), 7, "idem-sq-1"),
+        identity: graph_identity(),
+        placement_epoch: 3,
+        version_expectation: VersionExpectation::Graph(9),
+        fencing_token: Some(4),
+        authoritative_state: None,
+        operations: vec![MutationOperation {
+            ordinal: 0,
+            surface: MutationSurface::Query,
+            domain: DurabilityDomain::GraphRows,
+            method: Method::StoredQueryCall {
+                name: "q".into(),
+                version: None,
+                args: BTreeMap::new(),
+            },
+        }],
+        outbox: Vec::new(),
+        created_at_ms: 10,
+    };
+    batch
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("a fixture batch reseals");
+    batch
+}
+
+/// A record minted by a release through v3.3.5 carries the digest of the form
+/// that release minted with: the method's msgpack bytes as they are. The stored
+/// record validates under that form -- the MEDULLA-DURABLE-KERNEL-R070.3 ruling
+/// applied to the payload byte form: stored records validate under the form they
+/// were minted with, new writes stay strict.
+#[test]
+fn a_record_minted_under_the_direct_msgpack_form_still_validates() {
+    let mut batch = stored_query_call_batch();
+    let record_form = medulla_protocol_types::mutation_batch::canonical_payload_digest_in_direct_msgpack_form_for_test(
+        &batch.identity,
+        &batch.operations,
+        &batch.outbox,
+        batch.authoritative_state.as_ref(),
+    )
+    .unwrap();
+    let strict = medulla_protocol_types::mutation_batch::canonical_payload_digest(
+        &batch.identity,
+        &batch.operations,
+        &batch.outbox,
+        batch.authoritative_state.as_ref(),
+    )
+    .unwrap();
+    assert_ne!(
+        record_form, strict,
+        "the fixture's method must separate the two forms"
+    );
+    let MutationEnvelope::Operation(envelope) = &mut batch.envelope else {
+        panic!("an operation batch has an operation envelope");
+    };
+    envelope.canonical_payload_digest = record_form;
+    batch.validate().unwrap();
+}
+
+/// An edit after the mint matches NEITHER form: the envelope still covers the
+/// pre-edit body, so the batch is refused under both the strict and the record
+/// form.
+#[test]
+fn a_record_edited_after_sealing_matches_neither_form() {
+    let mut batch = stored_query_call_batch();
+    batch.operations[0].method = Method::StoredQueryCall {
+        name: "edited".into(),
+        version: None,
+        args: BTreeMap::new(),
+    };
+    assert!(batch
+        .validate()
+        .unwrap_err()
+        .contains("canonical payload digest"));
+}
