@@ -779,12 +779,14 @@ fn rank_text(ctx: &PlanCtx, input: &RowSet, query: &str) -> RowSet {
 #[cfg(feature = "text")]
 fn fuse_rrf(ctx: &PlanCtx, input: &RowSet, branches: &[Vec<Op>], k: f32) -> Result<RowSet, String> {
     let mut ranked: Vec<Vec<String>> = Vec::with_capacity(branches.len());
+    let mut sets: Vec<RowSet> = Vec::with_capacity(branches.len());
     for branch in branches {
         let mut cur = input.clone();
         for op in branch {
             cur = apply(op, cur, ctx)?;
         }
         ranked.push(cur.ids());
+        sets.push(cur);
     }
     let k = if k > 0.0 { k } else { medulla_text::RRF_K };
     let refs: Vec<&[String]> = ranked.iter().map(|v| v.as_slice()).collect();
@@ -794,6 +796,9 @@ fn fuse_rrf(ctx: &PlanCtx, input: &RowSet, branches: &[Vec<Op>], k: f32) -> Resu
         .into_iter()
         .filter(|(id, _)| ctx.constraints.as_ref().is_none_or(|set| set.contains(id)))
         .collect();
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.5.6: the fused rows carry the source cells their
+    // branches attached — a pushed search relevance rides the answer in its `remote`
+    // channel — through [`carry_source_cells`] below.
     // MEDULLA-FEDERATED-QUERY-R040.2.3: topic fusion follows the rank fusion; the topics are
     // weighed against the query vector of the first vector branch.
     if ctx.topic_policy.is_some() {
@@ -812,9 +817,39 @@ fn fuse_rrf(ctx: &PlanCtx, input: &RowSet, branches: &[Vec<Op>], k: f32) -> Resu
                 .to_string()
             })?;
         let (fused, receipt) = topic::fuse_ranked(ctx, query, fused)?;
-        return Ok(RowSet::from_scored(fused).with_topic_receipt(receipt));
+        return Ok(carry_source_cells(
+            RowSet::from_scored(fused).with_topic_receipt(receipt),
+            &sets,
+        ));
     }
-    Ok(RowSet::from_scored(fused))
+    Ok(carry_source_cells(RowSet::from_scored(fused), &sets))
+}
+
+/// The source cells of the fused rows (MEDULLA-UNIFIED-DATA-PLANE-R038.5.6): every
+/// branch's named text and value cells for the rows the fused set holds ride into the
+/// fused rows — the first branch holding a row and channel wins, in branch order. A
+/// stored branch attaches nothing, so a fully local fusion is unchanged;
+/// [`RowSet::with_texts`] and [`RowSet::with_values`] drop the channels of rows the
+/// fused set does not hold.
+#[cfg(feature = "text")]
+fn carry_source_cells(fused: RowSet, sets: &[RowSet]) -> RowSet {
+    let mut texts: medulla_exec_incremental::rowset::TextChannels = Default::default();
+    let mut values: medulla_exec_incremental::rowset::ValueChannels = Default::default();
+    for set in sets {
+        for (id, row) in set.texts() {
+            let slot = texts.entry(id).or_default();
+            for (name, value) in row {
+                slot.entry(name).or_insert(value);
+            }
+        }
+        for (id, row) in set.values() {
+            let slot = values.entry(id).or_default();
+            for (name, value) in row {
+                slot.entry(name).or_insert(value);
+            }
+        }
+    }
+    fused.with_texts(texts).with_values(values)
 }
 
 /// SOURCE **or** FILTER (OWL, CONCEPT:MEDULLA-KG.query.native-time-series) — dispatches on whether `input` carries

@@ -220,7 +220,9 @@ impl FederationSession {
     }
 
     /// Derive the LIMIT hints of `ops` (and of every nested `FuseRrf` branch): a source op
-    /// (`ForeignScan { join: false }` / `Foreign`) immediately followed by `Limit k`.
+    /// (`ForeignScan { join: false }` / `Foreign`) immediately followed by `Limit k`, or a
+    /// fused branch's foreign scan bounded by the `Limit` trailing its `FuseRrf`
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R038.5.6).
     pub fn prepare(&self, ops: &[Op]) {
         let mut hints = Vec::new();
         collect_hints(ops, &mut hints);
@@ -308,16 +310,28 @@ fn count_sources(ops: &[Op], counts: &mut Vec<(ForeignSourceSpec, usize)>) {
 }
 
 fn collect_hints(ops: &[Op], hints: &mut Vec<Hint>) {
+    collect_hints_in(ops, hints, None);
+}
+
+/// `collect_hints` under `enclosing`, the limit an enclosing `FuseRrf`'s trailing `Limit`
+/// states (MEDULLA-UNIFIED-DATA-PLANE-R038.5.6): a fused branch's foreign scan pushes the
+/// plan's limit, which the branch-local adjacency rule below never sees — the `Limit`
+/// trails the `FuseRrf` itself, outside every branch.
+fn collect_hints_in(ops: &[Op], hints: &mut Vec<Hint>, enclosing: Option<usize>) {
     for (i, op) in ops.iter().enumerate() {
         for branch in nested_branches(op) {
-            collect_hints(branch, hints);
+            let bound = match ops.get(i + 1) {
+                Some(Op::Limit { k }) => Some(*k),
+                _ => None,
+            };
+            collect_hints_in(branch, hints, enclosing.or(bound));
         }
         if matches!(op, Op::ForeignScan { .. } | Op::Foreign { .. }) {
             let limit = match ops.get(i + 1) {
                 Some(Op::Limit { k }) if is_foreign_source(op) => Some(*k),
                 _ => None,
             };
-            record_occurrence(hints, op, limit);
+            record_occurrence(hints, op, limit.or(enclosing));
         }
     }
 }
