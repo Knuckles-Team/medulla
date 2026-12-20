@@ -49,7 +49,31 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
     // has no `AuditAppend` to sample.
     #[cfg(feature = "security")]
     samples.push(("AuditAppend", audit_append_sample()));
+    // `ApproveEntityLink` carries two `EntityRef`s whose `application` is an
+    // `AttachedApplication`: the decoder validates the name (a lowercase-first
+    // 1..=64 character string) while decoding, a rule no schema states, so the
+    // schema-minimal sample's "" — repaired only as far as "1" — is refused at
+    // the first entity reference. The typed sample carries two valid names, so
+    // the vector is a request the engine itself accepts (MEDULLA-CONTRACT-R001.3).
+    samples.push(("ApproveEntityLink", approve_entity_link_sample()));
     samples
+}
+
+/// The minimal `ApproveEntityLink` the approval boundary accepts: two entity
+/// references whose application names are valid `AttachedApplication` names, so
+/// the request survives the decode-time name rule a schema-minimal sample fails.
+fn approve_entity_link_sample() -> Method {
+    use medulla_catalog_source_types::entity_link_proposal::{AttachedApplication, EntityRef};
+    Method::ApproveEntityLink {
+        left: EntityRef {
+            application: AttachedApplication::new("app-a").expect("a valid application name"),
+            entity_id: "entity-1".into(),
+        },
+        right: EntityRef {
+            application: AttachedApplication::new("app-b").expect("a valid application name"),
+            entity_id: "entity-2".into(),
+        },
+    }
 }
 
 /// The minimal `AuditAppend` the append boundary accepts: the reservation
