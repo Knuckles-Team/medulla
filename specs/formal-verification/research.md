@@ -6,7 +6,7 @@
 - Existing row: MEDULLA-FORMAL-VERIFICATION-R001 (rollup) and its children R001.1–R001.11.
 - Caller: `crates/medulla-statechart/src/transition.rs:140` (the pure transition function the generator exports).
 - Caller: `crates/medulla-statechart/src/check.rs:172` (the definition-time completeness check the generator reuses; reachability at `crates/medulla-statechart/src/check.rs:401`).
-- Caller: `crates/medulla-prover/src/port.rs:288` (the `ProverBackend` port the repair loop re-attempts through).
+- Caller: `crates/medulla-prover/src/proof_check.rs` (new; the runner the repair loop checks each candidate with, MEDULLA-FORMAL-VERIFICATION-R001.7).
 - Caller: `crates/medulla-prover/src/dispatch.rs:154` (the budget-metered dispatch discipline).
 - Caller: `crates/medulla-tsdb/src/query.rs:49` (`time_bucket`, the single-pass bucket kernel) and `crates/medulla-tsdb/src/query.rs:253` (`downsample`, the kernel of MEDULLA-DURABLE-KERNEL-R053); the scalar reference is the test function `crates/medulla-tsdb/tests/tsdb.rs:299`. No partial-aggregate merge kernel exists at this base.
 - Caller: `crates/medulla-raft-xshard/src/harness/trace_capture.rs` (the bounded trace ring of MEDULLA-DURABLE-KERNEL-R013: evicts its oldest entry, dumps only from the panic hook).
@@ -14,6 +14,8 @@
 - Data source: the recorded trace ring of MEDULLA-DURABLE-KERNEL-R013 (the consensus traces the trace-validation row replays).
 - Planned paths: rows MEDULLA-FORMAL-VERIFICATION-R001.1 to R001.8 land under `formal/`, `crates/medulla-prover/src/`, `scripts/` and `tests/formal/`; the capability-family models land under `formal/models/` (rows MEDULLA-FORMAL-VERIFICATION-R001.9 to R001.11).
 - Existing rows: MEDULLA-LEAN-JUSTIFICATION-R001, MEDULLA-LEAN-JUSTIFICATION-R004, MEDULLA-DURABLE-KERNEL-R013, MEDULLA-DURABLE-KERNEL-R053.
+- Theorem rows: MEDULLA-BRANCH-MERGE-R011.1 (merge laws), MEDULLA-DURABLE-KERNEL-R881.7 (serializable commits).
+- Existing rows: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.3. No `.lean` file exists in the repository today and the theorem rows are planned.
 
 ## Assumptions
 
@@ -21,10 +23,11 @@
 - A-2: The quantum, statistical-geometry and time-series capability families are not present at this branch's base. Status: decided D-2. Decision: this family states their proof obligations now; the rows link when the families land on the default branch.
 - A-3: Float code can never carry an exactness theorem. Status: decided D-3. Decision: every float kernel carries a declared bound proved over the exact-arithmetic model and measured by the oracle.
 - A-4: The repair loop must not invent a second budget. Status: decided D-4. Decision: the loop meters through the MEDULLA-LEAN-JUSTIFICATION-R004 counter family.
+- A-12: The merge algebra can be modelled without the server. Status: decided D-12. Decision: the merge laws are the first theorem. Tenant isolation is second.
 
 ## Decisions
 
-- D-1: This family owns the proof infrastructure (pin, registry, gate, oracle, discipline scan, repair loop, generator) and cites the `ProverBackend` port and the budget counter family of `MEDULLA-LEAN-JUSTIFICATION`; it adds no second prover port. Rejected: a dedicated prover port inside this family — one port has one anchor.
+- D-1: This family owns the proof infrastructure (pin, registry, gate, oracle, discipline scan, repair loop, generator) and cites the proof-check job of `MEDULLA-LEAN-JUSTIFICATION` (`crates/medulla-prover/src/job.rs`, `JobKind::ProofCheck`, `JobOp::WorkerProofReceipt`) and its budget counter family; it adds no prover port (the `ProverBackend` port is deleted by `MEDULLA-LEAN-JUSTIFICATION-R001`). Rejected: a dedicated prover port inside this family — the proof-check job is the one anchor.
 - D-2: The quantum, statistical-geometry and time-series proof obligations are filed here because those capability families are absent at this branch's base; the rows link when the families land. Rejected: waiting for the families — the proof obligations would land with no gate and no bound.
 - D-3: No real-valued theorem is ever claimed for float code; every float kernel carries a declared bound proved over the exact-arithmetic model. Rejected: real-valued theorems for float kernels.
 - D-4: The repair loop meters through the existing budget counter family and adds no second counter. Rejected: a dedicated repair budget — a second counter is a second authority.
@@ -34,6 +37,7 @@
 - D-9: The model-only rows R001.9 to R001.11 prove properties of models of capability families that are absent at this base (D-2); the aggregate-merge kernel in particular does not exist yet, so R001.11 proves the merge algebra and compares it to the existing single-pass `downsample`. The production merge kernel is filed by the time-series family. Rejected: a merge-kernel row in this family — kernel ownership belongs to the tsdb owner.
 - D-10: The proof registry of R001.3 is a CI cache keyed by the model digest and the prover toolchain pin, restored before the check and saved after it; it is never committed. A cache miss re-proves the model, so a lost cache costs time and never yields a stale pass. Rejected: a committed registry (a committed generated artifact, which the workspace forbids) and an engine-side store (the check runs in CI before any engine exists).
 - D-5: The check benchmark baseline is recorded on first run into the planned thresholds file; the Budget clause names the knob and its fixed default. Rejected: inventing benchmark numbers with no measurement behind them.
+- D-12: The merge laws come first because they are closed algebra with no input or output. Their failure will be a real engine defect.
 
 ## Gap sweep
 
@@ -61,6 +65,8 @@
 - The engine runs the prover toolchain at runtime. Rejected: the served engine never spawns a toolchain; only the CI check runner does, out-of-band of the engine.
 - A second proof registry beside the lean-justification receipt surface. Rejected: one registry has one anchor; the receipt surface of MEDULLA-LEAN-JUSTIFICATION-R007 stays the served proof record.
 - Exactness theorems for float kernels. Rejected: decided D-3.
+- Tenant isolation first. Rejected: it needs a model of the whole authorization path and is a larger first proof.
+- Commit serializability first. Rejected: it needs a model of concurrent writers.
 
 ## Review
 
@@ -75,4 +81,4 @@
 - R-7: R001.7 says "bounded attempt count" with no value or knob, so the bound is unverifiable. The row now names `formal.repair_max_attempts`, default 3. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7
 - R-8: `formal.check_timeout_s`, the `formal/proof_check` benchmark key and the content-hash binding are stated in both this family and MEDULLA-LEAN-JUSTIFICATION-R008 (R008.1 and R008.2 also refuse FORMAL_PROOF_STALE). One owner is needed. Closed by: decided D-7
 - R-9: R001.3 says the registry holds the verdict of each model and "an untouched model keeps its recorded verdict" (R001.2), but no row names where the registry persists between CI runs. A committed registry would be a committed generated artifact, which the workspace forbids; a CI-only cache loses verdicts of untouched models. The row text does not resolve this, so the finding stays open for the owner. Closed by: decided D-10
-- R-10: Checked and found true: Caller cites `transition.rs:140`, `check.rs:172`, `check.rs:401`, `port.rs:288` and `dispatch.rs:154` resolve to the named items, and `StepMeter` is used by `dispatch.rs`, so R001.7 and D-4 hold. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7
+- R-10: Checked and found true: Caller cites `transition.rs:140`, `check.rs:172`, `check.rs:401`, and `dispatch.rs:154` resolve to the named items, and `StepMeter` is used by `dispatch.rs`, so R001.7 and D-4 hold. Closed by: MEDULLA-FORMAL-VERIFICATION-R001.7

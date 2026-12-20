@@ -292,6 +292,15 @@ Resolved rows:
 
 The same writer stamp reaches the run-trace vocabulary records the graph-ops admission decodes. The direct `AddNode` path stamps every node it creates with the writer's tenant and RLS owner (`node_stamp::stamp_one`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs`), and the observation window (`RunObservationWindow`, `MEDULLA-ORCH-VOCAB-R009.18.2`), the durable unit and the probe-run record decode strictly through one `decode_record` in `crates/medulla-h-graph-ops/src/harness_admission.rs` whose engine-owned-key list named the admission stamps (`node_type`, `tx_from`, `error_rate`, `run_trace_ref`) but not the writer's stamps. An observation window written through that path carried `tenant` (and `_owner`/`_owner_id`) and was refused `HarnessRecordMalformed: ... unknown field tenant`. Amendment: the writer's stamps join that key list — the same keys `node_stamp::remove_writer_stamps` names and the policy-source read already strips (`crates/medulla-h-graph-ops/src/graph_ops/policy_source.rs`) — so the run-trace record decoders ignore exactly what the write chokepoint stamps and keep refusing every other unknown field.
 
+### 2026-12-18: governed action hardening for 3.3.7
+
+- Guards stay composite, one per edge group (ten), and the typed code comes from a fixed atom order. Rejected: one guard per atom with an edge per combination, which would multiply the 14 edges past 100 and break the edge-table mirror of R821.1.
+- `Applied` stays non-terminal with one guarded exit. Rejected: a separate `revocable_applied` state, which would add a state for a flag the kind already declares.
+- The elevation window is data on the action. Rejected: an `expire` edge from `applied`, which would make the clock write state and reopen the sweep the ledger already treats as bookkeeping.
+- A second `begin` answers `GOVERNED_ALREADY_SPENT` by the `begun_at_ms` field. Rejected: inferring the spend from the state, because `revoked` and `failed` are reached both before and after a spend.
+- `action_id` is a hash of identity and attempt. Rejected: a random UUID, which breaks replay of a lost propose answer and needs a clock or entropy source in the pure layer.
+- Three theorems moved to new child rows. Rejected: one conjunction theorem per row, which hides which property failed and cannot be cited by a single row id.
+
 ## Cross-repo seams
 
 - Run-trace metric reads: `MEDULLA-ORCH-VOCAB-R010.1` provides, `ARBORA-OPS-R021.4.4` consumes. Contract: [arbora-run-metrics.md](contracts/arbora-run-metrics.md).
@@ -300,6 +309,7 @@ The same writer stamp reaches the run-trace vocabulary records the graph-ops adm
 - Harness session index: `MEDULLA-ORCH-VOCAB-R009.101.1` provides, `SCION-SOURCE-INGEST-R013` consumes. Contract: [scion-harness-session-ingest.md](contracts/scion-harness-session-ingest.md).
 - Policy activation: `MEDULLA-ORCH-VOCAB-R806` provides, `ARBORA-OPS-R050.2` consumes. Contract: [arbora-policy-activation.md](contracts/arbora-policy-activation.md).
 - Organization runtime and teams: `MEDULLA-ORCH-VOCAB-R750.751` provides, `MERISTEM-HARNESS-CYCLE-R074` consumes. Contract: [meristem-org-runtime.md](contracts/meristem-org-runtime.md).
+- Governed actions: `MEDULLA-ORCH-VOCAB-R821.4` provides the record and the three methods, `ARBORA-OPS-R945.1` and `SCION-CONNECTOR-CONTROL-R948.1` consume them. Contract: [governed-actions.md](contracts/governed-actions.md).
 
 ### Explicit state machines
 

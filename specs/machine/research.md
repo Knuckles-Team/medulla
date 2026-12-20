@@ -123,6 +123,45 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - Python wheel: `crates/medulla-pyengine/src/lib.rs:885` (`fn engine`) and `crates/medulla-pyengine/src/machine.rs:1`. Row MEDULLA-MACHINE-R007.
 - Served proofs: `tests/test_machine_inventory_ingest_served.py:418` and `tests/test_machine_wiring.py:1`. Rows MEDULLA-MACHINE-R008, MEDULLA-MACHINE-R009.
 - Cross-repo consumers: ARBORA-OPS-R959.2 consumes MEDULLA-MACHINE-R007, ARBORA-OPS-R959.7 consumes MEDULLA-MACHINE-R006.4, and ARBORA-OPS-R959.13 consumes MEDULLA-MACHINE-R010. Each consumer holds the seam contract in its own repository.
+- Device profile entry: `crates/medulla-source-types-machine/src/machine/` (new `profile.rs`) beside `identity.rs` and `lifecycle.rs`. The probe source is `tunnel_manager/system_intelligence.py` (`get_hardware_inventory`), owned by CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
+- Consumer: MEDULLA-NETWORK-DESIGN-R003.1 reads the profile.
+<!-- frag:MEDULLA-MACHINE-R004.4 -->
+- Probe snapshot terms: `crates/medulla-core/ontology/machine-v1.ttl:68` (`:ProbeSnapshot`), `:145` (`:observes`), `:371` (`:probeKind`), `:377` (`:connector`).
+- Dependencies: MEDULLA-MACHINE-R004.1, MEDULLA-MACHINE-R004.2, MEDULLA-MACHINE-R004.3.
+<!-- /frag:MEDULLA-MACHINE-R004.4 -->
+<!-- frag:MEDULLA-MACHINE-R012.1 -->
+- Hosts parser: `crates/medulla-source-types-machine/src/machine/hosts.rs:45` (`HostEntry`), `:102` (`HostsFileRefusalReason`), `:203` (`parse_hosts_file`), `:534` (`normalize_hosts_file`), `:585` (`hosts_digest`).
+- Dependencies: MEDULLA-MACHINE-R006.1, MEDULLA-MACHINE-R006.2.
+<!-- /frag:MEDULLA-MACHINE-R012.1 -->
+<!-- frag:MEDULLA-MACHINE-R012.2 -->
+- Shape and ontology: `crates/medulla-core/ontology/machine-v1.shapes.ttl:12` (`:MachineShape`), `crates/medulla-core/ontology/machine-v1.ttl`.
+- Dependencies: MEDULLA-MACHINE-R012.1, MEDULLA-MACHINE-R006.2, MEDULLA-MACHINE-R007.
+- The refusal code is new here; MEDULLA-NETWORK-DESIGN-R001.2 declares the sibling `NETWORK_SHAPE_VIOLATION` in the same file.
+<!-- /frag:MEDULLA-MACHINE-R012.2 -->
+<!-- frag:MEDULLA-MACHINE-R012.3 -->
+- Served methods: `SourceIngest` (MEDULLA-MACHINE-R006.4) and `UnifiedQuery`.
+- Dependencies: MEDULLA-MACHINE-R012.2, MEDULLA-MACHINE-R009.
+<!-- /frag:MEDULLA-MACHINE-R012.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.1 -->
+- Probe snapshot parent: `crates/medulla-core/ontology/machine-v1.ttl:68`; accelerator term `:hasAccelerator` at `:119`.
+- Shape style: `crates/medulla-core/ontology/machine-v1.shapes.ttl:12`.
+- Dependencies: MEDULLA-MACHINE-R003.1, MEDULLA-MACHINE-R004.2.
+- The code NETWORK_SHAPE_VIOLATION is owned by MEDULLA-NETWORK-DESIGN-R001.2.
+<!-- /frag:MEDULLA-MACHINE-R011.1 -->
+<!-- frag:MEDULLA-MACHINE-R011.2 -->
+- Machine record set: `crates/medulla-source-types-machine/src/machine/records.rs` (MEDULLA-MACHINE-R006.3); identity: `crates/medulla-source-types-machine/src/machine/identity.rs` (MEDULLA-MACHINE-R002).
+- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.4, CONN-TUNNEL-MANAGER-DEVICE-DEPLOYMENT-R001.
+- Codes: new in `crates/medulla-types-contract/src/contract/server_error_code.rs` (MEDULLA-MACHINE-R011.2).
+<!-- /frag:MEDULLA-MACHINE-R011.2 -->
+<!-- frag:MEDULLA-MACHINE-R011.3 -->
+- Profile writer: `crates/medulla-source-types-machine/src/machine/profile.rs` (new in MEDULLA-MACHINE-R011.2).
+- Outbox: MEDULLA-DURABLE-KERNEL-R004; consumer MEDULLA-NETWORK-DESIGN-R003.2.
+- Dependencies: MEDULLA-MACHINE-R011.2.
+<!-- /frag:MEDULLA-MACHINE-R011.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.4 -->
+- Hosts entry: `crates/medulla-source-types-machine/src/machine/hosts.rs:45` (`HostEntry`).
+- Dependencies: MEDULLA-MACHINE-R011.1, MEDULLA-MACHINE-R006.1; consumer MEDULLA-NETWORK-DESIGN-R003.1.
+<!-- /frag:MEDULLA-MACHINE-R011.4 -->
 
 ## Assumptions
 
@@ -130,6 +169,8 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - A-2: The tenant graph isolates a key anchor, so its id needs no tenant scope. Status: decided D-1. Decision: the anchor id has no tenant input, and the canonical hostname IRI keeps the tenant scope.
 - A-3: The engine does not check shapes on `SourceIngest`. Status: resolved-by-fact `crates/medulla-h-ingest/src/source_ingestion.rs:374`. Decision: the normalizer check of `records.rs:344` and the L2 conformance test hold the guarantee.
 - A-4: An operator retires a host with a flag, not by removing its entry. Status: decided D-2. Decision: the flag keeps history and drives the lifecycle to Retired first.
+- A-11: A probe cannot read every device fact. Status: decided D-15. Decision: an unread fact is absent and listed, never defaulted.
+- A-12: A microcontroller or a phone has no shell probe. Status: decided D-15. Decision: a declared profile carries the basis `declared`.
 
 ## Gap sweep
 
@@ -142,6 +183,15 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - performance: n/a: the functions are linear in one operator file. The vocabulary loads once at startup. C-9 covers budgets
 - deploy: MEDULLA-MACHINE-R008
 - non-goals: n/a: the engine runs no probe and stores no credential; the consumer owns probing and access
+- crud: MEDULLA-MACHINE-R011.1
+- consumers: MEDULLA-MACHINE-R011.1
+- config: n/a: the profile has no knob
+- docs: n/a: the spec documents the change
+- observability: n/a: no new trace event beyond the rows
+- security-privacy: MEDULLA-MACHINE-R011.1
+- performance: MEDULLA-MACHINE-R011.1
+- deploy: n/a: no deployment change
+- non-goals: n/a: other owners file their parts
 
 ## Contradictions
 
@@ -158,6 +208,11 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - C-7: MEDULLA-MACHINE-R004.2 lets `:observes` name a machine, while `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` also fixes the probe kinds and requires a `:Machine` target. Resolution: resolved `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` is stricter than the row and keeps its meaning.
 - C-8: Seven rows cited stale lines and names, for example `schema_sources.rs:1003`, `lib.rs:787` and `compose_schema`. Resolution: resolved by row edits. MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R001.3 and MEDULLA-MACHINE-R001.4 now cite the real lines. MEDULLA-MACHINE-R005.4, MEDULLA-MACHINE-R007 and MEDULLA-MACHINE-R008 also cite them.
 - C-9: Constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. No row of this spec states them. Resolution: decided D-6.
+- same-repo: none found
+- cross-repo-index: none found
+- constitution: none found
+- ecosystem-boundaries: none found. The machine facts are Medulla's and the probe is the connector's
+- C-11: R004.2 says a probe snapshot is an observation, and a profile is derived from one. Resolution: decided D-15. The profile is a child class of the snapshot class.
 
 ## Decisions
 
@@ -176,6 +231,8 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - A shape check inside `SourceIngest`. Rejected: Decision 12 keeps the guarantee where the record is made.
 - A status field set by an operator. Rejected: it is a flag, not a machine, and it cannot be replayed.
 - One property `:hasComponent` with seven ranges. Rejected: a pack relation needs one range per property.
+- A profile as a free-form property bag on `:Machine`. Rejected: shapes and basis per fact need a typed fact.
+- A second device class outside the machine vocabulary. Rejected: one concept has one owner.
 
 ## Review
 
@@ -191,3 +248,8 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - R-9: One migration sentence of MEDULLA-MACHINE-R001.2 ran past 20 words. Closed by: MEDULLA-MACHINE-R001.2
 - R-10: The Outcome of MEDULLA-MACHINE-R005.3 ran past 20 words. Closed by: MEDULLA-MACHINE-R005.3
 - R-7: Code truth sampled for 14 rows, every Refuses code and every grounding line. The codes `MIGRATION_REFUSED`, `NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED`, `HOSTS_FILE_INVALID` and `TRANSITION_REFUSED` are real and reachable. Closed by: MEDULLA-MACHINE-R005.3
+- R-11: A defaulted fact can pass for a probed one. Closed by: MEDULLA-MACHINE-R011.2
+
+## Decision 15: the device profile is a child of the probe snapshot
+
+- D-15: The profile reuses `:ProbeSnapshot`. Each fact has a basis of `measured`, `probed` or `declared`. A probe never defaults a fact.

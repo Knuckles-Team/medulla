@@ -72,7 +72,7 @@ and the lookup that refuses an unknown table. Another owner's source of the same
 an unknown source (`SCHEMA_CONTEXT_SOURCE_UNKNOWN`), so the refusal never confirms existence.
 WIRE-REGEN needed: the new method and result type change the wire contract vectors.
 ## Work-item kind registry (R766)
-The closed `WorkItemKind` registry first held eight kinds, not six (arbora then added twelve more of its own, listed in R766; the governed registration path R766.1 replaces further additions): `agent.execute` is submitted by the delegation path (`DelegationRequest.kind` is forwarded into `SubmitWorkItemRequest`) and `agent_turn` by the durable agent-turn queue, so a closed registry without them would refuse a production caller. Wire strings are unchanged. The registry is the single admission check; fixtures that used an arbitrary kind use a registry kind.
+The closed `WorkItemKind` registry first held eight kinds, not six (arbora then added twelve more of its own, listed in R766; the governed registration path R766.3 replaces further additions, and R766.2 moves arbora's twelve out of the enum at 3.3.7): `agent.execute` is submitted by the delegation path (`DelegationRequest.kind` is forwarded into `SubmitWorkItemRequest`) and `agent_turn` by the durable agent-turn queue, so a closed registry without them would refuse a production caller. Wire strings are unchanged. The registry is the single admission check; fixtures that used an arbitrary kind use a registry kind.
 The enum lives in its own module `medulla-work-types::work_item_kind`, beside rather than inside `native_control.rs`; the submit result and write inputs derive the initial status from the pending-dependency count through `submit_work_item_status` instead of carrying it as a second, string-typed copy.
 ## R031.2: where a source's quota is enforced
 
@@ -278,4 +278,42 @@ Target derivation. The second extraction drops exactly one fact, so the gate cou
 ## Review
 
 - Author: the memory-gap spec lane
+## Fleet event record (R760.7, R760.8)
+
+## Grounding
+
+- Entry point: served `CreateNodeIfAbsent` and `Method::IncidentCorrelate` (`crates/medulla-server-router-arms/src/dispatch/incident.rs`).
+- Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.3` (correlate), `MEDULLA-DURABLE-KERNEL-R039.2` (control lease checks), `MEDULLA-OBSERVE-R008` (retention sweep pattern).
+- Cross-repo row: `ARBORA-OPS-R999` (the receiver writes the event) and `ARBORA-OPS-R069`.
+
+## Assumptions
+
+- A-1: the fingerprint of the alert manager is stable for one alert across repeats. Status: resolved-by-fact the alert manager v4 payload field `fingerprint`.
+
+## Gap sweep
+
+- crud: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (create, status update, prune)
+- consumers: MEDULLA-DECISION-ENGINE-R911.2 (case admission reads the event)
+- config: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (retention knob)
+- docs: n/a: the label is documented by the observability pack
+- observability: MEDULLA-UNIFIED-DATA-PLANE-R760.6 (correlate budget)
+- security-privacy: MEDULLA-UNIFIED-DATA-PLANE-R760.7 (no raw payload kept)
+- performance: MEDULLA-UNIFIED-DATA-PLANE-R760.6
+- deploy: n/a: engine code only
+- non-goals: n/a: incident status stays with `IncidentSetStatus`
+
+## Contradictions
+
+- same-repo: none found.
+- cross-repo-index: `ARBORA-OPS-R069` holds; arbora writes events, not incidents. Resolution: resolved `ARBORA-OPS-R069`.
+- constitution: none found.
+- ecosystem-boundaries: none found; medulla owns records.
+
+## Alternatives
+
+- Keep raw payloads for audit. Rejected: payloads can hold secrets and the record keeps normalized fields only.
+
+## Review
+
+- Author: the native monitoring lane
 - Reviewer: pending

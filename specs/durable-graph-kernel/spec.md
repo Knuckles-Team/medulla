@@ -86,6 +86,8 @@ An application writer needs declared durability classes, native point and struct
 - A downgrade of a namespace durability class must be refused (`MEDULLA-DURABLE-KERNEL-R038`).
 - A low-bit rendition put before its `q8` rendition must be refused, so every low-bit block keeps a `q8` copy (`MEDULLA-DURABLE-KERNEL-R083.9.2`).
 - An attention report with an older step must be refused, and a repeated step must replay the stored plan (`MEDULLA-DURABLE-KERNEL-R083.9.3`).
+- A block with no stored recall record must not be retired, so no content is lost (`MEDULLA-DURABLE-KERNEL-R083.10.2`).
+- A recall that names another graph version than the stored record must be refused (`MEDULLA-DURABLE-KERNEL-R083.10.3`).
 
 ## Requirements
 
@@ -110,6 +112,7 @@ An application writer needs declared durability classes, native point and struct
 - **FR-019**: A run checkpoint is readable and listable by retained revision, forkable into a new ready run, publishable as a folded delta, and each step effect is journaled so a resumed run never repeats an external effect. Rows: MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R028.1.5, MEDULLA-DURABLE-KERNEL-R028.1.7, MEDULLA-DURABLE-KERNEL-R820.7. Proof: revision, fork and delta tests and the crash-injection harness.
 - **FR-020**: Graph, vector and blob reference commit in one durable transaction through the batch door. Rows: MEDULLA-DURABLE-KERNEL-R891. Proof: 1,000 seeded kill points.
 - **FR-021**: Scale claims carry measured receipts: checkpoint latency, the million-graph footprint, property sharding and the claims table gate. Rows: MEDULLA-DURABLE-KERNEL-R028.1.6, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892, MEDULLA-DURABLE-KERNEL-R042.9. Proof: nightly receipts and the verify-published gate.
+- **FR-018**: Cold KV-cache history may leave the block tiers as recallable engine facts tied to a block hash and a graph version. A recall answers a request for an evicted block with the stored text, so the inference runtime recomputes the cache entries. A session's resident bytes stay under a configured bound for any history length, and a long-context evaluation measures recall hits, recompute cost and accuracy against the full-cache baseline. Rows: MEDULLA-DURABLE-KERNEL-R083.10, MEDULLA-DURABLE-KERNEL-R083.10.1, MEDULLA-DURABLE-KERNEL-R083.10.2, MEDULLA-DURABLE-KERNEL-R083.10.3, MEDULLA-DURABLE-KERNEL-R083.10.4, MEDULLA-DURABLE-KERNEL-R083.10.5, MEDULLA-DURABLE-KERNEL-R083.10.6, MEDULLA-DURABLE-KERNEL-R083.10.7, MEDULLA-DURABLE-KERNEL-R083.10.8, MEDULLA-DURABLE-KERNEL-R083.10.9.
 
 ## Success Criteria
 

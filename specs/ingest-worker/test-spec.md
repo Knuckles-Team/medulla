@@ -186,10 +186,26 @@ Each row names a planned test at an exact path; the owning change adds it there.
 - `MEDULLA-INGEST-WORKER-R002.15`: `tests/ingest/test_ontology_modelling_served.py::test_each_modelling_refusal_names_its_code` (planned, L4): proves refusal: modelling errors.
 - `MEDULLA-INGEST-WORKER-R002.16`: `tests/ingest/test_ontology_modelling_served.py::test_verdicts_replay_and_revision_chain_reads` (planned, L4): proves evidence: verdicts and lineage are readable on the proposal.
 - `MEDULLA-INGEST-WORKER-R002.17`: `tests/ingest/test_ontology_modelling_served.py::test_question_answered_only_after_revision` (planned, L4): proves hot-path proof: sample, revise and prove a question through the wire.
-- `MEDULLA-INGEST-WORKER-R605.7`: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse` (planned, L1): proves model: a document-set drain and its explicit state machine.
-- `MEDULLA-INGEST-WORKER-R605.8`: `tests/ingest/test_source_drain_served.py::test_document_drain_reports_stages_and_failed_documents` (planned, L4): proves behavior: per-stage progress and per-document outcomes.
-- `MEDULLA-INGEST-WORKER-R605.9`: `tests/ingest/test_source_drain_served.py::test_pause_resume_cancel_and_restart` (planned, L4): proves wiring: pause, resume and cancel a drain, and resume after a restart.
-- `MEDULLA-INGEST-WORKER-R605.10`: `tests/ingest/test_document_drain_scale.py::test_ten_thousand_documents_survive_a_restart` (planned, L4, nightly): proves hot-path proof and scale benchmark: ten thousand documents.
+- `MEDULLA-INGEST-WORKER-R605.7`: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse` (L1, planned) proves the Outcome.
+  - Tests: `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::drain_machine_legal_edges_apply_and_illegal_pairs_refuse` and `crates/medulla-types-contract/src/contract/server_error_code.rs::tests::invalid_argument_is_a_declared_wire_code` (L1, planned)
+  - Fixture: the 5 states and 6 events of the edge table in `data-model.md`.
+  - Asserts: each of the 8 legal pairs returns its target state; `DocumentSetScope` with 1 ref and with 100,000 refs validates; the page size knob reads 50 by default; `ServerErrorCode::InvalidArgument.as_str()` is `INVALID_ARGUMENT`, the code parses back from that text, and the generated contract catalog lists it.
+  - Negative: each of the 22 other pairs returns TRANSITION_REFUSED; a scope with 0 refs, with 100,001 refs, with both fields or with neither refuses INVALID_ARGUMENT; `documents` with `mode` `delta` refuses INVALID_ARGUMENT.
+- `MEDULLA-INGEST-WORKER-R605.8`: `tests/ingest/test_source_drain_served.py::test_document_drain_reports_stages_and_failed_documents` (L4, planned) proves the Outcome.
+  - Tests: `tests/ingest/test_source_drain_served.py::test_document_drain_reports_stages_and_failed_documents`
+  - Fixture: a served engine, one document-set drain of 120 Markdown documents of which 3 have a corrupt body, `extract` false.
+  - Asserts: the final status has state `complete`, stage `Read` with done 117 and failed 3, stage `Admit` with done 117, `total_documents` 120, 3 `failed_documents` each with code `READER_CORRUPT`, `rate_per_minute` none while fewer than 5 acks exist; with the knob `ingest.drain_failed_list_max` set to 2 the list holds 2 entries and `failed_documents_truncated` is 1.
+  - Negative: a page task dead-lettered by the queue turns the drain `failed` and the other documents keep their counts; `SourceDrainStatus` of another tenant's drain id refuses DRAIN_UNKNOWN.
+- `MEDULLA-INGEST-WORKER-R605.9`: `tests/ingest/test_source_drain_served.py::test_pause_resume_cancel_and_restart` (L4, planned) proves the Outcome.
+  - Tests: `tests/ingest/test_source_drain_served.py::test_pause_resume_cancel_and_restart`
+  - Fixture: a served engine, a document-set drain of 20 documents with the page knob set to 5, a restart of the engine between pause and resume.
+  - Asserts: pause after page 2 gives state `paused` and no page 3 task; after the restart status still reads `paused` with the same cursor; resume gives `running` and the drain ends `complete` with 20 `Document` nodes, each admitted once; cancel on a second drain gives `cancelled` and no further page task.
+  - Negative: resume of a Running drain refuses TRANSITION_REFUSED; cancel of a Complete drain refuses TRANSITION_REFUSED; any action on an unknown drain id or on another tenant's drain id refuses DRAIN_UNKNOWN.
+- `MEDULLA-INGEST-WORKER-R605.10`: `tests/ingest/test_document_drain_scale.py::test_ten_thousand_documents_survive_a_restart` (L4, planned, nightly; new: `tests/ingest/test_document_drain_scale.py`) proves the Outcome.
+  - Tests: `tests/ingest/test_document_drain_scale.py::test_ten_thousand_documents_survive_a_restart`
+  - Fixture: `scale_corpus`, 10,000 seeded Markdown documents of 16 to 24 KiB written through `BlobPut` by new: `tests/ingest/_scale_corpus.py`, one document-set drain with `extract` false.
+  - Asserts: the drain reaches `complete` after a SIGKILL at 5,000 admitted documents and a restart; the run holds at least 40 documents per second, p99 page ack under 250 ms and peak resident memory under 1 GiB; the graph holds exactly 10,000 `Document` nodes with no duplicate `record_id`.
+  - Negative: a run that loses a document ends with fewer than 10,000 `Document` nodes and fails the count assertion; a run that repeats a document fails the duplicate `record_id` assertion; a run below 40 documents per second fails the throughput assertion.
 - `MEDULLA-INGEST-WORKER-R700.11`: `crates/medulla-document/tests/readers_formats.rs::epub_spine_chapters_become_headed_fragments` (planned, L2): proves ePUB reader.
 - `MEDULLA-INGEST-WORKER-R700.12`: `crates/medulla-document/tests/readers_formats.rs::text_and_markdown_blocks_address_source_bytes` (planned, L2): proves plain text and Markdown readers.
 - `MEDULLA-INGEST-WORKER-R913.5`: `crates/medulla-h-ingest/tests/ontology_slice.rs::slice_carries_comments_constraints_and_digest` (planned, L2): proves behavior: the slice carries labels, comments and shape constraints, and may come from a proposal.
@@ -212,8 +228,16 @@ Each row names a planned test at an exact path; the owning change adds it there.
 - `MEDULLA-INGEST-WORKER-R921.8`: `tests/ingest/test_ontology_admission_served.py::test_receipt_counts_by_reason_and_rejections_read_back` (planned, L4): proves evidence: the receipt counts admission outcomes, and rejected candidates are readable.
 - `MEDULLA-INGEST-WORKER-R921.9`: `tests/ingest/test_ontology_admission_served.py::test_only_valid_facts_enter_and_entailments_explain` (planned, L4): proves hot-path proof: only valid facts enter, and entailments explain themselves through the wire.
 - `MEDULLA-INGEST-WORKER-R921.10`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_web_ingest_tests.rs::links_chunks_vectors_and_facts` (L1): proves every chunk node an extraction job names holds its `text`, equal to the cited span of its document, so the served node read answers the unit's text.
-- `MEDULLA-INGEST-WORKER-R921.11`: `crates/medulla-source-types-machine/src/ingest_job.rs::tests::an_extraction_envelope_carries_its_batch_context` (L1, planned): an extraction envelope round-trips its drain id and staging target, one without the context refuses INGEST_JOB_INVALID, and other kinds carry none.
-- `MEDULLA-INGEST-WORKER-R922.9`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs::a_listed_unit_answers_its_bytes_and_others_refuse` (L1, planned): a listed unit answers its bytes and media type; an unlisted unit, an unknown document and another tenant's document refuse.
+- `MEDULLA-INGEST-WORKER-R921.11`: `crates/medulla-source-types-machine/src/ingest_job.rs::tests::an_extraction_envelope_carries_its_batch_context` (L1, planned) proves the Outcome.
+  - Tests: `crates/medulla-source-types-machine/src/ingest_job.rs::tests::an_extraction_envelope_carries_its_batch_context`
+  - Fixture: an `Extraction` envelope with `drain_id` of 64 hex characters and a `StagingTarget`, and a `Document` envelope.
+  - Asserts: the extraction envelope round-trips through serde with its context equal; the `Document` envelope carries `extraction` None.
+  - Negative: an `Extraction` envelope without the context refuses INGEST_JOB_INVALID; a `Document` envelope with a context refuses INGEST_JOB_INVALID; an envelope from before the change decodes with None and refuses INGEST_JOB_INVALID at claim.
+- `MEDULLA-INGEST-WORKER-R922.9`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs::a_listed_unit_answers_its_bytes_and_others_refuse` (L1, planned; new: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs`) proves the Outcome.
+  - Tests: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs::a_listed_unit_answers_its_bytes_and_others_refuse`
+  - Fixture: `scanned_pdf_document`, a stored scanned PDF of 2 pages whose `visual_units` lists page 1 and page 2, owned by tenant `a`, plus a second tenant `b`.
+  - Asserts: `ReadVisualUnit` for page 1 answers its bytes and media type `image/png`; the bytes equal the unit slice of the stored blob.
+  - Negative: an unlisted unit id refuses DERIVED_UNIT_UNKNOWN; an unknown document id refuses DERIVED_DOCUMENT_UNKNOWN; tenant `b` reading tenant `a`'s document refuses DERIVED_DOCUMENT_UNKNOWN; a unit above `ReaderLimits::max_bytes` refuses READER_TOO_LARGE.
 - `MEDULLA-INGEST-WORKER-R922`: `tests/ingest/test_derived_fragments_served.py::test_scanned_page_and_figure_become_derived_atoms` (planned, L4): proves image pages and figures become derived text with model provenance (rollup).
 - `MEDULLA-INGEST-WORKER-R922.1`: `crates/medulla-document/src/fragment.rs::tests::visual_units_and_derived_fragments_round_trip` (planned, L1): proves model: visual units, derived fragments and the document text machine.
 - `MEDULLA-INGEST-WORKER-R922.2`: `crates/medulla-document/tests/readers_formats.rs::pdf_and_docx_list_image_pages_and_figures` (planned, L2): proves behavior: readers list visual units.
@@ -222,7 +246,11 @@ Each row names a planned test at an exact path; the owning change adds it there.
 - `MEDULLA-INGEST-WORKER-R922.5`: `crates/medulla-h-ingest/src/source_ingestion/documents.rs::tests::derived_atoms_reextract_from_the_derived_blob` (planned, L3): proves evidence: derived text is marked everywhere it is read.
 - `MEDULLA-INGEST-WORKER-R922.6`: `tests/ingest/test_derived_fragments_served.py::test_scanned_page_and_figure_become_derived_atoms` (planned, L4): proves hot-path proof: a scanned page and a figure become derived atoms through the wire.
 - `MEDULLA-INGEST-WORKER-R922.7`: `crates/medulla-plan/src/corpus_retrieval.rs::tests::passage_of_a_derived_atom_names_its_model` (planned, L1): proves evidence: passages mark derived text.
-- `MEDULLA-INGEST-WORKER-R922.8`: `crates/medulla-types/src/ingest_machine.rs::tests::document_text_machine_edges` (L1) and `crates/medulla-rdf/tests/state_machine_vocabulary.rs::document_text_machine_matches_edge_table` (L1): proves machine: the document text state.
+- `MEDULLA-INGEST-WORKER-R922.8`: `crates/medulla-types/src/ingest_machine.rs::tests::document_text_machine_edges` (L1) and `crates/medulla-rdf/tests/state_machine_vocabulary.rs::document_text_machine_matches_edge_table` (L1) proves the Outcome.
+  - Tests: `crates/medulla-types/src/ingest_machine.rs::tests::document_text_machine_edges`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::document_text_machine_matches_edge_table` and `crates/medulla-rdf/tests/state_machine_vocabulary.rs::document_text_machine_classes_extend_core`.
+  - Fixture: the three states and two events of the edge table in `data-model.md`, and the `:DocumentTextMachine` terms of `state-machines-v1.ttl`.
+  - Asserts: D01, D02 and D03 return their target states; `parse` round-trips each stored value; the ontology edge set equals the Rust edge set and `document_text_machine_classes_extend_core` finds each class under the core class.
+  - Negative: Extracted+DerivedAdmitted, AwaitingDerivation+UnitsListed and Derived+UnitsListed each return TRANSITION_REFUSED; `parse` of an unknown string returns None.
 
 ## Competitive document rows (R923, R924, R925)
 

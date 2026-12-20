@@ -246,6 +246,27 @@ Order: R781.1, R781.3, R781.4. R781.4 is the offline GraphShard upgrade (a decla
 - `MEDULLA-PLACEMENT-R792`: `PlacementRoute` handler (`crates/medulla-h-graph/src/placement.rs`) → the new `hrw_node` (`crates/medulla-persistence/src/hrw.rs`) → `TenantCatalog::resolve_shard` (`crates/medulla-persistence/src/tenant_catalog.rs`) for a catalog override → `shard_index` (`crates/medulla-persistence/src/redb_backend/shard_writer.rs`) for the shard inside the chosen node.
 - `MEDULLA-PLACEMENT-R793`: `PlacementAdmin` move (`crates/medulla-h-graph/src/placement.rs`) → the new `GraphMove` driver (`crates/medulla-persistence/src/graph_move.rs`) → `bulk_copy` and `delta_flip_purge` (`crates/medulla-persistence/src/online_reshard.rs`) → `TenantCatalog::reassign` (`crates/medulla-persistence/src/tenant_catalog.rs`); a cold graph → `restore_into` on the target (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-PLACEMENT-R786.10 -->
+Decision R786.10: a checkout cell denies through a new `CapacityCell.queues` flag on the existing build-slot class; the rejected alternative is a new `Checkout` resource class, which would split the priority admission table of R786.1 for one boolean.
+<!-- /frag:MEDULLA-PLACEMENT-R786.10 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.11 -->
+Decision R786.11: the engine enforces the hold TTL and the renewal cap through the existing guard `CanRenew` and a fact `past_hold_max`; the rejected alternative is a client-side cap in the conductor, which a second conductor could bypass.
+<!-- /frag:MEDULLA-PLACEMENT-R786.11 -->
+<!-- frag:MEDULLA-PLACEMENT-R786.12 -->
+Decision R786.12: the proof runs through the served Python client; the rejected alternative is a Rust-only test, which would not prove the wire fields.
+<!-- /frag:MEDULLA-PLACEMENT-R786.12 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.7 -->
+Decision R700.7: the environment and substrate are closed string sets validated in `check_plan_request`; the rejected alternative is a serde enum, which would turn an unknown value into a decode error instead of the typed `PARAMETER_INVALID`.
+<!-- /frag:MEDULLA-PLACEMENT-R700.7 -->
+<!-- frag:MEDULLA-PLACEMENT-R700.8 -->
+Decision R700.8: three fixtures in one Rust journey plus one wire test; the rejected alternative is three separate files, which would repeat the harness.
+<!-- /frag:MEDULLA-PLACEMENT-R700.8 -->
+<!-- frag:MEDULLA-PLACEMENT-R791.1 -->
+Decision R791.1: the model covers the plan solver and the capacity quota as data and not the Rust source; the rejected alternative is extracting the solver from Rust, which the formal-verification rows (R001.5) leave to the differential oracle.
+<!-- /frag:MEDULLA-PLACEMENT-R791.1 -->
+
 ## Cross-repo seams
 
 | Seam | Provider | Consumer |

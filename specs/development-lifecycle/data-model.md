@@ -57,3 +57,81 @@ The derived stage is not a record. `derive_stage` computes it on each read (R019
 ## Row-level spec vocabulary (R014.10)
 
 A spec row is a `:Requirement`. Its computed state is a `:RowStatus` (`:SpecifiedStatus`, `:LandedStatus`, `:VerifiedStatus`). A row links to rows it needs by `dependsOnRow`. It links to the provider and consumer `:SeamSide` of each seam. It links to its `:BoundTest` by `boundTest`, and by `verifiedBy` when the test file exists. It links to each `:Commit` by `implementedByCommit`. A `:Commit` carries one `commitHash`. A row links to its `:RefusalCode`, `:ShapeStatement` and `:GlossaryTerm` records. Every new class extends a class that rolls up to the core.
+
+## Release builders (R018.5 to R018.8)
+
+| Class | Parent | Meaning |
+|---|---|---|
+| `:Builder` | `bfo:0000040` | One machine class that builds artifacts for named targets |
+| `:BuildJob` | `bfo:0000015` | One build job record of R018.4, with its builder, target and members |
+| `:ArtifactMember` | `bfo:0000031` | One named artifact of a build job, with its sha256 digest and size |
+
+| Property | Domain | Range |
+|---|---|---|
+| `:buildsTarget` | `:Builder` | `xsd:string` |
+| `:hostClass` | `:Builder` | `xsd:string` (`owned` or `hosted`) |
+| `:builtBy` | `:BuildJob` | `:Builder` |
+| `:memberOf` | `:ArtifactMember` | `:BuildJob` |
+| `:requiredTarget`, `:optionalTarget` | `:Release` | `xsd:string` |
+
+Rust records: `Builder{id, targets, capabilities, host_class, concurrency, toolchain_digest, state}`, `BuildJobFields{builder, target, source_tree, toolchain_digest, log_digest, members: Vec<ArtifactMember>}` and `ArtifactMember{name, sha256, size}`. The artifact set of a Release is derived on each read and is not stored.
+
+## State machine: builder
+
+Owner: `BuilderMachine::apply` in `crates/medulla-source-types/src/builder_machine.rs` (MEDULLA-SDLC-R018.5). Stored field: the builder node's `state`.
+
+| From | Event | To |
+|---|---|---|
+| Registered | Activated | Active |
+| Active | DrainRequested | Draining |
+| Draining | Resumed | Active |
+| Draining | Retired | Retired |
+| Registered | Retired | Retired |
+
+Initial: Registered (set when the builder record is first written)
+Terminal: Retired
+Refusal: TRANSITION_REFUSED
+Illegal pairs: the 11 pairs Registered+DrainRequested, Registered+Resumed, Active+Activated, Active+Resumed, Active+Retired, Draining+Activated, Draining+DrainRequested, Retired+Activated, Retired+DrainRequested, Retired+Resumed, Retired+Retired
+
+## Workspace records (R040)
+
+`Workspace` extends `bfo:0000031`. The kind `workspace` joins `LifecycleKind`. The closed fields are `schema_version`, `id`, `tenant`, `repository`, `branch`, `location`, `location_machine`, `principal`, `trust`, `state`, `updated_at`, `rev` and `seq`. The field `rev` is the host revision that orders facts. The field `location` holds `local`, `remote`, `container` or `cloud`. The field `seq` counts the stored events. The drafts of a workspace are the targets of its `holdsDraft` edges, so no field repeats them. The edges `checkoutOf`, `onBranch`, `atLocation`, `ownedBy`, `holdsDraft` and `acceptedFrom` join the closed edge set.
+
+The host reports a state snapshot, not an event. The engine derives the event from the pair of the stored state and the reported state: it is the one edge between them. The same state changes nothing. A pair with no edge refuses `WORKSPACE_STATE_ILLEGAL`. The first fact of a workspace creates the record in the reported state. The host sends each change as its own fact, in order, so no state is skipped.
+
+## State machine: workspace
+
+Owner: `WorkspaceMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `state`. The event names are those of the host machine of the workspace host.
+
+| From | Event | To |
+|---|---|---|
+| Provisioning | Provisioned | Ready |
+| Provisioning | ProvisionFailed | Failed |
+| Provisioning | Stop | Stopped |
+| Ready | Suspend | Suspended |
+| Suspended | Resume | Ready |
+| Suspended | ResumeFailed | Failed |
+| Ready | Fail | Failed |
+| Failed | Retry | Provisioning |
+| Ready | Stop | Stopped |
+| Suspended | Stop | Stopped |
+| Failed | Stop | Stopped |
+
+Initial: the state of the first fact (the host state Absent is never stored)
+Terminal: Stopped
+Refusal: WORKSPACE_STATE_ILLEGAL
+Illegal pairs: Provisioning+Suspend, Provisioning+Resume, Provisioning+ResumeFailed, Provisioning+Fail, Provisioning+Retry, Ready+Provisioned, Ready+ProvisionFailed, Ready+Resume, Ready+ResumeFailed, Ready+Retry, Suspended+Provisioned, Suspended+ProvisionFailed, Suspended+Suspend, Suspended+Fail, Suspended+Retry, Failed+Provisioned, Failed+ProvisionFailed, Failed+Suspend, Failed+Resume, Failed+ResumeFailed, Failed+Fail, Stopped+any event
+
+## State machine: workspace-trust
+
+Owner: `WorkspaceTrustMachine::apply` in `crates/medulla-source-types/src/workspace_machine.rs` (MEDULLA-SDLC-R040.1). Stored field: the workspace node's `trust`. The engine derives the event from the stored and reported trust. A host identity change reaches the engine as a `TrustRevoked` event.
+
+| From | Event | To |
+|---|---|---|
+| Untrusted | TrustGranted | Trusted |
+| Trusted | TrustRevoked | Untrusted |
+
+Initial: the trust of the first fact
+Terminal: none; trust moves both ways
+Refusal: WORKSPACE_STATE_ILLEGAL
+Illegal pairs: Untrusted+TrustRevoked, Trusted+TrustGranted

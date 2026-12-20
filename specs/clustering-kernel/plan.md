@@ -163,6 +163,10 @@ Code shapes: the kernel files stay under 900 lines. No function takes more than 
 
 Obsolete paths to delete: `crates/medulla-ann/src/kmeans.rs` (R008.2); the Lloyd loop, `kmeans_plus_plus` and `lloyd_step` in the old `crates/medulla-numeric/src/cluster.rs` (R008.5); `assign_labels`, `update_centroids`, `cluster_inertia` in `primitives.rs` (R008.4); `kmeans`, `sq_dist` in `spectral.rs` (R008.6); `kmeanspp_init` in `mining/cluster.rs` (R008.7); `CpuBackend`, `batch_assign_dispatch`, `active_backend` in `kmeans_gpu.rs` (R008.3).
 
+### Hardening decisions for 3.3.7 (rejected alternatives)
+
+- R012.1 and R012.2 model the `IvfPq` posting structure (`list_of`, `deleted`, `postings`) and its `add`, `delete` and `rebuild_postings` operations. Rejected: modelling centroid motion of `CentroidTracker`, because k-means centroids move on every observation, so a connectivity or rebuild-equality theorem over centroids would be false.
+
 ## Cross-repo seams
 
 - No other repository is involved. The progress seam is inside medulla: `MEDULLA-OBSERVE` provides the background-task registry and `MEDULLA-CLUSTER-R004.3` consumes it. Provider row: not yet filed; task `T-OBSERVE-BIND` binds it. Contract: [contracts/progress-sink.md](contracts/progress-sink.md).

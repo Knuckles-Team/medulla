@@ -36,7 +36,7 @@ As a governance owner, I need a stale or failing proof to enter a bounded repair
 
 **Acceptance Scenarios**:
 
-1. **Given** the touched-proof gate finds a stale or failing proof, **When** the repair loop runs through the `ProverBackend` port, **Then** each attempt records one outcome, the loop stops after the bounded attempt count, and exhaustion refuses `FORMAL_REPAIR_EXHAUSTED` with the proof left stale.
+1. **Given** the touched-proof gate finds a stale or failing proof, **When** the repair loop asks its proposer for candidates and checks each with the one runner, **Then** each attempt records one outcome, the loop stops after the bounded attempt count, and exhaustion refuses `FORMAL_REPAIR_EXHAUSTED` with the proof left stale.
 
 ### Edge Cases
 
@@ -56,11 +56,12 @@ As a governance owner, I need a stale or failing proof to enter a bounded repair
 - **FR-005**: recorded engine traces validate against the compiled reference model; a model-rejected trace fails the run. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.4`.
 - **FR-006**: each modelled kernel runs a compiled reference as a differential oracle; a mismatch fails the test and names the input. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.5`.
 - **FR-007**: float code carries declared error bounds and never an exactness claim. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.6`.
-- **FR-008**: a stale or failing proof enters a bounded repair loop through the one prover backend port; the loop terminates and never fabricates. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.7`.
+- **FR-008**: a stale or failing proof enters a bounded repair loop through one proposer command and the one runner; the loop terminates and never fabricates. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.7`.
 - **FR-009**: the statechart generator emits one model per explicit state machine, carrying the three invariants. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.8`.
 - **FR-010**: the quantum simulator model proves unitarity, matrix semantics and stabilizer correctness. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.9`.
 - **FR-011**: the geometry kernels are proven deterministic and within their stated bounds. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.10`.
 - **FR-012**: the time-series aggregate merge equals a single-pass computation within the declared bound. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.11`.
+- **FR-013**: The first theorem the engine proves about itself is the merge-law theorem, re-checked independently. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.12`.
 
 ## Success Criteria
 
@@ -68,11 +69,12 @@ As a governance owner, I need a stale or failing proof to enter a bounded repair
 - **SC-002**: no stale proof is ever reported verified by the spec-status gate, the architecture export or any served read. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.3`.
 - **SC-003**: every modelled kernel's differential oracle agrees with the compiled reference within the declared bound, and no float kernel carries an exactness claim. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.5`, `MEDULLA-FORMAL-VERIFICATION-R001.6`.
 - **SC-004**: the repair loop terminates with one recorded outcome per attempt and never fabricates a proof or a receipt. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.7`.
+- **SC-005**: The merge-law claim goes stale when the merge code changes. Rows: `MEDULLA-FORMAL-VERIFICATION-R001.12`.
 
 ## Assumptions
 
 - The pinned prover toolchain and its library cache are external prerequisites fetched out-of-band by CI; a check verdict is a function of the model content and the pin alone.
 - The engine's production code stays Rust; a proof proves a model of the Rust and never replaces it.
 - The quantum, statistical-geometry and time-series capability families land on the default branch through their own lanes; this family states their proof obligations now and links when they land.
-- The `ProverBackend` port (`MEDULLA-LEAN-JUSTIFICATION-R001`) and the budget counter family (`MEDULLA-LEAN-JUSTIFICATION-R004`) are stable at landing time; if either changes, this family's rows change with it.
+- The proof-check job (`MEDULLA-LEAN-JUSTIFICATION-R001`) and the budget counter family (`MEDULLA-LEAN-JUSTIFICATION-R004`) are stable at landing time; if either changes, this family's rows change with it.
 - The recorded trace ring of `MEDULLA-DURABLE-KERNEL-R013` and the scalar reference of `MEDULLA-DURABLE-KERNEL-R053` are stable at landing time.

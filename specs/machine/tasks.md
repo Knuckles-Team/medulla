@@ -37,3 +37,128 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T031 [US2] MEDULLA-MACHINE-R002.4 Key anchor id.
 - [ ] T032 [US1] MEDULLA-MACHINE-R004.3 Machine key anchor.
 - [ ] T033 MEDULLA-MACHINE-R010 Machine pressure observations
+- [ ] T034 [US1] MEDULLA-MACHINE-R004.4 Map the monitoring records onto the probe snapshot shape through :observes. Bound to crates/medulla-core/tests/machine_vocab.rs::monitoring_records_satisfy_the_probe_snapshot_shape.
+  - Files: `crates/medulla-core/tests/machine_vocab.rs`, `crates/medulla-core/ontology/machine-v1.ttl`, `crates/medulla-core/ontology/machine-v1.shapes.ttl`.
+  - Types: n/a: the row reuses the `:ProbeSnapshot` class, `:probeKind`, `:connector` and `:observes` terms and adds no class.
+  - Wire: n/a: ingest goes through the existing `SourceIngest` method with no new field.
+  - Refusal triggers: none, because the row refuses nothing (`Refuses: none.`); a monitoring record with no machine key fails the shape of MEDULLA-MACHINE-R004.3 and is not part of this row.
+  - Machine: n/a: a snapshot is an immutable record with no lifecycle.
+  - Storage: monitoring records are stored as `:ProbeSnapshot` nodes with `:probeKind` `monitoring`, `:connector` set to the source connector name and `:observes` pointing to the machine key node. Migration: none.
+  - Flags: no cargo feature and no knob; the terms ship in the machine core module of every build profile.
+  - Semantics: concurrency: ingest writes under the shard writer, one batch per probe cycle; idempotency: the snapshot node id is derived from machine key, probe kind and `taken_at`, so a re-ingest writes the same nodes; durability: the snapshot set is in the committed batch when `SourceIngest` returns.
+  - Limits: n/a: the row adds no bound beyond the ingest batch limits of MEDULLA-MACHINE-R009.
+  - Observability: metric `medulla_machine_snapshots_ingested_total{probe_kind}` (new); no new log line.
+  - Security: scope `source:ingest` of the `SourceIngest` method; every snapshot is written into the graph of the verified tenant and `:observes` links only to machines of that tenant.
+  - Out of scope: the probe snapshot shape (MEDULLA-MACHINE-R004.2), the machine key anchor (R004.3) and the ingest path (R009).
+  - Accept: `cargo test -p medulla-core --test machine_vocab monitoring_records_satisfy_the_probe_snapshot_shape`.
+  - Docs: n/a: the vocabulary is documented in `machine-v1.ttl` comments.
+- [ ] T040 [US1] MEDULLA-MACHINE-R012 A host declares what it may run (rollup).
+- [ ] T035 [US1] MEDULLA-MACHINE-R012.1 Hosts file keys `substrate` and `environments`.
+  - Files: `crates/medulla-source-types-machine/src/machine/hosts.rs`, `crates/medulla-pyengine/src/lib.rs`, `crates/medulla-pyengine/tests/test_machine_functions.py`.
+  - Types: `enum Substrate { BareMetal, Docker, K8s }` (serde `bare-metal`, `docker`, `k8s`); `enum Environment { Dev, Prod }` (serde `dev`, `prod`); `HostEntry` gains `substrate: Option<Substrate>` and `environments: Option<Vec<Environment>>`; `HostsFileRefusalReason` gains `BadSubstrate` and `BadEnvironment`; `NormalizedHost` gains `substrate: Option<String>` and `environments: Vec<String>`.
+  - Wire: the normalized host JSON of `normalize_hosts_file` gains `substrate` (string or null) and `environments` (sorted array, both values when the key was absent); the refusal `reason` gains `bad_substrate` and `bad_environment`. Wire change: yes (an additive field and two additive reasons).
+  - Refusal triggers: HOSTS_FILE_INVALID: a host names a `substrate` outside `bare-metal`, `docker`, `k8s`, or an `environments` list that is empty or holds a value outside `dev`, `prod` (declared in `crates/medulla-source-types-machine/src/machine/hosts.rs`).
+  - Machine: n/a: the hosts file is parsed as a value and holds no lifecycle.
+  - Storage: the host digest `hosts_digest` covers the two new keys. Migration: none, a file without the keys parses as before, normalizes with `substrate` null and `environments` [dev, prod], and its digest changes once because the normalized form gains the keys.
+  - Flags: no cargo feature and no knob; the keys ship in every build profile that includes the machine module.
+  - Semantics: concurrency: parsing is pure and holds no lock; idempotency: the same file gives the same normalized bytes and digest; durability: the function writes nothing.
+  - Limits: `environments` holds 1 or 2 entries and no duplicates; the existing hosts file size and host count limits are unchanged.
+  - Observability: n/a: a pure function emits no metric; the refusal reason is returned to the caller.
+  - Security: the hosts file is caller data parsed under the caller's graph authority; the refusal pointer never echoes the value, and the keys carry no tenant data.
+  - Out of scope: writing the declarations as facts (MEDULLA-MACHINE-R012.2) and the competency question (R012.3).
+  - Accept: `cargo test -p medulla-source-types-machine --lib machine::hosts::tests::substrate_and_environments`.
+  - Docs: `specs/machine/data-model.md`.
+- [ ] T036 [US1] MEDULLA-MACHINE-R012.2 The machine record carries the declarations as facts.
+  - Files: `crates/medulla-core/ontology/machine-v1.ttl`, `crates/medulla-core/ontology/machine-v1.shapes.ttl`, `crates/medulla-source-types-machine/src/machine/hosts.rs`, `crates/medulla-core/tests/machine_vocab.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, new: `tests/machine`, new: `tests/machine/test_hosts_python.py`.
+  - Types: ontology terms `:substrate` (datatype property, domain `core:Machine`, one string from `bare-metal`, `docker`, `k8s`) and `:allowsEnvironment` (datatype property, one string per allowed environment, values `dev` and `prod`); `:MachineShape` gains `sh:in` constraints for both.
+  - Wire: the Python results of `normalize_hosts_file` and the machine record outputs of R007 gain `substrate` and `allows_environment`. Wire change: yes (an additive field).
+  - Refusal triggers: MACHINE_SHAPE_REFUSED: a machine record has a `:substrate` outside the closed set, more than one `:substrate`, or an `:allowsEnvironment` outside `dev`, `prod` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; routed in `crates/medulla-capabilities/src/error_routing.rs`; new code).
+  - Machine: n/a: the declarations are facts of a machine record and hold no lifecycle.
+  - Storage: triples `<machine> :substrate "k8s"` and `<machine> :allowsEnvironment "prod"`, one triple per allowed environment. Migration: none, a machine ingested before the row has neither triple and reads as allowing both environments.
+  - Flags: no cargo feature and no knob; the terms ship in the machine core module of every build profile.
+  - Semantics: concurrency: `host_machine_entity` writes the machine record in one batch under the shard writer; idempotency: the same hosts file writes the same triples; durability: the triples are in the committed batch when `SourceIngest` returns.
+  - Limits: at most 1 `:substrate` and 2 `:allowsEnvironment` triples per machine; a record above either count refuses MACHINE_SHAPE_REFUSED.
+  - Observability: metric `medulla_machine_shape_refused_total{shape}` (new) with shape `MachineShape`; log line `machine.shape.refused` with `machine_key` and `path` (new).
+  - Security: scope `source:ingest` of `SourceIngest`; the machine record is written into the verified tenant's graph and the shape check reads only that record.
+  - Out of scope: parsing the keys (MEDULLA-MACHINE-R012.1) and the competency question (R012.3).
+  - Accept: `cargo test -p medulla-core --test machine_vocab machine_shape_refuses_an_unknown_substrate_and_environment` and `python3 -m pytest tests/machine/test_hosts_python.py -k substrate_and_environments`.
+  - Docs: `specs/machine/data-model.md`.
+- [ ] T037 [US1] MEDULLA-MACHINE-R012.3 Competency question: which hosts may run a production instance, and on what substrate.
+  - Files: new: `tests/machine`, new: `tests/machine/test_machine_served.py`, new: `tests/fixtures/machine`, new: `tests/fixtures/machine/hosts_four_machines.yaml`.
+  - Types: n/a: a served test adds no production type.
+  - Wire: n/a: the test uses the existing `SourceIngest` and `UnifiedQuery` methods.
+  - Refusal triggers: none, because the row refuses nothing (`Refuses: none.`).
+  - Machine: n/a: the test holds no lifecycle.
+  - Storage: n/a: the test stores only the machine records of its own engine.
+  - Flags: no cargo feature and no knob; the test runs in the served Python profile.
+  - Semantics: concurrency: one client, one engine; idempotency: a second ingest of the same file leaves the same 4 machines; durability: the answer is read after the ingest call returns.
+  - Limits: 4 machines in the fixture; the answer lists exactly 3 machines.
+  - Observability: n/a: the test asserts the answer and reads no metric.
+  - Security: the test principal holds scopes `source:ingest` and `kg:read` in one tenant named `inventory`; the query reads only that tenant's graph.
+  - Out of scope: parsing and shape rules (MEDULLA-MACHINE-R012.1 and R012.2) and the ingest path (R009).
+  - Accept: `python3 -m pytest tests/machine/test_machine_served.py -k which_hosts_may_run_prod`.
+  - Docs: n/a: a test-only row changes no document.
+
+## Device capability profile
+
+- [ ] T041 [US1] MEDULLA-MACHINE-R011 Device capability profile (rollup)
+- [ ] T042 [US1] MEDULLA-MACHINE-R011.1 Profile classes, properties and shapes
+  - Files: `crates/medulla-core/ontology/machine-v1.ttl`, `crates/medulla-core/ontology/machine-v1.shapes.ttl`, `crates/medulla-core/tests/machine_vocab.rs`, `crates/medulla-plan/benches/thresholds.json`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`.
+  - Types: classes `:DeviceProfile` (subclass of `:ProbeSnapshot`) and `:ProfileFact {name, value, basis}`; properties `:profileOf` (to `:Machine`), `:deviceClass` (`microcontroller`, `phone`, `sbc`, `server`, `gpu_host`), `:memoryBytesForModel`, `:instructionFeature`, `:coreCount`, `:clockHz`, `:supportedOperator`, `:supportedNumberFormat`, `:powerBudgetMilliwatt`, `:realTimeLimitMicros`, `:profileDigest`; basis values `measured`, `probed`, `declared`; shape `:DeviceProfileShape`.
+  - Wire: n/a: the row adds terms and a shape to the machine core module and no method or field.
+  - Refusal triggers: NETWORK_SHAPE_VIOLATION: a `:DeviceProfile` has no `:deviceClass`, a `:deviceClass` outside the list, a `:profileDigest` that is not 64 hex characters, or a `:ProfileFact` with no basis (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; the code is owned by MEDULLA-NETWORK-DESIGN-R001.2).
+  - Machine: n/a: a profile is immutable and versioned by digest; its change rules are in MEDULLA-MACHINE-R011.3.
+  - Storage: the profile is one `:DeviceProfile` node linked by `:profileOf`, with one `:ProfileFact` node per fact. The digest is the SHA-256 of the canonical JSON of the facts sorted by name. Migration: none, the terms are additive.
+  - Flags: no cargo feature and no knob; the terms load with the machine core module in every build profile.
+  - Semantics: concurrency: the shape runs in the `AddTriples` write check under the shard writer; idempotency: the same profile gives the same digest and the same triples; durability: a profile that passes is in the committed batch when the write returns.
+  - Limits: validation of one profile takes p99 at most 1 ms (1,000 microseconds); benchmark `shacl/device_profile` in `crates/medulla-plan/benches/thresholds.json`; a result over the limit fails the benchmark gate.
+  - Observability: metric `medulla_shacl_validation_seconds{shape}` with shape `DeviceProfileShape` (new); the benchmark key `shacl/device_profile`.
+  - Security: the write check runs under the verified caller's scope for the write method; the profile is written into the caller's tenant graph and the shape reads only that graph.
+  - Out of scope: deriving a profile from a probe (MEDULLA-MACHINE-R011.2), change detection (R011.3) and declared profiles (R011.4).
+  - Accept: `cargo test -p medulla-core --test machine_vocab a_device_profile_without_a_class_or_a_basis_fails_its_shape`.
+  - Docs: `specs/machine/data-model.md`.
+- [ ] T043 [US1] MEDULLA-MACHINE-R011.2 A probe derives the profile
+  - Files: new: `crates/medulla-source-types-machine/src/machine/profile.rs`, `crates/medulla-source-types-machine/src/machine/mod.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-plan/benches/thresholds.json`.
+  - Types: `pub fn profile_from_probe(snapshot: &ProbeSnapshotRecord, stored_fingerprint: Option<&str>) -> Result<DeviceProfileRecord, ProfileRefusal>`; `struct DeviceProfileRecord { machine_key: String, facts: Vec<ProfileFact>, absent: Vec<String>, host_key_fingerprint: String, digest: String, taken_at_ms: i64 }`; `struct ProfileFact { name: String, value: serde_json::Value, basis: Basis }`; `enum Basis { Measured, Probed, Declared }`.
+  - Wire: n/a: the profile is written through the existing `SourceIngest` method and its records.
+  - Refusal triggers: PROFILE_PROBE_INVALID: the snapshot is not of probe kind `inventory-probe-system`, or lacks `taken_at` or the host key fingerprint (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; routed in `crates/medulla-capabilities/src/error_routing.rs`; new code); DEVICE_IDENTITY_CHANGED: the snapshot fingerprint differs from the stored fingerprint (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; routed in `crates/medulla-capabilities/src/error_routing.rs`; new code).
+  - Machine: n/a: the function is pure and the profile change rules are in MEDULLA-MACHINE-R011.3.
+  - Storage: the profile is written as the records of R011.1 through the machine record set of R006.3; the host key fingerprint is a property of the profile node. Migration: none.
+  - Flags: no cargo feature; knob `machine.memory_reserve_bytes` default 0, bounds [0, 17179869184], unit bytes, Tunable, registered in `knob_config.rs`; present in every build profile that includes the machine module.
+  - Semantics: concurrency: pure function with no shared state; idempotency: the same snapshot and fingerprint give the same profile and digest; durability: the function writes nothing and the caller writes in one `SourceIngest` batch.
+  - Limits: one derivation takes at most 200 microseconds; benchmark `machine/profile_from_probe` in `crates/medulla-plan/benches/thresholds.json`; `memoryBytesForModel` is `memory_total_bytes` less the knob and never below 0.
+  - Observability: metric `medulla_machine_profile_writes_total{outcome}` with outcome `written`, `invalid` or `identity_changed` (new); log line `machine.profile.refused` with `machine_key` and `code` (new).
+  - Security: scope `source:ingest` of `SourceIngest`; the profile and its stored fingerprint are read and written in the verified tenant's graph only, and a fingerprint of another tenant's machine is never compared.
+  - Out of scope: the classes and shapes (MEDULLA-MACHINE-R011.1), change detection (R011.3) and declared profiles (R011.4).
+  - Accept: `cargo test -p medulla-source-types-machine --lib machine::profile::tests`.
+  - Docs: `specs/machine/data-model.md`.
+- [ ] T038 [US1] MEDULLA-MACHINE-R011.3 A changed profile is a new digest and wakes the drift check
+  - Files: `crates/medulla-h-ingest/src/source_ingestion.rs`, `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`, `crates/medulla-server-api/src/batch_compile.rs`, new: `crates/medulla-source-types-machine/src/machine/profile.rs` (created by MEDULLA-MACHINE-R011.2), `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/network`, new: `tests/network/test_device_profile_served.py`.
+  - Types: `pub fn write_profile(existing: Option<&DeviceProfileRecord>, incoming: DeviceProfileRecord) -> Result<ProfileWrite, ProfileRefusal>`; `enum ProfileWrite { Unchanged, Created(DeviceProfileRecord), Revised { new: DeviceProfileRecord, prior_digest: String } }`; outbox record `ProfileChanged { machine_iri: String, old_digest: String, new_digest: String }` on stream `machine.profile`. The outbox writer reused is `GraphWriteScope::compile_with_outbox(&self, batch_id: &str, methods: Vec<Method>, outbox: Vec<MutationOutboxIntent>) -> Result<MutationBatch, String>` (`crates/medulla-server-api/src/batch_compile.rs:65`; MEDULLA-DURABLE-KERNEL-R004 owns the delivery side of the rows it stages), and the staged value is `MutationOutboxIntent { topic: String, key: String, payload: Vec<u8>, headers: BTreeMap<String, String> }` (`crates/medulla-mutation-types/src/mutation_scope/outbox.rs:11`) with `topic` = `machine.profile`, `key` = the machine IRI, `payload` = the msgpack of `ProfileChanged` and empty `headers`. The call site is `prepare` in `crates/medulla-h-ingest/src/source_ingestion.rs`: `write_profile` runs after `admitted.policies.push(policy(...))` and before the statement `let mutation = compile_mutation(&ctx, &batch_id, admitted.methods)?;` (line 466); it appends its node and `prov:wasRevisionOf` methods to `admitted.methods` and collects the intent in a new local `profile_outbox: Vec<MutationOutboxIntent>`. The statement at line 466 then calls the new `pub fn compile_mutation_with_outbox(ctx: &PrepareContext<'_>, batch_id: &str, methods: Vec<Method>, outbox: Vec<MutationOutboxIntent>) -> Result<MutationBatch, String>` (new: beside `compile_mutation`, `crates/medulla-h-ingest-transcript/src/source_ingestion.rs:2280`), which builds the same `GraphWriteScope` and calls `compile_with_outbox`; `compile_mutation` stays as it is for every other caller.
+  - Wire: n/a: the change is observed through the existing `SourceIngest` method and the outbox stream `machine.profile`; no request field changes.
+  - Refusal triggers: PROFILE_PROBE_STALE: the incoming `taken_at_ms` is older than the stored profile's `taken_at_ms` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; routed in `crates/medulla-capabilities/src/error_routing.rs`; new code).
+  - Machine: profile of one machine. States: NoProfile (initial), Current. Events: first probe, identical probe, different probe, older probe. Edges: NoProfile + first probe to Current (write node); Current + identical digest to Current (write nothing); Current + different digest and newer `taken_at` to Current (write a new node linked `prov:wasRevisionOf` the old one, plus one outbox entry); Current + older `taken_at` refuses PROFILE_PROBE_STALE. Guards: digest equality and `taken_at` order. Timeouts: none.
+  - Storage: the new node carries `prov:wasRevisionOf` to the old node; the outbox entry is written in the same mutation batch on stream `machine.profile`. Migration: none.
+  - Flags: no cargo feature and no knob; present in every build profile that includes the machine module.
+  - Semantics: concurrency: the comparison and the write are one batch under the shard writer, so two probes of one machine serialise and the second compares against the first; idempotency: an identical probe writes nothing and returns Unchanged; durability: the new node and the outbox entry commit in one batch.
+  - Limits: one comparison takes at most 50 microseconds; benchmark `machine/profile_from_probe` in `crates/medulla-plan/benches/thresholds.json`; 1 outbox entry per changed profile.
+  - Observability: metric `medulla_machine_profile_writes_total{outcome}` with outcome `created`, `revised`, `unchanged` or `stale` (new); outbox stream `machine.profile`.
+  - Security: scope `source:ingest` of `SourceIngest`; profiles and outbox entries are scoped to the verified tenant, and a machine IRI of another tenant is never compared.
+  - Out of scope: deriving the profile (MEDULLA-MACHINE-R011.2), the consumer of the stream (MEDULLA-NETWORK-DESIGN-R003.2) and the outbox writer (MEDULLA-DURABLE-KERNEL-R004).
+  - Accept: `cargo test -p medulla-source-types-machine --lib machine::profile::tests::write_profile` and `python3 -m pytest tests/network/test_device_profile_served.py -k changed_probe_links_a_new_profile`.
+  - Docs: `specs/machine/data-model.md`.
+- [ ] T039 [US1] MEDULLA-MACHINE-R011.4 A declared profile for devices that cannot be probed
+  - Files: new: `crates/medulla-source-types-machine/src/machine/profile.rs` (created by MEDULLA-MACHINE-R011.2), `crates/medulla-source-types-machine/src/machine/hosts.rs`, `crates/medulla-core/ontology/machine-v1.shapes.ttl`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-plan/benches/thresholds.json`.
+  - Types: `pub fn declared_profile(host: &HostEntry, principal: &str) -> Result<DeviceProfileRecord, ProfileRefusal>`; `HostEntry` gains `profile: Option<DeclaredProfile>`; `struct DeclaredProfile { device_class: String, model: String, facts: BTreeMap<String, serde_json::Value> }`; each stored fact carries `basis` `declared`, `declared_by` (the principal) and `model`.
+  - Wire: the hosts file schema gains the optional `profile` block per host. Wire change: yes (an additive optional key).
+  - Refusal triggers: NETWORK_SHAPE_VIOLATION: a declared profile has no `device_class`, a class outside the 5 values, no `model`, or a fact with no value (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`; the code is owned by MEDULLA-NETWORK-DESIGN-R001.2).
+  - Machine: n/a: replacement of a declared fact by a probed fact follows the revision rules of MEDULLA-MACHINE-R011.3.
+  - Storage: declared facts are `:ProfileFact` nodes with basis `declared`; a probed fact of the same name replaces the declared fact in the next profile revision. Migration: none, the `profile` block is optional.
+  - Flags: no cargo feature and no knob; present in every build profile that includes the machine module.
+  - Semantics: concurrency: one `SourceIngest` batch under the shard writer; idempotency: the same declaration gives the same digest and writes nothing the second time; durability: the declared profile is in the committed batch when the call returns.
+  - Limits: one declaration validates in p99 at most 1 ms (1,000 microseconds); benchmark `shacl/device_profile` in `crates/medulla-plan/benches/thresholds.json`.
+  - Observability: metric `medulla_machine_profile_writes_total{outcome}` with outcome `declared` (new); log line `machine.profile.declared` with `machine_key`, `declared_by` (new).
+  - Security: scope `source:ingest` of `SourceIngest`; `declared_by` is the verified principal and never a caller-supplied name; the profile belongs to the verified tenant's graph.
+  - Out of scope: the classes (MEDULLA-MACHINE-R011.1), probe derivation (R011.2) and the design record's use of the basis (MEDULLA-NETWORK-DESIGN-R003.1).
+  - Accept: `cargo test -p medulla-source-types-machine --lib machine::profile::tests::a_declared_fact_is_replaced`.
+  - Docs: `specs/machine/data-model.md`.

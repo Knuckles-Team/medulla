@@ -5,18 +5,186 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md).
 Producer first: the corpus and recorded batches, then the harness, then one case per question.
 
 - [ ] T001 [P] [US1] MEDULLA-CQ-DOC-R001.1 Fixture: the document corpus.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `tests/fixtures/doc_competency/make_corpus.py` (new: `tests/fixtures/doc_competency/make_corpus.py`), `tests/doc_competency/corpus.py` (new: `tests/doc_competency/corpus.py`)
+  - Types: `def build_corpus(out_dir: pathlib.Path, seed: int = 20260101) -> dict[str, str]` in `make_corpus.py`, returning file name to SHA-256 hex; constants `CORPUS_SHA256: dict[str, str]` in `corpus.py`.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: the scale corpus holds 2,000 documents of 16 to 24 KiB with 20 corrupt; the table holds 30 data rows; the novel holds 12 chapters; the case fails if any digest differs.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md`.
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k corpus_digests` against the engine of `start_medulla_server`.
 - [ ] T002 [P] [US1] MEDULLA-CQ-DOC-R001.2 Fixture: the kinship ontology and the recorded worker batches.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `tests/fixtures/doc_competency/ontology/kinship.ttl` (new: `tests/fixtures/doc_competency/ontology/kinship.ttl`), `tests/fixtures/doc_competency/ontology/kinship.shapes.ttl` (new: `tests/fixtures/doc_competency/ontology/kinship.shapes.ttl`), `tests/fixtures/doc_competency/ontology/kinship.portable.json` (new: `tests/fixtures/doc_competency/ontology/kinship.portable.json`), `tests/fixtures/doc_competency/recorded/facts.json` (new: `tests/fixtures/doc_competency/recorded/facts.json`), `tests/fixtures/doc_competency/recorded/derived_fragments.json` (new: `tests/fixtures/doc_competency/recorded/derived_fragments.json`), `tests/fixtures/doc_competency/recorded/proposals.json` (new: `tests/fixtures/doc_competency/recorded/proposals.json`)
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: the ontology declares 5 classes and 8 properties; the recorded `facts` batch holds 24 statements (20 admitted edges and 4 refused); `derived_fragments` holds 2 items; every batch decodes within the 120-second case timeout.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k recorded_batches` against the engine of `start_medulla_server`.
 - [ ] T003 [US1] MEDULLA-CQ-DOC-R001.3 Harness: one served engine, one tenant, one table of questions.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: `QUESTIONS: dict[str, Callable[..., Awaitable[None]]]` in `tests/doc_competency/conftest.py`, keyed `Q1` to `Q10`; fixtures `engine()`, `tenant()` and `admitted_graph()` (module scope).
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: the table holds exactly 10 questions; the module starts 1 engine and 1 tenant; the whole module has a 1,800-second timeout and each case 120 seconds, except Q9 at 1,800 seconds.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k every_question` against the engine of `start_medulla_server`.
 - [ ] T004 [US1] MEDULLA-CQ-DOC-R001 The document competency corpus and its served harness (rollup).
 - [ ] T005 [US2] MEDULLA-CQ-DOC-R002 Q1: table passages hold whole rows and re-extract.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `crates/medulla-h-ingest/src/source_ingestion/documents.rs`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 1 table atom of 31 lines (header plus 30 rows; the chunk limit is 40 rows per `MEDULLA-INGEST-WORKER-R920.7`); 1 list atom of 6 items; 1 figure; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q1` against the engine of `start_medulla_server`.
 - [ ] T006 [US2] MEDULLA-CQ-DOC-R003 Q2: derived text names its model.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 2 derived items (1 `Ocr`, 1 `VisionDescription`); `letter.pdf` holds 1 page; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q2` against the engine of `start_medulla_server`.
 - [ ] T007 [US1] MEDULLA-CQ-DOC-R004 Q3: sisters cite their passages.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 4 answer rows; at least 1 source per row; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q3` against the engine of `start_medulla_server`.
 - [ ] T008 [US1] MEDULLA-CQ-DOC-R005 Q4: refused statements are typed and absent.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 4 `RejectedCandidate` nodes; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q4` against the engine of `start_medulla_server`.
 - [ ] T009 [US1] MEDULLA-CQ-DOC-R006 Q5: children are entailed and explained.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 5 answer rows; confidence is a number in [0, 1]; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q5` against the engine of `start_medulla_server`.
 - [ ] T010 [US1] MEDULLA-CQ-DOC-R007 Q6: the Darcy link is explained and reverts.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 1 `owl:sameAs` link; the join answers 1 row before revoke and 0 after; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q6` against the engine of `start_medulla_server`.
 - [ ] T011 [US1] MEDULLA-CQ-DOC-R008 Q7: an entity question returns passages.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: `passage_limit` 5; at least 1 passage per returned fact; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q7` against the engine of `start_medulla_server`.
 - [ ] T012 [US3] MEDULLA-CQ-DOC-R009 Q8: the model proves it answers after revision.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 4 sampled chapters; 1 proposal; 1 revision; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q8` against the engine of `start_medulla_server`.
 - [ ] T013 [US4] MEDULLA-CQ-DOC-R010 Q9: the scale corpus imports with named failures.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 2,000 documents; pause at 500; 20 failures; exactly 1,980 `Document` nodes; case timeout 1,800 s, marker `slow`, run in the nightly job only.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q9` against the engine of `start_medulla_server`. Nightly only: add `-m slow`.
 - [ ] T014 [US4] MEDULLA-CQ-DOC-R011 Q10: the portable model re-imports equal.
 - [ ] T015 [US5] MEDULLA-CQ-DOC-R012 Q11: graded retrieval quality with citations.
   - Files: new: `tests/doc_competency`, new: `tests/doc_competency/test_competency_served.py`, new: `tests/fixtures/doc_competency`, new: `tests/fixtures/doc_competency/retrieval`, new: `tests/fixtures/doc_competency/retrieval/make_retrieval.py`, new: `tests/fixtures/doc_competency/retrieval/spec.json`, new: `tests/fixtures/doc_competency/retrieval/questions.jsonl`, new: `tests/fixtures/doc_competency/recorded`, new: `tests/fixtures/doc_competency/recorded/embeddings.json`, `tests/retrieval`, `docs/benchmarks.md`.
@@ -33,3 +201,17 @@ Producer first: the corpus and recorded batches, then the harness, then one case
   - Out of scope: how chunks are cut and prefixed (MEDULLA-INGEST-WORKER-R924), how a citation is verified (MEDULLA-INGEST-WORKER-R925), embedding throughput (MEDULLA-FEDERATED-QUERY-R953), and answer generation, which no medulla row measures.
   - Docs: `docs/benchmarks.md` (a row for the receipt `retrieval_quality` with its three targets).
   - Accept: `pytest tests/doc_competency/test_competency_served.py -k test_q11_retrieval_quality_meets_targets`.
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `tests/fixtures/doc_competency/recorded/kinship.from_portable.ttl` (new: `tests/fixtures/doc_competency/recorded/kinship.from_portable.ttl`)
+  - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
+  - Wire: n/a: the case calls served methods and adds none. Wire change: no.
+  - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.
+  - Machine: n/a: a test case holds no lifecycle.
+  - Storage: n/a: the case writes only into its disposable tenant graph and keeps nothing after the engine stops. Migration: none.
+  - Flags: the suite runs against the engine the session fixture `start_medulla_server` of `tests/conftest.py` starts, built with the cargo feature `full`; no knob; the case runs in the pull-request job at level L4.
+  - Semantics: concurrency: one sequential case on one module-scoped engine and one tenant, so no lock is contended; idempotency: the harness starts a fresh engine per module run, so a rerun repeats the same answers and a replayed batch is admitted once by its content key; durability: each served write has committed before it returns, and the case reads only committed state.
+  - Limits: 5 classes, 8 properties, 2 shapes compared; loss report holds 0 entries; case timeout 120 s.
+  - Observability: n/a: the case emits no metric of its own; a failing case names its question ID in the assertion message `question=<ID>`.
+  - Security: the harness principal holds the scopes of the served methods the case calls; tenant isolation: the harness creates its own tenant and graph, and the case reads nothing from another tenant.
+  - Out of scope: the capability behind the served method, owned by the row named in Depends; no production code changes.
+  - Docs: `specs/document-competency/quickstart.md` (the run command).
+  - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k q10` against the engine of `start_medulla_server`.

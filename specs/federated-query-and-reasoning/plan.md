@@ -1406,9 +1406,201 @@ Decisions. `node_ids` absent means the whole visible graph and `Some([])` means 
 
 - `MEDULLA-FEDERATED-QUERY-R043` is clarified: the shared outbound guard sees the operator-injected `MEDULLA_FEDERATION_ALLOW` on EVERY dial path. The allow is injected once at server-state composition (`federation_allow_from_env` → `ForeignSourceCatalog::with_allow`) and the catalog's owner-scoped registries carry it. A plan whose foreign ops are all INLINE (operation-bound specs) resolves no registry at all (`plan_needs_foreign` is false), and `FederatedExec::outbound_allow()` falls back to deny-all when no registry is bound — so a served inline search or raw-source POST dialed under a guard that could never see the injection (the served search pushdown of MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 refused its loopback gateway). The served foreign leg now binds the caller's catalog registry even for an inline-only plan (`plan_has_foreign_op`), so the injected allow rides the leg; named-source resolution and owner scoping (R013) are unchanged, and a plan with no foreign op still binds nothing.
 
+### Reasoning over any data (R941 to R945)
+
+Summary. Attaching an ontology or shapes document to a graph is the whole act that turns reasoning on. Stored triples keep materialized entailments; the triples of a bound virtual view are closed at query time together with the stored triples that share their predicates. Every entailed answer explains to its rules and to the connector record or source row of each asserted premise, and a natural-language answer is explained later by reference.
+
+Call paths.
+
+- R941: served `Sparql` → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → `try_handle_sparql` (`crates/medulla-h-sparql/src/rdf/dispatch.rs:122`) → `handle_sparql` (`crates/medulla-h-sparql/src/rdf/sparql.rs:195`) → `schema_regime_dataset` (new, `crates/medulla-h-sparql/src/rdf/regime.rs`) → `bound_view_members` (`MEDULLA-UNIFIED-DATA-PLANE-R940.2`) → `overlay_closure` (new, `crates/medulla-reasoner-datalog/src/overlay.rs`) → `reason_triples_bounded` (`crates/medulla-reasoner-datalog/src/rules.rs:158`). UQL `SPARQL … VAR` → `sparql_source` (`crates/medulla-exec/src/exec/dispatch.rs:423`) → the same builder. Stored side: `GraphSchema` → `apply` (`crates/medulla-h-admin-schema/src/graph_schema.rs:851`) → `ReasoningCascade::arm` → `refresh_one` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:248`).
+- R942: `apply` → `compile_triple_rules` (new, `crates/medulla-shacl/src/rules.rs`); `schema_rules` feeds both `refresh_one` and `overlay_closure`.
+- R943: `execute_explained` (`crates/medulla-rdf/src/sparql/proof.rs:55`) and UQL `attach` (`crates/medulla-plan/src/uql/serve/proof.rs:27`) → `resolve_proof_source` (new) reading the ingest metadata of `insert_source_metadata` (`crates/medulla-h-ingest/src/source_ingestion.rs:4703`) and the virtual side table of `build_view` (`crates/medulla-virtual-graph/src/obda/eval.rs:30`).
+- R944: `NlQueryExplain` → `handle_nl_query_explain` (`crates/medulla-h-query/src/query/nl.rs:525`) → `AnswerStore::put`; `ExplainAnswer` → `handle_explain_answer` → `AnswerStore::get`.
+
+Pre-untangled design, one line per answer.
+
+- Owner. Medulla: the reasoner (`medulla-reasoner`), SHACL (`medulla-shacl`), the SPARQL and virtual-graph handlers (`medulla-h-sparql`, `medulla-virtual-graph`) and the natural-language handlers (`medulla-h-query`). Arbora serves `ExplainAnswer` and adds no reasoning.
+- Cohesion. Materialization and the overlay share one rule set (`schema_rules`) and one fixpoint (`reason_triples_bounded`); SPARQL, UQL and virtual SPARQL share one dataset builder; every proof path shares one leaf resolver.
+- Dependency direction. Handlers call the reasoner; the reasoner depends on the rule syntax and the RDF triple type only, never on a handler or the store. `medulla-shacl` compiles to the reasoner's `Rule` type, so SHACL depends on the reasoner's rule syntax and not the reverse.
+- Interface depth. `overlay_closure` in `crates/medulla-reasoner-datalog/src/overlay.rs` and `schema_rules` in `crates/medulla-shacl/src/rules.rs` (call sites: `crates/medulla-h-sparql/src/rdf/regime.rs` and `crates/medulla-server-cdc/src/reasoning_cascade.rs`); `schema_regime_dataset` (call sites: `crates/medulla-h-sparql/src/rdf/sparql.rs` and `crates/medulla-exec/src/exec/dispatch.rs`); `resolve_proof_source` (call sites: `crates/medulla-rdf/src/sparql/proof.rs` and `crates/medulla-plan/src/uql/serve/proof.rs`). One new method, `ExplainAnswer`.
+- Special cases. None per language or per source kind: a virtual triple and a stored triple enter the same fixpoint; an asserted leaf is one of three `ProofSource` kinds.
+- State. The answer store holds entries that are live until their time-to-live passes or they are evicted; nothing else gains a lifecycle. Materialization keeps its existing status machine (`crates/medulla-types/src/materialization_status_machine.rs`).
+- Environment. The knobs `MEDULLA_ENTAILMENT_SYNC_REFRESH_MAX_TRIPLES`, `MEDULLA_QUERY_ENTAILMENT_MAX_TRIPLES`, `MEDULLA_INFERENCE_PREMISES_MAX`, `MEDULLA_ANSWER_REF_TTL_SECS` and `MEDULLA_ANSWER_REF_CAPACITY` are configuration of this feature with defaults and ranges in their rows.
+
+Decisions. The overlay closes the union of virtual triples and stored triples of the widened predicate set, not the whole stored graph, so its cost follows the question; an overlay that does not fit refuses rather than answering from a partial fixpoint. Answer references live in memory because an explanation of an answer older than its graph version is refused anyway. Full description-logic classification runs on the schema only and is cached per schema digest; instance reasoning is the OWL 2 RL rule set, which is what bounded query-time reasoning can afford. Rule names use the OWL 2 RL rule identifiers, a public standard, so an explanation names a rule a reader can look up.
+
+Cross-repo seams. `ExplainAnswer` and the `answer_ref` of `NlQueryExplain`: `MEDULLA-FEDERATED-QUERY-R944` provides, `ARBORA-OPS-R998` and `ARBORA-OPS-R998.1` consume. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).
+
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R731.2 -->
+- MEDULLA-FEDERATED-QUERY-R731.2: the exact read is a refusal when the graph advanced, because replaying an older graph state would need versioned graph storage that the graph core does not have and that was rejected as out of proportion for one job class.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R731.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R731.3 -->
+- MEDULLA-FEDERATED-QUERY-R731.3: the batch size is a constant of 500, because a tunable would let a deployment re-create the 32 s lock hold, and a single streaming commit was rejected because the commit kernel has no staged form.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R731.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R942.1 -->
+- MEDULLA-FEDERATED-QUERY-R942.1: the compiler lives in `medulla-shacl` behind a feature and depends on the rule types of `medulla-reasoner-datalog`; putting it in `medulla-reasoner-datalog` was rejected because that crate would then depend on `medulla-shacl`, which sits above `medulla-rdf` in the crate graph.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R942.1 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R942.2 -->
+- MEDULLA-FEDERATED-QUERY-R942.2: the refusal is a new `GraphSchemaErrorCode` variant because that enum already routes its codes to every `GraphSchema` method; a `ServerErrorCode` variant was rejected since it would need a hand-written routing line.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R942.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R942.3 -->
+- MEDULLA-FEDERATED-QUERY-R942.3: the served proof reads under both regimes in one test so the `asserted` opt-out is shown to hide the rule; one test per regime was rejected because the contrast is the proof.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R942.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R942.4 -->
+- MEDULLA-FEDERATED-QUERY-R942.4: the cache lives beside the compiler in `medulla-shacl` and takes the builtin rules as a call, because a home in `medulla-reasoner-datalog` was rejected for the crate-cycle reason of R942.1.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R942.4 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R754 -->
+- MEDULLA-FEDERATED-QUERY-R754: the stage is one new `Op::Path` over the adjacency view that `Traverse` reads, and a separate graph-walking crate was rejected because it would be a second walker.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R754 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R765 -->
+- MEDULLA-FEDERATED-QUERY-R765: the patches ride the existing `AddEmbedding` method as an optional part, and a new method was rejected because it would need its own scope, router arm and generated client.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R765 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R759 -->
+- MEDULLA-FEDERATED-QUERY-R759: the pool is the arithmetic mean accumulated in f64, and a max-pool or a learned weighting was rejected because neither is a pure function of the patches alone.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R759 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R760 -->
+- MEDULLA-FEDERATED-QUERY-R760: the rescoring is bounded to the 200 best pooled candidates, and scoring every record by late interaction was rejected because it makes query cost linear in the corpus patch count.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R760 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.1 -->
+- MEDULLA-FEDERATED-QUERY-R943.1: the source is one closed enum with a `kind` tag, and a free-form string provenance was rejected because the three origins have different identifying fields.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.1 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.2 -->
+- MEDULLA-FEDERATED-QUERY-R943.2: premises come from a backward search after the closure, and changing the semi-naive closure and its CUDA backend to record justifications was rejected because it would touch two backends for a read-side feature.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.3 -->
+- MEDULLA-FEDERATED-QUERY-R943.3: origins are recorded where `materialize_row` builds each triple, and recovering the row afterwards by re-scanning the foreign table was rejected because it costs a second scan and can disagree with the first.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.4 -->
+- MEDULLA-FEDERATED-QUERY-R943.4: the resolver reads through a small trait so `medulla-rdf` stays below the ingestion crates, and a direct dependency of `medulla-rdf` on the ingestion constants was rejected because it inverts the crate order.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.4 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.5 -->
+- MEDULLA-FEDERATED-QUERY-R943.5: the test asserts the rule names by prefix (`rl:prp-spo2:`), and an exact index match was rejected because the index is the axiom position, which a fixture edit moves.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.5 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R943.6 -->
+- MEDULLA-FEDERATED-QUERY-R943.6: all four proof paths take the resolver through their context, and a resolver call inside each path's own code was rejected because the four copies would drift apart.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R943.6 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R761 -->
+- MEDULLA-FEDERATED-QUERY-R761: the processing fields are typed members with an explicit `not_applicable` value, and a free-form string map was rejected because two writers would spell one pipeline two ways and get two digests.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R761 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R762 -->
+- MEDULLA-FEDERATED-QUERY-R762: the diff is a fixed-order list of member names, and a bare mismatch flag was rejected because the operator needs to know which processing step to align.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R762 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R763 -->
+- MEDULLA-FEDERATED-QUERY-R763: the half values are stored as raw `u16` bits with hand-written conversions, and a half-float crate was rejected because the tensor crate keeps its no-dependency rule.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R763 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R764 -->
+- MEDULLA-FEDERATED-QUERY-R764: an overflow refuses, and saturating to the largest finite value was rejected because it silently changes the answer.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R764 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R945 -->
+- MEDULLA-FEDERATED-QUERY-R945: the example uses an engine table as the virtual source, and a real external database was rejected because the docs test must run on any runner with no service.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R945 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R944.1 -->
+- MEDULLA-FEDERATED-QUERY-R944.1: the explanation is a new method keyed by a retained reference, and re-running the question on demand was rejected because the planner is not deterministic and the rows could differ from the ones the user saw.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R944.1 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R944.2 -->
+- MEDULLA-FEDERATED-QUERY-R944.2: the store is memory only with a time-to-live, and persisting answers was rejected because a restart-expiring owner-scoped table needs no migration and a stale proof is worse than a refused one.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R944.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R944.3 -->
+- MEDULLA-FEDERATED-QUERY-R944.3: a stale reference refuses and asks the caller to ask again, and silently re-running the stored uql was rejected because the new rows could differ from the rows the user already saw.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R944.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R944.4 -->
+- MEDULLA-FEDERATED-QUERY-R944.4: the regime travels as a request argument with a default, and a process-wide setting was rejected because two callers on one engine need different regimes.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R944.4 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R944.5 -->
+- MEDULLA-FEDERATED-QUERY-R944.5: the served test scripts the planner with `ChatStub`, and a live model was rejected because the proof of the entailed row must not depend on model output.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R944.5 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.1 -->
+- MEDULLA-FEDERATED-QUERY-R941.1: the regime defaults to `schema` because the parent decision makes attaching an ontology the whole act of turning reasoning on, and a default of `asserted` was rejected because it would make every client opt in.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.1 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.2 -->
+- MEDULLA-FEDERATED-QUERY-R941.2: arming is a method on the existing cascade driven by attach, and a second reasoning scheduler was rejected because it would duplicate the debounce and the write hook.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.3 -->
+- MEDULLA-FEDERATED-QUERY-R941.3: the closure is bounded and refuses, and an incomplete answer that returns the facts derived so far was rejected because a partial entailment looks like a complete one.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.4 -->
+- MEDULLA-FEDERATED-QUERY-R941.4: the premises are computed once per schema digest, and a per-request recomputation was rejected because a 5,000-axiom schema would cost every query.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.4 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.5 -->
+- MEDULLA-FEDERATED-QUERY-R941.5: rule names are the OWL 2 RL identifiers, and keeping the old `builtin:` prefix beside them was rejected because a proof must name one rule one way.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.5 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.6 -->
+- MEDULLA-FEDERATED-QUERY-R941.6: an incomplete or oversized overlay refuses with a hint to run as analytical, and returning the partial entailments was rejected because a partial answer reads as a complete one.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.6 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.7 -->
+- MEDULLA-FEDERATED-QUERY-R941.7: the fixture is a neutral recipe file named `recipes.json`, because a file named after a third-party product would put that product's name in a public spec.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.7 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R941.8 -->
+- MEDULLA-FEDERATED-QUERY-R941.8: all three read paths call one builder, and a copy per language was rejected because the three would drift on rule order and freshness.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R941.8 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.1 -->
+- MEDULLA-FEDERATED-QUERY-R757.1: the rewrite model is the four plan-optimizer rules of `medulla-exec` over answer sets with `limit` as the one non-reorderable op; the NL follow-up rewrite was rejected as the subject because it rewrites text, whose equivalence is not decidable.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.1 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.2 -->
+- MEDULLA-FEDERATED-QUERY-R757.2: the model covers the one translator that exists (`translate_sqlite_sql`) at its meaning-bearing rewrites; a general theorem over all query languages was rejected because no other translator exists to state it over.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.2 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.3 -->
+- MEDULLA-FEDERATED-QUERY-R757.3: the soundness theorem is stated for the Horn core of the rule engine that adds facts, since builtins and confidences only restrict derivation; a model with confidences was rejected because confidence has no entailment meaning.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.3 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.4 -->
+- MEDULLA-FEDERATED-QUERY-R757.4: the model states stratified negation for propositional programs and proves the Horn case is a one-stratum instance, because the engine has no negation to model yet; a first-order model was rejected as larger than the property needs.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.4 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.5 -->
+- MEDULLA-FEDERATED-QUERY-R757.5: termination is proved for any monotone inflationary step over a finite base, which the engine's round satisfies, rather than for the engine's text, so a later extension that keeps both properties inherits it; a measure-based proof per rule was rejected as longer.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.5 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.6 -->
+- MEDULLA-FEDERATED-QUERY-R757.6: the model fixes four core constraint kinds that both validators implement and proves the report is exactly their violation set, so a missed or invented violation is a theorem failure; modelling every SHACL component was rejected as a longer proof than the first obligation needs.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.6 -->
+
+<!-- frag:MEDULLA-FEDERATED-QUERY-R757.7 -->
+- MEDULLA-FEDERATED-QUERY-R757.7: the equivalence is stated on the shipped core schema's fragment (subclass, domain, range), the premise the latency row measures, with the locality module as the one optimization it proves harmless; a full OWL model was rejected as outside what the interactive path claims.
+<!-- /frag:MEDULLA-FEDERATED-QUERY-R757.7 -->
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
 - `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
 - `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
 - `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
+- `ARBORA-OPS-R998` and `ARBORA-OPS-R998.1` read `answer_ref` from `NlQueryExplain` and call `ExplainAnswer`. Provider row: `MEDULLA-FEDERATED-QUERY-R944`. Contract: [contracts/answer-explanation.md](contracts/answer-explanation.md).

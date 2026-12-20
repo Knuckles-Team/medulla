@@ -34,3 +34,10 @@ Closed facts and verified entity pairs (R651.7.8, R030.13):
 ```text
 pytest tests/data_plane/test_fact_reextraction_served.py tests/data_plane/test_entity_resolution_accuracy_served.py
 ```
+Run the bound virtual graph proof (`MEDULLA-UNIFIED-DATA-PLANE-R940.5`):
+
+```text
+uv run pytest tests/federation/test_bound_view_served.py
+```
+
+It registers a view bound to a graph, restarts the server and reads the graph through SPARQL, UQL and natural language.

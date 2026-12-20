@@ -381,6 +381,30 @@ none
 
 - `MEDULLA-IDENTITY-R760.7`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-IDENTITY-R764.1 -->
+Decision MEDULLA-IDENTITY-R764.1: the model proves tenant isolation over data and a Rust-level proof is left to the differential oracle of MEDULLA-FORMAL-VERIFICATION-R001.5; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.1 -->
+<!-- frag:MEDULLA-IDENTITY-R764.2 -->
+Decision MEDULLA-IDENTITY-R764.2: the model proves totality over the evaluator's input classes and exhaustive Rust matching is already enforced by the compiler for the enum; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.2 -->
+<!-- frag:MEDULLA-IDENTITY-R764.3 -->
+Decision MEDULLA-IDENTITY-R764.3: the model proves the single path over the registration interface as data and the architecture census of MEDULLA-CONTRACT keeps the Rust side honest; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
+<!-- /frag:MEDULLA-IDENTITY-R764.3 -->
+<!-- frag:MEDULLA-IDENTITY-R760.7 -->
+Decision R760.7: the stewardship leg is a new method beside `can_see_node` that is used by the one point-read caller; the rejected alternative is adding `node_id` to `can_see_node`, which edits about 40 callers, several of which pass no id.
+<!-- /frag:MEDULLA-IDENTITY-R760.7 -->
+<!-- frag:MEDULLA-IDENTITY-R766 -->
+Decision R766: `access:share` is added and the three process names reuse `workflow:read`, `runs:control` and `approvals:decide`; the rejected alternative is three new process scopes, which would split the one approval authority and the run-control authority.
+<!-- /frag:MEDULLA-IDENTITY-R766 -->
+<!-- frag:MEDULLA-IDENTITY-R767 -->
+Decision R767: `workspace:exec` is added as its own User scope; the rejected alternative is reusing `workspace:write`, which would let a principal that may edit files also run commands.
+<!-- /frag:MEDULLA-IDENTITY-R767 -->
+<!-- frag:MEDULLA-IDENTITY-R768 -->
+Decision R768: all four methods become `RLS_ROUTED` because cluster membership discloses graph structure and the ingest receipts are graph rows; the rejected alternative is `NON_ROW_SCOPED` for the cluster reads, which the old note itself called an untraced disclosure.
+<!-- /frag:MEDULLA-IDENTITY-R768 -->
+
 ## Cross-repo seams
 
 - Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).

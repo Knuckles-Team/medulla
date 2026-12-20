@@ -73,7 +73,14 @@ crates/medulla-geo/src/frames.rs            # R006: frame graph, pose walk
 crates/medulla-core/ontology/robotics-v1.ttl        # R007: vocabulary
 crates/medulla-core/ontology/robotics-v1.shapes.ttl # R007: shapes
 crates/medulla-tsdb/src/align.rs            # R008: clock alignment
-root Cargo.toml: robot-profile feature      # R010: footprint
+root Cargo.toml: robot-profile feature      # R010, R010.1: footprint
+crates/medulla-image/src/pano.rs            # R017: projection, tile grid
+crates/medulla-geo/src/sphere.rs            # R017.1: direction and tile kernel
+crates/medulla-tsdb/src/episode.rs          # R018, R018.1: episode, trajectory view
+crates/medulla-tensor/src/latent.rs         # R019, R019.2, R020: latent records, pooling, scoring
+crates/medulla-tensor/src/tensor.rs         # R019.1: element types (extended)
+crates/medulla-graph-core/src/graph/rollout.rs  # R021, R021.1, R022: rollout, cycle, proposal
+crates/medulla-lake/src/manifest.rs         # R024: training manifests
 specs/robotics-modalities/contracts/        # the two cross-repo seams
 ```
 
@@ -90,6 +97,14 @@ Unknowns resolved before writing the rows (each answer is in
   features (answered — Grounding).
 - Which surface admits device batches: the served `SourceIngest` Records
   route (answered — MEDULLA-UNIFIED-DATA-PLANE-R711).
+- Which model class the world-model rows serve, and at what shapes, rates
+  and costs (answered — research.md, World-model class).
+- Which element types and index widths a latent needs (answered —
+  research.md, World-model class: half precision, token grids of 1024
+  channels, an index width of 4096 maintained).
+- Where the actuation boundary lies (answered — research.md, Decisions
+  D-9: the engine records proposals, the served door and the connector
+  execute).
 - Which repos own the device side, the pin maps and the molecule sources
   named by the direction: two of the three do not exist yet (answered —
   research.md, Gap sweep).
@@ -120,6 +135,32 @@ Unknowns resolved before writing the rows (each answer is in
 - **Environment.** One named setting per bound (the alignment
   uncertainty bound, the boot memory bound); settings, never literals.
 
+World-model rows (R017 to R024, R007.1, R010.1):
+
+- **Owner.** medulla owns the data: panoramas, episodes, latents, error
+  series, rollouts, proposals, manifests and lineage. The model runtime
+  and registry are MEDULLA-MODEL-SERVING. The served reads, the approval
+  and the actuation effect are arbora's; the actuator port and the
+  panoramic source are scion-sdk's.
+- **Cohesion.** Rows that change together sit together: R017 and R017.1
+  in the image and geometry crates, R019 to R020 on the latent record,
+  R021 to R022 on the planning records. Streams (R023) and lineage
+  (R024) change for other reasons and stay in their own modules.
+- **Dependency direction.** Planning records depend on latents, latents
+  on episodes and panoramas, episodes on recordings and alignment. The
+  engine's proposal depends on nothing that executes; the effect receipt
+  arrives from outside through the contract.
+- **Interface depth.** None new beyond the contract seams; every module
+  implements the modality contract, the series store or the trajectory
+  store. A new abstraction names two call sites or does not exist.
+- **Special cases.** Gaps, pending predictions and stale proposals are
+  states, never silent defaults. A latent never reshapes to fit.
+- **State.** Durable state lives in existing stores. The proposal
+  lifecycle is recorded as facts with a closed set of states in the
+  served door's machine; the engine adds no flag.
+- **Environment.** The latent working-set bound, the lane policies and
+  the metric choice are settings of a specified feature, never literals.
+
 ## Phase 2: Task approach
 
 Tasks land producer-first: the point-cloud modality (R001) before its
@@ -139,7 +180,7 @@ second store, no parallel row format and no suppression.
   `spec` hook (spec-standard, plan-conformance, contract-coverage) with
   `PIPELINES_SPEC_ID_INDEX` set.
 - Bound tests for the landed rows (static tier — no engine build):
-  `pytest tests/test_robotics_pointcloud.py tests/test_robotics_pointcloud_index.py tests/test_robotics_geo_joins.py tests/test_robotics_recording.py tests/test_robotics_replay.py tests/test_robotics_frames.py tests/test_robotics_ontology.py tests/test_robotics_shapes.py tests/test_robotics_clocks.py tests/test_robotics_edge_ingest.py tests/test_robotics_profile.py -v`.
+  `pytest tests/test_robotics_panorama.py tests/test_robotics_sphere.py tests/test_robotics_episode.py tests/test_robotics_trajectory_view.py tests/test_robotics_latent.py tests/test_robotics_tensor_types.py tests/test_robotics_latent_index.py tests/test_robotics_prediction_error.py tests/test_robotics_rollout.py tests/test_robotics_cost_udf.py tests/test_robotics_action_proposal.py tests/test_robotics_stream_lane.py tests/test_robotics_manifest.py tests/test_robotics_pointcloud.py tests/test_robotics_pointcloud_index.py tests/test_robotics_geo_joins.py tests/test_robotics_recording.py tests/test_robotics_replay.py tests/test_robotics_frames.py tests/test_robotics_ontology.py tests/test_robotics_shapes.py tests/test_robotics_clocks.py tests/test_robotics_edge_ingest.py tests/test_robotics_profile.py -v`.
 - Core-closed ontology gate: `pytest tests/test_core_ontology_closed.py -v`
   stays green with the robotics module loaded.
 - Rust is never compiled in the spec lane; the CI jobs judge the build.
@@ -156,10 +197,35 @@ family adds no background worker and no scheduled path.
 
 - `MEDULLA-ROBOTICS-MODALITIES-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
+### Amendments
+
+### 2026-12-18 — world-model data (R017 to R024, R007.1, R010.1)
+
+Added the data side of robotics over 360-degree imagery with learned
+world models: panoramic modality and sphere kernel, episodes, latent
+states with half-precision types and a tile index, prediction error,
+rollouts and cost functions, action proposals, the robot-rate lane,
+training manifests and lineage, and the profile and vocabulary
+extensions. The model registry and inference runtime live in the new
+MEDULLA-MODEL-SERVING spec because no existing spec owns them. Research:
+[research.md](research.md), World-model class. No row executes an action.
+
+### 2026-12-18 — exact decisions (hardening)
+
+- Panorama grids are a closed list and cubemap faces a fixed order: rejected free-form grids because a grid that does not divide the image has no tile addresses.
+- The module id is `core:robotics@1`: rejected a module per family because one import line keeps the load gate simple.
+- Latent, rollout and cost modules sit in `crates/medulla-exec`: rejected the graph crate because it would depend on the sandbox crate.
+- Only the scaled 8-bit tensor type is added here: rejected a second half-precision definition because the federated-query rows own it.
+- A proposal records an envelope breach and refuses delivery only: rejected refusing the record because the breach is the evidence the door needs.
+- LAS and LAZ parsing uses the `las` crate pinned `=0.11.3`: rejected a hand-written LAS reader because LAZ decompression is a separate format.
+
 ## Cross-repo seams
 
 - Edge device ingest — the device gateway batches robot streams over the source-adapter lifecycle and the served Records surface, with device identity and idempotent resend — provider scion-sdk `SCION-SOURCE-INGEST-R001`, provider adb-manager `CONN-ADB-MANAGER-R002`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R009` — [contracts/edge-device-ingest.md](contracts/edge-device-ingest.md)
 - CAD frame source — a design tool's frame anchors enter the frame tree as stamped transforms — provider blender-connector `CONN-BLENDER-CONNECTOR-R002`, provider craft-suite-api `CONN-CRAFT-SUITE-API-R004`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R006` — [contracts/cad-frame-source.md](contracts/cad-frame-source.md)
+
+- Panoramic episode source — the gateway batches a panoramic camera, depth, inertial, joint and action streams with projection metadata and per-sensor clock samples — provider scion-sdk `SCION-SOURCE-INGEST-R930`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R018` — [contracts/panoramic-episode-source.md](contracts/panoramic-episode-source.md)
+- Governed robot actuation — the engine records the action proposal and the served door gates, executes and receipts it through the actuator port — provider arbora `ARBORA-OPS-R942`, provider scion-sdk `SCION-GOVERNED-WRITEBACK-R009`; consumer medulla `MEDULLA-ROBOTICS-MODALITIES-R022` — [contracts/governed-robot-actuation.md](contracts/governed-robot-actuation.md)
 
 Seam filing: the device-side capture rows (serial capture, pin maps) are
 filed in their owning connector repos when those repos exist; the two

@@ -136,15 +136,19 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 - Change entry: `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:325`) calls `matview::note_change` and `matview::apply_delta_with_output` (`crates/medulla-server-cdc/src/cdc.rs:492`).
 - Delta model: `ZRow` and `Delta` (`crates/medulla-types/src/delta.rs:34`, `crates/medulla-types/src/delta.rs:73`); `Delta::consolidate` (`crates/medulla-types/src/delta.rs:98`).
-- Kernel: `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::apply` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::current` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`).
+- Kernel: `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::apply` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::current` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`). (row MEDULLA-INCREMENTAL-VIEWS-R017.1)
 - Manager: `Mode` (`crates/medulla-server-cdc/src/matview/manager.rs:37`), `PlanMatViewManager` (`crates/medulla-server-cdc/src/matview/manager.rs:183`), `apply_delta` (`crates/medulla-server-cdc/src/matview/manager.rs:428`).
 - Define path: `define_plan_matview` and `index_matview` (`crates/medulla-h-txn/src/dist_compute.rs:436`, `crates/medulla-h-txn/src/dist_compute.rs:475`); boot reload `reload_matviews` (`crates/medulla-h-txn/src/dist_compute.rs:694`).
 - SQL views: `maintain_views` (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:564`), called by `commit_with_changes` (`crates/medulla-table-store/src/tables/store.rs:2433`); view rows publish through `publish_row_changes` (`crates/medulla-table-store/src/tables/store.rs:2351`).
 - View feed: `view_feed_graph` (`crates/medulla-h-query/src/streaming.rs:179`) and the `CdcRead` arm (`crates/medulla-h-query/src/streaming.rs:607`).
 - Closure: `refresh_one` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:245`) and `retract_axioms` (`crates/medulla-reasoner/src/owl/retract.rs:24`).
-- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs`).
+- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs`). (row MEDULLA-INCREMENTAL-VIEWS-R017.1)
 - Lifecycles: `MATERIALIZATION_STATUS_MACHINE` (`crates/medulla-types/src/materialization_status_machine.rs:71`) and `MaterializationPhase` (`crates/medulla-core/src/registry.rs:102`).
 - Cross-repo row: `ARBORA-OPS-R018` serves `CdcRead` and `Sql`; the seam is MEDULLA-INCREMENTAL-VIEWS-R010.4 with [contracts/view-change-feed.md](contracts/view-change-feed.md).
+<!-- frag:MEDULLA-INCREMENTAL-VIEWS-R017.1 -->
+- Incremental path: `crates/medulla-exec-incremental/src/incremental/circuit.rs:350` (`Circuit::compile`) and `:571` (`Circuit::recompute`); delta fold: `crates/medulla-server-cdc/src/matview/incremental.rs`.
+- Dependencies: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-INCREMENTAL-VIEWS-R017.1 -->
 
 ## Assumptions
 

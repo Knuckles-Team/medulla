@@ -37,6 +37,7 @@
 - A-2: Source rankings are judgements, not facts. Status: decided D-1. Decision: rankings are data rows, so a change needs no code.
 - A-3: The match threshold is a knob. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/knob_config.rs:932`. Decision: no row hard-codes a threshold.
 - A-4: Link proposals are not stored. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/entity_link.rs:148`. Decision: approval rebuilds the proposal on each call.
+- A-4: Link proposals are not stored. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/entity_link.rs:70`. Decision: approval rebuilds the proposal on each call.
 - A-5: Abstentions never turn a report into an error. Status: resolved-by-fact `crates/medulla-virtual-graph/src/supply_chain_impact.rs:108`. Decision: each reason maps to one report variant.
 
 ## Gap sweep

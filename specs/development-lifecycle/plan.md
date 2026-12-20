@@ -96,6 +96,10 @@ and one derivation pass. It adds the triage decision and the status derivation. 
 
 ### Architecture
 
+#### Workspace records
+
+R040 adds the kind `workspace`, six edges and two machines (workspace and trust). The host owns the process and reports state snapshots. The engine derives the event, owns the stored state and the trace. Details: data-model.md.
+
 #### Record kinds and edges
 
 ```mermaid
@@ -353,6 +357,8 @@ The delivery budget gates are the bench groups `lifecycle/delivery`, `lifecycle/
 10. arbora receives a code-host event and calls `DeliveryFeedback`. `route_feedback` in `feedback.rs` routes it (R019.5).
 11. arbora asks `Decide` with `MergeArming` before any arming call. `arming_verdict` in `arming.rs` answers (R019.10).
 
+12. The workspace host reports fact batches to `SourceIngest` (`native_routes.rs:528`). `workspace_facts::map_batch` (planned) drives `WorkspaceMachine::apply` (R040.2).
+
 Obsolete paths: no hand-run status file is truth, and no spec file is written outside a changeset.
 
 ### Machine wiring
@@ -400,6 +406,16 @@ unchanged.
 - `MEDULLA-SDLC-R014.13` names its two refusals, `REPORT_READ_ONLY` and `SPEC_REPORT_INVALID`, and `spec_intelligence.rs` types both, but neither code was in `ServerErrorCode`, so the wire carried them as unclassified INTERNAL refusals and the served proof (`test_report_never_writes`) could not see them. Both codes are now registered and declared on `UnifiedQuery`, the method the report rides. The row's behavior is unchanged.
 - `MEDULLA-SDLC-R016.3` and `R016.5`'s served proof builds its `research_web` work item in a fixture that hardcoded the context graph to `__commons__`. The engine binds the work item's `RequestContext` to the verified envelope before the command can be proposed (the R763 family: every scope is derived from the authenticated envelope), so the submit refused on the client whose envelope targets the ingest graph. The fixture now names the graph the client's envelope targets; the engine's binding is unchanged and correct.
 
+### 3.3.7 hardening decisions (rows R012.10, R012.11, R018.3 to R018.8, R040.1, R040.2)
+
+- R018.3 adds the served method `ReleaseDependents` over `release_dependents` in `ecosystem.rs`. Rejected: a stored UQL query, because a query row carries no edge property and no path, so the declared constraint and the dependency path could not be answered.
+- R018.4 links a job to its Release by the new lifecycle edge `jobOf` and refuses a text field outside `[A-Za-z0-9._:@/-]`. Rejected: a free-text receipt with a secret scanner, because a scanner cannot prove absence and a closed character set can.
+- R018.5 orders a target read by declared concurrency, largest first. Rejected: tracking in-flight jobs in the engine, because the host owns scheduling and a second count would drift.
+- R018.7 stores `source_tree` and the two target lists as optional `Release` fields that are skipped when empty, so the seal of every existing Release is unchanged. Rejected: a sibling targets node, which adds a second write for one release.
+- R012.10 takes `approval_ref` from the host and checks the verdicts itself. Rejected: the engine verifying the host approval, because the approval lives in the host and the engine holds no forge credential.
+- R012.11 always requires the `formal` gate and lets it pass with the note `no-model`. Rejected: a conditional required set, because a data-dependent policy cannot be read from `required_gates` alone.
+- R040.1 declares the `Draft` lifecycle kind so a trace reaches a draft. Rejected: a trace that stops at the workspace, which would leave the R040 root proof unreachable. `MEDULLA-SCM-R020.1` owns the draft record itself.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R853` and `ARBORA-OPS-R896.1` to `R896.4` serve the lifecycle, artifact, mode and run operations. Contract: `contracts/spec-artifact-graph.md`.
@@ -407,6 +423,7 @@ unchanged.
 - `PIPE-GATES-R004`, `PIPE-CONNSPEC-R009` and `PIPE-RELEASE-R025` publish verdicts, read the derived state and compute release plans. Contract: `contracts/gate-verdicts-and-release.md`.
 - `MERISTEM-SCM-R011.2` performs one task run for `MEDULLA-SDLC-R015.3`. Contract: `contracts/task-run.md`.
 - `ARBORA-OPS-R896` serves the delivery methods of `MEDULLA-SDLC-R019.14`. Contract: `contracts/autonomous-delivery.md`.
+- `RM-WORKSPACE-HOST-R005.1` reports workspace facts and trust. `MEDULLA-SDLC-R040.1` and `MEDULLA-SDLC-R040.2` provide. Contract: `contracts/workspace-facts.md`.
 
 The decisions this spec consumes stay inside medulla: `MEDULLA-DECISION-ENGINE-R134.111`, `R705`, `R654`, `R811`, `R817`, `R805` and `R179`.
 

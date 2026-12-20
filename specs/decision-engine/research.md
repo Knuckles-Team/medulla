@@ -1459,6 +1459,10 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Reviewer: independent-review-split-A
 - R-1: R801.9 was checked against `usage_groups`, `usage_watermark`, `GroupAcc`, `UsageGroupBy`, `UsageGroupRollup`, the currency `PARAMETER_INVALID` and its five tests. All hold; the Outcome is shortened. Closed by: MEDULLA-DECISION-ENGINE-R801.9
 - R-2: R829.4 was checked against `catalog_rank_feature_schema`, `handle_agent_component`, the Python mirror and both tests. All hold, and its `n/a` cells are true. Closed by: MEDULLA-DECISION-ENGINE-R829.4
+- R-91: A stale proof can keep a node conforming. Closed by: MEDULLA-DECISION-ENGINE-R652.16
+- R-92: A hostile export can crash the engine. Closed by: MEDULLA-DECISION-ENGINE-R652.18
+- R-93: A receipt can read as a current proof. Closed by: MEDULLA-DECISION-ENGINE-R652.17
+
 ## Grounding
 
 - Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283` (`dispatch_decision_methods`) serves every decision method of this spec.
@@ -1482,6 +1486,11 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Cross-repo rows: `ARBORA-OPS-R053.3` consumes the retrieval plan of `MEDULLA-DECISION-ENGINE-R029.3`.
 - Cross-repo rows: `MERISTEM-HARNESS-CYCLE-R007.1` consumes the step verdict of `MEDULLA-DECISION-ENGINE-R121.100`.
 - Cross-repo rows: `MEDULLA-SRC-AUTH-R011.2` and `MEDULLA-REPO-INGEST-R006.1` feed `MEDULLA-DECISION-ENGINE-R038.2` and `MEDULLA-DECISION-ENGINE-R826`.
+- Ranking entry: the `Decide` question registry (`crates/medulla-decision-types`). Consumer MEDULLA-NETWORK-DESIGN-R001.7.
+- Proof standing: `crates/medulla-epistemic/src/claims.rs:38` (`proof_standing`), `:52` (`receipt_standing`).
+- Validation: `crates/medulla-shacl/src/validate.rs:40` (`validate`), `crates/medulla-shacl/src/report.rs:34` (`ValidationResult`).
+- Worker admission: MEDULLA-PLACEMENT-R002.1 and R002.4.
+- Cross-repo row: CONN-LEAN-MCP-R010 (the proof export).
 
 ## Assumptions
 
@@ -1492,6 +1501,8 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - A-5: A row whose kernel exists but has no production caller is still undelivered. Status: decided D-1. Decision: the row keeps its chain and its delivery wires the caller.
 - A-6: A row that names a bench group needs that group to exist. Status: decided D-2. Decision: the bench clause stays and its delivery adds the group.
 - A-7: A served path may validate before the kernel and shadow kernel codes. Status: decided D-4. Decision: the served reading holds for the listed rows.
+- A-91: An independent checker accepts the export format that the pinned toolchain emits. Status: decided D-91. Decision: the checker reads the format version of the export header and refuses an unsupported version. The first change measures compatibility with the pinned toolchain before the row lands.
+- A-92: A hostile export can crash or exhaust the checker. Status: decided D-91. Decision: the checker runs only as a bounded worker process.
 
 ## Gap sweep
 
@@ -1504,6 +1515,15 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - performance: MEDULLA-DECISION-ENGINE-R178.3
 - deploy: MEDULLA-DECISION-ENGINE-R067
 - non-goals: n/a: the spec fetches no web pages and serves no admission or auth, which arbora owns
+- crud: MEDULLA-DECISION-ENGINE-R652.17
+- consumers: MEDULLA-DECISION-ENGINE-R652.17
+- config: n/a: knobs are in R652.18
+- docs: n/a: the spec documents the change
+- observability: n/a: no new trace event beyond the rows
+- security-privacy: MEDULLA-DECISION-ENGINE-R652.17
+- performance: MEDULLA-DECISION-ENGINE-R652.17
+- deploy: n/a: no deployment change
+- non-goals: n/a: other owners file their parts
 
 ## Contradictions
 
@@ -1526,6 +1546,12 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - C-13: R753.750 says the verdict carries no uncertainty bound. The code has `StepCheck.interval` and the `Uncertain` outcome (`crates/medulla-decision-statistical-types/src/decision/trajectory_verdict.rs:134`). Resolution: decided D-11.
 - C-15: R830.6 claims a loop in two writes, so a partial failure is possible. Resolution: decided D-12.
 - C-14: R615.2.2 now states the merge-by-target rule of `crates/medulla-decision-stats/src/decision/writeback.rs:462`. Resolution: resolved MEDULLA-DECISION-ENGINE-R615.2.2, whose text follows the code.
+- same-repo: none found
+- cross-repo-index: none found
+- constitution: C-91 below
+- ecosystem-boundaries: C-92 below
+- C-91: Constitution `R-I` says no second store, and the proof checker is a second process. Resolution: decided D-91. The worker holds no data, reads one export and returns a verdict.
+- C-92: MEDULLA-LEAN-JUSTIFICATION-R001 says the engine never spawns the prover. A checker is not a prover and spawns no Lean process. Resolution: decided D-91. The `lean-boundary` gate still holds because the worker never calls `lean` or `lake`.
 
 ## Decisions
 
@@ -1549,6 +1575,10 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Drop the bench clauses of unbuilt groups. Rejected: article R-III needs a named benchmark for every row.
 - Add a parallel wire enum for harness replay codes. Rejected: R010.100 allows one refusal taxonomy with no parallel enum.
 - Keep the unregistered refusal names as detail strings. Rejected: a caller cannot branch on a detail string.
+- Re-check inside the engine process. Rejected: an untrusted export can exhaust memory or panic. The engine holds every tenant's data.
+- Trust the connector receipt alone. Rejected: the receipt is believed, not `verified`. The level is shown as `receipt_only`.
+- Run the Lean kernel again in the connector as the second check. Rejected: the same kernel is not independent.
+- A SHACL-SPARQL constraint for the proof rule. Rejected: the SPARQL engine omits aggregates and `EXISTS`, and a named component is testable by its four messages.
 
 ## Review
 
@@ -1700,3 +1730,114 @@ Target derivation. The 0.95 closing accuracy leaves room for the 5 percent of pa
 
 - Author: the memory-gap spec lane
 - Reviewer: pending
+## Alert case lifecycle (R704.12, R911)
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` (the `Method::Decide` arm) for `MEDULLA-DECISION-ENGINE-R911`.
+- Existing rows: `MEDULLA-DECISION-ENGINE-R704` to `R704.6` (evaluate-only playbook triage), `MEDULLA-DECISION-ENGINE-R652` (claim lifecycle), `MEDULLA-ORCH-VOCAB-R811` (state machine core) and `MEDULLA-ORCH-VOCAB-R821` (governed action).
+- Existing code: `crates/medulla-types/src/gap_machine.rs` (the pattern for `AlertCaseState`).
+- Cross-repo rows: `ARBORA-MONITORING-R001` to `R005` (receiver, admission, triage agent, notification) and `ARBORA-OPS-R069` (no local incident authority).
+- Failure mode: an alert path that ends at a missing tool leaves a firing alert with no agent started.
+
+## Assumptions
+
+- A-1: the governed action record of `MEDULLA-ORCH-VOCAB-R821` exists before row R704.12 is built. Status: decided D-1. Decision: R821 and `ARBORA-OPS-R945` live on the parked branch `spec/governed-actions`, which the gate cannot resolve, so the rows cite them in a `Cross-repo:` sentence and land after both.
+- A-2: three verified successes is a safe promotion bar. Status: decided D-2. Decision: the knob `alert.auto_approve_min_successes` makes it tunable, and one failure always demotes the pair of playbook revision and target.
+- A-3: a data-bearing target never auto-approves. Status: decided D-3. Decision: the flag comes from the inventory record of the target (`R704.17`), never from an alert label.
+- A-4: the engine, not arbora, writes the outcome and holds the auto-approve policy. Status: decided D-4. Decision: `R911.4` and `R704.18`.
+- A-5: a flapping alert needs a bound on reopens. Status: decided D-5. Decision: the knob `case.reopen_max` (default 3) in `R911.7`; the new case after the bound starts at level 1.
+- A-6: a re-sending alert must not hold an escalated case open. Status: decided D-6. Decision: `age_out` counts from case open or the last state change, never from `attach`.
+- A-7: the producer sends no root cause key. Status: decided D-7. Decision: medulla derives it (`R911.2`), and the scion-sdk verifier port reads case state through `R911.8`.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R911.4 (outcome nodes are created once and read by case id)
+- consumers: ARBORA-MONITORING-R003 (the triage agent reads and applies events)
+- config: MEDULLA-DECISION-ENGINE-R911.2 (page and escalation knobs)
+- docs: n/a: the generated `Decide` client and the playbook guide carry the family
+- observability: MEDULLA-DECISION-ENGINE-R911.1 (each edge is a structured transition event)
+- security-privacy: MEDULLA-DECISION-ENGINE-R911.3 (approval needs a distinct approver; no raw payload is kept)
+- performance: MEDULLA-DECISION-ENGINE-R911.2 (one token bucket update per event)
+- deploy: n/a: engine code only
+- non-goals: n/a: running a heal step belongs to the caller process identity
+
+## Contradictions
+
+- same-repo: `R704.4` refuses execute; `R704.12` adds the one approved path and keeps that refusal for every other request. Resolution: resolved `MEDULLA-DECISION-ENGINE-R704.4`.
+- cross-repo-index: `ARBORA-OPS-R069` keeps incident writes in the engine; R911 keeps the case in the engine. Resolution: resolved `ARBORA-OPS-R069`.
+- constitution: none found; the engine decides and the caller acts.
+- ecosystem-boundaries: none found; medulla owns facts, decisions and heal execution records.
+
+## Alternatives
+
+- A case machine in arbora. Rejected: arbora owns no state machine for engine records (`ARBORA-OPS-R900`).
+- Auto-approve every restart. Rejected: a restart of a data-bearing target is destructive, so it needs a person.
+- Name the root cause by alert name. Rejected: three alerts of one fault would page three times.
+- Let a case wait in Escalated without an exit. Rejected: a stale case would block every later alert of its key, so `R911.7` adds acknowledge, close and age-out.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: independent spec red-team, 2026-12-18
+## Long-running supervised runs (rows R133.9, R134.11.1, R121.101, R653.9)
+
+Question: what makes a multi-hour, many-unit run finish correctly without a person watching, and where does each part live?
+
+Findings, stated as capabilities and techniques:
+
+- A hung run cannot report that it is hung, so the stall test is a question asked by the run's host. Time is a fact the asker supplies: a host that was suspended must subtract the suspended interval, or every resume looks like a stall. The test therefore takes the measured clock gap as an input and the threshold as a knob.
+- A review by a fresh context at a fixed number of cleared steps and at a phase end limits drift in a long plan. Which steps are cleared is a fact the host reads from the executed plan, so the decision takes counts and a horizon-closed flag and never a transcript.
+- A completion claim made by the same worker that did the work is the weakest evidence. A verifier that starts every criterion at failed, may flip one only with a recorded command and its output digest, and reports what the worker claimed but did not evidence, removes the self-report from the loop. A readiness verdict goes stale when an input changes, and only the criterion that depends on that input reopens.
+- A second identical send-back to one finding shows that the instruction, not the worker, is missing something. The useful response is a rule that stops the finding recurring, so a repeated finding becomes a gap that settles only when a rule record is linked to it, and a third attempt is refused until it does.
+- Every verdict is a stored decision with its evidence digests as premises, so an audit can ask who declared a run done and on what.
+
+Decisions. Stall, review-due and completion are three served `Decide` question kinds because each is a choice among a closed set of answers from facts; none is a store. The loop engine keeps the gap, and no second counter of repeats exists. Plan-scoped credit accounting of R134.11 stays a record of one plan; the enforcing spend ledger is a capacity cell (MEDULLA-DURABLE-KERNEL-R867.1).
+
+Residual owner rows. The harness applies the verdicts (MERISTEM-HARNESS-CYCLE-R103). The host supervises, asks and admits the stop (ARBORA-A2A-R027).
+## Forecasting research (MEDULLA-DECISION-ENGINE-R910)
+
+Question: does a pretrained time-series forecasting model help the engine, and what does the engine own if it does? Sources were read at their primary location on 2026-12-17. Nothing was downloaded and nothing was run.
+
+### What the paper claims and does not claim
+
+- The source is the paper "A decoder-only foundation model for time-series forecasting" (https://arxiv.org/abs/2310.10688, four versions, the last dated 2024-04-17).
+- The model is a patched decoder with about 200M parameters, trained on about 100B time points. Pretraining data are search-interest series, page-view series, a synthetic set of 3M series and several public sets. The paper names M4, the hourly and 15 minute electricity sets, the hourly traffic set and the 10 minute weather set.
+- The paper version is univariate and gives point forecasts only. Its training context is at most 512 steps. The input patch is 32 and the output patch is 128 steps.
+- The zero-shot claim is accuracy close to supervised models trained on each dataset, on three held-out benchmark groups: a collection of 30 datasets, 8 seasonal series and four long-horizon sets. The paper states these were held out of pretraining.
+- Contamination: the paper's own pretraining mix contains public benchmark sets (M4, electricity, traffic, weather). Later releases state larger and longer corpora. A public benchmark therefore says little about our series. It also cannot be audited for overlap by us. This is why acceptance uses only our own backtest.
+
+### Versions and licences (code and weights are separate)
+
+- `timesfm` repository: code is Apache-2.0. Weights of versions 1.0, 2.0 (500M parameters, 2048 context) and 2.5 (200M parameters, up to 16k context, optional 30M quantile head) are Apache-2.0. Weights of version 3.0 (about 330M parameters, 9 quantiles) are under a separate non-commercial licence: "restricted to non-commercial, non-production use". Source: https://github.com/google-research/timesfm.
+- Consequence: the default model is never a 3.0 weight set. The record carries `licence_class` and the selection refuses a `non_commercial` or `unknown` class under commercial use (R910.5). Weights are fetched by pinned digest and never bundled.
+
+### Open alternatives, compared as capabilities
+
+- `chronos-forecasting` (Amazon): code Apache-2.0. The `chronos-bolt-base` weights page states Apache-2.0, about 205M parameters, CPU inference supported. Families range from 8M to 1.5B parameters. The newest family gives 103 quantile levels and supports multivariate and covariate input. Small sizes target CPU and edge hosts. The repository page names no separate weights licence, so each weight set is checked on its own page.
+- `granite-tsfm` TinyTimeMixer (IBM): code Apache-2.0. The `granite-timeseries-ttm-r2` page states Apache-2.0 and about 0.8M to 1M parameters. It runs on CPU-only machines, with context 512 to 1536. This is the closest fit for a device-sized forecaster and for the small-case CPU rule.
+- `uni2ts` Moirai (Salesforce): code Apache-2.0. The `moirai-1.1-R-base` weights page states `cc-by-nc-4.0`, so the weights are not usable commercially. The README adds a research-purpose notice. Rejected as a default.
+- Local classical engines already in the engine: ARIMA, Holt-Winters and STL through `MineForecast` (`crates/medulla-mining/src/mining/forecast.rs`). They need no model file and are the baseline.
+- The LSTM fitted per series in `data-science-mcp` (`data_science_mcp/training/deep_delegate.py::lstm_forecast`) is a per-series model with a Gaussian band from training residuals.
+
+### Decisions
+
+- D-F1. The engine stores, scores and chooses and runs no neural model. Reason: the engine has no neural runtime and the crate rules keep none; the connector already holds the optional torch extra. Rejected: a neural runtime in the engine, because it breaks the AVX2-free hosts and doubles the build.
+- D-F2. A pretrained model is admitted per kind of series by its own backtest, with paired loss difference to both baselines. Reason: published results do not cover our data and may overlap the pretraining mix. Rejected: trusting the paper's tables.
+- D-F3. Licence is a field of the record and a refusal of the choice. Reason: version 3.0 weights and the Moirai weights forbid commercial use. Rejected: a licence check in the connector only, because the choice is the engine's.
+- D-F4. Seasonal naive is added to the engine's classical algorithms and is the fallback. Reason: it is the baseline every forecast competes with and the engine already holds the other classical engines. Rejected: a baseline in the connector only, because then the engine could not recompute the comparison.
+- D-F5. Finance reaches decisions only through R103 and stays propose-only. Reason: the finance gate already refuses a probabilistic input as a kernel input (R902). Rejected: a finance forecast in sizing.
+- D-F6. A capacity verdict does not read forecasts yet. Reason: R824 has a closed set of nine refusal codes mirrored in Python. A row follows when the first backtest on host disk series shows value. Rejected: changing the verdict now.
+- D-F7. Boundary with the verified network design spec: that spec designs and proves a small network for one device. A forecaster built for a device becomes one more model entry with its own weights digest and goes through the same record, score and choice. That spec owns limits and proof. This spec owns the score and the choice.
+
+### Consumers with existing data
+
+- Host and disk capacity: the connector `systems-manager` serves `sm_disk_get_disk_usage` and `sm_disk_get_disk_space_report`. The connectors `fan-manager` and `grafana-mcp` serve temperature and metric reads (`fan_ingest_telemetry_temperature`, `grafana_query_prometheus`).
+- Energy and cost: the connector `home-assistant-agent` serves `home_assistant_get_history` and `home_ingest_history`.
+- Token and work load of agents: the connector `langfuse-agent` serves `langfuse_metrics_get`.
+- Health measures: the connector `wger-agent` serves `wger_get_weight_entries` and `wger_get_measurements`.
+- Inventory and sales: the connector `erpnext-agent` serves `erpnext_run_report`, which returns stock and sales reports. A daily series is built from a saved report, so the first run uses the series the engine ingests from it.
+- Finance: only through R103 and the existing propose-only rows.
+## Decision: independent proof checking and the proof shape (R652.15 to R652.19)
+
+- D-91: The graph validates a proof requirement as data. The engine derives facts from the one evidence path (R652.15). A named SHACL component reads them (R652.16). An independent check is evidence of its own kind (R652.17) produced by a bounded worker process (R652.18). The standing predicate stays one function.

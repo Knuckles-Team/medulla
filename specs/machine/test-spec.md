@@ -12,6 +12,7 @@ Governing spec: [spec.md](spec.md).
 | T-006 | FR-006 | L1 | One hosts file in two orderings, then one invalid file per reason | Both orderings give identical bytes. Each invalid file refuses with its reason and no echoed value | |
 | T-007 | FR-007 | L1 | The vectors and refusals through the Python module | Python results equal the Rust results | |
 | T-008 | FR-008 | L3 | The fixture record set through `SourceIngest`, then a `UnifiedQuery` | One machine in state `active` with three observers | |
+| T-009 | FR-009 | L3 | A hosts file of four machines with substrates and environments, then one `UnifiedQuery` | The three machines that allow `prod` answer with their substrates | |
 
 ## Row proofs
 
@@ -48,6 +49,26 @@ Governing spec: [spec.md](spec.md).
 - `MEDULLA-MACHINE-R008`: `tests/test_machine_wiring.py::test_every_new_symbol_has_a_production_caller`. The check searches each new public function for a caller outside tests. (planned; the owning change adds the files)
 - `MEDULLA-MACHINE-R009`: `tests/test_machine_inventory_ingest_served.py::test_three_connector_records_resolve_to_one_machine_with_its_state` (served), and `crates/medulla-rdf/tests/machine_competency.rs::three_connector_records_answer_one_machine_question` (L2). (planned; the owning change adds the files)
 - `MEDULLA-MACHINE-R010`: `crates/medulla-core/tests/machine_vocab.rs::machine_observation_is_declared_with_its_measures` (L2); `tests/test_machine_inventory_ingest_served.py::test_the_newest_observation_answers_each_machine` (L3) (planned): proves an observation with `:diskUsedFraction` 1.2 fails the shape; an observation with no measure fails the shape.
+- `MEDULLA-MACHINE-R004.4`: `crates/medulla-core/tests/machine_vocab.rs::monitoring_records_satisfy_the_probe_snapshot_shape` (L1, planned) proves the Outcome.
+  - Tests: `crates/medulla-core/tests/machine_vocab.rs::monitoring_records_satisfy_the_probe_snapshot_shape`
+  - Fixture: `monitoring_snapshot_graph`, one machine and two monitoring records (a log stream and a metric series) with `:probeKind` `monitoring`.
+  - Asserts: both records validate against `:ProbeSnapshotShape`, each carries `:observes` to the machine key, and `:connector` names `lgtm-mcp`.
+  - Negative: a monitoring record with no `:observes` fails the shape with a violation naming the record; a record with no `:probeKind` fails the shape.
+- `MEDULLA-MACHINE-R012.1`: `crates/medulla-source-types-machine/src/machine/hosts.rs::tests::substrate_and_environments_normalize_and_each_bad_value_refuses` (L1, planned) proves the Outcome.
+  - Tests: `crates/medulla-source-types-machine/src/machine/hosts.rs::tests::substrate_and_environments_normalize_and_each_bad_value_refuses`
+  - Fixture: `hosts_with_substrate`, a hosts file of 3 hosts: one with `substrate: k8s` and `environments: [prod]`, one with `docker` and no environments, one with no keys.
+  - Asserts: the normalized hosts read `k8s`/[prod], `docker`/[dev, prod] and null/[dev, prod]; the digest changes when a substrate changes.
+  - Negative: `substrate: vm` refuses HOSTS_FILE_INVALID with reason `bad_substrate`; `environments: []` refuses HOSTS_FILE_INVALID with reason `bad_environment`; `environments: [stage]` refuses HOSTS_FILE_INVALID with reason `bad_environment`; the pointer holds no value text.
+- `MEDULLA-MACHINE-R012.2`: `crates/medulla-core/tests/machine_vocab.rs::machine_shape_refuses_an_unknown_substrate_and_environment` (L1, planned) and `tests/machine/test_hosts_python.py::test_python_results_equal_rust_for_substrate_and_environments` (L2, planned; new: `tests/machine/test_hosts_python.py`) proves the Outcome.
+  - Tests: `crates/medulla-core/tests/machine_vocab.rs::machine_shape_refuses_an_unknown_substrate_and_environment` and `tests/machine/test_hosts_python.py::test_python_results_equal_rust_for_substrate_and_environments`.
+  - Fixture: `machine_with_declarations`, one machine record with `:substrate` `docker` and `:allowsEnvironment` `dev`, then variants with a bad value.
+  - Asserts: the valid record passes `:MachineShape`; the Python `normalize_hosts_file` output for the same file equals the Rust output byte for byte for `substrate` and `environments`.
+  - Negative: `:substrate "vm"` refuses MACHINE_SHAPE_REFUSED; `:allowsEnvironment "stage"` refuses MACHINE_SHAPE_REFUSED; two `:substrate` triples refuse MACHINE_SHAPE_REFUSED.
+- `MEDULLA-MACHINE-R012.3`: `tests/machine/test_machine_served.py::test_which_hosts_may_run_prod_and_on_what_substrate` (L3, planned; new: `tests/machine/test_machine_served.py`) proves the Outcome.
+  - Tests: `tests/machine/test_machine_served.py::test_which_hosts_may_run_prod_and_on_what_substrate`
+  - Fixture: `hosts_four_machines`, a hosts file of 4 machines: one `prod` only (`docker`), one `dev` only (`k8s`), two with both environments (`bare-metal` and `k8s`).
+  - Asserts: the `UnifiedQuery` answer lists the 3 machines that allow `prod` with their substrates `docker`, `bare-metal` and `k8s` and does not list the `dev`-only machine.
+  - Negative: a hosts file with `substrate: vm` refuses HOSTS_FILE_INVALID before any machine is ingested; the `dev`-only machine in the answer fails the test.
 
 ## Negative and boundary cases
 
@@ -95,3 +116,42 @@ Governing spec: [spec.md](spec.md).
 | `MEDULLA-MACHINE-R008` | n/a: the check reads repository sources, not caller input. | MEDULLA-MACHINE-R008 (a public function without a production caller fails the test). | n/a: the check is a static scan of source files. | n/a: the static check writes nothing. | n/a: the same sources always give the same result. | n/a: the scan reads each crate source once. | n/a: the static check has no served surface. | MEDULLA-MACHINE-R001.2 (the same cut removes the old host references). |
 | `MEDULLA-MACHINE-R009` | MEDULLA-MACHINE-R002.3 (only nodes carrying identityTier count as canonical machines). | MEDULLA-MACHINE-R004.3 (each observed key anchor identifies the canonical machine). | MEDULLA-MACHINE-R006.4 (mixed pack revisions refuse with STALE_MAPPING_REFERENCE). | MEDULLA-MACHINE-R006.4 (one batch commits as one change envelope). | MEDULLA-MACHINE-R006.4 (a resubmitted batch with the same digest replays its stored envelope). | n/a: the row adds no read path and uses the existing served read method. | n/a: the dispatch chokepoint owns authz for SourceIngest and the served read. | MEDULLA-MACHINE-R006.4 (a reconcile batch tombstones every prior id absent from the new record set). |
 | `MEDULLA-MACHINE-R010` | MEDULLA-MACHINE-R010 (the shape refuses a missing measure or a disk fraction outside 0 to 1). | MEDULLA-MACHINE-R010 (the shape requires exactly one observesMachine to a Machine). | MEDULLA-MACHINE-R006.4 (mixed pack revisions refuse with STALE_MAPPING_REFERENCE). | MEDULLA-MACHINE-R006.4 (one batch commits as one change envelope). | MEDULLA-MACHINE-R006.4 (a resubmitted batch with the same digest replays its stored envelope, and a changed one refuses SOURCE_INGESTION_REPLAY_CONFLICT). | n/a: the row sets no retention, so appended observations accumulate. | n/a: the dispatch chokepoint owns SourceIngest authz, and prepare refuses ACCESS_DENIED without source:ingest. | n/a: the class is new, so no stored observation predates its shape. |
+| `MEDULLA-MACHINE-R004.4` | n/a: a record without a machine key fails the shape of MEDULLA-MACHINE-R004.3. | MEDULLA-MACHINE-R004.1, MEDULLA-MACHINE-R004.2 (the link and the snapshot shape). | n/a: the ingest is one pass per probe cycle. | n/a: the snapshot set is validated whole. | n/a: a re-ingest yields the same snapshot nodes. | n/a: the monitoring read stays within the ingest budget. | n/a: the ingest is the tenant's own graph. | n/a: a probe-kind rename ships with the shapes. |
+| `MEDULLA-MACHINE-R012.1` | MEDULLA-MACHINE-R012.1 (a bad substrate or environment refuses with the pointer and no echoed value) | n/a: the rows read the hosts file and the graph only | n/a: a pure read | n/a: a record that fails the shape changes nothing | n/a: the same file gives the same bytes | n/a: no I/O beyond the file | n/a: the read is under the caller's graph authority | n/a: absent keys keep today's meaning (both environments allowed) |
+| `MEDULLA-MACHINE-R012.2` | MEDULLA-MACHINE-R012.2 (the shape refuses a value outside the closed set) | n/a: the rows read the hosts file and the graph only | n/a: a pure read | n/a: a record that fails the shape changes nothing | n/a: the same file gives the same bytes | n/a: no I/O beyond the file | n/a: the read is under the caller's graph authority | n/a: absent keys keep today's meaning (both environments allowed) |
+| `MEDULLA-MACHINE-R012.3` | MEDULLA-MACHINE-R012.1 (a bad value refuses before ingest) | n/a: the rows read the hosts file and the graph only | n/a: a pure read | n/a: a record that fails the shape changes nothing | n/a: the same file gives the same bytes | n/a: no I/O beyond the file | n/a: the read is under the caller's graph authority | n/a: absent keys keep today's meaning (both environments allowed) |
+| `MEDULLA-MACHINE-R011.1` | MEDULLA-MACHINE-R011.1. | MEDULLA-MACHINE-R011.1. | n/a: the shape reads written triples. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: the work is bounded by the knobs and budgets of the row. | n/a: the write method checks scope. | n/a: no stored format changes. |
+| `MEDULLA-MACHINE-R011.2` | MEDULLA-MACHINE-R011.2. | MEDULLA-MACHINE-R011.2. | n/a: the function is pure. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: the work is bounded by the knobs and budgets of the row. | n/a: ingest checks scope in `SourceIngest`. | n/a: no stored format changes. |
+| `MEDULLA-MACHINE-R011.3` | n/a: the row takes no caller input. | n/a: the profile input was validated by R011.2. | n/a: ingest writes under the shard writer. | n/a: the row returns a value or refuses. | MEDULLA-MACHINE-R011.3 (an identical probe writes nothing). | n/a: the work is bounded by the knobs and budgets of the row. | n/a: the row checks no principal. The served operation of its entry point checks scope. | n/a: no stored format changes. |
+| `MEDULLA-MACHINE-R011.4` | MEDULLA-MACHINE-R011.4. | MEDULLA-MACHINE-R011.4. | n/a: ingest writes under the shard writer. | n/a: the row returns a value or refuses. | n/a: a repeat with the same input gives the same result. | n/a: the work is bounded by the knobs and budgets of the row. | n/a: the row checks no principal. The served operation of its entry point checks scope. | n/a: no stored format changes. |
+
+## Device capability profile tests
+
+- **T-001** (`MEDULLA-MACHINE-R011.1`): A test validates a good profile and two bad ones. (`crates/medulla-core/tests/machine_vocab.rs::a_device_profile_without_a_class_or_a_basis_fails_its_shape`) (planned).
+- **T-002** (`MEDULLA-MACHINE-R011.2`): Tests derive a profile from a full snapshot and from one with no instruction features. The absent facts are listed. (`crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_missing_cpu_flag_leaves_the_feature_absent_not_false`) (planned).
+- **T-003** (`MEDULLA-MACHINE-R011.3`): A served test ingests two different probes and one identical probe and counts the profile nodes. (`tests/network/test_device_profile_served.py::test_a_changed_probe_links_a_new_profile_to_the_old_one`) (planned).
+- **T-004** (`MEDULLA-MACHINE-R011.4`): Tests declare a profile, check the basis and replace one fact with a probed value. (`crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_declared_fact_is_replaced_by_a_probed_fact_of_the_same_name`) (planned).
+
+
+## Row test entries
+
+- `MEDULLA-MACHINE-R011.1`: `crates/medulla-core/tests/machine_vocab.rs::a_device_profile_without_a_class_or_a_basis_fails_its_shape` (L1, planned) proves the Outcome.
+  - Tests: `crates/medulla-core/tests/machine_vocab.rs::a_device_profile_without_a_class_or_a_basis_fails_its_shape`
+  - Fixture: `device_profiles`, one good profile of class `sbc` with 3 facts each with a basis, and two bad ones.
+  - Asserts: the good profile conforms to `:DeviceProfileShape`; a 64-hex digest is accepted.
+  - Negative: a profile with no `:deviceClass` fails with NETWORK_SHAPE_VIOLATION; a fact with no basis fails with NETWORK_SHAPE_VIOLATION; a class `tablet` fails with NETWORK_SHAPE_VIOLATION; a 63-character digest fails with NETWORK_SHAPE_VIOLATION.
+- `MEDULLA-MACHINE-R011.2`: `crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_missing_cpu_flag_leaves_the_feature_absent_not_false` (L1, planned; new: `crates/medulla-source-types-machine/src/machine/profile.rs`) proves the Outcome.
+  - Tests: `crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_missing_cpu_flag_leaves_the_feature_absent_not_false`
+  - Fixture: `probe_snapshots`, one full `inventory-probe-system` snapshot and one with no instruction features, both with fingerprint `fp-a`.
+  - Asserts: the full snapshot gives facts with basis `probed` and an empty `absent` list; the second lists each instruction feature in `absent` and holds no `false` value; `memoryBytesForModel` equals `memory_total_bytes` with the knob at 0.
+  - Negative: a snapshot of another probe kind refuses PROFILE_PROBE_INVALID; a snapshot with no fingerprint refuses PROFILE_PROBE_INVALID; a fingerprint `fp-b` against stored `fp-a` refuses DEVICE_IDENTITY_CHANGED and writes no profile.
+- `MEDULLA-MACHINE-R011.3`: `tests/network/test_device_profile_served.py::test_a_changed_probe_links_a_new_profile_to_the_old_one` (L3, planned; new: `tests/network/test_device_profile_served.py`) proves the Outcome.
+  - Tests: `tests/network/test_device_profile_served.py::test_a_changed_probe_links_a_new_profile_to_the_old_one`
+  - Fixture: a served engine and `three_probes`, one probe, one probe with a different core count, and one repeat of the second.
+  - Asserts: after the three ingests the machine holds 2 profile nodes; the second links to the first with `prov:wasRevisionOf`; the stream `machine.profile` holds 1 entry with both digests; the repeat wrote nothing.
+  - Negative: a probe with `taken_at` older than the stored profile refuses PROFILE_PROBE_STALE and adds no node and no outbox entry.
+- `MEDULLA-MACHINE-R011.4`: `crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_declared_fact_is_replaced_by_a_probed_fact_of_the_same_name` (L1, planned; new: `crates/medulla-source-types-machine/src/machine/profile.rs`) proves the Outcome.
+  - Tests: `crates/medulla-source-types-machine/src/machine/profile.rs::tests::a_declared_fact_is_replaced_by_a_probed_fact_of_the_same_name`
+  - Fixture: `microcontroller_host`, a host with a declared profile of class `microcontroller`, model `board-a` and 2 facts, then a probe with a fact of the same name.
+  - Asserts: every declared fact has basis `declared`, `declared_by` equal to the principal and the model; after the probe the fact of the same name has basis `probed` and the other fact stays `declared`.
+  - Negative: a declaration with class `tablet` refuses NETWORK_SHAPE_VIOLATION; a declaration with no `model` refuses NETWORK_SHAPE_VIOLATION.

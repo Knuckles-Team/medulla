@@ -140,3 +140,9 @@ File: `crates/medulla-observe/src/registry/`.
 ## Durable table (R008.2)
 
 `OBSERVE_STARTUP_REPORT`: key `boot_seq: u64`, value MessagePack `StartupReport`. Registered in the durable table registry. Pruned to `observe.startup_reports_kept` rows at each boot.
+
+### ReadinessBlockerKind: storage_faulted
+
+- Row: `MEDULLA-OBSERVE-R007.6`.
+- Fields: kind, store name.
+- Rule: the kind appears while the storage latch of `MEDULLA-DURABLE-KERNEL-R884.1` is set. The body holds no payload.

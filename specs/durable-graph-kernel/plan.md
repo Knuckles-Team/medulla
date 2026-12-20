@@ -856,6 +856,24 @@ Design answers:
 
 Budgets. Plan p99 at most 1 ms for 4 096 blocks; HOT `q8` read p99 at most 4 ms for 16 MiB in process; at most 48 bytes of predictor state per tracked block. R042.8 measures each one nightly.
 
+### Recallable cold history (R083.10)
+
+A long-context session cannot keep every block resident. The engine keeps the exact details a block carried as facts, and the block itself may be evicted. When a later turn needs those details, the engine answers with the stored text and the inference runtime of SCION-CONNECTOR-CONTROL-R937 recomputes the cache entries. The engine never computes model attention.
+
+Call path. `PUT /kv/recall/<hash>` → `recall::serve` (new, `crates/medulla-wire-msg/src/kvcache_http/recall.rs`, resolved in `handle_authorized` at `mod.rs:906`) → `KvCacheStore::store_recall` → `RecallFactSink::remember` → the `MemoryRemember` surface as one `MemoryRecord` of kind `Fact`. `POST /kv/retire/<hash>` → `SharedKvStoreBackend::retire_block` → `TieredCache::evict` (`crates/medulla-kvcache/src/tiered.rs:657`). `GET /kv/<hash>` on a ladder miss → `GET /kv/recall/<hash>` → `KvCacheStore::recall_of`. `PUT /kv/<hash>` over the session bound → `charge_session` (`mod.rs:373`) → `retire_block`.
+
+Design answers:
+
+1. **Owner.** medulla owns the facts and the retirement bound. scion-sdk owns the recompute, because it holds the model and the accelerator (SCION-CONNECTOR-CONTROL-R937).
+2. **Cohesion.** The record type changes with the recall routes and lives in `recall.rs`. The ladder, the cold rung and the predictor do not change.
+3. **Dependency direction.** `medulla-wire-msg` calls `medulla-kvcache`; the leaf crate gains no dependency. The fact write reaches the gateway through the `RecallFactSink` trait bound in `src/main.rs`, so the wire crate does not depend on the gateway.
+4. **Interface depth.** The public surface is three routes, one record type and four refusal codes. `RecallFactSink` has one method and one production implementation.
+5. **Special cases.** Retirement reuses `TieredCache::evict`. The bound reuses the tally of R083.9.4. No second store holds the text.
+6. **State.** A record exists or does not. Retirement is idempotent, so no state machine is needed.
+7. **Environment.** One knob, `kvcache.recall_max_bytes`, with a default and bounds (R083.10.5). No deployment script is needed.
+
+Budgets. Resident bytes at 1 000 000 tokens are within 1.05 of resident bytes at 100 000 tokens. Accuracy is at least 0.95 of the full-cache baseline. R083.10.8 measures both nightly.
+
 
 ### Immutable run submission recovery
 
@@ -1208,6 +1226,7 @@ none
 - Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-h-jobs-executor-quality/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
 - KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).
+- KV recall: `GET /kv/<hash>` on a ladder miss → `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097`) → `recall::serve` → `KvCacheStore::recall_of`; `PUT /kv/<hash>` over the session bound → `charge_session` (`mod.rs:373`) → `SharedKvStoreBackend::retire_block` (`MEDULLA-DURABLE-KERNEL-R083.10`).
 - Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
 
 ### Machine wiring
@@ -1237,6 +1256,135 @@ contract is `crates/medulla-agent-graph-types/src/concept_lineage.rs`; five regi
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
 dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concept_lineage.rs`.
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+- MEDULLA-DURABLE-KERNEL-R881.1: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+- MEDULLA-DURABLE-KERNEL-R881.2: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+- MEDULLA-DURABLE-KERNEL-R881.3: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+- MEDULLA-DURABLE-KERNEL-R881.4: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+- MEDULLA-DURABLE-KERNEL-R881.5: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+- MEDULLA-DURABLE-KERNEL-R881.6: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+- MEDULLA-DURABLE-KERNEL-R881.7: the proof runs through the one pinned runner and `tests/formal/_check.py`, and a per-row prover invocation was rejected because it would give each theorem its own timeout and verdict format.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+- R882.1: startup refuses a fault outside the posture; the earlier text that ignored the fault with one stderr line was rejected because a production process that carries a fault specification is a mis-deployment and must fail loudly.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R880 -->
+- R880: version 2 is added beside version 1 with a one-time re-dial fallback; replacing v1 outright was rejected because a rolling upgrade of a cluster would partition during the mixed-version window.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R880 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+R886.1 rejects reading the platform verifier for roots: it would make trust depend on the host, and the bundled roots plus the operator CA file give one reproducible trust set. R886.1 rejects installing a process-wide default provider: two clients with different needs would race on the first install.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+R068.2 forward-or-compensate: rejected "always forward" because a graph deleted or a Write grant revoked while the engine was down would make the forward commit fail and leave a partial effect, and rejected "always compensate" because a saga whose graphs are all writable would be undone for no reason. Rejected "serve reads while recovery runs" because a reader would see the partial effect the row exists to remove, so the engine binds no data listener until the pass ends. Rejected "leave a saga with no sealed plan Prepared" because the ruling requires every Prepared saga terminal before requests, so it closes compensated with `effect_unknown=true` and an operator resolves anything the log flags through R068.3. Rejected a second compensated ledger state because the compensated outcome is a Committed saga with a typed report, as the SPARQL update saga already stores it.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+R886.2 rejects a scalar knob table entry: the table holds numbers and flags and the path is a string, so it follows the existing path-valued loaders `load_allowed_roots` and `load_usage_text`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+R886.3 rejects wrapping a process default provider install in a one-time guard: the guard still makes every client depend on whichever component installed first.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+R886.4 rejects keeping the HTTP client's bundled ring provider beside the explicit one: two providers in one process would split the group preference.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+R886.5 rejects keeping the table function's process-wide ring provider install: it would set the default for every other client in the process and defeat R886.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.3 -->
+R068.3 resolves by a served admin method `SagaResolve` instead of an offline command because an offline tool would open the redb ledger beside a running engine and break the single-opener rule, and it shares the resolver of R068.2 so there is one compensation path.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+- R867.1.1: the spend cap is a cell of the existing capacity ledger with a `consumed` counter; a second ledger for spend was rejected because the ceiling must be enforced where admission already is.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+- R867.1.2: unknown usage is charged as the whole reservation; charging zero was rejected because an abandoned or silent run would then free spend silently.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+- R867.1.3: the settle runs inside the terminal commit transaction; a separate settle call after the commit was rejected because a crash between the two would leave spend unsettled.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+- R867.1.4: two new codes are registered instead of reusing `CAPACITY_UNAVAILABLE`, because a caller must tell a spend cap from a generic wait.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+- R867.1.5: the proof is one served L4 test with fixed amounts; a randomized property test was rejected because the cap arithmetic is exact and a fixed trace names every number.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R887 -->
+R887 rejects a new schedule task kind enum: the kinds are the closed string table `SCHEDULE_TASK_KINDS` and the paper intake kind already branches inside it. R887 rejects starting the run inside the tick: the tick enqueues a task like paper intake, so the claim and lease rules of R072 apply unchanged.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R887 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+R078.1 stamps at the gateway chokepoint rather than inside the graph core because the core also serves replay and restore, which must keep stored bytes; rejected a caller-settable `tx_from` because transaction time is system time and a caller value breaks as-of belief reads.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
+R888 rejects a lint ratchet with a baseline of existing statics: the lint has an explicit allowlist of named files and no count baseline, so a new static always fails. R888 rejects keeping the `INSTALLED` knob slot and adding a test-only reset: a reset still lets two engines overwrite each other at run time.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R888 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R889 -->
+R889 rejects taking the lock inside `admit_maintenance`: the store crate sits below the server crates and cannot name the async graph lane, so the lock stays in the server layer at one new function. R889 rejects locking only the audit append: the other maintenance callers hit the same race.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R889 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+R086.4 keeps the single installation point in `recover_durable_catalog`; rejected a second install in the registry constructor because the registry must not depend on the persistence crate.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+R884.1 rejects a polling thread that scans store health every second: it adds a thread and a latency, while the failed commit already knows the fault and can publish it. R884.1 rejects a global latch static: R888 forbids process-wide mutable statics in served code, so the latch is per physical store and reaches the process registry through a sink.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+R884.2 rejects exiting with code 1: 1 is already the offline-tool failure code and a supervisor cannot tell a storage fault from a tool error, so the engine uses the sysexits value 74 for an I/O error. R884.2 rejects an in-process reopen of the faulted store: only a process restart re-runs the recovery scan on the whole store set.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+R101.7.1 adds a separate `claim_next_declared` claim; rejected changing `claim_next` itself because analytics workers legitimately lease jobs that declare no capability.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+R860.8 names the provider explicitly instead of installing a process default because a process default is the last writer among listeners and would make the pgwire key exchange depend on boot order.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+R885.1 rejects deleting the file when it passes the cap: dropping the ledger loses the floor that refuses replays after a crash. R885.1 rejects a new background compaction thread: the seal and the once-per-second high-water commit already run under the advance mutex, so compaction piggybacks there.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+R885.2 rejects refusing every request at the cap: requests at or below the high-water need no commit and refusing them would turn a full file into an outage. R885.2 rejects routing the refusal through the storage latch: a full file is a capacity condition that a compaction cures, while the latch ends the process.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+R083.10.1 stores the details as a memory fact; rejected a new recall table because a second store would need its own backup, tenant and retention rules that the memory surface already has.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+R083.10.2 retires through the existing `TieredCache::evict` for each rendition; rejected a new demotion path because the ladder already owns rung accounting.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+R083.10.3 serves recall text from the existing block route on a ladder miss; rejected a client-side second request because a held block would then cost two round trips on the hot path.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+R083.10.4 retires inside `charge_session` before the put; rejected a background sweeper because a put would race the sweep and could pass the bound between ticks.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+R083.10.5 follows the `promote.rs` route pattern; rejected folding recall into the block route because the block route carries raw bytes and the recall surface carries JSON.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+R083.10.6 adds four typed codes beside the existing KV codes; rejected one generic `KV_RECALL_REFUSED` because a client must tell a missing record from a stale one to decide between recompute and give-up.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+R083.10.7 puts the counters beside the rendition counters; rejected per-tenant labels because tenant names are unbounded label cardinality and are forbidden in metrics text.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+R083.10.8 judges accuracy against a full-cache baseline on a planted-detail task; rejected a public long-context benchmark because it cannot isolate details the cache evicted.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
+R083.10.9 proves the flow over the served listener; rejected a unit-only proof because the session bound and the ladder only meet through the listener.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
+R068.4 releases by one served method with `list`, `retry` and `abandon` instead of three methods because the three share the admin scope, the map and the audit record, and it rejects an automatic timed release because a quarantine exists to stop writes on a graph whose state is unknown until an operator decides.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
+
 ## Cross-repo seams
 
 - Run checkpoint revisions: `MEDULLA-DURABLE-KERNEL-R028.1.4` provides, `ARBORA-A2A-R028` consumes. Contract: [run-checkpoint-revisions.md](contracts/run-checkpoint-revisions.md).
@@ -1248,6 +1396,7 @@ dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concep
 - Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
 - Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
 - KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
+- KV recall of cold history: `MEDULLA-DURABLE-KERNEL-R083.10` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-recall.md](contracts/kv-recall.md).
 
 ### Knowledge bundle (R877)
 
@@ -1256,3 +1405,5 @@ Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medul
 Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-PACKS-R104.2. The document part reuses the content-addressed blob store (R050, R059). Arbora serves the transfer through `ARBORA-OPS-R923`.
 
 Decisions. A bundle is not an archive of the store. The offline archive of R007.1 restores a whole store to a point in time. A bundle moves chosen graphs between tenants or deployments and re-runs target admission.
+
+Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.

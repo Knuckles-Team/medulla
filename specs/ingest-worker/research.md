@@ -118,17 +118,55 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:850` (`route_source_ingestion_request`).
 - Caller: `crates/medulla-h-ingest/src/source_ingestion.rs:374` (`prepare`) and `:838` (`prepare_extension_batch`).
 - Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:346` (`normalize_record`), which builds the structured chunking at `:432`.
-- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`admit_facts`).
+- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`admit_facts`). (row MEDULLA-INGEST-WORKER-R605.7)
 - Existing code: `crates/medulla-document/src/fragment.rs:112` (`Fragment`), `:313` (`ReaderRegistry::read`); `crates/medulla-document/src/readers/mod.rs:52` (`ReaderLimits`), `:111` (`text_registry`).
 - Existing code: `crates/medulla-shacl/src/icv.rs:178` (`check_write_with_inferences`); the reasoner's `is_consistent_within` in `medulla_reasoner::tableau::abox`.
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`).
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1032` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`): one extraction job per chunk, `target` the chunk node id.
-- Existing code: `crates/medulla-h-ingest-served/src/web_ingest.rs` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`held_chunk`) reads it back.
+- Existing code: `crates/medulla-h-ingest-served/src/web_ingest.rs` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`held_chunk`) reads it back. (row MEDULLA-INGEST-WORKER-R921.11)
 - Existing row: `MEDULLA-INGEST-WORKER-R700`, `R701`, `R002`, `R605`, `R913`; `MEDULLA-INCREMENTAL-VIEWS-R011`; `MEDULLA-TYPED-PACKS-R103`; `MEDULLA-SRC-AUTH-R004`.
 - Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
+<!-- frag:MEDULLA-INGEST-WORKER-R605.7 -->
+- Drain model and ack path: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`), `crates/medulla-h-ingest-repository/src/ingest_drain.rs:137` (`on_ingest_drain_ack`).
+- Wire: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`).
+- Knob neighbour: `crates/medulla-server-api-knob-config/src/knob_config.rs:591`.
+- Table: MEDULLA-INGEST-WORKER-R605.7 `State machine: source-drain` in `specs/ingest-worker/data-model.md:84`.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.7 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.8 -->
+- Ack and status path: `crates/medulla-h-ingest-repository/src/ingest_drain.rs:137` (`on_ingest_drain_ack`), `crates/medulla-ingestion-types/src/ingest_drain.rs:226` (`DrainAck`) and `:270` (`DrainStatus`).
+- Extraction enqueue: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:516` (`enqueue_extraction`).
+- Dependencies: MEDULLA-INGEST-WORKER-R605.7, MEDULLA-INGEST-WORKER-R001.9.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.8 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.9 -->
+- Method neighbour: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1066` (`SourceDrainStatus`).
+- Plan reuse: `crates/medulla-h-ingest-repository/src/ingest_drain.rs:181` (`drain_ack_plan`).
+- Client: `medulla/client.py:5318` (`start_source_drain`).
+- Dependencies: MEDULLA-INGEST-WORKER-R605.7, MEDULLA-INGEST-WORKER-R605.4.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.9 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.10 -->
+- Served drain test neighbour: `tests/ingest/test_source_drain_served.py` (MEDULLA-INGEST-WORKER-R605.5).
+- Client: `medulla/client.py:5318` (`start_source_drain`) and `:5328` (`source_drain_status`).
+- Dependencies: MEDULLA-INGEST-WORKER-R605.8, MEDULLA-INGEST-WORKER-R605.9, MEDULLA-DECISION-ENGINE-R178.1.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.10 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R921.11 -->
+- Envelope: `crates/medulla-source-types-machine/src/ingest_job.rs:80` (`IngestJobEnvelope`), kinds at `:16`.
+- Enqueue: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:516` (`enqueue_extraction`).
+- Staging type: `crates/medulla-ingestion-types/src/extracted_fact.rs:220` (`StagingTarget`).
+<!-- /frag:MEDULLA-INGEST-WORKER-R921.11 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R922.8 -->
+- Machine in code: `crates/medulla-types/src/ingest_machine.rs:113` (states), `:152` (`DOCUMENT_TEXT_MACHINE`), `:193` (`DocumentTextMachine`), test at `:293`.
+- Ontology: `crates/medulla-core/ontology/state-machines-v1.ttl:5444`; vocabulary tests at `crates/medulla-rdf/tests/state_machine_vocabulary.rs:1129`.
+- Dependency: MEDULLA-INGEST-WORKER-R922.1.
+<!-- /frag:MEDULLA-INGEST-WORKER-R922.8 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R922.9 -->
+- Blob read: `crates/medulla-server-blob/src/blob/engine_bodies.rs:313` (`read_owned_blob`).
+- Unit codes: `crates/medulla-h-ingest/src/source_ingestion/documents.rs` (`DERIVED_UNIT_UNKNOWN`, `DERIVED_DOCUMENT_UNKNOWN`; MEDULLA-INGEST-WORKER-R922.3).
+- Reader limits: `crates/medulla-document/src/readers/mod.rs:52` (`ReaderLimits`).
+- Dependencies: MEDULLA-INGEST-WORKER-R922.2, MEDULLA-INGEST-WORKER-R922.3.
+<!-- /frag:MEDULLA-INGEST-WORKER-R922.9 -->
 
 ## Assumptions
 

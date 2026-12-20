@@ -369,8 +369,91 @@ none
 
 - `MEDULLA-UNIFIED-DATA-PLANE-R038.5.6`'s "No production change" premise was false on three points, all repaired. (1) Its Test column requires the planner to page with `k == 10` — `min(5 * 2, 50)` — so the plan's `Limit` 5 must reach the fused-branch search scan as its hint. `collect_hints` (`crates/medulla-federation-engine/src/federation_opt/session.rs`) derived a hint only from a source op immediately followed by a `Limit` inside the same op list, never from the `Limit` trailing the `FuseRrf` that encloses the branch, so the scan pushed the default 10 doubled to 20 in one page. The hint now propagates the enclosing `FuseRrf`'s trailing `Limit` into its branches' foreign scans. (2) The inline `Mcp` spec dials the connector gateway through the shared outbound guard (MEDULLA-FEDERATED-QUERY-R043), and a plan resolving no registry fell back to deny-all, so the operator-injected `MEDULLA_FEDERATION_ALLOW` — which this suite's conftest adds the loopback port to at collection time — never reached the POST. The served foreign leg binds the catalog registry even for an inline-only plan (federated-query-and-reasoning plan, 2026-12-13). (3) Its Test column also requires each fused row to carry the recorded score in channel `remote`, but `fuse_rrf` (`crates/medulla-exec/src/exec.rs`, private, `text` feature) kept only each branch's ranked ids and rebuilt the answer with `RowSet::from_scored`, so the foreign branch's `with_values` cells — the `remote` channel `search_scan` attaches (`crates/medulla-federation/src/federation_opt/search.rs`) — never reached the served rows (`unified_rows` reads the final RowSet's value/text channels). `fuse_rrf` now carries every branch's named cells into the fused rows (first branch holding a row and channel wins, in branch order; a stored branch attaches nothing, so a fully local fusion is byte-identical). This supersedes `MEDULLA-UNIFIED-DATA-PLANE-R038.5.3`'s "`fuse_rrf` is unchanged" shape note; its ranking rule (remote channel, ties by entity IRI) and its behaviour for registered (Named) sources are unchanged, as are `MEDULLA-UNIFIED-DATA-PLANE-R038.5.2`/`.3`'s refusal codes.
 
+### Bound virtual graphs (R940)
+
+Summary. A registered graph view is persisted with its bound graph and a credential reference, reloaded at boot, and joins every read of the bound graph as virtual triples built per request; nothing is copied into the store.
+
+Call paths. `RegisterGraphView` → `crates/medulla-h-sparql/src/foreign_source_handlers.rs:468` → `GraphViewCatalog::register` (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:175`) → the `graph_views` owner table. Boot → `crates/medulla-server-ops/src/api/query_txn.rs:346` → `GraphViewCatalog::load`. Reads → `handle_sparql` (`crates/medulla-h-sparql/src/rdf/sparql.rs:195`) and `sparql_source` (`crates/medulla-exec/src/exec/dispatch.rs:423`) → `bound_view_members` → `build_view` (`crates/medulla-virtual-graph/src/obda/eval.rs:30`).
+
+Pre-untangled design, one line per answer.
+
+- Owner. Medulla: the source registry (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`) and the virtual-graph read (`crates/medulla-h-sparql/src/rdf/obda.rs`).
+- Cohesion. The view registration, its persistence and its boot load live in the one catalog; the read path reuses the existing OBDA builder and snapshot reader.
+- Dependency direction. The catalog depends on the storage owner tables; the read handlers depend on the catalog; the storage layer depends on neither.
+- Interface depth. One new field on `RegisterGraphView`, one on `ViewSource`, and `bound_view_members` (call sites: `crates/medulla-h-sparql/src/rdf/sparql.rs` and `crates/medulla-exec/src/exec/dispatch.rs`).
+- Special cases. None: an engine table and an external SQL source are both members built by `build_view`.
+- State. A registration exists or not; replacing it is an upsert under the existing saga. No lifecycle.
+- Environment. `MEDULLA_BOUND_VIEW_MAX_TRIPLES` is configuration of this feature; credentials come from `env://` locators supplied by the deployment.
+
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R021.4 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R021.4: a lag record per source and table in an in-memory book was chosen over a stored lag table, because lag is a live reading that the next event replaces and a stored copy would only age.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R021.4 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.8 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.8: a revocation node read by `resolve_mentions` was chosen over a deny list inside the scorer, because the node is graph data that survives restart and is explained by the same evidence path.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.8 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.9 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.9: resolving inside `admit_against_ontology` was chosen over a separate pass after admission, because validation must judge the facts against the resolved node.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.9 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.10 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.10: answering a link the caller cannot see with `LINK_NOT_FOUND` was chosen over `ACCESS_DENIED`, because a distinct code would confirm that the link exists.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.10 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.11 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.11: a committed labelled fixture with its generator script was chosen over generating mentions inside the test, because the labelled truth must be reviewable and byte-checkable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.11 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R030.12 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R030.12: a served test with two recorded batches was chosen over a unit test only, because the proof must cross ingest, SPARQL, explain and revoke through the wire.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R030.12 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R766.2 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R766.2: a one-time start pass that registers the twelve kinds was chosen over a compatibility list in the enum, because a list would be a second path that never leaves.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R766.2 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R766.3 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R766.3: a stored per-tenant kind table checked in `check_work_item_kind` was chosen over a System-only `RegisterWorkItemKind` method, because registration must be approved by a distinct principal and be revocable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R766.3 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R760.7 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R760.7: an admission hook beside the finance receipt hook was chosen over a new served method, because create-if-absent already gives the once-only write.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R760.7 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R760.8 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R760.8: carrying `source_node` on the reading was chosen over a separate link method, because the incident authority already commits evidence in one envelope.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R760.8 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R797 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R797: counting receipt rows against the manifest was chosen over sampling vectors for the old space, because only a full count proves that nothing was copied across spaces.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R797 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.1 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.1: storing locators in a `graph_views` table was chosen over holding views in memory only, because a restart must not drop a registration and a stored secret value is never acceptable.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.1 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.2 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.2: adding virtual triples to the default graph per request was chosen over materializing them into the store, because the source stays the system of record and the store keeps no copy.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.2 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.3 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.3: skipping an undecodable stored view and counting it was chosen over refusing boot, because one bad row must not take the whole engine down.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.3 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.4 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.4: refusing an inline password at registration was chosen over redacting it in storage, because a secret that is never stored cannot leak.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.4 -->
+
+<!-- frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
+- MEDULLA-UNIFIED-DATA-PLANE-R940.5: one served test over three languages was chosen over one test per language, because the restart is the expensive step and all three reads must see the same stored row.
+<!-- /frag:MEDULLA-UNIFIED-DATA-PLANE-R940.5 -->
+
 ## Cross-repo seams
 
+- Fleet events from the alert receiver: `MEDULLA-UNIFIED-DATA-PLANE-R760.7` provides, `ARBORA-OPS-R999` consumes. Contract: [arbora-fleet-events.md](contracts/arbora-fleet-events.md).
 - Served catalog and schema operations: `MEDULLA-UNIFIED-DATA-PLANE-R765` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
 - Governed write-back and its idempotency key: `MEDULLA-UNIFIED-DATA-PLANE-R012.1` provides, `SCION-GOVERNED-WRITEBACK-R001` consumes. Contract: [scion-governed-writeback.md](contracts/scion-governed-writeback.md).
 - Source ingest of fetched pages and outside quality results: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.3` provides, `SCION-SOURCE-INGEST-R001` consumes. Contract: [scion-source-ingest.md](contracts/scion-source-ingest.md).
@@ -383,3 +466,5 @@ none
 ### 2026-12-14: the contract-write refusal is declared on its method
 
 `MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.
+Decisions. A fleet event is a stored observation keyed by fingerprint (`R760.7`). It joins an incident as evidence (`R760.8`). Arbora decides no incident state (`ARBORA-OPS-R069`).
+- Bound virtual graphs registered through the served door: `MEDULLA-UNIFIED-DATA-PLANE-R940` provides, `ARBORA-ACCEPTANCE-R006.9` consumes through the generated `eg.cluster.RegisterGraphView` operation. Contract: [bound-virtual-graph.md](contracts/bound-virtual-graph.md).

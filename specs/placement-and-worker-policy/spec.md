@@ -48,7 +48,7 @@ Given a hot graph of 100,000 nodes, when it moves to another node, then the writ
 - FR-005: A heavy job is claimed only by a worker whose host declares the required capability (MEDULLA-PLACEMENT-R004).
 - FR-006: The tenant client follows the engine's placement route and opens a graph only with one (MEDULLA-PLACEMENT-R611).
 - FR-007: Claims are paced by priority class and schedule ticks run once per window under a fenced leader (MEDULLA-PLACEMENT-R750, MEDULLA-PLACEMENT-R751).
-- FR-008: A placement plan assigns services to hosts within capacity or abstains with a typed reason (MEDULLA-PLACEMENT-R700).
+- FR-008: A placement plan assigns services to hosts within capacity or abstains with a typed reason, and keeps one engine per environment (MEDULLA-PLACEMENT-R700, MEDULLA-PLACEMENT-R700.7, MEDULLA-PLACEMENT-R700.8).
 - FR-009: Each lifecycle is an explicit state machine. It has one transition function and one stored state field. It refuses with a typed record and has an ontology description (MEDULLA-PLACEMENT-R780, MEDULLA-PLACEMENT-R781, MEDULLA-PLACEMENT-R782, MEDULLA-PLACEMENT-R783).
 - FR-010: graphs are placed on nodes by highest random weight with a stable moved fraction and weighted capacity. (`MEDULLA-PLACEMENT-R792`).
 - FR-011: a graph moves between nodes online with a bounded write pause and no acknowledged-write loss, and a cold graph moves by repointing. (`MEDULLA-PLACEMENT-R793`).

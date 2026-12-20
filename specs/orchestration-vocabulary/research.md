@@ -9,6 +9,12 @@
 **Decision.** `run_trace_usage` (`MEDULLA-ORCH-VOCAB-R010.101`) takes the `PriceTable` revision as a request parameter and reads the `PriceTable` node with that `revision` from the same snapshot as the traces; it does not follow a champion pointer, so a replayed query prices identically. The counters are their own `UsageCategory` set on the trace rather than `SessionUsage`, because a trace is immutable and the session record is per turn. Totals are channels of `UqlResult::Rows`; values are exact up to 2^53 minor units, far above any real total. `UqlResult::Rows` carries no next-cursor field and adding one would change every construction site and the wire, so the cursor is composed by the client from `snapshot_revision` and the last row id, and a cursor from another snapshot refuses `USAGE_CURSOR_STALE`. The page ceiling is the registry knob `orchestration_limits.page_size_max`, shared with R004.6.3 and R009.101.2.
 
 **Rationale.** Pinning by parameter keeps the query a pure function of its inputs; unknown stays null with a reason so a missing rate is never read as free.
+- A System-only registration method with no approval (the first draft of R766.3). Rejected: it lets one principal widen the set of admitted kinds with no second yes, and each later governed behaviour would copy it.
+- A new machine per governed behaviour (the state today). Rejected: five stores say "approved for this digest" with four spellings of the spend, three expiry models and three self-approval codes.
+- Generalize the control lease (add states and approvers to it). Rejected: a lease serves single-use envelopes at a high rate; the metatype needs approvals, a declared kind and an audit stream, so it gets its own record and reuses only the expiry check.
+- A global registration of work-item kinds through the API. Rejected: one tenant could change what another tenant may submit.
+- Let `Decide` pick the approver. Rejected: a statistical rank is not an authorization.
+- Hand-written copies of the machine in each client library. Rejected: the library mirror is generated from the published table so no copy drifts.
 
 ## Review
 
@@ -38,6 +44,9 @@
 - Knob: `orchestration_limits.page_size_max` (`crates/medulla-server-api-knob-config/src/knob_config.rs`).
 - Existing rows: MEDULLA-DECISION-ENGINE-R036 (`AgentAssemble`), MEDULLA-DECISION-ENGINE-R127.2.1 (`GuardrailRule`), MEDULLA-DECISION-ENGINE-R805.3 (champion pointer), MEDULLA-TYPED-PACKS-R048.2 (`MeasuredFact`), MEDULLA-CQ-ORCH-R008 (committed assembly).
 - Cross-repo rows: ARBORA-OPS-R021.4.4, ARBORA-OPS-R059, ARBORA-OPS-R050.2, ARBORA-OPS-R885, MERISTEM-HARNESS-CYCLE-R064, MERISTEM-HARNESS-CYCLE-R071, MERISTEM-HARNESS-CYCLE-R072, MERISTEM-HARNESS-CYCLE-R074, MERISTEM-RUN-R001.8, SCION-SOURCE-INGEST-R013, SCION-CONNECTOR-CONTROL-R052.1.
+- Governed action family: rows `MEDULLA-ORCH-VOCAB-R821` to `MEDULLA-ORCH-VOCAB-R821.14`. Machine trait `StateMachineApply` at `crates/medulla-types-contract/src/transition_refused.rs:260`; pattern block `CapacityLease` at `crates/medulla-core/ontology/state-machines-v1.ttl:2393`.
+- Existing governed behaviours folded in: `MEDULLA-DURABLE-KERNEL-R022` (`crates/medulla-isolation/src/isolation/access_policy.rs`, `crates/medulla-identity-types/src/rbac_elevation.rs`), `MEDULLA-DURABLE-KERNEL-R030` (`crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs:143`), `MEDULLA-DURABLE-KERNEL-R039.2` (`crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:125`), `MEDULLA-UNIFIED-DATA-PLANE-R766` (`crates/medulla-work-types/src/work_item_kind.rs:11`, `crates/medulla-work-store/src/redb_store/work_item/submit.rs:8`).
+- Cross-repository rows: `ARBORA-OPS-R901`, `ARBORA-OPS-R918.2`, `ARBORA-OPS-R940`, `ARBORA-OPS-R941`, `ARBORA-OPS-R941.1`, `ARBORA-OPS-R941.2`, `ARBORA-FLEET-R100.3`, `ARBORA-FLEET-R135.2`, `ARBORA-FLEET-R136.1`, `SCION-CONNECTOR-CONTROL-R944`, `SCION-CONNECTOR-CONTROL-R946`, `SCION-CONNECTOR-CONTROL-R947`, `SCION-GOVERNED-WRITEBACK-R004.7`. Consumers: `ARBORA-OPS-R945`, `SCION-CONNECTOR-CONTROL-R948`.
 
 ## Assumptions
 
@@ -47,6 +56,8 @@
 - A-4: Harness vocabulary refusals use upper-snake wire codes. Status: decided D-3. Decision: the codes stay as the code emits them, and the affected rows name them in Outcome.
 - A-5: A cited `file:line` stays current. Status: decided D-4. Decision: cites follow the code at this revision, and the row text was corrected where it drifted.
 - A-6: Rows whose cited code is not built describe the specified behaviour. Status: decided D-5. Decision: their clauses state the row text, and status stays computed.
+- A-7: Every governed behaviour of the ecosystem fits one machine of ten states. Status: decided D-10. Decision: the machine of R821.2 is the union of the plan lease (R901), the approval item (R993.1), the receipt (R993), the connector approval (R944) and the elevation lease (R022); an instance that needs a finer inner machine keeps it as execution detail.
+- A-8: A lifecycle with no gating principal is not an instance. Status: decided D-11. Decision: capacity admission, provisioning grants, the sign-in ceremony, broker messages and `Decide` choices keep their own machines and share the vocabulary only.
 
 ## Gap sweep
 
@@ -89,6 +100,25 @@
 - D-7: An ontology-only row adds no run-time code path. Its budget is the `schema_compose` benchmark of its composition step.
 - D-8: The wire carries each `HarnessVocabularyErrorCode` verbatim (`crates/medulla-work-types-orchestration/src/orchestration/errors.rs`), so the caller sees `HarnessVersionWithoutEvidence`. The `Refuses:` grammar admits only upper-snake codes. The affected rows therefore keep `Refuses: none.` and name the real wire codes in Outcome. R802.2 and R802.4 now name theirs too.
 - D-9: R811.5 keeps R811.9 out of `Depends:`. R811.8 already depends on R811.5, and R811.9 reaches R811.8 through R815.6, so adding it closes a cycle. The two rows share one bound served test, so neither verifies without the other.
+- D-10: One record serves every instance (Q1). New tables `governed_action`, `governed_action_identity`, `governed_action_deadline`, `governed_action_audit` and `governed_action_kind` hold it. A control lease has four states and no approver, so it cannot carry the metatype. The lease kinds `action.approval` and `rbac.elevation` are retired with their instances. R039.2's in-transaction expiry check is reused, not copied.
+- D-11: A lifecycle is an instance only when a principal other than the executor gates its effect (Q8). Capacity admission (`ARBORA-CAPACITY-R750.757`) is automatic and per agent start, so a record per start would cost more than it protects.
+- D-12: `Decide` does not approve (Q2). A person or a policy principal approves, and the approval appends a `DecisionLog` entry as evidence. `Decide` may rank risk in a preview.
+- D-13: Approval by reference is digest-bound, one level deep and never wider than its parent (Q3). It keeps one prompt at pack admission and tenant provisioning, and it grants no blanket approval.
+- D-14: Approval of a work-item kind needs the tenant role `kind-registrar`, distinct from the proposer and its lineage (Q4). The System principal executes and never approves. No global kind registration exists through the API (Q6): a global kind needs a release.
+- D-15: Arbora's twelve kinds leave the enum at 3.3.7 (Q5). Existing tenants are migrated as `Applied` actions with evidence `migration`. Arbora pins medulla 3.3.7 or higher. There is no compatibility list.
+- D-16: Every plan confirmation is a record with rule `proposer_confirm` (Q7). The plan lease is already an engine record, so the write count does not change. Budget: p99 5 ms per transition.
+- D-17: Refusal codes are one `GOVERNED_*` family, with the existing `TRANSITION_REFUSED` for illegal pairs (Q10). The map from the old codes lives in the contract and not in a runtime alias.
+- D-18: Expiry is one written event (Q12). A tick or a read writes `expire` once, so later reads need no clock.
+- D-19: The first approver at install (Q13) is the operator who approves the tenant provisioning action. It covers the first registrations by reference. After that the tenant admin approves.
+- D-20: The proofs are Lean theorems named in the rows (Q14): `governed/terminal_has_no_exit`, `governed/no_effect_without_approval`, `governed/begin_once`, `governed/approver_distinct_from_proposer`, `governed/quorum_counts_distinct_principals`, `governed/weakening_needs_old_declaration`, `governed/every_edge_audited`, `governed/tenant_scope_isolated`, `governed/child_never_exceeds_parent`, `governed/registered_kind_is_tenant_scoped`. They follow 3.3.6.
+- D-21: A params record never holds a secret (Q15). A `secret_bearing` kind keeps a digest and a redacted preview.
+- D-22: A kind may declare a narrow self approval (`console_reauth`, `sole_operator_reauth`) that carries the rule of `ARBORA-OPS-R918.12`, so a deployment of one person works. It needs fresh reauthentication evidence, never holds for an agent, a service identity, a delegated token or a quorum rule, and is recorded with its evidence. The default is `none`.
+- D-23: The audit record of an edge is `GovernedActionAuditEvent`, table `governed_action_audit`, property `:auditOf`. The first filing named it `GovernedActionEvent`, which is also the machine's event enum and the ontology event class every machine block declares, so one name meant two things. Decided in R821.1 and R821.7.
+- D-24: The machine has ten composite guards, one per edge group, and the typed code of a refused guard comes from a fixed atom order (`data-model.md`). A guard cannot carry a code of its own, because `Edge.guard` holds one value and `transition` reports only `GuardFailed`. Decided in R821.2.
+- D-25: `finish_ok` after the execute deadline is accepted while the state is still `executing`. The effect already ran, and refusing would record `failed` for an applied change. The expiry job and `finish_ok` race through the revision compare-and-set. Decided in R821.6.
+- D-26: The elevation window is data on the `applied` action (`window_end_ms`) and is compared with the clock at each access check; no state follows time after `applied`. This keeps the ledger rule that the sweep is bookkeeping and the clock is the authority, and keeps R821.8 limited to pending and executing actions. Decided in R821.11.
+- D-27: Each theorem has one row and one `Formal:` clause, because the spec status reader refuses a row that names several theorems. Three theorems moved to new rows R821.12, R821.13 and R821.14, and R821.11 carries the migration theorem; the 11 named theorems are the 11 clauses.
+- D-28 (the MR-9 line): a public spec records no dated live incident. A research or requirement text states the mechanism and the measured quantity and omits the calendar date of a live failure, the host, the path and the store names. A reviewer or source-reading date stays, because it dates a document and not an incident. The one line of the native-monitoring review that read as an incident, in the durable kernel research, is generalized to: a storage write error that latches the engine and a replay table that grew past 3 GB are the two failure shapes the kernel rows close. No line of this package's directories needed the change.
 
 ## Alternatives
 

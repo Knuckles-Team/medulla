@@ -4,7 +4,7 @@ Component: source changesets
 Part: eg.scm — Source changesets
 
 Owner: Medulla (`EG`). Sole owner.
-Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
+Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side), `ARBORA-OPS-R944.1` and `ARBORA-OPS-R944.8` (workspace operations), `IDE-EDITOR-R003.1` and `IDE-EDITOR-R003.2` (review view). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
 
 ## User outcome
 
@@ -113,6 +113,17 @@ The user is a release owner. The outcome is a release recorded by the engine fro
 1. **Given** a head with a failed required gate, **When** a release is requested, **Then** it refuses `RELEASE_GATES_UNMET`.
 2. **Given** a published artifact whose digest differs from the engine build, **When** the check runs, **Then** a defect record names both digests.
 
+### User Story 8 - Propose edits as a draft and accept them per hunk (Priority: P1)
+
+The user is a person who reviews an agent proposal in the editor. The outcome is that a proposal never writes source. It is a draft. Only an accept of chosen hunks lands one changeset.
+
+**Acceptance scenarios**
+
+1. **Given** an agent run that proposes edits to three files, **When** it submits a draft, **Then** the engine stores one Open draft and no changeset lands.
+2. **Given** an Open draft of three hunks, **When** the person accepts two, **Then** one changeset lands with those two hunks and the third stays Proposed.
+3. **Given** a head that moved over the lines of a chosen hunk, **When** the person accepts it, **Then** the accept refuses `HUNK_STALE` and nothing lands.
+4. **Given** a draft that touches a path the person may not write, **When** the person accepts it, **Then** the accept refuses `PATH_WRITE_DENIED`.
+
 ## Requirements
 
 - **FR-001**: Content-addressed blob store with refusals. Rows: `MEDULLA-SCM-R001`.
@@ -130,6 +141,7 @@ The user is a release owner. The outcome is a release recorded by the engine fro
 - **FR-013**: Graph-native code edits. Rows: `MEDULLA-SCM-R013`.
 - **FR-014**: The engine executes, schedules and records gates within a declared compute budget. Rows: `MEDULLA-SCM-R015` and `.1` to `.9`.
 - **FR-015**: Build and release records start from a changeset. Rows: `MEDULLA-SCM-R016` and `.1` to `.3`.
+- **FR-016**: Draft changesets, accepted per hunk through the one accept path, with an impact preview and native gates. Rows: `MEDULLA-SCM-R020` and `.1` to `.5`.
 
 ## Success Criteria
 
@@ -138,6 +150,7 @@ The user is a release owner. The outcome is a release recorded by the engine fro
 - **SC-003**: A repository exports to git and imports back with identical commit and tree ids. Rows: `MEDULLA-SCM-R010`.
 - **SC-004**: Concurrent writers on disjoint paths all land with no global lock. Rows: `MEDULLA-SCM-R003`, `MEDULLA-SCM-R011`.
 - **SC-005**: A symbol edit lands only when the new bytes parse back to the declared change. Rows: `MEDULLA-SCM-R013`.
+- **SC-006**: A proposal writes no source until a person accepts chosen hunks, and a stale hunk lands nothing. Rows: `MEDULLA-SCM-R020.2`.
 
 ## Assumptions
 

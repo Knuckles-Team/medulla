@@ -107,7 +107,7 @@ so they are not specified. Each needs these answers before a row is filed.
   holds the coverage-volume `estimateKind` shape.
 - Contract: `contracts/connector-geospatial-mapping.md:1`.
 - Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
-- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs`
+- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs:1` (the closed enum of codes; `FORMAL_CHECK_FAILED` is declared at `crates/medulla-prover/src/proof_check.rs` per MEDULLA-FORMAL-VERIFICATION)
   (`SHACL_VIOLATION`).
 - Guard: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
 - Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,

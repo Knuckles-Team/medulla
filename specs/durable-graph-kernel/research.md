@@ -15,6 +15,156 @@
 - Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_graph_shards`) restores bundle shards (MEDULLA-DURABLE-KERNEL-R862.1).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables, for example `KV_MODEL_VERSION_MISMATCH` at `crates/medulla-wire-msg/src/kvcache_http/mod.rs:168`.
 - Cross-repo consumers: ARBORA-A2A-R001.7 (peer registry) and MEDULLA-CONTRACT-R001.4.1 (wire vectors) consume rows of this spec.
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+- MEDULLA-DURABLE-KERNEL-R881.1: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+- MEDULLA-DURABLE-KERNEL-R881.2: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+- MEDULLA-DURABLE-KERNEL-R881.3: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+- MEDULLA-DURABLE-KERNEL-R881.4: the modelled code is `crates/medulla-raft/src/raft/node.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+- MEDULLA-DURABLE-KERNEL-R881.5: the modelled code is `crates/medulla-raft-membership/src/lib.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+- MEDULLA-DURABLE-KERNEL-R881.6: the modelled code is `crates/medulla-transaction/src/commit.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+- MEDULLA-DURABLE-KERNEL-R881.7: the modelled code is `crates/medulla-server-graph/src/dispatch/change_envelope.rs` and the runner is `proof_check::check_model` in `crates/medulla-prover/src/proof_check.rs` (new, MEDULLA-FORMAL-VERIFICATION-R001.1); the gate row is MEDULLA-FORMAL-VERIFICATION-R001.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R881.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+- R882.1: the seam is `crates/medulla-protocol-types/src/mutation_batch/fault.rs:56` (`armed`) and the readiness report is built at `crates/medulla-observe/src/report.rs:70`; the campaign flag already exists in `tests/release_campaigns/campaign_runner.py:38`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R880 -->
+- R880: the v1 hello constants are at `crates/medulla-raft/src/raft/network.rs:163`, the session key derivation at `crates/medulla-raft/src/raft/network.rs:282` and the dial site at `crates/medulla-raft/src/raft/network.rs:688`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R880 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+- The crate `crates/medulla-outbound-tls` does not exist at the branch head; row MEDULLA-DURABLE-KERNEL-R886.1 creates it, and the parked work is recorded in specs/durable-graph-kernel/research.md row R860.7.
+- Every outbound client site is named by rows MEDULLA-DURABLE-KERNEL-R886.3, R886.4 and R886.5.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+- A Prepared saga record holds only `sha256:<digest>` of the request: `crates/medulla-server-api/src/batch_compile/compile.rs:413`.
+- The ledger scan: `crates/medulla-transaction/src/read.rs:94` (`read_batches`).
+- The sealed-plan precedent and the whole-graph before image: `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:119` (`SparqlRecoveryPlan`) and `:688` (`sparql_rollback_methods`).
+- The idempotent coordinated child commit: `crates/medulla-h-txn/src/txn/commit_multi_graph.rs:100`.
+- Startup insertion point: `src/main.rs:656` (`recover_durable_catalog`).
+- Readiness structure: `crates/medulla-types-contract/src/readiness_report.rs:56`, row MEDULLA-OBSERVE-R007.5. Rejected exiting at the budget (the first design) and rejected refusing to start above 10000 sagas because both turn a slow or large ledger into a crash loop; the budget only reports and the engine pages through the ledger. Rejected a persisted quarantine marker because the quarantine is a pure function of the Prepared sagas recovery could not finish, so it is rebuilt at each start and the only durable act is the admin release of R068.4.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+- Path-valued loader precedent: `crates/medulla-server-api-knob-config/src/knob_config.rs:1392` (`load_allowed_roots`) and `:1432` (`install_allowed_roots`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+- S3 client construction sites: `crates/medulla-persistence/src/object_store_backend/client.rs`, `crates/medulla-server-blob/src/blob/s3.rs`, `crates/medulla-persistence-ops/src/cold_tier_impl.rs` and `crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs`, each named by row MEDULLA-DURABLE-KERNEL-R886.3.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+- Planner construction: `crates/medulla-h-query-read/src/nl.rs` `build_nl_planner` and `crates/medulla-nlq/src/nl.rs` `build_agent`, named by row MEDULLA-DURABLE-KERNEL-R886.4.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+- Vendored patch crates: `Cargo.toml:2813` to `Cargo.toml:2815` (`opendal-core`, `opendal-service-s3`, `iceberg-storage-opendal` paths under `vendor/security-patches`).
+- Feature wiring: `crates/medulla-sql/Cargo.toml:73` (`iceberg-federation`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R886.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.1: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.2: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.3: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.4: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+- MEDULLA-DURABLE-KERNEL-R867.1.5: the lease and cell code is `crates/medulla-mutation-types/src/capacity_lease.rs` and the store is `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; the parent row is MEDULLA-DURABLE-KERNEL-R867.1.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R867.1.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R887 -->
+- Task kind table and constant precedent: `crates/medulla-jobs/src/schedule.rs:311` (`PAPER_INTAKE_TASK_KIND`) and `:352` (`job_for_task_kind`).
+- Tick branch precedent: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs:801` and `enqueue_paper_intake` at `:891`.
+- The cited `crates/medulla-h-admin/src/boot_maintenance.rs` holds no schedule tick; row MEDULLA-DURABLE-KERNEL-R887 now names the real file.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R887 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+- The edge stamp and its call site: `crates/medulla-server-api/src/mutation_apply.rs:98` and `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs:333`.
+- The node fields: `crates/medulla-types/src/types.rs:64` (`NodeData.tx_from`).
+- The batch operation names `add_node` and `upsert_node`: `crates/medulla-graph-algos/src/algorithms/batch.rs:203`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
+- Process-wide knob slots at the branch head: `crates/medulla-server-api-knob-config/src/knob_config.rs:1450` (`install`), `crates/medulla-graph-core/src/rls.rs:353` (`SOURCE_ACL_STALE_AFTER_S`) and `crates/medulla-graph-core/src/graph/node_history.rs:29` (`NODE_HISTORY_LIMIT`).
+- Process-wide registries: `crates/medulla-core/src/view_status.rs:83`, `crates/medulla-federation/src/federation_opt/limiter.rs:114`, `crates/medulla-h-decide-base/src/decide/drift_registry.rs:444`.
+- The knob that the retention test shares across tests: `tests/memory_sync_served.rs:28` (`install_knobs`), row MEDULLA-DURABLE-KERNEL-R085.7.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R888 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R889 -->
+- Graph lane: `crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:356` (`lock_graph`), taken by `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs:168`.
+- Maintenance admission without the lane: `crates/medulla-persistence/src/redb_backend/writer_thread.rs:402` and `crates/medulla-store-apply/src/redb_store/control.rs:59`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R889 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+- Production install: `src/main.rs:1679` to `src/main.rs:1693`.
+- Registry install and future graphs: `crates/medulla-core/src/registry.rs:595`.
+- Bound test: `crates/medulla-persistence-tests/src/read_through_wiring_tests.rs:18`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+- The commit that ends a durable write: `crates/medulla-storage/src/physical/root.rs:100` (`ValidatedWrite::commit`); the write begin that will refuse: `:240` (`begin_write`).
+- Readiness report assembly: `crates/medulla-observe/src/report.rs:27` (`report_of`) and the probe `crates/medulla-server-obs/src/obs/http/mod.rs:371`.
+- The blocker kind named by row MEDULLA-OBSERVE-R007.6 is carried by the existing `Blocker.reason_code` (`crates/medulla-types-contract/src/readiness_report.rs:35`); no `ReadinessBlockerKind` type exists at the branch head.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+- Shutdown path: `crates/medulla-server/src/server_startup.rs:380` (`spawn_shutdown_watchdog`) and `crates/medulla-server/src/transport.rs:110` (`ShutdownCoordinator::trigger`); the main exit is `src/main.rs:620` (`flush_durable_state` then `Ok(())`, exit 0 today).
+- The clean-shutdown marker that the exit skips: row MEDULLA-DURABLE-KERNEL-R006.3.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+- The claim and the fence: `crates/medulla-jobs/src/store.rs:880` and `crates/medulla-jobs/src/store.rs:2572`.
+- The caller: `crates/medulla-h-jobs/src/jobs/downtime_worker.rs:52`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R101.7.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+- Current ring default install: `crates/medulla-wire/src/pgwire/mod.rs:423`.
+- Manifest feature lists: `Cargo.toml:1800`, `crates/medulla-wire/Cargo.toml:44`, `crates/medulla-wire-core/Cargo.toml:56`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+- The durable ledger and its table keys: `crates/medulla-server-api-knob-config/src/request_replay.rs:171` (`REPLAY_TABLE`), `:229` (`RedbReplayLedger`), `:261` (`seal`), `:282` (`cover`), `:312` (`restore`); the in-memory cap at `:49`.
+- The path `crates/medulla-server-api/src/request_replay.rs` cited by the draft row does not exist; the ledger lives in `crates/medulla-server-api-knob-config`. (row MEDULLA-DURABLE-KERNEL-R885)
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+- Non-mutating-only ledger use: `crates/medulla-server-auth/src/auth.rs:1126` (`!medulla_capabilities::policy(&req.method).mutates && !replay.check_and_record(presented)?`).
+- Closed code list: `crates/medulla-types-contract/src/contract/server_error_code.rs:8` (`ServerErrorCode`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+- The fact type: `crates/medulla-work-types/src/memory.rs:629` (`MemoryRecord`).
+- The block key: `crates/medulla-kvcache/src/version.rs:57` (`KvBlockKey`).
+- The route pattern: `crates/medulla-wire-msg/src/kvcache_http/promote.rs:26` (`route`).
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+- Eviction primitive: `crates/medulla-kvcache/src/tiered.rs:657` (`evict`).
+- Rendition keys: row MEDULLA-DURABLE-KERNEL-R083.9.2.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.2 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+- The block route and cold adoption: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097` and `crates/medulla-kvcache/src/tiered.rs:536` (`adopt_cold`).
+- The rebuild-cost header: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:162`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.3 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+- The tally and charge: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:373`; the knob: `crates/medulla-server-api-knob-config/src/knob_config.rs:252`.
+- The refusal of the bound: row MEDULLA-DURABLE-KERNEL-R083.9.4.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+- The route pattern: `crates/medulla-wire-msg/src/kvcache_http/promote.rs:26`; the dispatch: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:906`.
+- The knob declaration pattern: `crates/medulla-server-api-knob-config/src/knob_config.rs:252`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.5 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+- The tier error table: `crates/medulla-kvcache/src/contract.rs:23`; the mapping: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:1156` (`tier_refusal`).
+- The existing KV codes: `crates/medulla-types-contract/src/contract/server_error_code.rs:701`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.6 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+- The policy metrics: `crates/medulla-wire-msg/src/kvcache_http/metrics.rs:180` (`metrics::global`); the stats answer: `crates/medulla-wire-msg/src/kvcache_http/mod.rs:645`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.7 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+- Existing bench layout: `crates/medulla-kvcache/benches/promote.rs`; receipt writer: `benches/common/claim.rs:10`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.8 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
+- The served test file and its listener: `tests/kvcache_http_served.rs:1`.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R083.10.9 -->
 
 ## Assumptions
 
@@ -373,6 +523,26 @@ Grounding: the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/m
 - Alternative: return rendition bytes inside the plan response. Rejected: a plan of 8 blocks of 16 MiB would exceed the 64 MiB body cap and serialize transfers that the consumer can run in parallel.
 - Alternative: a second store for promoted blocks. Rejected by constitution R-I: the ladder already holds every rendition.
 
+## Recallable cold history for the KV-cache tier (MEDULLA-DURABLE-KERNEL-R083.10)
+
+Source: "Fixed Memory, Long Context: Semantic Gravity Fields for Unmodified Language Models", arXiv 2612.17084 (December 2026), https://arxiv.org/abs/2612.17084. The paper replaces a model's KV cache with a fixed-size state laid out per layer as an exact anchor (the system prompt), gist entries (older history merged at coarser resolution), a recalled pool, a bridge and an exact window of recent tokens. It keeps the exact details (values, dates, names) in an on-disk store as text and rebuilds them into attention only when a later turn needs them. It reports resident memory of about 19 MB from 4K to 4M tokens on a 2B model.
+
+Patent caveat. The paper's method is stated to be patent pending, and its code is not released. We do not implement the method and we do not copy its merge. We adopt only the generic architecture, which rests on published, unpatented prior work:
+
+- Re-prefilling cached segments from stored text on demand: CacheBlend (Yao et al., 2024, "CacheBlend: Fast Large Language Model Serving for RAG with Cached Knowledge Fusion", arXiv 2405.16444) and EM-LLM (Fountas et al., 2025, "Human-inspired Episodic Memory for Infinite Context LLMs", ICLR 2025, arXiv 2407.09450).
+- Bounded context with an exact head and a recent window: StreamingLLM (Xiao et al., 2024, "Efficient Streaming Language Models with Attention Sinks", ICLR 2024, arXiv 2309.17453), and hierarchical summarisation of older turns.
+
+Grounding: the tier ladder `TieredCache` (`crates/medulla-kvcache/src/tiered.rs`) with `evict` (:657) and `adopt_cold` (:536); the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097`) and `put_block` (:1196); the session tally `charge_session` (:373) of R083.9.4; the headers `KVCACHE_DATA_VERSION_HEADER` and `KVCACHE_REBUILD_COST_HEADER`; the fact record `MemoryRecord` (`crates/medulla-work-types/src/memory.rs:629`) written by the `MemoryRemember` surface (`crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`).
+
+- Decision: the exact details are stored as ordinary engine facts keyed by block hash and graph version, not as a new table. The engine already owns facts, so there is one store (constitution Article VII).
+- Decision: the engine returns text and never computes attention. The inference runtime owns the model, so it owns the recompute. This matches the re-prefill step of CacheBlend and EM-LLM, and it keeps medulla out of model code.
+- Decision: a block with no record is never retired, so retirement cannot lose content. The session bound retires only recallable blocks and otherwise refuses with the existing `KV_SESSION_BUDGET_EXCEEDED`.
+- Decision: the session bound reuses the tally and the knob `kvcache.session_max_bytes` of R083.9.4. The row adds one knob, `kvcache.recall_max_bytes`.
+- Decision: accuracy is measured against the full-cache baseline on a planted-detail task at 1 000 000 tokens. The evaluation gates the merge as the organization constitution requires for agent evaluations.
+- Alternative: implement the paper's gist merge of older blocks inside the engine. Rejected: the method is patent pending, its code is not released, and the merge needs per-layer model state that only the inference runtime holds. The engine keeps text, which is exact and needs no merge.
+- Alternative: a second on-disk store of exact details beside `kv.redb`. Rejected by constitution Article VII: the fact store already holds them.
+- Alternative: summarise cold history in the engine. Rejected: a summary loses exact values, dates and names, which is the failure the recall is built to avoid.
+
 ## Comparison with portable knowledge packages (row R877)
 
 TrustGraph packages knowledge into context cores that carry triples, embeddings, provenance and source documents between deployments. It also moves whole workspaces as one portable bundle. The nearest existing rows are the offline archive and restore of the whole store (`MEDULLA-DURABLE-KERNEL-R007.1`, `R862`) and the workflow RDF export (`MEDULLA-ORCH-VOCAB-R809`). Neither moves a scoped dataset with its embeddings and documents.
@@ -475,3 +645,87 @@ residency, backend outcome, durable cold reads and the restart read.
 - Author: the medulla-split spec pass (the crate-split path and readiness edits)
 - Reviewer: independent-review-split-A
 - R-1: The caller chain of R011.2 cited stale lines of `pre_merge_test_module.rs`. The manifest, `EmptyTestSelection` and both tests hold. Closed by: MEDULLA-DURABLE-KERNEL-R011.2
+## Latched storage fault and bounded replay store (R884, R885)
+
+## Grounding
+
+- Entry point: owner store write path in `crates/medulla-storage-owner` and the ledger `crates/medulla-server-api/src/request_replay.rs:42` (`MAX_REPLAY_ENTRIES`), `:88` (`prune`), `:153` (`REPLAY_TABLE`).
+- Existing rows: `MEDULLA-DURABLE-KERNEL-R006.3` (clean-shutdown marker), `MEDULLA-OBSERVE-R004.2` (readiness machine), `MEDULLA-OBSERVE-R007.6`.
+- Failure mode: an I/O error can latch the store files. The engine then keeps running, every authenticated request fails closed, and an unbounded replay file grows large.
+
+## Assumptions
+
+- A-1: the storage layer cannot clear a latch without a reopen. Status: resolved-by-fact the log text of the incident: close and re-open the database.
+- A-2: exit is safe because the supervisor restarts the pod. Status: decided D-1. Decision: the row requires a non-zero exit so the restart policy applies.
+
+## Gap sweep
+
+- crud: n/a: the latch is process state
+- consumers: MEDULLA-OBSERVE-R007.6 (readiness) and the probe
+- config: MEDULLA-DURABLE-KERNEL-R884.1 (deadline knobs) and MEDULLA-DURABLE-KERNEL-R885.1 (retention and cap knobs)
+- docs: n/a: the knob guide is generated
+- observability: MEDULLA-DURABLE-KERNEL-R884.1 (typed code and one log line)
+- security-privacy: MEDULLA-DURABLE-KERNEL-R885.2 (the replay refusal holds no principal data)
+- performance: MEDULLA-DURABLE-KERNEL-R885.1 (prune and compaction)
+- deploy: MEDULLA-DURABLE-KERNEL-R884.2 (the supervisor restarts the process)
+- non-goals: n/a: finding the root cause of the first I/O error is outside the engine
+
+## Contradictions
+
+- same-repo: `R006.3` lets a clean exit skip the recovery scan. R884.2 must skip the marker. Resolution: resolved `MEDULLA-DURABLE-KERNEL-R006.3`.
+- cross-repo-index: none found.
+- constitution: none found.
+- ecosystem-boundaries: none found.
+
+## Alternatives
+
+- Reopen the store inside the process. Rejected: the layer has no safe reopen path while readers hold handles.
+- Raise the in-memory cap only. Rejected: the durable file still grows without bound.
+
+## Review
+
+- Author: the native monitoring lane
+- Reviewer: pending
+## Outbound TLS clients name an aws-lc-rs provider (MEDULLA-DURABLE-KERNEL-R860.8, MEDULLA-DURABLE-KERNEL-R886)
+
+- Decision: aws-lc-rs is the one TLS and crypto backend, with rustls `prefer-post-quantum`. Each
+  listener and outbound client names its provider; nothing installs a process-wide default.
+- Why: ring has no post-quantum KEM path, and rustls offers the X25519MLKEM768 hybrid only through
+  the aws-lc-rs provider. A process-wide default is first-install-wins: before this change the S3,
+  blob, iceberg and PostgreSQL wire paths each installed ring, so a client's posture depended on
+  which path ran first.
+- Shape: the HTTP client library takes a fully built rustls client configuration through
+  `ClientBuilder::tls_backend_preconfigured` (its older name `use_preconfigured_tls` is a deprecated
+  alias). The object store takes an `HttpConnector`, whose `connect` receives the builder's client
+  options, so the connector rebuilds the client the builder would have built on the explicit
+  configuration. The natural-language client's HTTP library cannot take a rustls configuration; it
+  takes a crypto provider and a root certificate list, so it gets the shared provider and roots.
+- Roots: the bundled web PKI roots plus the operator CA file. The platform verifier is not used, so
+  trust does not change with the host's certificate store.
+- Not kept: the object store's own client shuffles an endpoint's resolved addresses by default.
+  That resolver is private to the object store, so the connector uses the HTTP client's resolver
+  and connects in resolution order. Every other client option the builders set is kept.
+- Iceberg object I/O (R886.5): the catalog's S3 storage builds its HTTP client inside the storage
+  dependency, which took no client. The vendored storage crate now takes an injected HTTP client
+  and applies it as the operator's client layer, so object reads, writes and credential loading
+  go through a client built on the explicit configuration. The vendored storage core built its
+  default client whenever an operator was built, and that client needs a process-wide provider,
+  so it now builds that default only on the first request sent through it. Both patches are
+  recorded in each crate's `PATCHES.md` and are dropped once upstream offers an equivalent.
+- One home: the configuration lives in its own leaf crate, below every crate that builds an
+  outbound client. The federation crate sits above the SQL crate, so the SQL crate could not
+  reach the configuration there.
+- Open: the remaining `ureq` clients select ureq's default rustls feature and stay on its bundled
+  provider until each one is moved to the shared configuration.
+## Hard spend ceiling and exclusive checkouts (rows R867.1, R786.10 to R786.12)
+
+Question: how does a workstream get a spend limit that cannot be passed, and how do two writers share one checkout?
+
+Findings, stated as capabilities and techniques:
+
+- A limit that only raises an alarm is a log line. A limit that is a precondition of admission is a ceiling. The engine already refuses admission against a capacity cell with a fence, so a token cap is one more cell: a run reserves its budget before it is claimed, and the terminal commit replaces the reservation with the measured usage.
+- Observed usage is optional on a completion and an absent counter is unknown, never zero. A ceiling that charged unknown as zero would be passed by any run that fails to report. The settle therefore charges the whole reservation when usage is unknown.
+- A run may pass its own budget by at most one model step, so the reservation is the run budget plus the largest step. The sum of reservations and settled spend never passes the cap.
+- A checkout is a resource of capacity one. The same lease machine that holds a build slot holds it, with a priority that never spends a reserved floor, and a hold by a conductor is the same lease with a longer expiry that its holder releases by fence.
+
+Decisions. No new store, method or machine is added: one resource class, one counter on the cell and one denial variant carry the spend ceiling; one denial field carries the holder of a checkout.

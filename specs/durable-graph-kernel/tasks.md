@@ -53,7 +53,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T047 [US2] MEDULLA-DURABLE-KERNEL-R031.1 The audit append accounts the serving write version
 - [x] T048 [US2] MEDULLA-DURABLE-KERNEL-R031.2 Writes are stamped from the authoritative scope version
 - [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.3 AuditAppend carries bounded evidence into the chain entry
-- [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
+- [ ] T3129 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
@@ -62,6 +62,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T054 MEDULLA-DURABLE-KERNEL-R035.3 Session and lock catalog views are served read-only (L4 test over .1 and .2)
 - [x] T299 MEDULLA-DURABLE-KERNEL-R035.3.1 `PgStatActivityRow`, `exec_sql_typed_with_tables_in_graph_sessions`, the three catalog views and `READ_ONLY_CATALOG_VIEW`
 - [x] T300 MEDULLA-DURABLE-KERNEL-R035.3.2 The `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
+- [x] T3130 MEDULLA-DURABLE-KERNEL-R035.3.2 Types: `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
 - [ ] T055 MEDULLA-DURABLE-KERNEL-R035.4 EXPLAIN returns the engine plan over the wire
 - [ ] T056 MEDULLA-DURABLE-KERNEL-R035.5 Query cancellation stops a running statement
 - [ ] T057 MEDULLA-DURABLE-KERNEL-R035.6 A transaction-mode pooler sees no session state across transactions
@@ -120,6 +121,21 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T106 MEDULLA-DURABLE-KERNEL-R077 Shard-writer width is served
 - [ ] T107 MEDULLA-DURABLE-KERNEL-R078 The mutation chokepoint stamps transaction time and checks the valid interval
 - [ ] T344 MEDULLA-DURABLE-KERNEL-R078.1 A node write takes its transaction time from the commit, once
+  - Files: `crates/medulla-server-api/src/mutation_apply.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs`, `crates/medulla-graph-algos/src/algorithms/batch.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `tests/bitemporal_served.rs`
+  - Types: `pub fn stamp_transaction_time(m: &Method, tx_now: u64) -> Result<Option<Method>, String>` gains the arms `Method::AddNode { node_id, properties_msgpack }`, `Method::CreateNodeIfAbsent { node_id, properties_msgpack }` and `Method::BatchUpdate { operations_msgpack }` ; for `BatchUpdate` the arm calls the new `pub fn stamp_batch_node_operations(operations_msgpack: &[u8], tx_now: u64) -> Result<Option<Vec<u8>>, String>` (new: in `crates/medulla-graph-algos/src/algorithms/batch.rs`, beside `decode_batch_operations` at line 183, so it reuses the private bounds `MAX_BATCH_UPDATE_BYTES`, `MAX_BATCH_UPDATE_ITEMS` and `MAX_BATCH_OPERATIONS`). It decodes the array with `medulla_types::msgpack::decode_bounded::<Vec<serde_json::Value>>` under the same `MsgpackLimits::new(MAX_BATCH_UPDATE_BYTES, MAX_BATCH_UPDATE_ITEMS, 64)`, stamps only the operations whose `op` is `add_node` or `upsert_node` (it inserts `tx_from` = `tx_now` into their `properties` object, or refuses through `refuse_caller_transaction_time`), leaves every other operation (`remove_node`, `add_edge`, `upsert_edge`, `remove_edge`, `add_embedding`, `declare_embedding_space`) byte-equal as JSON, and re-encodes the whole array with `rmp_serde::to_vec_named`, the encoder `batch_properties` uses; it returns `Ok(None)` when no operation is a node write. New private `fn stamp_node_blob(blob: &[u8], tx_now: u64) -> Result<Option<Vec<u8>>, String>` beside `stamp_edge_blob`; new private `fn refuse_caller_transaction_time(object: &serde_json::Map<String, serde_json::Value>) -> Result<(), String>`.
+  - Wire: n/a: no request or response field changes; the gateway rewrites `tx_from` in the logged method. Wire change: no.
+  - Refusal triggers: PARAMETER_INVALID: the properties of a served `AddNode`, `CreateNodeIfAbsent` or batch node operation name `tx_from` or `tx_to`, answered as `PARAMETER_INVALID: node properties name tx_from, because transaction time is assigned by the engine` (declared in `crates/medulla-capabilities/src/error_routing.rs`).
+  - Machine: n/a: the row stamps a field and holds no lifecycle.
+  - Storage: the node blob gains `tx_from` (u64 epoch milliseconds from `authoritative_now_ms`) inside the existing `NodeData` property map; no table changes. Migration: none; stored nodes keep their `tx_from` byte for byte.
+  - Flags: always on in every build profile, with no knob.
+  - Semantics: Concurrency: the stamp runs in `try_handle` before the method is logged, under the per-graph write lock of the commit. Idempotency: the request fingerprint is computed over the caller's request before the stamp, so a replay returns the original commit and never stamps again. Durability: the logged method carries the stamp, and replay, restore and snapshot install apply the logged bytes without calling `stamp_transaction_time`.
+  - Limits: one stamp per node write; a batch of at most 50000 operations (`MAX_BATCH_OPERATIONS`, `batch.rs:47`) is stamped in one pass, and a batch above that cap keeps its existing refusal from the decode.
+  - Observability: counter `medulla_tx_stamp_refused_total` incremented on each `PARAMETER_INVALID` refusal of this row; no log line, because the refusal text is returned to the caller.
+  - Security: write scope of the target graph; the refusal fires only at the served write boundary, and the tenant of the write never changes the stamp, so one tenant's clock reads never differ from another tenant's.
+  - Out of scope: edge stamping and the `VALIDITY_INVERTED` check are R078; as-of reads are R079; supersession is R080.
+  - Accept: `cargo test -p medulla-server-api mutation_apply`; `cargo test -p medulla-engine --test bitemporal_served --features redb`.
+  - Docs: `docs/reference/bitemporal.md` (transaction time is system time).
+  - Depends: MEDULLA-DURABLE-KERNEL-R078.
 - [ ] T108 MEDULLA-DURABLE-KERNEL-R079 As-of reads return the version valid and recorded at an instant
 - [ ] T109 MEDULLA-DURABLE-KERNEL-R080.1 Supersession refuses a missing successor endpoint without closing the prior fact
 - [ ] T110 MEDULLA-DURABLE-KERNEL-R080.2 Supersession refuses a missing or closed prior edge
@@ -155,6 +171,21 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T140 MEDULLA-DURABLE-KERNEL-R086.2 Behavior: memory-only eviction
 - [ ] T141 MEDULLA-DURABLE-KERNEL-R086.3 Behavior: cache-miss read serves durable bytes without growing RAM
 - [ ] T142 MEDULLA-DURABLE-KERNEL-R086.4 Wiring
+  - Files: `src/main.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-persistence-auxiliary-stores/src/read_through.rs`, `crates/medulla-persistence/src/redb_backend/trait_graph.rs`, `crates/medulla-store/src/redb_store/store_read.rs`, `crates/medulla-persistence-tests/src/read_through_wiring_tests.rs`
+  - Types: `BackendReadThroughFactory::new(backend: Arc<dyn PersistenceBackend>) -> BackendReadThroughFactory`; `GraphRegistry::set_read_through_factory(&mut self, factory: Arc<dyn ReadThroughFactory>)`; `ReadThrough::read_node_blob(&self, node_id: &str) -> NodeReadOutcome`. No type is added.
+  - Wire: n/a: wiring at startup adds no request or response field. Wire change: no.
+  - Refusal triggers: none. The row refuses nothing; the read answer `Unavailable` of R086.1 is the only failure form and R086.1 owns it.
+  - Machine: n/a: the wiring is installed once and holds no lifecycle.
+  - Storage: reads the existing node rows of the shard redb store through `read_one_node`; no new table. Migration: none.
+  - Flags: cargo feature `redb`; the default server profile installs it, and an in-memory build without `redb` installs no factory.
+  - Semantics: Concurrency: the factory is installed under the registry write lock during `recover_durable_catalog`, before any listener serves a request. Idempotency: a second call replaces the factory and re-attaches the same per-graph reads, so a repeat is harmless. Durability: nothing is written; a read sees every acknowledged durable write.
+  - Limits: n/a: the wiring has no size or time bound of its own; the point read is bounded by R086.3.
+  - Observability: log line `durable read-through and bounded lazy materialization enabled` (level info) at the end of `recover_durable_catalog`.
+  - Security: the read runs inside the graph the registry names, so a read-through reaches only rows of its own graph, and the tenant of the caller is checked by the served `GetNodeProperties` before the read.
+  - Out of scope: the node read outcome type is R086.1; the cache-miss read path is R086.3; the eviction safety is R086.2; the unavailable-read behaviour is R086.7.
+  - Accept: `cargo test -p medulla-persistence-tests --features redb production_factory_reads_durable_rows_for_existing_and_future_graphs`.
+  - Docs: `docs/architecture/engine.md` (the read-through section).
+  - Depends: MEDULLA-DURABLE-KERNEL-R086.1.
 - [ ] T143 MEDULLA-DURABLE-KERNEL-R086.5 Scoped reads: graph authority and row visibility on the fallback
 - [ ] T144 MEDULLA-DURABLE-KERNEL-R086.6 Refusal: unsafe eviction keeps the candidate
 - [ ] T145 MEDULLA-DURABLE-KERNEL-R086.7 Refusal: unavailable reads
@@ -190,6 +221,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 The `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
 - [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
 - [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 The `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
+- [ ] T3131 MEDULLA-DURABLE-KERNEL-R101.5 Types: `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
+- [x] T3132 MEDULLA-DURABLE-KERNEL-R101.7 Seam: `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
 - [x] T177 MEDULLA-DURABLE-KERNEL-R102.1 Served contract
 - [x] T178 MEDULLA-DURABLE-KERNEL-R102.2 Scope and authorization
 - [x] T179 MEDULLA-DURABLE-KERNEL-R102.3 Versioned compare-and-swap and bounded paginated scan
@@ -309,6 +342,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T311 [US6] MEDULLA-DURABLE-KERNEL-R876.5 Evidence
 - [ ] T312 [US6] MEDULLA-DURABLE-KERNEL-R876.6 Hot-path proof and budget
 - [ ] T328 [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
+- [ ] T3121 [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
 - [ ] T313 [US5] MEDULLA-DURABLE-KERNEL-R877 A knowledge bundle moves one scoped dataset between deployments (rollup).
 - [ ] T314 [US1] MEDULLA-DURABLE-KERNEL-R877.1 Model: the bundle manifest and parts.
 - [ ] T315 [US1] MEDULLA-DURABLE-KERNEL-R877.2 Behavior: export reads one snapshot, import commits one batch.
@@ -333,7 +367,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
-- [ ] T339 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config.
+- [ ] T3133 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config.
 - [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake
 - [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R078.2 One time unit for the four stamps
   - Files: `crates/medulla-types/src/types.rs`, `crates/medulla-uql/src/grammar.rs`, `crates/medulla-uql/src/parser/basic.rs`, `crates/medulla-exec/src/exec.rs`, `crates/medulla-server-api/src/mutation_apply.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-types/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `src/offline_tools.rs`, new: `src/offline_tools/migrate_stamps.rs`, `tests/bitemporal_served.rs`, new: `tests/migrate_stamps_cli.rs`, `tests/integration.rs`, `docs/uql.md`.
@@ -485,15 +519,150 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Out of scope: multi-region placement, online change of `shard_count` (a later resharding row), conversion of an existing graph, topology sharding, and the placement policy of groups across nodes (MEDULLA-PLACEMENT).
   - Docs: `docs/architecture/scale_claims.md` (a row for property sharding with its status), `specs/durable-graph-kernel/plan.md`.
   - Accept: `cargo test -p medulla-raft --features raft --lib property_graph_routing_is_stable_and_uniform` and `cargo test -p medulla-server-cluster-tests --features cluster property_sharded_graph_meets_memory_expand_write_and_recovery_targets`.
+  - Files: `crates/medulla-raft/src/raft/network.rs`, `crates/medulla-raft/Cargo.toml`, `Cargo.lock`.
+  - Types: constants `RAFT_WIRE_VERSION_V1: u8 = 1`, `RAFT_WIRE_VERSION_V2: u8 = 2`, `CLIENT_HELLO_V2_BYTES: usize = 117`, `SERVER_HELLO_V2_BYTES: usize = 149`, `X25519_PUBLIC_BYTES: usize = 32`; `RaftTransportAuth::session_key_v2(&self, client: NodeId, server: NodeId, client_nonce: &[u8; 32], server_nonce: &[u8; 32], shared: &[u8; 32]) -> io::Result<[u8; 32]>`; `SecureRaftConnection::connect_v2` and `accept_v2` with the signatures of the v1 `connect` and `accept`; the dial site `RaftConnection::connect` tries v2 and re-dials once with v1.
+  - Wire: the client hello is 117 bytes (magic `EGRC`, version 2, client node id, expected peer id, client nonce, client X25519 public key, HMAC tag) and the server hello is 149 bytes (magic `EGRS`, version 2, both node ids, client nonce echo, server nonce, server X25519 public key, HMAC tag); the v1 frames keep their 85 and 117 byte sizes; the frame magic, AEAD and nonce prefixes are unchanged. Wire change: yes.
+  - Refusal triggers: none: the row declares no refusal code, and the existing io errors `invalid raft client handshake`, `raft peer authentication failed` and `raft handshake timed out` keep their triggers (declared in `crates/medulla-raft/src/raft/network.rs`).
+  - Machine: n/a: the handshake is one request and one response with no lifecycle.
+  - Storage: n/a: session keys live in memory for the life of one connection. Migration: none.
+  - Flags: the optional dependency `x25519-dalek` (version 2, feature `zeroize`) is enabled by the cargo features `raft` and `security` of `medulla-raft`; both profiles that include the raft listener carry it; no runtime knob exists.
+  - Semantics: concurrency: each connection runs its own handshake with its own ephemeral keys and no shared mutable state; idempotency: a failed v2 dial is retried once as v1 and a second failure is returned to the pool, so the retry count is at most 1; durability: nothing is written to disk, and both ephemeral secrets and the shared secret are zeroized right after the session key is derived.
+  - Limits: the handshake times out after 10 s (`RAFT_HANDSHAKE_TIMEOUT`) for each attempt; at most 2 attempts per dial; hello sizes are 117 and 149 bytes and a shorter read fails with the io error `unexpected end of file`.
+  - Observability: the `tracing::warn!` line `raft peer completed a version 1 handshake` with fields `peer` and `direction` (`dial` or `accept`), so a deployment that requires forward secrecy can alert on it; the `tracing::debug!` line `raft peer completed a version 2 handshake` with the same fields.
+  - Security: the pre-shared key and the peer registry gate every connection and a peer must be listed in the registry; the raft transport carries no tenant identity, so tenant isolation stays with graph and shard scoping above the transport; a peer-forced downgrade to version 1 keeps authentication and loses forward secrecy for that connection only.
+  - Out of scope: replacing the pre-shared key with certificates, key rotation of the pre-shared key and the TLS clients of MEDULLA-DURABLE-KERNEL-R886.
+  - Accept: `cargo test -p medulla-raft --features raft,security wire_limit_tests`.
+  - Docs: n/a: the handshake is documented only by this row and its frame constants.
+  - Depends: none.
 - [ ] T345 [US1] MEDULLA-DURABLE-KERNEL-R881.1 model the subsystem in the planned model file, prove `dk/election_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_election.py::test_two_leaders_per_term_is_impossible` (planned).
+  - Files: `crates/medulla-raft/src/raft/node.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_consensus_election.py`, new: `tests/formal/fixtures/two_leaders_in_one_term.json`. The shared check helper and the binding file of the formal tree are created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row adds one binding. The model file `formal/models/durable-kernel-consensus.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/election_safety` in `formal/models/durable-kernel-consensus.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the election interface of `crates/medulla-raft/src/raft/node.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/election_safety` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_consensus_election.py -k test_two_leaders_per_term_is_impossible`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: none.
 - [ ] T346 [US1] MEDULLA-DURABLE-KERNEL-R881.2 model the subsystem in the planned model file, prove `dk/log_matching` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_log.py::test_log_matching_holds` (planned).
+  - Files: `crates/medulla-raft/src/raft/node.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_consensus_log.py`, new: `tests/formal/fixtures/divergent_logs_same_term.json`. The model file `formal/models/durable-kernel-consensus.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/log_matching` in `formal/models/durable-kernel-consensus.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the append-entries interface of `crates/medulla-raft/src/raft/node.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/log_matching` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_consensus_log.py -k test_log_matching_holds`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: none.
 - [ ] T347 [US1] MEDULLA-DURABLE-KERNEL-R881.3 model the subsystem in the planned model file, prove `dk/leader_completeness` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_leader.py::test_committed_entries_survive_election` (planned).
+  - Files: `crates/medulla-raft/src/raft/node.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_consensus_leader.py`, new: `tests/formal/fixtures/lost_commit_after_election.json`. The model file `formal/models/durable-kernel-consensus.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/leader_completeness` in `formal/models/durable-kernel-consensus.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the commit-index interface of `crates/medulla-raft/src/raft/node.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/leader_completeness` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_consensus_leader.py -k test_committed_entries_survive_election`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: none.
 - [ ] T348 [US1] MEDULLA-DURABLE-KERNEL-R881.4 model the subsystem in the planned model file, prove `dk/state_machine_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_state_machine.py::test_state_machine_is_a_function_of_the_log` (planned).
+  - Files: `crates/medulla-raft/src/raft/node.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_consensus_state_machine.py`, new: `tests/formal/fixtures/divergent_apply.json`. The model file `formal/models/durable-kernel-consensus.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/state_machine_safety` in `formal/models/durable-kernel-consensus.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the apply interface of `crates/medulla-raft/src/raft/node.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/state_machine_safety` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_consensus_state_machine.py -k test_state_machine_is_a_function_of_the_log`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: none.
 - [ ] T349 [US1] MEDULLA-DURABLE-KERNEL-R881.5 model the subsystem in the planned model file, prove `dk/membership_change_preserves_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_membership.py::test_membership_change_preserves_safety` (planned).
+  - Files: `crates/medulla-raft-membership/src/lib.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_consensus_membership.py`, new: `tests/formal/fixtures/unsafe_membership_change.json`. The model file `formal/models/durable-kernel-consensus.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/membership_change_preserves_safety` in `formal/models/durable-kernel-consensus.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the configuration-change interface of `crates/medulla-raft-membership/src/lib.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/membership_change_preserves_safety` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_consensus_membership.py -k test_membership_change_preserves_safety`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: none.
 - [ ] T350 [US1] MEDULLA-DURABLE-KERNEL-R881.6 model the subsystem in the planned model file, prove `dk/cross_shard_atomic_commit` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_cross_shard_commit.py::test_commit_is_all_or_none` (planned).
+  - Files: `crates/medulla-transaction/src/commit.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_cross_shard_commit.py`, new: `tests/formal/fixtures/half_commit.json`. The model file `formal/models/durable-kernel-commit.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/cross_shard_atomic_commit` in `formal/models/durable-kernel-commit.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the commit-decision interface of `crates/medulla-transaction/src/commit.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/cross_shard_atomic_commit` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_cross_shard_commit.py -k test_commit_is_all_or_none`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: MEDULLA-DURABLE-KERNEL-R084.
 - [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R881.7 model the subsystem in the planned model file, prove `dk/version_checked_writers_are_serializable` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_version_checked_serializability.py::test_commits_are_serializable` (planned).
+  - Files: `crates/medulla-server-graph/src/dispatch/change_envelope.rs`, `crates/medulla-plan/benches/thresholds.json`, new: `tests/formal`, new: `tests/formal/fixtures`, new: `tests/formal/test_version_checked_serializability.py`, new: `tests/formal/fixtures/non_serializable_order.json`. The model file `formal/models/durable-kernel-writes.lean` is new and lies outside the checked path roots.
+  - Types: theorem `dk/version_checked_writers_are_serializable` in `formal/models/durable-kernel-writes.lean`; test helper `check_theorem(model_path: str, theorem: str) -> CheckVerdict` in `tests/formal/_check.py` (created by MEDULLA-FORMAL-VERIFICATION-R001.1; this row calls it and adds one `[[binding]]` for its theorem to `formal/bindings.toml`), where `CheckVerdict` holds `proved: bool`, `seconds: float`, `refusal: str | None` and the model content hash; the model reads the version-check interface of `crates/medulla-server-graph/src/dispatch/change_envelope.rs` as data and defines no engine type.
+  - Wire: n/a: the row adds no served method and no wire shape. Wire change: no.
+  - Refusal triggers: FORMAL_CHECK_FAILED: the check runner exits non-zero for the theorem `dk/version_checked_writers_are_serializable` or the check passes its 900 s limit (declared in `crates/medulla-prover/src/proof_check.rs`, new, by MEDULLA-FORMAL-VERIFICATION-R001.1).
+  - Machine: n/a: the row proves a property of existing machines and defines none.
+  - Storage: n/a: the row stores nothing and the verdict record belongs to MEDULLA-FORMAL-VERIFICATION-R001.3. Migration: none.
+  - Flags: knob `formal.check_timeout_s`, default 900, Fixed per deployment; no cargo feature, because the check runs outside the engine binary; the CI job `formal-proofs` includes the row.
+  - Semantics: concurrency: one check runs one model in one process and checks of different models may run side by side with no shared state; idempotency: the verdict is a function of the model content and the pinned toolchain, so a repeat returns the same verdict; durability: the row writes no file, and the proof registry of MEDULLA-FORMAL-VERIFICATION-R001.3 records the verdict.
+  - Limits: 900 s wall clock and 8 GiB resident memory per model check; at the bound the runner kills the check and refuses with FORMAL_CHECK_FAILED and the detail `check_timeout`.
+  - Observability: the metric `medulla_formal_check_seconds` (labels `model`, `theorem`, `verdict`) and the log line `formal check finished` (fields `theorem`, `verdict`, `seconds`), both emitted by the runner of MEDULLA-FORMAL-VERIFICATION-R001.2.
+  - Security: no engine scope applies because the check runs in CI under the repository token and calls no served method; the fixtures hold synthetic traces and no tenant data, so no tenant boundary is crossed.
+  - Out of scope: the toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.2), the proof registry (MEDULLA-FORMAL-VERIFICATION-R001.3) and the raft code itself (MEDULLA-DURABLE-KERNEL-R009 to R014).
+  - Accept: `python3 -m pytest tests/formal/test_version_checked_serializability.py -k test_commits_are_serializable`; `python3 -m pytest tests/formal -k formal`.
+  - Docs: n/a: the proof surface is documented by MEDULLA-FORMAL-VERIFICATION rows.
+  - Depends: MEDULLA-DURABLE-KERNEL-R084.
 - [x] T352 [US1] MEDULLA-DURABLE-KERNEL-R101.7.1 Add `JobStore::claim_next_declared` to `crates/medulla-jobs/src/store.rs` (the `claim_next` terms plus a non-empty `required_capabilities` fence in `job_ready_for_claim`) and claim through it from `downtime_worker_loop`. Bound test: `crates/medulla-jobs/src/store.rs::tests::downtime_worker_never_leases_an_undeclared_job`.
-- [ ] T352 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
+  - Files: `crates/medulla-jobs/src/store.rs`, `crates/medulla-h-jobs/src/jobs/downtime_worker.rs`
+  - Types: `pub fn claim_next_declared(&self, worker_ref: &str, worker_capabilities: &[String], now_ms: i64, lease_ms: u64, quota: TenantJobQuota) -> Result<Option<WorkerClaim>>` on `JobStore` (`crates/medulla-jobs/src/store.rs:880`); the private `ClaimTerms` field `declared_only: bool` read by `job_ready_for_claim`.
+  - Wire: n/a: the method is in-process between the worker loop and the job store. Wire change: no.
+  - Refusal triggers: none. The call refuses nothing; a job it may not take is skipped and the call returns `Ok(None)` when no job qualifies.
+  - Machine: n/a: the row adds a claim filter and no state; the job states and edges are owned by R072.
+  - Storage: reads the existing ready index of `jobs.redb`; the unconstrained anchor `0` queue is not seeked. Migration: none.
+  - Flags: cargo feature `jobs`; default server profile.
+  - Semantics: Concurrency: the claim runs in one write transaction of the job store, so two workers never lease one job. Idempotency: a repeated call leases the next qualifying job and never a job that is already leased. Durability: the lease is committed with the durable transition before the call returns.
+  - Limits: lease at most the caller's `lease_ms` (the downtime worker passes 30000 ms); the quota is the caller's `TenantJobQuota`.
+  - Observability: n/a: the row adds no metric, log line or trace event.
+  - Security: the claim honours the tenant quota of `TenantJobQuota` and leases only jobs whose capability set the worker holds, so a worker never leases a job of a tenant whose quota is exhausted.
+  - Out of scope: the claim terms of `claim_next` and `claim_next_routed` stay as they are (R101.4 and MEDULLA-PLACEMENT-R004.5); the downtime scheduler tick is R101.3.
+  - Accept: `cargo test -p medulla-jobs downtime_worker_never_leases_an_undeclared_job`; `cargo test -p medulla-h-jobs downtime_worker`.
+  - Docs: n/a: the claim filter changes no document.
+  - Depends: MEDULLA-DURABLE-KERNEL-R082.9, MEDULLA-DURABLE-KERNEL-R101.3, MEDULLA-DURABLE-KERNEL-R101.4, MEDULLA-DURABLE-KERNEL-R101.7.
+- [ ] T3134 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
 - [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch
 - [ ] T354 [US3] MEDULLA-DURABLE-KERNEL-R006.6 The idle-shutdown clock runs from the last client disconnect, never from before the first served connection
 - [ ] T355 [US3] MEDULLA-DURABLE-KERNEL-R006.7 Every background loop ends before the durable writer is flushed
@@ -501,6 +670,22 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T357 MEDULLA-DURABLE-KERNEL-R068.1 A Prepared multi-graph saga retry is refused with a coded error
 - [ ] T358 MEDULLA-DURABLE-KERNEL-R068.2 Startup recovery drives every Prepared multi-graph saga to a terminal state (3.3.7)
 - [ ] T3127 MEDULLA-DURABLE-KERNEL-R882 The certification fault seam names a batch by its kind and either its request number or its ordinal.
+  - Files: `crates/medulla-server-graph/src/dispatch/change_envelope/multi_graph.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-kernel/src/metrics.rs`, `crates/medulla-kernel/src/metrics/saga.rs` (new: `new: crates/medulla-kernel/src/metrics/saga.rs`), `tests/release_campaigns/campaign_fault_restart.py`
+  - Types: `fn prepared_saga_refusal(saga_id: &str) -> String` in `multi_graph.rs`, returning `SAGA_PREPARED_REQUIRES_RESOLUTION: multi-graph saga <saga_id> is Prepared; resolve it before retrying`; `ServerErrorCode::SagaPreparedRequiresResolution` with the wire string `SAGA_PREPARED_REQUIRES_RESOLUTION`; `KernelMetrics::saga_event(&self, event: &str)` in the new `saga.rs`.
+  - Wire: the refusal text of `MultiGraphBatchUpdate` begins with the registered code; the request and the success response are unchanged. Wire change: yes (one additive error code on an existing refusal that was an uncoded INTERNAL).
+  - Refusal triggers: SAGA_PREPARED_REQUIRES_RESOLUTION: `finish_multi_graph_saga_begin` finds `saga.prepared` true for the request's own saga id (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row reads the Prepared state and moves no ledger state.
+  - Storage: n/a: the refusal reads the saga ledger and writes nothing. Migration: none.
+  - Flags: cargo feature `redb`; included in the default server profile and every profile that serves `MultiGraphBatchUpdate`.
+  - Semantics: Concurrency: the begin reads the saga through the admin ledger, which serializes begin and finish of one saga id. Idempotency: every retry under the same identity returns the same refusal until the saga is terminal, then the stored result. Durability: the refusal writes nothing, so the saga stays Prepared on disk.
+  - Limits: the refusal text is at most 512 bytes (saga id at most 128 bytes plus 60 fixed bytes); a longer saga id is cut at 128 bytes.
+  - Observability: log line `saga_prepared_refused` with field `saga_id`; counter `medulla_saga_total{event="prepared_refused"}`.
+  - Security: the refusal is built after the caller authority is verified (`CarrierAuthority::from_verified`) and the saga id is namespaced by tenant and actor, so a caller never learns another tenant's saga id.
+  - Out of scope: driving the saga to a terminal state at startup is R068.2; the operator resolution is R068.3.
+  - Accept: `cargo test -p medulla-server-graph --features redb prepared_saga_refusal_tests`; `python3 -m pytest tests/release_campaigns/campaign_fault_restart.py -k multi_graph_saga`.
+  - Docs: `docs/operations/runbook.md` (the code and its remedy).
+  - Depends: MEDULLA-DURABLE-KERNEL-R068.
+- [ ] T358 MEDULLA-DURABLE-KERNEL-R068.2 Startup recovery drives every Prepared multi-graph saga to a terminal state (3.3.7)
   - Files: `crates/medulla-h-txn/src/txn/saga_recovery.rs` (new: `new: crates/medulla-h-txn/src/txn/saga_recovery.rs`), `crates/medulla-h-txn/src/txn.rs`, `crates/medulla-server-graph/src/dispatch/change_envelope/multi_graph.rs`, `crates/medulla-server-ops/src/api/admin/saga.rs`, `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-kernel/src/metrics.rs`, `crates/medulla-observe/src/registry/warmups.rs`, `crates/medulla-store/src/redb_store/shard.rs`, `src/main.rs`, `tests/saga_recovery_served.rs` (new: `new: tests/saga_recovery_served.rs`), `tests/release_campaigns/campaign_fault_restart.py`
   - Types: `pub struct MultiGraphRecoveryPlan { pub schema_version: u8, pub request_sha256: String, pub graphs: Vec<PlannedSubBatch> }`; `pub struct PlannedSubBatch { pub graph: String, pub graph_type: GraphType, pub operations_msgpack: Vec<u8>, pub before_msgpack: Vec<u8> }` (serde `deny_unknown_fields`, `schema_version` 1); `pub enum RecoveryVerdict { Forward, Compensate { reason: CompensateReason }, Unplanned }`; `pub enum CompensateReason { GraphMissing, GraphTypeChanged, WriteRevoked, ChildRefused }`; `pub struct RecoverySummary { pub found: u32, pub forward: u32, pub compensated: u32, pub effect_unknown: u32, pub quarantined: Vec<String>, pub elapsed_ms: u64 }`; `pub async fn recover_prepared_sagas(state: &Arc<RwLock<ServerState>>, budget: Duration, batch: u32) -> RecoverySummary` (it returns no error, because a saga it cannot finish is quarantined); in `crates/medulla-store/src/redb_store/shard.rs` `pub fn quarantine_graphs(&self, saga_id: &str, graphs: &[String])`, `pub fn release_quarantine(&self, saga_id: &str)` and `pub fn quarantined(&self) -> Vec<(String, String)>` over the field `quarantine: RwLock<BTreeMap<String, String>>` (graph name to saga id), consulted in `admit_batch`; `pub fn decide(plan: &MultiGraphRecoveryPlan, graphs: &GraphFacts) -> RecoveryVerdict` (pure); `pub const SAGA_RECOVERY_EVENT: &str = "multi_graph_recovery_plan_v1"`; knob fields `saga_recovery_budget_ms: u64` and `saga_recovery_batch: u32`.
   - Wire: n/a: recovery runs at startup and adds no request or response field. Wire change: no.
@@ -516,3 +701,511 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery`; `cargo test -p medulla-engine --test saga_recovery_served --features redb,security`; `python3 -m pytest tests/release_campaigns/campaign_fault_restart.py -k multi_graph_saga_recovery_ends_terminal`.
   - Docs: `docs/operations/startup.md` (the exit code table and the knob), `specs/durable-graph-kernel/quickstart.md` (the recovery pass).
   - Depends: MEDULLA-DURABLE-KERNEL-R068.1, MEDULLA-OBSERVE-R007.5.
+  - Out of scope: the coded refusal of a retry is R068.1; the operator resolution is R068.3; the readiness report structure is MEDULLA-OBSERVE-R007.2 and R007.5; the process exit for a latched storage fault is R884.2; the admin release of a quarantine is R068.4.
+  - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery`; `cargo test -p medulla-engine --test saga_recovery_served --features redb,security`; `python3 -m pytest tests/release_campaigns/campaign_fault_restart.py -k multi_graph_saga_recovery_ends_terminal`.
+  - Docs: `docs/operations/startup.md` (the exit code table and the knob), `specs/durable-graph-kernel/quickstart.md` (the recovery pass).
+  - Depends: MEDULLA-DURABLE-KERNEL-R068.1, MEDULLA-OBSERVE-R007.5.
+- [ ] T3135 MEDULLA-DURABLE-KERNEL-R884 A latched storage fault stops the engine.
+- [ ] T3136 MEDULLA-DURABLE-KERNEL-R884.1 Latched storage fault reports STORAGE_FAULT_LATCHED within 5 seconds.
+  - Files: `crates/medulla-storage/src/physical/root.rs`, new: `crates/medulla-storage/src/physical/fault_latch.rs`, `crates/medulla-storage/src/physical/mod.rs`, `crates/medulla-storage/src/kernel.rs`, new: `crates/medulla-observe/src/registry/storage_faults.rs`, `crates/medulla-observe/src/registry/mod.rs`, `crates/medulla-observe/src/lib.rs`, `crates/medulla-observe/src/report.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-protocol-types/src/mutation_batch/fault.rs`.
+  - Types: `pub trait StorageFaultSink: Send + Sync { fn latched(&self, store_file: &str, cause: &str); }`; `StoreOpenOptions::with_fault_sink(self, sink: std::sync::Arc<dyn StorageFaultSink>) -> Self`; `pub struct StorageFaultLatch { latched: AtomicBool, sink: Option<Arc<dyn StorageFaultSink>> }` with `pub fn record(&self, store_file: &str, cause: &str)` and `pub fn is_latched(&self) -> bool`; `pub struct StorageFaults` in `storage_faults.rs` with `pub fn record(&self, store_file: &str, since_unix_ms: u64)` and `pub fn snapshot(&self) -> Vec<(String, u64)>`; the certification fault spec gains `action: FaultAction { Abort, IoError }` with default `Abort`.
+  - Wire: the readiness report (`Health` and `/readyz`) gains one process blocker with `graph` empty, `reason_code` `STORAGE_FAULT_LATCHED`, `state` the stored degraded text and `task` the store file name; no new field. Wire change: no (an existing blocker list carries a new reason code).
+  - Refusal triggers: STORAGE_FAULT_LATCHED: a redb commit or the clean-marker fsync of a store returns an I/O error, and every later `begin_write` of that store returns the same code with the file name (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the latch is one monotonic flag that never clears and the process ends by R884.2; the per-graph `ReadinessMachine` is not touched because the blocker is a process blocker.
+  - Storage: n/a: the latch is in memory and the durable marker is owned by R884.2. Migration: none.
+  - Flags: no cargo feature and no knob (the dead report-deadline knob of the draft is dropped because the report is synchronous); included in every build profile.
+  - Semantics: concurrency: `record` is one compare-and-swap on the flag, the first caller wins and publishes to the sink, later callers return at once; idempotency: a repeat `record` for the same store logs and publishes nothing; durability: nothing is written by the latch, the marker file is written by R884.2.
+  - Limits: the failed write is refused at once; at most 100 latched stores appear in the report (the blocker cap `MAX_HEALTH_BLOCKERS`); the readiness probe answers within `observe.health_deadline_ms` (2000 milliseconds).
+  - Observability: log line `storage_fault_latched` at error level with fields `code="STORAGE_FAULT_LATCHED"`, `store` and `trace_id`, once per store; metric `medulla_storage_fault_latched` (gauge, label `store`, value 1); the readiness blocker above.
+  - Security: the blocker holds the store file name and no payload, path prefix or token; the report is readable by the probe on the observability listener as before; tenant isolation: owner store files are engine level and the name carries no tenant data.
+  - Out of scope: the process exit and restart (R884.2), the readiness blocker kind naming (MEDULLA-OBSERVE-R007.6), full-store refusal of the replay ledger (R885.2), classifying non-I/O commit errors, which stay ordinary refusals.
+  - Accept: `cargo test -p medulla-storage --features test-support a_commit_io_error_latches_and_refuses_later_writes`, `cargo test -p medulla-observe storage_faults`, `cargo test -p medulla-server-served-observability-tests a_latched_store_fails_readiness_with_the_store_name`.
+  - Docs: `docs/deployment.md` (readiness and the latched store), `CHANGELOG.md`.
+  - Depends: MEDULLA-OBSERVE-R007.2.
+- [ ] T3137 MEDULLA-DURABLE-KERNEL-R884.2 Latched storage fault exits non-zero so the supervisor restarts the engine.
+  - Files: `crates/medulla-server/src/server_startup.rs`, `crates/medulla-server/src/transport.rs`, `src/main.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-observe/src/registry/warmups.rs`, new: `tests/storage`, new: `tests/storage/test_latched_fault_served.py`.
+  - Types: `pub const EXIT_STORAGE_FAULT: i32 = 74` and `pub fn exit_for_storage_fault(shutdown: &ShutdownCoordinator, persist_dir: &Path, store_file: &str)` in `crates/medulla-server/src/server_startup.rs`; `pub fn take_storage_fault_marker(persist_dir: &Path) -> Option<StorageFaultMarker>` and `pub struct StorageFaultMarker { pub store: String, pub exit_unix_ms: u64 }`; knob field `storage_fault_exit_deadline_ms: u64`.
+  - Wire: the readiness body gains a `warmups` entry named `storage_fault_restart` on the first start after a fault, with `state` `ready` and `reason` the text `<store file> latched at <exit_unix_ms>`; no new field. Wire change: no.
+  - Refusal triggers: none, because the row refuses nothing; new requests after the latch meet a closed accept loop.
+  - Machine: n/a: the existing `ShutdownCoordinator` latch is reused and the process ends in one forward path; no state is added.
+  - Storage: the marker is one JSON file `storage_fault_exit.json` in the persist directory root, written by write to a temporary name then rename, with keys `store` (string) and `exit_unix_ms` (integer). Migration: none.
+  - Flags: knob `storage.fault_exit_deadline_ms` default 30000, range [1000, 300000], unit milliseconds, class Tunable; included in every build profile of the server binary.
+  - Semantics: concurrency: the latch triggers shutdown once through the coordinator's latched flag and starts one watchdog thread through a compare-and-swap; idempotency: a second latch changes nothing and the marker is written once; durability: the marker is renamed into place and its directory is fsynced before the process exits.
+  - Limits: the exit happens within `storage.fault_exit_deadline_ms` (30000 milliseconds) of the latch; the flush of healthy stores shares that budget and the watchdog exits with code 74 when it ends.
+  - Observability: counter `medulla_storage_fault_restarts_total` incremented once per start that finds the marker; log line `storage_fault_exit` at error level with fields `code="STORAGE_FAULT_LATCHED"`, `store` and `exit_code=74`; log line `storage_fault_exit_forced` at error level when the watchdog ends the process.
+  - Security: no scope gates the exit; the marker holds a file name and a time; tenant isolation: the marker names an engine level file and no tenant data, and the readiness body is the same for every tenant.
+  - Out of scope: the latch and the 503 report (R884.1), the supervisor restart policy (owned by the deployment), repair of the faulted file.
+  - Accept: `pytest tests/storage/test_latched_fault_served.py -k test_a_latched_store_fails_health_then_exits`, `cargo test -p medulla-server exit_for_storage_fault`.
+  - Docs: `docs/deployment.md` (exit codes), `CHANGELOG.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R884.1, MEDULLA-DURABLE-KERNEL-R006.3.
+- [ ] T3138 MEDULLA-DURABLE-KERNEL-R030.2 The reserved lease kinds refuse with one declared code, `CONTROL_LEASE_KIND_RESERVED`.
+  - Files: `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-work-types-orchestration/src/control_lease.rs`, `crates/medulla-types/src/lease_vocab.rs`, `tests/test_control_lease_kind_policy.py`.
+  - Types: in `server_error_code.rs` the variant `ControlLeaseKindReserved` with `#[serde(rename = "CONTROL_LEASE_KIND_RESERVED")]` and `as_str` text `CONTROL_LEASE_KIND_RESERVED`, placed after `ControlLeaseExpired` in alphabetical order; in `lease_vocab.rs` `pub const RESERVED_LEASE_KINDS: &[&str] = &[RBAC_ELEVATION_KIND, "action.approval"];`; in `control_lease.rs` the reserved branch returns `format!("CONTROL_LEASE_KIND_RESERVED: control lease kind '{}' is issued only by the governed-action methods", self.kind)` when `RESERVED_LEASE_KINDS.contains(&self.kind.as_str())`.
+  - Wire: the served error set gains the code `CONTROL_LEASE_KIND_RESERVED` for `IssueControlLease`; the text of the refusal for `rbac.elevation` changes from the generic permission prefix to the new code. Wire change: yes (additive code; a client that matched the permission text of this one refusal must match the new code).
+  - Refusal triggers: CONTROL_LEASE_KIND_RESERVED: the request kind is `rbac.elevation` or `action.approval`, for every principal (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`, new variant).
+  - Machine: n/a: the check runs before any lease exists and changes no lifecycle.
+  - Storage: n/a: a refused issue writes no row. Migration: none.
+  - Flags: no cargo feature and no knob; included in every build profile.
+  - Semantics: concurrency is none, the check is a pure function of the kind; idempotency: the same request refuses the same way every time; durability: nothing is written.
+  - Limits: the reserved list holds exactly 2 kinds; the refusal text is at most 256 bytes.
+  - Observability: the refusal is counted by the existing refusal-code counter under the new label value `CONTROL_LEASE_KIND_RESERVED`; no new metric.
+  - Security: the check runs before the per-principal kind policy, so an unrestricted principal and a principal whose policy permits the kind are refused alike; no scope grants the kind; tenant isolation: the check reads no tenant data and a request body tenant that differs from the verified tenant is refused earlier by dispatch.
+  - Out of scope: the governed-action methods that issue these kinds (MEDULLA-ORCH-VOCAB-R821.4), the deletion of `Method::RbacElevation` (MEDULLA-ORCH-VOCAB-R821.11) and the host-start kind (R030.1).
+  - Accept: `cargo test -p medulla-work-types-orchestration control_lease::tests::reserved_kinds_refuse_with_the_declared_code`; `pytest tests/test_control_lease_kind_policy.py -k reserved_kinds_refuse_with_control_lease_kind_reserved`.
+  - Docs: `CHANGELOG.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R030.
+- [ ] T3138 MEDULLA-DURABLE-KERNEL-R885 The request replay store is bounded.
+- [ ] T3139 MEDULLA-DURABLE-KERNEL-R885.1 Replay store retention, size cap and compaction.
+  - Files: `crates/medulla-server-api-knob-config/src/request_replay.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-storage/src/physical/root.rs`, `crates/medulla-store/src/sidecar_store.rs`, `crates/medulla-observe/src/registry/warmups.rs`, `crates/medulla-server-obs/src/obs/otel_export.rs`.
+  - Types: `pub struct ReplayStoreBounds { pub retention_margin_secs: u64, pub compact_free_ratio: f64, pub compact_min_interval_s: u64, pub warn_ratio: f64, pub max_file_bytes: u64 }` built from the engine's `KnobConfig`; `fn after_commit(&self, file_bytes: u64, last_compacted_bytes: u64, last_compacted_at_s: u64, now_s: u64) -> BoundsAction` with `enum BoundsAction { None, Compact, Warn, Full }`; `pub fn compact(&self) -> Result<bool, String>` on `PhysicalStore` and `SidecarStore::compact`.
+  - Wire: n/a: the bound is internal and the report carries an existing warm-up entry. Wire change: no.
+  - Refusal triggers: none, because this row refuses nothing and the full-store refusal belongs to R885.2.
+  - Machine: n/a: the bound is a pure decision function over four numbers.
+  - Storage: the file `request-replay.redb` keeps the table `verified_request_replay` with the keys `accepted_timestamp_high_water`, `handoff_floor` and `handoff/<nonce>`; compaction rewrites the file in place. Migration: none (an existing 3.5 GB file is compacted at its first seal or high-water commit after upgrade).
+  - Flags: knobs `replay.retention_margin_secs` 300, `replay.compact_free_ratio` 0.1, `replay.compact_min_interval_s` 3600, `replay.warn_ratio` 0.8, `replay.max_file_bytes` 1073741824, class Tunable, all in `KNOB_TABLE`; the ledger needs the cargo feature `security`; included in every secure-mode profile.
+  - Semantics: concurrency: compaction runs inside the `advance` mutex of `cover` or inside `seal`, so no second commit runs beside it, and redb takes its own exclusive handle; idempotency: a compaction of a compact file frees nothing and a repeat prune deletes nothing; durability: the compaction returns after the file is synced.
+  - Limits: cap 1073741824 bytes by default and 17179869184 at most; at the cap R885.2 refuses; the warning at 0.8 times the cap, 858993459 bytes by default; at most 1 compaction per 3600 seconds outside a seal.
+  - Observability: gauges `medulla_replay_store_bytes` and `medulla_replay_store_cap_bytes`; counter `medulla_replay_compactions_total`; log line `replay_store_compacted` at info level with fields `before_bytes` and `after_bytes`; warm-up entry `replay_store` with reason `REPLAY_STORE_NEAR_CAP`.
+  - Security: no scope gates the bound; tenant isolation: the ledger keys are nonces that carry no tenant, so pruning and compaction touch no tenant data.
+  - Out of scope: refusing a nonce when the file is full (R885.2), the in-memory cap `MAX_REPLAY_ENTRIES` of 200000 (unchanged), replicating the ledger across nodes.
+  - Accept: `cargo test -p medulla-server-api-knob-config --features security,test-support request_replay`, `cargo test -p medulla-storage --features test-support compact`.
+  - Docs: `docs/deployment.md` (replay store size), `CHANGELOG.md`.
+  - Depends: none.
+- [ ] T3140 MEDULLA-DURABLE-KERNEL-R885.2 Replay store full refusal that does not latch.
+  - Files: `crates/medulla-server-api-knob-config/src/request_replay.rs`, `crates/medulla-server-auth/src/auth.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+  - Types: `ServerErrorCode::ReplayStoreFull => "REPLAY_STORE_FULL"`; `const REPLAY_STORE_FULL: &str = "REPLAY_STORE_FULL"` in `request_replay.rs`; `cover` returns `Err(format!("{REPLAY_STORE_FULL}: {file_bytes} of {cap} bytes"))` when `ReplayStoreBounds::after_commit` returns `Full`.
+  - Wire: a non-mutating request refused by the ledger returns the error text beginning `REPLAY_STORE_FULL:` with the existing refusal shape. Wire change: no (a new code in the closed code list, no new field).
+  - Refusal triggers: REPLAY_STORE_FULL: `cover` finds the timestamp above the high-water, the file at or above `replay.max_file_bytes` after a prune and a compaction, and refuses before it opens a write transaction (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the refusal is a pure function of the file size and the high-water.
+  - Storage: n/a: the refusal writes nothing. Migration: none.
+  - Flags: knob `replay.max_file_bytes` of R885.1 (default 1073741824); included in every secure-mode profile.
+  - Semantics: concurrency: the check runs inside the `advance` mutex of `cover`, so two requests see one size; idempotency: a repeat of the refused request refuses again with the same code until the file shrinks, and a request at or below the high-water needs no commit, so at the cap it is accepted once: `cover` (`crates/medulla-server-api-knob-config/src/request_replay.rs:282`) returns Ok without the size check, then `NonceWindow::admit` (same file, line 80) inserts its nonce into the in-memory `seen` map; a repeat of that nonce is refused by `admit` as a replay. The window is the `NonceWindow` struct (same file, line 61), one per ledger, behind the ledger mutex; it holds at most `MAX_REPLAY_ENTRIES` = 200000 nonces (same file, line 49, evicting the older half and raising the floor at the bound) and drops entries signed before `now - 2 * window` seconds, where `window` is the skew window of the verified request, at most once per clock second; durability: nothing is written and the high-water is unchanged.
+  - Limits: the cap is `replay.max_file_bytes` (1073741824 bytes by default); the refusal is returned within the request, with no wait.
+  - Observability: counter `medulla_replay_store_refusals_total`; log line `replay_store_full` at warn level with fields `file_bytes` and `cap_bytes`, once per 60 seconds; warm-up entry `replay_store` with reason `REPLAY_STORE_FULL`.
+  - Security: the refusal reveals the byte sizes only and no nonce; tenant isolation: the ledger holds no tenant data and the refusal names none.
+  - Out of scope: pruning and compaction (R885.1), the storage latch and the exit (R884.1, R884.2), refusing mutations, which never use this ledger.
+  - Accept: `cargo test -p medulla-server-api-knob-config --features security,test-support a_full_ledger_refuses_without_latching`, `cargo test -p medulla-server-auth --features security,test-support replay`.
+  - Docs: `docs/deployment.md`, `CHANGELOG.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R885.1.
+- [ ] T3141 MEDULLA-DURABLE-KERNEL-R860.8 PostgreSQL wire listener TLS names its aws-lc-rs provider
+  - Files: `crates/medulla-wire/src/pgwire/mod.rs`, `Cargo.toml`, `crates/medulla-wire/Cargo.toml`, `crates/medulla-wire-core/Cargo.toml`, `src/main.rs`
+  - Types: no new public type. In `build_tls_material_blocking` the call `rustls::crypto::ring::default_provider().install_default()` is deleted; the provider is `Arc::new(pgwire::tokio::tokio_rustls::rustls::crypto::aws_lc_rs::default_provider())`; the server config is `ServerConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions()` and the client verifier is `WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)`.
+  - Wire: the TLS key exchange of the listener leads with `X25519MLKEM768`; the PostgreSQL protocol messages are unchanged. Wire change: no.
+  - Refusal triggers: none. The fail-closed error forms for missing or invalid TLS material (`pgwire TLS identity invalid`, `pgwire TLS client CA invalid`) are unchanged and stay `std::io::Error` values at startup.
+  - Machine: n/a: the row builds one TLS configuration at startup and holds no lifecycle.
+  - Storage: n/a: the row reads certificate files and stores nothing. Migration: none.
+  - Flags: cargo feature `pgwire` (root `Cargo.toml`, `crates/medulla-wire/Cargo.toml`, `crates/medulla-wire-core/Cargo.toml`); the dependency feature list of `pgwire` changes from `["server-api", "_ring"]` to `["server-api", "_aws-lc-rs"]` in all three manifests; included in the `full` profile.
+  - Semantics: Concurrency: the TLS material is built once at startup on one blocking worker, before the listener binds. Idempotency: a second build produces an equal configuration and installs nothing process-wide. Durability: n/a for the contract of this row, because the row persists nothing.
+  - Limits: exactly 1 ALPN token (`postgresql`); 2 files read once (3 with a client CA); the build runs on one blocking worker with no added time bound.
+  - Observability: n/a: the row adds no metric; a startup failure keeps its existing `std::io::Error` text in the startup log.
+  - Security: the listener keeps its loopback and TLS policy and the SCRAM requirement; the provider is explicit so no other component's process default can weaken it, and the tenant isolation of a connection is unchanged because it is decided after the TLS handshake by the SCRAM identity.
+  - Out of scope: outbound TLS clients are R886.1 to R886.5; the process-wide default provider for other listeners is CONTRACT-R065.8.
+  - Accept: `cargo test -p medulla-wire --features pgwire tls_policy_tests`; `cargo tree -p medulla-wire --features pgwire -e features -i rustls` shows `aws-lc-rs` and no `ring`.
+  - Docs: `docs/security/tls.md` (the listener provider).
+  - Depends: MEDULLA-DURABLE-KERNEL-R860.1, MEDULLA-DURABLE-KERNEL-R860.7.
+- [ ] T3142 MEDULLA-DURABLE-KERNEL-R886 Outbound TLS clients name their crypto provider (rollup)
+- [ ] T3143 MEDULLA-DURABLE-KERNEL-R886.1 One explicit outbound TLS client configuration
+  - Files: new: `crates/medulla-outbound-tls`, new: `crates/medulla-outbound-tls/src`, new: `crates/medulla-outbound-tls/Cargo.toml`, new: `crates/medulla-outbound-tls/src/lib.rs`, new: `crates/medulla-outbound-tls/src/tests.rs`, new: `crates/medulla-federation/src/outbound_tls.rs`, `crates/medulla-federation/src/lib.rs`, `crates/medulla-federation/Cargo.toml`, `Cargo.toml` (workspace member list).
+  - Types: `pub fn provider() -> std::sync::Arc<rustls::crypto::CryptoProvider>`; `pub fn client_config(ca_files: &[std::path::PathBuf]) -> Result<rustls::ClientConfig, OutboundTlsRefusal>`; `pub fn client_config_with_provider(provider: std::sync::Arc<rustls::crypto::CryptoProvider>, ca_files: &[std::path::PathBuf]) -> Result<rustls::ClientConfig, OutboundTlsRefusal>`; `pub fn operator_ca_certificates(ca_files: &[std::path::PathBuf]) -> Result<Vec<rustls::pki_types::CertificateDer<'static>>, OutboundTlsRefusal>`; `pub enum OutboundTlsRefusal { CaUnreadable { path: String, cause: String }, CaInvalid { path: String, cause: String }, ProtocolVersions { cause: String } }` with `pub fn code(&self) -> &'static str` returning the three codes of Refuses.
+  - Wire: n/a: an in-process library with no served method. Wire change: no.
+  - Refusal triggers: OUTBOUND_TLS_CA_UNREADABLE: `std::fs::read` of an operator CA file returns an error (declared in `crates/medulla-outbound-tls/src/lib.rs`); OUTBOUND_TLS_CA_INVALID: the file is larger than 1048576 bytes, holds a malformed PEM block, holds a certificate that `RootCertStore::add` refuses, or holds no certificate (declared in `crates/medulla-outbound-tls/src/lib.rs`); OUTBOUND_TLS_PROTOCOL_VERSIONS: `with_safe_default_protocol_versions` returns an error for the given provider (declared in `crates/medulla-outbound-tls/src/lib.rs`).
+  - Machine: n/a: a pure builder with no lifecycle states.
+  - Storage: n/a: nothing is stored; the CA files are read-only inputs. Migration: none.
+  - Flags: cargo features `outbound-tls` (default on) and `outbound-tls-object-store` (off unless `blob-s3` or the iceberg feature is on) of `crates/medulla-federation/Cargo.toml`; knob `tls.operator_ca_file` (default unset, owned by R886.2); included in every build profile that enables `blob-s3`, `federation-search` or `iceberg-federation`.
+  - Semantics: concurrency: the functions hold no lock and share no state, so any number of clients build in parallel; idempotency: the same inputs return a configuration with the same trust anchors and the same group order, and a repeat has no side effect; durability: nothing is written.
+  - Limits: each CA file at most 1048576 bytes and at most 256 certificates per file; a file over either bound refuses with OUTBOUND_TLS_CA_INVALID before any parse of the excess; at most 16 CA files per call.
+  - Observability: log line `outbound_tls_config_built` at debug level with fields `ca_files` and `certificates`; log line `outbound_tls_refused` at warn level with fields `code` and `path`; no metric.
+  - Security: no scope gates the call because it runs before any request; tenant isolation: one trust set serves every tenant and the crate reads no tenant data and holds no client certificate.
+  - Out of scope: the operator CA knob and its loader (R886.2), the S3 clients (R886.3), the NL endpoint client (R886.4), the iceberg client (R886.5).
+  - Accept: `cargo test -p medulla-outbound-tls --lib`, `cargo clippy -p medulla-outbound-tls --all-targets -- -D warnings`, `cargo check -p medulla-federation --features outbound-tls`.
+  - Docs: `docs/deployment.md` (operator CA file and the hybrid group), `CHANGELOG.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R860.7.
+- [ ] T3144 MEDULLA-DURABLE-KERNEL-R886.2 The operator CA file is one engine knob
+  - Files: `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-server-api/src/state.rs`, `src/main.rs`, new: `crates/medulla-outbound-tls/src/lib.rs`.
+  - Types: `pub fn load_tls_operator_ca_file(args: &[String], env: impl Fn(&str) -> Option<String>) -> Result<Option<std::path::PathBuf>, KnobRefusal>`; `pub fn install_tls_operator_ca_file(path: Option<std::path::PathBuf>)`; `pub fn tls_operator_ca_file() -> Option<&'static std::path::Path>`; in `medulla-outbound-tls`: `pub fn set_operator_ca_file(path: Option<std::path::PathBuf>)` and `pub fn operator_ca_file() -> Option<std::path::PathBuf>`.
+  - Wire: n/a: a startup knob with no served method. Wire change: no.
+  - Refusal triggers: KNOB_INVALID: the value is a relative path, is longer than 4096 bytes or holds a control character (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: a value read once at startup.
+  - Storage: n/a: the path is process configuration and nothing is stored. Migration: none.
+  - Flags: knob `tls.operator_ca_file` (path value, default unset), command line `--knob tls.operator_ca_file=<path>`, environment `MEDULLA_TLS_OPERATOR_CA_FILE`; the command line wins over the environment; included in every build profile of the server binary.
+  - Semantics: concurrency: one write at startup into a `OnceLock` slot before any listener binds, then lock-free reads; idempotency: a second install keeps the first value (first install wins, as `install` of the scalar knobs); durability: nothing is written.
+  - Limits: the value is at most 4096 bytes; a longer value refuses KNOB_INVALID at startup and the engine exits before binding.
+  - Observability: log line `tls_operator_ca_file_installed` at info level with field `path`; no metric.
+  - Security: the knob is read from the operator command line or environment only and never from a request; tenant isolation: the path is process wide, so every tenant shares one operator trust set and no request can change it.
+  - Out of scope: reading and parsing the file (R886.1), the per-engine configuration rule for scalar knobs (R888), which leaves this slot process wide because outbound clients sit below the server state.
+  - Accept: `cargo test -p medulla-server-api-knob-config --features test-support tls_operator_ca_knob_tests`.
+  - Docs: `docs/deployment.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R886.1.
+- [ ] T3145 MEDULLA-DURABLE-KERNEL-R886.3 The S3 object-store clients run on the explicit configuration
+  - Files: new: `crates/medulla-federation/src/outbound_tls`, new: `crates/medulla-federation/src/outbound_tls/object_store_connector.rs`, new: `crates/medulla-federation/src/outbound_tls/tests.rs`, `crates/medulla-persistence/src/object_store_backend/client.rs`, `crates/medulla-persistence/src/object_store_backend/mod.rs`, `crates/medulla-persistence/src/object_store_backend/tests.rs`, `crates/medulla-server-blob/src/blob/s3.rs`, `crates/medulla-persistence-ops/src/cold_tier_impl.rs`, `crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs`.
+  - Types: `pub struct ObjectStoreTlsConnector { ca_files: Vec<std::path::PathBuf> }` implementing `object_store::client::HttpConnector`; `pub fn s3_builder_from_env(ca_files: &[std::path::PathBuf]) -> Result<object_store::aws::AmazonS3Builder, OutboundTlsRefusal>`; `pub enum ConnectorRefusal { OptionRefused { option: String }, Tls(OutboundTlsRefusal) }`.
+  - Wire: n/a: an in-process client with no served method. Wire change: no.
+  - Refusal triggers: OUTBOUND_TLS_CLIENT_OPTION_REFUSED: the builder sets `allow_invalid_certificates` or `proxy_ca_certificate` (declared in `crates/medulla-federation/src/outbound_tls/object_store_connector.rs`); OBJECT_STORE_CLIENT_INVALID: the connector build returns any `ConnectorRefusal`, including a CA code of R886.1 (declared in `crates/medulla-persistence/src/object_store_backend/mod.rs`).
+  - Machine: n/a: a builder with no lifecycle states.
+  - Storage: n/a: object data layout is unchanged. Migration: none.
+  - Flags: cargo feature `outbound-tls-object-store` of `crates/medulla-federation/Cargo.toml`, implied by `blob-s3`; knob `tls.operator_ca_file` of R886.2; included in every build profile that enables `blob-s3`.
+  - Semantics: concurrency: each client owns its HTTP pool and the connector shares nothing mutable; idempotency: building twice from the same environment returns two equal configurations; durability: nothing is written by the build.
+  - Limits: request timeout, connect timeout and pool size carry over unchanged from the builder; no new bound; an `allow_http` endpoint is accepted only for a loopback address (127.0.0.0/8 or ::1) and refuses OBJECT_STORE_CLIENT_INVALID for any other address.
+  - Observability: log line `object_store_tls_connector_built` at debug level with fields `endpoint_host` and `https_only`; no metric.
+  - Security: the S3 credentials come from the process environment as before and are never logged; tenant isolation: the connector builds a transport only and tenant prefixes stay in the object key layer of the callers.
+  - Out of scope: the shared configuration and the CA parse (R886.1), the NL client (R886.4), the iceberg client (R886.5).
+  - Accept: `cargo test -p medulla-federation --features outbound-tls-object-store the_s3_builder_builds_without_a_process_default_provider`, `cargo test -p medulla-persistence --features test-support the_object_store_client_builds_without_a_process_default_provider`, `cargo test -p medulla-server-blob --features blob-s3 the_chunk_client_builds_without_a_process_default_provider`.
+  - Docs: `docs/deployment.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R886.1, MEDULLA-DURABLE-KERNEL-R886.2.
+- [ ] T3146 MEDULLA-DURABLE-KERNEL-R886.4 The natural-language endpoint client names its provider
+  - Files: `crates/medulla-nlq/src/nl.rs`, `crates/medulla-nlq/Cargo.toml`, `crates/medulla-h-query-read/src/nl.rs`.
+  - Types: `fn tls_config(endpoint_ca: Option<&std::path::Path>, operator_ca: Option<&std::path::Path>) -> Result<std::sync::Arc<rustls::ClientConfig>, OutboundTlsRefusal>` in `crates/medulla-nlq/src/nl.rs`, called by `build_agent`; `UreqNlPlanner::with_operator_ca_file(self, path: Option<std::path::PathBuf>) -> Self` keeps its signature.
+  - Wire: n/a: an outbound client with no served method. Wire change: no.
+  - Refusal triggers: OUTBOUND_TLS_CA_UNREADABLE: the endpoint or operator CA file cannot be read (declared in `crates/medulla-outbound-tls/src/lib.rs`); OUTBOUND_TLS_CA_INVALID: the file is malformed, empty or over 1048576 bytes (declared in `crates/medulla-outbound-tls/src/lib.rs`).
+  - Machine: n/a: a builder with no lifecycle states.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Flags: cargo feature `rustls-no-provider` on the HTTP client dependency in `crates/medulla-nlq/Cargo.toml` replaces its default provider feature; knob `tls.operator_ca_file` of R886.2; included in every build profile that enables the natural-language planner.
+  - Semantics: concurrency: each planner call builds its agent from an `Arc` configuration with no shared mutable state; idempotency: a repeat call builds an equal agent; durability: nothing is written.
+  - Limits: proxy, redirect and timeout settings are unchanged from the existing agent (redirects 0, request timeout as `UreqNlPlanner` sets it); CA files are bounded by R886.1 at 1048576 bytes.
+  - Observability: log line `nl_endpoint_client_built` at debug level with field `ca_files`; a refusal logs `outbound_tls_refused` of R886.1.
+  - Security: certificate and hostname verification stay mandatory and no verifier override exists; tenant isolation: the client carries the prompt of one request and shares no connection state across tenants because each call builds its own agent.
+  - Out of scope: the configuration builder (R886.1), the knob (R886.2), the S3 and iceberg clients (R886.3, R886.5).
+  - Accept: `cargo test -p medulla-nlq the_endpoint_client_builds_without_a_process_default_provider`.
+  - Docs: `docs/deployment.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R886.1, MEDULLA-DURABLE-KERNEL-R886.2.
+- [ ] T3147 MEDULLA-DURABLE-KERNEL-R886.5 The iceberg object I/O client runs on the explicit configuration
+  - Files: `crates/medulla-sql/src/sql/iceberg_federation.rs`, `crates/medulla-sql/Cargo.toml`, `Cargo.toml` (patch table), `vendor/security-patches/iceberg-storage-opendal-0.10.1`, `vendor/security-patches/opendal-core-0.57.0`.
+  - Types: `fn iceberg_object_client(ca_files: &[std::path::PathBuf]) -> Result<reqwest::Client, IcebergObjectClientError>` in `crates/medulla-sql/src/sql/iceberg_federation.rs`; `pub enum IcebergObjectClientError { Tls(OutboundTlsRefusal), Build { cause: String } }`; the vendored factory gains `OpenDalResolvingStorageFactory::with_s3_http_client(self, client: reqwest::Client) -> Self`.
+  - Wire: n/a: an outbound client with no served method. Wire change: no.
+  - Refusal triggers: OUTBOUND_TLS_CA_UNREADABLE: the operator CA file cannot be read (declared in `crates/medulla-outbound-tls/src/lib.rs`); OUTBOUND_TLS_CA_INVALID: the file is malformed, empty or over 1048576 bytes (declared in `crates/medulla-outbound-tls/src/lib.rs`); ICEBERG_OBJECT_CLIENT_BUILD: the HTTP client builder returns an error for the preconfigured TLS backend (declared in `crates/medulla-sql/src/sql/iceberg_federation.rs`).
+  - Machine: n/a: a builder with no lifecycle states.
+  - Storage: n/a: table data layout is unchanged. Migration: none.
+  - Flags: cargo feature `iceberg-federation` of `crates/medulla-sql/Cargo.toml` (it keeps `dep:rustls`); knob `tls.operator_ca_file` of R886.2; the two vendored patches are recorded in each crate's `PATCHES.md`; included in every build profile that enables `sql`.
+  - Semantics: concurrency: one client per catalog connection, shared by that catalog's object operators and never across catalogs; idempotency: connecting twice builds two equal clients; durability: nothing is written by the build.
+  - Limits: the HTTP client keeps the storage defaults (connect timeout 10 seconds, idle pool 90 seconds); CA files are bounded by R886.1 at 1048576 bytes.
+  - Observability: log line `iceberg_object_client_built` at debug level with field `catalog`; a refusal logs `outbound_tls_refused` of R886.1 or `iceberg_object_client_refused` at warn level with field `code`.
+  - Security: object credentials come from the catalog configuration as before; tenant isolation: the client is built per catalog connection and the catalog belongs to one tenant graph, so no connection or credential crosses tenants.
+  - Out of scope: the configuration builder (R886.1), the knob (R886.2), S3 object-store clients (R886.3).
+  - Accept: `cargo test -p medulla-sql --features sql the_iceberg_object_client_builds_without_a_process_default_provider`, `cargo test -p medulla-sql --features sql iceberg_s3_object_io_goes_through_the_injected_client`.
+  - Docs: `docs/deployment.md`, `vendor/security-patches/iceberg-storage-opendal-0.10.1/PATCHES.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R886.1, MEDULLA-DURABLE-KERNEL-R886.2.
+- [ ] T3148 MEDULLA-DURABLE-KERNEL-R867.1 A workstream's token spend is a capacity cell with a hard ceiling (rollup).
+- [ ] T3149 MEDULLA-DURABLE-KERNEL-R867.1.1 Model: the SpendTokens class, the consumed counter and the ceiling denial.
+  - Files: `crates/medulla-mutation-types/src/capacity_lease.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
+  - Types: `CapacityResourceClass::SpendTokens` (serde `spend_tokens`); `CapacityCell.consumed: u64` with `#[serde(default)]`; `CapacityDenial::CeilingExceeded { capacity: u64, consumed: u64, leased: u64, requested: u64 }`; `pub enum SpendVerdict { Within, Warn, Exceeded }`; `CapacityCell::spend_remaining(&self, already_leased: u64) -> u64`; `CapacityCell::spend_verdict(&self, already_leased: u64, min_reservation: u64, warn_ppm: u64) -> SpendVerdict`.
+  - Wire: `CapacityStatus` for a spend cell answers `{capacity, consumed, leased, remaining, verdict}` with `verdict` as `within`, `warn` or `exceeded`; the cell record gains `consumed`; the denial serializes as `{"reason":"ceiling_exceeded", capacity, consumed, leased, requested}`. Wire change: yes.
+  - Refusal triggers: SPEND_CAP_EXCEEDED: the requested amount is above `capacity - consumed - leased` on a `SpendTokens` cell (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); PRIORITY_NOT_ALLOWED_FOR_RESOURCE: a `SpendTokens` cell receives a priority other than `Orchestration` (declared in `crates/medulla-mutation-types/src/capacity_lease.rs`).
+  - Machine: n/a: the lease machine of MEDULLA-PLACEMENT-R786.2 is unchanged and this row adds no state.
+  - Storage: the cell row stays in the redb table `capacity_cells` with key `(scope, cell_id)` and a `rmp_serde::to_vec_named` value that gains the field `consumed`; a record written before the change reads `consumed` as 0. Migration: none, because the field is `#[serde(default)]`; a binary older than this row rejects a record that carries the field, so the downgrade rule is restore from backup.
+  - Flags: knobs `spend.min_reservation` (default 1000, range 1 to 10000000, unit tokens, Tunable) and `spend.warn_ppm` (default 200000, range 0 to 1000000, unit ppm, Tunable) in `crates/medulla-server-api-knob-config/src/knob_config.rs`; each engine reads them from its own `KnobConfig` and passes them as arguments to `spend_verdict`, so no static holds a spend knob, and two engines in one process keep their own values (MEDULLA-DURABLE-KERNEL-R888, test `tests/two_engines_one_process.rs::two_engines_keep_their_own_limits_and_registries`); included in every profile that includes the `coordination` capability family.
+  - Semantics: concurrency: the pricing runs inside the capacity store write transaction that serializes writers of one scope; idempotency: a replay with the same `(tenant_ref, idempotency_key)` returns the stored lease and never prices again; durability: the cell and lease rows are on disk in the same redb commit when the call returns.
+  - Limits: `consumed` may exceed `capacity` only by an overshoot settled by MEDULLA-DURABLE-KERNEL-R867.1.2; `available_for` saturates at 0; `requested` of 0 is refused by the existing lease validation.
+  - Observability: the metric `medulla_capacity_denied_total` (labels `resource_class`, `reason`) counts `ceiling_exceeded` with `resource_class` `spend_tokens`, and the audit record of the denial carries the four denial numbers.
+  - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
+  - Out of scope: settlement (MEDULLA-DURABLE-KERNEL-R867.1.2), the commit wiring (MEDULLA-DURABLE-KERNEL-R867.1.3) and the code registration (MEDULLA-DURABLE-KERNEL-R867.1.4).
+  - Accept: `cargo test -p medulla-mutation-types spend_cell_available_subtracts_consumed_and_leased_and_ceiling_denial_is_typed`.
+  - Docs: `specs/durable-graph-kernel/data-model.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R867.
+- [ ] T3150 MEDULLA-DURABLE-KERNEL-R867.1.2 Behavior: reserve at admission, settle at the terminal commit, charge unknown usage in full.
+  - Files: `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`, `crates/medulla-work-store/src/redb_store/work_item/commit.rs`, `crates/medulla-work-types-orchestration/src/run_completion.rs`, `crates/medulla-work-store/src/redb_store/work_item/dispatch.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, new: `crates/medulla-server-store-tests/src/split_tests/spend_settlement_tests.rs`.
+  - Types: `pub fn settle_spend(rows: &ScopedRows, lease_id: &str, usage: Option<&RunUsage>, now_ms: u64) -> Result<SpendSettlement, String>` in `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; `pub struct SpendSettlement { charged: u64, overshoot_tokens: u64 }`; `pub fn charged_tokens(usage: Option<&RunUsage>, reservation: u64) -> u64` returning `usage.total_tokens`, else `input_tokens + output_tokens` when both are present, else `reservation`; the transition record gains `overshoot_tokens: u64` with `#[serde(default)]`.
+  - Wire: the lease record and transition record gain optional numeric fields only; no request field changes. Wire change: yes.
+  - Refusal triggers: SPEND_CELL_UNSET: the lease names a `SpendTokens` cell id that has no row in `capacity_cells` for the caller's scope (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: the lease machine of MEDULLA-PLACEMENT-R786.2 takes the existing `release` event on the Held state and the `expire` event on reclaim; no state or edge is added; a settle on a lease already Released or Expired is a no-op that returns the stored `SpendSettlement`.
+  - Storage: the lease key `(scope, lease_id)` in `capacity_leases` and the cell key `(scope, cell_id)` in `capacity_cells` change in one redb write transaction with one audit-chain entry. Migration: none.
+  - Flags: knob `spend.lease_ttl_ms` (default 604800000, range 3600000 to 2592000000, unit ms, Tunable) in `crates/medulla-server-api-knob-config/src/knob_config.rs`.
+  - Semantics: concurrency: the settle runs inside the terminal commit write transaction of the work-item shard, so two commits of one item serialize on that transaction; idempotency: the key `spend:<run_id>` makes a replayed terminal commit settle once and return the stored result; durability: the terminal row, the lease release and the `consumed` update are one redb commit.
+  - Limits: a usage above the reservation is charged in full with no cap; the reservation is bounded by the cell capacity; the lease TTL is 604800000 ms by default and an expired lease charges its whole amount at reclaim.
+  - Observability: the metric `medulla_spend_charged_tokens_total` (labels `outcome`: `known`, `unknown`, `overshoot`, `abandoned`) and the audit entry field `overshoot_tokens`.
+  - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
+  - Out of scope: pricing and the denial (MEDULLA-DURABLE-KERNEL-R867.1.1), cache or reasoning token counters (none exist in `RunUsage`) and the cap change (UpdateCapacityCell, MEDULLA-DURABLE-KERNEL-R867).
+  - Accept: `cargo test -p medulla-server-store-tests terminal_commit_settles_usage_overshoot_unknown_and_replay_once`.
+  - Docs: `specs/durable-graph-kernel/data-model.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R867.1.1, MEDULLA-DURABLE-KERNEL-R028.6, MEDULLA-PLACEMENT-R786.2.
+- [ ] T3151 MEDULLA-DURABLE-KERNEL-R867.1.3 Wiring: settlement inside the commit transaction and the status read.
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/commit.rs`, `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`, `crates/medulla-server-router/src/dispatch/request_boundary.rs`, `crates/medulla-work-store/src/redb_store/work_item/dispatch.rs`, new: `tests/durable/test_spend_ceiling_served.py`.
+  - Types: the terminal path in `crates/medulla-work-store/src/redb_store/work_item/commit.rs` calls `settle_spend` (MEDULLA-DURABLE-KERNEL-R867.1.2) with the item's `spend_lease_id`; the metadata key `spend_lease_id` is a string of at most 128 bytes written by `CasWorkItemMetadata`; `CapacityStatus` for a spend cell returns the fields of MEDULLA-DURABLE-KERNEL-R867.1.1.
+  - Wire: no new method; `CommitWorkItemResult` and `CapacityStatus` keep their request fields and the status answer carries the spend fields. Wire change: no.
+  - Refusal triggers: SPEND_CELL_UNSET: the terminal path reads a `spend_lease_id` whose cell row is absent (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the work-item machine and the lease machine are unchanged.
+  - Storage: no new table; the settle writes `capacity_leases` and `capacity_cells` rows inside the existing work-item write transaction. Migration: none.
+  - Flags: none beyond the knobs of MEDULLA-DURABLE-KERNEL-R867.1.1; the row is in every profile that serves `CommitWorkItemResult`.
+  - Semantics: concurrency: one `commit_audited` write transaction holds both families, so no reader sees a committed terminal row with an unsettled lease; idempotency: the terminal commit replay returns the stored result and settles zero; durability: a restart between lease and commit loses nothing because the lease row is already on disk and the settle is part of the later commit.
+  - Limits: `spend_lease_id` at most 128 bytes; a longer value is refused by the existing metadata bound; one settle per terminal commit.
+  - Observability: the trace event `work_item.spend_settled` with fields `run_id`, `lease_id`, `charged` and `overshoot_tokens`.
+  - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
+  - Out of scope: the settlement arithmetic (MEDULLA-DURABLE-KERNEL-R867.1.2) and the arbora operation that forwards the status (ARBORA-HOST-R031.2).
+  - Accept: `python3 -m pytest tests/durable/test_spend_ceiling_served.py -k test_commit_settles_the_cell_in_the_same_transaction_after_a_restart`.
+  - Docs: n/a: no document changes beyond this spec.
+  - Depends: MEDULLA-DURABLE-KERNEL-R867.1.2.
+- [ ] T3152 MEDULLA-DURABLE-KERNEL-R867.1.4 Refusal: the ceiling denial and its registered code.
+  - Files: `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-mutation-types/src/capacity_lease.rs`, new: `crates/medulla-server-served-tests/src/split_tests/spend_ceiling_served_tests.rs`.
+  - Types: `ServerErrorCode::SpendCapExceeded => "SPEND_CAP_EXCEEDED"` and `ServerErrorCode::SpendCellUnset => "SPEND_CELL_UNSET"` in `crates/medulla-types-contract/src/contract/server_error_code.rs`; the `METHOD_PREFIXES` entries `("AcquireCapacity", &["PRIORITY_NOT_ALLOWED_FOR_RESOURCE", "SPEND_CAP_EXCEEDED"])`, `("CommitWorkItemResult", &["SPEND_CELL_UNSET"])` and `("ReclaimExpiredCapacity", &["SPEND_CELL_UNSET"])` in `crates/medulla-capabilities/src/error_routing.rs`.
+  - Wire: two codes join the closed code set and the generated per-method code lists of three methods. Wire change: yes.
+  - Refusal triggers: SPEND_CAP_EXCEEDED: the denial `CeilingExceeded` is returned by `apply` for a `SpendTokens` cell (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); PRIORITY_NOT_ALLOWED_FOR_RESOURCE: a `SpendTokens` cell receives a priority other than `Orchestration` (declared in `crates/medulla-mutation-types/src/capacity_lease.rs`); SPEND_CELL_UNSET: a settle names a missing cell (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the row registers codes and defines no lifecycle.
+  - Storage: n/a: a denial writes no row. Migration: none.
+  - Flags: n/a: the codes have no switch and ship in every profile.
+  - Semantics: concurrency: a denial is computed inside the capacity write transaction and commits nothing; idempotency: the same request denied again returns the same denial numbers while the cell is unchanged; durability: nothing is written on a denial, so a restart shows the same cell and leases.
+  - Limits: the denial detail carries four u64 numbers and no free text; the refusal line is at most 256 bytes.
+  - Observability: the metric `medulla_capacity_denied_total` with `reason` `ceiling_exceeded`, and the served error `SPEND_CAP_EXCEEDED` in the request log.
+  - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
+  - Out of scope: the pricing rule (MEDULLA-DURABLE-KERNEL-R867.1.1) and the arbora error mapping (ARBORA-HOST-R031.2).
+  - Accept: `cargo test -p medulla-capabilities capacity_methods_list_the_spend_codes`; `cargo test -p medulla-server-served-tests denial_changes_no_lease_and_no_consumed`.
+  - Docs: n/a: the generated contract lists the codes and no hand-written page changes.
+  - Depends: MEDULLA-DURABLE-KERNEL-R867.1.3.
+- [ ] T3153 MEDULLA-DURABLE-KERNEL-R867.1.5 Hot-path proof: three runs reach the cap and the fourth is refused.
+  - Files: new: `tests/durable/test_spend_ceiling_served.py`, `tests/durable/__init__.py`.
+  - Types: n/a: the row adds a test and no type.
+  - Wire: n/a: the test uses the served methods of MEDULLA-DURABLE-KERNEL-R867.1.1 to R867.1.4 unchanged. Wire change: no.
+  - Refusal triggers: SPEND_CAP_EXCEEDED: the fourth reservation of 400000 against `capacity - consumed - leased` = 1000000 - 650000 - 0 = 350000 (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the test drives existing machines.
+  - Storage: n/a: the test reads cells through `CapacityStatus` only. Migration: none.
+  - Flags: n/a: the test runs in the L4 served profile.
+  - Semantics: concurrency: the three runs commit one after another and the fourth reservation arrives after the third commit; idempotency: each reservation uses the key `spend:<run_id>` and a repeated call returns the stored lease; durability: step 7 restarts the engine between steps 4 and 5 and the numbers are identical.
+  - Limits: the cell capacity is 1000000 tokens, reservations are 300000, 300000, 300000, 400000 and 300000, and the warn threshold is 200000 ppm of capacity.
+  - Observability: the test asserts the `verdict` field of `CapacityStatus` (`warn` after step 4).
+  - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
+  - Out of scope: the unit and store-level proofs (MEDULLA-DURABLE-KERNEL-R867.1.1 and R867.1.2).
+  - Accept: `python3 -m pytest tests/durable/test_spend_ceiling_served.py -k test_spend_cell_is_a_hard_ceiling_across_three_runs`.
+  - Docs: n/a: no document changes beyond this spec.
+  - Depends: MEDULLA-DURABLE-KERNEL-R867.1.1, MEDULLA-DURABLE-KERNEL-R867.1.2, MEDULLA-DURABLE-KERNEL-R867.1.3, MEDULLA-DURABLE-KERNEL-R867.1.4.
+- [ ] T3154 [US6] MEDULLA-DURABLE-KERNEL-R083.10 Recallable cold history for the KV-cache tier (rollup)
+- [ ] T3155 [US6] MEDULLA-DURABLE-KERNEL-R083.10.1 Model: the recall record ties exact details to a block hash and a graph version
+  - Files: `crates/medulla-kvcache/src/recall.rs` (new: `new: crates/medulla-kvcache/src/recall.rs`), `crates/medulla-kvcache/src/lib.rs`, `crates/medulla-kvcache/src/version.rs`, `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-work-types/src/memory.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`, `src/main.rs`
+  - Types: `pub struct KvRecallRecord { pub key: KvBlockKey, pub graph_version: DataVersion, pub text: String, pub digest: String }` (serde, `deny_unknown_fields`); `KvRecallRecord::new(key: KvBlockKey, graph_version: DataVersion, text: String, max_bytes: usize) -> Result<KvRecallRecord, KvTierError>`; `pub fn recall_digest(text: &str) -> String` (lowercase SHA-256 hex, 64 characters); `pub trait RecallFactSink: Send + Sync { fn remember(&self, record: &KvRecallRecord) -> Result<(), String>; fn find(&self, key: &KvBlockKey, graph_version: Option<DataVersion>) -> Result<Option<KvRecallRecord>, String>; }`; `KvCacheStore::store_recall(&self, record: KvRecallRecord) -> Result<(), KvTierError>`; `KvCacheStore::recall_of(&self, key: &KvBlockKey) -> Option<KvRecallRecord>`.
+  - Wire: `PUT /kv/recall/<hash>` with the headers `x-medulla-model-id`, `x-medulla-model-version` and `x-medulla-data-version` and the JSON body `{"text": str}`; the answer is 200 with `{"digest": str, "graph_version": u64}`. Wire change: yes (one new route; no released route changes).
+  - Refusal triggers: KV_RECALL_INVALID: the body is not JSON with a `text` field, the text is empty, longer than `kvcache.recall_max_bytes`, or not UTF-8, the data-version header is absent, or a record under the same key and graph version holds another digest (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: a record is written once per key and graph version and never changes state afterwards.
+  - Storage: one `MemoryRecord` of kind `MemoryKind::Fact` in the memory surface of the caller's tenant; `provenance_key` is the block hash, `pattern_key` is `kv-recall:<model_version>:<graph_version>`, `text` is the exact details, and `memory_id` is `kvr-` followed by the first 32 hex characters of the SHA-256 of `<model_id>:<pattern_key>:<hash>`. No table and no second store. Migration: none.
+  - Flags: cargo feature `kvcache-server` (crate `medulla-wire-msg`) with `redb` for the durable fact; the `full` profile includes it; knob `kvcache.recall_max_bytes` of R083.10.5.
+  - Semantics: Concurrency: the memory surface serializes writes by `memory_id`, so two puts of one key and graph version run one after the other. Idempotency: the `memory_id` is derived from the key, so a replay with the same text answers the same 200 and writes nothing new. Durability: the 200 is returned after `MemoryRemember` has committed the fact.
+  - Limits: text from 1 to `kvcache.recall_max_bytes` bytes (default 1048576); a text of exactly the bound is stored and a text of one byte more refuses.
+  - Observability: `medulla_kvcache_recall_total{event="stored"}` and the log line `kvcache_recall_stored` with the fields `hash` and `graph_version` (R083.10.7 owns the counter).
+  - Security: the bearer guard of `handle` covers the route; the fact is written under the tenant of the verified bearer, and a read returns only records of that tenant.
+  - Out of scope: retirement is R083.10.2; the recall read is R083.10.3; the knob and the client methods are R083.10.5; the codes are R083.10.6.
+  - Accept: `cargo test -p medulla-kvcache recall`; `cargo test -p medulla-wire-msg --features kvcache-server recall`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.1.
+- [ ] T3156 [US6] MEDULLA-DURABLE-KERNEL-R083.10.2 Behavior: a block with a stored record may leave the block tiers
+  - Files: `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `crates/medulla-wire-msg/src/kvcache_http/shared_store.rs`, `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-kvcache/src/tiered.rs`, `crates/medulla-kvcache/tests/recall.rs` (new: `new: crates/medulla-kvcache/tests/recall.rs`), `tests/kvcache_http_served.rs`
+  - Types: `pub struct RetireOutcome { pub freed_bytes: u64, pub renditions: u8 }`; `SharedKvStoreBackend::retire_block(&mut self, hash: &str) -> Result<RetireOutcome, KvTierError>`; `KvCacheStore::retire(&self, hash: &str) -> Result<RetireOutcome, KvTierError>`; route `POST /kv/retire/<hash>`.
+  - Wire: `POST /kv/retire/<hash>` with the model headers; the answer is 200 with `{"retired": true, "freed_bytes": u64}`. Wire change: yes (one new route).
+  - Refusal triggers: KV_RECALL_RECORD_REQUIRED: no recall record exists for the block key, so retiring would lose its content (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: block states Resident (any rung, any rendition) and Retired (in no rung, record kept). Edges: Resident to Retired on a retire with a record; Retired to Retired on a repeated retire; Retired to Resident on an ordinary block put. Guard: a record exists. Timeout: none. Illegal pair: a retire of a block with no record refuses `KV_RECALL_RECORD_REQUIRED` and the block stays Resident.
+  - Storage: removes the `raw`, `q8` and `k2v1-g128` keys of the hash (`rendition_key` of R083.9.2) from the hot, warm and cold rungs through `TieredCache::evict`; the recall fact is not touched. Migration: none.
+  - Flags: cargo feature `kvcache-server`; `full` profile.
+  - Semantics: Concurrency: `retire_block` runs under the same store lock as a block put, so a retire and a put of one hash run one after the other. Idempotency: a second retire of a Retired block answers `{"retired": true, "freed_bytes": 0}`. Durability: the cold-rung removal is committed before the 200.
+  - Limits: one block per call and at most 3 renditions per block; the call frees at most the bytes the block holds.
+  - Observability: `medulla_kvcache_recall_total{event="retired"}`; log line `kvcache_block_retired` with the fields `hash` and `freed_bytes`.
+  - Security: bearer guard; the record lookup and the eviction run for the tenant of the bearer, and a tenant never retires another tenant's block because block keys carry the model identity of the caller's session.
+  - Out of scope: the record write is R083.10.1; the session bound that calls `retire_block` is R083.10.4.
+  - Accept: `cargo test -p medulla-kvcache --test recall retire_needs_a_record_and_removes_every_rendition`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb retire_without_a_record`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.1, MEDULLA-DURABLE-KERNEL-R083.9.2.
+- [ ] T3157 [US6] MEDULLA-DURABLE-KERNEL-R083.10.3 Behavior: a recall answers an evicted block's request with the stored text
+  - Files: `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-kvcache/src/tiered.rs`, `tests/kvcache_http_served.rs`
+  - Types: route `GET /kv/recall/<hash>`; `KvCacheStore::recall_of(&self, key: &KvBlockKey) -> Option<KvRecallRecord>`; the answer type `pub struct RecallAnswer { pub text: String, pub digest: String, pub graph_version: u64 }` (serde, field names as written).
+  - Wire: `GET /kv/recall/<hash>` and the miss branch of `GET /kv/<hash>`: 200 with `{"text": str, "digest": str, "graph_version": u64}`; the miss branch adds the response header `x-medulla-recall: 1` so a client tells recall text from block bytes. The request may carry `x-medulla-data-version`. Wire change: yes (one new route and one new response header on an existing route).
+  - Refusal triggers: KV_RECALL_UNAVAILABLE: no record exists for the key on `GET /kv/recall/<hash>` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_RECALL_STALE: the request names a data version and the record was stored under another version (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: a read edge of the block lifecycle of R083.10.2: Retired to Retired on a recall; Retired to Resident when the reader re-puts the recomputed block with `x-medulla-rebuild-cost-ms`. Illegal pair: a recall of a block that is Resident answers the block and not the text.
+  - Storage: reads the recall fact through `RecallFactSink::find`; writes nothing. Migration: none.
+  - Flags: cargo feature `kvcache-server`; `full` profile.
+  - Semantics: Concurrency: a read takes no store lock beyond the ladder lookup of `block`. Idempotency: a repeated recall returns the same bytes. Durability: n/a for the contract of this row, because the read changes nothing on disk.
+  - Limits: the answer holds at most `kvcache.recall_max_bytes` of text plus 512 bytes of JSON; the recompute round trip target is 500 ms at p99 (nearest-rank, as defined by MEDULLA-FEDERATED-QUERY-R703.100) (R083.10.8).
+  - Observability: `medulla_kvcache_recall_total{event="hit"}`, `{event="unavailable"}` and `{event="stale"}`; histogram `medulla_kvcache_recompute_seconds` (R083.10.7).
+  - Security: bearer guard; the lookup is scoped to the tenant of the bearer, so a recall never returns another tenant's text, and an unknown hash and a foreign hash both answer `KV_RECALL_UNAVAILABLE`.
+  - Out of scope: the engine does no model computation; the inference runtime recomputes the cache entries and re-puts the block through the ordinary put of R083.5.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server recall_answers_text_and_stale_version_refuses`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb evicted_block_is_recalled_as_text_and_the_reput_block_is_a_hit`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.2.
+- [ ] T3158 [US6] MEDULLA-DURABLE-KERNEL-R083.10.4 Behavior: a session's resident bytes stay under a bound for any history length
+  - Files: `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-wire-msg/src/kvcache_http/shared_store.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `tests/kvcache_http_served.rs`
+  - Types: `KvCacheStore::charge_session(&self, session: &str, bytes: u64, model: Option<&ModelIdentity>) -> Result<(), KvTierError>` gains the retire loop; new private `fn retire_coldest(&self, session: &str, needed: u64) -> u64` (returns the bytes freed); no tally field is added.
+  - Wire: n/a: the bound applies inside the existing rendition put and adds no request or response field. Wire change: no.
+  - Refusal triggers: KV_SESSION_BUDGET_EXCEEDED: no block with a recall record is left to retire and the put still passes `kvcache.session_max_bytes` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the loop uses the block lifecycle of R083.10.2 and adds no state.
+  - Storage: n/a: the loop changes the in-memory session tally and the rungs through `retire_block`. Migration: none.
+  - Flags: cargo feature `kvcache-server`; knob `kvcache.session_max_bytes` (existing, default 103079215104, range [67108864, 1099511627776], unit bytes, Tunable).
+  - Semantics: Concurrency: the loop runs under the predictor lock of `charge_session` and takes the store lock one retire at a time, always in that order. Idempotency: a put that is replayed after a retire finds the tally already lowered and charges once. Durability: each retire is committed before the next starts, so a crash inside the loop leaves a prefix of retirements and no half-removed block.
+  - Limits: at most 4096 retirements per put; a put that still passes the bound after 4096 retirements refuses `KV_SESSION_BUDGET_EXCEEDED`; the coldest block is the lowest score of the ladder policy of R083.6, and a block of the `q8` set of the current promotion plan (R083.9.3) goes last.
+  - Observability: `medulla_kvcache_recall_total{event="retired"}` per retired block; log line `kvcache_session_bound_retire` with the fields `session`, `retired` and `freed_bytes`.
+  - Security: the loop retires only blocks of the session being charged, so one tenant's put never retires another tenant's block.
+  - Out of scope: the tally and its refusal are R083.9.4; the block retirement is R083.10.2.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server session_stays_under_its_bound_by_retiring_recallable_blocks`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb resident_bytes_stay_flat_as_history_grows_tenfold`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.2, MEDULLA-DURABLE-KERNEL-R083.9.4.
+- [ ] T359 [US6] MEDULLA-DURABLE-KERNEL-R083.10.5 Wiring: the recall routes, the knobs and the client methods
+  - Files: `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-wire-msg/src/kvcache_http/promote.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `medulla/kvcache/connector.py`, `tests/test_kvcache_connector.py`
+  - Types: `pub(super) enum RecallRoute<'a> { Put(&'a str), Get(&'a str), Retire(&'a str), NotAllowed }`; `pub(super) fn route<'a>(method: &str, rest: &'a str) -> Option<RecallRoute<'a>>`; knob field `kvcache_recall_max_bytes: u64`; Python `RemoteKVConnector.put_recall(self, block_hash: str, text: str, graph_version: int) -> dict`, `RemoteKVConnector.get_recall(self, block_hash: str, graph_version: int | None = None) -> dict | None`, `RemoteKVConnector.retire(self, block_hash: str) -> dict | None`.
+  - Wire: `PUT /kv/recall/<hash>`, `GET /kv/recall/<hash>`, `POST /kv/retire/<hash>`; any other method on those paths answers 405. Wire change: yes (three new routes, all additive).
+  - Refusal triggers: none. The startup bounds check of the knob answers the existing `KNOB_OUT_OF_RANGE` of the knob registry and no code is declared by this row.
+  - Machine: n/a: routing holds no lifecycle.
+  - Storage: n/a: routing stores nothing. Migration: none.
+  - Flags: cargo feature `kvcache-server`; knob `kvcache.recall_max_bytes` (field `kvcache_recall_max_bytes`, env `MEDULLA_KVCACHE_RECALL_MAX_BYTES`), default 1048576, range [4096, 67108864], unit bytes, Tunable.
+  - Semantics: Concurrency: routing adds no lock; each route takes the locks of its row. Idempotency: PUT and POST are idempotent by R083.10.1 and R083.10.2, and GET is a read. Durability: n/a for the contract of this row, because routing writes nothing itself.
+  - Limits: the knob range [4096, 67108864] bytes; a value outside refuses at startup; the Python client times out a recall call after 2 seconds and treats a transport failure or timeout as a miss.
+  - Observability: n/a: the routes report through the counters of R083.10.7.
+  - Security: the bearer guard of `handle` runs before `recall::route`, so an unauthenticated call never reaches a recall route, and each route scopes its record access to the tenant of the bearer.
+  - Out of scope: the record, retire and recall behaviour are R083.10.1 to R083.10.3; the codes are R083.10.6.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server routes_resolve_and_other_methods_answer_405`; `cargo test -p medulla-server-api-knob-config recall_knob_has_default_and_bounds`; `python3 -m pytest tests/test_kvcache_connector.py -k recall`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`, `docs/reference/knobs.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.3, MEDULLA-DURABLE-KERNEL-R083.10.4.
+- [ ] T360 [US6] MEDULLA-DURABLE-KERNEL-R083.10.6 Refusal: recall refusals are typed codes
+  - Files: `crates/medulla-kvcache/src/contract.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `tests/kvcache_http_served.rs`
+  - Types: four new variants of `KvTierError`: `RecallInvalid`, `RecallUnavailable`, `RecallStale`, `RecallRecordRequired`; `code()` returns `KV_RECALL_INVALID`, `KV_RECALL_UNAVAILABLE`, `KV_RECALL_STALE`, `KV_RECALL_RECORD_REQUIRED`; `http_status()` returns 400, 404, 409, 409; four new `ServerErrorCode` variants `KvRecallInvalid`, `KvRecallUnavailable`, `KvRecallStale`, `KvRecallRecordRequired`.
+  - Wire: each refusal is the HTTP status and the JSON error body of `tier_refusal` with the code string. Wire change: yes (four additive error codes).
+  - Refusal triggers: KV_RECALL_INVALID: the record is not UTF-8, is empty, exceeds `kvcache.recall_max_bytes`, or its digest differs from the text (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_RECALL_UNAVAILABLE: a recall read finds no record (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_RECALL_STALE: a recall names a data version other than the stored one (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_RECALL_RECORD_REQUIRED: a retire finds no record (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_MODEL_VERSION_MISMATCH: a recall or put names a model revision other than the stored one (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); KV_SESSION_BUDGET_EXCEEDED: the session bound of R083.10.4 cannot be met (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: a refusal changes no state.
+  - Storage: n/a: a refusal writes nothing. Migration: none.
+  - Flags: cargo feature `kvcache-server`; `full` profile.
+  - Semantics: Concurrency: a refusal is decided before any write, under no extra lock. Idempotency: a refused call repeats to the same refusal. Durability: n/a for the contract of this row, because a refusal changes nothing on disk.
+  - Limits: the four statuses are 400, 404, 409 and 409; a model mismatch keeps `KV_MODEL_VERSION_MISMATCH` (409) and a bound that cannot be met keeps `KV_SESSION_BUDGET_EXCEEDED` (507).
+  - Observability: counter `medulla_kvcache_recall_total` with the events `refused`, `unavailable` and `stale`; log line `kvcache_recall_refused` with the field `code`.
+  - Security: a refusal body holds the code and a fixed message and never the record text or the bearer token, and an unknown hash and another tenant's hash answer the same `KV_RECALL_UNAVAILABLE`, so the tenant boundary leaks nothing.
+  - Out of scope: the conditions are set by R083.10.1 to R083.10.5; this row owns the code table and the status mapping.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server each_refusal_answers_its_code_and_changes_no_state`; `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb recall_refusals_map_to_their_statuses`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`, `docs/reference/error-codes.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.5.
+- [ ] T361 [US6] MEDULLA-DURABLE-KERNEL-R083.10.7 Evidence: recall counters, stats and trace
+  - Files: `crates/medulla-wire-msg/src/kvcache_http/metrics.rs`, `crates/medulla-wire-msg/src/kvcache_http/mod.rs`, `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`), `tests/test_kvcache_policy_served.py`
+  - Types: `PolicyMetrics::recall_event(&self, event: RecallEvent)`; `pub enum RecallEvent { Stored, Hit, Unavailable, Stale, Retired, Refused }`; `PolicyMetrics::recompute_observe(&self, ms: u64)`; the `recall` object of `GET /kv/stats`.
+  - Wire: `GET /kv/stats` gains `recall: {records: u64, text_bytes: u64, hits: u64, retired: u64, recompute_p50_ms: u64, recompute_p99_ms: u64, max_session_bytes: u64}`. Wire change: yes (one additive field of the stats answer).
+  - Refusal triggers: none. The row refuses nothing.
+  - Machine: n/a: counters hold no lifecycle.
+  - Storage: n/a: the counters are in memory and reset at restart; the record count and text bytes are read from the fact sink. Migration: none.
+  - Flags: cargo feature `kvcache-server`; the metrics render with the existing `metrics` feature of the listener.
+  - Semantics: Concurrency: each counter is an atomic addition and the histogram takes its own short lock. Idempotency: a counter moves once per completed or refused call and a replayed PUT counts as `stored` once. Durability: n/a for the contract of this row, because counters are not persisted.
+  - Limits: 6 event labels; the histogram has the 9 buckets 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 and 10 seconds; the trace ring keeps its existing 1024 entries.
+  - Observability: `medulla_kvcache_recall_total{event}` with the events `stored`, `hit`, `unavailable`, `stale`, `retired` and `refused`; `medulla_kvcache_recompute_seconds`; ring trace entry `kvcache_recall` with the fields `digest`, `graph_version` and `outcome`.
+  - Security: no counter, stat or trace entry holds recall text, a session token, a bearer credential or a tenant name, and the stats answer sits behind the bearer guard, so the totals are never tenant-scoped data of another tenant.
+  - Out of scope: the conditions that move a counter are R083.10.1 to R083.10.4; the ring trace itself is R800.5.
+  - Accept: `cargo test -p medulla-wire-msg --features kvcache-server recall_counters_render_without_text_or_tokens`; `python3 -m pytest tests/test_kvcache_policy_served.py -k recall`.
+  - Docs: `docs/reference/metrics.md`, `specs/durable-graph-kernel/contracts/kv-recall.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.5, MEDULLA-DURABLE-KERNEL-R083.9.7.
+- [ ] T362 [US6] MEDULLA-DURABLE-KERNEL-R083.10.8 Evaluation: recall accuracy against the full-cache baseline on a long-context task
+  - Files: `crates/medulla-kvcache/benches/recall_eval.rs` (new: `new: crates/medulla-kvcache/benches/recall_eval.rs`), `crates/medulla-kvcache/benches/recall_eval/task.rs` (new: `new: crates/medulla-kvcache/benches/recall_eval/task.rs` under new: `crates/medulla-kvcache/benches/recall_eval`), `crates/medulla-kvcache/Cargo.toml`, `crates/medulla-kvcache/tests/recall.rs` (new: `new: crates/medulla-kvcache/tests/recall.rs`), `benches/common/claim.rs`
+  - Types: `pub struct RecallTask { pub context_tokens: u64, pub details: Vec<PlantedDetail> }`; `pub struct PlantedDetail { pub kind: DetailKind, pub depth_permille: u16, pub text: String, pub question: String, pub answer: String }`; `pub enum DetailKind { Value, Date, Name }`; `pub fn generate(seed: u64) -> RecallTask` (deterministic); `pub fn oracle_answer(task: &RecallTask, index: usize) -> String`.
+  - Wire: n/a: the bench drives the in-process store and adds no wire surface. Wire change: no.
+  - Refusal triggers: none. A missed budget fails the job and is not a served refusal.
+  - Machine: n/a: the bench holds no lifecycle.
+  - Storage: n/a: the bench uses a temporary store removed at the end. Migration: none.
+  - Flags: a `[[bench]]` entry `recall_eval` with `harness = false` in `crates/medulla-kvcache/Cargo.toml`; the nightly job runs it; no accelerator is used.
+  - Semantics: Concurrency: the bench is single-threaded and replays one deterministic task. Idempotency: the same seed gives the same task and the same receipts. Durability: n/a for the contract of this row, because receipts are written to the bench output directory.
+  - Limits: context 1000000 tokens against a 100000-token control; 9 planted details (3 kinds at depths 100, 500 and 900 permille); budgets: accuracy at least 0.95 of the full-cache fraction, resident tally at 1000000 tokens within 1.05 of the tally at 100000 tokens, recompute p99 at most 500 ms, recall hits for 9 of 9 details. A case that misses its budget fails the job.
+  - Observability: one `BenchmarkClaim` receipt per case written by `write_receipt` (`benches/common/claim.rs`); log line `recall_eval_case` with the fields `case`, `value` and `budget`.
+  - Security: the bench needs no scope because it runs in process on synthetic data; it holds no tenant data, so no tenant isolation rule applies beyond the private temporary store of the process.
+  - Out of scope: the harness of the inference-runtime stand-in is R042.8; the recall behaviour is R083.10.1 to R083.10.4. Each budget value is the default until the first soak-host measurement replaces the constant in `task.rs`.
+  - Accept: `cargo test -p medulla-kvcache --test recall task_is_deterministic_and_the_oracle_answers_are_computed`; `cargo bench -p medulla-kvcache --bench recall_eval`.
+  - Docs: `specs/durable-graph-kernel/contracts/kv-recall.md`, `docs/benchmarks/kvcache.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.7, MEDULLA-DURABLE-KERNEL-R042.8.
+- [ ] T363 [US6] MEDULLA-DURABLE-KERNEL-R083.10.9 Hot-path proof: store, retire and recall one block over the served listener
+  - Files: `tests/kvcache_http_served.rs`, `tests/test_kvcache_connector.py`, `crates/medulla-wire-msg/src/kvcache_http/recall.rs` (new: `new: crates/medulla-wire-msg/src/kvcache_http/recall.rs`)
+  - Types: n/a: the row adds a test and no public type. Test helpers: `fn spawn_durable_listener(session_max_bytes: u64) -> ServedKv` and `fn put_recallable_block(kv: &ServedKv, session: &str, hash: &str, bytes: usize)` in `tests/kvcache_http_served.rs`.
+  - Wire: n/a: the test uses the routes of R083.10.1 to R083.10.5 and adds none. Wire change: no.
+  - Refusal triggers: none. The negative cases assert refusals owned by R083.10.6 and add no code.
+  - Machine: n/a: the test walks the block lifecycle of R083.10.2 and defines no state.
+  - Storage: n/a: the test opens a temporary `kv.redb` removed at the end. Migration: none.
+  - Flags: cargo features `kvcache-server` and `redb`; `kvcache.session_max_bytes` at its 67108864 floor.
+  - Semantics: Concurrency: one client drives the listener, so calls run in order. Idempotency: the test repeats a retire and asserts the stored answer. Durability: the test reopens the store once and asserts the records survive.
+  - Limits: 200 blocks of 1048576 bytes each under one session; the tally never passes 67108864 bytes; the test finishes within 120 seconds.
+  - Observability: n/a: the test reads the counters of R083.10.7 and defines none.
+  - Security: the listener runs behind a bearer credential and a call without it answers 401, so the test proves the guard covers the recall routes; records are written under one tenant and read under it.
+  - Out of scope: the unit behaviour of each route is R083.10.1 to R083.10.6; the accuracy evaluation is R083.10.8.
+  - Accept: `cargo test -p medulla-engine --test kvcache_http_served --features kvcache-server,redb evicted_block_is_recalled_as_text_under_a_session_bound`; `python3 -m pytest tests/test_kvcache_connector.py -k test_recall_flow_through_the_client`.
+  - Docs: `specs/durable-graph-kernel/quickstart.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R083.10.6, MEDULLA-DURABLE-KERNEL-R083.10.7.
+- [ ] T3122 MEDULLA-DURABLE-KERNEL-R887 The schedule task kinds include `agent_run`.
+  - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, `crates/medulla-h-jobs/src/jobs/schedules.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+  - Types: `pub const AGENT_RUN_TASK_KIND: &str = "agent_run"` and a `SCHEDULE_TASK_KINDS` entry with empty `algorithm` and `required_capability`; `pub struct AgentRunBinding { pub agent_graph_id: String, pub delegation_id: String }` and `ScheduleRecord.agent_run: Option<AgentRunBinding>` with `#[serde(default)]`; `async fn enqueue_agent_run(state: &Arc<RwLock<ServerState>>, record: &ScheduleRecord, window_ms: u64) -> Result<Option<String>, String>` returning `None` for a skipped tick.
+  - Wire: the schedule create and update methods gain the optional request field `agent_run: { agent_graph_id: string, delegation_id: string }`; the schedule record read returns it; absent for every other kind. Wire change: no (additive optional field, decoded with a default).
+  - Refusal triggers: INVALID_SCHEDULE: create or update names task kind `agent_run` with no `agent_run` binding, with an `agent_graph_id` that is not a published graph visible to the tenant, or with a delegation that `delegated_actor` does not return as an active `agent_run` record of the tenant (declared in `crates/medulla-jobs/src/schedule.rs`).
+  - Machine: n/a: the tick lifecycle is the existing `TickLedger` with Fresh and Duplicate and this row adds no state.
+  - Storage: the binding is a property of the existing `Schedule` node body of `ScheduleRecord`; the run id is `agent_run:` plus the lowercase hex SHA-256 of `<schedule_id>:<window_ms>`. Migration: none (an old record decodes with `agent_run` absent).
+  - Flags: no cargo feature; the kind is part of the closed `SCHEDULE_TASK_KINDS` table; included in every build profile that includes the `jobs` feature.
+  - Semantics: concurrency: the tick pass holds the schedule's tick lane and checks the queue for a non-terminal task of the same schedule before it enqueues; idempotency: the idempotency key is the run id, so a replayed window returns the same run id and enqueues nothing; durability: the queue row is committed in the jobs store before the tick is acknowledged on the ledger.
+  - Limits: at most 1 non-terminal run per schedule, so a tick that finds one skips; the payload is at most 4096 bytes; the delegation must expire later than the tick instant, else the tick fails the task with INVALID_SCHEDULE and the schedule pauses.
+  - Observability: metric `medulla_schedule_ticks_skipped_total` with label `reason="overlap"`; log line `agent_run_schedule_fired` at info level with fields `schedule`, `run_id` and `window_ms`; log line `agent_run_schedule_skipped` at info level with field `run_id`.
+  - Security: scope `schedule:write` creates and updates the schedule; the run executes under the delegation principal and only the delegation operations (R744); tenant isolation: the delegation and the agent graph are looked up under the schedule tenant, so another tenant's id resolves to nothing.
+  - Out of scope: the delegation record itself (MEDULLA-IDENTITY-R744), the agent execution loop (owned by the harness repository), the queue claim protocol (MEDULLA-DURABLE-KERNEL-R072).
+  - Accept: `cargo test -p medulla-h-jobs agent_run_schedule_tests`, `cargo test -p medulla-jobs schedule`.
+  - Docs: `docs/deployment.md` (schedules).
+  - Depends: MEDULLA-IDENTITY-R744.
+- [ ] T3123 MEDULLA-DURABLE-KERNEL-R068.3 An operator resolves a Prepared saga forward or by compensation.
+  - Files: `crates/medulla-h-txn/src/txn/saga_recovery.rs` (new: `new: crates/medulla-h-txn/src/txn/saga_recovery.rs`), `crates/medulla-protocol-types/src/protocol/method/method_02.rs`, `crates/medulla-protocol-types-result-contract/src/result_contract/cluster.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, `crates/medulla-capabilities/src/domains/cluster.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `medulla/client.py`
+  - Types: `Method::SagaResolve { saga_id: String, direction: SagaDirection }`; `pub enum SagaDirection { Forward, Compensate }` (serde `snake_case`); `pub struct SagaResolution { pub saga_id: String, pub outcome: SagaOutcome, pub graphs: Vec<String> }`; `pub enum SagaOutcome { Committed, Compensated }`; `pub async fn resolve_prepared_saga(state: &Arc<RwLock<ServerState>>, saga_id: &str, direction: SagaDirection, actor: &str) -> Result<SagaResolution, String>`; Python `Client.saga_resolve(saga_id: str, direction: str) -> dict`.
+  - Wire: method `SagaResolve`; request `{saga_id, direction}`; response `{saga_id, outcome, graphs}` with the serde names given in Types. Wire change: yes (one new method; no released shape changes).
+  - Refusal triggers: SAGA_NOT_PREPARED: the saga id is unknown, already Committed, or the node is clustered (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); ACCESS_DENIED: the caller lacks the scope `admin:cluster` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); SAGA_FORWARD_FAILED: direction is forward and a sub-batch refuses, so the saga stays Prepared (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: the ledger edge Prepared to Committed, with the compensated report on a compensate resolution. Guard: the saga is Prepared and the caller holds `admin:cluster`. Illegal pair: a resolution of a Committed saga refuses `SAGA_NOT_PREPARED`.
+  - Storage: no new table; the result and the audit row use the admin-mutations ledger and the audit log that `audited` descriptors already write. Migration: none.
+  - Flags: cargo feature `redb`; default server profile.
+  - Semantics: Concurrency: the resolver takes the per-graph write lock of each target graph in plan order and runs while no startup recovery runs, because recovery finishes before any listener binds. Idempotency: key is the saga id; the second call returns the stored terminal outcome and runs nothing. Durability: the saga result and the audit record are on disk when the call returns.
+  - Limits: one saga per call; a forward call that runs past 120000 ms stops, leaves the saga Prepared and answers `SAGA_FORWARD_FAILED`; a compensate call has no time bound because it must finish.
+  - Observability: log line `saga_resolved` with fields `saga_id`, `direction`, `outcome`, `actor`; counter `medulla_saga_total{event="resolved_forward"}` and `{event="resolved_compensated"}`; the audit record `saga.resolve`.
+  - Security: scope `admin:cluster`; the saga id is looked up under the caller's tenant namespace, so an administrator of tenant `t1` cannot resolve a saga of tenant `t2`.
+  - Out of scope: the automatic resolution at startup is R068.2; the refusal of a retry is R068.1.
+  - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery::tests`; `cargo test -p medulla-capabilities contract_registry`.
+  - Docs: `docs/operations/runbook.md` (the resolution procedure), `docs/reference/methods.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R068.1, MEDULLA-DURABLE-KERNEL-R068.2.
+- [ ] T3124 MEDULLA-DURABLE-KERNEL-R882.1 A release build refuses to arm a fault outside the certification posture.
+  - Files: `crates/medulla-protocol-types/src/mutation_batch/fault.rs`, `src/main.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-observe/src/report.rs`, `tests/release_campaigns/test_fault_restart.py`, `scripts/check_exact_fault_restart_harness.py`.
+  - Types: in `fault.rs`, `pub enum CertificationPosture { Off, Active }`; `pub struct CertificationPostureRequired;` implementing `std::fmt::Display` as `CERTIFICATION_POSTURE_REQUIRED: set MEDULLA_EXACT_CERTIFICATION=1 to arm MEDULLA_CERTIFICATION_FAULT`; `pub fn posture_check(fault: Option<&str>, posture: Option<&str>) -> Result<CertificationPosture, CertificationPostureRequired>`; `pub fn require_posture_for_armed_fault() -> Result<CertificationPosture, CertificationPostureRequired>` that reads the two variables once; in `readiness_report.rs`, `ReadinessReport.certification_posture: bool` with `#[serde(default, skip_serializing_if = "std::ops::Not::not")]`; in `report.rs`, `pub fn set_certification_posture(active: bool)` backed by one `AtomicBool`.
+  - Wire: the readiness report gains the optional boolean `certification_posture`, present and true only in the posture, and the closed code set gains the string `CERTIFICATION_POSTURE_REQUIRED`; no request field changes. Wire change: yes.
+  - Refusal triggers: CERTIFICATION_POSTURE_REQUIRED: `posture_check` receives `Some` fault text and a posture value that is absent or is not exactly `1` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: the posture is fixed at process start and has no lifecycle.
+  - Storage: n/a: the posture is read from the environment and nothing is persisted. Migration: none.
+  - Flags: the two variables are process-scoped by design, because an exact-binary certification process hosts one engine and the seam keeps one `OnceLock` and one counter per process; no engine knob is process-global in this row (the per-engine knob rule is owned by MEDULLA-DURABLE-KERNEL-R888). Environment `MEDULLA_EXACT_CERTIFICATION` (default unset, only the value `1` activates) and `MEDULLA_CERTIFICATION_FAULT` (default unset); no cargo feature, because every fault point is compiled into every build; the posture is never part of a production profile.
+  - Semantics: concurrency: `require_posture_for_armed_fault` runs once on the startup thread before any listener, store or worker exists; idempotency: the same environment always returns the same result and the retry is a restart; durability: the refusal happens before any store is opened, so no file is written.
+  - Limits: the fault text is at most 4096 bytes and a longer value is the existing invalid-configuration refusal; the exit code is 2; the stderr refusal is exactly one line.
+  - Observability: the log line `CERTIFICATION POSTURE ACTIVE` at startup in the posture, the stderr line starting `CERTIFICATION_POSTURE_REQUIRED` on refusal, and the readiness field `certification_posture`.
+  - Security: the posture is a process-start environment property that no request, served method or configuration file can set, so no caller scope applies; the check reads no tenant data and a client of any tenant cannot arm the seam.
+  - Out of scope: the fault target model and the commit phases (MEDULLA-DURABLE-KERNEL-R882) and the restart campaign families (MEDULLA-DURABLE-KERNEL-R882).
+  - Accept: `cargo test -p medulla-protocol-types a_fault_without_the_posture_refuses_startup_and_names_the_flag`; `cargo test -p medulla-observe certification_posture_tests`; `python3 -m pytest tests/release_campaigns/test_fault_restart.py -k posture`.
+  - Docs: n/a: the posture variable is documented by MEDULLA-DURABLE-KERNEL-R882.
+  - Depends: MEDULLA-DURABLE-KERNEL-R882.
+- [ ] T3125 MEDULLA-DURABLE-KERNEL-R888 Every mutable registry and every limit belongs to one engine, not to the process.
+  - Files: `crates/medulla-server-api/src/state.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `crates/medulla-graph-core/src/rls.rs`, `crates/medulla-graph-core/src/graph/node_history.rs`, `crates/medulla-core/src/view_status.rs`, `crates/medulla-federation/src/federation_opt/limiter.rs`, `crates/medulla-h-decide-base/src/decide/drift_registry.rs`, `tests/memory_sync_served.rs`, new: `tests/two_engines_one_process.rs`, new: `tools/xtask/src/process_global_state.rs`, `tools/xtask/src/main.rs`.
+  - Types: `ServerState.knobs: std::sync::Arc<KnobConfig>`; `ServerState::memory_sync_config(&self) -> MemorySyncConfig` replacing the free `memory_sync_config()`; `GraphCore::with_node_history_limit(self, revisions: usize) -> Self` replacing `install_node_history_limit`; the source read gate takes `stale_after_s: u64` from the caller instead of `source_acl_stale_after_s()`; `pub struct ViewStatusBoard` with the methods of the free functions of `view_status.rs`; the lint `pub fn scan(source: &str, path: &str) -> Vec<Finding>` with `Finding { path: String, line: u32, code: &'static str }`.
+  - Wire: n/a: an internal ownership change with no served method. Wire change: no.
+  - Refusal triggers: PROCESS_GLOBAL_STATE_FORBIDDEN: the lint finds a `static` of type `OnceLock`, `LazyLock`, `Mutex`, `RwLock` or an atomic, or a `thread_local!`, in a file of a served crate that is not in the lint allowlist (declared in `tools/xtask/src/process_global_state.rs`).
+  - Machine: n/a: ownership of state, not a lifecycle.
+  - Storage: n/a: no stored layout changes; each registry keeps its stored form. Migration: none.
+  - Flags: knob keys `memory_sync.cursor_ttl_s`, `memory_sync.history_retention_s`, `memory_sync.max_revisions_per_doc`, `memory_sync.capacity_bytes`, `ingest.acl_stale_after_s` and `graph.node_history_revisions` keep their defaults and ranges of `KNOB_TABLE`; the lint allowlist names the observability registries and the knob loader slots `allowed_roots` and `usage_text` and `tls.operator_ca_file`, which stay process wide because they are read below the server state; included in every build profile.
+  - Semantics: concurrency: each engine takes its own registry locks and two engines never share a lock; idempotency: building an engine twice with the same knobs yields equal state and installs nothing process wide; durability: nothing is written, registries stay in memory as before.
+  - Limits: the lint scans every `.rs` file under `crates/medulla-server*` and `crates/medulla-h-*` in at most 10 seconds and fails on the first 1 finding per file; the test starts exactly 2 engines.
+  - Observability: lint output line `PROCESS_GLOBAL_STATE_FORBIDDEN <path>:<line>`; no metric; the engine logs `engine_knobs_resolved` at info level once per engine with field `knob_count`.
+  - Security: no scope gates the lint or the state move; tenant isolation: a registry that held tenant rows (view status, drift) is owned by one engine, so two engines in a process share no tenant data.
+  - Out of scope: observability knobs `observe.*`, which configure the process-wide task and readiness registry of MEDULLA-OBSERVE-R006 and stay process scoped; certification fault arming (R882); the operator CA slot (R886.2).
+  - Accept: `cargo test -p medulla-engine --test two_engines_one_process --features security`, `cargo test -p xtask process_global_state`, `cargo test -p medulla-engine --test memory_sync_served --features security`.
+  - Docs: `docs/architecture/engine-state.md` (new section on per-engine knobs).
+  - Depends: MEDULLA-DURABLE-KERNEL-R882.
+- [ ] T3126 MEDULLA-DURABLE-KERNEL-R889 Every writer takes the graph lock.
+  - Files: new: `crates/medulla-server-mutation/src/mutation_batch/commit/maintenance.rs`, `crates/medulla-server-mutation/src/mutation_batch/commit.rs`, `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs`, `crates/medulla-store/src/redb_store/shard.rs`, `crates/medulla-persistence/src/redb_backend/writer_thread.rs`, `crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs`.
+  - Types: `pub async fn commit_maintenance_batch<T>(graph: &str, tenant: &str, write: impl FnOnce() -> Result<T, String>) -> Result<T, String>` in `crates/medulla-server-mutation/src/mutation_batch/commit/maintenance.rs`; a lost version race maps to `WRITE_CONFLICT` and never to `INTERNAL`.
+  - Wire: n/a: an internal ordering rule with no served method. Wire change: no.
+  - Refusal triggers: WRITE_CONFLICT: the maintenance batch reaches the shard after a caller commit changed the source version it fenced on (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
+  - Machine: n/a: a lock acquisition with no lifecycle states.
+  - Storage: n/a: batch records keep their layout and ledger kind `Maintenance`. Migration: none.
+  - Flags: no flag and no knob; the lock is not optional; included in every build profile.
+  - Semantics: concurrency: `lock_graph(graph)` is taken before `admit_maintenance` and held through the durable commit, the same stripe lane a caller commit takes, and the lane order is lane then txn coordinator as documented at `crates/medulla-server-mutation/src/mutation_batch/commit/internal.rs:27`; idempotency: the maintenance batch id stays the replay key, so a replay returns the first outcome; durability: the call returns after the shard commit is durable.
+  - Limits: the lock wait is bounded by the existing `observe.lock_hold_warn_ms` warning at 5000 milliseconds and has no hard timeout; the test runs 2 writers and 200 interleaved commits.
+  - Observability: lock site name `lock_graph:<graph>` on the `Introspect locks` view of MEDULLA-OBSERVE-R006.4; log line `maintenance_batch_committed` at debug level with fields `graph` and `batch_id`.
+  - Security: no new scope; the batch carries the internal identity of its caller as before; tenant isolation: the lock stripe is keyed by graph name and the tenant is part of the graph name, so one tenant's maintenance never waits on another tenant's graph except through a stripe collision, which only delays.
+  - Out of scope: the tenant SQL owner maintenance writes that never touch a graph shard (MEDULLA-DURABLE-KERNEL-R085), the lock striping itself (R040).
+  - Accept: `cargo test -p medulla-server-mutation --features test-support a_maintenance_batch_cannot_interleave_with_a_caller_commit`, `cargo test -p medulla-store --features test-support admit_maintenance`.
+  - Docs: `specs/durable-graph-kernel/evidence/r889-open-ledger.md`, `docs/architecture/engine-state.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R882.
+- [ ] T3127 MEDULLA-DURABLE-KERNEL-R882 The certification fault seam names a batch by its kind and either its request number or its ordinal.
+- [ ] T3128 MEDULLA-DURABLE-KERNEL-R883 A durable per-principal record kind with no expiry (planned for 3.3.7).
+
+- [ ] T3159 MEDULLA-DURABLE-KERNEL-R068.4 An administrator lists a quarantined saga and releases it by retry or by abandon
+  - Files: new: `crates/medulla-h-txn/src/txn/saga_recovery.rs` (created by R068.2), `crates/medulla-protocol-types/src/protocol/method/method_02.rs`, `crates/medulla-protocol-types-result-contract/src/result_contract/cluster.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, `crates/medulla-capabilities/src/domains/cluster.rs`, `crates/medulla-store/src/redb_store/shard.rs`, `crates/medulla-server-ops/src/api/admin/saga.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, `medulla/client.py`
+  - Types: `Method::SagaQuarantine { action: QuarantineAction }`; `pub enum QuarantineAction { List, Retry { saga_id: String }, Abandon { saga_id: String, reason: String } }` (serde `snake_case`, tag `action`); `pub struct QuarantinedSaga { pub saga_id: String, pub graphs: Vec<String>, pub cause: String, pub since_unix_ms: u64 }`; `pub struct SagaQuarantineResult { pub sagas: Vec<QuarantinedSaga>, pub released: Option<String>, pub outcome: Option<SagaOutcome> }`; `pub async fn release_quarantined_saga(state: &Arc<RwLock<ServerState>>, action: QuarantineAction, actor: &str) -> Result<SagaQuarantineResult, String>`; Python `Client.saga_quarantine(action: str, saga_id: str | None = None, reason: str | None = None) -> dict`.
+  - Wire: method `SagaQuarantine`; request `{action, saga_id?, reason?}`; response `{sagas, released?, outcome?}` with the serde names given in Types. Wire change: yes (one new method; no released shape changes).
+  - Refusal triggers: SAGA_NOT_QUARANTINED: the saga id is not in the quarantine map of this engine (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); SAGA_RETRY_FAILED: a retry meets the same refusal again, so the saga stays Prepared and its graphs stay quarantined (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); ACCESS_DENIED: the caller lacks the scope `admin:cluster` (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`); INVALID_ARGUMENT: an abandon has a `reason` shorter than 1 or longer than 500 characters, or an action field is missing (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs` by MEDULLA-INGEST-WORKER-R605.7).
+  - Machine: the saga is Prepared and in the quarantine map (the state Quarantined). Edges: Quarantined to Committed on a retry whose verdict commits or compensates; Quarantined to Committed on an abandon; Quarantined to Quarantined on a failed retry. Guards: the caller holds `admin:cluster` and the saga id is in the map. Illegal pair: a retry or an abandon of a saga that is not quarantined refuses `SAGA_NOT_QUARANTINED`.
+  - Storage: no new table; the abandon result and the audit row use the admin-mutations ledger and the audit log of R068.3, and the quarantine map is the in-memory map of R068.2. Migration: none.
+  - Flags: cargo feature `redb`; default server profile.
+  - Semantics: Concurrency: the release takes the per-graph write lock of each target graph in plan order, the same lock order as R068.3, and lists read the map under its read lock. Idempotency: key is the saga id; after a successful release the saga is Committed, so a second call refuses `SAGA_NOT_QUARANTINED` and changes nothing. Durability: the saga result and the audit record are on disk when the call returns, and the quarantine is lifted after that write.
+  - Limits: one saga per call; a list returns at most 1000 sagas ascending by saga id; `reason` is 1 to 500 characters; a retry runs at most 120000 ms and then stays quarantined with `SAGA_RETRY_FAILED`.
+  - Observability: log line `saga_quarantine_released` with fields `saga_id`, `action`, `actor`; counter `medulla_saga_total{event="quarantine_released"}`; audit record `saga.quarantine_release`.
+  - Security: scope `admin:cluster`; the saga id is looked up under the caller's tenant namespace, so an administrator of tenant `t1` neither lists nor releases a saga of tenant `t2`.
+  - Out of scope: the creation of the quarantine and its write refusal are R068.2; the resolution of a saga that is not quarantined is R068.3.
+  - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery::tests`; `cargo test -p medulla-capabilities contract_registry`.
+  - Docs: `docs/operations/runbook.md` (the quarantine procedure), `docs/reference/methods.md`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R068.2, MEDULLA-DURABLE-KERNEL-R068.3.

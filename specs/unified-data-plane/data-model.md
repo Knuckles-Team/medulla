@@ -63,3 +63,14 @@ This file names the entities that the rows of `requirements.md` add or reuse. Ea
 - Fields: `VerificationRequest { pair_id, mention_label, node_id, probability }`; `EntityVerdict` is `same` or `different`.
 - Owner: `crates/medulla-h-ingest-repository/src/source_ingestion/entity_resolve.rs` (`MEDULLA-UNIFIED-DATA-PLANE-R030.13`).
 - Rule: a request exists only for a probability in the verify band, and a verdict is honoured only through a sealed record of the tenant.
+### FleetEvent
+
+- Row: `MEDULLA-UNIFIED-DATA-PLANE-R760.7`.
+- Fields: tenant, fingerprint, `starts_at`, source type, severity, subject, status, received time, root cause key (derived by the engine, never sent), playbook, domain, affected resource, cause hint.
+- Id: `fleet-event:<tenant>:<source>:<fingerprint>:<starts_at>`, created once. Retention 30 days. No raw sender payload is kept.
+- Relation: `evidenceOf` an `Incident` (`MEDULLA-UNIFIED-DATA-PLANE-R760.8`).
+## Bound virtual graph (R940)
+
+- Fields: `RegisterGraphView.graph` (the bound stored graph, optional); `ViewSource.auth_ref` (an `env://` or `openbao://` locator, optional; the `dsn` holds no password).
+- Owner table: `graph_views`, key `(owner scope, view name)`, value the MessagePack of the registration with its bound graph. Declared in `crates/medulla-storage/src/owner/table_api.rs`.
+- Rule: a view of another owner is never a member of a read; the store never holds a source row.

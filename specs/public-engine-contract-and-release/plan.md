@@ -42,6 +42,50 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
 
 ### Amendments
 
+#### 2026-12-18: 3.3.7 hardening of the structure, contract and debt rows (R014.2 to R096)
+
+- The full old-to-new crate mapping, the dev-edge moves, the description rewrites and the order of the 11 sweep steps are in `contracts/crate-structure-map.md`. Rows cite current crate names; the renames land last.
+- The crate-size split once numbered third under `MEDULLA-CONTRACT-R076` is retired: the structure program of `MEDULLA-CONTRACT-R085` supersedes it, and no row of this spec carries a trace of it. Two crate descriptions that cite it are rewritten by `MEDULLA-CONTRACT-R085.1`.
+- Rejected, R085.1: enforcing `crate-names` before the renames land. It is registered `standalone: true` at step 5 and blocking from change 5 of R085.4, because 36 handler crates and `medulla-h-decide-base` fail it until then, and an allow-list is forbidden.
+- Rejected, R085.3: renaming 37 handler crates. `medulla-h-packs` is empty and is deleted by R085.6 first, so 36 are renamed.
+- Rejected, R085.4: moving files between crates to re-cut families. Each rename is crate-for-crate, named for the dominant content, so no behavior or boundary moves in a rename.
+- Rejected, R085.5: lifting the 15,000-line cap for all code. Only the `tests` layer is exempt; the 60-second compile budget bounds a test crate instead. Rejected: merging `medulla-table-store-tests`, because it is the only test crate of its tested crate.
+- Rejected, R085.6: a check with a hakari exemption list. The check reads `hakari-package` from `.config/hakari.toml`, which is existing configuration and not a new allow-list.
+- Rejected, R085.10: a ledger without stored diffs. A diff stored beside the entry is the only form a check can apply to the registry archive.
+- Rejected, R085.11: moving the embedded store out of the facade. It is the in-process embedding binding that `src/lib.rs` documents the facade as owning. The startup composition of `main.rs` moves to `medulla-server-startup` instead.
+- Rejected, R085.12: three groups only. `medulla-persistence-ops` and `medulla-persistence-shardops` hold the same shard migration, resharding and backup, so they are the fifth group.
+- Rejected, R086: a per-feature-set union leg. Every crate is checked alone with no features, with each feature on its own and with all features, because a union hides a crate that builds only through another member's feature.
+- Rejected, R014.2: a per-tenant floor, because the replay window is process-wide and a global floor leaks no tenant timing. Rejected, R062.6: a distinct state struct for class (c), because it would change stored and wire bytes.
+- Rejected, R063.2.1: importing the `LogicalName` validators, because `medulla-mutation-types` depends on `medulla-types`; the rules are copied. R063.2.2: a `TenantId` that stores the opaque scope form, because it changes stored bytes. R063.2.3: a `ScopeKey` with identifier-only validation, because owner keys may be IRIs. R063.2.4: a type alias or a second digest value type; `Digest` is declared once and bridges reach the byte-form types, and the `SemanticDigest` bridge sits in `medulla-index-types` to avoid a dependency cycle. R063.2.5 to R063.2.7: a scan allow-list for odd sites; a site is renamed or deleted.
+- Rejected, R064.2: a hard CI failure at 90 days; a 30-day window that also blocks the release candidate check is used, and `saphyr` replaces `serde_yaml_ng` to remove `unsafe-libyaml`. R065.8: an allow-list entry for `untrusted` 0.7; the manifest-only vendored patch stays. R065.9: a copied root `deny.toml`; a link to `.config/deny.toml` keeps one file.
+- Rejected, R070.6 to R070.14: naming the symbol file by build id inside the split script (the packaging step names the archive); `CARGO_ENCODED_RUSTFLAGS` for Windows cross flags (a set encoded variable shadows the target variable); results over a network share (serial lines are used); comparing whole receipts (`log_digest` is excluded because logs carry times); scattering pins across scripts (one `scripts/platform_builders/pins.toml`).
+- Rejected, R074.5 to R075.8: unit tests on real 1.25 GiB files (an injectable `Limits` struct is used); reusing the 70 GiB shared `debug` limit for lane targets (each lane target gets 60 GiB); deleting every old library (the newest rlib per crate is kept); free-form stage evidence (a fixed JSON schema with 13 stage keys); R081.2: an open-ended declared window (the window is the same major version and a minor distance of at most 1).
+- Rejected, R088.1 to R088.13: applier arms for the two work-item methods (they stay on the native durable path); changing the Rust viz wire types (the Rust shape is the contract); making `params_msgpack` optional (the signed body hash covers it); loosening a test literal; a smaller baseline module (the baseline file and its module are deleted by R088.13).
+- Rejected, R087: parsing connector names out of ontology Turtle, which has no stable shape; the listing is derived from the published index at day one. R089: a tracked ledger of ignores. R090: one global host class. R091: per-lint decreasing ceilings, which are ratchets. R092: porting the 24 stubs with no row that asks for it. R093: waiting on the shared gate repository. R094: 16 new hosted jobs. R095: adding `lake` to `full`, which changes the product. R096: hand-edited states.
+- Measured at `47af514048`: 99 dev edges point up and 56 of them go to `medulla-test-ambient-auth`, which is legal once it sits in the `tests` layer; 43 move. The ledger holds 8 packages for 9 vendored trees. 60 crate descriptions carry a cut phrase.
+
+#### 2026-12-17: structure follows the domain, landing order after the 3.3.6 cut (R085)
+
+- Rows `MEDULLA-CONTRACT-R085` to `MEDULLA-CONTRACT-R085.12` turn the structure audit into changes. Nothing lands before the cut: 3.3.6 is frozen except for fixes.
+- Decisions, each with its row. The workspace-hack crate is removed by a measured rule (R085.8). The `h` prefix becomes `handler` (R085.3). A crate cut by size is named for its responsibility (R085.4). Test crates get a layer and merge when the compile report allows (R085.5). Empty crates are deleted and unreachable crates fail a gate (R085.6, R085.7). `medulla/generated/` keeps its path, because other repositories import it (R085.9).
+- Each step is one reviewable change. A step starts after the one before it is landed and green.
+
+| Step | Change | Rows |
+|---|---|---|
+| 1 | Layout documents, `build.rs`, `conformance/native_hosting`, the parked split plan, internal-path comments | R085.9 |
+| 2 | Manifest hygiene: `publish = false`, authors, descriptions | R085.2 |
+| 3 | Delete the 12 empty crates and `medulla-tts-piper`, add `CRATE_EMPTY` | R085.6, R085.7 |
+| 4 | Timed A/B on a quiet validator, then remove or rename the hack crate | R085.8 |
+| 5 | The name rule and its gate | R085.1 |
+| 6 | Rename `medulla-h-*` to `medulla-handler-*` | R085.3 |
+| 7 | The `tests` layer, test-crate merges, the dev-edge rule | R085.5 |
+| 8 | Re-cut the cut-named crates, one family per change | R085.4 |
+| 9 | Vendor records | R085.10 |
+| 10 | The root crate holds only entry points | R085.11 |
+| 11 | Overlap reports and merges; quantum wiring by the quantum-wisdom rows, then `crate-reachability` | R085.12, R085.7 |
+
+- Open decisions for after step 10, not rows yet: whether the root becomes a virtual workspace (it moves the version source the autoversioner bumps), and moving `architecture/component-registry.yml` (its path is fixed by workspace discovery, so it needs a pipelines change).
+
 #### 2026-12-14: the R069.3 proof reads each package's feature set as the union over its edges
 
 - `MEDULLA-CONTRACT-R069.3`'s proof compares the feature sets `cargo tree` reports
@@ -128,7 +172,7 @@ Each group below describes responsibility; it does not declare a new deployable 
 | Wire and domain record types, codecs, resources | `medulla-types`, `medulla-protocol-types`, `medulla-identity-types`, `medulla-agent-types`, `medulla-mutation-types`, `medulla-index-types`, `medulla-result-types`, `medulla-catalog-types`, `medulla-source-types`, `medulla-work-types`, `medulla-decision-types`, `medulla-decision-outcome-types`, `medulla-capabilities`, `medulla-method-codec`, `medulla-resource`, `medulla-version` (the single engine release version) |
 | Physical storage, mutation authority, graph state | `medulla-storage`, `medulla-storage-owner`, `medulla-transaction`, `medulla-core`, `medulla-graph-core`, `medulla-isolation`, `medulla-durable`, `medulla-direct-state`, `medulla-sqlite-format`, `medulla-store`, `medulla-store-apply`, `medulla-work-store`, `medulla-resource-store`, `medulla-lane-store` |
 | Persistence services and records | `medulla-persistence`, `medulla-persistence-ops`, `medulla-persistence-records`, `medulla-placement`, `medulla-raft`, `medulla-raft-xshard` |
-| Query and semantic processing | `medulla-plan`, `medulla-exec`, `medulla-uql`, `medulla-nlq`, `medulla-sql`, `medulla-sql-lang`, `medulla-sql-udfs`, `medulla-cypher`, `medulla-tables`, `medulla-table-store`, `medulla-query-cache`, `medulla-federation`, `medulla-virtual-graph`, `medulla-rdf`, `medulla-shacl`, `medulla-shex`, `medulla-graphql`, `medulla-epistemic`, `medulla-reasoner`, `medulla-enrich`, `medulla-semantic-index`, `medulla-retrieval`, `medulla-vocab`, `medulla-catalog`, `medulla-packs` |
+| Query and semantic processing | `medulla-plan`, `medulla-exec`, `medulla-uql`, `medulla-nlq`, `medulla-sql`, `medulla-sql-lang`, `medulla-sql-udfs`, `medulla-cypher`, `medulla-tables`, `medulla-table-store`, `medulla-query-cache`, `medulla-federation`, `medulla-outbound-tls`, `medulla-virtual-graph`, `medulla-rdf`, `medulla-shacl`, `medulla-shex`, `medulla-graphql`, `medulla-epistemic`, `medulla-reasoner`, `medulla-enrich`, `medulla-semantic-index`, `medulla-retrieval`, `medulla-vocab`, `medulla-catalog`, `medulla-packs` |
 | Compute and indexed data | `medulla-compute`, `medulla-numeric`, `medulla-mining`, `medulla-graph-algos`, `medulla-finance`, `medulla-finance-market`, `medulla-finance-quant`, `medulla-ann`, `medulla-ann-codes`, `medulla-geo`, `medulla-tensor`, `medulla-stream`, `medulla-tsdb`, `medulla-text`, `medulla-kvcache`, `medulla-lake` |
 | Decisions and competency | `medulla-decision-plan`, `medulla-decision-policy`, `medulla-decision-rank`, `medulla-decision-records`, `medulla-decision-eval`, `medulla-decision-memory`, `medulla-decision-stats`, `medulla-competency`, `medulla-competency-xsrc` |
 | Governed media contracts and processing | `medulla-modality`, `medulla-document`, `medulla-image`, `medulla-audio`, `medulla-video`, `medulla-alignment`, `medulla-asr-whisper`, `medulla-tts-piper` |
@@ -519,5 +563,6 @@ Crate split: the generated-contract machinery goes first. Then each subsystem mo
 
 ## Cross-repo seams
 
+- Release-candidate check: `PIPE-RELEASE-R029.7` provides, `MEDULLA-CONTRACT-R070.5` consumes. Contract: [contracts/release-candidate-check.md](contracts/release-candidate-check.md).
 - scion-sdk's engine client adapter imports the published `medulla` package's client and request and result models (`SCION-CENTRALIZED-CAPABILITIES-R018`): [contracts/scion-sdk-engine-client.md](contracts/scion-sdk-engine-client.md).
 - arbora reads the run-time method catalog `medulla.engine.method_catalog()` for its served operations and scope registry (`ARBORA-OPS-R006`, `ARBORA-IDENTITY-R002.1`): [contracts/arbora-method-catalog.md](contracts/arbora-method-catalog.md).

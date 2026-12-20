@@ -56,7 +56,11 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - Symbol edits: `crates/medulla-compute-assemble/src/source_symbol_edit.rs:145` (`project_symbol_edit`) and `crates/medulla-enrich/src/symbol_edit_verify.rs:109` (`verify_roundtrip`).
 - Simulation harness: `tests/integration.rs:286` mounts `tests/simulation/source_changesets.rs`, row MEDULLA-SCM-R011.
 - Task machine: `crates/medulla-observe/src/machine/task.rs:174` (`TaskState::apply`), row MEDULLA-SCM-R015.6.
-- Planned and absent: the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
+- Draft diff and merge: `crates/medulla-compute-assemble/src/line_merge.rs:66` (`diff_chunks`) and `:111` (`merge_lines`), adapted by MEDULLA-BRANCH-MERGE-R010, back MEDULLA-SCM-R020.1 and MEDULLA-SCM-R020.2.
+- Draft grants and run checks: `crates/medulla-source-types-machine/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
+- Draft tree overlay and impact: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) backs MEDULLA-SCM-R020.5; MEDULLA-SCM-R015.3 and MEDULLA-SCM-R015.2 back MEDULLA-SCM-R020.3 and MEDULLA-SCM-R020.4.
+- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-h-ingest-served/src/source_changeset.rs:667` (`accept`) lands the changeset.
+- Planned and absent: the draft rows MEDULLA-SCM-R020.1 to MEDULLA-SCM-R020.5 name files that do not exist yet. So do the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
 
 ## Assumptions
 
@@ -64,22 +68,24 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - A-2: The path grants of `SetPathGrant` are the one authorization source for path reads. Status: resolved-by-fact `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs:709`. Decision: `ListPathGrants` decodes the same rows.
 - A-3: The gate rows describe target behaviour that the code does not hold yet. Status: decided D-6. Decision: clauses state the row text, and status stays computed.
 - A-4: A refusal code may appear in a row before the code emits it. Status: decided D-8. Decision: the planned codes stay in the rows that own them.
+- A-5: A draft is mutable, so it cannot be a branch commit. Status: decided D-10. Decision: a draft is a graph node written through the mutation gateway.
+- A-6: The line merge detects every stale hunk through overlapping line ranges. Status: resolved-by-fact `crates/medulla-compute-assemble/src/line_merge.rs:111`. Decision: no second staleness check exists.
 
 ## Gap sweep
 
-- crud: MEDULLA-SCM-R007.1
-- consumers: MEDULLA-SCM-R851
+- crud: MEDULLA-SCM-R007.1, MEDULLA-SCM-R020.1
+- consumers: MEDULLA-SCM-R851, MEDULLA-SCM-R020
 - config: MEDULLA-SCM-R004
 - docs: n/a: the spec adds no public documentation page, and method docs come from the generated method list
 - observability: MEDULLA-SCM-R015.6
 - security-privacy: MEDULLA-SCM-R007.1
-- performance: MEDULLA-SCM-R013.7
+- performance: MEDULLA-SCM-R013.7, MEDULLA-SCM-R020.2
 - deploy: n/a: the methods ship inside the engine binary, with no new service or deployment unit
 - non-goals: n/a: tiered read caches stay out of scope until one engine cannot serve the agent read rate
 
 ## Contradictions
 
-- same-repo: C-1 to C-10
+- same-repo: C-1 to C-10, C-12
 - cross-repo-index: none found; `ARBORA-OPS-R848.4`, `ARBORA-OPS-R851`, `MERISTEM-SCM-R001`, `MERISTEM-SCM-R002` and `PIPE-GATES-R004` exist and match the seams in plan.md
 - constitution: C-11
 - ecosystem-boundaries: none found; the engine stores and decides, and the sandbox run stays with meristem (MEDULLA-SCM-R015.7)
@@ -94,6 +100,7 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - C-9: MEDULLA-SCM-R013.6 stores a refusal code as a verdict. A refused edit never lands, so the stored verdict is always `confirmed`. MEDULLA-SCM-R013.7 benches `prepare`, not the handler. Resolution: decided D-2.
 - C-10: rows MEDULLA-SCM-R002, MEDULLA-SCM-R003, MEDULLA-SCM-R006, MEDULLA-SCM-R007 and MEDULLA-SCM-R009 hold their own behaviour and have children. They listed prerequisites, not children. Children MEDULLA-SCM-R006.1 and MEDULLA-SCM-R007.1 listed their parent. Resolution: decided D-7.
 - C-11: constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. Most leaf rows state none. Resolution: decided D-9.
+- C-12: MEDULLA-SCM-R020.2 lands hunks that were proposed against an older base, while MEDULLA-SCM-R003 rebases whole path sets. Resolution: decided D-10.
 
 ## Decisions
 
@@ -106,17 +113,24 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - D-7: the standard counts every row with children as a rollup parent. A rollup parent lists its children, and a child never lists its parent. So MEDULLA-SCM-R002, MEDULLA-SCM-R003, MEDULLA-SCM-R006, MEDULLA-SCM-R007 and MEDULLA-SCM-R009 now list their children. Each child lists the parent prerequisites it needs. MEDULLA-SCM-R002.1 drops MEDULLA-SCM-R010, because the import lane runs after the trailers.
 - D-8: planned codes such as `GATE_UNKNOWN` and `FOOTPRINT_BOUND_EXCEEDED` stay in their rows until the code adds them.
 - D-9: four rows state budgets today. MEDULLA-SCM-R005.2 and MEDULLA-SCM-R013.7 state a latency and a memory budget. MEDULLA-SCM-R015.9 states a latency bound only. MEDULLA-SCM-R006.2 states a storage bound only. Only `benches/source_symbol_edit.rs` exists; the other three benches are planned. Every other leaf row lacks budgets, which is a gap against R-III. Each delivering change adds its row's budgets and bench at plan time.
+- D-10: A draft is a graph node, accept reuses `merge_file` and `accept`, and a stale hunk lands nothing. The accept path of MEDULLA-SCM-R003 stays the one write path.
+- D-11: `GetDraft` refreshes Stale hunks against the head, so no extra rebase method exists. The editor refreshes a stale hunk by reading the draft again.
+- D-12: A draft is visible to its `author_principal` only. For an agent run that is the person who started the run.
+- D-13: The engine wire of `contracts/ide-drafts.md` wins. Arbora and the connector follow it: `AcceptHunks` carries `message` and an idempotency key. A draft save sends blob digests, not content.
 
 ## Alternatives
 
 - Rewrite rows to match the code. Rejected: a row keeps its target, and gaps stay visible as contradictions.
 - Split each behaviour parent into a rollup and a new child row. Rejected: it renumbers rows that tests and seams already cite.
 - A separate gate verdict store. Rejected: verdicts are sealed records of MEDULLA-SCM-R008, with no second store.
+- Store a draft as a side branch of the commit chain. Rejected: a draft changes state, and the chain is append-only.
+- Add a hunk applier and a second staleness check in the draft code. Rejected: the line merge of MEDULLA-BRANCH-MERGE-R008 already decides overlap.
+- Let an agent write a changeset and ask for a revert. Rejected: a proposal would write source before a person reviews it.
 
 ## Review
 
 - Author: spec-readiness author agent SC
-- Reviewer: spec-readiness reviewer agent SC-R
+- Reviewer: reviewer-medulla
 - R-1: D-7 broke the rollup rule of the standard: five behaviour parents listed prerequisites, and two children listed their parent. Closed by: decided D-7
 - R-2: MEDULLA-SCM-R002.1 depended on MEDULLA-SCM-R010, whose lane runs after the trailers. Closed by: MEDULLA-SCM-R002.1
 - R-3: MEDULLA-SCM-R006.1 listed MEDULLA-INGEST-WORKER, a spec and no row. It now lists MEDULLA-INGEST-WORKER-R001 and the moved parent prerequisites. Closed by: MEDULLA-SCM-R006.1
@@ -130,3 +144,18 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - R-11: D-9 overstated the budgets and benches against constitution article R-III. Closed by: decided D-9
 - R-12: C-4 holds in the code, and the failure-mode cell of MEDULLA-SCM-R013.4 hid it. Closed by: decided D-2
 - R-13: sampled code truth of MEDULLA-SCM-R001, MEDULLA-SCM-R002, MEDULLA-SCM-R013.4, MEDULLA-SCM-R015.5, MEDULLA-SCM-R015.6 and MEDULLA-SCM-R015.8. The codes WORKER_UNKNOWN, TRANSITION_REFUSED and LANDING_GATE_BLOCKED exist. GATE_UNKNOWN, GATE_BUDGET_UNSATISFIABLE, BUILD_NOT_REPRODUCIBLE, RELEASE_GATES_UNMET and FOOTPRINT_BOUND_EXCEEDED are planned. The planned rows claim no current behaviour. Closed by: MEDULLA-SCM-R015.5
+- R-14: No method listed the pending drafts of a principal, which `workspace.changeset.list` needs. Closed by: MEDULLA-SCM-R020.1
+- R-15: The draft state Stale had no caller for `Rebased`, and the editor needs a refresh after `HUNK_STALE`. Closed by: decided D-11
+- R-16: The draft machine had no event for discarding the last hunk, and `RestStale` and `AllHunksStale` had no owner. Closed by: MEDULLA-SCM-R020.1
+- R-17: No row wrote the edges `holdsDraft` and `acceptedFrom`, and the `drafts` field of the workspace repeated them. Closed by: MEDULLA-SCM-R020.2
+- R-18: `PreviewImpact` took a draft only, but arbora `workspace.tasks.run_affected` sends a draft or a diff. Closed by: MEDULLA-SCM-R020.3
+- R-19: Visibility was tenant only, but arbora answers `DRAFT_NOT_FOUND` for another principal's draft. Closed by: decided D-12
+- R-20: The grant check named "not the author", but the author is a person. It now names the agent identity. Closed by: MEDULLA-SCM-R020.2
+- R-21: `draft_ttl_days` had no caller that expires a draft. Closed by: MEDULLA-SCM-R020.1
+- R-22: Cross-repo: arbora R996.1 says accept calls `SubmitChangeset`, and its seam omits `SubmitDraft`, `GetDraft`, `ListDrafts`, `DiscardDraft`, `message` and the idempotency key. Arbora R996.8 never calls `RunDraftGates`. The connector seam `graph-rooted.md` sends content to `SubmitDraft`. Closed by: decided D-13
+- R-23: Reconcile check of `ListDrafts`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` against the current `engine-changesets.md` and `ARBORA-OPS-R944.1` and `.8` of arbora: names and request shapes match. The arbora seam omits `PATH_READ_DENIED`, `REVISION_NOT_ON_CHAIN` and the `paths` form of `PreviewImpact`. Closed by: MEDULLA-SCM-R020.3. The arbora owner adds them to the seam.
+- R-24: The code `CHANGESET_INVALID` is real (`ChangesetRefusal::ChangesetInvalid` in `crates/medulla-source-types/src/source_changeset.rs`). The draft rows did not state when it fires. Closed by: MEDULLA-SCM-R020.1. Rows R020.2 and R020.3 and the condition list in `contracts/ide-drafts.md`.
+- R-25: A file entry was called the shape of `changed_paths`, but `ChangedPath` names its blobs `old_blob` and `new_blob`. Closed by: MEDULLA-SCM-R020.1.
+- R-26: Rows cited moved crates (`medulla-server-router-arms`, `medulla-h-ingest` served files, `source_path_grant.rs`, the lifecycle trace) and stale lines. Closed by: MEDULLA-SCM-R020.1, after the rebase onto the 3.3.6 line.
+- R-27: Long sentences in the added rows. Closed by: MEDULLA-SCM-R020.1, with the wording pass over the changed files.
+- R-28: Cross-repo: arbora text says `CHANGESET_INVALID` covers 'an empty or unknown `hunk_ids` list' only. Closed by: MEDULLA-SCM-R020.3. Arbora adds the full condition list of `contracts/ide-drafts.md`.

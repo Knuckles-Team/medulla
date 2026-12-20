@@ -77,6 +77,18 @@ A caller updates named graphs, keeps stored results and refreshes live artifacts
 1. **Given** a SPARQL update sent as `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT`, **When** the third operation fails, **Then** the store is unchanged.
 2. **Given** a live artifact whose source is unreachable, **When** a refresh runs, **Then** the prior data and version stay and an error record is written.
 
+### User Story 6 - Free reasoning over stored, connector and virtual data (Priority: P1)
+
+A person attaches an ontology to a graph and asks questions. Every answer already includes what the ontology entails, over connector records and over virtual graphs alike, and each answer row explains itself down to the rule and the source record. The reason is that reasoning must not need reasoning code.
+
+**Independent test**: run the served entailment, provenance and explanation journeys (`MEDULLA-FEDERATED-QUERY-R941.7`, `MEDULLA-FEDERATED-QUERY-R943.5`, `MEDULLA-FEDERATED-QUERY-R944.5`).
+
+**Acceptance scenarios**:
+
+1. **Given** an attached ontology with a property chain and a key, a bound virtual graph and ingested connector records, **When** a query asks for the chained property, **Then** the answer holds the entailed row under the default regime and no row with `entailment: asserted`.
+2. **Given** that answer, **When** the caller explains it by reference, **Then** the explanation names the OWL 2 RL rules used, the connector record and the virtual source row.
+3. **Given** an overlay larger than its bound, **When** the query runs, **Then** it refuses `QUERY_BUDGET_EXCEEDED` and returns no partial rows.
+
 ### Edge Cases
 
 - A source reports an `Inexact` filter, lacks top-N, or errors on a batch: an exact local residual runs and the fallback is bounded.
@@ -111,6 +123,8 @@ A caller updates named graphs, keeps stored results and refreshes live artifacts
 - FR-015 A committed vector delta is searchable at once through a merge with the main index, bounded by a cap with backpressure (`MEDULLA-FEDERATED-QUERY-R951`).
 - FR-016 Distributed algorithm jobs run on per-shard partitions that exchange boundary messages, for six algorithms (`MEDULLA-FEDERATED-QUERY-R952`).
 - FR-017 Embedding runs pipelined with bounded in-flight work, refuses to fall back silently in the served profile, and reports throughput (`MEDULLA-FEDERATED-QUERY-R953`).
+- FR-011 Every read answers under the request graph's attached schema over stored and virtual triples, with OWL 2 RL and SHACL triple rules and no request-side reasoning code (`MEDULLA-FEDERATED-QUERY-R941`, `MEDULLA-FEDERATED-QUERY-R942`).
+- FR-010 Every entailed answer explains to its rules, premises and source records, and a natural-language answer explains by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`, `MEDULLA-FEDERATED-QUERY-R945`).
 - SC-001 Optimized and full-fetch results are equal on every conformance fixture (`MEDULLA-FEDERATED-QUERY-R046`).
 - SC-002 Every refusal path returns a stable typed code with unchanged durable state (`MEDULLA-FEDERATED-QUERY-R054`).
 - SC-003 Every row meets the latency and memory budget named by its benchmark (`MEDULLA-FEDERATED-QUERY-R081.11`).
@@ -123,6 +137,7 @@ A caller updates named graphs, keeps stored results and refreshes live artifacts
 - SC-010 Write-to-visible is at most 50 ms at p95 at 100 inserts per second, and a 50,000-vector delta keeps recall@10 within 0.01 of an exact merge (`MEDULLA-FEDERATED-QUERY-R951`).
 - SC-011 Six algorithms on a 3-node cluster with 10,000,000 edges equal single-node results, use at most 45 percent of single-node peak memory per node, and run PageRank in at most 1.6 times single-node time (`MEDULLA-FEDERATED-QUERY-R952`).
 - SC-012 Against a 2,000 chunks per second stub the worker sustains 1,600 chunks per second with at most 512 queued, and a stall trips backpressure within 5 s (`MEDULLA-FEDERATED-QUERY-R953`).
+- SC-005 The fixture question returns its entailed row under the default regime, no row without the schema, and an explanation naming both source records (`MEDULLA-FEDERATED-QUERY-R944.5`).
 
 ## Normative requirements
 

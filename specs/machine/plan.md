@@ -101,6 +101,33 @@ none
 
 Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNode`, `infra:NetworkInterface`, `infra:GPUAccelerator`, `infra:hasInterface` and `EntityClass::Host`.
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-MACHINE-R004.4 -->
+- Rejected for R004.4: a separate monitoring class, because a monitoring record is a probe snapshot of another kind and `:probeKind` already distinguishes it.
+<!-- /frag:MEDULLA-MACHINE-R004.4 -->
+<!-- frag:MEDULLA-MACHINE-R012.1 -->
+- Rejected for R012.1: free-text substrate names, because the competency question needs a closed set to answer; the three values are a closed enum.
+<!-- /frag:MEDULLA-MACHINE-R012.1 -->
+<!-- frag:MEDULLA-MACHINE-R012.2 -->
+- Rejected for R012.2: storing the declarations as one JSON blob property, because the competency query reads them as triples through `UnifiedQuery`.
+<!-- /frag:MEDULLA-MACHINE-R012.2 -->
+<!-- frag:MEDULLA-MACHINE-R012.3 -->
+- Rejected for R012.3: a Rust-only test of the query, because the competency must be answered through the served `UnifiedQuery` path.
+<!-- /frag:MEDULLA-MACHINE-R012.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.1 -->
+- Rejected for R011.1: separate classes per device class, because one class with a closed `:deviceClass` list keeps the shape one rule.
+<!-- /frag:MEDULLA-MACHINE-R011.1 -->
+<!-- frag:MEDULLA-MACHINE-R011.2 -->
+- Rejected for R011.2: defaulting an unreadable fact to false or 0, because a default would make the design engine believe a measurement; the fact is absent and listed.
+<!-- /frag:MEDULLA-MACHINE-R011.2 -->
+<!-- frag:MEDULLA-MACHINE-R011.3 -->
+- Rejected for R011.3: mutating the profile in place, because a design record cites a profile by digest and an in-place change would break that citation.
+<!-- /frag:MEDULLA-MACHINE-R011.3 -->
+<!-- frag:MEDULLA-MACHINE-R011.4 -->
+- Rejected for R011.4: a second ingest path for declared profiles, because the hosts file and `SourceIngest` already carry machine declarations.
+<!-- /frag:MEDULLA-MACHINE-R011.4 -->
+
 ## Cross-repo seams
 
-none in this repository. Each consumer holds the contract for the seam it uses, in its own `contracts/` directory.
+- One-click provisioning from a host inventory: `MEDULLA-MACHINE-R012` and `MEDULLA-PLACEMENT-R700.7` provide, `RM-GOVERNANCE-R038` consumes. Contract: [contracts/one-click-provision.md](contracts/one-click-provision.md).

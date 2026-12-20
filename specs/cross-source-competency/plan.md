@@ -106,6 +106,16 @@ The rules below bind every row.
 4. **Typed abstention, never a silent gap.** An unconnected rank-1 source is `Unconnected`; a fallback needs `vg:allowFallback`.
 5. **Planned means planned.** `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`) and the two new methods are cited as planned until their rows land.
 
+Pre-untangled design, one line per answer.
+
+- **Owner.** Medulla: the authority rows, linking relations, report model and acceptance tests of this spec; the planner, virtual-graph execution and reasoning are owned by `specs/federated-query-and-reasoning` and `specs/unified-data-plane`; the served door is Arbora's.
+- **Cohesion.** Each competency question is a fixture plus an acceptance test over existing served methods; a question changes with its fixture and nothing else.
+- **Dependency direction.** Acceptance tests depend on the served methods; no production code depends on a fixture.
+- **Interface depth.** None: no row adds a public surface beyond the served methods of the owning specs.
+- **Special cases.** None: every question runs through the same served methods; a missing source is a typed abstention and a missing ontology an empty answer.
+- **State.** None; fixtures and reports are values.
+- **Environment.** Credentials of fixture sources come from `env://` locators set at run time; no fixture holds a secret.
+
 ### Existing system and reuse
 
 Found in `crates/medulla-core/ontology/`: `vg:SourceConnection`, `vg:MetadataContract`, `vg:VirtualMapping` with `vg:mapsOntologyClass` and `vg:approved` (`virtual_graph-v1.ttl`, shapes in `virtual_graph-v1.shapes.ttl`); `:Service`, `:Host`, `:ContainerImage`, `:Incident`, `:runsOn`, `:affectsEntity` and the host reading terms (`infrastructure-v1.ttl`); `:Supplier`, `:SupplyChainItem`, `:SoftwareComponent`, `:ComponentVersion`, `:Vulnerability`, `:usesComponent`, `:suppliesService` (`supply_chain-v1.ttl`); `:CustomerContract` and `:coversService` (`commercial-v1.ttl`); `:BusinessCapability` and `kg:Change` (`archimate-v1.ttl`). Already built and cited, not rebuilt: ontology-driven source selection (`MEDULLA-FEDERATED-QUERY-R072`), operation-bound API and MCP sources (`MEDULLA-FEDERATED-QUERY-R073`), SQL pushdown (`R046`, `R069`), R2RML virtual graphs (`MEDULLA-UNIFIED-DATA-PLANE-R005`, `R006`), the approval-gated mapping vocabulary (`R037`), entity-resolution proposals (`R030`) and freshness (`R038.1`).
@@ -175,6 +185,8 @@ One engine, medulla, holds all facts. There is no second database and no sync. E
 
 Rows `MEDULLA-CQ-XSRC-R012.1` and `MEDULLA-CQ-XSRC-R012.2` serve P5. They supply the engine side of `ARBORA-ACCEPTANCE-R006.7`.
 
+Rows `MEDULLA-CQ-XSRC-R051.1` to `MEDULLA-CQ-XSRC-R051.3` are the exit gate of the headline capability "reasoning over any data". The question is answered only by entailment across a bound virtual graph (`MEDULLA-UNIFIED-DATA-PLANE-R940`) and one connector's ingested records, under an attached ontology (`MEDULLA-FEDERATED-QUERY-R941`), and explained by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`). The journey calls production methods only; the planner endpoint is the one test seam. They supply the engine side of `ARBORA-ACCEPTANCE-R006.9`.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row, producers first: vocabulary and seed rows, then linking, planning, the report model, the served methods and the acceptance rows. Rows that edit the same file run in sequence; rows of different crates run in parallel. The served-handler rows depend on `MEDULLA-SRC-AUTH-R004.6.1`.
@@ -201,9 +213,20 @@ none
 - `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) attaches the seed rows under `Operator` origin.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
+### Hardening decisions (3.3.7)
+
+- **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-source-types-machine` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
+- **D10. The showcase walks ride the existing method (`MEDULLA-CQ-XSRC-R040` to `R047`).** Each walk is one more closed question name of `CrossSourceQuestion`; a new served method per question is rejected because it would add 8 methods for one report shape. A MISSING hop is a `Disconnected` abstention inside a report, and the report withholds every check and action item while a hop is MISSING; refusing the whole call is rejected because the competency question asks which joins are missing.
+- **D11. The hop tables are public engine data (`MEDULLA-CQ-XSRC-R040`).** `data/showcase_walks.json` is the one source for Rust and Python; copying a private catalogue is rejected, and statistical and prover checks report `deferred` instead of running inside the walk.
+- **D12. `requiresNutrient` stays chain-free (`MEDULLA-CQ-XSRC-R050`).** The nutrient join reads the shared key node, following `MEDULLA-CQ-XSRC-R027`; adding a peer chain is rejected because it contradicts the declared domain and range.
+- **D13. The join questions read committed edges only (`MEDULLA-CQ-XSRC-R029.1`).** An approved edge or a key node edge is read from the graph; a similarity or label match is rejected, so an unlinked pair is `NotConnected`.
+- **D14. `shopping-item-link` is engine-local until the scion-sdk registry names it (`MEDULLA-CQ-XSRC-R031`).** The census of `MEDULLA-CQ-XSRC-R028` is bumped to 17 contracts with `listsItem` (decided 2026-12-18); the scion-sdk contract row for `shopping-item-link` is an external row, recorded for its owner, and until it lands the census list in the test is the authority for the 17th name.
+
+
 ## Cross-repo seams
 
 - Served supply-chain impact method: `MEDULLA-CQ-XSRC-R011` provides, `ARBORA-FLEET-R052.1` consumes. Contract: [supply-chain-impact-method.md](contracts/supply-chain-impact-method.md).
 - Connected-source list for the live run: `ARBORA-FLEET-R052.2` provides, `MEDULLA-CQ-XSRC-R007.2` consumes. Contract: [connected-source-list.md](contracts/connected-source-list.md).
 - Connector operation contracts for the mapping fixtures: `CONN-UPTIME-KUMA-AGENT-CONNECTOR-CONTENT-R003`, `CONN-ERPNEXT-AGENT-CONNECTOR-CONTENT-R002` and `CONN-CONTAINER-MANAGER-MCP-CONNECTOR-CONTENT-R003` provide, `MEDULLA-CQ-XSRC-R003.4` consumes. Contract: [connector-operation-contracts.md](contracts/connector-operation-contracts.md).
 - UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
+- The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `ARBORA-ACCEPTANCE-R006.9` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).

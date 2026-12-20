@@ -142,6 +142,12 @@ none
 - `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence-shardops/src/backup.rs:967`) to `replay_to`.
 - Obsolete paths to delete: serial values derived from the rowid counter of `store.rs` (R013.2). The counter stays as the physical row key; the offline upgrade `SQL_BEFORE_NAMED_SEQUENCES` reads it once into each serial sequence's `high_mark`.
 
+### Hardening decisions for 3.3.7 (rejected alternatives)
+
+- R023: the documentation is removed and `ExportError::TieredNotSupportedByStaticExport` becomes `SourceExceedsFrameBudget`. Rejected: building out-of-core tiled streaming now, because no tile store, tile cache or tile wire exists at the branch head and the row would be a new subsystem.
+- R022: the packed run is a serde adapter on `Cell::Vector` that writes a MessagePack `bin` object. Rejected: a new `Cell` variant, because every exhaustive match on `Cell` would change and the row forbids a second vector type.
+- R009.4: the delivered check stays; the card only fixes the proof. Rejected: role-based graph grants, because the row states exact-principal grants.
+
 ## Cross-repo seams
 
 - Wire login grant and revoke: `MEDULLA-ENGINE-PARITY-R007.4` provides, `ARBORA-OPS-R858.1` consumes. Contract: [arbora-wire-logins.md](contracts/arbora-wire-logins.md).

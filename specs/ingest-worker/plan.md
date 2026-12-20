@@ -201,6 +201,37 @@ The boundary: the SDK worker calls the language model; the engine validates, rea
 
 Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL engine and one reasoner judge facts; one `owl:sameAs` writer; one drain chain. No new crate and no second store.
 
+### 3.3.7 hardening decisions
+
+<!-- frag:MEDULLA-INGEST-WORKER-R605.7 -->
+- Rejected for R605.7: a boolean `paused` flag beside `state`, because a flag lets a drain be paused and complete at once; one closed enum with one writer is used.
+- Rejected for R605.7: a page size in bytes, because the unit of work of a document drain is a document; the knob counts documents.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.7 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.8 -->
+- Rejected for R605.8: failing the whole drain on one unreadable document, because one corrupt file in a 100,000-document import would waste the run; the document is counted and listed instead.
+- Rejected for R605.8: an unbounded failed list, because a drain over a corrupt corpus would grow the drain node without limit; the list is capped by a knob and the remainder is counted.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.8 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.9 -->
+- Rejected for R605.9: three separate methods (pause, resume, cancel), because they share one request shape and one handler; one method with a closed action enum is used.
+- Rejected for R605.9: restart-specific recovery code, because the durable drain node, the page task and its lease already redeliver the page; the row adds none.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.9 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R605.10 -->
+- Rejected for R605.10: a pull request gate on the 10,000-document run, because the run takes minutes and the engine budget is a service level; it runs nightly and reports through the bench group.
+- Rejected for R605.10: the fixture folder `tests/ingest/fixtures/`, because it does not exist; the builder is the module `tests/ingest/_scale_corpus.py` beside the tests.
+<!-- /frag:MEDULLA-INGEST-WORKER-R605.10 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R921.11 -->
+- Rejected for R921.11: letting the worker choose the staging target, because the target must match the drain that produced the chunk; the engine sets it at enqueue.
+- Rejected for R921.11: a second queue kind for drain extraction, because `Extraction` already exists and one optional field keeps one envelope.
+<!-- /frag:MEDULLA-INGEST-WORKER-R921.11 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R922.8 -->
+- Rejected for R922.8: a boolean `has_derived_text`, because it cannot tell a document that awaits derivation from one that has no visual units; the three-state machine can.
+- Rejected for R922.8: a terminal `Derived` state, because later batches add text for further units; D03 keeps the document in Derived.
+<!-- /frag:MEDULLA-INGEST-WORKER-R922.8 -->
+<!-- frag:MEDULLA-INGEST-WORKER-R922.9 -->
+- Rejected for R922.9: sending unit bytes inside the derived job payload, because the queue payload would carry megabytes per page; the worker reads on demand.
+- Rejected for R922.9: a second blob reader for units, because `read_owned_blob` already enforces owner scope and the byte bound.
+<!-- /frag:MEDULLA-INGEST-WORKER-R922.9 -->
+
 ## Cross-repo seams
 
 - Ingest worker runner: `MEDULLA-INGEST-WORKER-R001.14` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-ingest-runner.md](contracts/scion-ingest-runner.md).

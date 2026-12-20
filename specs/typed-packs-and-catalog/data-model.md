@@ -51,3 +51,9 @@ This file describes the entities that the rows of `requirements.md` add or rely 
 - Fields: asset, categories, provenance, state and evidence.
 - Owner: `crates/medulla-identity-types/src/classification.rs` (new, `MEDULLA-TYPED-PACKS-R652.1`).
 - Rule: a claim moves only from proposed to promoted or rejected; a promoted marking propagates along lineage edges as proposed claims.
+
+### SchemaIndividual
+
+- Fields: subject (IRI or blank-node label), class (the smallest offending type IRI by bytes).
+- Owner: `crates/medulla-h-admin-schema/src/admin/connector_pack/schema_individuals.rs` (`first_schema_individual`).
+- Rule: derived per pack ontology or shapes member at import and at schema composition, never stored; a subject typed by any class outside the meta namespaces (owl, rdfs, rdf, sh, xsd) and the engine declaration list is an individual and refuses the member (R823.1).
