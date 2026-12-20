@@ -44,13 +44,17 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
     // states: the schema-minimal sample carries "" for both and the served
     // mirror refuses it (MEDULLA-DURABLE-KERNEL-R875.6). The typed sample
     // carries the reservation word and a declared class, so the vector is a
-    // request the engine itself accepts.
+    // request the engine itself accepts. The variant is `security`-gated, so
+    // the sample and its push are gated with it: a build without the feature
+    // has no `AuditAppend` to sample.
+    #[cfg(feature = "security")]
     samples.push(("AuditAppend", audit_append_sample()));
     samples
 }
 
 /// The minimal `AuditAppend` the append boundary accepts: the reservation
 /// status, a declared audit class and a 64-hex parameter digest.
+#[cfg(feature = "security")]
 fn audit_append_sample() -> Method {
     Method::AuditAppend {
         op: "graph.nodes.write".into(),
@@ -168,6 +172,7 @@ mod tests {
     use super::*;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.12, MEDULLA-DURABLE-KERNEL-R875.6
+    #[cfg(feature = "security")]
     #[test]
     fn the_audit_append_sample_satisfies_the_append_boundary() {
         let Method::AuditAppend {
