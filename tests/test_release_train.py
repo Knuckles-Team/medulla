@@ -108,7 +108,9 @@ def test_the_stable_release_promotes_a_validated_sha() -> None:
 
     # (3) The rebuild: every published platform builds from the validated
     # SHA with the stable version stamped ephemerally (autoversioner set,
-    # never committed), and windows-x86_64 is a required platform.
+    # never committed); the Linux legs are required, and windows-x86_64 is
+    # best-effort (the hosted Windows runner exhausts its memory on the
+    # full-engine build, measured 2026-12-20; no self-hosted Windows exists).
     build = jobs["build"]
     assert "needs.guard.outputs.sha" in yaml.safe_dump(build["steps"])
     build_runs = _runs(build)
@@ -122,7 +124,7 @@ def test_the_stable_release_promotes_a_validated_sha() -> None:
     }
     assert platforms["linux-x86_64"] is False
     assert platforms["linux-aarch64"] is False
-    assert platforms["windows-x86_64"] is False
+    assert platforms["windows-x86_64"] is True
     assert platforms["macos-aarch64"] is True
 
     # (4) The rebuild proof: the linux-x86_64 wheel rebuilt at the validated
@@ -412,7 +414,8 @@ def test_the_main_ci_builds_the_dev_distributions() -> None:
         # tracked tree never touched.
         assert "autoversioner set" in runs
         assert 'autoversioner set "$DEV_VERSION" --allow-dirty' in runs
-    # The wheel matrix: every published platform, macos best-effort.
+    # The wheel matrix: every published platform, windows and macos
+    # best-effort (measured hosted-runner capacity, 2026-12-20).
     platforms = {
         leg["name"]: bool(leg.get("optional", False))
         for leg in dists["strategy"]["matrix"]["include"]
@@ -420,7 +423,7 @@ def test_the_main_ci_builds_the_dev_distributions() -> None:
     assert platforms == {
         "linux-x86_64": False,
         "linux-aarch64": False,
-        "windows-x86_64": False,
+        "windows-x86_64": True,
         "macos-aarch64": True,
     }
     dists_dump = yaml.safe_dump(dists["steps"])

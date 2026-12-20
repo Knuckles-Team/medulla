@@ -1653,16 +1653,35 @@ jobs:
       MEDULLA_WHEEL_MATURIN_ARGS: ""
       MEDULLA_WHEEL_JOBS_ARG: ${{ matrix.jobs && format('--jobs {0}', matrix.jobs) || '' }}
       MEDULLA_WHEEL_MANYLINUX: ${{ startsWith(matrix.target, 'x86_64-unknown-linux') && '2_28' || (startsWith(matrix.target, 'aarch64-unknown-linux') && '2_28' || 'auto') }}
+      # The release-server compile carries no -j of its own (build_release_server
+      # .sh); cap it so the memory-bound legs never oversubscribe their cgroup
+      # (MEDULLA-CONTRACT-R074.10). The maturin passes keep the matrix's --jobs.
+      CARGO_BUILD_JOBS: '2'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: linux-x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, jobs: 4}
+          # linux-x86_64 rides the self-hosted release-runner group: a hosted
+          # 16 GiB runner OOM-killed the fat-LTO server link (signal 9 after a
+          # ~3h link against 15 GiB RAM + 24 GiB swap, measured 2026-12-20),
+          # and the warm self-hosted runners are the size the server link was
+          # sized for (MEDULLA-CONTRACT-R074.10: measured rustc peaks above
+          # 10 GiB, 14 GiB per job, two jobs inside a 32 GiB cgroup).
+          - name: linux-x86_64
+            runner: {group: eg-release-recovery, labels: [self-hosted, linux, x64]}
+            target: x86_64-unknown-linux-gnu
+            jobs: 2
           - {name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, jobs: 2}
-          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 4}
+          # windows-x86_64 is best-effort: the hosted Windows runner (16 GiB)
+          # exhausts its memory on the full-engine build (LLVM "out of memory"
+          # compiling medulla-isolation at four jobs, measured 2026-12-20) and
+          # the fleet has no self-hosted Windows runner. A failed leg leaves the
+          # run green without that platform's wheel.
+          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 4, optional: true}
           # macOS is best-effort like the release matrix: a runner-image or
-          # toolchain regression on this platform must not withhold the
-          # Linux and Windows wheels, which ARE the supported install targets.
+          # toolchain regression on a platform this fleet does not deploy to
+          # must not withhold the Linux wheels, which ARE the supported
+          # install target.
           - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 2, optional: true}
     steps:
       # fetch-depth 0: the dev version counts the commits since the last tag.
