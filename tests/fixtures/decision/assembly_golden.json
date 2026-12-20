@@ -3,7 +3,7 @@
     "name": "research",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:9438e84761c1a43f76fe94fd056c94c72802354f0c0520cc897998bdc1105252",
+      "record_id": "decision:ed04da71173ff0957a2b34bdfebfb41c44ed084d5083b1df1f69f1367c0e0f10",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -890,7 +890,7 @@
           "violation": null
         }
       ],
-      "record_digest": "sha256:9438e84761c1a43f76fe94fd056c94c72802354f0c0520cc897998bdc1105252"
+      "record_digest": "sha256:ed04da71173ff0957a2b34bdfebfb41c44ed084d5083b1df1f69f1367c0e0f10"
     },
     "model": {
       "variables": [
@@ -1196,7 +1196,7 @@
     "name": "research-cost-budget",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:90c1769b869bef5d8ea85fc2f21d76da0003d80c5f0c5e88d227f42a0188df67",
+      "record_id": "decision:385e60a70f2125605a44a77ca0255b6783b69c58d6df6cecbb444cb42f8294ea",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -2054,7 +2054,7 @@
           "violation": null
         }
       ],
-      "record_digest": "sha256:90c1769b869bef5d8ea85fc2f21d76da0003d80c5f0c5e88d227f42a0188df67"
+      "record_digest": "sha256:385e60a70f2125605a44a77ca0255b6783b69c58d6df6cecbb444cb42f8294ea"
     },
     "model": {
       "variables": [
@@ -2303,7 +2303,7 @@
     "name": "uncovered",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:0ee7614af21cfe5c1e8475243a326294a95b1b79d1f9e08b2b96c024bb106e96",
+      "record_id": "decision:4648a126183becda6e243aab9e84df3c289d6d281e4b7f8e68a49e6dcb6edfc4",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -2849,7 +2849,7 @@
         ]
       },
       "why_not": [],
-      "record_digest": "sha256:0ee7614af21cfe5c1e8475243a326294a95b1b79d1f9e08b2b96c024bb106e96"
+      "record_digest": "sha256:4648a126183becda6e243aab9e84df3c289d6d281e4b7f8e68a49e6dcb6edfc4"
     },
     "model": null
   }
