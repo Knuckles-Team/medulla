@@ -144,4 +144,3 @@ Public case: `virtual-graph-across-systems`; the walk is the case's steps, in or
 
 Checks: `shacl_answer_names_sources` (native).
 Actions: none.
-

@@ -610,7 +610,7 @@ The key of each budget is the row's own bench or test; the row id is the key her
 |---|---|
 | `MEDULLA-ANN-INDEX-QUALITY-R007` | search p99 at most 1.2 times f32 on 100,000 vectors of 768 dimensions. |
 | `MEDULLA-ANN-INDEX-QUALITY-R006` | widening adds at most 20 microseconds p99 at 768 dimensions. |
-| `MEDULLA-DATAPLAT-VOCAB-R003.4` | - Limits: one space is checked in at most 2 ms at p99 (`latency_p99_ns_max.vocab_shape_check = 2000000` in `crates/medulla-plan/benches/thre |
+| `MEDULLA-DATAPLAT-VOCAB-R003.4` | - Limits: one space is checked in at most 2 ms at p99 (`latency_p99_ns_max.vocab_shape_check = 2000000` in `crates/medulla-plan/benches/thresholds.json`, enforced by `scripts/bench_gate.py`, which needs at least its minimum sample count from the criterion directory); the digest is `sha256:` followed by exactly 64 lowercase hexadecimal digits. |
 | `MEDULLA-DECISION-ENGINE-R805.16` | the history read over a 1,000-revision chain has p99 under 30 ms and memory under 32 MiB, measured by the nightly bench |
 | `MEDULLA-DECISION-ENGINE-R817.2` | p99 under 5 minutes and memory under 512 MiB for the 10,000-trace pass |
 | `MEDULLA-DECISION-ENGINE-R911.1` | one `apply` stays under 20 ms at p99 on the served fixture of 10,000 cases (benchmark key `alert_case/apply`). |
@@ -664,7 +664,7 @@ The key of each budget is the row's own bench or test; the row id is the key her
 | `MEDULLA-NETWORK-DESIGN-R003.2` | - Limits: a drift check over 100 records takes p99 at most 30 ms (benchmark `network/drift`) |
 | `MEDULLA-NETWORK-DESIGN-R004.1` | - Limits: recording an unchecked claim takes p99 at most 5 ms (benchmark `network/attach_claim`) |
 | `MEDULLA-NETWORK-DESIGN-R004.2` | - Limits: one event takes p99 at most 10 ms (benchmark `network/lifecycle_apply`) |
-| `MEDULLA-CONTRACT-R074.7` | - Limits: the budget table has exactly 4 rows with the values 1,342,177,280 bytes, 12,884,901,888 bytes, 75,161,927,680 bytes and 120 execut |
+| `MEDULLA-CONTRACT-R074.7` | - Limits: the budget table has exactly 4 rows with the values 1,342,177,280 bytes, 12,884,901,888 bytes, 75,161,927,680 bytes and 120 executables; the sections are the 6 named in the row, in that order. |
 | `MEDULLA-CONTRACT-R075.8` | each stage budget in `.config/stage-budgets.toml` is at most `ceil(1.2 x after seconds)`. |
 | `MEDULLA-QUANTUM-WISDOM-R001` | the write adds at most 5 ms p99 to job completion (benchmark key `quantum_run_provenance`) |
 | `MEDULLA-QUANTUM-WISDOM-R005` | - Limits: planning at most 10 ms p99 |

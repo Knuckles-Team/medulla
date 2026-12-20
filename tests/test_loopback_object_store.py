@@ -6,7 +6,10 @@ import urllib.error
 import urllib.request
 
 import pytest
-from _loopback_object_store import LoopbackObjectStore, loopback_object_store  # noqa: F401
+from _loopback_object_store import (  # noqa: F401
+    LoopbackObjectStore,
+    loopback_object_store,
+)
 
 pytestmark = pytest.mark.no_engine
 

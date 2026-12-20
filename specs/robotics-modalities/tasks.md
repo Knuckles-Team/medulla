@@ -98,7 +98,7 @@ Producer first: the point-cloud modality (R001) lands before its index
   - Docs: `specs/robotics-modalities/data-model.md`.
 - [ ] T007 [US2] MEDULLA-ROBOTICS-MODALITIES-R007 Land the robotics vocabulary module and shapes, register them in the catalog, and keep the core-closed ontology gate green.
   - Files: `crates/medulla-core/ontology/catalog-v1.ttl`, `crates/medulla-core/ontology/geospatial-v1.ttl`, `crates/medulla-server-api/src/icv_guard.rs`, new: `crates/medulla-core/ontology/robotics-v1.ttl`, new: `crates/medulla-core/ontology/robotics-v1.shapes.ttl`, new: `tests/test_robotics_ontology.py`, new: `tests/test_robotics_shapes.py`.
-  - Types: n/a: the row declares ontology classes, listed in Storage. 
+  - Types: n/a: the row declares ontology classes, listed in Storage.
   - Wire: n/a: the guard rejection names the violated shape and carries no typed wire code. Wire change: no.
   - Refusal triggers: none, because the row refuses nothing (`Refuses: none.`).
   - Machine: n/a: the module is declared data and holds no lifecycle.

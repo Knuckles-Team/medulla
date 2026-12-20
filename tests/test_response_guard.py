@@ -94,7 +94,7 @@ def capped_server(tmp_path_factory: pytest.TempPathFactory):
         ]
     # The engine's log goes to a file, not a pipe nobody reads: a full pipe blocks the
     # engine's own log write, and with it the graceful shutdown the teardown waits for.
-    log = open(runtime / "engine.log", "wb")  # noqa: SIM115 (closed with the process)
+    log = open(runtime / "engine.log", "wb")
     proc = subprocess.Popen(
         command,
         cwd=rust_dir,

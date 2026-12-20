@@ -20,8 +20,9 @@ pytestmark = [
 INTENT = "test_downtime_steps"
 IDLE_MAX_RPS = 5
 PREEMPT_DEADLINE_MS = 250
-# One job takes 20 steps of 100 ms, so its budget is above 2 s, and the two eligible types
-# must fit one tick window: `window_cpu_permille` x `tick_secs` = 1000 x 8 = 8000 ms.
+# One job takes 20 steps of 100 ms, so its budget is above 2 s, and the two
+# eligible types must fit one tick window: `window_cpu_permille` x
+# `tick_secs` = 1000 x 8 = 8000 ms.
 CPU_BUDGET_MS = 4_000
 TICK_SECS = 8
 KNOBS = (
@@ -187,8 +188,8 @@ def test_idle_window_runs_priority_jobs_and_preempts(tmp_path):
             for entry in selection["skipped"]
         ] == [("type-low", "precondition_false")]
 
-        # The one downtime worker runs the chosen jobs one at a time: the first holds a worker
-        # lease and is running while the other waits submitted.
+        # The one downtime worker runs the chosen jobs one at a time: the
+        # first holds a worker lease and is running while the other waits submitted.
         def one_running():
             jobs = observations(sock, selection["selection_id"])
             states = [j["state"] if j else None for j in jobs]
@@ -205,9 +206,9 @@ def test_idle_window_runs_priority_jobs_and_preempts(tmp_path):
         assert all(running[i]["has_lease"] for i in ran)
         attempts = [job["attempts_made"] for job in running]
 
-        # More than `idle_max_rps` requests in one second preempt the work: within the
-        # deadline the running job left `Running` for `Submitted` with its checkpoint and the
-        # same attempt count.
+        # More than `idle_max_rps` requests in one second preempt the work:
+        # within the deadline the running job left `Running` for `Submitted`
+        # with its checkpoint and the same attempt count.
         for _ in range(IDLE_MAX_RPS + 3):
             ok(rpc(sock, "Ping"))
         started = time.monotonic()
