@@ -1,0 +1,30 @@
+test(federated): the supply-chain served tests register on their own graph and write the rows they read
+
+The served SupplyChainImpact acceptance tests spoke as a fresh principal but
+targeted two engine behaviours that denied them:
+
+1. RegisterForeignSource was sent with no graph, which the client resolves to
+   the shared __commons__ default. A fresh principal holds no grant on the
+   commons, so the registration was refused ACCESS_DENIED (Read on
+   __commons__). The foreign catalog the report reads is owner-scoped (keyed by
+   owner scope + source name, not by graph), while the MetadataContract node the
+   registration writes lands in the request graph
+   (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1). The tests now register on the graph the
+   principal may read and write, so the contract lands somewhere the caller can
+   reach and no shared-commons row is written.
+
+2. The supply-chain rows were written by the System identity. A System write stays
+   ownerless and is System-only to read (the OwnerStamp::Never rule,
+   MEDULLA-IDENTITY-R760.6 / BUG-193), so the agent traversed no rows and the
+   report's service_impacts came back empty. The tests now have the caller write
+   the rows it reads, so the report traverses a supply chain it can see.
+
+Verified on the pre-built engine: MEDULLA-CQ-XSRC-R007.2, R007.3
+(test_supply_chain_impact_served.py) and R012.1, R012.2 + the R012 final-phase
+wrapper (test_cross_connector_served.py) all pass — 5 passed.
+
+Spec: MEDULLA-CQ-XSRC-R007.2
+Spec: MEDULLA-CQ-XSRC-R007.3
+Spec: MEDULLA-CQ-XSRC-R012.1
+Spec: MEDULLA-CQ-XSRC-R012.2
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

@@ -1,0 +1,12 @@
+test(ingest): the family fixture anchors Person to the core catalog
+
+MEDULLA-TYPED-PACKS-R105.1 refuses a pack ontology whose declared class
+has no rdfs:subClassOf path to a core class, so every served admission
+test died at attach with ATTACH_PACK_HEAD_UNAVAILABLE once the refusal
+landed. ex:Person gets the anchor edge (Man and Woman reach the core
+catalog through it), the same WORK_ITEM pattern the typed_packs
+object-model fixture uses. The Rust-side FAMILY constant includes this
+file, so both consumers comply.
+
+Spec: MEDULLA-TYPED-PACKS-R105.1
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

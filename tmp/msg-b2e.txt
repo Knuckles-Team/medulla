@@ -1,0 +1,14 @@
+fix(ingest): the enumeration run node stages its pages as hex text
+
+StagedRun.pages held serde_bytes::ByteBuf, msgpack bin of raw 32-byte
+identifier digests, and the envelope validator decodes every AddNode
+material as MessagePack JSON — which cannot carry non-UTF-8 bytes — so
+every enumeration page commit refused "operation 0: inline material
+must be valid MessagePack JSON" before any record was staged. Pages are
+now stored as the hex of the page's sorted digests, the same encoding
+the run's ids_digest already uses; page_digests decodes hex under the
+same SOURCE_ENUMERATION_STAGE_INVALID family. The R903.3 row records
+the durable encoding; the serde_bytes dependency leaves the crate.
+
+Spec: MEDULLA-INGEST-WORKER-R903.3
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

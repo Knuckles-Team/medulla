@@ -1,0 +1,14 @@
+fix(ingest): a later schema source wins a grounding local-name collision
+
+build_grounding_cache keyed cache.predicates by property local name
+built from IRI-sorted maps, so the core vocabulary's :ownedBy (https://
+IRIs sort after http:// pack IRIs) overwrote the attached pack's domain
+and range and every fact with a colliding predicate grounded ungrounded.
+The cache now records the rank of each IRI's declaring document
+(GraphSchemaSources order: core, then dynamic) and gives a local-name or
+label collision to the later document; single-document caches are
+unchanged. The R701.3 row carries the merge rule. Regression test bound
+to R701.3.
+
+Spec: MEDULLA-INGEST-WORKER-R701.3
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

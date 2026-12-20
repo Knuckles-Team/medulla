@@ -1,0 +1,18 @@
+fix(ingest): stored-evidence reads key the canonical tenant scope
+
+TranscriptRead and QuarantineRead derived the stored node id from the raw
+verified tenant, but the writes key it on the canonical tenant scope: a
+transcripts batch commits under ctx.tenant_scope = tenant_scope_of(verified
+tenant) (CarrierAuthority::from_verified), and quarantine_prepared builds the
+evidence node under scope.tenant_scope. thread_identity and
+quarantine_node_id hash the tenant, so for a tenant like "tenant:test" the
+read spelled a different node id than the write and answered thread=None /
+quarantine=None for the stored thread and its quarantine evidence.
+
+Both reads now canonicalize via tenant_scope_of(verified.tenant().trim()) --
+idempotent for the already-scoped Raft replicated_mutation tenants and an
+exact mirror of the carrier. The inline L1 proof (transcript.rs
+stored_thread) seeds its fixture under the same scope it reads.
+
+Spec: MEDULLA-INGEST-WORKER-R003.17.1
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

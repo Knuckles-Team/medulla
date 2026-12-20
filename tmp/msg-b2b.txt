@@ -1,0 +1,13 @@
+test(ingest): the slice fixture's species classes anchor to the core catalog
+
+The served pack import refuses an unanchored declared class
+(MEDULLA-TYPED-PACKS-R105.1), so the slice builder anchors every
+species class to the core catalog. The small-case answer grows by the
+anchor: read_ontology's RDFS_SUBCLASS_OF branch inserts each parent IRI
+into class_iris, so the five-species ontology answers 6 classes;
+properties stay 5 because subclass edges belong to the direct map, not
+to properties.
+
+Spec: MEDULLA-INGEST-WORKER-R913.4
+Spec: MEDULLA-TYPED-PACKS-R105.1
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

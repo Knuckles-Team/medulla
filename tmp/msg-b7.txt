@@ -1,0 +1,17 @@
+test(ingest): the drain tests provision the control graph they drain into
+
+StartSourceDrain stores the drain aggregate as source_drain:<id> in the
+control graph (default_ingest_graph, "main") and the router reads ingest
+routing records from that same graph; the engine reads and writes the
+control graph but never creates it, so a drain run against a fresh engine
+refused "Graph 'main' not found". The drain tests now provision it before
+draining, the way _ingest_client provisions each test's own ingest graph.
+
+The routed-graph test also imported one connector's pack twice: the pack
+head is per (tenant, connector), so a second first-import (expected_head
+None) refuses PACK_HEAD_CONFLICT. It now imports once and creates the
+routed graph directly. Its remaining failure (the batch not landing in the
+routed graph) is a separate routing/query issue tracked in the lane report.
+
+Spec: MEDULLA-INGEST-WORKER-R605.2
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

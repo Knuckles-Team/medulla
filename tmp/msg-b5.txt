@@ -1,0 +1,15 @@
+test(ingest): the queue drains run under a second worker and ack claims
+
+A claim by the worker that holds a live lease returns that lease again
+(claim-response-loss recovery in claim_next_family), so draining with the
+lease-holding worker renews one task forever: test_duplicate_enqueue_is_one_task
+never terminated its drain and counted thousands of redeliveries, and
+test_renewed_lease_is_not_redelivered's first drain claim returned the very
+task under test, failing assert extra != task_id. Both drains now run under
+a second worker — the target is Running under a live lease and therefore
+not in the ready index — and ack every claim, the module's existing drain
+convention. Engine behaviour unchanged; R001.4.1/R001.12 rows already
+document the renewal semantics the drains now respect.
+
+Spec: MEDULLA-INGEST-WORKER-R001.4.1
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

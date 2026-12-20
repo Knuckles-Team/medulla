@@ -1,0 +1,19 @@
+test(federated): the mutual-TLS fixture's CA carries basicConstraints and keyUsage
+
+The R750 served TLS proof issues its own throwaway CA with a bare self-signed
+`openssl req -x509`. A current OpenSSL refuses a trust anchor that signs a chain
+without the certificate-sign key usage, so the client's mutual-TLS handshake
+failed `CERTIFICATE_VERIFY_FAILED: CA cert does not include key usage
+extension` before the engine was ever reached — the whole served proof died at
+the door. The CA now carries `basicConstraints=critical,CA:TRUE` and
+`keyUsage=critical,keyCertSign,cRLSign`, which is what makes it a real CA.
+
+Verified on the repro engine: the TLS handshake and the bootstrap now succeed
+(the server reaches `Listening on native TCP (tls=true, mtls=true)` and the
+test proceeds into the proof). The test then stops at a separate engine-side
+blocker — durable graph registration rejects the percent-encoded graph names
+(R750) against the canonical ASCII identifier alphabet, which excludes `%` —
+recorded separately; this commit removes the TLS blocker only.
+
+Spec: MEDULLA-FEDERATED-QUERY-R750
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

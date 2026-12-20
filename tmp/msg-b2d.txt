@@ -1,0 +1,17 @@
+fix(ingest): the quarantine content version names its own node
+
+The quarantine envelope clears cursor and features but kept
+content_version on the stream marker, and the commit path versions
+content_version.object_id unconditionally: a quarantine commit advanced
+the stream's source version to the quarantined batch's checkpoint, so the
+next batch chaining the same provider checkpoint (quarantine, then the
+repaired resubmission of the same page) was refused STALE_CONTENT_VERSION
+"source version did not advance". R003.10.1's own Rule forbids the
+advance; its Shape carried the bug. The envelope now names the quarantine
+node as its content version (previous_digest None, the first version of
+that object); both policy records stay, the node record satisfying
+validate_governance_proof. The R003.10.1 row carries the corrected shape;
+the L3 quarantine test pins the new invariant.
+
+Spec: MEDULLA-INGEST-WORKER-R003.10.1
+Co-Authored-By: Qwen4 (opencode) <noreply@local>

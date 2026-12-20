@@ -1,0 +1,11 @@
+test(ingest): the runner contract claims a lease at the engine's floor
+
+TaskQueueClaim refuses a lease below TASK_LEASE_MIN_MS (1000) with
+TASK_LEASE_ZERO, and R001.12 names that floor; the runner contract test
+claimed the killed-body task with lease_ms 300, so every run died at the
+first claim before it could exercise redelivery. The claim now takes the
+floor and the sleep outlives it, keeping the lapse-then-redeliver shape
+the test exists for.
+
+Spec: MEDULLA-INGEST-WORKER-R001.14
+Co-Authored-By: Qwen4 (opencode) <noreply@local>
