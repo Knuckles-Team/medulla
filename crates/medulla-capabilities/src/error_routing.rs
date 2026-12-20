@@ -580,6 +580,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ),
     // MEDULLA-DECISION-ENGINE-R652.3: a stale write and a malformed op.
     ("Claims", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
+    // MEDULLA-DECISION-ENGINE-R652.9: a perspective claim whose observer is not
+    // a stored participant of the caller's tenant refuses with its own code.
+    ("Claims", &["PARTICIPANT_NOT_VISIBLE"]),
     ("BeliefRevise", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
     ("Loops", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
     ("FeatureLedger", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
@@ -988,6 +991,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "PARAMETER_INVALID",
             "DOCUMENT_SET_NOT_FOUND",
             "INVALID_ARGUMENT",
+            // MEDULLA-DECISION-ENGINE-R651.9 / MEDULLA-DECISION-ENGINE-R155.7: a
+            // recall that names a memory scope resolves the scope reference and
+            // refuses an absent, invisible or oversized scope with the scope
+            // family's own codes, before any record is read.
+            "SCOPE_NOT_FOUND",
+            "SCOPE_NOT_VISIBLE",
+            "SCOPE_SESSION_LIMIT",
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R656.3: a named document set narrows discovery.
@@ -1191,6 +1201,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "ARBITRATION_ABSTAIN",
             "CANDIDATE_GROUNDING_REQUIRED",
+            // MEDULLA-FEDERATED-QUERY-R736.4: the evidence forest refuses a zero
+            // budget, a candidate set over its cap and a round with no seed, and
+            // each refusal reaches the caller with its own code.
+            "FOREST_BUDGET_ZERO",
+            "FOREST_CANDIDATE_CAP",
+            "FOREST_NO_SEEDS",
             "RETRIEVAL_BUDGET_EXCEEDED",
             "RETRIEVAL_CONTRACT_INVALID",
             "RETRIEVAL_EMBEDDING_REVISION_MISMATCH",
@@ -3471,7 +3487,10 @@ mod tests {
         // code, never an unclassified INTERNAL — the served SPARQL catalog
         // reads included.
         assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
-        assert!(!method_allows_error("CreateGraph", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "PACK_RECORD_UNDECODABLE"
+        ));
         // R002.1: import staging refuses a body whose bytes do not match their
         // verified SHA-256 address with its code.
         assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
