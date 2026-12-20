@@ -76,9 +76,9 @@ macro_rules! __eg_method_chunk_3 {
         resources_json: String,
         ttl_secs: u64,
         #[serde(default)]
-        transport: crate::result_contract::cluster::ServerTransport,
+        transport: medulla_protocol_types_result_contract::result_contract::cluster::ServerTransport,
         #[serde(default)]
-        desired: crate::result_contract::cluster::ServerDesiredState,
+        desired: medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState,
     },
 
     /// List the live fleet server registry from the engine-owned `__commons__`
@@ -92,7 +92,7 @@ macro_rules! __eg_method_chunk_3 {
     /// must not describe it as cluster-linearizable until a cluster read barrier
     /// is added to this route.
     ListRegisteredServers {
-        request: crate::result_contract::cluster::RegisteredServerListRequest,
+        request: medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest,
     },
 
     /// The fleet catalog (EH-345): the server registry's discovery

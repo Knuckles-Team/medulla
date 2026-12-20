@@ -32,7 +32,7 @@
 // realistic way a caller signals "this link is weak" — see the weighted-bridge
 // test below.
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::collections::HashMap;
 use std::hash::Hash;
 

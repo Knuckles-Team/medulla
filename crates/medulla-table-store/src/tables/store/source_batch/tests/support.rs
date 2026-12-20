@@ -14,7 +14,7 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS;
 use medulla_protocol_types::protocol_fixtures::sql_source;
-use medulla_types::contract::{BoundedVec, Digest256, MethodId, Nonce};
+use medulla_types_contract::contract::{BoundedVec, Digest256, MethodId, Nonce};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -266,6 +266,7 @@ pub(super) fn batch_in_tenant(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: format!("batch-{key}"),
         identity,
@@ -290,7 +291,10 @@ pub(super) fn batch_in_tenant(
 }
 
 pub(super) fn result(commit: &MutationBatchCommit) -> SqlSourceBatchResult {
-    medulla_storage::decode_ledger_record(commit.record.result_msgpack.as_ref().unwrap()).unwrap()
+    medulla_storage_recovery::codec::decode_ledger_record(
+        commit.record.result_msgpack.as_ref().unwrap(),
+    )
+    .unwrap()
 }
 
 pub(super) fn epoch(store: &TableStore) -> u64 {

@@ -4,7 +4,7 @@ use medulla_jobs::leader_lease::{
     contend, LeaseCell, LeaseEvent, LeaseRecord, LeaseState, MemoryLeaseCell, LEASE_MACHINE,
 };
 use medulla_jobs::schedule::LEADER_FENCE_EXPIRED;
-use medulla_types::transition_refused::TransitionRefusalReason;
+use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
 // spec: MEDULLA-PLACEMENT-R751.761
 #[test]
@@ -83,7 +83,7 @@ fn cas_on_revision_admits_one_holder_and_every_illegal_transition_is_refused() {
         assert_eq!(error.reason, TransitionRefusalReason::IllegalTransition);
         assert_eq!(
             error.from,
-            medulla_types::transition_refused::MachineState::stored(record.state)
+            medulla_types_contract::transition_refused::MachineState::stored(record.state)
         );
     }
     // Guards: another host cannot renew or release; a live lease cannot expire; a lapsed

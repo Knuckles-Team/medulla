@@ -13,29 +13,30 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[cfg(feature = "redb")]
-use medulla_agent_types::agent_library::AgentLibraryEntry;
+use medulla_agent_graph_types::delegation::AgentLibraryEntryRef;
 #[cfg(feature = "redb")]
-use medulla_agent_types::delegation::AgentLibraryEntryRef;
-#[cfg(feature = "redb")]
-use medulla_agent_types::{
+use medulla_agent_graph_types::{
     delegation::KgDelegateDecision, delegation::KgDelegateRequest, delegation::KgDelegateResult,
 };
+#[cfg(feature = "redb")]
+use medulla_agent_types::agent_library::AgentLibraryEntry;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::{protocol::Response, protocol::ResultPayload};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "redb")]
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemResult,
 };
 #[cfg(feature = "redb")]
 use serde_json::json;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "redb")]
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -90,11 +91,11 @@ pub fn context_matches_verified_authority(
 #[cfg(all(test, feature = "redb"))]
 mod tests {
     use super::*;
-    use medulla_agent_types::{
-        agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
+    use medulla_agent_graph_types::{
+        delegation::KgDelegateSchemaVersion, delegation::MAX_DELEGATION_IN_FLIGHT,
     };
     use medulla_agent_types::{
-        delegation::KgDelegateSchemaVersion, delegation::MAX_DELEGATION_IN_FLIGHT,
+        agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
     };
     use medulla_result_types::{
         epistemic_operations::RequestContext,
@@ -210,7 +211,7 @@ mod tests {
             delegation_id: "delegation:1".into(),
             run_id: "run:1".into(),
             trace_id: "trace:run:1".into(),
-            target: medulla_agent_types::delegation::DelegationTarget::Agent {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
                 entry: AgentLibraryEntryRef::from_entry(entry),
             },
             input_ref: "cas:input:1".into(),
@@ -436,7 +437,7 @@ mod tests {
         let result = SubmitWorkItemResult {
             schema_version: NativeControlSchemaVersion::V1,
             work_item_id: "workitem:1".into(),
-            status: medulla_work_types::work_item_machine::WorkItemStatus::Ready,
+            status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready,
             created: true,
             replayed: false,
             command_sequence: 1,
@@ -467,7 +468,7 @@ mod tests {
         let result = SubmitWorkItemResult {
             schema_version: NativeControlSchemaVersion::V1,
             work_item_id: "workitem:1".into(),
-            status: medulla_work_types::work_item_machine::WorkItemStatus::Ready,
+            status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready,
             created: false,
             replayed: true,
             command_sequence: 1,
@@ -500,7 +501,7 @@ mod tests {
     #[cfg(feature = "redb")]
     fn nested_graph(
         store: &AgentLibraryStore,
-    ) -> medulla_agent_types::agent_graph::AgentGraphEntry {
+    ) -> medulla_agent_graph_types::agent_graph::AgentGraphEntry {
         use medulla_persistence_records::agent_graph::tests::child_shape;
         use medulla_persistence_records::agent_graph::tests::parent_shape;
         use medulla_persistence_records::agent_graph::tests::publish_shape;
@@ -526,7 +527,7 @@ mod tests {
 
     #[cfg(feature = "redb")]
     fn graph_request(
-        graph: &medulla_agent_types::agent_graph::AgentGraphEntry,
+        graph: &medulla_agent_graph_types::agent_graph::AgentGraphEntry,
     ) -> KgDelegateRequest {
         KgDelegateRequest {
             schema_version: KgDelegateSchemaVersion::V2,
@@ -534,9 +535,9 @@ mod tests {
             delegation_id: "delegation:1".into(),
             run_id: "run:1".into(),
             trace_id: "trace:run:1".into(),
-            target: medulla_agent_types::delegation::DelegationTarget::Graph {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Graph {
                 graph: Box::new(
-                    medulla_agent_types::delegation::AgentGraphEntryRef::from_entry(graph),
+                    medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(graph),
                 ),
             },
             input_ref: "cas:input:1".into(),
@@ -617,7 +618,7 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut request = graph_request(&graph);
-        let medulla_agent_types::delegation::DelegationTarget::Graph { graph: reference } =
+        let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
             &mut request.target
         else {
             panic!("the fixture builds a graph target");
@@ -646,7 +647,7 @@ mod tests {
         let graph = nested_graph(&store);
 
         let mut wrong_digest = graph_request(&graph);
-        if let medulla_agent_types::delegation::DelegationTarget::Graph { graph: reference } =
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
             &mut wrong_digest.target
         {
             reference.definition_digest = prefixed_digest('9');
@@ -705,7 +706,7 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut unprefixed = graph_request(&graph);
-        if let medulla_agent_types::delegation::DelegationTarget::Graph { graph: reference } =
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
             &mut unprefixed.target
         {
             reference.definition_digest = graph
@@ -731,7 +732,7 @@ mod tests {
             "tenant:1",
         )
         .unwrap();
-        let command = medulla_raft::raft::NativeMutationCommand::from_public_method(
+        let command = medulla_raft_command::command::NativeMutationCommand::from_public_method(
             bound.method(),
             "delegation-native-route-test",
         )
@@ -739,9 +740,9 @@ mod tests {
 
         assert!(matches!(
             command,
-            medulla_raft::raft::NativeMutationCommand::WorkItem { .. }
+            medulla_raft_command::command::NativeMutationCommand::WorkItem { .. }
         ));
-        assert!(medulla_raft::raft::NATIVE_CONSENSUS_METHODS.contains(&"SubmitWorkItem"));
+        assert!(medulla_raft_command::command::NATIVE_CONSENSUS_METHODS.contains(&"SubmitWorkItem"));
         let reopened = command
             .open_public_method("delegation-native-route-test")
             .expect("native command authenticates its sealed method")

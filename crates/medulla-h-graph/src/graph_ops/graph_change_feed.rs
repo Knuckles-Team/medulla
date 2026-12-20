@@ -9,15 +9,15 @@
 //! typed code, and never answers a withheld event's existence.
 
 use super::*;
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_mutation_types::graph_change_feed::{
     authorization_revision, snapshot_digest, GraphChange, GraphChangeCursor, GraphChangeEvent,
     GraphChangePage, GraphSnapshot, RowOperation, GRAPH_CHANGE_FEED_SCHEMA_VERSION,
 };
 use medulla_query_types::wire::{CdcEvent, CdcKind};
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_server_cdc::cdc::{CdcHub, CdcStateExt};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The verified caller of one feed request.
 pub(super) struct FeedCaller {
@@ -93,9 +93,9 @@ pub(super) async fn try_handle_graph_change_feed(
     if matches!(method, Method::GraphLiveLimits) {
         return ControlFlow::Break(Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::GraphLiveLimits>(
-                live_limits(),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::GraphLiveLimits,
+            >(live_limits()),
         ));
     }
     if !matches!(
@@ -117,9 +117,9 @@ pub(super) async fn try_handle_graph_change_feed(
     let response = match method {
         Method::OpenGraphSnapshot => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::OpenGraphSnapshot>(
-                open_snapshot(&hub, &caller, ctx.graph_name, ctx.core),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::OpenGraphSnapshot,
+            >(open_snapshot(&hub, &caller, ctx.graph_name, ctx.core)),
         ),
         Method::ReadGraphChanges {
             cursor,
@@ -144,7 +144,7 @@ pub(super) async fn try_handle_graph_change_feed(
                 Ok(page) => Response::ok(
                     ctx.req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::graph::ReadGraphChanges,
+                        medulla_protocol_types_result_contract::result_contract::graph::ReadGraphChanges,
                     >(page),
                 ),
                 Err(refusal) => Response::err(ctx.req_id, refusal.text()),

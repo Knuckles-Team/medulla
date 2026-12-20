@@ -66,7 +66,10 @@ except ModuleNotFoundError:  # package-root import
 
 AUTH_SECRET = "test-medulla-secret"
 NODE_OWNER = "usr:mode-writer"
-ADMIN_PASSWORD = "mode-admin-passphrase-01"
+# The password policy refuses a candidate that contains the account's own name
+# (password_policy.rs::check_password), so it must not contain "admin"; it is
+# 16+ characters per R003.8 and off the bundled breached list.
+ADMIN_PASSWORD = "mode-warden-passphrase-01"
 
 
 def _send(client, op):
@@ -77,15 +80,42 @@ def _send(client, op):
 
 
 def _connect(scopes):
+    # A delegation chain is set exactly when principal != agent_id (conftest
+    # request_context), and ConfigOp::Initialize is FirstRun/direct_only: it
+    # refuses a delegated actor (identity_view reports delegated, authority
+    # refuses). Both clients below therefore leave principal to its agent_id
+    # default -- no delegation -- so the config client can seed the store; the
+    # reader still declares only identity:read, so the transition's
+    # OpAuthority::Admin (exact direct identity:admin) stays refused for it.
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(principal="mode-reader", scopes=scopes),
+        verified_context=request_context(scopes=scopes),
     )
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R003.7")
 def test_non_admin_cannot_transition():
     reader = _connect(["identity:read"])
+    # `ConfigOp::Get` is a broker op (OpAuthority::Broker: the mode config is
+    # read only under identity:authenticate), so the unchanged-configuration
+    # proof reads through a client holding that scope; the transition refusal
+    # itself stays the read-scope principal's own.
+    config = _connect(["identity:read", "identity:authenticate"])
+    # The shared engine's identity store starts uninitialized, and every op
+    # but Initialize refuses IDENTITY_NOT_INITIALIZED before its own check --
+    # the read-back below would never reach the configuration. Seed the store
+    # through the broker client (ConfigOp::Initialize is OpAuthority::
+    # FirstRun, which identity:authenticate holds; none mode seeds it
+    # without a credential) so the transition is refused for the scope it
+    # lacks, not for the empty store.
+    _send(
+        config,
+        IdentityOpConfigInitialize(
+            family="config",
+            op="initialize",
+            request=InitializeRequest(mode=AuthMode.NONE),
+        ),
+    )
     transition = IdentityOpConfigTransition(
         family="config",
         op="transition",
@@ -98,10 +128,10 @@ def test_non_admin_cannot_transition():
 
     # The refusal changed nothing: the identity configuration reads as it did.
     get = IdentityOpConfigGet(family="config", op="get")
-    before = _send(reader, get)
+    before = _send(config, get)
     with pytest.raises((EngineResponseError, RuntimeError)):
         _send(reader, transition)
-    assert _send(reader, get) == before
+    assert _send(config, get) == before
 
 
 @contextlib.contextmanager
@@ -186,9 +216,9 @@ def _transition(admin, expected_epoch, to, kid):
     )
 
 
-def _resolve(admin, token):
+def _resolve(caller, token):
     return _send(
-        admin,
+        caller,
         IdentityOpSessionResolve(
             family="session",
             op="resolve",
@@ -232,9 +262,26 @@ def test_local_external_round_trip(tmp_path):
             auth_secret=AUTH_SECRET,
             verified_context=request_context(agent_id=NODE_OWNER),
         )
+        # A session resolve composes at the store boundary against the CALLER's
+        # managed identity: `store.manages(caller)` must hold (resolution_context.rs),
+        # and the store manages only the principal Initialize seeds -- the bootstrap
+        # principal "usr:bootstrap". A managed principal holds `identity:authenticate`
+        # only through a role that grants it (the boundary checks the op's exact
+        # authority against the store's roles), and no built-in role grants it, so
+        # below the test grants the bootstrap principal a broker role and resolves
+        # every session through a client of that principal.
+        broker = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(
+                principal="usr:bootstrap",
+                agent_id="usr:bootstrap",
+                scopes=["identity:authenticate"],
+            ),
+        )
         try:
             # (1) the local administrator.
-            initialized = _send(
+            _send(
                 admin,
                 IdentityOpConfigInitialize(
                     family="config",
@@ -246,7 +293,52 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(initialized, "epoch") == 1
+            # The Initialize reply names the bootstrap principal (Principal);
+            # the epoch lives in the configuration -- seeded at 1 -- and is
+            # read through ConfigOp::Get, the broker op this client holds.
+            assert (
+                _field(
+                    _send(admin, IdentityOpConfigGet(family="config", op="get")),
+                    "epoch",
+                )
+                == 1
+            )
+
+            # The bootstrap principal -- the only principal the store manages --
+            # gets a broker role granting `identity:authenticate`, so its client
+            # holds the resolve op's exact authority through a role.
+            admin._send(
+                "Identity",
+                {
+                    "op": {
+                        "family": "access",
+                        "op": "upsert_role",
+                        "request": {
+                            "role_id": "mode-broker",
+                            "name": "mode broker",
+                            "scopes": ["identity:authenticate"],
+                        },
+                    }
+                },
+                None,
+                idempotency_key="mode-broker-role",
+            )
+            admin._send(
+                "Identity",
+                {
+                    "op": {
+                        "family": "access",
+                        "op": "change_user_role",
+                        "request": {
+                            "principal_id": "usr:bootstrap",
+                            "role_id": "mode-broker",
+                            "change": "add",
+                        },
+                    }
+                },
+                None,
+                idempotency_key="mode-broker-binding",
+            )
 
             # (2) the older session.
             old_token = secrets.token_hex(32)
@@ -262,8 +354,10 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(authenticated, "ok") is True
-            _resolve(admin, old_token)
+            # The reply is IdentityReply::Authenticate: the success fact is the
+            # "outcome" field ("ok"), never a bare "ok" key.
+            assert _field(authenticated, "outcome") == "ok"
+            _resolve(broker, old_token)
 
             # (3) a node, then the transition refuses before any link.
             writer.nodes.add(
@@ -319,7 +413,7 @@ def test_local_external_round_trip(tmp_path):
 
             # (6) the older session no longer resolves.
             with pytest.raises(EngineResponseError):
-                _resolve(admin, old_token)
+                _resolve(broker, old_token)
 
             # (7) a new session under the new mode resolves for the linked
             # administrator.
@@ -336,8 +430,8 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(login, "ok") is True
-            assert "usr:bootstrap" in str(_dump(_resolve(admin, new_token)))
+            assert _field(login, "outcome") == "ok"
+            assert "usr:bootstrap" in str(_dump(_resolve(broker, new_token)))
             assert writer.nodes.properties("mode-node-1") == node_before
 
             # (8) back to local: the epoch advanced twice.
@@ -355,4 +449,5 @@ def test_local_external_round_trip(tmp_path):
                 _transition(admin, 3, AuthMode.NONE, "mode-kid-4")
         finally:
             admin.close()
+            broker.close()
             writer.close()

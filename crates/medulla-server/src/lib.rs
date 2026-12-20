@@ -137,7 +137,9 @@ pub fn join_engine_driver<T>(driver: std::thread::JoinHandle<T>) -> std::io::Res
 /// contract. It is hidden from generated API documentation but remains public
 /// so Cargo's integration-test crates can share the assertion semantics.
 #[doc(hidden)]
-pub fn decode_unified_ids(response: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+pub fn decode_unified_ids(
+    response: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     // A row is a `UnifiedRow`: `[id, score]`, or `[id, score, {texts, values}]` when its
     // source attached field values (a `TsScan` point carries its values).
     let rows: Vec<medulla_types::unified_row::UnifiedRow> =
@@ -149,7 +151,9 @@ pub fn decode_unified_ids(response: &medulla_protocol_types::protocol::Response)
 /// result) — the `decode_unified_ids` of the one query-text surface (EH-434).
 #[cfg(feature = "query")]
 #[doc(hidden)]
-pub fn decode_uql_ids(response: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+pub fn decode_uql_ids(
+    response: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     use medulla_query_types::wire::UqlResult;
     let rows = match rmp_serde::from_slice(raw_result(response)).unwrap() {
         UqlResult::Rows { rows, .. } | UqlResult::Profile { rows, .. } => rows,
@@ -159,14 +163,16 @@ pub fn decode_uql_ids(response: &medulla_protocol_types::protocol::Response) -> 
 }
 
 /// The raw payload of a successful query response.
-fn raw_result(response: &medulla_protocol_types::protocol::Response) -> &[u8] {
+fn raw_result(response: &medulla_protocol_types_result_contract::support_04::Response) -> &[u8] {
     assert!(
         response.error.is_none(),
         "query error: {:?}",
         response.error
     );
     match response.result.as_ref() {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            bytes
+        }
         other => panic!("expected Raw result, got {other:?}"),
     }
 }
@@ -198,7 +204,7 @@ mod direct_wire_security_tests {
 /// Validate secure request-context configuration and initialize its durable
 /// replay adapter before listeners are opened.
 pub fn validate_verified_request_context_startup(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     secret: &str,
 ) -> Result<(), String> {
     medulla_server_auth::auth::validate_verified_context_startup(server, secret)
@@ -323,11 +329,12 @@ pub fn test_state_with_services(
     #[cfg(feature = "redb")]
     {
         state.persistence = Some(std::sync::Arc::new(
-            medulla_persistence::redb_backend::RedbBackend::open(
+            medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
                 medulla_server_api::api::dispatch_support::unique_temp_dir(persistence_label)
                     .to_string_lossy()
                     .into_owned(),
                 256,
+                &medulla_kernel::crypto::test_at_rest_config(),
             )
             .expect("open test redb backend"),
         ));

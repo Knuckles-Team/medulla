@@ -11,14 +11,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use medulla_federation::federation::ConnectedSources;
+use medulla_federation_engine::federation::ConnectedSources;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_source_types::supply_chain_report::{ImpactKind, ImpactRow};
+use medulla_source_types_machine::supply_chain_report::{ImpactKind, ImpactRow};
 use medulla_virtual_graph::source_selection::{
     connected_sources_from_turtle, fixture_from_schema_sources, CoverageFixture,
 };

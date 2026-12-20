@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_decision_statistical_types::knowledge_flag::FlagState;
+use medulla_decision_knowledge_flag::knowledge_flag::FlagState;
 use {
     medulla_decision_policy_types::knowledge_curation::ContradictionFinding,
     medulla_decision_policy_types::knowledge_curation::CurationEditOp,
@@ -42,7 +42,7 @@ pub struct Invariant {
 }
 
 fn finding(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     other: Option<String>,
 ) -> ContradictionFinding {
     ContradictionFinding {
@@ -181,8 +181,8 @@ pub fn loop_metrics(flags: &[FlagMeasure], from_ms: u64, to_ms: u64) -> LoopMetr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind;
     use medulla_decision_policy_types::knowledge_curation::CurationEdit;
-    use medulla_decision_statistical_types::knowledge_flag::KnowledgeKind;
 
     fn proposal(op: CurationEditOp, before: Option<&str>, after: &str) -> CurationProposal {
         CurationProposal {

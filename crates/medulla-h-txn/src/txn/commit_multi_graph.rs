@@ -13,17 +13,20 @@ pub(super) struct CommitSlice {
     #[cfg_attr(not(feature = "raft"), allow(dead_code))]
     graph_fname: String,
     #[cfg_attr(not(feature = "raft"), allow(dead_code))]
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     methods: Vec<Method>,
     /// The graph version the write-set was planned on; the commit refuses when the graph has
     /// moved (MEDULLA-FEDERATED-QUERY-R749.1). `None` commits on whatever version is current.
     expected_version: Option<u64>,
+    /// The verified tenant scope that owns the child commit. Ownership is never inferred from
+    /// the graph name, which an absolute-IRI graph name cannot be (MEDULLA-FEDERATED-QUERY-R750).
+    tenant: String,
 }
 
 /// One graph's write-set of a coordinated commit, with the version it was planned on.
 pub struct CoordinatedGraphWrite {
     pub graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub methods: Vec<Method>,
     /// `Some(version)` refuses `SPARQL_UPDATE_BASE_STALE` when the graph is no longer at it.
     pub expected_version: Option<u64>,
@@ -86,6 +89,7 @@ pub(super) async fn commit_multi_graph(
                 graph_name,
                 methods,
                 expected_version: None,
+                tenant: txn.tenant_scope.clone(),
             });
         }
     }
@@ -99,6 +103,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
     caller: Option<&str>,
     coordinator_id: &str,
     graph_methods: Vec<CoordinatedGraphWrite>,
+    tenant_scope: &str,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
     let mut slices = Vec::with_capacity(graph_methods.len());
@@ -139,6 +144,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
                 graph_name,
                 methods,
                 expected_version,
+                tenant: tenant_scope.to_string(),
             });
         }
     }
@@ -176,6 +182,22 @@ pub(super) async fn commit_recoverable_slices(
     slices: Vec<CommitSlice>,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
+    // MEDULLA-IDENTITY-R760.8: the one judgement of every multi-graph plan, whether a
+    // transaction or a coordinated SPARQL update staged it, before any slice is written
+    // by the single-group or the cross-shard route. A replicated apply was judged by the
+    // coordinator that proposed it.
+    if !consensus_apply_is_authorized() {
+        let s = state.read().await;
+        let writes = slices.iter().map(|slice| {
+            (
+                slice.graph_name.as_str(),
+                slice.methods.iter().collect::<Vec<_>>(),
+            )
+        });
+        if let Err(refused) = super::receipts::refuse_governance_plan(&s, caller, writes) {
+            return Response::err(req_id, refused);
+        }
+    }
     // ── CROSS-SHARD: a multi-graph span over ≥2 Raft groups routes through 2PC ──
     #[cfg(feature = "raft")]
     {
@@ -355,13 +377,18 @@ async fn apply_authorized_slices(
                         request_id: req_id,
                         principal: Some(principal),
                     },
-                    &slice.graph_name,
+                    medulla_server_mutation::mutation_batch::CommitScope {
+                        tenant: slice.tenant.as_str(),
+                        graph: &slice.graph_name,
+                    },
                     &child_id,
                     slice.methods.clone(),
                     &ResultPayload::Bool(true),
                 )
                 .with_attempt_nonce(attempt_nonce)
-                .with_expected_source_version(slice.expected_version),
+                .with_expected_source_version(slice.expected_version)
+                // Judged in `commit_recoverable_slices`, the only route here.
+                .with_governance_writer(true),
             )
             .await
         {

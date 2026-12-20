@@ -14,14 +14,15 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_source_types::source_sync::SyncReport;
-use medulla_types::contract::Digest256;
 use medulla_types::process_exchange::{
     ExportSource, ProcessDocument, ProcessDocumentExported, ProcessDocumentFormat,
     ProcessDocumentImported, PROCESS_MODEL_CLASS_IRI,
 };
+use medulla_types_contract::contract::Digest256;
 
 const SECRET: &str = "process-sync-served-secret";
 const ENCRYPTION_KEY: &str = "process-sync-served-key-0123456789abcd";
@@ -32,8 +33,9 @@ const OTHER_CONNECTION: &str = "urn:eg:fixture:process-sync:other-engine";
 const AUTHORITY: &str =
     include_str!("../crates/medulla-core/tests/fixtures/process_sync/authority.ttl");
 
-const EVERY_KIND: &[u8] =
-    include_bytes!("../crates/medulla-core/tests/fixtures/process_exchange/every_kind.bpmn");
+const EVERY_KIND: &[u8] = include_bytes!(
+    "../crates/medulla-core-exchange/tests/fixtures/process_exchange/every_kind.bpmn"
+);
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {
     test_support::dispatch(state, test_support::request(SECRET, id, GRAPH, method)).await

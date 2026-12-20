@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 
 use clap::Parser;
 
-use medulla_persistence::backup;
-use medulla_storage::ArchiveRefusal;
+use medulla_persistence_shardops::backup;
+use medulla_storage_recovery::recovery::archive::ArchiveRefusal;
 
 /// The only backend spec form accepted today (R007.1): `directory://<dir>`,
 /// several leading slashes trimmed to one. Anything else refuses typed.

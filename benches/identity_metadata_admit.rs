@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::mutation_batch::identity_metadata::{admit, MetadataCaller};
+use medulla_server_api_knob_config::mutation_batch::identity_metadata::{admit, MetadataCaller};
 
 const BUDGET_P95: Duration = Duration::from_micros(300);
 const SAMPLES: usize = 5_000;

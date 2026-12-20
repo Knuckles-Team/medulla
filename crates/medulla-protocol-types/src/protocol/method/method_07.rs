@@ -182,6 +182,13 @@ macro_rules! __eg_method_chunk_7 {
         /// query, as if each were a `FROM NAMED` clause. Empty (the default) names none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         named_graph_uris: Vec<String>,
+        /// MEDULLA-FEDERATED-QUERY-R740.5: the one named graph this read addresses.
+        /// Absent (the default) reads the request graph, byte for byte as today; a name
+        /// is resolved through the R746.2 dataset path and read as the default graph of
+        /// the query in place of the request graph. A non-empty string of at most 2,048
+        /// bytes with no control character, kept byte for byte.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        graph: Option<String>,
     },
 
     /// OBDA / R2RML VIRTUAL GRAPH query (CONCEPT:MEDULLA-KG.query.r2rml-virtual-graph /
@@ -693,47 +700,3 @@ macro_rules! __eg_method_chunk_7 {
 }
 
 pub(crate) use __eg_method_chunk_7;
-
-#[cfg(all(test, feature = "sparql"))]
-mod tests {
-    use crate::protocol::Method;
-
-    // spec: MEDULLA-FEDERATED-QUERY-R746.1
-    #[test]
-    fn sparql_dataset_fields_default_empty_and_round_trip() {
-        let old: Method = serde_json::from_str(
-            r#"{"method":"Sparql","params":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#,
-        )
-        .expect("a request without the dataset fields still decodes");
-        let Method::Sparql {
-            default_graph_uris,
-            named_graph_uris,
-            ..
-        } = &old
-        else {
-            panic!("decoded a different method");
-        };
-        assert!(default_graph_uris.is_empty());
-        assert!(named_graph_uris.is_empty());
-        let encoded = serde_json::to_string(&old).expect("encodes");
-        assert!(!encoded.contains("default_graph_uris"), "{encoded}");
-        assert!(!encoded.contains("named_graph_uris"), "{encoded}");
-
-        let named: Method = serde_json::from_str(
-            r#"{"method":"Sparql","params":{"query":"ASK {}","default_graph_uris":["http://ex/a#frag%2F"],"named_graph_uris":["http://ex/b"]}}"#,
-        )
-        .expect("a request with the dataset fields decodes");
-        let again: Method = serde_json::from_str(&serde_json::to_string(&named).expect("encodes"))
-            .expect("decodes");
-        let Method::Sparql {
-            default_graph_uris,
-            named_graph_uris,
-            ..
-        } = again
-        else {
-            panic!("decoded a different method");
-        };
-        assert_eq!(default_graph_uris, vec!["http://ex/a#frag%2F".to_string()]);
-        assert_eq!(named_graph_uris, vec!["http://ex/b".to_string()]);
-    }
-}

@@ -14,11 +14,12 @@
 //! caller-built `KnowledgeSet` record (projection, bitemporal window, epistemic
 //! neighbourhood) — which proves `KnowledgeSet` is reachable from UQL and faithful.
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
-use medulla_plan::uql::serve::run_statement;
+use medulla_plan_uql::uql::serve::run_statement;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_query_types::wire::{TimeAxis, UqlResult, UqlRow};
 use medulla_retrieval::knowledge::KnowledgeSet;

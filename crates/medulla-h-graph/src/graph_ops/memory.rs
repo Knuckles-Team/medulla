@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// `ToMsgpack`: pure extract-method from `try_handle`'s match arm, byte-identical
 /// behaviour, no signature change.
@@ -62,7 +62,7 @@ pub(super) fn handle_evict_lru(
     let mut response = Response::ok(req_id, ResultPayload::Json(serde_json::json!(evicted)));
     if evicted < candidate_count {
         response.error_detail = Some(
-            medulla_types::contract::ServerErrorCode::EvictionUnconfirmed
+            medulla_types_contract::contract::ServerErrorCode::EvictionUnconfirmed
                 .as_str()
                 .to_string(),
         );
@@ -155,9 +155,9 @@ pub(super) async fn try_handle_scene_graph(
                 .map(medulla_types::types::ScenePose::from);
             Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::WorldTransform>(
-                    pose,
-                ),
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::graph::WorldTransform,
+                >(pose),
             )
         }
         Method::SceneChildren { node_id } => {
@@ -190,9 +190,9 @@ pub(super) async fn try_handle_trajectory_memory(
         ),
         Method::BestTrajectory { traj_ids, gamma } => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::BestTrajectory>(
-                core.best_trajectory(&traj_ids, gamma),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::BestTrajectory,
+            >(core.best_trajectory(&traj_ids, gamma)),
         ),
         other => return ControlFlow::Continue(other),
     })
@@ -359,9 +359,12 @@ pub(super) async fn try_handle_ledger(
     ControlFlow::Break(match method {
         Method::GetLedger => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::security::GetLedger>(
-                LedgerReadResult::populated(raw_core.get_ledger(), raw_core.ledger_watermark()),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::security::GetLedger,
+            >(LedgerReadResult::populated(
+                raw_core.get_ledger(),
+                raw_core.ledger_watermark(),
+            )),
         ),
 
         // ClearLedger/ApplyLedger (CONCEPT:MEDULLA-P0-2 bypass guard, L11):

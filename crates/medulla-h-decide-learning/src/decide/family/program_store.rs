@@ -72,9 +72,9 @@ use {
 
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::BoundedVec;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 

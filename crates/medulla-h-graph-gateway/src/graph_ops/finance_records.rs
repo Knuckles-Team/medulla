@@ -21,7 +21,7 @@
 
 use super::*;
 
-use super::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// The node property naming the opaque verified tenant scope of the writer.
 const TENANT_SCOPE_KEY: &str = "finance_tenant_scope";
@@ -144,7 +144,7 @@ pub fn admit_put(
     // (`VerifiedRequestContext::replicated_mutation`), so a raw comparison
     // refused every replicated put on apply. On the leader the two agree,
     // because `tenant_scope` is the scope of the verified tenant.
-    if medulla_server_api::carrier::tenant_scope_of(&record.tenant) != tenant_scope {
+    if medulla_types::tenant_identity::tenant_scope_of(&record.tenant) != tenant_scope {
         return Err(format!(
             "ACCESS_DENIED: a {} record for another tenant cannot be written",
             kind.class_name()
@@ -186,7 +186,7 @@ pub fn admit_put(
         "finance_kind": kind.class_name(),
         "record_id": record.record_id,
         "schema_version": schema_version,
-        "tenant": record.tenant,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: record.tenant,
         TENANT_SCOPE_KEY: tenant_scope,
         HEAD_KEY: head,
         "fields": record.fields,
@@ -243,7 +243,7 @@ pub async fn handle_record(
     method: &Method,
 ) -> Option<Response> {
     if matches!(method, Method::FinanceAlertRaise { .. }) {
-        return super::finance_alerts::raise(ctx, tenant_id, method).await;
+        return medulla_h_graph_ops::graph_ops::finance_alerts::raise(ctx, tenant_id, method).await;
     }
     if matches!(method, Method::FinanceFactorRecord { .. }) {
         return super::finance_factors::record(ctx, tenant_id, method).await;
@@ -316,7 +316,7 @@ async fn commit_put(ctx: &MutationCtx<'_>, method: &Method) -> Response {
         .await;
     }
     let owned = write.clone();
-    super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+    medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
         medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)
             .map(|_| ResultPayload::Count(head))
     })
@@ -669,7 +669,7 @@ fn admit_research(
         "finance_kind": kind.class_name(),
         "record_id": record.record_id,
         "schema_version": schema_version,
-        "tenant": record.tenant,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: record.tenant,
         TENANT_SCOPE_KEY: tenant_scope,
         HEAD_KEY: head,
         KERNEL_VERSION_KEY: medulla_finance_types::finance_research::RESEARCH_KERNEL_VERSION,
@@ -727,7 +727,7 @@ pub async fn handle_record_get(
     ControlFlow::Break(Response::ok(
         ctx.req_id,
         ResultPayload::of_encoded_or_null::<
-            medulla_protocol_types::result_contract::graph::FinanceRecordGet,
+            medulla_protocol_types_result_contract::result_contract::graph::FinanceRecordGet,
         >(props),
     ))
 }

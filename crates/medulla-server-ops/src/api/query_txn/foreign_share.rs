@@ -204,7 +204,7 @@ mod tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_query_types::wire::ForeignSourceSpec;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
     fn carrier(agent: &str) -> CarrierAuthority {
         CarrierAuthority::verified_for_test(agent)

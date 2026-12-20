@@ -66,7 +66,13 @@ fn run_trace(core: &GraphCore, tenant: &str, id: &str) -> Option<Map<String, Val
     if !classes.contains(&"RunTrace") {
         return None;
     }
-    let owners = [text(&properties, "tenant"), text(&properties, "tenant_id")];
+    let owners = [
+        text(
+            &properties,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ),
+        text(&properties, "tenant_id"),
+    ];
     if owners
         .iter()
         .any(|owner| !owner.is_empty() && *owner != tenant)
@@ -122,7 +128,10 @@ pub fn admit_batch(
     batch: &IndexHarnessSessionBatch,
     batch_max: usize,
 ) -> Result<SessionAdmission, String> {
-    if batch.tenant_id != tenant {
+    // The batch names its tenant; the scope is the carrier's verified one. The two
+    // spellings name one tenant when their canonical identities agree (MEDULLA-FEDERATED-
+    // QUERY-R078.3): a raw tenant id and its opaque scope are never two tenants.
+    if !medulla_types::tenant_identity::same_tenant(&batch.tenant_id, tenant) {
         return Err(refuse(
             SESSION_TRACE_UNKNOWN,
             "the batch names no run trace of this tenant",

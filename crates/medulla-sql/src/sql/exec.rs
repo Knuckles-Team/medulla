@@ -19,22 +19,23 @@ use datafusion::execution::context::SessionContext;
 use datafusion::prelude::SessionConfig;
 use medulla_graph_core::graph::GraphView;
 // The wire DTO lives at the bottom of the DAG (medulla-types); the algorithm stays here.
-use medulla_protocol_types::protocol::QueryResult;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
 
 use super::ann_pushdown::{
     ann_pushdown_decision, ann_pushdown_may_apply, maintained_top_k, AnnPushdown,
-};
-use super::catalog::{
-    reads_session_views, refuse_catalog_view_write, register_system_catalogs, PgStatActivityRow,
-    SystemCatalogInputs,
 };
 use super::providers::{infer_nodes, EdgesTableProvider, NodesTableProvider, SqlCache};
 use super::spill::CancellationToken;
 use super::store_catalog::{reads_index_status, reads_view_status, StoreCatalog};
 use super::vector_advice::{reads_vector_advice, record_text_search_usage};
+use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
 use medulla_sql_lang::{
     sql::typed_result::PgColType, sql::typed_result::TypedColumn,
     sql::typed_result::TypedQueryResult,
+};
+use medulla_sql_system_catalog::{
+    reads_session_views, refuse_catalog_view_write, register_system_catalogs, PgStatActivityRow,
+    SystemCatalogInputs,
 };
 use medulla_sql_udfs::{
     tablefuncs::BetweennessFunc, tablefuncs::GenerateSeriesFunc, tablefuncs::PagerankFunc,
@@ -49,7 +50,7 @@ use medulla_sql_udfs::{
     udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf, udfs::tsrange_udf,
     udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
 };
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
 use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::StoredFunction;
 use medulla_tables::schema::TableSchema;
@@ -156,6 +157,26 @@ pub fn exec_sql(
     cancel: &CancellationToken,
 ) -> Result<QueryResult, String> {
     let nodes = infer_nodes(view)?;
+    run(
+        view,
+        nodes,
+        Vec::new(),
+        StoreCatalog::default(),
+        sql,
+        cancel,
+    )
+}
+
+/// As [`exec_sql`], with an all-null `nodes` column for each name in `absent_properties` that
+/// no node holds: a predicate over a property nothing carries answers from SQL's
+/// three-valued logic (no rows for a comparison) instead of refusing to plan.
+pub fn exec_sql_with_absent_properties(
+    view: &GraphView,
+    sql: &str,
+    cancel: &CancellationToken,
+    absent_properties: &[String],
+) -> Result<QueryResult, String> {
+    let nodes = super::providers::with_null_columns(infer_nodes(view)?, absent_properties)?;
     run(
         view,
         nodes,
@@ -311,7 +332,7 @@ pub fn exec_graph_table_typed_with_tables(
     view: &GraphView,
     store: &TableStore,
     query: &medulla_sql_lang::sql::pgq::GraphTableQuery,
-    definition: &medulla_table_store::tables::property_graph::PropertyGraphDefinition,
+    definition: &medulla_table_catalog::property_graph::PropertyGraphDefinition,
     verified_tenant_scope: &str,
 ) -> Result<TypedQueryResult, String> {
     exec_graph_table_typed_with_tables_cancellable(
@@ -330,7 +351,7 @@ pub fn exec_graph_table_typed_with_tables_cancellable(
     view: &GraphView,
     store: &TableStore,
     query: &medulla_sql_lang::sql::pgq::GraphTableQuery,
-    definition: &medulla_table_store::tables::property_graph::PropertyGraphDefinition,
+    definition: &medulla_table_catalog::property_graph::PropertyGraphDefinition,
     verified_tenant_scope: &str,
     cancel: &CancellationToken,
 ) -> Result<TypedQueryResult, String> {
@@ -870,7 +891,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
     // Same pre-plan SQL-text transforms `run_typed` applies, in the same order —
     // strip the `pg_catalog.` function qualifier, expand stored SQL functions, then
     // desugar the pgvector operators. None of these depend on the epoch.
-    let sql_text = super::catalog::strip_pg_catalog_fn_qualifier(sql);
+    let sql_text = strip_pg_catalog_fn_qualifier(sql);
     let sql_text = medulla_sql_lang::sql::funcs::expand_functions(&sql_text, &functions)?;
     let sql_text = medulla_sql_lang::sql::classify::desugar_vector_ops(&sql_text);
     let snap = Arc::new(view.clone());
@@ -1174,7 +1195,7 @@ fn collect_sql_batches_with(
     // CONCEPT:MEDULLA-KG.query.route-create-view-create — strip the `pg_catalog.` qualifier off catalog FUNCTION calls
     // (psql `\d`/ORMs emit `pg_catalog.format_type(...)`) so the bare-name UDFs resolve;
     // schema-qualified TABLE refs (`pg_catalog.pg_class`) are untouched.
-    let sql = super::catalog::strip_pg_catalog_fn_qualifier(sql);
+    let sql = strip_pg_catalog_fn_qualifier(sql);
     // CONCEPT:MEDULLA-KG.query.create-drop-function — expand SQL stored-function calls into inline SQL (scalar subquery /
     // parameterized-view subquery) BEFORE the pgvector desugar + planning, so an inlined
     // body is itself desugared and planned. A no-op when there are no functions.
@@ -1714,8 +1735,8 @@ fn cell_to_json(col: &dyn Array, row: usize) -> Result<serde_json::Value, String
 #[cfg(test)]
 mod sql_context_cache_unit_tests {
     use super::*;
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
 
     fn idx() -> AnnIndexPlan {
         AnnIndexPlan {
@@ -1795,8 +1816,8 @@ mod medulla_embed_ann_pushdown_tests {
     use crate::sql::embed_udf::{medulla_embed_udf_with, EmbedFn};
     use arrow::array::{Float32Builder, Int64Array, ListBuilder, RecordBatch, StringArray};
     use arrow::datatypes::{DataType, Field, Schema};
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
 
     /// A deterministic, dependency-free stand-in for a real model, mirroring the one in
     /// `embed_udf`'s tests (and `medulla_plan::HashEmbedder`, which this crate cannot name —

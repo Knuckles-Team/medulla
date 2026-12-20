@@ -9,8 +9,9 @@ use crate::test_support;
 
 use std::sync::Arc;
 
-use medulla_graph_core::read_through::NodeReadOutcome;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_graph_durable_tier::read_through::NodeReadOutcome;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 const SECRET: &str = "safe-eviction-read-through-secret";
@@ -41,7 +42,9 @@ async fn attach_read_through(
     backend: &test_support::SharedPersistence,
 ) {
     let factory = Arc::new(
-        medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     state
         .write()
@@ -233,7 +236,7 @@ async fn evicted_blob_reads_body() {
 
     #[derive(Debug)]
     struct Down;
-    impl medulla_graph_core::read_through::ReadThrough for Down {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for Down {
         fn read_node_blob(&self, _node_id: &str) -> NodeReadOutcome {
             NodeReadOutcome::Unavailable("injected durable fault".to_string())
         }
@@ -264,7 +267,7 @@ async fn served_scope_body() {
         OTHER,
         Method::CreateGraph {
             graph_name: OTHER.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
     )
     .await;
@@ -389,7 +392,7 @@ async fn unconfirmed_candidates_body() {
         registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the in-memory graph");
@@ -536,7 +539,7 @@ async fn journey_body() {
         OTHER,
         Method::CreateGraph {
             graph_name: OTHER.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
     )
     .await;

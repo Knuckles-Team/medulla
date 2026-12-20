@@ -149,8 +149,10 @@ pub struct AssetDoc {
     pub described: Vec<AssetDoc>,
 }
 
-/// Predicate keys, by IRI and by bare local name, that carry each text field.
-fn name_keys() -> [String; 6] {
+/// Predicate keys, by IRI and by bare local name, that carry each text field. A glossary
+/// term is stored natively under the bare keys `pref_label` / `alt_labels` / `definition`
+/// (MEDULLA-TYPED-PACKS-R801.1), so the bare spellings are name and description keys too.
+fn name_keys() -> [String; 8] {
     [
         format!("{SKOS}prefLabel"),
         format!("{RDFS}label"),
@@ -158,15 +160,18 @@ fn name_keys() -> [String; 6] {
         "name".into(),
         "label".into(),
         "title".into(),
+        "pref_label".into(),
+        "alt_labels".into(),
     ]
 }
-fn description_keys() -> [String; 5] {
+fn description_keys() -> [String; 6] {
     [
         format!("{DCT}description"),
         format!("{SKOS}definition"),
         format!("{RDFS}comment"),
         "description".into(),
         "comment".into(),
+        "definition".into(),
     ]
 }
 fn term_keys() -> [String; 3] {
@@ -730,5 +735,31 @@ mod tests {
             .unwrap_err()
             .starts_with(CATALOG_QUERY_TOO_LONG));
         assert_eq!(validate_query(" orders ").unwrap(), "orders");
+    }
+
+    // A glossary term is stored natively under the bare keys `pref_label` /
+    // `alt_labels` / `definition`, so those spellings feed the relevance fields.
+    // spec: MEDULLA-TYPED-PACKS-R801.1
+    #[test]
+    fn glossary_bare_label_keys_feed_the_name_and_description_fields() {
+        let obj = serde_json::Map::from_iter([
+            ("pref_label".to_owned(), serde_json::json!("Turnover")),
+            (
+                "alt_labels".to_owned(),
+                serde_json::json!(["Turnover rate", "Churn"]),
+            ),
+            (
+                "definition".to_owned(),
+                serde_json::json!("Revenue per employee"),
+            ),
+        ]);
+        let doc = AssetDoc::from_props(&obj);
+        assert!(doc.names.iter().any(|name| name == "Turnover"));
+        assert!(doc.names.iter().any(|name| name == "Churn"));
+        assert!(doc
+            .descriptions
+            .iter()
+            .any(|description| description == "Revenue per employee"));
+        assert!(relevance(&doc, "turnover") > 0.0);
     }
 }

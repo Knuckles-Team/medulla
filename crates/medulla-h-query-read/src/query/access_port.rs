@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use medulla_exec::access_check::{
+use medulla_exec_incremental::access_check::{
     AccessCheckAnswer, AccessCheckPort, AccessCheckRequest, CHECK_TIMEOUT_MS,
 };
 
@@ -37,7 +37,7 @@ impl AccessCheckPort for ForeignAccessCheckPort {
     fn check(&mut self, request: &AccessCheckRequest) -> Option<(AccessCheckAnswer, u64)> {
         use medulla_federation::federation_opt::mcp::{registered_port, ConnectorAccessCheck};
         let server = self.servers.get(&request.source)?;
-        let allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
             self.allow.iter().cloned(),
         );
         let port = registered_port(&allow)?;
@@ -64,7 +64,13 @@ impl AccessCheckPort for ForeignAccessCheckPort {
 
     #[cfg(not(feature = "federation"))]
     fn check(&mut self, request: &AccessCheckRequest) -> Option<(AccessCheckAnswer, u64)> {
-        let _ = (&self.servers, request, Instant::now, CHECK_TIMEOUT_MS);
+        let _ = (
+            &self.servers,
+            &self.allow,
+            request,
+            Instant::now,
+            CHECK_TIMEOUT_MS,
+        );
         None
     }
 }

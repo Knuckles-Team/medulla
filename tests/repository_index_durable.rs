@@ -21,9 +21,10 @@ use crate::test_support;
 use medulla_ingestion_types::ingestion_wire::{
     IndexFileVersion, IndexRepositoryScope, IndexTombstone,
 };
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use sha2::{Digest, Sha256};
 
 const SECRET: &str = "repository-index-durable-secret";
@@ -236,7 +237,6 @@ async fn durable_graph(
     test_support::SharedPersistence,
     test_support::SharedState,
 ) {
-    test_support::provision_encryption_key_once("repository-index-durable-encryption-key");
     let dir = test_support::fresh_dir(prefix);
     let dir_s = dir.to_string_lossy().to_string();
     let (backend, state) = test_support::redb_state_at(SECRET, common::current_isolation(), &dir_s);

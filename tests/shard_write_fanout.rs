@@ -9,10 +9,11 @@ use crate::test_support;
 
 use serde_json::json;
 
-use medulla_protocol_types::mutation_batch::ShardFanoutOutcome;
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
-use medulla_protocol_types::result_contract::transactions::MultiGraphBatchReport;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::fanout::ShardFanoutOutcome;
+use medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_router::dispatch::request_boundary::{dispatch, dispatch_verified_request};
 
 const SECRET: &str = "shard-write-fanout-secret";
@@ -209,7 +210,7 @@ fn many_batches_blob(count: usize) -> Vec<u8> {
 // Proves more than 256 sub-batches refuse INVALID_ARGUMENT with zero writes and a failed sub-batch reports its own code.
 #[tokio::test]
 async fn oversize_refused_and_failed_sub_batch_reported() {
-    use medulla_protocol_types::mutation_batch::MAX_FANOUT_SUB_BATCHES;
+    use medulla_protocol_types_result_contract::fanout::MAX_FANOUT_SUB_BATCHES;
 
     let state = durable_state_with_graphs().await;
 
@@ -332,14 +333,13 @@ fn bulk_batches_blob(graphs: &[String], tag: &str, nodes: usize) -> Vec<u8> {
 #[cfg(feature = "redb")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 async fn cross_graph_writes_fan_across_shard_writers() {
-    // The shard count is read once when the backend opens; configure it first.
-    std::env::set_var("MEDULLA_REDB_SHARDS", HOT_SHARDS.to_string());
     common::configure_authority();
     let dir = test_support::fresh_dir("r099-6-fanout");
-    let (_backend, state) = test_support::redb_state_at(
+    let (_backend, state) = test_support::redb_state_at_sharded(
         HOT_SECRET,
         common::current_isolation(),
         dir.to_str().expect("utf-8 temp dir"),
+        HOT_SHARDS,
     );
     let graphs: Vec<String> = (0..HOT_GRAPHS).map(|i| format!("hot:g{i:02}")).collect();
     for graph in &graphs {
@@ -408,5 +408,4 @@ async fn cross_graph_writes_fan_across_shard_writers() {
         summed_us * 100 > wall_us * PARALLELISM_FACTOR_PERCENT,
         "no parallelism: summed commit {summed_us} us against wall {wall_us} us"
     );
-    std::env::remove_var("MEDULLA_REDB_SHARDS");
 }

@@ -8,7 +8,7 @@
 //! (MEDULLA-DURABLE-KERNEL-R042.6) compares the receipts of `<release>` with those of
 //! the previous release under the same root. See [`compare`].
 
-use medulla_mutation_types::benchmark_claim::{
+use medulla_mutation_types_harness_metrics::benchmark_claim::{
     BenchmarkMeasurement, MeasurementRefusal, PriceTable,
 };
 

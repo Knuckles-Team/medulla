@@ -315,9 +315,29 @@ async def _ingest_graph(connector: str, entries: list[ConnectorPackEntryContent]
     return client, graph, imported
 
 
+def _label_of(pack_class: str) -> str:
+    """The engine's label form of a mapped class (MEDULLA-INGEST-WORKER-R606.2).
+
+    ``mapped_properties`` stores a record's class under ``type`` as its NFC
+    normalized local name (the part after the last ``#``, ``/`` or `:``, every
+    character outside ``[A-Za-z0-9_]`` replaced by ``_``), so the served Uql
+    label lookup names that local name, not the full IRI.
+    """
+    import unicodedata
+
+    local = pack_class
+    for separator in ("#", "/", ":"):
+        if separator in local:
+            local = local.rsplit(separator, 1)[-1]
+    local = unicodedata.normalize("NFC", local)
+    return "".join(
+        c if (c.isascii() and (c.isalnum() or c == "_")) else "_" for c in local
+    )
+
+
 async def _read_back(client: MedullaClient, pack_class: str) -> dict[str, Any]:
     """The properties of the one node of ``pack_class`` (found by served Uql)."""
-    answer = await client.query.uql(f"MATCH () WHERE type = '{pack_class}'")
+    answer = await client.query.uql(f"MATCH () WHERE type = '{_label_of(pack_class)}'")
     assert answer["kind"] == "rows", answer
     ids = [row["id"] for row in answer["rows"]]
     assert len(ids) == 1, answer
@@ -554,28 +574,46 @@ async def test_skill_health_query_joins_flags_friction_and_eval() -> None:
         await decisions.skill_eval(_skill_suite(skill, 4))
         await decisions.skill_eval(_skill_suite(skill, 2))
 
+        # Each MATCH-headed leg ends with the R802.8 RETURN shape: a bare name
+        # is a node-property column of the answer rows. A served Uql row carries
+        # its numeric columns in `channels` and its TEXT columns in the row's
+        # named texts (UqlRow.channels is f64-only; the text cells ride the row's
+        # provenance), so each leg's type is read from the row's texts.
         answer = await client.query.uql(
             "UQL 1;\n"
             "LET flags = MATCH (:KnowledgeFlag) |> WHERE target_ref = $skill "
-            "|> WHERE flagStatus = 'open';\n"
-            "LET groups = MATCH (:FrictionGroup) |> WHERE skill_ref = $skill;\n"
+            "|> WHERE flagStatus = 'open' |> RETURN type;\n"
+            "LET groups = MATCH (:FrictionGroup) |> WHERE skill_ref = $skill "
+            "|> RETURN type;\n"
             "LET reports = MATCH (:SkillEvalReport) |> WHERE evaluated_skill = $skill "
-            "|> ORDER BY evaluated_ms DESC |> LIMIT 1;\n"
+            "|> ORDER BY evaluated_ms DESC |> LIMIT 1 "
+            "|> RETURN type, receipt_digest, evaluated_skill;\n"
             "LET health = MATCH () |> UNION (flags, groups, reports);\n"
             "FROM health |> LIMIT 100",
             {"skill": skill},
         )
         rows = answer["rows"]
-        assert sorted(row.get("type") for row in rows) == [
+        assert sorted(row["texts"]["type"] for row in rows) == [
             "FrictionGroup",
             "KnowledgeFlag",
             "KnowledgeFlag",
             "SkillEvalReport",
         ], rows
-        report = next(row for row in rows if row.get("type") == "SkillEvalReport")
-        # The latest suite run: 18 of 20 passed.
-        assert report["pass_count"] == 18 and report["fail_count"] == 2, report
-        assert report["receipt_digest"].startswith("sha256:")
-        assert report["evaluated_skill"] == skill
+        report = next(row for row in rows if row["texts"]["type"] == "SkillEvalReport")
+        assert report["texts"]["receipt_digest"].startswith("sha256:")
+        assert report["texts"]["evaluated_skill"] == skill
+        # The latest suite run: 18 of 20 passed. The integer tallies are numeric
+        # channels, so they are read from the report's own MATCH pipeline whose
+        # RETURN names them.
+        tally = await client.query.uql(
+            "UQL 1;\n"
+            "MATCH (:SkillEvalReport) |> WHERE evaluated_skill = $skill "
+            "|> ORDER BY evaluated_ms DESC |> LIMIT 1 "
+            "|> RETURN pass_count, fail_count",
+            {"skill": skill},
+        )
+        (tallied,) = tally["rows"]
+        assert tallied["channels"]["pass_count"] == 18, tallied
+        assert tallied["channels"]["fail_count"] == 2, tallied
     finally:
         await client.close()

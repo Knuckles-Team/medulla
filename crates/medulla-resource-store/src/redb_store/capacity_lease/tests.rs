@@ -8,7 +8,7 @@ use medulla_mutation_types::capacity_lease::{
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
     CapacityReclaimRequest, CapacityReclaimResult, CapacityRevokeRequest, CapacityStatusRequest,

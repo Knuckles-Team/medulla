@@ -46,7 +46,7 @@ fn checksum(big_endian: bool, data: &[u8], seed: (u32, u32)) -> (u32, u32) {
         }
     };
     let (mut s0, mut s1) = seed;
-    for chunk in data.chunks_exact(8) {
+    for chunk in data.as_chunks::<8>().0 {
         s0 = s0.wrapping_add(word(&chunk[0..4])).wrapping_add(s1);
         s1 = s1.wrapping_add(word(&chunk[4..8])).wrapping_add(s0);
     }

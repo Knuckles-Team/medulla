@@ -14,17 +14,20 @@ use std::{hash::Hash, sync::OnceLock};
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-#[cfg(all(feature = "redb", feature = "blob"))]
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+#[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
-use medulla_h_admin_schema::admin::connector_pack::catalog_authority;
+use medulla_h_admin_content::admin::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_admin_schema::admin::connector_pack::import;
+use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 pub(crate) mod admin;
 mod approval;
@@ -34,11 +37,7 @@ pub(crate) mod reconcile;
 pub mod release_approval;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod reproject;
-#[cfg(all(test, feature = "rdf", feature = "shacl"))]
-mod seed_tests;
 mod self_served_catalog;
-#[cfg(all(test, feature = "redb", feature = "blob"))]
-pub(in crate::admin) mod tests;
 
 /// Route one connector-pack operation to the handler that owns it.
 pub async fn handle_connector_pack(
@@ -122,7 +121,7 @@ async fn serve_status(
     #[cfg(feature = "redb")]
     {
         if request.tenant_id
-            != medulla_persistence_records::connector_pack::pack_tenant_key(verified)
+            != medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified)
         {
             return Response::err(
                 req_id,
@@ -174,7 +173,7 @@ async fn serve_import(
     #[cfg(all(feature = "redb", feature = "blob"))]
     {
         let tenant_pack_guard = match tenant_pack_lock(
-            medulla_persistence_records::connector_pack::pack_tenant_key(verified),
+            medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified),
         )
         .await
         {
@@ -228,7 +227,7 @@ async fn serve_import(
 /// body -- stays an error response, because it says retry or look elsewhere.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn rejection_for(
-    pack_digest: medulla_types::contract::Digest256,
+    pack_digest: medulla_types_contract::contract::Digest256,
     error: String,
 ) -> Result<medulla_catalog_types::connector_pack::PackImportResult, String> {
     let (code, detail) = error.split_once(':').unwrap_or((error.as_str(), ""));
@@ -245,7 +244,7 @@ fn rejection_for(
     Ok(
         medulla_catalog_types::connector_pack::PackImportResult::Rejected {
             pack_digest: Some(pack_digest),
-            violations: medulla_types::contract::BoundedVec::new(vec![violation])?,
+            violations: medulla_types_contract::contract::BoundedVec::new(vec![violation])?,
             budget_exhausted: false,
             held: None,
         },
@@ -332,15 +331,22 @@ async fn preflight_import(
     request: &medulla_catalog_types::connector_pack::ConnectorPackImportRequest,
 ) -> Result<Preflight, String> {
     validate_import_identity(verified, request)?;
+    require_pack_admin(state, verified).await?;
     let store = agent_library_store(state).await?;
     // An import replaces stored rows that no longer decode (R041.2); every
     // other read refuses them with PACK_RECORD_UNDECODABLE.
     let status = store.connector_pack_status_with(
         &request.context.tenant_id,
         &request.index.connector,
-        medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
+        medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
-    authorize_importer(&store, verified, &request.index.connector)?;
+    let bootstrap = state.read().await.connector_pack_importers.clone();
+    authorize_importer(
+        &store,
+        verified,
+        &request.index.connector,
+        bootstrap.as_deref(),
+    )?;
     if let Some(result) = replay_or_unchanged(request, &status)? {
         return Ok(Preflight::Unchanged(result));
     }
@@ -393,7 +399,8 @@ fn validate_import_identity(
     {
         return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
     }
-    let encoded = medulla_storage::encode_bounded(&request.index, "connector pack index")?;
+    let encoded =
+        medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
     if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
         return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
     }
@@ -494,7 +501,8 @@ async fn read_import_archive(
             hasher.update(&bytes);
             archive.extend_from_slice(&bytes);
         }
-        let actual = medulla_types::contract::Digest256::from_bytes(hasher.finalize().into());
+        let actual =
+            medulla_types_contract::contract::Digest256::from_bytes(hasher.finalize().into());
         if actual != expected_sha {
             return Err("ARCHIVE_DIGEST_MISMATCH: archive SHA-256 differs".to_string());
         }
@@ -528,25 +536,50 @@ fn honour_self_served_pin(
     }
 }
 
+/// Only a holder of the pack administration role imports a pack
+/// (MEDULLA-TYPED-PACKS-R074.1); any other caller is refused `ACCESS_DENIED`. An explicit
+/// anonymous local-owner store has one owner, which owns the whole namespace.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn require_pack_admin(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+) -> Result<(), String> {
+    let state = state.read().await;
+    if state.local_anonymous {
+        return Ok(());
+    }
+    crate::connector_pack_projection::pack_admin::require_pack_admin(
+        &state.isolation,
+        verified.agent_id(),
+    )
+}
+
 #[cfg(feature = "redb")]
 fn authorize_importer(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     verified: &VerifiedRequestContext,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    bootstrap: Option<&str>,
 ) -> Result<(), String> {
-    let principal = verified.principal_persistence_id();
+    // The binding names the importer's verified agent id (MEDULLA-TYPED-PACKS-R074.2); an
+    // unresolved binding refuses CONNECTOR_PACK_IMPORTER_UNRESOLVED here.
     let configured = store
         .connector_pack_importer(verified.tenant(), connector)?
-        .or_else(|| bootstrap_importer(connector.as_str()));
+        .or_else(|| {
+            bootstrap.and_then(|configured| bootstrap_importer(configured, connector.as_str()))
+        });
     match configured {
-        Some(importer) if importer == principal => Ok(()),
-        _ => Err("IMPORTER_MISMATCH: connector is not bound to this principal".to_string()),
+        Some(importer) if importer == verified.agent_id() => Ok(()),
+        _ => Err("IMPORTER_MISMATCH: connector is not bound to this agent".to_string()),
     }
 }
 
+/// The operator's bootstrap importer for a connector with no binding, from
+/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>` as the state read it
+/// once (`ServerState::connector_pack_importers`). Each value is a verified agent id
+/// (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
 #[cfg(feature = "redb")]
-fn bootstrap_importer(connector: &str) -> Option<String> {
-    let configured = std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").ok()?;
+fn bootstrap_importer(configured: &str, connector: &str) -> Option<String> {
     let mut fallback = None;
     for entry in configured.split(',') {
         let (name, principal) = entry.trim().split_once('=')?;
@@ -561,4 +594,15 @@ fn bootstrap_importer(connector: &str) -> Option<String> {
         }
     }
     fallback
+}
+
+/// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+#[cfg(all(any(test, feature = "test-support"), feature = "redb"))]
+pub mod test_access {
+    /// Take the per-tenant pack lock the pack writes serialize on.
+    pub async fn tenant_pack_lock(
+        tenant_id: &str,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, String> {
+        super::tenant_pack_lock(tenant_id).await
+    }
 }

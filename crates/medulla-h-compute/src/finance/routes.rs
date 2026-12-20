@@ -1,7 +1,7 @@
 //! Private operation-family dispatch for the finance handler.
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 #[derive(Clone, Copy)]
 enum FinanceRoute {

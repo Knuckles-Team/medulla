@@ -10,18 +10,18 @@
 //! is the champion of the `rerank_calibration` revision subject (R805).
 
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_stats_records::decision::retrieval::Verdict;
-use medulla_decision_types::decision::statistical::retrieval_calibration::{
+use medulla_decision_run_types::decision::statistical::retrieval_calibration::{
     CalibrationCurve, CalibrationFitRequest, CalibrationFitted, CalibrationKnot,
     CalibrationReceipt, CALIBRATION_SCHEMA_VERSION, MAX_CALIBRATION_KNOTS, PPM,
 };
+use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_stats_records::decision::retrieval::Verdict;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{
     calibration_key, encode_artifact, read_calibration,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
@@ -35,8 +35,8 @@ use {
     medulla_h_decide_base::decide::stat_support::refusal,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_retrieval::judged_outcomes,
-    medulla_h_decide_runlog::decide::stat_retrieval::Scope,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::judged_outcomes,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::Scope,
 };
 
 /// The pointer key of one scorer version's calibration champion.
@@ -170,7 +170,8 @@ pub(super) fn fit_calibration(
         return Err(invalid("a calibration fit names its scorer version"));
     }
     let pairs = judged_pairs(ctx.store, reader, request)?;
-    let floor = medulla_server_api::knob_config::knobs().retrieval_calibration_min_pairs;
+    let floor =
+        medulla_server_api_knob_config::knob_config::knobs().retrieval_calibration_min_pairs;
     if (pairs.len() as u64) < floor {
         return Err(format!(
             "{}: {} judged pairs of scorer {} is fewer than the {floor} a fit needs",

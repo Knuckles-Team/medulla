@@ -16,7 +16,7 @@
       "id": "owncast.q2",
       "kind": "cross",
       "question": "Which Owncast broadcasts were announced through a Postiz post, and what was the audience versus the post reach?",
-      "uql": "LET s0 = FOREIGN SCAN 'owncast-agent'; LET s1 = FOREIGN SCAN 'postiz-agent'; JOIN s0, s1",
+      "uql": "LET s0 = FOREIGN SCAN 'owncast-agent'; LET s1 = FOREIGN SCAN 'postiz-agent'; JOIN s0, s1 |> LIMIT 100000",
       "sources": [
         "owncast-agent",
         "postiz-agent"

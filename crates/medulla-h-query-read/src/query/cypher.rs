@@ -7,13 +7,16 @@ use super::*;
 #[cfg(feature = "cypher")]
 fn cypher_query_response(
     req_id: u64,
-    outcome: Result<Result<medulla_protocol_types::protocol::QueryResult, String>, Response>,
+    outcome: Result<
+        Result<medulla_protocol_types_result_contract::support_01::QueryResult, String>,
+        Response,
+    >,
 ) -> Response {
     match outcome {
         Ok(Ok(result)) => dynamic_response::<query_results::CypherQuery, _>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "Cypher error: ",
                 &msg,
@@ -120,7 +123,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
     let req_id = ctx.req_id;
     let Some(carrier) = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
     else {
         return Response::err(
             req_id,
@@ -142,9 +145,10 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
         );
     };
     let (explain, text) = medulla_cypher::cypher::split_explain(&query);
-    let depth =
-        usize::try_from(medulla_server_api::knob_config::knobs().federation_cypher_max_path_depth)
-            .unwrap_or(usize::MAX);
+    let depth = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().federation_cypher_max_path_depth,
+    )
+    .unwrap_or(usize::MAX);
     let resolver = OneView(
         name.clone(),
         registered.as_ref().map(|entry| entry.view.clone()),
@@ -174,7 +178,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
         Ok(Err(message)) => {
             return Response::err(
                 req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INVALID_ARGUMENT",
                     "Cypher view error: ",
                     &message,
@@ -205,7 +209,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
 fn view_rows_result(
     plan: &medulla_catalog_source_types::virtual_graph_view::ViewPlan,
     answer: &medulla_h_sparql::rdf::ViewAnswer,
-) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
     let index: Vec<Option<usize>> = plan
         .projection
         .iter()
@@ -229,11 +233,13 @@ fn view_rows_result(
             .collect();
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types::protocol::QueryResult {
-        columns,
-        rows,
-        warnings: Vec::new(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::QueryResult {
+            columns,
+            rows,
+            warnings: Vec::new(),
+        },
+    )
 }
 
 #[cfg(all(feature = "cypher", feature = "obda", feature = "federation"))]
@@ -257,9 +263,11 @@ fn lexical_cell(text: &str) -> serde_json::Value {
 fn view_explain_result(
     plan: &medulla_catalog_source_types::virtual_graph_view::ViewPlan,
     pushed: &[(String, String)],
-) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
-    use medulla_federation::federation_opt::{render_trace, FetchStrategy, FragmentTrace};
+    use medulla_federation_engine::federation_opt::trace::{
+        render_trace, FetchStrategy, FragmentTrace,
+    };
     let columns = vec![
         "fragment".to_string(),
         "pushed_statement".to_string(),
@@ -286,11 +294,13 @@ fn view_explain_result(
         ];
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types::protocol::QueryResult {
-        columns,
-        rows,
-        warnings: Vec::new(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::QueryResult {
+            columns,
+            rows,
+            warnings: Vec::new(),
+        },
+    )
 }
 
 /// The 8-hex fingerprint of a source name, the label shape `FragmentTrace` expects.
@@ -402,6 +412,24 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         #[cfg(feature = "security")]
         rls,
     );
+    // MEDULLA-IDENTITY-R727.1: the Cypher read path is narrowed through the same read
+    // chokepoint the served SQL read takes — RLS hides the rows the caller's row rule
+    // cannot see, and `ReadScope`'s tenant leg (the stored tenant tree behind
+    // `scope_view`) separates tenants below the door. The RLS-filtered snapshot is a
+    // cached, caller-shared `Arc<GraphView>`: `narrow` returns a fresh scoped view,
+    // never mutating the shared one. The fixed plan variable `n` is the node variable
+    // SQL binds the same way. A result-cache HIT returns above, before this point: the
+    // cached bytes were computed under this same narrowing on the miss that produced
+    // them, and the cache key folds in the caller's own RLS context.
+    let read_scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
+    #[cfg(feature = "result-cache")]
+    let snapshot_revision = version;
+    #[cfg(not(feature = "result-cache"))]
+    let snapshot_revision = core.version();
+    let snap = match read_scope.narrow(req_id, snapshot_revision, snap, &["n".to_owned()]) {
+        Ok(snap) => snap,
+        Err(refusal) => return refusal,
+    };
     // `version`-paired snapshot (`result-cache` build only, see above): hand
     // `exec_cypher_params_indexed` an `IndexSource` so an unlabeled `MATCH (n)
     // WHERE n.id = …`/`IN […]` — the fleet/tool-registration slow-query shape —
@@ -431,7 +459,7 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         },
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "Cypher error: ",
                 &msg,
@@ -447,5 +475,10 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         })
         .await,
     );
-    resp
+    // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed — the
+    // served SQL read's close, exactly.
+    match read_scope.close(resp.error.is_none()) {
+        Ok(()) => resp,
+        Err(code) => Response::err(req_id, code.as_str()),
+    }
 }

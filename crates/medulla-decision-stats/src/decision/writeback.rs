@@ -8,7 +8,11 @@
 //! `PROPOSAL_UNAPPROVED` refusal (R615.4) build on these records; nothing
 //! here executes a vendor call or reads a clock.
 
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
+use medulla_types_contract::transition_refused::{
+    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
+    TransitionRefused,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -217,8 +221,52 @@ pub enum QueueEvent {
     Release { fully_approved: bool },
 }
 
-impl QueueState {
-    fn name(self) -> &'static str {
+/// The event names of the edge table: one per verb, with the payload removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QueueEventKind {
+    Approve,
+    Release,
+}
+
+/// The table of `proposal_queue`: approving keeps `Pending`; a release of a
+/// fully approved pending queue reaches `Released`; releasing a released queue
+/// replays it. Releasing an unapproved queue and approving a released queue
+/// have no edge, so `transition` refuses them. `Released` is not terminal: the
+/// replay edge answers a repeated release with the same set.
+pub const PROPOSAL_QUEUE_MACHINE: MachineDef<QueueState, QueueEventKind, bool> = MachineDef {
+    name: "proposal_queue",
+    states: &[QueueState::Pending, QueueState::Released],
+    initial: QueueState::Pending,
+    terminals: &[],
+    events: &[QueueEventKind::Approve, QueueEventKind::Release],
+    guards: &[true],
+    edges: &[
+        Edge {
+            id: "PQ01",
+            from: QueueState::Pending,
+            event: QueueEventKind::Approve,
+            guard: None,
+            to: QueueState::Pending,
+        },
+        Edge {
+            id: "PQ02",
+            from: QueueState::Pending,
+            event: QueueEventKind::Release,
+            guard: Some(true),
+            to: QueueState::Released,
+        },
+        Edge {
+            id: "PQ03",
+            from: QueueState::Released,
+            event: QueueEventKind::Release,
+            guard: None,
+            to: QueueState::Released,
+        },
+    ],
+};
+
+impl MachineState for QueueState {
+    fn stored(self) -> &'static str {
         match self {
             Self::Pending => "pending",
             Self::Released => "released",
@@ -226,12 +274,53 @@ impl QueueState {
     }
 }
 
-impl QueueEvent {
+impl MachineEvent for QueueEventKind {
     fn name(self) -> &'static str {
         match self {
             Self::Approve => "approve",
-            Self::Release { .. } => "release",
+            Self::Release => "release",
         }
+    }
+}
+
+/// The one transition function of `proposal_queue`: the next state, or the core
+/// refusal naming the machine, the state and the event.
+impl QueueState {
+    pub fn apply(self, event: QueueEvent) -> Result<QueueState, TransitionRefused> {
+        let kind = match event {
+            QueueEvent::Approve => QueueEventKind::Approve,
+            QueueEvent::Release { .. } => QueueEventKind::Release,
+        };
+        let fully_approved = matches!(
+            event,
+            QueueEvent::Release {
+                fully_approved: true
+            }
+        );
+        transition(&PROPOSAL_QUEUE_MACHINE, self, kind, |guard| {
+            guard == fully_approved
+        })
+        .map(|edge| edge.to)
+    }
+}
+
+/// The refusal of `proposal_queue` as this family's error: the core refusal
+/// becomes the family's stable code, carrying the same facts in its detail.
+fn writeback_refusal(refused: TransitionRefused) -> WritebackError {
+    match refused.reason {
+        TransitionRefusalReason::GuardFailed => WritebackError::new(
+            PROPOSAL_UNAPPROVED,
+            "machine proposal_queue, state pending, event release: a queued proposal \
+                 holds no approval yet",
+        ),
+        _ => WritebackError::new(
+            WRITEBACK_QUEUE_TRANSITION_REFUSED,
+            format!(
+                "machine proposal_queue, state {}, event {}: a released queue takes no \
+                 further approval",
+                refused.from, refused.event
+            ),
+        ),
     }
 }
 
@@ -244,35 +333,7 @@ pub fn queue_transition(
     state: QueueState,
     event: QueueEvent,
 ) -> Result<QueueState, WritebackError> {
-    match (state, event) {
-        (QueueState::Pending, QueueEvent::Approve) => Ok(QueueState::Pending),
-        (
-            QueueState::Pending,
-            QueueEvent::Release {
-                fully_approved: true,
-            },
-        ) => Ok(QueueState::Released),
-        (
-            QueueState::Pending,
-            QueueEvent::Release {
-                fully_approved: false,
-            },
-        ) => Err(WritebackError::new(
-            PROPOSAL_UNAPPROVED,
-            "machine proposal_queue, state pending, event release: a queued proposal \
-                 holds no approval yet",
-        )),
-        (QueueState::Released, QueueEvent::Release { .. }) => Ok(QueueState::Released),
-        (QueueState::Released, QueueEvent::Approve) => Err(WritebackError::new(
-            WRITEBACK_QUEUE_TRANSITION_REFUSED,
-            format!(
-                "machine proposal_queue, state {}, event {}: a released queue takes no \
-                 further approval",
-                state.name(),
-                event.name()
-            ),
-        )),
-    }
+    state.apply(event).map_err(writeback_refusal)
 }
 
 impl WritebackError {
@@ -706,7 +767,7 @@ mod tests {
         // it never reaches the proposal step; an id the composed creation id
         // cannot carry is refused by the proposal step itself.
         assert!(ResourceId::new("bad id").is_err());
-        let longest = "x".repeat(medulla_types::contract::MAX_RESOURCE_ID_BYTES);
+        let longest = "x".repeat(medulla_types_contract::contract::MAX_RESOURCE_ID_BYTES);
         assert_eq!(
             creation_proposals(&[item(&longest, &[], 1)], &systems)
                 .unwrap_err()
@@ -741,5 +802,82 @@ mod tests {
             serde_json::to_string(&QueueState::Pending).unwrap(),
             "\"pending\""
         );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R615.3
+    #[test]
+    fn pending_approve_keeps_the_queue_pending() {
+        assert_eq!(
+            QueueState::Pending.apply(QueueEvent::Approve).unwrap(),
+            QueueState::Pending
+        );
+        assert_eq!(
+            queue_transition(QueueState::Pending, QueueEvent::Approve).unwrap(),
+            QueueState::Pending
+        );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R615.3
+    #[test]
+    fn pending_release_when_fully_approved_reaches_released() {
+        let full = QueueEvent::Release {
+            fully_approved: true,
+        };
+        assert_eq!(
+            QueueState::Pending.apply(full).unwrap(),
+            QueueState::Released
+        );
+        assert_eq!(
+            queue_transition(QueueState::Pending, full).unwrap(),
+            QueueState::Released
+        );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R615.3
+    #[test]
+    fn released_release_replays_the_same_set() {
+        let full = QueueEvent::Release {
+            fully_approved: true,
+        };
+        let partial = QueueEvent::Release {
+            fully_approved: false,
+        };
+        assert_eq!(
+            QueueState::Released.apply(full).unwrap(),
+            QueueState::Released
+        );
+        assert_eq!(
+            queue_transition(QueueState::Released, partial).unwrap(),
+            QueueState::Released
+        );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R615.4
+    #[test]
+    fn unapproved_release_and_late_approve_are_refused() {
+        let early: TransitionRefused = QueueState::Pending
+            .apply(QueueEvent::Release {
+                fully_approved: false,
+            })
+            .unwrap_err();
+        assert_eq!(early.machine, "proposal_queue");
+        assert_eq!(early.from, "pending");
+        assert_eq!(early.event, "release");
+        assert_eq!(early.reason, TransitionRefusalReason::GuardFailed);
+        let late: TransitionRefused = QueueState::Released.apply(QueueEvent::Approve).unwrap_err();
+        assert_eq!(late.reason, TransitionRefusalReason::IllegalTransition);
+        let early_code = queue_transition(
+            QueueState::Pending,
+            QueueEvent::Release {
+                fully_approved: false,
+            },
+        )
+        .unwrap_err()
+        .code;
+        assert_eq!(early_code, PROPOSAL_UNAPPROVED);
+        let late_code = queue_transition(QueueState::Released, QueueEvent::Approve)
+            .unwrap_err()
+            .code;
+        assert_eq!(late_code, WRITEBACK_QUEUE_TRANSITION_REFUSED);
     }
 }

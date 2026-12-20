@@ -57,7 +57,7 @@ def test_ack_follows_head_update(tmp_path: Path) -> None:
             assert "acked" not in outcome, "the commit was acked before the HEAD update"
 
         with spawn_object_store_engine(
-            tmp_path / "second", persist, store, ROOT
+            tmp_path / "second", persist, store, ROOT, reopened=True
         ) as engine:
             for index, name in enumerate(acked):
                 properties = engine.nodes.properties(name)

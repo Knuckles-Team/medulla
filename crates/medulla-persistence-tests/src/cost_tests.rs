@@ -1,11 +1,13 @@
 //! Moved from the in-crate test tree of medulla-persistence (MEDULLA-CONTRACT-R056.11).
 
 #[allow(unused_imports)]
-use medulla_persistence::cost::budget::enforce_memory_budgets;
+use medulla_persistence_auxiliary_stores::cost::budget::enforce_memory_budgets;
 #[allow(unused_imports)]
-use medulla_persistence::cost::*;
+use medulla_persistence_auxiliary_stores::cost::*;
 #[allow(unused_imports)]
-use medulla_protocol_types::result_contract::coordination::{GraphResourceStats, ResourceSnapshot};
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    GraphResourceStats, ResourceSnapshot,
+};
 #[allow(unused_imports)]
 use medulla_server_api::state::ServerState;
 #[allow(unused_imports)]
@@ -170,10 +172,10 @@ fn hibernation_bookkeeping_does_not_cross_recreate() {
 #[cfg(feature = "redb")]
 mod integration {
     use super::*;
-    use medulla_protocol_types::protocol::GraphType;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::build_shared_test_request;
     use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
 
@@ -185,7 +187,7 @@ mod integration {
     }
 
     async fn redb_state(dir_s: &str) -> Arc<RwLock<ServerState>> {
-        let state = medulla_persistence::cold_offload::test_redb_state(
+        let state = medulla_persistence::test_redb_state(
             SECRET,
             dir_s,
             ServerState::test_isolation(TEST_AGENT),
@@ -341,18 +343,23 @@ mod integration {
             .expect("acme tenant present");
         assert!(acme_before.memory_bytes > 0);
 
-        // A budget below the tenant's TOTAL footprint (both graphs, ~3.2KB each at
-        // today's `NODE_OVERHEAD` calibration) forces reclamation, but above ONE
-        // graph's individual footprint so coldest-first eviction stops after
-        // reclaiming exactly one graph, leaving the other resident — matching the
-        // "reclamation is coldest-graph-granular" comment below. A budget under one
-        // graph's footprint (the previous 2048/4096 constants) evicts BOTH graphs to
-        // catalog-only, emptying the tenant from `collect_resource_stats` entirely
-        // and failing the `acme` lookup below — not a BUG-192/193 regression, a
-        // pre-existing miscalibration against the real per-node accounting.
+        // The budget sits between ONE graph's footprint and the tenant's TOTAL (both graphs):
+        // it forces reclamation, and coldest-first eviction stops after reclaiming exactly
+        // one graph, leaving the other resident ("reclamation is coldest-graph-granular",
+        // below). It is derived from the measured footprints, because the per-node
+        // accounting follows the stored blob, which carries the engine's writer stamps.
+        let largest_graph = before
+            .graphs
+            .iter()
+            .filter(|graph| graph.tenant == "acme")
+            .map(|graph| graph.memory_bytes)
+            .max()
+            .expect("acme graphs present");
+        let budget = largest_graph + (acme_before.memory_bytes - largest_graph) / 2;
+        assert!(largest_graph < budget && budget < acme_before.memory_bytes);
         let cfg = CostConfig {
-            global_ceiling_bytes: 9000,
-            per_tenant_budget_bytes: 4500,
+            global_ceiling_bytes: 2 * budget,
+            per_tenant_budget_bytes: budget,
             interval_secs: 1,
         };
         assert!(acme_before.memory_bytes > cfg.per_tenant_budget_bytes);
@@ -501,7 +508,7 @@ mod integration {
             Some(ResultPayload::Raw(b)) => b.clone(),
             other => panic!("expected Raw cypher result, got {other:?}"),
         };
-        let result: medulla_protocol_types::protocol::QueryResult =
+        let result: medulla_protocol_types_result_contract::support_01::QueryResult =
             rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(
             result.rows.len(),

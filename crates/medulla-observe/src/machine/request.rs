@@ -6,7 +6,7 @@
 //! Every pair of state and event that no edge lists is refused with `TRANSITION_REFUSED`.
 //! The edges Q01 to Q13 are in `specs/engine-observability/data-model.md`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

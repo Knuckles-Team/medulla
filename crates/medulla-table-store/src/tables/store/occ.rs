@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use medulla_types::row_change::{RowChange, RowChangeKind};
 
 use medulla_tables::schema::{Cell, TableConstraint, TableSchema};
-use medulla_transaction::occ::{CommittedWrites, KeyRange, TxnFootprint};
+use medulla_transaction_occ::occ::{CommittedWrites, KeyRange, TxnFootprint};
 use parking_lot::{Mutex, MutexGuard};
 
 /// Refusal when a conflicting later commit wrote a footprint key.

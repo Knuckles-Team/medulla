@@ -7,8 +7,8 @@
 //! and the skill is the revision currently published. The job is the write authority; a refusal
 //! stores nothing.
 
+use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_decision_types::decision::jobs::DecisionJobOutput;
 use medulla_decision_types::decision::local_certification::{
     certify, current_attestation, CertificationReadAnswer, CertificationReadRequest,
     LocalCertificationAttestation, LocalCertificationRequest, SkillClassification,

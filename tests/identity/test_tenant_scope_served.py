@@ -12,7 +12,7 @@ tenant is refused at the door with AUTH_TENANT_MISMATCH. So the connected reader
 is always the deployment tenant, placed as the leaf of the chain, and the other
 tenants are only owners of stored nodes. Reading the same store as each of
 several tenants is proven at the read chokepoint, in
-`crates/medulla-h-query-read/src/query/planning.rs::tenant_scope_served_tests`.
+`crates/medulla-h-query-read-explain-handlers/src/query/planning.rs::tenant_scope_served_tests`.
 """
 
 import os
@@ -42,11 +42,15 @@ CHAIN_LINKS = {
     },
     "link-leaf": {"node_type": "TenantParent", "tenant": LEAF, "parent": MID},
 }
+# The placement key is the engine's one tenant property (`tenant`, the
+# NODE_TENANT_PROPERTY every writer stamps and every reader filter compares);
+# an unrecognised key like `_tenant` is not a placement and leaves the node
+# unplaced, which the tenant leg of the read projection does not decide.
 NOTES = {
-    "note-root": {"node_type": "Note", "_tenant": ROOT},
-    "note-mid": {"node_type": "Note", "_tenant": MID},
-    "note-leaf": {"node_type": "Note", "_tenant": LEAF},
-    "note-other": {"node_type": "Note", "_tenant": OTHER},
+    "note-root": {"node_type": "Note", "tenant": ROOT},
+    "note-mid": {"node_type": "Note", "tenant": MID},
+    "note-leaf": {"node_type": "Note", "tenant": LEAF},
+    "note-other": {"node_type": "Note", "tenant": OTHER},
     "note-commons": {"node_type": "Note"},
 }
 

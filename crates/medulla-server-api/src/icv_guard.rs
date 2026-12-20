@@ -22,11 +22,11 @@ use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::SchemaSourceOrigin;
-use medulla_graph_core::graph::OPERATOR_SOURCE_ID;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
+use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
-pub use medulla_graph_core::graph::IcvMode;
+use medulla_graph_schema_sources::IcvMode;
 
 /// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
@@ -221,6 +221,10 @@ pub struct CoreIcvGuard<'a> {
     /// default graph). A graph whose policy asks for inferences and that has no entry here is
     /// refused: the freshness is read by the caller, never assumed.
     entailments: HashMap<String, EntailmentFreshness>,
+    /// The nodes (`<iri>` / `_:label`) a write touches, when the caller handed the guard only
+    /// their one-hop neighbourhood as `base`: entailments then come from those nodes alone,
+    /// so the check costs the batch, never the graph (MEDULLA-TYPED-PACKS-R051.2).
+    focus: Option<Vec<String>>,
 }
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
@@ -239,7 +243,15 @@ impl<'a> CoreIcvGuard<'a> {
         Self {
             authority: PolicyAuthority::Single(core),
             entailments: HashMap::new(),
+            focus: None,
         }
+    }
+
+    /// The same guard reading entailments from `focus` alone; `base` is then the
+    /// neighbourhood of those nodes, not the graph.
+    pub fn with_focus(mut self, focus: Vec<String>) -> Self {
+        self.focus = Some(focus);
+        self
     }
 
     /// The same guard with the resolved freshness of `graph`'s entailments
@@ -258,6 +270,7 @@ impl<'a> CoreIcvGuard<'a> {
         Self {
             authority: PolicyAuthority::Routed(graphs),
             entailments: HashMap::new(),
+            focus: None,
         }
     }
 
@@ -324,7 +337,17 @@ impl WriteGuard for CoreIcvGuard<'_> {
         };
         let stale = freshness == Some(EntailmentFreshness::Stale);
         let entailed = if wants_inferences && !stale {
-            entailed_triples(core, base, &checked, removals)
+            match &self.focus {
+                Some(focus) => entailed_over(
+                    focus.iter().filter_map(|id| {
+                        core.get_node_properties(id).map(|blob| (id.clone(), blob))
+                    }),
+                    base,
+                    &checked,
+                    removals,
+                ),
+                None => entailed_triples(core, base, &checked, removals),
+            }
         } else {
             Vec::new()
         };
@@ -338,15 +361,22 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
-                .unwrap_or(usize::MAX);
+            let max = usize::try_from(
+                medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+            )
+            .unwrap_or(usize::MAX);
             record_violations(core, &policy, &check.introduced, max);
             return Ok(());
         }
-        IcvPolicyRegistry::new()
-            .with(graph, policy)
+        let registry = IcvPolicyRegistry::new().with(graph, policy);
+        registry
             .check_graph_inferred(graph, base, &checked, removals, &entailed)
-            .map_err(object_model_refusal)
+            .map_err(|rejection| {
+                object_model_refusal(match registry.policy(graph) {
+                    Some(policy) => resolve_source_shapes(policy, rejection),
+                    None => rejection,
+                })
+            })
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -574,6 +604,14 @@ pub const CATALOG_SHAPE_CODES: &[(&str, &str)] = &[
         "https://knuckles-team.github.io/ontology/catalog#LineageEdgePairShape",
         "LINEAGE_EDGE_UNPAIRED",
     ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#LineageEdgeShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#AnnotationShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
 ];
 
 /// The code a catalog shape refuses with, when it has one.
@@ -582,6 +620,46 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
         .iter()
         .find(|(iri, _)| *iri == shape)
         .map(|(_, code)| *code)
+}
+
+/// A property constraint's result names the anonymous property shape (`_:...`) as its
+/// `sh:sourceShape`, while the code table keys on the declared shape IRI: resolve every
+/// blank-node source shape to the declared shape that holds it (the violation log's own
+/// walk) BEFORE [`object_model_refusal`] consults the table, so a catalog property-shape
+/// refusal carries its typed code instead of the uncoded guard text the method boundary
+/// masks as INTERNAL (MEDULLA-TYPED-PACKS-R108.12).
+fn resolve_source_shapes(policy: &IcvPolicy, rejection: GuardRejection) -> GuardRejection {
+    let Some(violations) = rejection.details.as_array() else {
+        return rejection;
+    };
+    let mut resolved = Vec::with_capacity(violations.len());
+    for violation in violations {
+        let mut entry = violation.clone();
+        let anonymous = entry
+            .get("source_shape")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|shape| shape.starts_with("_:"));
+        if anonymous {
+            if let Some(object) = entry.as_object_mut() {
+                if let Some(shape) = object
+                    .get("source_shape")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                {
+                    object.insert(
+                        "source_shape".to_string(),
+                        serde_json::Value::String(declared_shape(policy, &shape)),
+                    );
+                }
+            }
+        }
+        resolved.push(entry);
+    }
+    GuardRejection {
+        graph: rejection.graph,
+        message: rejection.message,
+        details: serde_json::Value::Array(resolved),
+    }
 }
 
 /// Name an object-model violation by its typed code (MEDULLA-TYPED-PACKS-R650.4).
@@ -593,7 +671,7 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
 /// SHA-256 of the offending value; the raw value is never copied
 /// (MEDULLA-TYPED-PACKS-R650.5). Any other rejection passes through unchanged.
 pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
-    use medulla_core::ontology::object_model::OBJECT_MODEL_NS;
+    use medulla_core_lifecycle::ontology::object_model::OBJECT_MODEL_NS;
 
     let Some(violations) = rejection.details.as_array() else {
         return rejection;
@@ -634,7 +712,9 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
         let value_digest = violation
             .get("value")
             .and_then(serde_json::Value::as_str)
-            .map(|value| medulla_types::contract::Digest256::sha256(value.as_bytes()).to_hex());
+            .map(|value| {
+                medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex()
+            });
         typed.push(serde_json::json!({
             "code": code,
             "rule": rule,
@@ -667,7 +747,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
-/// Refuse a `cat:Metric` write whose formula names a glossary term that does not exist or
+/// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
 /// `cat:CatalogGlossaryTerm` nodes of the base graph `check_before_write` exports and the additions of the same write
@@ -792,23 +872,67 @@ pub fn check_before_write(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<(), GuardRejection> {
-    let exported =
-        medulla_rdf::mapping::export_triples(core, graph_name).map_err(|error| GuardRejection {
-            graph: Some(graph_name.to_string()),
-            message: format!(
-                "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
-            ),
-            details: serde_json::Value::Null,
-        })?;
-    // MEDULLA-TYPED-PACKS-R108.11: a metric formula names only glossary terms that exist.
+    // The write reads the neighbourhood its policy can reach from the nodes it names, and the
+    // whole graph when the policy reaches without bound (MEDULLA-TYPED-PACKS-R051.2). A
+    // policy that cannot be composed has no radius: the guard below refuses it as it always did.
+    let radius = match compiled_radius(core, graph_name) {
+        Ok(radius) => radius,
+        Err(_) => medulla_shacl::radius::FocusRadius::Unbounded,
+    };
+    let read_error = |error: String| {
+        GuardRejection {
+        graph: Some(graph_name.to_string()),
+        message: format!(
+            "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
+        ),
+        details: serde_json::Value::Null,
+    }
+    };
+    let (exported, focus) = match radius {
+        medulla_shacl::radius::FocusRadius::Bounded(hops) => {
+            let focus =
+                medulla_rdf::mapping::expand_focus(core, &write_focus(additions, removals), hops);
+            let exported =
+                medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(read_error)?;
+            (exported, Some(focus))
+        }
+        medulla_shacl::radius::FocusRadius::Unbounded => (
+            medulla_rdf::mapping::export_triples(core, graph_name).map_err(read_error)?,
+            None,
+        ),
+    };
     guard_metric_terms(core.as_ref(), &exported, additions)?;
     let mut base = Graph::new();
     for triple in &exported {
         base.insert(triple);
     }
-    CoreIcvGuard::single(core.as_ref())
-        .with_entailments(Some(graph_name), entailments)
-        .check_graph(Some(graph_name), &base, additions, removals)
+    let guard = CoreIcvGuard::single(core.as_ref()).with_entailments(Some(graph_name), entailments);
+    let guard = match focus {
+        Some(focus) => guard.with_focus(focus),
+        None => guard,
+    };
+    guard.check_graph(Some(graph_name), &base, additions, removals)
+}
+
+/// The node ids (`<iri>` / `_:label`) a write names as subject or object.
+fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+    let mut focus = std::collections::BTreeSet::new();
+    for triple in additions.iter().chain(removals) {
+        match &triple.subject {
+            NamedOrBlankNode::NamedNode(node) => focus.insert(format!("<{}>", node.as_str())),
+            NamedOrBlankNode::BlankNode(node) => focus.insert(format!("_:{}", node.as_str())),
+        };
+        match &triple.object {
+            Term::NamedNode(node) => {
+                focus.insert(format!("<{}>", node.as_str()));
+            }
+            Term::BlankNode(node) => {
+                focus.insert(format!("_:{}", node.as_str()));
+            }
+            _ => {}
+        }
+    }
+    focus.into_iter().collect()
 }
 
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
@@ -896,19 +1020,64 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
-            .unwrap_or(usize::MAX);
+        let max = usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+        )
+        .unwrap_or(usize::MAX);
         record_violations(before, &icv_policy, &check.introduced, max);
         return Ok(());
     }
-    IcvPolicyRegistry::new()
-        .with(Some(graph_name), icv_policy)
+    let registry = IcvPolicyRegistry::new().with(Some(graph_name), icv_policy);
+    registry
         .check_graph(Some(graph_name), &base, &additions, &removals)
-        .map_err(object_model_refusal)
+        .map_err(|rejection| {
+            object_model_refusal(match registry.policy(Some(graph_name)) {
+                Some(policy) => resolve_source_shapes(policy, rejection),
+                None => rejection,
+            })
+        })
 }
 
 fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
     core.schema_sources().has_shapes().then_some(())
+}
+
+/// The focus radius of the graph's composed shapes, kept on the compiled entry. The one time
+/// it is computed for a composed digest it is logged with the graph, the digest prefix and, for
+/// an unbounded policy, the shape and reason (MEDULLA-TYPED-PACKS-R051.2).
+pub fn compiled_radius(
+    core: &GraphCore,
+    graph_name: &str,
+) -> Result<medulla_shacl::radius::FocusRadius, String> {
+    let sources = core.schema_sources();
+    let composed = crate::schema_compose::validate_and_compose(&sources)?;
+    let digest = sources.composed_digest().to_hex();
+    Ok(composed.focus_radius_noting(|report| {
+        if report.unbounded_by.is_empty() {
+            tracing::info!(
+                graph = graph_name,
+                digest = &digest[..12],
+                radius = ?report.radius,
+                "write guard focus radius"
+            );
+            return;
+        }
+        // Every shape that has no bound, so one run names the whole next fix.
+        let offenders = report
+            .unbounded_by
+            .iter()
+            .map(|(shape, reason)| format!("{shape} ({reason})"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        tracing::info!(
+            graph = graph_name,
+            digest = &digest[..12],
+            radius = "Unbounded",
+            unbounded_shapes = report.unbounded_by.len(),
+            offenders = offenders.as_str(),
+            "write guard focus radius"
+        );
+    }))
 }
 
 fn compiled_policy(core: &GraphCore) -> Result<IcvPolicy, String> {
@@ -938,6 +1107,130 @@ ex:PersonShape a sh:NodeShape ;
             NamedNode::new_unchecked(p),
             NamedNode::new_unchecked(o),
         )
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: what a write reads is its own neighbourhood. The
+    /// triples handed to the guard as the base are the same for a graph of ten nodes and
+    /// a graph of a thousand, so the Nth equal batch costs what the first did.
+    #[test]
+    fn a_write_reads_its_neighbourhood_not_the_graph() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let person = "http://example.org/Person";
+        let focus_reads = |unrelated: usize| {
+            let core = Arc::new(GraphCore::new());
+            let mut iris = medulla_rdf::mapping::IriStore::default();
+            let existing: Vec<Triple> = (0..unrelated)
+                .map(|n| triple(&format!("http://example.org/other{n}"), rdf_type, person))
+                .chain([triple("http://example.org/a", rdf_type, person)])
+                .collect();
+            medulla_rdf::mapping::load_triples(&core, &mut iris, "g", existing).unwrap();
+            let batch = [triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m1",
+            )];
+            let one_hop = medulla_shacl::radius::focus_radius(
+                &medulla_shacl::graph_from_turtle(&format!("{PREFIXES}{SHAPES}")).unwrap(),
+            );
+            let medulla_shacl::radius::FocusRadius::Bounded(hops) = one_hop else {
+                panic!("a direct-path policy has a radius");
+            };
+            let focus = medulla_rdf::mapping::expand_focus(&core, &write_focus(&batch, &[]), hops);
+            medulla_rdf::mapping::export_focus_triples(&core, &focus)
+                .unwrap()
+                .len()
+        };
+        assert_eq!(focus_reads(10), focus_reads(1000));
+        assert_eq!(
+            write_focus(
+                &[triple(
+                    "http://example.org/a",
+                    "http://example.org/p",
+                    "http://example.org/b"
+                )],
+                &[]
+            ),
+            vec![
+                "<http://example.org/a>".to_string(),
+                "<http://example.org/b>".to_string()
+            ]
+        );
+    }
+
+    const TWO_HOP_SHAPES: &str = r#"
+ex:PersonShape a sh:NodeShape ;
+    sh:targetClass ex:Person ;
+    sh:property [ sh:path ( ex:manager ex:dept ) ; sh:maxCount 1 ] .
+"#;
+
+    fn load(core: &GraphCore, triples: Vec<Triple>) {
+        let mut iris = medulla_rdf::mapping::IriStore::default();
+        medulla_rdf::mapping::load_triples(core, &mut iris, "graph", triples).unwrap();
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: the radius is the policy's, so a constraint that
+    /// reaches two hops is still enforced when the write lands at the far end.
+    #[test]
+    fn a_two_hop_constraint_is_refused_for_a_write_at_its_far_end() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let core = Arc::new(GraphCore::new());
+        configure(
+            core.as_ref(),
+            "graph",
+            Some("graph"),
+            "enforce",
+            &format!("{PREFIXES}{TWO_HOP_SHAPES}"),
+        )
+        .unwrap();
+        load(
+            &core,
+            vec![
+                triple(
+                    "http://example.org/a",
+                    rdf_type,
+                    "http://example.org/Person",
+                ),
+                triple(
+                    "http://example.org/a",
+                    "http://example.org/manager",
+                    "http://example.org/m1",
+                ),
+                triple(
+                    "http://example.org/m1",
+                    "http://example.org/dept",
+                    "http://example.org/d1",
+                ),
+            ],
+        );
+        let second_dept = [triple(
+            "http://example.org/m1",
+            "http://example.org/dept",
+            "http://example.org/d2",
+        )];
+        let error = check(&core, "graph", &second_dept).unwrap_err();
+        assert!(error.details.to_string().contains("witness"), "{error:?}");
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: a policy with an unbounded path has no radius, so the
+    /// graph keeps the full check.
+    #[test]
+    fn an_unbounded_path_policy_keeps_the_full_graph_check() {
+        let core = Arc::new(GraphCore::new());
+        configure(
+            core.as_ref(),
+            "graph",
+            Some("graph"),
+            "enforce",
+            &format!(
+                "{PREFIXES}ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ; \
+                 sh:property [ sh:path [ sh:oneOrMorePath ex:manager ] ; sh:maxCount 1 ] ."
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            compiled_radius(core.as_ref(), "graph").unwrap(),
+            medulla_shacl::radius::FocusRadius::Unbounded
+        );
     }
 
     fn check(

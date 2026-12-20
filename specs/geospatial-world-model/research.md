@@ -107,6 +107,8 @@ so they are not specified. Each needs these answers before a row is filed.
   holds the coverage-volume `estimateKind` shape.
 - Contract: `contracts/connector-geospatial-mapping.md:1`.
 - Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
+- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs`
+  (`SHACL_VIOLATION`).
 - Guard: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
 - Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,
   `MEDULLA-WORLD-VIEW-R001`.
@@ -115,7 +117,7 @@ so they are not specified. Each needs these answers before a row is filed.
 ## Assumptions
 
 - A-1: Core-foundation already names `:Place`, `:Event` and `:Observation`. Status: resolved-by-fact `tests/test_core_ontology_closed.py:100`. Decision: extend them; declare no parallel class.
-- A-2: Shape failures surface as a write-guard rejection. Status: resolved-by-fact `crates/medulla-server-api/src/icv_guard.rs:273`. Decision: `MEDULLA-GEOSPATIAL-R002` names no typed code, because `SHACL_VIOLATION` answers ontology import only (D-1).
+- A-2: Shape failures surface as one typed refusal on the RDF write methods. Status: resolved-by-fact `crates/medulla-h-sparql/src/rdf/triples.rs:87`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION` on `AddTriples`, `RemoveTriples` and `DropNamedGraph`, where the write guard's rejection is prefixed with the code (`triples.rs:87`, `:165`, `:212`; routed in `crates/medulla-capabilities/src/error_routing.rs:3103`); the code is registered at `crates/medulla-types-contract/src/contract/server_error_code.rs:937`.
 
 ## Gap sweep
 
@@ -138,7 +140,7 @@ so they are not specified. Each needs these answers before a row is filed.
 
 ## Decisions
 
-- D-1: R002 names no refusal code. `SHACL_VIOLATION` answers ontology import, and the write guard rejects with a witness instead.
+- D-1: R002 refuses `SHACL_VIOLATION` on the three RDF write methods, and the guard's text names the violated shape; a route that runs the guard outside those methods is not covered by this row's code.
 
 ## Alternatives
 
@@ -150,7 +152,7 @@ so they are not specified. Each needs these answers before a row is filed.
 
 - Author: the spec hygiene authoring agent
 - Reviewer: spec-readiness reviewer agent GEO-R
-- R-1: R002 refused `SHACL_VIOLATION`, but the write guard never emits it; only ontology import does. Closed by: MEDULLA-GEOSPATIAL-R002
+- R-1: R002 said it refuses nothing typed, but the RDF write methods prefix the guard's rejection with `SHACL_VIOLATION`. Closed by: MEDULLA-GEOSPATIAL-R002
 - R-2: R002 said the shapes bind a tracked asset, but only four classes are targeted. Closed by: MEDULLA-GEOSPATIAL-R002
 - R-3: test-spec called an empty track valid, while the track shape requires one fix. Closed by: MEDULLA-GEOSPATIAL-R002
 - R-4: The guard runs only when the integrity mode is not none, so the trigger now says so. Closed by: decided D-1

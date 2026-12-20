@@ -72,7 +72,9 @@ def _write(client: Any, key: str, sequence: int, nodes: list[tuple[str, dict]]) 
         ],
     )
     results = client.changes.apply_batch([envelope])
-    assert [result["status"] for result in results] == ["applied"], results
+    # The batch outcome is tagged `result` (MEDULLA-DURABLE-KERNEL-R875.4), not
+    # a lifecycle `status`: applied / idempotent_skip / conflict.
+    assert [entry["result"] for entry in results] == ["applied"], results
 
 
 def _request(schema: dict[str, Any], graph: str) -> dict[str, Any]:
@@ -93,6 +95,7 @@ def _decide(client: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def _config_option(record: dict[str, Any]) -> str:
+    assert record["outcome"]["outcome"] == "advisory", record["outcome"]
     options = [score["option_id"] for score in record["outcome"]["scores"]]
     assert options[0] == f"mode:{MODE_ID}", options
     (config,) = [option for option in options if option.startswith("config:")]

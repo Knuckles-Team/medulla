@@ -50,7 +50,7 @@ impl MedullaStore {
         persistence: &Arc<dyn PersistenceBackend>,
         durable_method: &Method,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<Option<RaftResponse>, String> {
         let authority = &req.mutation;
@@ -138,14 +138,16 @@ impl MedullaStore {
         )?;
         probe.validate()?;
         let committed = persistence
-            .commit_mutation_batch_state(
-                &req.graph_fname,
-                &probe,
-                Vec::new(),
-                None,
-                authority.created_at_ms,
+            .commit_mutation_batch_state(medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname: &req.graph_fname,
+                batch: &probe,
+                authoritative_state_msgpack: Vec::new(),
+                result_msgpack: None,
+                committed_at_ms: authority.created_at_ms,
                 audited,
-            )
+                // A replicated replay probe commits no fresh rows: no origin.
+                origin_method: None,
+            })
             .await?;
         if !committed.replayed {
             return Err("replicated replay probe unexpectedly committed fresh work".to_string());
@@ -389,7 +391,7 @@ mod tests {
             command: ReplicatedMutation::graph(method, "cluster-test-key")
                 .expect("replay fixture command must seal"),
             committed_at_ms: 11,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext {
+            mutation: medulla_server_api_knob_config::RaftMutationContext {
                 batch_id: batch_id.to_string(),
                 request_id: 9,
                 attempt_nonce: None,

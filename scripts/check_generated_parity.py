@@ -296,6 +296,52 @@ def parse_fields(body, rule):
     return fields
 
 
+def parse_variants(body, rule):
+    """-> (variants, referenced identifiers) of an enum body."""
+    variants = []
+    refs = set()
+    for part in split_top(body):
+        vattrs, rest = take_attrs(part)
+        rest = rest.strip()
+        vm = re.match(r"(\w+)\s*(.*)$", rest, re.S)
+        if not vm:
+            continue
+        vn, tail = vm.group(1), vm.group(2).strip()
+        vsi = serde_info(vattrs)
+        wire = vsi["rename"] or case(vn, rule, True)
+        v = dict(
+            is_default=("default" in [a.strip() for a in vattrs]),
+            name=vn,
+            wire=wire,
+            skip=vsi["skip"],
+            other=vsi["other"],
+            alias=vsi["alias"],
+            shape="unit",
+            fields=[],
+            types=[],
+        )
+        if tail.startswith("("):
+            ee = match_close(tail, 0, "(", ")")
+            tys = [
+                re.sub(r"^pub\s+", "", take_attrs(p)[1].strip())
+                for p in split_top(tail[1:ee])
+            ]
+            v["shape"] = "tuple"
+            v["types"] = tys
+            for t in tys:
+                refs |= idents(t)
+        elif tail.startswith("{"):
+            ee = match_close(tail, 0, "{", "}")
+            v["shape"] = "struct"
+            v["fields"] = parse_fields(tail[1:ee], vsi["rename_all"])
+            for f in v["fields"]:
+                refs |= idents(f["type"])
+        variants.append(v)
+    return variants, refs
+
+
+#: Variants of `Method`, which a macro spreads over `protocol/method/method_NN.rs`.
+METHOD_VARIANTS: list[dict[str, Any]] = []
 RS: dict[str, list[dict[str, Any]]] = {}  # name -> list of defs
 
 
@@ -319,6 +365,10 @@ def parse_rust_file(path):
         e = match_close(s, m.end() - 1, "{", "}")
         if e > 0:
             s = s[: m.start()] + s[e + 1 :]
+    for m in re.finditer(r"\bown\s*=\s*\[", s):
+        end = match_close(s, m.end() - 1, "[", "]")
+        variants, _refs = parse_variants(s[m.end() : end], None)
+        METHOD_VARIANTS.extend(variants)
     for m in ITEM.finditer(s):
         kind, name = m.groups()
         # attrs before
@@ -406,45 +456,7 @@ def parse_rust_file(path):
                 refs |= idents(f["type"])
             add(dict(base, kind="struct", fields=fl, refs=refs))
         else:
-            variants = []
-            refs = set()
-            for part in split_top(body):
-                vattrs, rest = take_attrs(part)
-                rest = rest.strip()
-                vm = re.match(r"(\w+)\s*(.*)$", rest, re.S)
-                if not vm:
-                    continue
-                vn, tail = vm.group(1), vm.group(2).strip()
-                vsi = serde_info(vattrs)
-                wire = vsi["rename"] or case(vn, si["rename_all"], True)
-                v = dict(
-                    is_default=("default" in [a.strip() for a in vattrs]),
-                    name=vn,
-                    wire=wire,
-                    skip=vsi["skip"],
-                    other=vsi["other"],
-                    alias=vsi["alias"],
-                    shape="unit",
-                    fields=[],
-                    types=[],
-                )
-                if tail.startswith("("):
-                    ee = match_close(tail, 0, "(", ")")
-                    tys = [
-                        re.sub(r"^pub\s+", "", take_attrs(p)[1].strip())
-                        for p in split_top(tail[1:ee])
-                    ]
-                    v["shape"] = "tuple"
-                    v["types"] = tys
-                    for t in tys:
-                        refs |= idents(t)
-                elif tail.startswith("{"):
-                    ee = match_close(tail, 0, "{", "}")
-                    v["shape"] = "struct"
-                    v["fields"] = parse_fields(tail[1:ee], vsi["rename_all"])
-                    for f in v["fields"]:
-                        refs |= idents(f["type"])
-                variants.append(v)
+            variants, refs = parse_variants(body, si["rename_all"])
             add(dict(base, kind="enum", variants=variants, refs=refs))
 
 
@@ -733,6 +745,96 @@ def cmp_enum(d, name):
     )
 
 
+def pascal(wire_or_name):
+    """`WireLogin` or `wire_login` -> `WireLogin`."""
+    return "".join(
+        part[:1].upper() + part[1:]
+        for part in re.split(r"[_\s]+", wire_or_name)
+        if part
+    )
+
+
+def flattened_family_problems(name, d):
+    """Problems of a tagged enum whose variants each wrap another tagged enum.
+
+    The Python mirror flattens such a pair into one model per (family, op) named
+    `<Outer><Family><Op>`, carrying both tags and the op's fields. The same-name
+    comparison cannot see these models, so a missing or stubbed family went unnoticed.
+    """
+    problems = []
+    for outer in d["variants"]:
+        if outer["skip"] or outer["shape"] != "tuple" or len(outer["types"]) != 1:
+            return None
+        inner_name = IDENT.findall(outer["types"][0])[-1]
+        inner = next(
+            (
+                x
+                for x in RS.get(inner_name, [])
+                if x["kind"] == "enum" and x["si"]["tag"]
+            ),
+            None,
+        )
+        if inner is None:
+            return None
+        for op in inner["variants"]:
+            if op["skip"]:
+                continue
+            cls = f"{name}{outer['name']}{op['name']}"
+            model = PY_CLASSES.get(cls)
+            if model is None or model["kind"] != "model":
+                problems.append(f"missing model {cls} for {outer['wire']}/{op['wire']}")
+                continue
+            want = {d["si"]["tag"], inner["si"]["tag"]} | {
+                f["wire"] for f in op["fields"]
+            }
+            have = set(model["fields"])
+            for field in sorted(want - have):
+                problems.append(f"{cls}: missing field {field}")
+            for field in sorted(have - want):
+                problems.append(f"{cls}: extra field {field}")
+    return problems
+
+
+def method_problems():
+    """Problems of `Method<Variant>Params` against the fields of each `Method` variant.
+
+    The variants live in macro bodies, so the same-name comparison never reads them.
+    """
+    problems = []
+    for v in METHOD_VARIANTS:
+        if v["skip"] or v["shape"] != "struct":
+            continue
+        cls = PY_CLASSES.get(f"Method{v['name']}Params")
+        if cls is None or cls["kind"] != "model":
+            problems.append(f"{v['name']}: missing model Method{v['name']}Params")
+            continue
+        want = {f["wire"] for f in v["fields"] if not f["skip"]}
+        have = set(cls["fields"])
+        problems += [f"{v['name']}: missing field {w}" for w in sorted(want - have)]
+        problems += [f"{v['name']}: extra field {w}" for w in sorted(have - want)]
+    return problems
+
+
+def flattened_report():
+    """Report entries (name -> (def, problems)) for every flattened tagged-enum pair."""
+    out = {}
+    for name, defs in RS.items():
+        if name not in PY_NAMES:
+            continue
+        for d in defs:
+            if (
+                d["kind"] != "enum"
+                or not d["ser"]
+                or d["generic"]
+                or not d["si"]["tag"]
+            ):
+                continue
+            problems = flattened_family_problems(name, d)
+            if problems:
+                out[f"{name} (flattened families)"] = (d, problems)
+    return out
+
+
 def main():
     report: dict[str, Any] = collections.OrderedDict()
     mirrored = set()
@@ -771,6 +873,22 @@ def main():
             if best:
                 report[name] = best
             continue
+    report.update(flattened_report())
+    method = method_problems()
+    if method:
+        report["Method (variant params)"] = (
+            dict(
+                path=os.path.join(
+                    ROOT,
+                    "crates",
+                    "medulla-protocol-types",
+                    "src",
+                    "protocol",
+                    "method",
+                )
+            ),
+            method,
+        )
     return report, mirrored
 
 
@@ -809,12 +927,6 @@ ALLOWED = {
         "is generated by a macro this check cannot parse and is covered by "
         "`test_generated_contract_inventory`",
         [r"extra variant \w+"],
-    ),
-    "Violation": (
-        "name collision: the Rust definition this check picks is the ontology "
-        "shape-report `Violation` struct; Python `Violation` is the policy "
-        "violation union of the same name, which has its own Rust enum",
-        [r"python is not a model"],
     ),
     "SyncOutcome": (
         "Rust's `SyncReceipt` flattens the outcome plus `warnings`; Python mirrors "

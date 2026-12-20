@@ -5,7 +5,7 @@ use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::statistical::topology::TopologyQuestion,
     medulla_decision_statistical_types::decision::statistical::topology::TOPOLOGY_PARAM,
@@ -14,6 +14,7 @@ use {
 
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 
 /// The typed question of a `Topology` request, or why the request is not one.
 pub(super) fn question_of(request: &DecideRequest) -> Result<&TopologyQuestion, String> {
@@ -100,6 +101,7 @@ pub async fn with_read(
     filled.read = read;
     let mut params = request.params.as_slice().to_vec();
     params[0].value = TypedValue::Topology(Box::new(filled));
-    request.params = medulla_types::contract::BoundedVec::new(params).map_err(invalid_parameter)?;
+    request.params =
+        medulla_types_contract::contract::BoundedVec::new(params).map_err(invalid_parameter)?;
     Ok(request)
 }

@@ -63,14 +63,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock};
 
-use super::{
-    AppCtx, GroupId, NativeMutationCommand, RaftRequest, RaftResponse, ReplicatedMutation,
-    TypeConfig,
-};
+use super::{AppCtx, GroupId, RaftResponse, TypeConfig};
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_raft_command::command::{NativeMutationCommand, ReplicatedMutation};
+use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 fn deserialize_required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -158,7 +157,7 @@ struct GraphSnapshot {
     fname: String,
     /// Complete graph-scoped redb authority, required for every current snapshot;
     /// its `graph_meta` row is the sole source of the logical name and graph type.
-    durable: medulla_persistence::online_reshard::RawGraphRows,
+    durable: medulla_persistence_shardops::online_reshard::RawGraphRows,
 }
 
 impl GraphSnapshot {
@@ -256,17 +255,17 @@ mod current_snapshot_schema_tests {
         let encoded = rmp_serde::to_vec_named(&incomplete).unwrap();
         assert!(rmp_serde::from_slice::<GraphSnapshot>(&encoded).is_err());
 
-        let rows = medulla_persistence::online_reshard::RawGraphRows {
+        let rows = medulla_persistence_shardops::online_reshard::RawGraphRows {
             schema_version: 0,
             ..Default::default()
         };
         assert!(rows.validate_schema().is_err());
 
-        let mut orphaned = medulla_persistence::online_reshard::RawGraphRows::default();
+        let mut orphaned = medulla_persistence_shardops::online_reshard::RawGraphRows::default();
         orphaned.nodes.push(("node".to_string(), Vec::new()));
         assert!(orphaned.durable_identity("graph").is_err());
 
-        let durable = medulla_persistence::online_reshard::RawGraphRows {
+        let durable = medulla_persistence_shardops::online_reshard::RawGraphRows {
             meta: Some(
                 medulla_store::redb_store::store_read::encode_meta_with_incarnation(
                     "graph",
@@ -320,7 +319,7 @@ mod current_snapshot_schema_tests {
                 // Keep the synthetic fresh and replay receipts byte-identical;
                 // production compilation mints this nonce once per attempt,
                 // while this fixture builds both views of one stored receipt.
-                attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([7; 32])),
+                attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
                 principal: Some("receipt-test-principal"),
                 tenant: "receipt-tenant",
                 graph: "receipt-graph",

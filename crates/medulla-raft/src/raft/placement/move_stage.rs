@@ -3,13 +3,13 @@
 //! The machine runs over [`MoveStage`], the stage a [`PartitionMoveJournal`] records. It is
 //! separate from `PartitionMoveMachine` (R783.5), which runs over the placement entry's
 //! `PartitionState`: the journal stage and the placement state are two persisted fields with two
-//! edge tables, and `PlacementEntry::apply_move` never writes a `MoveStage`.
+//! edge tables, and `PlacementEntry::apply` never writes a `MoveStage`.
 //! [`MoveStage::apply`] is the one transition function and
 //! [`PartitionMoveJournal::apply_stage`] the only code that assigns the journal's `stage` after
 //! construction. The fence observations that choose an event stay at the call sites in
 //! `reshard.rs`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

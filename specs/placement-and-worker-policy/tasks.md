@@ -66,7 +66,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [x] T061 [US4] MEDULLA-PLACEMENT-R751.752 Refusal: Unified scheduling, leader election and cost-bounded resource allocation.
 - [x] T088 [US4] MEDULLA-PLACEMENT-R751.761 Leader lease record with an explicit state machine
 - [x] T089 [US4] MEDULLA-PLACEMENT-R751.762 Task-kind to job-spec table
-- [ ] T090 [US4] MEDULLA-PLACEMENT-R751.763 Served test harness can start two engines sharing one durable store
+- [ ] T122 [US4] MEDULLA-PLACEMENT-R751.762.1 The agent_run task kind enqueues a task for its consumer
 - [x] T062 [US4] MEDULLA-PLACEMENT-R751.753 Wiring and hot-path proof: tick loop of the executor.
 - [x] T063 [US4] MEDULLA-PLACEMENT-R751.754 Owned schedule record.
 - [x] T064 [US4] MEDULLA-PLACEMENT-R751.755 Per-schedule budget.
@@ -120,6 +120,10 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T115 [US4] MEDULLA-PLACEMENT-R786.8 Describe the build-slot machine in the ontology.
 - [ ] T116 [US4] MEDULLA-PLACEMENT-R786.9 Hot-path proof: two lanes and a land gate share one slot.
 - [ ] T117 [US4] MEDULLA-PLACEMENT-R751.764 Schedule calendar
+- [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (next train, first; before identity T102)
+- [ ] T121 [US4] MEDULLA-PLACEMENT-R790.1.1 A background actor's record names the scopes it needs, and the hold is decided when it runs (next train, with T118)
+- [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (next train, after identity T102 and T103)
+- [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (next train, after T119; identity T106 follows)
 - [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (before identity T102)
 - [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (after identity T102 and T103)
 - [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (after T119; identity T106 follows)
@@ -153,3 +157,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Out of scope: the node choice (MEDULLA-PLACEMENT-R792), the tier machine (MEDULLA-OBJECT-STORAGE-BACKEND-R007) and Raft group membership of the cluster feature.
   - Docs: `docs/architecture/m3-cross-node-elasticity.md` (the actuator section), `docs/architecture/scale_claims.md` (the cross-node distribution row).
   - Accept: `cargo test -p medulla-persistence --features cluster --lib kill_points_lose_no_acknowledged_write` and `cargo bench -p medulla-persistence --features cluster --bench graph_move`.
+- [ ] T121 [US1] MEDULLA-PLACEMENT-R791.1 model the subsystem in the planned model file, prove `plc/constraints_and_quotas_hold` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_placement_constraints.py::test_constraints_and_quotas_hold` (planned).

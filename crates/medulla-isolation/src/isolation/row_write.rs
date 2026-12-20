@@ -39,6 +39,17 @@ impl IsolationLayer {
             if self.can_see_row(agent_id, &visibility) {
                 return true;
             }
+            // MEDULLA-DECISION-ENGINE-R656.2: the envelope-governed record rows
+            // (assistant profile, document set) carry their share ACL in the
+            // stored record, not as row tags -- when the ordinary row rule hides
+            // one, the record's own write rule judges it, so the owner's and an
+            // Admin-share holder's resave of their own record passes.
+            if matches!(
+                crate::profile_access::envelope_admits_write(self, agent_id, stored),
+                Some(true)
+            ) {
+                return true;
+            }
             let assignments: Vec<Vec<u8>> = assignments().into_iter().collect();
             let stewards = stewarded_assets(agent_id, assignments.iter().map(Vec::as_slice));
             stewards.contains(node_id)
@@ -69,7 +80,7 @@ mod tests {
         assert!(layer.writer_sees_row("owner", "n", &row, WriteShape::Whole, none));
         assert!(!layer.writer_sees_row("mallory", "n", &row, WriteShape::Whole, none));
         let assignment = blob(serde_json::json!({
-            "type": crate::isolation::steward_rows::ASSIGNMENT_LABEL,
+            "type": medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL,
             "scope_kind": "asset", "scope_id": "n", "role": "steward", "principal": "sam",
         }));
         let with = || vec![assignment.clone()];

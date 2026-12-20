@@ -2,13 +2,13 @@
 //! decoder, which lives in a sibling handler crate, so they run from the facade.
 
 use medulla_h_jobs::jobs::{govern_job_kind, JobGovernance};
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_work_types::{jobs::JobKind, jobs::JobOp};
 
 mod mine_associate_wire_tests {
     use super::*;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(

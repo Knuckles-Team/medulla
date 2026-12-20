@@ -125,7 +125,11 @@ def _proposal_declaration(
         "connector": connector,
         "schema_mappings": {
             "item": {
-                "fields": {"id": "identifier", "name": "label"},
+                # The records fixture's payload carries the document text member;
+                # the proposal's class is not a document, so it is mapped as the
+                # plain body field it is (MEDULLA-INGEST-WORKER-R003.8 keeps it
+                # out of normalization only via the class).
+                "fields": {"id": "identifier", "name": "label", "text": "body"},
                 # A pack names a proposed class as proposal:<id>#<class>.
                 "ontology_class": f"proposal:{proposal_id}#Thing",
             }

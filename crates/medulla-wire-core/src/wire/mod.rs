@@ -51,8 +51,8 @@ use medulla_sql_lang::sql::classify::AlterTableAction;
 
 use medulla_sql_lang::sql::classify::AlterTablePlan;
 
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-use medulla_table_store::tables::IndexPlan;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::IndexPlan;
 
 use medulla_tables::schema::Column;
 
@@ -82,9 +82,9 @@ use medulla_sql_lang::sql::classify::DropTablePlan;
 
 use medulla_sql_lang::sql::classify::DropViewPlan;
 
-use medulla_table_store::tables::ann_plan::HypertablePlan;
+use medulla_table_catalog::ann_plan::HypertablePlan;
 
-use medulla_table_store::tables::IndexCatalogTxnOp;
+use medulla_table_catalog::IndexCatalogTxnOp;
 
 use medulla_sql_lang::sql::classify::InsertNodes;
 
@@ -100,7 +100,7 @@ use medulla_sql_lang::sql::classify::OnConflictAction;
 
 use medulla_sql_lang::sql::typed_result::PgColType;
 
-use medulla_table_store::tables::PropertyGraphTxnOp;
+use medulla_table_catalog::PropertyGraphTxnOp;
 
 use medulla_sql_lang::sql::classify::StatementKind;
 
@@ -108,9 +108,9 @@ use medulla_tables::schema::TableSchema;
 
 use medulla_table_store::tables::TableStore;
 
-use medulla_table_store::tables::TableTxn;
+use medulla_table_catalog::TableTxn;
 
-use medulla_table_store::tables::TxnOp;
+use medulla_table_catalog::TxnOp;
 
 use medulla_sql_lang::sql::typed_result::TypedColumn;
 
@@ -126,8 +126,8 @@ use medulla_sql_lang::sql::classify::WhereEq;
 
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 pub mod activity;
 mod seam;
@@ -944,7 +944,7 @@ pub fn committed_sql_replay_receipt(
 /// The stable operation identity digest of one compiled SQL batch.
 fn sql_operation_digest(
     batch: &medulla_protocol_types::mutation_batch::MutationBatch,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     batch
         .envelope
         .operation()
@@ -962,7 +962,7 @@ type SqlTableCommitIdentity = (
     String,
     u64,
     uuid::Uuid,
-    Option<medulla_types::contract::Nonce>,
+    Option<medulla_types_contract::contract::Nonce>,
 );
 type SqlTableCommit = (TableStore, TableTxn, SqlTableCommitIdentity);
 pub const SQL_OWNER_REPAIR_PENDING: &str = "SQL_OWNER_REPAIR_PENDING";
@@ -1053,7 +1053,8 @@ fn commit_table_txn_under_source(
         committed_sql_replay_receipt(store, source.authority(), &batch)?.is_some();
     let created_tables =
         authorize_table_txn(source, store, txn, committed_replay).map_err(|error| error.message)?;
-    let max_retries = medulla_server_api::knob_config::knobs().tables_occ_max_retries as u32;
+    let max_retries =
+        medulla_server_api_knob_config::knob_config::knobs().tables_occ_max_retries as u32;
     let committed = match store.commit_txn_batch_retrying(txn, &batch, created_at_ms, max_retries) {
         Ok(committed) => committed.record,
         Err(message) if message.contains("IDEMPOTENCY_CONFLICT") => {
@@ -1310,7 +1311,7 @@ pub struct WireSession {
     /// The current request's authenticated transport nonce. Native SQL login
     /// has no envelope nonce and leaves this empty; signed mutation requests
     /// replace it before their statement is dispatched.
-    pub attempt_nonce: parking_lot::Mutex<Option<medulla_types::contract::Nonce>>,
+    pub attempt_nonce: parking_lot::Mutex<Option<medulla_types_contract::contract::Nonce>>,
     /// The OPEN multi-statement transaction's buffered user-table ops (CONCEPT:MEDULLA-KG.query.register-each-user-table),
     /// or `None` when no `BEGIN` is active. `COMMIT` applies the buffer in ONE redb
     /// write txn; `ROLLBACK` drops it. Scoped per connection.
@@ -1389,7 +1390,7 @@ pub struct WireSession {
     /// one entry per buffered table DML/DDL statement (or decoded `COPY`
     /// batch), in order. Used ONLY when a transaction mixes graph-node ops
     /// with table ops, to durably record how to rebuild the table-side
-    /// `TableTxn` on crash recovery (`medulla_table_store::tables::TxnOp` is not `Serialize`).
+    /// `TableTxn` on crash recovery (`medulla_table_catalog::TxnOp` is not `Serialize`).
     /// Reset by `begin_txn()`.
     pub txn_replay_log:
         parking_lot::Mutex<Vec<medulla_server_ops::api::query_txn::txn_intent::ReplayStep>>,
@@ -1569,7 +1570,7 @@ impl WireSession {
 
     /// The registered rows this session's caller may read, as the catalog's session rows: the
     /// caller's tenant, and without `kg:admin` only the caller's own principal.
-    fn visible_sessions(&self) -> Vec<medulla_sql::sql::PgStatActivityRow> {
+    fn visible_sessions(&self) -> Vec<medulla_sql_system_catalog::PgStatActivityRow> {
         let Some(registry) = self.activity_registry.lock().clone() else {
             return Vec::new();
         };
@@ -1580,12 +1581,12 @@ impl WireSession {
         registry
             .visible_to(authority.tenant_scope(), &principal, authority.is_admin())
             .into_iter()
-            .map(|row| medulla_sql::sql::PgStatActivityRow {
+            .map(|row| medulla_sql_system_catalog::PgStatActivityRow {
                 pid: row.pid,
                 tenant: row.tenant,
                 principal: row.principal,
                 graph: row.graph,
-                state: row.state.as_str(),
+                state: row.state,
                 query_start_ms: row.query_start_ms,
                 query: row.query,
             })
@@ -1701,7 +1702,7 @@ impl WireSession {
             let state = self.state.read().await;
             (state.auth_secret.clone(), state.context.clone())
         };
-        let context = medulla_server_api::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+        let context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
             &server, &secret, protocol, actor, scopes,
         )
         .map_err(|message| WireError {
@@ -1810,7 +1811,7 @@ impl WireSession {
     pub async fn dispatch_method(
         &self,
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types::protocol::Response> {
+    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
         let (context, actor) = self.login_context().await?;
         let request = medulla_protocol_types::protocol::Request {
             id: 0,
@@ -1838,11 +1839,11 @@ impl WireSession {
         service: &str,
         scopes: &[&str],
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types::protocol::Response> {
+    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
         self.carrier_authority()?;
         let server = self.state.read().await.context.clone();
         let fixed =
-            medulla_server_api::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
                 &server, service, scopes,
             )
             .map_err(|message| WireError {
@@ -1850,10 +1851,10 @@ impl WireSession {
                 message,
             })?;
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixed.claims().clone(),
                 format!("{service}:{}", uuid::Uuid::new_v4()),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             );
         let request = medulla_protocol_types::protocol::Request {
             id: 0,
@@ -1883,7 +1884,7 @@ impl WireSession {
     async fn login_context(
         &self,
     ) -> WireResult<(
-        medulla_server_api::authority_context::VerifiedRequestContext,
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         String,
     )> {
         let bound = self.carrier_authority()?;
@@ -1902,7 +1903,7 @@ impl WireSession {
             (state.auth_secret.clone(), state.context.clone())
         };
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
                 &server, &secret, &protocol, &actor, &scopes,
             )
             .map_err(|message| WireError {
@@ -2184,12 +2185,11 @@ impl WireSession {
     }
 
     /// `SET <parameter> {TO | =} <value>` for the session parameters a dump or restore client
-    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2): `DATESTYLE`,
-    /// `INTERVALSTYLE`, `extra_float_digits`, `synchronize_seqscans`, `statement_timeout`,
-    /// `lock_timeout`, `idle_in_transaction_session_timeout`, `row_security` and
-    /// `client_encoding`. The engine has one fixed rendering of each (ISO dates, one float
-    /// format, no timeouts, no row-security bypass), so the statement is accepted and changes
-    /// nothing; any other parameter keeps the classifier's refusal.
+    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2) — the full set is the
+    /// `ACCEPTED` list below, which the PG 16 dump/restore statement corpus pins. The engine
+    /// has one fixed rendering of each (ISO dates, one float format, no timeouts, no
+    /// row-security bypass, no per-session storage options), so the statement is accepted and
+    /// changes nothing; any other parameter keeps the classifier's refusal.
     fn try_set_session_parameter(sql: &str) -> Option<WireResult<WireOutcome>> {
         const ACCEPTED: &[&str] = &[
             "datestyle",
@@ -2201,6 +2201,21 @@ impl WireSession {
             "idle_in_transaction_session_timeout",
             "row_security",
             "client_encoding",
+            // MEDULLA-DURABLE-KERNEL-R035.2: the remaining session GUCs a PG 16
+            // client sets on connect and at archive replay — every one of them a
+            // statement the 16.15 dump/restore binaries carry, verified against
+            // their statement corpus. The engine has no counterpart behaviour for
+            // any of them, so — like the list above — it accepts the assignment
+            // and answers the command tag; refusing one breaks a real session's
+            // setup and with it every dump.
+            "standard_conforming_strings",
+            "check_function_bodies",
+            "xmloption",
+            "client_min_messages",
+            "escape_string_warning",
+            "quote_all_identifiers",
+            "default_table_access_method",
+            "default_tablespace",
         ];
         let trimmed = sql.trim().trim_end_matches(';').trim();
         let lower = trimmed.to_ascii_lowercase();
@@ -5441,7 +5456,7 @@ impl WireSession {
         // staged, uncommitted measurements (empty off-txn ⇒ committed series only).
         #[cfg(feature = "tsdb")]
         let staged_series = {
-            let mut staged = medulla_exec::exec::StagedSeries::new();
+            let mut staged = medulla_exec_incremental::exec::StagedSeries::new();
             if in_txn {
                 for m in &self.xmodal.lock().measurements {
                     staged.push_points(&m.series, m.points.iter().cloned());
@@ -6115,7 +6130,7 @@ impl WireSession {
 
         // ── the session catalog views are read only (MEDULLA-DURABLE-KERNEL-R035.3.2) ─────────
         // The refusal keeps its `READ_ONLY_CATALOG_VIEW` prefix, which the SQLSTATE table maps to `42809`.
-        medulla_sql::sql::refuse_catalog_view_write(sql).map_err(user_err)?;
+        medulla_sql_system_catalog::refuse_catalog_view_write(sql).map_err(user_err)?;
 
         // ── aborted-transaction gate (CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned) ──────────────────────────────
         // Once a statement inside an open txn has errored, every subsequent statement
@@ -6191,5 +6206,43 @@ mod property_graph_dispatch_tests {
             property_graph_txn_rejection(&classify_kind("SELECT 1"), true),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod session_parameter_tests {
+    use super::*;
+
+    /// MEDULLA-DURABLE-KERNEL-R035.2: the session GUCs the PG 16 dump/restore
+    /// corpus pins are accepted in both SET and RESET form, and the list stays
+    /// closed — a parameter outside it is not answered as a session command.
+    #[test]
+    fn dump_session_gucs_are_accepted_and_the_list_stays_closed() {
+        for name in [
+            "standard_conforming_strings",
+            "check_function_bodies",
+            "xmloption",
+            "client_min_messages",
+            "escape_string_warning",
+            "quote_all_identifiers",
+            "default_table_access_method",
+            "default_tablespace",
+            "client_encoding",
+            "row_security",
+        ] {
+            let set = format!("SET {name} = on");
+            assert!(
+                WireSession::try_set_session_parameter(&set).is_some(),
+                "{set} must be accepted"
+            );
+            let reset = format!("RESET {name}");
+            assert!(
+                WireSession::try_set_session_parameter(&reset).is_some(),
+                "{reset} must be accepted"
+            );
+        }
+        // An allowlist, not a catch-all: an unlisted parameter keeps falling
+        // through to the classifier's refusal.
+        assert!(WireSession::try_set_session_parameter("SET server_version = '16'").is_none());
     }
 }

@@ -79,3 +79,6 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
   - Out of scope: the graph data eviction itself (MEDULLA-DURABLE-KERNEL-R086), the object-store cold tier (MEDULLA-OBJECT-STORAGE-BACKEND-R007) and the served prefilter speed (MEDULLA-ANN-INDEX-QUALITY-R009).
   - Docs: `docs/cost_model.md` (the idle-graph footprint row).
   - Accept: `cargo test -p medulla-h-retrieve --lib hibernated_graphs_hold_no_index_memory`.
+- [ ] T003 [US1] MEDULLA-ANN-INDEX-QUALITY-R004.1 model the subsystem in the planned model file, prove `ann/metric_axioms` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_metric_axioms.py::test_metric_axioms_hold` (planned).
+- [ ] T004 [US1] MEDULLA-ANN-INDEX-QUALITY-R004.2 model the subsystem in the planned model file, prove `ann/quantizer_reconstruction_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_quantizer_bound.py::test_reconstruction_within_declared_bound` (planned).
+- [ ] T005 [US3] MEDULLA-ANN-INDEX-QUALITY-R005 Split the `ivfflat` generation build into per-partition tasks on a dedicated bounded pool at the resolved training-thread width; prove identical generations under the fixed seed, the pool width bound, and a failed build leaving the previous generation active.

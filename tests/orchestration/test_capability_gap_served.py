@@ -142,13 +142,13 @@ async def test_query_two_task_classes_across_restart_and_denied_tenant():
     finally:
         await client.close()
 
-    # Another tenant sees no rows.
+    # Another tenant's explicit query against this graph is refused, not empty.
     other = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=tenant_request_context(f"tenant-other-{tag}"),
     )
     try:
-        ids, _ = await _gap_ids(other, task_class=parent, match_mode="descendant")
-        assert ids == []
+        with pytest.raises(Exception, match="AUTH_TENANT_MISMATCH"):
+            await _gap_ids(other, task_class=parent, match_mode="descendant")
     finally:
         await other.close()

@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use medulla_wasm::{UdfError, UdfLimits, UdfModule, UdfRegistry};
 
-use crate::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Every owner's compiled UDFs, partitioned by verified owner (tenant+principal) scope.
 #[derive(Default)]
@@ -155,7 +155,7 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R018
     #[test]
     fn udf_ids_are_tenant_scoped_for_run_and_shadowing() {
-        use crate::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let carrier_in = |tenant: &str| {
             CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(
                 "agent-a", tenant,

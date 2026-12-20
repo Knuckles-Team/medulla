@@ -26,9 +26,11 @@ use medulla_finance_types::finance_order::{
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
+use medulla_persistence_catalog_ledgers::decision_record::tests as decision_fixture;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_persistence_records::decision_record::tests as decision_fixture;
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 

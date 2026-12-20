@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;
-use medulla_types::contract::OpaqueId;
+use medulla_types_contract::contract::OpaqueId;
 use parking_lot::Mutex;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,

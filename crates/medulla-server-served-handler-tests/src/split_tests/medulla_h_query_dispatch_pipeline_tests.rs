@@ -31,10 +31,10 @@ use medulla_index_types::semantic_index::{
     SemanticStageIntentDraft, SemanticStageLeasePage, SemanticStageOutcome,
     SemanticStagePredecessor, SemanticStageReceipt, SemanticStageScope, SemanticStageTransition,
 };
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::test_support::decode_raw_response as ok;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// `auth::request_context_policy` is a FIXED triple under `cfg(test)`:
 /// audience `medulla-test`, tenant `tenant-shared`, policy version
@@ -69,7 +69,7 @@ pub(super) fn provisioned_dispatch_state(
         .registry
         .create_graph(
             TENANT,
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .expect("the request graph");

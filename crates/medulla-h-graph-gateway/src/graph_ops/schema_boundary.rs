@@ -10,8 +10,8 @@
 //! never reaches this module.
 
 use super::*;
-use medulla_protocol_types::result_contract::graph::SchemaProjectionsPut;
-use medulla_types::contract::ServerErrorCode;
+use medulla_protocol_types_result_contract::result_contract::graph::SchemaProjectionsPut;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::schema_boundary::SchemaBoundary,
     medulla_catalog_source_types::schema_boundary::SchemaProjectionsOp,
@@ -110,10 +110,15 @@ pub async fn handle_boundary_put(ctx: &MutationCtx<'_>, method: &Method) -> Opti
     let owned = write.clone();
     let stored = boundary.clone();
     Some(
-        super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            ResultPayload::of::<SchemaProjectionsPut>(stored)
-        })
+        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                ResultPayload::of::<SchemaProjectionsPut>(stored)
+            },
+        )
         .await,
     )
 }

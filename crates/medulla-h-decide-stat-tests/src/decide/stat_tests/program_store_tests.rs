@@ -178,7 +178,7 @@ impl Fixture {
                 .registry
                 .create_graph(
                     GRAPH,
-                    medulla_protocol_types::protocol::GraphType::Team,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Team,
                     None,
                 )
                 .unwrap();
@@ -211,13 +211,16 @@ impl Fixture {
                     request_id: sequence,
                     principal: Some(owner),
                 },
-                GRAPH,
+                medulla_server_mutation::mutation_batch::CommitScope {
+                    tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                    graph: GRAPH,
+                },
                 &batch_id,
                 vec![medulla_protocol_types::protocol::Method::AddNode {
                     node_id: id.clone(),
                     properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),
                 }],
-                &medulla_protocol_types::protocol::ResultPayload::Bool(true),
+                &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
             ),
         )
         .await
@@ -294,7 +297,12 @@ fn program_of(stored: &RunRecordStored) -> CompiledProgram {
 }
 
 pub async fn commit_op(f: &Fixture, op: DecisionLogOp) -> Result<RunRecordStored, String> {
-    decode(super::log_tests::log_op(&f.h, "recorder", op).await)
+    decode(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+            &f.h, "recorder", op,
+        )
+        .await,
+    )
 }
 
 /// Commit `trace` after its receipt node is in the graph, as the terminal
@@ -701,7 +709,8 @@ mod preplan {
     /// blob-put port before the commit; the manifest digest it answers.
     async fn put_manifest(h: &Harness, tenant: &str, body: &[u8]) -> String {
         let cursors = h.state.read().await.blob_cursors().cloned().unwrap();
-        let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(body).into());
+        let sha256 =
+            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = cursors
             .store
             .put_engine_bodies(
@@ -764,7 +773,12 @@ mod preplan {
                 match_threshold_micros: None,
             },
         };
-        decode(super::super::log_tests::log_op(h, "recorder", op).await)
+        decode(
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+                h, "recorder", op,
+            )
+            .await,
+        )
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R135.7

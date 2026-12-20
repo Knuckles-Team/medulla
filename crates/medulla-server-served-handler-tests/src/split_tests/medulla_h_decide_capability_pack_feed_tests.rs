@@ -16,12 +16,15 @@ use medulla_catalog_types::connector_pack::{
     PackHeadRef, PackImportReceipt, PackImportResult, PackProducer, PackSection,
     CONNECTOR_PACK_SCHEMA_VERSION,
 };
-use medulla_h_decide::decide::capability_feed::{shared_capability_index, sweep, Reembedder};
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_h_decide::decide::capability_feed::sweep;
+use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::{BoundedVec, Digest256, OpaqueId, ResourceId, TenantId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, OpaqueId, ResourceId, TenantId};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
@@ -72,7 +75,7 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
-            ServerState::test_isolation(ADMIN),
+            ServerState::test_pack_admin_isolation(ADMIN),
         );
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
@@ -189,10 +192,7 @@ impl Served {
                     request: ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(CONNECTOR).unwrap(),
-                        importer: format!(
-                            "principal:sha256:{}",
-                            hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                        ),
+                        importer: ADMIN.to_string(),
                     },
                 },
             )
@@ -285,7 +285,7 @@ fn context(key: &str) -> medulla_agent_types::agent_library::AgentLibraryMutatio
         request_id: 1,
         principal: "bound-by-engine".to_string(),
         caller_principal: "bound-by-engine".to_string(),
-        attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
         tenant_id: TENANT.to_string(),
         actor_scope: "bound-by-engine".to_string(),
         purpose_id: "bound-by-engine".to_string(),
@@ -524,7 +524,7 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
     use medulla_h_decide::decide::stat_test_support::{publish_route_schema_in, request, Harness};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use {
         medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
         medulla_decision_types::decision::statistical::DecideRequest,
@@ -660,4 +660,67 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
         "the catalog digest left the withdrawn tool"
     );
     assert!(next_revision > revision, "{next_revision} > {revision}");
+}
+
+// proves R172.7.2: a new active generation re-seats a pinned tenant index
+// spec: MEDULLA-DECISION-ENGINE-R172.7.2
+#[tokio::test]
+async fn an_active_generation_re_seats_a_pinned_index() {
+    use medulla_decision_policy_types::decision::capability_designation::{
+        CapabilityRecord, EntityKind,
+    };
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    let version = served.declare_generation().await;
+    served.bind().await;
+    served.import(build_pack()).await;
+    let tenant = TenantId::new(TENANT).unwrap();
+    let index = shared_capability_index(&*served.state.read().await);
+
+    // The tenant's index is pinned to the space of the generation before this one.
+    let stale = OpaqueId::new("stale-tool".to_string()).unwrap();
+    index
+        .upsert(
+            CapabilityRecord {
+                tenant_id: Some(tenant.clone()),
+                entity_id: stale.clone(),
+                entity_kind: EntityKind::Tool,
+                capabilities: Default::default(),
+                ontology_type: None,
+                policy_tags: Default::default(),
+                swappable_with: Default::default(),
+                embedding_version: "previous-generation".to_string(),
+                dim: 3,
+                record_revision: 1,
+                applies_to: Default::default(),
+                executes: Default::default(),
+                pack: None,
+            },
+            vec![1.0, 0.0, 0.0],
+        )
+        .unwrap();
+    assert_eq!(
+        index
+            .shard(Some(&tenant))
+            .unwrap()
+            .snapshot()
+            .pin()
+            .unwrap()
+            .embedding_version,
+        "previous-generation"
+    );
+
+    // The feed proceeds: the shard is re-seated on the active generation, so no row
+    // defers on the old pin, and what the library holds is indexed in the new space.
+    served.feed(TENANT).await;
+    let held = index.shard(Some(&tenant)).unwrap().snapshot();
+    assert_eq!(held.pin().unwrap().embedding_version, version);
+    assert!(
+        held.record(&tool_id("a")).is_some(),
+        "the pack tool is indexed"
+    );
+    assert!(
+        held.record(&stale).is_none(),
+        "a record of the previous space is not carried into the new one"
+    );
 }

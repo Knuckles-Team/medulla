@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -382,10 +382,22 @@ impl ElevationLedger {
         self.leases
             .values()
             .filter(|lease| actor.standing == ElevationStanding::Approver || lease.is_party(actor))
-            .map(|lease| {
-                let mut view = lease.clone();
-                view.status = lease.effective_status(now_ms);
-                view
+            .map(|lease| ElevationLease {
+                elevation_id: lease.elevation_id.clone(),
+                kind: lease.kind.clone(),
+                grantee: lease.grantee.clone(),
+                requester_parties: lease.requester_parties.clone(),
+                approver_parties: lease.approver_parties.clone(),
+                scopes: lease.scopes.clone(),
+                span_ms: lease.span_ms,
+                justification: lease.justification.clone(),
+                status: lease.effective_status(now_ms),
+                requested_at_ms: lease.requested_at_ms,
+                approved_at_ms: lease.approved_at_ms,
+                hard_expires_at_ms: lease.hard_expires_at_ms,
+                ended_at_ms: lease.ended_at_ms,
+                request_digest: lease.request_digest.clone(),
+                revision: lease.revision,
             })
             .collect()
     }
@@ -608,7 +620,7 @@ fn new_lease(actor: &ElevationActor, request: &ElevationRequest, now_ms: u64) ->
 #[cfg(test)]
 mod tests {
     use super::{ElevationMachineEvent, ElevationStatus, RBAC_ELEVATION_MACHINE};
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn edge_case(
         id: &str,

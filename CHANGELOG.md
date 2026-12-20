@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
+
+If the engine stops between the row and metadata phases of a multi-graph write, the
+graphs that committed keep their part of the write, and the same request retried is
+refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` (naming the saga) instead of running a
+second time. A stop after the saga commits is unaffected: the retry returns the stored
+result. Startup recovery that drives every Prepared multi-graph saga to a terminal state
+is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
+
+---
+
+## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
+
+The `win_amd64` wheel of 3.3.3 installs, imports, and its packaged `medulla-server.exe`
+answers `--version`, but the server exits at startup with `failed to open durable graph
+store: Access is denied (os error 5)`: Windows refuses to open a directory as a file
+without backup semantics, and the store opened its data directory that way to lock it and
+to flush renames. The in-process engine (`medulla.engine`) is not affected. Do not use the
+packaged server from that wheel. The fix routes every directory flush and the startup lock
+through one helper (`medulla_direct_state::durable_directory`), and every release platform
+leg now starts the packaged server, writes, stops it, starts it again and reads before
+anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on PyPI;
+3.3.3 is the newest one.
+
+---
+
 ## [3.2.0] - 2026-11-04 — One distribution: the server ships in the medulla wheel
 
 ### Changed
@@ -115,6 +141,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   carries the raw rejected value and its source.
 
 ## [Unreleased]
+
+## [3.3.6] - 2026-12-18
 
 > **Documentation clarification (2026-07-23):** The `epistemic-tms` (paraconsistent truth-maintenance + Dung argumentation) and `epistemic-causal` (Pearl do-calculus) features are **included in the default `full` build as of 2.23.1** (EG-P0-6). Both features are unconditionally present in any served deployment. There is no configuration or flag to disable them.
 

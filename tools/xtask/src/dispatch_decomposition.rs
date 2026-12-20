@@ -1,6 +1,6 @@
 //! Fail closed when the behavior-preserving dispatch module cut drifts.
 //!
-//! The dispatch subsystem is cut over four crates (router, graph, consensus, identity). This gate reads each
+//! The dispatch subsystem is cut over six crates (router, arms, arms-request-boundary, graph, consensus, identity). This gate reads each
 //! compiler-declared dispatch family (nothing is pinned by file list; orphan files fail the walk,
 //! and a `#[path]` escape out of a crate's `src/dispatch` splits the cut and fails) and asserts:
 //! the retired one-arm wrappers stay deleted, every route function is owned by exactly the module
@@ -100,11 +100,11 @@ const ROUTE_OWNERS: [(&str, &str); 16] = [
     ),
     (
         "dispatch_source_ingest_methods",
-        "crates/medulla-server-router-arms/src/dispatch/router/source_ingest.rs",
+        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs",
     ),
     (
         "dispatch_resource_cost_methods",
-        "crates/medulla-server-router-arms/src/dispatch/router/resource_cost.rs",
+        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/resource_cost.rs",
     ),
     (
         "dispatch_graph_lifecycle_methods",
@@ -152,11 +152,11 @@ const ROUTE_OWNERS: [(&str, &str); 16] = [
     ),
     (
         "handle_policy_evolution",
-        "crates/medulla-server-graph/src/dispatch/policy_evolution.rs",
+        "crates/medulla-server-graph-served-methods/src/dispatch/policy_evolution.rs",
     ),
     (
         "dispatch_telemetry_methods",
-        "crates/medulla-server-router-arms/src/dispatch/router/telemetry.rs",
+        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/telemetry.rs",
     ),
 ];
 
@@ -235,10 +235,13 @@ const LEGACY_COALESCER_METHODS: [&str; 5] = [
     "CompareAndSetNodeFields",
 ];
 
-const DISPATCH_ROOTS: [&str; 5] = [
+const DISPATCH_ROOTS: [&str; 8] = [
     "crates/medulla-server-router/src/dispatch",
     "crates/medulla-server-router-arms/src/dispatch",
+    "crates/medulla-server-router-arms-request-boundary/src/dispatch",
     "crates/medulla-server-graph/src/dispatch",
+    "crates/medulla-server-graph-request-boundary/src/dispatch",
+    "crates/medulla-server-graph-served-methods/src/dispatch",
     "crates/medulla-server-consensus/src/dispatch",
     "crates/medulla-server-identity/src/dispatch",
 ];
@@ -246,7 +249,11 @@ const DISPATCH_ROOTS: [&str; 5] = [
 const GRAPH_PIPELINE: &str = "crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs";
 const NATIVE_ROUTES: &str =
     "crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs";
-const GATEWAY_GRAPH: &str = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs";
+// The legacy-coalescer proof reads the pinned gateway file's text directly, so
+// the pin names the partition the router arms live in: the split kept the route
+// table in the upper crate (where the compiler declares it from graph_ops)
+// while the apply-helpers moved down to the graph-ops crate.
+const GATEWAY_GRAPH: &str = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
 const CONSENSUS_ROUTING: &str = "crates/medulla-server-consensus/src/dispatch/consensus/routing.rs";
 

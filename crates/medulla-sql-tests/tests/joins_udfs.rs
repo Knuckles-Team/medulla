@@ -4,7 +4,7 @@
 #![cfg(feature = "sql")]
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::QueryResult;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_sql::sql::{exec_sql, exec_sql_cached, SqlCache};
 use serde_json::json;
 

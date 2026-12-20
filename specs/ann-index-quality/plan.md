@@ -30,7 +30,7 @@ The engine owns a default-build vector stack in `crates/medulla-ann` and a durab
 ```text
 crates/medulla-ann/src/hnsw/search.rs                   search_layer edited (R002)
 crates/medulla-graph-core/src/graph/core_expand.rs      expand_hops edited (R002)
-crates/medulla-ann-codes/src/semantic_index_service.rs  corruption trigger wired (R003)
+crates/medulla-semantic-index-service/src/lib.rs  corruption trigger wired (R003)
 crates/medulla-ann-codes/src/semantic_ann_codes.rs      SEMANTIC_INDEX_CORRUPT code (R003)
 crates/medulla-ann/benches/recall_qps.rs      new       recall and QPS receipts (R008, R010)
 crates/medulla-ann/benches/datasets.json       new       pinned public datasets (R008)
@@ -92,6 +92,8 @@ None.
 - `MEDULLA-ANN-INDEX-QUALITY-R010`: `HnswIndex::insert` and `HnswIndex::search` (`crates/medulla-ann/src/hnsw.rs`) → the distance seam `crates/medulla-ann/src/distance.rs` → the new kernel module; artifact load → `crates/medulla-ann/src/hnsw/artifact.rs`.
 - `MEDULLA-ANN-INDEX-QUALITY-R011`: `SemanticIndexService::open` (`crates/medulla-ann-codes/src/semantic_index_service.rs`) → generation open → `CompactHnswIndex` (`crates/medulla-ann/src/hnsw/compact.rs`) over the new disk vector provider; offline build → the rebuild path of MEDULLA-ANN-INDEX-QUALITY-R003.
 - `MEDULLA-ANN-INDEX-QUALITY-R012`: the idle sweep `offload_cold_tenants` (`crates/medulla-persistence/src/cold_offload.rs`) → `GraphCore::hibernate` (`crates/medulla-graph-core/src/graph/core_ledger.rs`) → the new index close hook in `crates/medulla-h-retrieve/src/secondary_indexes.rs`; first search → the same module's lazy open → `crates/medulla-ann-codes/src/semantic_index_service.rs`.
+- `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → the existing rebuild of the same service.
+- `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
 
 ## Cross-repo seams
 

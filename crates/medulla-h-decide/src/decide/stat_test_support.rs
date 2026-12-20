@@ -22,9 +22,9 @@ use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -131,7 +131,7 @@ impl Harness {
                 .registry
                 .create_graph(
                     "default",
-                    medulla_protocol_types::protocol::GraphType::Global,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Global,
                     None,
                 )
                 .unwrap();
@@ -352,7 +352,7 @@ impl Harness {
 }
 
 pub fn decode<T: serde::de::DeserializeOwned>(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> Result<T, String> {
     if let Some(error) = response.refusal_text() {
         return Err(error);
@@ -369,7 +369,7 @@ pub fn schema() -> FeatureSchemaBody {
     FeatureSchemaBody {
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
-            medulla_decision_types::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_run_types::decision_fixtures::decision::summary_text_feature(),
             FeatureSpec {
                 name: "coverage".to_string(),
                 kind: FeatureKind::CoverageFraction {
@@ -526,7 +526,7 @@ pub async fn generation_cycle_fixture(
     use medulla_mutation_types::capacity_lease::{CapacityCell, CapacityResourceClass};
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityCellUpdateRequest, NativeControlSchemaVersion,
     };
 
@@ -569,7 +569,7 @@ pub async fn generation_cycle_fixture(
             .registry
             .create_graph(
                 name,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -619,12 +619,12 @@ pub async fn submit_generation_cycle(
     h: &Harness,
     request: &medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest,
 ) -> Result<(String, u64), String> {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-    use medulla_decision_types::decision::statistical::retrieval::{
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
     let verified =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "decider", TENANT,
         );
     let op = DecisionLogOp::Learn {

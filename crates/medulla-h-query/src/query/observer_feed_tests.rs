@@ -4,8 +4,10 @@
 use std::time::Duration;
 
 use super::observer_feed::{emit_query_event, query_digest, QueryCall};
-use medulla_protocol_types::protocol::{Method, ObserverKind, Response, ResultPayload};
-use medulla_server_api::state::ObserverFeed;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::observer::ObserverKind;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_store::redb_store::observer_log::ObserverFeed;
 
 fn uql(text: &str) -> Method {
     Method::Uql {
@@ -37,7 +39,7 @@ fn one_event_per_query_with_digest_and_no_text() {
     assert!(feed.recv_timeout(Duration::ZERO).is_none());
     assert_eq!(queued.tenant, "tenant-a");
     assert_eq!(queued.draft.kind, ObserverKind::Query);
-    assert_eq!(queued.draft.state.as_deref(), Some("ok"));
+    assert_eq!(queued.draft.outcome.as_deref(), Some("ok"));
     assert_eq!(
         queued.draft.attrs.get("language").map(String::as_str),
         Some("uql")
@@ -76,7 +78,7 @@ fn one_event_per_query_with_digest_and_no_text() {
             feed.recv_timeout(Duration::ZERO)
                 .unwrap()
                 .draft
-                .state
+                .outcome
                 .unwrap()
         })
         .collect();

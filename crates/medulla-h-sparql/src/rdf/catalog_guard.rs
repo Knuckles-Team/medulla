@@ -15,15 +15,16 @@ use medulla_catalog::emit::{Object, Triple, CAT};
 use medulla_catalog::guard::{
     check_batch_size, check_catalog_write, flag_ownerless, CatalogGuardContext, CatalogGuardError,
 };
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_rdf::oxrdf::{self, NamedOrBlankNode, Term};
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 const CATALOG_ONTOLOGY: &str =
     include_str!("../../../medulla-core/ontology/metadata_catalog-v1.ttl");
 const RDFS_SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /// The scope prefix that grants one marking to a writer.
-pub(super) const MARKING_SCOPE_PREFIX: &str = medulla_server_api::read_scope::MARKING_SCOPE_PREFIX;
+pub(super) const MARKING_SCOPE_PREFIX: &str =
+    medulla_server_api_knob_config::read_scope::MARKING_SCOPE_PREFIX;
 
 /// What the embedded catalog ontology says about classes and field markings.
 struct CatalogRules {
@@ -126,26 +127,6 @@ fn to_rdf(triple: &Triple) -> Option<oxrdf::Triple> {
     Some(oxrdf::Triple::new(subject, predicate, object))
 }
 
-/// Whether one `AddTriples` payload declares a catalog asset: a subject typed with a class
-/// at or below `cat:Asset` (MEDULLA-TYPED-PACKS-R108.17). A payload that does not parse
-/// carries none; the write refuses it on its own.
-pub fn carries_catalog_asset(turtle: &str, ntriples: &str) -> bool {
-    let parsed = match (turtle.trim().is_empty(), ntriples.trim().is_empty()) {
-        (false, true) => medulla_rdf::mapping::parse_turtle(turtle),
-        (true, false) => medulla_rdf::mapping::parse_ntriples(ntriples),
-        _ => return false,
-    };
-    let Ok(triples) = parsed else {
-        return false;
-    };
-    let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-    let classes = &rules().asset_classes;
-    triples.iter().any(|triple| {
-        triple.predicate.as_str() == rdf_type
-            && matches!(&triple.object, Term::NamedNode(class) if classes.contains(class.as_str()))
-    })
-}
-
 /// Check one `AddTriples` batch and add the `owner_missing` flag to every asset
 /// node it declares without an owner. A refusal leaves the batch unwritten.
 pub(super) fn guard_catalog_write(
@@ -155,7 +136,8 @@ pub(super) fn guard_catalog_write(
     let rules = rules();
     let held = held_markings(authority);
     let catalog = catalog_triples(triples);
-    let max = medulla_server_api::knob_config::knobs().catalog_onboard_batch_max_triples as usize;
+    let max = medulla_server_api_knob_config::knob_config::knobs().catalog_onboard_batch_max_triples
+        as usize;
     check_batch_size(&catalog, max)?;
     let is_asset_class = |class: &str| rules.asset_classes.contains(class);
     let field_marking = |predicate: &str| rules.field_markings.get(predicate).cloned();
@@ -188,8 +170,61 @@ pub fn guard_graph_write(
 ) -> Result<(), String> {
     guard_catalog_write(triples, authority).map_err(|refusal| refusal.to_string())?;
     guard_article_versions(triples, core)?;
+    materialize_parent_asset_types(triples);
     materialize_described_best(triples, core);
     Ok(())
+}
+
+/// Materialise the parent-class typing the catalog owes every asset the batch declares
+/// (MEDULLA-TYPED-PACKS-R108.6): a subject typed with any class at or below `cat:Asset`
+/// is also typed `cat:Asset`, because the identity-projection SPARQL `rdf:type` reads
+/// explicit typing edges only and nothing infers `rdfs:subClassOf` on write or read. The
+/// engine writes the typing; a batch that already types a subject `cat:Asset` gains
+/// nothing, and one subject gains the typing once however many child classes it carries.
+pub(super) fn materialize_parent_asset_types(triples: &mut Vec<oxrdf::Triple>) {
+    let rules = rules();
+    let root = format!("{CAT}Asset");
+    let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+    let mut typed_root: BTreeSet<String> = BTreeSet::new();
+    for triple in triples.iter() {
+        let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
+            continue;
+        };
+        if triple.predicate.as_str() == rdf_type
+            && matches!(&triple.object, Term::NamedNode(class) if class.as_str() == root)
+        {
+            typed_root.insert(subject.as_str().to_string());
+        }
+    }
+    let mut inferred: BTreeSet<String> = BTreeSet::new();
+    for triple in triples.iter() {
+        let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
+            continue;
+        };
+        if triple.predicate.as_str() != rdf_type {
+            continue;
+        }
+        let Term::NamedNode(class) = &triple.object else {
+            continue;
+        };
+        if !rules.asset_classes.contains(class.as_str()) || class.as_str() == root {
+            continue;
+        }
+        let subject = subject.as_str().to_string();
+        if !typed_root.contains(&subject) {
+            inferred.insert(subject);
+        }
+    }
+    for subject in inferred {
+        let (Ok(subject), Ok(predicate), Ok(class)) = (
+            oxrdf::NamedNode::new(subject),
+            oxrdf::NamedNode::new(rdf_type),
+            oxrdf::NamedNode::new(root.clone()),
+        ) else {
+            continue;
+        };
+        triples.push(oxrdf::Triple::new(subject, predicate, class));
+    }
 }
 
 /// Refuse an article write that lowers the stored `cat:articleVersion`, or that creates an
@@ -199,7 +234,7 @@ pub(super) fn guard_article_versions(
     triples: &[oxrdf::Triple],
     core: &medulla_graph_core::graph::GraphCore,
 ) -> Result<(), String> {
-    let article = format!("{CAT}Article");
+    let article = format!("{CAT}ArticleAsset");
     let version_key = format!("{CAT}articleVersion");
     let status_key = format!("{CAT}articleStatus");
     let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -513,7 +548,7 @@ mod tests {
         assert_eq!(error.code(), "FIELD_MARKED");
 
         let mut ownerless = parse(&format!(
-            "{head}<urn:medulla:asset:product:1> a cat:Product .\n"
+            "{head}<urn:medulla:asset:product:1> a cat:ProductAsset .\n"
         ));
         let before = ownerless.len();
         guard_catalog_write(&mut ownerless, None)
@@ -557,5 +592,38 @@ mod tests {
         assert_eq!(forged, one);
         let changed = digest_of(&batch(&[("a", "bigint"), ("b", "text")], ""));
         assert_ne!(changed, one);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R108.6
+    #[test]
+    fn a_child_class_typing_also_types_the_node_as_cat_asset_once() {
+        let head = format!("@prefix cat: <{CAT}> .\n");
+        let mut triples = parse(&format!(
+            "{head}<urn:medulla:asset:x:1> a cat:ProductAsset, cat:ToolAsset .\n\
+             <urn:medulla:asset:x:2> a cat:ProductAsset ; a cat:Asset .\n"
+        ));
+        let before = triples.len();
+        materialize_parent_asset_types(&mut triples);
+        // x:1 carries two child classes but gains ONE cat:Asset typing; x:2 already
+        // declares cat:Asset and gains none.
+        assert_eq!(triples.len(), before + 1);
+        materialize_parent_asset_types(&mut triples);
+        assert_eq!(triples.len(), before + 1); // a second pass changes nothing
+        let root = format!("{CAT}Asset");
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let typed_root: BTreeSet<String> = triples
+            .iter()
+            .filter(|t| {
+                t.predicate.as_str() == rdf_type
+                    && matches!(&t.object, Term::NamedNode(class) if class.as_str() == root)
+            })
+            .filter_map(|t| match &t.subject {
+                NamedOrBlankNode::NamedNode(subject) => Some(subject.as_str().to_string()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(typed_root.len(), 2);
+        assert!(typed_root.contains("urn:medulla:asset:x:1"));
+        assert!(typed_root.contains("urn:medulla:asset:x:2"));
     }
 }

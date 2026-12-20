@@ -27,10 +27,7 @@ use datafusion::sql::sqlparser::ast::{
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
 use datafusion::sql::sqlparser::parser::Parser;
-use medulla_table_store::{
-    tables::ann_plan::AnnIndexPlan, tables::ann_plan::HypertablePlan,
-    tables::ann_plan::VectorMetric,
-};
+use medulla_table_catalog::ann_plan::{AnnIndexPlan, HypertablePlan, VectorMetric};
 
 /// The SQL name the `medulla_embed` scalar function registers under.
 pub const MEDULLA_EMBED_FN: &str = "medulla_embed";

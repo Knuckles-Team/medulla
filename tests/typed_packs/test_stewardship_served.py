@@ -44,7 +44,9 @@ def _op(client: Any, graph: str, op: dict[str, Any]) -> dict[str, Any]:
 @pytest.fixture
 def served():
     graph = f"medulla-r802-{uuid.uuid4().hex}"
-    client = _connect(None)
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    client = _connect(graph)
     created = False
     try:
         client.tenants.create(graph, graph_type="Global")
@@ -66,31 +68,39 @@ def test_change_request_flow(served) -> None:
     graph, client = served
     me = request_context()["principal"]
     other = support.principal(REVIEWER)
-    for who in (me, other):
-        assigned = _op(
-            client,
+    # The assigner — a registered non-System agent — assigns and opens: its
+    # owner-stamped rows are readable by the reviewer that reads the request
+    # back (MEDULLA-IDENTITY-R760.6), and its admin capability satisfies the
+    # R760.4 write guard that judges the assignment writes.
+    assigner = support.assigner(graph)
+    try:
+        for who in (me, other):
+            assigned = support.stewardship(
+                assigner,
+                graph,
+                {
+                    "op": "assign",
+                    "assignment": {
+                        "scope": {"kind": "asset", "id": ASSET},
+                        "role": "steward",
+                        "principal": who,
+                    },
+                },
+            )
+        assert assigned["stewards"] == sorted([me, other])
+
+        opened = support.stewardship(
+            assigner,
             graph,
             {
-                "op": "assign",
-                "assignment": {
-                    "scope": {"kind": "asset", "id": ASSET},
-                    "role": "steward",
-                    "principal": who,
-                },
+                "op": "open_change_request",
+                "target": ASSET,
+                "proposed_digest": DIGEST,
+                "scopes": {"asset": ASSET},
             },
         )
-    assert assigned["stewards"] == sorted([me, other])
-
-    opened = _op(
-        client,
-        graph,
-        {
-            "op": "open_change_request",
-            "target": ASSET,
-            "proposed_digest": DIGEST,
-            "scopes": {"asset": ASSET},
-        },
-    )
+    finally:
+        assigner.close()
     assert opened["change_request"]["state"] == "open"
     assert opened["change_request"]["reviewers"] == sorted([me, other])
     request_id = opened["id"]
@@ -124,11 +134,23 @@ def test_stewardship_refusals(served) -> None:
     unchanged."""
     graph, client = served
     me = request_context()["principal"]
-    support.assign_stewards(client, graph, ASSET, me, support.principal(REVIEWER))
-    request_id = support.open_request(client, graph, ASSET)
+    assigner = support.assigner(graph)
     stranger = support.connect(agent_id=STRANGER)
     reviewer = support.connect(agent_id=REVIEWER)
     try:
+        # The assigner stewards the asset together with System, the reviewer and
+        # itself, then opens the request. It is refused as a stranger reviewing a
+        # request it does not steward, as the opener approving its own request,
+        # and as a reviewer after the target moved.
+        support.assign_stewards(
+            assigner,
+            graph,
+            ASSET,
+            me,
+            support.principal(REVIEWER),
+            support.principal(support.ASSIGNER),
+        )
+        request_id = support.open_request(assigner, graph, ASSET)
         with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
             support.stewardship(
                 stranger,
@@ -136,13 +158,13 @@ def test_stewardship_refusals(served) -> None:
                 {"op": "review", "request_id": request_id, "approve": True},
             )
         with pytest.raises(Exception, match="SELF_APPROVAL_DENIED"):
-            _op(
-                client,
+            support.stewardship(
+                assigner,
                 graph,
                 {"op": "review", "request_id": request_id, "approve": True},
             )
         # The target moves after the request was opened: the review is stale.
-        client._send(
+        assigner._send(
             "AddNode",
             {
                 "node_id": ASSET,
@@ -162,6 +184,7 @@ def test_stewardship_refusals(served) -> None:
     finally:
         stranger.close()
         reviewer.close()
+        assigner.close()
     stored = _decode(client._send("GetNodeProperties", {"node_id": request_id}, graph))
     assert stored["state"] == "open"
 
@@ -173,7 +196,7 @@ def test_request_evidence_reads_back(served) -> None:
     graph, client = served
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, ASSET)
+        request_id = support.approved_request(reviewer, graph, ASSET)
     finally:
         reviewer.close()
     _op(client, graph, {"op": "apply", "request_id": request_id})
@@ -196,14 +219,14 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
     graph, client = served
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, ASSET)
+        request_id = support.approved_request(reviewer, graph, ASSET)
     finally:
         reviewer.close()
     _op(client, graph, {"op": "apply", "request_id": request_id})
     nodes = _decode(
         client._send(
             "GetNodesByLabel",
-            {"label": "cat:ChangeRequest", "after": None, "limit": 10},
+            {"label": "cat:CatalogChangeRequest", "after": None, "limit": 10},
             graph,
         )
     )
@@ -233,6 +256,7 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
         foreign.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.8")
 def test_critical_element_gaps_reported(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R802.8: a critical element lists what it misses."""
@@ -246,7 +270,7 @@ def test_critical_element_gaps_reported(served) -> None:
     # A steward is assigned; no owner and no active quality rule exist yet.
     assert node["gaps"] == "owner,quality_rule"
     assert node["element"] == ASSET
-    # The marking seeded the registered stored query, and it lists the element.
+    # The built-in registered stored query lists the element.
     called = _decode(
         client._send(
             "StoredQueryCall",
@@ -319,7 +343,7 @@ def test_deprecation_lowers_rank_and_emits_event(served) -> None:
         turtle=(
             f"@prefix cat: <{CATALOG}> .\n"
             "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
-            f'<{asset}> a cat:Product ; skos:prefLabel "settlement ledger" ;'
+            f'<{asset}> a cat:ProductAsset ; skos:prefLabel "settlement ledger" ;'
             " cat:hasOwner <urn:principal:data-team> .\n"
         )
     )
@@ -392,7 +416,7 @@ def test_governance_read_names_the_stored_roles_without_writing(served) -> None:
     before = _decode(
         client._send(
             "GetNodesByLabel",
-            {"label": "cat:ChangeRequest", "after": None, "limit": 10},
+            {"label": "cat:CatalogChangeRequest", "after": None, "limit": 10},
             graph,
         )
     )

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
 use medulla_h_ingest_repository::ontology_slice::{slice_for_proposal, slice_for_unit};
 use medulla_ingestion_types::ingestion_wire::OntologySliceRequest;
 

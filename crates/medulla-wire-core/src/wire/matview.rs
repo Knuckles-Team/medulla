@@ -10,10 +10,11 @@
 use medulla_federation::sql_analysis::referenced_tables;
 use medulla_sql_lang::sql::classify::CreateMatViewPlan;
 use medulla_sql_lang::sql::typed_result::matview_result_schema;
-use medulla_table_store::tables::{
-    create_incremental_matview_txn, create_matview_txn, drop_matview_txn, join_key_indexed,
-    refresh_matview_txn, MatViewSpec, TableStore, TableTxn, TxnOp, MATVIEW_EXISTS, MATVIEW_UNKNOWN,
+use medulla_table_catalog::{
+    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableTxn, TxnOp,
+    MATVIEW_EXISTS, MATVIEW_UNKNOWN,
 };
+use medulla_table_store::tables::{create_incremental_matview_txn, join_key_indexed, TableStore};
 
 use super::{user_err, WireOutcome, WireProtocol, WireResult, WireSession};
 
@@ -21,12 +22,15 @@ use super::{user_err, WireOutcome, WireProtocol, WireResult, WireSession};
 /// table of the tenant store: a graph input (`nodes`, `edges`) or an unknown
 /// relation is refused `FEATURE_NOT_SUPPORTED`.
 fn matview_inputs(store: &TableStore, select_sql: &str) -> WireResult<Vec<String>> {
-    let referenced = referenced_tables(select_sql, medulla_exec::sql_text::SqlDialect::Postgres)
-        .map_err(|e| {
-            user_err(format!(
-                "FEATURE_NOT_SUPPORTED: materialized view select: {e}"
-            ))
-        })?;
+    let referenced = referenced_tables(
+        select_sql,
+        medulla_exec_incremental::sql_text::SqlDialect::Postgres,
+    )
+    .map_err(|e| {
+        user_err(format!(
+            "FEATURE_NOT_SUPPORTED: materialized view select: {e}"
+        ))
+    })?;
     let mut inputs = Vec::new();
     for qualified in referenced {
         let leaf = qualified
@@ -53,8 +57,10 @@ impl WireSession {
     /// sorted by name. A statement that does not parse as a read, or a store that cannot
     /// be opened, reports none: the read itself already succeeded or refused on its own.
     pub(super) async fn stale_matviews_read(&self, sql: &str) -> Vec<String> {
-        let Ok(referenced) = referenced_tables(sql, medulla_exec::sql_text::SqlDialect::Postgres)
-        else {
+        let Ok(referenced) = referenced_tables(
+            sql,
+            medulla_exec_incremental::sql_text::SqlDialect::Postgres,
+        ) else {
             return Vec::new();
         };
         let Ok(store) = self.user_table_store().await else {

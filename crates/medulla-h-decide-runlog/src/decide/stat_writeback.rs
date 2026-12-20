@@ -17,7 +17,7 @@ use medulla_decision_stats::decision::writeback::{
     WRITEBACK_QUEUE_TOO_LARGE, WRITEBACK_QUEUE_UNKNOWN, WRITEBACK_SELF_APPROVAL,
 };
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_program_types::decision::statistical::writeback::GovernedChangeSet,
@@ -70,6 +70,12 @@ fn read_queue(
         })?;
     let stored = decode_artifact(&bytes, "write-back queue")?;
     Ok((bytes, stored))
+}
+
+/// The one writer of the stored queue's state: it stores the machine's result.
+fn advance(stored: &mut StoredQueue, event: QueueEvent) -> Result<(), WritebackError> {
+    stored.state = queue_transition(stored.state, event)?;
+    Ok(())
 }
 
 fn input_of(proposal: &WritebackProposal) -> ProposalInput {
@@ -184,8 +190,9 @@ fn approve(
     queue_id: &str,
     proposal_id: &str,
 ) -> Result<WritebackOutcome, String> {
-    let (bytes, mut stored) = read_queue(ctx, tenant, queue_id)?;
-    stored.state = queue_transition(stored.state, QueueEvent::Approve).map_err(refused)?;
+    let (bytes, stored) = read_queue(ctx, tenant, queue_id)?;
+    let mut stored: StoredQueue = stored;
+    advance(&mut stored, QueueEvent::Approve).map_err(refused)?;
     // Two-person rule: the principal that queued a change set never approves it.
     if stored.queued_by == reader.principal {
         return Err(refused(WritebackError::refusal(
@@ -320,26 +327,24 @@ fn release(
     tenant: &str,
     queue_id: &str,
 ) -> Result<WritebackOutcome, String> {
-    let (bytes, mut stored) = read_queue(ctx, tenant, queue_id)?;
+    let (bytes, stored) = read_queue(ctx, tenant, queue_id)?;
+    let mut stored: StoredQueue = stored;
     let before = stored.state;
     let change_set_id = change_set(&stored).change_set_id;
     let event = QueueEvent::Release {
         fully_approved: fully_approved(&stored),
     };
-    stored.state = match queue_transition(before, event) {
-        Ok(state) => state,
-        Err(error) => {
-            // A refused release leaves the queue untouched and its audit rows.
-            let rows = audit_of(
-                &stored,
-                &WritebackAuditOutcome::Refused {
-                    code: error.code.to_string(),
-                },
-            );
-            append_audit(ctx, tenant, &reader.principal, &change_set_id, rows)?;
-            return Err(refused(error));
-        }
-    };
+    if let Err(error) = advance(&mut stored, event) {
+        // A refused release leaves the queue untouched and its audit rows.
+        let rows = audit_of(
+            &stored,
+            &WritebackAuditOutcome::Refused {
+                code: error.code.to_string(),
+            },
+        );
+        append_audit(ctx, tenant, &reader.principal, &change_set_id, rows)?;
+        return Err(refused(error));
+    }
     if stored.state != before {
         ctx.store.swap_decision_artifact(
             tenant,
@@ -376,7 +381,7 @@ pub fn serve(
     tenant: &str,
     op: WritebackOp,
 ) -> Result<WritebackOutcome, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     match op {
         WritebackOp::Queue {
             queue_id,

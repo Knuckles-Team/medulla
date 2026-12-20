@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import request_context, second_tenant_engine, tenant_request_context
 
 from medulla.client import MedullaClient
 
@@ -29,23 +29,24 @@ DOCUMENT = b"the source document of the bundle"
 TOKEN = "alpha-token"
 
 
-async def _connect(context: dict[str, object], graph: str) -> MedullaClient:
+async def _connect(
+    context: dict[str, object], graph: str, socket_path: str | None = None
+) -> MedullaClient:
     return await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=context,
         graph_name=graph,
         timeout=60,
     )
 
 
-async def _journey(suffix: str) -> dict[str, Any]:
+async def _journey(suffix: str, tenant_b: str, socket_b: str) -> dict[str, Any]:
     graph_a = f"bundle-a-{suffix}"
     prefix = f"imp-{suffix}-"
     target = f"{prefix}{graph_a}"
-    tenant_b = f"tenant:bundle-b-{suffix}"
     admin = await _connect(request_context(), COMMONS)
     client_a = await _connect(request_context(), graph_a)
-    client_b = await _connect(tenant_request_context(tenant_b), COMMONS)
+    client_b = await _connect(tenant_request_context(tenant_b), COMMONS, socket_b)
     imported = None
     try:
         await admin.tenants.create(graph_a, "Global")
@@ -90,7 +91,9 @@ async def _journey(suffix: str) -> dict[str, Any]:
             },
         )
 
-        client_target = await _connect(tenant_request_context(tenant_b), target)
+        client_target = await _connect(
+            tenant_request_context(tenant_b), target, socket_b
+        )
         try:
             query = "MATCH (:Doc) |> RETURN title"
             rows_a = await client_a.query.uql(query)
@@ -148,7 +151,7 @@ async def _journey(suffix: str) -> dict[str, Any]:
             "moved": moved,
             "again": again,
             "broken": broken,
-            "graphs": [name for name, _ in listed],
+            "graphs": [row["name"] for row in listed],
             "bad_graph": f"bad-{suffix}-{graph_a}",
         }
     finally:
@@ -170,9 +173,17 @@ def _ids(hits: Any) -> list[str]:
 
 
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R877.5")
-def test_export_import_round_trip_between_tenants(clean_graph):
+def test_export_import_round_trip_between_tenants(clean_graph, tmp_path):
     # spec: MEDULLA-DURABLE-KERNEL-R877.5
-    out = asyncio.run(_journey(uuid.uuid4().hex[:8]))
+    suffix = uuid.uuid4().hex[:8]
+    tenant_b = f"tenant:bundle-b-{suffix}"
+    # R877 moves a collection "between tenants or deployments". The shared
+    # deployment is single-tenant — the identity-binding boundary refuses an
+    # envelope claiming another tenant — so tenant B is its own deployment
+    # under its own MEDULLA_TENANT: the blob moves from A's store to B's and
+    # B imports, queries, searches and reads its own copy.
+    with second_tenant_engine(tmp_path / "tenant-b", tenant_b) as engine_b:
+        out = asyncio.run(_journey(suffix, tenant_b, engine_b.socket_path))
     imported = out["imported"]
     assert imported["triples"] == 0 and imported["provenance"] >= 1
     assert imported["embeddings"] == 1 and imported["documents"] == 1

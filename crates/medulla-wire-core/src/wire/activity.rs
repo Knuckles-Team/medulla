@@ -16,24 +16,9 @@ use parking_lot::Mutex;
 /// The longest statement text a row carries, in bytes.
 pub const MAX_ACTIVITY_QUERY_BYTES: usize = 1024;
 
-/// What a session is doing, rendered as `pg_stat_activity.state` does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActivityState {
-    Idle,
-    Active,
-    IdleInTransaction,
-}
-
-impl ActivityState {
-    /// The `pg_stat_activity.state` text of this state.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Idle => "idle",
-            Self::Active => "active",
-            Self::IdleInTransaction => "idle in transaction",
-        }
-    }
-}
+// The session-state vocabulary and its machine live with the catalog rows that
+// carry them (MEDULLA-CONTRACT-R063).
+use medulla_sql_system_catalog::{ActivityEvent, ActivityState};
 
 /// One registered session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +105,13 @@ impl ActivityGuard {
     /// The session starts a statement: `Active`, with the bounded statement text.
     pub fn begin_statement(&self, graph: &str, query: &str) {
         if let Some(row) = self.activity.rows.lock().get_mut(&self.pid) {
-            row.state = ActivityState::Active;
+            let row: &mut ActivityRow = row;
+            // A registered session is Idle or IdleInTransaction here: StatementStart
+            // is total on both, so a refusal is unreachable and the state stands.
+            row.state = row
+                .state
+                .apply(ActivityEvent::StatementStart, false)
+                .unwrap_or(row.state);
             row.graph = graph.to_string();
             row.query_start_ms = now_ms();
             row.query = bounded_query(query);
@@ -130,11 +121,13 @@ impl ActivityGuard {
     /// The statement finished: back to `Idle`, or `IdleInTransaction` inside a transaction.
     pub fn end_statement(&self, in_transaction: bool) {
         if let Some(row) = self.activity.rows.lock().get_mut(&self.pid) {
-            row.state = if in_transaction {
-                ActivityState::IdleInTransaction
-            } else {
-                ActivityState::Idle
-            };
+            let row: &mut ActivityRow = row;
+            // The machine picks the idle the statement returns to: the guard fact is
+            // whether the session is inside a transaction.
+            row.state = row
+                .state
+                .apply(ActivityEvent::StatementEnd, in_transaction)
+                .unwrap_or(row.state);
         }
     }
 }

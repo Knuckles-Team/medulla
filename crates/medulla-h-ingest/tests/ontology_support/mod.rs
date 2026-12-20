@@ -5,14 +5,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{
-    GraphCore, GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin,
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
+use medulla_h_ingest_source::source_ingestion::facts::{
+    admission_radius, admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs,
+    DecodedFacts, FactAdmission, GroundingInputs, OntologyAdmit,
 };
-use medulla_h_ingest_repository::source_ingestion::facts::{
-    admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs, DecodedFacts,
-    FactAdmission, GroundingInputs, OntologyAdmit,
-};
-use medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext;
+use medulla_h_ingest_source::source_ingestion::ontology_admission::OntologyContext;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, ExtractedFact, ExtractionProvenance, FactBatch,
 };
@@ -90,7 +89,8 @@ pub fn admit(core: &GraphCore, facts: Vec<ExtractedFact>) -> Result<FactAdmissio
     let sources = sources();
     let inputs = ontology_inputs(&sources, None)?;
     let provenance = provenance();
-    let focus = |iris: &[String]| focus_reader(core, iris);
+    let radius = admission_radius(inputs.policy.as_ref());
+    let focus = |iris: &[String]| focus_reader(core, iris, radius);
     let resolver = |class: &str, name: &str| resolve(class, name);
     let admit = OntologyAdmit {
         graph: "graph",

@@ -280,12 +280,12 @@ pub fn reconcile(
 pub fn sync_plan_digest(
     connection_iri: &str,
     class_iri: &str,
-) -> medulla_types::contract::Digest256 {
+) -> medulla_types_contract::contract::Digest256 {
     let mut framed = Vec::new();
     framed.extend_from_slice(connection_iri.as_bytes());
     framed.push(0);
     framed.extend_from_slice(class_iri.as_bytes());
-    medulla_types::contract::Digest256::sha256(&framed)
+    medulla_types_contract::contract::Digest256::sha256(&framed)
 }
 
 /// The inbound writes and the sync state of one sync, as the one list a single

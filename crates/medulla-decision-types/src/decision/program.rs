@@ -11,9 +11,7 @@
 //! the promotion table; this module re-exports it so the program job names it
 //! beside its own codes, and does not list it a second time in [`REFUSALS`].
 
-use medulla_types::refusal_code::RefusalCode;
-
-pub use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The corpus has no test-split example, so there is nothing held out to
 /// evaluate a program revision against.
@@ -60,6 +58,7 @@ pub const REFUSALS: &[RefusalCode] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
 
     // spec: MEDULLA-DECISION-ENGINE-R810.4
     #[test]

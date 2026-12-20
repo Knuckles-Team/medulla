@@ -29,7 +29,7 @@ use medulla_query_types::wire::Op;
 use super::diag::{UqlError, UqlWarning};
 use super::lexer::Token;
 use super::Params;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 /// Recognize a feature-gated parse method: the real body under the feature, a
 /// `UQL_FEATURE_NOT_IN_BUILD` refusal without it. One rule for every gated clause.
@@ -98,6 +98,15 @@ pub struct Parser<'a> {
     derived: BTreeSet<String>,
     /// A derived-series definition is being parsed: its sources bind the channel names.
     pub(super) free_channels: bool,
+    /// The kind and the sides of the `JOIN` head of the chain being parsed (a `RETURN` alias
+    /// names one side).
+    chain_join: Option<(medulla_exec_incremental::dag::JoinKind, Vec<String>)>,
+    /// The `binding.column AS name` items the last `RETURN` stage parsed.
+    pending_aliases: Vec<program::CellAlias>,
+    /// The pipeline this parse is building opens with `MATCH` (a node scan): a bare
+    /// name in a `RETURN` is then a node-property column of the answer rows
+    /// (MEDULLA-TYPED-PACKS-R802.8), not only a score channel.
+    scan_head: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -117,6 +126,9 @@ impl<'a> Parser<'a> {
             inlined: BTreeSet::new(),
             derived: BTreeSet::new(),
             free_channels: false,
+            chain_join: None,
+            pending_aliases: Vec::new(),
+            scan_head: false,
         }
     }
 
@@ -196,7 +208,13 @@ impl<'a> Parser<'a> {
     pub(super) fn stage(&mut self, ops: &mut Vec<Op>) -> Result<(), UqlError> {
         if self.peek_kw("MATCH") {
             self.bump();
+            // A `MATCH` that opens the pipeline is the node scan a bare `RETURN` name
+            // reads its node-property columns from (MEDULLA-TYPED-PACKS-R802.8).
+            let opens = ops.is_empty();
             ops.extend(self.match_source()?);
+            if opens {
+                self.scan_head = true;
+            }
             return Ok(());
         }
         if let Some(op) = self.parse_shape_stage()? {

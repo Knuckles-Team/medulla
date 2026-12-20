@@ -19,9 +19,10 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// How long one sweep's verdict stays useful: the reconciler runs on its own
 /// at most this often per tenant stripe, and reports this horizon.
@@ -63,7 +64,7 @@ pub(crate) async fn serve(
         match reconcile_locked(state, req_id, verified, &method).await {
             Ok(report) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackReconcileBodies,
                 >(&report),
             ),
@@ -128,7 +129,8 @@ pub(super) async fn reconcile_locked(
         .blob_cursors()
         .cloned()
         .ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let (batch, now_ms) = medulla_server_ops::api::ingest::compile_blob_batch(
         blob.store.as_ref(),
         req_id,
@@ -163,7 +165,7 @@ pub(super) async fn reconcile_locked(
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) fn live_holders(
     tenant_id: &str,
-    held: &std::collections::BTreeSet<medulla_types::contract::Digest256>,
+    held: &std::collections::BTreeSet<medulla_types_contract::contract::Digest256>,
 ) -> Result<medulla_server_blob::blob::store::HolderReconcile, String> {
     use medulla_server_blob::blob::engine_bodies::engine_body_holder;
     use medulla_server_blob::blob::engine_bodies::engine_body_holder_namespace;

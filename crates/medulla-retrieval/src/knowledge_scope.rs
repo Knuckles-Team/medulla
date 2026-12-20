@@ -8,7 +8,7 @@
 
 // The type, its candidate record and its parser live with the agent definition vocabulary
 // (MEDULLA-ORCH-VOCAB-R808); the read side here uses them unchanged.
-use medulla_work_types::orchestration::knowledge_scope::{
+use medulla_work_types_orchestration::orchestration::knowledge_scope::{
     parse_knowledge_scope, unknown_set, KnowledgeScope, ScopedCandidate, KNOWLEDGE_SCOPE_PROPERTY,
 };
 
@@ -55,8 +55,8 @@ pub fn scope_digest(scope: Option<&KnowledgeScope>) -> String {
     if let Some(floor) = scope.and_then(|s| s.time_floor) {
         record.insert("time_floor".into(), floor.into());
     }
-    // `serde_json::Map` is ordered by key, so the text is canonical.
-    let text = serde_json::Value::Object(record).to_string();
+    // `serde_json::Map` keeps insertion order under `preserve_order`; the canonical form sorts.
+    let text = medulla_types_contract::contract::canonical_json(&serde_json::Value::Object(record));
     medulla_types::retrieval::sha256_hex(text.as_bytes())
 }
 
@@ -138,7 +138,8 @@ impl ResolvedScope {
         let containers = (!scope.container_refs.is_empty()).then(|| {
             let mut expanded = std::collections::BTreeSet::new();
             for reference in &scope.container_refs {
-                match medulla_core::source_hierarchy::subtree(core, reference, usize::MAX) {
+                match medulla_core_lifecycle::source_hierarchy::subtree(core, reference, usize::MAX)
+                {
                     Ok(entries) => expanded.extend(entries.into_iter().map(|e| e.node_id)),
                     Err(_) => {
                         expanded.insert(reference.clone());

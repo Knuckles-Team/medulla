@@ -32,10 +32,10 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome, SparqlResult};
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 
 mod graph_store;
 mod negotiation;
@@ -94,7 +94,7 @@ const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15
 /// crash the listener that also serves SPARQL UPDATE / Graph Store traffic.
 fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::BearerCredential>, String>
 {
-    match medulla_server_api::oidc::JwtValidator::from_env_sparql() {
+    match medulla_server_api_knob_config::oidc::JwtValidator::from_env_sparql() {
         Ok(Some(validator)) => {
             return Ok(Some(medulla_server_auth::auth::BearerCredential::Jwt(
                 std::sync::Arc::new(validator),
@@ -109,8 +109,19 @@ fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::Beare
         .map(medulla_server_auth::auth::BearerCredential::Static))
 }
 
-/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`.
+/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`, with the read
+/// leg's credential resolved from the process environment.
 pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
+    serve_with_credential(listener, state, resolve_bearer_credential()).await;
+}
+
+/// [`serve`] with the read leg's credential the composition already resolved: a static bearer
+/// token wraps as `Some(BearerCredential::Static(..))`, no credential as `Ok(None)`.
+pub async fn serve_with_credential(
+    listener: TcpListener,
+    state: Arc<RwLock<ServerState>>,
+    credential: Result<Option<medulla_server_auth::auth::BearerCredential>, String>,
+) {
     if let Err(error) =
         medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)
     {
@@ -123,7 +134,7 @@ pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
     // broken config logged below) means the SELECT/CONSTRUCT/ASK read leg
     // denies every request; SPARQL UPDATE and the Graph Store PUT/POST/DELETE
     // legs are unaffected (they authenticate via the `eg2.` envelope already).
-    let bearer = match resolve_bearer_credential() {
+    let bearer = match credential {
         Ok(credential) => credential,
         Err(error) => {
             tracing::error!(
@@ -250,7 +261,7 @@ async fn handle_nl(
     // (real, not the old blanket stub) rather than silently widen this fixed,
     // read-only adapter to every local caller now that the stub is gone
     // elsewhere in this file.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -323,7 +334,7 @@ async fn handle_nl(
         );
     }
     let rows = match resp.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(&bytes)
                 .unwrap_or_default()
         }
@@ -371,7 +382,7 @@ async fn run_query(
         "sparql-http-client",
         &["kg:read"],
     );
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -482,7 +493,7 @@ impl ServiceClient {
     /// the exact same guarded client production code uses WITHOUT mutating the shared,
     /// process-global `SERVICE_ALLOW_ENV` var — several of those tests run concurrently in
     /// the same test binary, and env-var mutation is not per-test-thread isolated in Rust,
-    /// so racing `std::env::set_var` calls would make the suite flaky. Not used by
+    /// so racing an environment change calls would make the suite flaky. Not used by
     /// production code (which always goes through `from_env`, so a live deploy's
     /// fail-closed default is untouched by this constructor's existence).
     #[cfg(any(test, feature = "test-support"))]
@@ -493,7 +504,13 @@ impl ServiceClient {
     /// Build from `SERVICE_ALLOW_ENV`. Empty / unset ⇒ `None` (SERVICE disabled, fail-closed).
     /// `pub(crate)`: see the CA-12 note on the struct above.
     pub fn from_env() -> Option<Self> {
-        let raw = std::env::var(SERVICE_ALLOW_ENV).ok()?;
+        Self::from_allow_text(std::env::var(SERVICE_ALLOW_ENV).ok().as_deref())
+    }
+
+    /// Build from the text of `SERVICE_ALLOW_ENV` (`None` = unset), so a caller or test
+    /// supplies the allowlist instead of the process environment.
+    pub fn from_allow_text(raw: Option<&str>) -> Option<Self> {
+        let raw = raw?;
         let allow: Vec<String> = raw
             .split(',')
             .map(|s| s.trim().to_ascii_lowercase())
@@ -513,12 +530,17 @@ impl ServiceClient {
 /// parse passes too: the planner refuses it with its own typed error.
 #[cfg(feature = "sparql-service")]
 pub fn check_load_sources(query: &str, allow: &[String]) -> Result<(), String> {
-    use medulla_federation::federation_ssrf::{validate_outbound_http_target, OutboundAllowPolicy};
+    use medulla_federation_engine::federation_ssrf::{
+        validate_outbound_http_target, OutboundAllowPolicy,
+    };
     let Ok(update) = medulla_rdf::update::parse_update(query) else {
         return Ok(());
     };
     for source in medulla_rdf::update::load_sources(&update) {
-        validate_outbound_http_target(&source, allow, OutboundAllowPolicy::PublicHttps)?;
+        // The guard's own text rides as the refusal's detail under the LOAD's own code, so
+        // the wire carries the federation refusal instead of an unclassified INTERNAL.
+        validate_outbound_http_target(&source, allow, OutboundAllowPolicy::PublicHttps)
+            .map_err(|error| format!("SPARQL_LOAD_SOURCE_NOT_ALLOWED: {error}"))?;
     }
     Ok(())
 }
@@ -532,7 +554,7 @@ pub fn check_load_sources(_query: &str, _allow: &[String]) -> Result<(), String>
 #[cfg(feature = "sparql-service")]
 impl medulla_rdf::sparql::RemoteSparql for ServiceClient {
     fn select(&self, endpoint: &str, query: &str) -> Result<SparqlResult, String> {
-        use medulla_federation::{
+        use medulla_federation_engine::{
             federation_ssrf::pinned_agent, federation_ssrf::validate_outbound_http_target,
             federation_ssrf::OutboundAllowPolicy,
         };
@@ -1385,7 +1407,7 @@ mod tests {
     #[cfg(feature = "sparql-service")]
     #[test]
     fn service_destination_uses_single_federation_gate() {
-        use medulla_federation::{
+        use medulla_federation_engine::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
         let allow = vec!["127.0.0.1".to_string()];

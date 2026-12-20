@@ -13,6 +13,7 @@ and the Rust test suites, not here.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from functools import cache, lru_cache
@@ -124,6 +125,54 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
+# A `git archive` source extract carries every tracked file but no repository,
+# so `git grep` and `git ls-files` exit 128 there. Every ban below scans the
+# same roots either way: through git when the checkout has one, and through
+# the filesystem — build artifacts pruned — when it does not.
+_SCAN_PRUNE = frozenset(
+    {
+        ".git",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".venv",
+        "__pycache__",
+        "node_modules",
+        "target",
+        "venv",
+    }
+)
+
+
+def _in_git_worktree() -> bool:
+    """True when git resolves this checkout; a source extract cannot."""
+    return (
+        subprocess.run(
+            ["git", "rev-parse", "--git-dir"], cwd=ROOT, capture_output=True
+        ).returncode
+        == 0
+    )
+
+
+def _walk_roots(roots: tuple[str, ...], suffix: str | None = None):
+    """ROOT-relative file paths under *roots*, build artifacts pruned.
+
+    The filesystem stand-in for `git grep -- <roots>` and
+    `git ls-files -- <roots>/**/*.rs` on a tree without a repository. Both
+    modes judge the same files: every tracked path exists on disk, and the
+    pruned names are build artifacts git would never list.
+    """
+    for root in roots:
+        base = ROOT / root
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(name for name in dirnames if name not in _SCAN_PRUNE)
+            for name in filenames:
+                if suffix is None or name.endswith(suffix):
+                    yield (Path(dirpath) / name).relative_to(ROOT)
+
+
 @cache
 def tree(relative: str) -> str:
     """A module's compiler-declared production source (all declared children)."""
@@ -132,11 +181,25 @@ def tree(relative: str) -> str:
 
 
 def protocol_source() -> str:
-    """The complete compiler-declared protocol family (production view)."""
+    """The complete compiler-declared protocol family (production view).
 
-    return read_compiler_family(
-        "crates/medulla-protocol-types/src/protocol.rs", ROOT
-    ).production
+    The result-contract wire bodies (observer / security clusters) are a
+    split sibling crate -- medulla-protocol-types-result-contract -- so the
+    family is the union of both compiler trees. The inventory proof sees the
+    whole protocol surface, and every item it pins is declared exactly once
+    across the union.
+    """
+
+    return "\n".join(
+        (
+            read_compiler_family(
+                "crates/medulla-protocol-types/src/protocol.rs", ROOT
+            ).production,
+            read_compiler_family(
+                "crates/medulla-protocol-types-result-contract/src/lib.rs", ROOT
+            ).production,
+        )
+    )
 
 
 def rdf_update_source() -> str:
@@ -299,14 +362,96 @@ def policy_row(capabilities: str, method: str):
 def require_no_retired_graph_topology() -> None:
     """Reject the deleted multi-authority graph topology across tracked text."""
 
-    command = ["git", "grep", "-n", "-F", "--no-color"]
-    for needle in RETIRED_TOPOLOGY:
-        command.extend(("-e", needle))
-    command.append("--")
-    command.extend(root for root in RETIRED_TOPOLOGY_ROOTS if (ROOT / root).exists())
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    require(result.returncode in {0, 1}, f"retired-topology scan failed: {result}")
-    require(not result.stdout, f"retired graph topology returned:\n{result.stdout}")
+    if _in_git_worktree():
+        command = ["git", "grep", "-n", "-F", "--no-color"]
+        for needle in RETIRED_TOPOLOGY:
+            command.extend(("-e", needle))
+        command.append("--")
+        command.extend(
+            root for root in RETIRED_TOPOLOGY_ROOTS if (ROOT / root).exists()
+        )
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        require(result.returncode in {0, 1}, f"retired-topology scan failed: {result}")
+        hits = result.stdout
+    else:
+        hits = ""
+        for relative in _walk_roots(RETIRED_TOPOLOGY_ROOTS):
+            content = (ROOT / relative).read_bytes()
+            if b"\0" in content:
+                # git grep reports a binary match without its lines; a NUL in
+                # the file marks the same binary here.
+                continue
+            text = content.decode("utf-8", errors="replace")
+            hits += "".join(
+                f"{relative}:{number}: {line}\n"
+                for number, line in enumerate(text.splitlines(), 1)
+                if any(needle in line for needle in RETIRED_TOPOLOGY)
+            )
+    require(not hits, f"retired graph topology returned:\n{hits}")
+
+
+ENVIRONMENT_MUTATION = re.compile(
+    r"(?<![A-Za-z0-9_])(?:set_var|remove_var)(?![A-Za-z0-9_])|EnvVarGuard|EnvGuard"
+)
+ENVIRONMENT_SCOPES = ("crates", "tests", "benches")
+
+
+def environment_mutations(path: str, source: str) -> list[str]:
+    """`path:line` of each Rust *code* token that mutates the process environment.
+
+    Comments and string literals are blanked first, so prose naming the ban is fine
+    and a real call is not. Engine configuration is injected through the composition
+    (`AtRestConfig`, the `ServerState` fields), never set in the process environment
+    by a test: a mutation leaks into every test sharing the process
+    (MEDULLA-CONTRACT-R076.2).
+    Reading the environment is not a mutation and is never reported.
+    """
+
+    code = _rust_code_mask(source)
+    return [
+        f"{path}:{code.count(chr(10), 0, match.start()) + 1}"
+        for match in ENVIRONMENT_MUTATION.finditer(code)
+    ]
+
+
+def check_test_environment_hygiene() -> None:
+    """No Rust file under crates/, tests/ or benches/ mutates the process environment.
+
+    A whole-repo ban: no base ref, no baseline, no skip. A listing that fails or finds
+    no Rust file fails the gate, because a scan of nothing would report coverage it
+    lacks.
+    """
+
+    if _in_git_worktree():
+        listing = subprocess.run(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "--",
+                *(f"{scope}/**/*.rs" for scope in ENVIRONMENT_SCOPES),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        require(listing.returncode == 0, f"cannot list Rust files: {listing.stderr}")
+        files = [name for name in listing.stdout.split("\0") if name]
+    else:
+        files = [str(relative) for relative in _walk_roots(ENVIRONMENT_SCOPES, ".rs")]
+    require(bool(files), "environment-mutation scan found no Rust files to judge")
+    offenders: list[str] = []
+    for name in files:
+        file = ROOT / name
+        if file.is_file():
+            offenders += environment_mutations(name, file.read_text(encoding="utf-8"))
+    listed = ", ".join(offenders)
+    require(
+        not offenders,
+        "a Rust file mutates the process environment "
+        "(set_var/remove_var/an env guard); "
+        f"inject the configuration through the composition instead: {listed}",
+    )
 
 
 def check_protocol(protocol: str, wire: str) -> None:
@@ -561,6 +706,7 @@ def main() -> None:
         read("crates/medulla-geo/src/geometry.rs"),
         tree("crates/medulla-wire/src/mysql_wire/mod.rs"),
     )
+    check_test_environment_hygiene()
     print("current-only architecture gate passed")
 
 

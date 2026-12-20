@@ -39,11 +39,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import stored_nodes
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from audit import registration_nodes, stored_nodes
+from conftest import TEST_TENANT, request_context
 from fixture_source import FixtureSource
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import _context
+from test_connector_pack_planted import IMPORTER, _context, pack_admin_client
 
 from medulla import (
     ConnectorPackArchiveBuilder,
@@ -151,6 +151,7 @@ async def _journey(
     fixture: FixtureSource,
     client: MedullaClient,
     text: str | None = None,
+    expected_row_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     contract_bytes = _contract_ttl(connector, kind).encode()
     contract_digest = hashlib.sha256(contract_bytes).hexdigest()
@@ -161,6 +162,27 @@ async def _journey(
         SOURCE_ID, _spec(connector, kind)
     )
     assert registered == SOURCE_ID
+
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind, upload, the import and the
+    # source approval run as the provisioned pack-admin importer the binding
+    # names; the foreign-read steps below stay on the caller's client.
+    importer = await pack_admin_client()
+    bind_key = f"r067:{connector}:bind"
+    await importer._send(
+        "ConnectorPack",
+        {
+            "op": {
+                "op": "bind",
+                "request": {
+                    "context": _context(bind_key),
+                    "connector": connector,
+                    "importer": IMPORTER,
+                },
+            }
+        },
+        None,
+        idempotency_key=bind_key,
+    )
 
     # Served ConnectorPack.Import of the pack carrying the one access contract.
     server_entry = ConnectorPackEntryContent(
@@ -193,7 +215,7 @@ async def _journey(
     archive = ConnectorPackArchiveBuilder.build(
         server_entry, [tool_entry, contract_entry]
     )
-    packs = ConnectorPackClient(client)
+    packs = ConnectorPackClient(importer)
     blob = await packs.upload_archive(
         archive, operation_key=f"r067:{connector}:archive"
     )
@@ -205,7 +227,7 @@ async def _journey(
         catalog=_catalog(),
     )
     key = connector_pack_import_key(connector, index.pack_digest, None)
-    imported = await client._send(
+    imported = await importer._send(
         "ConnectorPack",
         {
             "op": {
@@ -314,7 +336,7 @@ async def _journey(
     assert HELD_REFUSAL in str(held), str(held)
 
     # Served ConnectorPackOp::ApproveSource admits the held mapping.
-    approved = await client._send(
+    approved = await importer._send(
         "ConnectorPack",
         {
             "op": {
@@ -334,6 +356,7 @@ async def _journey(
     )
     assert approved["registration"]["approval"] == "approved", approved
     assert approved["registration"]["source_kind"] == kind, approved
+    await importer.close()
 
     # The host opens the bounded read with the admitted receipt.
     open_request["approval"] = approved
@@ -379,12 +402,18 @@ async def _journey(
     )
     assert completed["total_rows"] == len(items), completed
 
-    # The served Uql answers from the bound driver.
+    # The served Uql answers from the bound driver. A bare FOREIGN SCAN
+    # answers every fetched row; a statement that filters the scan (the
+    # native-fact join) answers exactly the rows it selects, named by
+    # `expected_row_ids`.
     answer = await client.query.uql(text, foreign_executions=[execution])
     assert answer["kind"] == "rows", answer
-    assert {row["id"] for row in answer["rows"]} == {item["id"] for item in items}, (
-        answer
+    expected = (
+        {item["id"] for item in items}
+        if expected_row_ids is None
+        else set(expected_row_ids)
     )
+    assert {row["id"] for row in answer["rows"]} == expected, answer
 
     # Stopped fixture: the host's next fetch is refused by the named code and
     # no further row reaches the engine.
@@ -402,12 +431,15 @@ def _run_journey(
     connector: str | None = None,
     native_id: str | None = None,
     text: str | None = None,
+    expected_row_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run one kind's journey and return the served answer it read.
 
     ``native_id`` adds one native ``Note`` node before the journey (the journey then
     starts from, and must end at, that one stored node); ``text`` replaces the
-    ``FOREIGN SCAN`` statement the journey prepares, opens and runs.
+    ``FOREIGN SCAN`` statement the journey prepares, opens and runs;
+    ``expected_row_ids`` names the rows the answer must hold (a filtering
+    statement answers a subset of the fetched rows).
 
     Connector pack heads outlive the per-test graph wipe, so a second journey of
     one kind in the same engine names its own connector (the first import of a
@@ -421,7 +453,8 @@ def _run_journey(
     )
     fixture = FixtureSource(kind, recordings, operations=[OPERATION]).start()
     # The graph holds no row of the source before the journey; the served
-    # query must leave the count unchanged (zero stored source rows).
+    # query must store no row of it after (the journey's own registration
+    # metadata excepted, MEDULLA-CQ-CONN-R067.9).
     if native_id is not None:
         clean_graph.nodes.add(native_id, {"type": "Note"})
     before = stored_nodes(clean_graph)
@@ -438,26 +471,9 @@ def _run_journey(
             verified_context=request_context(),
         )
         try:
-            importer = (
-                "principal:sha256:" + hashlib.sha256(TEST_AGENT_ID.encode()).hexdigest()
+            answers.append(
+                await _journey(kind, connector, fixture, client, text, expected_row_ids)
             )
-            bind_key = f"r067:{connector}:bind"
-            await client._send(
-                "ConnectorPack",
-                {
-                    "op": {
-                        "op": "bind",
-                        "request": {
-                            "context": _context(bind_key),
-                            "connector": connector,
-                            "importer": importer,
-                        },
-                    }
-                },
-                None,
-                idempotency_key=bind_key,
-            )
-            answers.append(await _journey(kind, connector, fixture, client, text))
         finally:
             await client.close()
 
@@ -467,7 +483,11 @@ def _run_journey(
         fixture.close()
 
     after = stored_nodes(clean_graph)
-    assert after == before, "the store holds no row of the source after the query"
+    assert set(before) <= set(after), "the query removed no stored node"
+    # The journey's own RegisterForeignSource writes its MetadataContract
+    # node (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1): registration metadata,
+    # not a row of the source (MEDULLA-CQ-CONN-R067.9).
+    registration_nodes(clean_graph, sorted(set(after) - set(before)))
     return answers[0]
 
 
@@ -700,10 +720,14 @@ def _materialisation_journey(
     # Either way the engine stores no source row: the cache is not the record.
     stored = stored_nodes(clean_graph)
     assert [row for row in stored if "item-1" in str(row)] == [], stored
-    # Only node ids new since the journey began count; the watermark is one node.
+    # Node ids new since the journey began count: the watermark is the
+    # journey's own node, and the journey's own RegisterForeignSource
+    # writes its MetadataContract node (MEDULLA-UNIFIED-DATA-PLANE-
+    # R038.2.1) — registration metadata, not a row of the source
+    # (MEDULLA-CQ-CONN-R067.9, the 8426f4dbbf allowance).
     subjects = set(stored) - set(before)
-    assert subjects <= {f"eg:foreign-source:{MAT_SOURCE}"}, (
-        "only the watermark node may be stored"
+    registration_nodes(
+        clean_graph, sorted(subjects - {f"eg:foreign-source:{MAT_SOURCE}"})
     )
     return first, second
 

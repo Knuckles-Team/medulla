@@ -31,10 +31,10 @@ use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome};
 use medulla_server_api::downtime::FOREGROUND_ACTIVITY;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::DowntimeJobRequest;
-use medulla_work_types::downtime::{
-    DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
+use medulla_work_types_orchestration::downtime::{
+    selection_vocab, DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
 };
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
     NativeControlSchemaVersion,
 };
@@ -110,7 +110,7 @@ pub struct TickKnobs {
 impl TickKnobs {
     /// The knob values installed at startup.
     pub fn installed() -> Self {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             idle_max_rps: knobs.downtime_idle_max_rps,
             idle_quiet_secs: knobs.downtime_idle_quiet_secs,
@@ -334,10 +334,10 @@ pub fn lease_request(job_type: &DowntimeJobType, now_ms: i64) -> CapacityAcquire
     let key = idempotency_key(&job_type.iri, now_ms);
     CapacityAcquireRequest {
         schema_version: NativeControlSchemaVersion::V1,
-        tenant_ref: medulla_server_api::api::persistence::RaftMutationContext::internal_tenant_scope(),
+        tenant_ref: medulla_server_api_knob_config::RaftMutationContext::internal_tenant_scope(),
         work_item_id: job_type.iri.clone(),
         owner_digest:
-            medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint(),
+            medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint(),
         idempotency_key: key,
         priority: LeasePriority::BackgroundIngestion,
         demands: vec![
@@ -467,11 +467,11 @@ fn entry_methods(
             )
         })
         .unwrap_or((0, 0, 0));
-    properties.insert("type".into(), "dw:SelectionEntry".into());
-    properties.insert("dw:jobType".into(), iri.into());
-    properties.insert("dw:priority".into(), priority.into());
-    properties.insert("dw:cpuMs".into(), cpu_ms.into());
-    properties.insert("dw:memoryBytes".into(), memory_bytes.into());
+    properties.insert("type".into(), selection_vocab::SELECTION_ENTRY.into());
+    properties.insert(selection_vocab::JOB_TYPE.into(), iri.into());
+    properties.insert(selection_vocab::PRIORITY.into(), priority.into());
+    properties.insert(selection_vocab::CPU_MS.into(), cpu_ms.into());
+    properties.insert(selection_vocab::MEMORY_BYTES.into(), memory_bytes.into());
     let node_id = format!("{selection_id}/{index}");
     [
         Method::AddNode {
@@ -494,48 +494,51 @@ pub fn selection_methods(
     existing: &[(String, Vec<u8>)],
 ) -> Vec<Method> {
     let count = record.chosen.len() + record.skipped.len();
+    let mut selection = serde_json::Map::new();
+    selection.insert("type".into(), selection_vocab::SELECTION.into());
+    selection.insert(selection_vocab::AT_MS.into(), record.at_ms.into());
+    selection.insert(selection_vocab::ENTRY_COUNT.into(), count.into());
     let mut methods = vec![Method::AddNode {
         node_id: record.selection_id.clone(),
-        properties_msgpack: encode(serde_json::json!({
-            "type": "dw:Selection",
-            "dw:atMs": record.at_ms,
-            "dw:entryCount": count,
-        })),
+        properties_msgpack: encode(serde_json::Value::Object(selection)),
     }];
     let mut index = 0;
     for chosen in &record.chosen {
         let mut properties = serde_json::Map::new();
-        properties.insert("dw:outcome".into(), "chosen".into());
-        properties.insert("dw:jobId".into(), chosen.job_id.clone().into());
-        properties.insert("dw:intent".into(), chosen.intent.clone().into());
+        properties.insert(selection_vocab::OUTCOME.into(), "chosen".into());
+        properties.insert(selection_vocab::JOB_ID.into(), chosen.job_id.clone().into());
+        properties.insert(selection_vocab::INTENT.into(), chosen.intent.clone().into());
         methods.extend(entry_methods(
             &record.selection_id,
             index,
             &chosen.iri,
             catalog,
             properties,
-            "dw:chosen",
+            selection_vocab::CHOSEN,
         ));
         index += 1;
     }
     for skipped in &record.skipped {
         let mut properties = serde_json::Map::new();
-        properties.insert("dw:outcome".into(), "skipped".into());
-        properties.insert("dw:skipReason".into(), skipped.reason.as_str().into());
+        properties.insert(selection_vocab::OUTCOME.into(), "skipped".into());
+        properties.insert(
+            selection_vocab::SKIP_REASON.into(),
+            skipped.reason.as_str().into(),
+        );
         methods.extend(entry_methods(
             &record.selection_id,
             index,
             &skipped.iri,
             catalog,
             properties,
-            "dw:skipped",
+            selection_vocab::SKIPPED,
         ));
         index += 1;
     }
     for (id, bytes) in existing.iter().skip(SELECTIONS_KEPT - 1) {
         let entries = rmp_serde::from_slice::<serde_json::Value>(bytes)
             .ok()
-            .and_then(|props| props["dw:entryCount"].as_u64())
+            .and_then(|props| props[selection_vocab::ENTRY_COUNT].as_u64())
             .unwrap_or(0);
         for entry in 0..entries {
             methods.push(Method::RemoveNode {
@@ -560,7 +563,7 @@ async fn record_selection(
     if record.chosen.is_empty() && record.skipped.is_empty() {
         return;
     }
-    let existing = core.get_nodes_by_label_page("dw:Selection", None, PRUNE_READ);
+    let existing = core.get_nodes_by_label_page(selection_vocab::SELECTION, None, PRUNE_READ);
     let methods = selection_methods(record, catalog, &existing);
     let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
         "downtime-selection",
@@ -568,7 +571,7 @@ async fn record_selection(
         &record.at_ms.to_string(),
     );
     let principal =
-        medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
     let committed = medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             Some(backend),
@@ -577,10 +580,13 @@ async fn record_selection(
                 request_id: 0,
                 principal: Some(&principal),
             },
-            COMMONS,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: COMMONS,
+            },
             &batch_id,
             methods,
-            &medulla_protocol_types::protocol::ResultPayload::Bool(true),
+            &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
         ),
     )
     .await;
@@ -603,11 +609,38 @@ impl TickEffects for StateEffects {
         request: CapacityAcquireRequest,
     ) -> EffectFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            let fname = medulla_kernel::persist::sanitize(COMMONS);
-            let receipt = self
-                .backend
-                .commit_capacity_lease(&fname, Method::AcquireCapacity { request })
-                .await?;
+            // The commit admits a maintenance batch in the commons scope: it runs under that
+            // graph's lane and publishes at the version it made authoritative. The commit
+            // runs as its own task, so the bound below can refuse this lease with a typed
+            // retryable error without cancelling a commit that is already in flight: a
+            // commit that lands after the bound still holds the lane until it has published
+            // its version, so no other writer reads the scope between the commit and its
+            // publication. A retry carries the same idempotency key and replays the lease.
+            let bound = std::time::Duration::from_secs(10);
+            let retry = || {
+                format!(
+                    "{}: the capacity ledger did not answer within {}s; retry the lease",
+                    medulla_types_contract::contract::EngineErrorCode::EngineUnavailable.as_str(),
+                    bound.as_secs()
+                )
+            };
+            let state = Arc::clone(&self.state);
+            let backend = Arc::clone(&self.backend);
+            let commit = tokio::spawn(async move {
+                medulla_server_api::batch_compile::commit_capacity_lease_published(
+                    &state,
+                    &backend,
+                    COMMONS,
+                    Method::AcquireCapacity { request },
+                )
+                .await
+            });
+            let receipt = tokio::time::timeout(bound, commit)
+                .await
+                .map_err(|_| retry())?
+                .map_err(|error| {
+                    format!("INTERNAL: the capacity lease commit stopped: {error}")
+                })??;
             let result: CapacityAcquireResult = rmp_serde::from_slice(&receipt)
                 .map_err(|error| format!("capacity receipt is unreadable: {error}"))?;
             Ok(matches!(
@@ -625,6 +658,9 @@ impl TickEffects for StateEffects {
             let jobs = medulla_server_ops::api::ingest::jobs_seam(&self.state)
                 .await
                 .ok_or_else(|| "INTERNAL: jobs surface unavailable".to_string())?;
+            // The worker pool starts on the first job request otherwise, so a quiet engine
+            // would hold the job Submitted for ever.
+            medulla_h_jobs::jobs::ensure_colocated_workers(&self.state).await?;
             jobs.submit_downtime_job(&self.persist_dir, &request)
         })
     }
@@ -951,7 +987,8 @@ mod tests {
 
         let first = tick(1_000_000).await;
         record_selection(&core, &backend, &first, &catalog).await;
-        let page = medulla_h_jobs::scheduler_config::selection_page(&core, None, 1);
+        let page =
+            medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
         assert_eq!(page.next_after, None);
         assert_eq!(page.selections.len(), 1);
         let selection = &page.selections[0];
@@ -969,7 +1006,7 @@ mod tests {
             record_selection(&core, &backend, &record, &catalog).await;
         }
         assert_eq!(
-            core.get_nodes_by_label_page("dw:Selection", None, 2_000)
+            core.get_nodes_by_label_page(selection_vocab::SELECTION, None, 2_000)
                 .len(),
             SELECTIONS_KEPT
         );

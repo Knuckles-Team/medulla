@@ -46,38 +46,33 @@
 //! retry attempts, whereas an expired publication lease safely replays the same
 //! deterministic claim batch without recomputing or discarding the staged result.
 
+#[cfg(any(test, feature = "raft"))]
 use medulla_kernel::lock_recovery::{LockRecovery, WriteRecovery};
-use std::collections::{BTreeMap, HashMap};
+#[cfg(any(test, feature = "raft"))]
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::RwLock;
 
+#[cfg(any(test, feature = "raft"))]
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::model::InputSnapshotHandle;
 use medulla_jobs::store::{JobStore, SubmitSpec};
-use medulla_types::contract::Nonce;
-use medulla_types::schedule_machine::ScheduleEvent;
+use medulla_types_contract::contract::Nonce;
+use medulla_types_contract::schedule_machine::ScheduleEvent;
 use medulla_work_types::jobs::JobKind;
 use medulla_work_types::jobs::JobOp;
 use medulla_work_types::jobs::SubmitJobSpec;
 
-#[cfg(feature = "program-optimization")]
-use medulla_modality::{OpaqueRef, PolicyEnvelope};
-#[cfg(feature = "program-optimization")]
-use medulla_program::ProgramRevisionIdentity;
-
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
-
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 /// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
 /// version from `medulla-version`.
 const CODE_VERSION: &str = medulla_version::VERSION;
 /// Stable runtime/feature contract recorded in result reproducibility lineage.
 const ENV_VERSION: &str = "eg-jobs-v1";
-const MAX_JOB_INPUT_BYTES: usize = 16 * 1024 * 1024;
-const MAX_JOB_INPUT_ITEMS: usize = 1_000_000;
 #[cfg(feature = "raft")]
 const JOB_PUBLICATION_PLAN_VERSION: u16 = 1;
 #[cfg(feature = "raft")]
@@ -86,60 +81,28 @@ const MAX_JOB_PUBLICATION_PLAN_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(test)]
 mod association_hash_tests;
 mod core;
-mod data_plane_write;
-mod dataset_profile;
-mod downtime_complete;
 mod downtime_worker;
-mod executor_analytical;
-mod executor_claim;
-mod executor_dispatch;
 mod executor_loop;
-mod executor_profile;
-#[cfg(feature = "program-optimization")]
-mod executor_program;
-mod executor_quality;
-mod executor_query_log;
-mod executor_usage_cluster;
 #[cfg(test)]
 mod graph_tests;
-mod helpers;
 mod host_capabilities;
-mod job_authority;
-#[cfg(feature = "knowledge-batch")]
-mod native_validation;
-mod prelude_jobs;
-mod prelude_server;
-mod prelude_std;
-pub mod sensitive_claims;
-// The program-optimization handler, its result governance and its typed
-// results are built only behind program optimization.
-#[cfg(feature = "program-optimization")]
-mod program_validation;
+#[cfg(feature = "raft")]
 mod publication;
-mod results_association;
-#[cfg(feature = "program-optimization")]
-mod results_program;
 mod schedule_tick;
 mod schedules;
 pub use schedules::schedule_node_operation;
-#[cfg(feature = "program-optimization")]
-mod score_source;
 mod submit;
 mod worker_publish;
 mod worker_requests;
-mod worker_validation;
-
 /// The tenant and actor of every downtime job.
 const DOWNTIME_TENANT: &str = "__engine__";
 const DOWNTIME_ACTOR: &str = "engine:downtime";
 /// The capability a worker names to lease downtime work.
 const DOWNTIME_CAPABILITY: &str = "downtime";
 
-pub use downtime_complete::downtime_output_result;
-
+/// The tenant and actor of every downtime job.
 /// Jobs handler behaviour installed on the seam registry's `jobs` slot.
 pub struct JobsSeam;
-
 impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
     fn register_downtime_intents(&self, persist_dir: &Option<String>) -> Result<(), String> {
         let store = core::job_store(persist_dir.as_deref())?;
@@ -171,7 +134,9 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
         let spec = medulla_jobs::TaskSubmit {
             tenant: write.tenant.to_string(),
             actor: write.actor.to_string(),
-            tenant_capability: crate::task_queue::tenant_capability(write.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+                write.tenant,
+            ),
             queue: write.queue.to_string(),
             kind: write.kind.to_string(),
             payload_ref: write.payload.to_string(),
@@ -310,43 +275,31 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
         core::knowledge_stream_result(persist_dir, graph, job_id).map(|(_job, result)| result)
     }
 }
-use core::{
-    compile_job_batch, job_record, job_response, job_store, owned_job, parse_algorithm,
-    reproducibility_manifest,
-};
-use executor_analytical::*;
-#[cfg(feature = "jobs")]
-use executor_claim::*;
-use executor_dispatch::*;
+
+/// Jobs handler behaviour installed on the seam registry's `jobs` slot.
+use core::{compile_job_batch, job_record, job_response, job_store, owned_job};
 use executor_loop::*;
-use executor_profile::{check_profile_submit, execute_profile_claim, ProfileTarget};
+#[cfg(feature = "jobs")]
+use medulla_h_jobs_executor_quality::jobs::executor_claim::*;
+use medulla_h_jobs_executor_quality::jobs::executor_profile::check_profile_submit;
+use medulla_h_jobs_executor_quality::jobs::helpers::*;
 #[cfg(feature = "program-optimization")]
-use executor_program::*;
-use executor_quality::{execute_quality_claim, QualityTarget};
-use executor_query_log::*;
-use executor_usage_cluster::*;
-use helpers::*;
-#[cfg(feature = "knowledge-batch")]
-use native_validation::*;
+use medulla_h_jobs_executor_quality::jobs::program_validation::*;
+use medulla_h_jobs_executor_quality::jobs::publication::publish_staged_result;
 #[cfg(feature = "program-optimization")]
-use program_validation::*;
+use medulla_h_jobs_executor_quality::jobs::score_source;
+use medulla_h_jobs_executor_quality::jobs::worker_validation::*;
 #[cfg(feature = "raft")]
 use publication::prepare_consensus_job_publication;
-use publication::publish_staged_result;
 #[cfg(feature = "raft")]
 pub use publication::{
     apply_consensus_job_publication_commit, apply_consensus_job_publication_finalize,
     build_job_publication_commands, decode_prepared_job_publication,
     validate_job_publication_commit, PreparedJobPublication,
 };
-use results_association::*;
-#[cfg(feature = "program-optimization")]
-use results_program::*;
 use submit::*;
 use worker_publish::*;
 use worker_requests::*;
-use worker_validation::*;
-
 /// Classify a job-store refusal: a lifecycle transition the job's state forbids
 /// is a conflict, an unknown job is invalid input, and a store fault is internal.
 pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
@@ -359,10 +312,10 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
         medulla_jobs::JobError::InvalidTransition { .. } => "CONFLICT",
         medulla_jobs::JobError::NotFound(_) => "INVALID_ARGUMENT",
         medulla_jobs::JobError::ClaimPaced => {
-            medulla_types::contract::ServerErrorCode::ClaimPaced.as_str()
+            medulla_types_contract::contract::ServerErrorCode::ClaimPaced.as_str()
         }
         medulla_jobs::JobError::PriorityOutOfRange(_) => {
-            medulla_types::contract::ServerErrorCode::PriorityOutOfRange.as_str()
+            medulla_types_contract::contract::ServerErrorCode::PriorityOutOfRange.as_str()
         }
         // A lost optimistic-concurrency race is a retryable conflict, not a fault.
         medulla_jobs::JobError::Redb(message) if message.contains("WRITE_CONFLICT") => "CONFLICT",
@@ -371,7 +324,16 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
     };
     format!("{code}: {error}")
 }
-
+/// Start the colocated worker pool (and with it the one downtime worker) when it is not
+/// running and the engine is not clustered. The downtime scheduler tick calls it before it
+/// submits a job, so a downtime job is claimed on an engine that has served no job request
+/// (MEDULLA-DURABLE-KERNEL-R101.7).
+pub async fn ensure_colocated_workers(state: &Arc<RwLock<ServerState>>) -> Result<(), String> {
+    resolve_job_store(state, 0)
+        .await
+        .map(|_| ())
+        .map_err(|response| response.refusal_text().unwrap_or_default())
+}
 /// The process's job store, for the `MutationOutbox` operator surface (X10).
 pub(crate) async fn outbox_job_store(
     state: &Arc<RwLock<ServerState>>,
@@ -380,7 +342,6 @@ pub(crate) async fn outbox_job_store(
         .await
         .map_err(|response| response.refusal_text().unwrap_or_default())
 }
-
 /// Handle `Method::AnalyticsJob { op }` (CONCEPT:INT-P2-1). Self-contained: resolves
 /// its own `JobStore` + (for `Submit`/`Resume`) the target `GraphCore` off `state`,
 /// so the dispatch shell can call this directly with no per-graph routing.
@@ -556,7 +517,7 @@ pub async fn handle(
                 exclusion_group,
                 min_spacing_s,
             };
-            schedules::create(schedule_call(), graph, name, spec, task_kind, policy).await
+            schedules::create_schedule(schedule_call(), graph, name, spec, task_kind, policy).await
         }
         JobOp::ScheduleGet { graph, name } => schedules::get(schedule_call(), graph, name).await,
         JobOp::ScheduleUpdate {
@@ -616,7 +577,6 @@ pub async fn handle(
     refresh_job_metrics(&store);
     response
 }
-
 fn handle_status_op(
     store: &JobStore,
     req_id: u64,
@@ -624,38 +584,35 @@ fn handle_status_op(
     job_id: &str,
 ) -> Response {
     match owned_job(store, authority, job_id) {
-        Ok(job) => {
-            job_response::<medulla_protocol_types::result_contract::coordination::JobStatus>(
-                req_id, &job,
-            )
-        }
+        Ok(job) => job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobStatus,
+        >(req_id, &job),
         Err(error) => Response::err(req_id, error),
     }
 }
-
+#[cfg(any(test, feature = "raft"))]
 async fn resolve_core_ref(
     state: &Arc<RwLock<ServerState>>,
     graph_ref: &str,
 ) -> Option<(
     String,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
     Arc<GraphCore>,
 )> {
     let s = state.read().await;
     resolve_opaque_graph_ref(&s.registry, graph_ref)
 }
-
 /// Process-wide `native_opaque_ref("graph", name) -> name` reverse index for
 /// [`resolve_opaque_graph_ref`]. A small accessor (rather than an inline
 /// function-local `static`, the pattern this file's own `job_store` and
 /// `query.rs`'s `TENSOR_STORE` otherwise use) so the architecture test in
 /// `jobs_read_rls_architecture.rs`/`resolve_core_ref_tests` below can exercise
 /// cache-hit, cache-miss, and stale/poisoned-entry self-healing directly.
+#[cfg(any(test, feature = "raft"))]
 fn opaque_graph_ref_index() -> &'static std::sync::RwLock<HashMap<String, String>> {
     static INDEX: OnceLock<std::sync::RwLock<HashMap<String, String>>> = OnceLock::new();
     INDEX.get_or_init(|| std::sync::RwLock::new(HashMap::new()))
 }
-
 /// [`resolve_core_ref`]'s actual lookup, decoupled from `ServerState`/
 /// `tokio::sync::RwLock` so it is directly unit-testable against a bare
 /// `GraphRegistry`.
@@ -682,12 +639,13 @@ fn opaque_graph_ref_index() -> &'static std::sync::RwLock<HashMap<String, String
 /// a wasted rescan, never resolve to the wrong graph (see
 /// `resolve_core_ref_tests::a_poisoned_cache_entry_can_only_waste_a_rescan_never_resolve_the_wrong_graph`
 /// and `..._a_deleted_graphs_stale_cache_entry_resolves_to_none_not_a_wrong_graph`).
+#[cfg(any(test, feature = "raft"))]
 fn resolve_opaque_graph_ref(
     registry: &medulla_core::registry::GraphRegistry,
     graph_ref: &str,
 ) -> Option<(
     String,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
     Arc<GraphCore>,
 )> {
     let index = opaque_graph_ref_index();
@@ -725,7 +683,6 @@ fn resolve_opaque_graph_ref(
 #[cfg(test)]
 #[path = "jobs_read_rls_architecture.rs"]
 mod jobs_read_rls_architecture;
-
 /// L-RLS-2 (§9 #10 next-level-analysis): does executing `kind` read graph
 /// node/edge property data server-side, and therefore need its `GraphCore`
 /// routed through [`GraphReadAuthority::project_core`]/`filter_view`
@@ -780,7 +737,6 @@ fn reads_graph_rows_server_side(kind: &JobKind) -> bool {
         JobKind::Dispatch { .. } => false,
     }
 }
-
 async fn handle_submit(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -866,84 +822,6 @@ async fn handle_submit(
     )
     .await
 }
-
-#[cfg(feature = "program-optimization")]
-fn staged_program_promotion(
-    job: &medulla_jobs::AnalyticsJob,
-) -> Result<Option<ProgramRevisionIdentity>, String> {
-    let output = job
-        .output
-        .as_ref()
-        .ok_or_else(|| "program publication has no staged result".to_string())?;
-    let mut selected = false;
-    let mut identity = None;
-    for row in &output.rows {
-        let row_selected = row
-            .get("selected")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        let value = row
-            .get("promotion_identity")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null);
-        if !row_selected {
-            if !value.is_null() {
-                return Err(
-                    "program promotion identity is attached to an unselected row".to_string(),
-                );
-            }
-            continue;
-        }
-        if selected {
-            return Err("program result has multiple selected rows".to_string());
-        }
-        selected = true;
-        if value.is_null() {
-            return Err("selected program row is missing promotion identity".to_string());
-        }
-        identity = Some(staged_program_identity(row, value)?);
-    }
-    Ok(identity)
-}
-
-#[cfg(feature = "program-optimization")]
-fn staged_program_identity(
-    row: &BTreeMap<String, serde_json::Value>,
-    value: serde_json::Value,
-) -> Result<ProgramRevisionIdentity, String> {
-    let parsed: ProgramRevisionIdentity = serde_json::from_value(value)
-        .map_err(|error| format!("program promotion identity is invalid: {error}"))?;
-    parsed
-        .validate()
-        .map_err(|error| format!("program promotion identity is invalid: {error}"))?;
-    if row.get("id").and_then(serde_json::Value::as_str) != Some(parsed.candidate_ref.as_str())
-        || row.get("program_ref").and_then(serde_json::Value::as_str)
-            != Some(parsed.program_ref.as_str())
-    {
-        return Err("program promotion identity does not match its selected row".to_string());
-    }
-    let row_policy = row
-        .get("policy")
-        .cloned()
-        .ok_or_else(|| "selected program row is missing policy binding".to_string())?;
-    let row_policy: PolicyEnvelope = serde_json::from_value(row_policy)
-        .map_err(|error| format!("selected program policy binding is invalid: {error}"))?;
-    let row_tool_policy_ref = row
-        .get("tool_policy_ref")
-        .and_then(serde_json::Value::as_str);
-    let row_model_profile_ref = row
-        .get("model_profile_ref")
-        .and_then(serde_json::Value::as_str);
-    if row_policy != parsed.policy
-        || row_tool_policy_ref != parsed.tool_policy_ref.as_ref().map(OpaqueRef::as_str)
-        || row_model_profile_ref != parsed.model_profile_ref.as_ref().map(OpaqueRef::as_str)
-    {
-        return Err(
-            "program promotion identity does not match its policy/model bindings".to_string(),
-        );
-    }
-    Ok(parsed)
-}
 /// What a governed submit binds besides its kind: the admitting policy, the
 /// declared purpose, and the worker capabilities the job requires (a job kind
 /// that needs more capabilities adds them here).
@@ -955,7 +833,6 @@ pub struct JobGovernance<'a> {
     pub score_rows: Option<&'a medulla_program::corpus::StoredScoreSet>,
     pub required_capabilities: &'a mut Vec<String>,
 }
-
 pub fn govern_job_kind(
     authority: &CarrierAuthority,
     req_id: u64,
@@ -1019,7 +896,6 @@ pub fn govern_job_kind(
         }
     }
 }
-
 /// The rest of a Submit, once the target graph/access and placement
 /// constraints have checked out: govern the job kind, encode/hash the input,
 /// build the durable SubmitSpec, and apply the batch.
@@ -1084,7 +960,6 @@ async fn finalize_submit(
     );
     finish_job_submit(store, req_id, submit_spec, &batch, committed_at_ms)
 }
-
 /// Encode a submit's governed `JobKind` as the durable input payload.
 fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box<Response>> {
     rmp_serde::to_vec_named(governed_kind).map_err(|error| {
@@ -1094,7 +969,6 @@ fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box
         ))
     })
 }
-
 /// Apply the durably-compiled submit batch and respond with the resulting job.
 fn finish_job_submit(
     store: &Arc<JobStore>,
@@ -1105,12 +979,11 @@ fn finish_job_submit(
 ) -> Response {
     match store.submit_batch(submit_spec, batch, committed_at_ms) {
         Ok((job, _replayed)) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobSubmit,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobSubmit,
         >(req_id, &job),
         Err(e) => Response::err(req_id, job_refusal(&e)),
     }
 }
-
 async fn handle_resume(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -1127,18 +1000,19 @@ async fn handle_resume(
     let _ = (state, store);
     let _replayed = replayed;
 
-    job_response::<medulla_protocol_types::result_contract::coordination::JobResume>(req_id, &job)
+    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(
+        req_id, &job,
+    )
 }
-
 /// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
 /// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the
 /// job is absent.
 pub fn observe_downtime_job(
     persist_dir: Option<&str>,
     job_id: &str,
-) -> Option<medulla_work_types::downtime::DowntimeJobObservation> {
+) -> Option<medulla_work_types_orchestration::downtime::DowntimeJobObservation> {
     use medulla_jobs::model::JobState;
-    use medulla_work_types::downtime::{DowntimeJobObservation, DowntimeJobState};
+    use medulla_work_types_orchestration::downtime::{DowntimeJobObservation, DowntimeJobState};
 
     let store = core::job_store(persist_dir).ok()?;
     let job = store.get(job_id).ok()?;
@@ -1179,7 +1053,6 @@ pub fn observe_downtime_job(
             .map(|usage| usage.cpu_ms),
     })
 }
-
 #[cfg(test)]
 mod read_rls_tests {
     use super::*;

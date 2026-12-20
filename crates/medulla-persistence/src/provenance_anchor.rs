@@ -106,7 +106,8 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
         // Serialize the maintenance commit and its serving-version publication
         // with ordinary graph writes. The captured entry may have been retired
         // while this sweep waited for the lane.
-        let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(&name).await;
+        let _mutation_guard =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&name).await;
         if !state
             .read()
             .await
@@ -153,7 +154,12 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
                 // The admitted maintenance group advances this graph exactly
                 // once. Publish only after that transaction is durable; an
                 // unchanged root or failed commit must not move the RAM fence.
-                core.mark_dirty();
+                medulla_server_api::batch_compile::publish_committed_version(
+                    &persistence,
+                    &fname,
+                    &core,
+                )
+                .await;
                 anchored += 1;
                 tracing::info!(
                     graph = %name,

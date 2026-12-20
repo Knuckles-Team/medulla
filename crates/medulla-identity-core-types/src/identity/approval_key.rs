@@ -58,7 +58,8 @@ impl ApprovalKeyBinding {
         Ok(bytes)
     }
 
-    pub(crate) fn validate(&self) -> Result<(), IdentityRefusal> {
+    /// Validate the request fields before the store reads or writes any key.
+    pub fn validate(&self) -> Result<(), IdentityRefusal> {
         super::text::identifier(&self.key_id)?;
         super::validate_principal_id(&self.principal_id)?;
         super::text::bounded(&self.tenant, super::text::MAX_ID_BYTES)?;

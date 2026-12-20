@@ -8,10 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlag,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
 };
 
 /// Most bytes one proposed body holds.
@@ -284,8 +284,11 @@ pub struct CurationAdmitted {
     pub proposal_id: String,
     /// The id of the revision the proposal was recorded as.
     pub revision_id: String,
-    /// The stage the revision stands at.
-    pub stage: String,
+    /// The stage the revision stands at, as its stored text. The wire key
+    /// stays `stage` (MEDULLA-CONTRACT-R063): the stage machine lives in a
+    /// crate above this one, so the answer renders its text.
+    #[serde(rename = "stage")]
+    pub revision_stage: String,
     /// The receipt id every node and edge of the proposal shares.
     pub receipt_id: String,
 }
@@ -298,7 +301,7 @@ pub struct FlagStateRow {
     /// The flag.
     pub flag_id: String,
     /// Its state.
-    pub state: medulla_decision_statistical_types::knowledge_flag::FlagState,
+    pub state: medulla_decision_knowledge_flag::knowledge_flag::FlagState,
 }
 
 /// What `Status` answers.
@@ -308,8 +311,10 @@ pub struct FlagStateRow {
 pub struct CurationStatus {
     /// The proposal id.
     pub proposal_id: String,
-    /// The stage of its revision.
-    pub stage: String,
+    /// The stage of its revision, as its stored text; the wire key stays
+    /// `stage` (MEDULLA-CONTRACT-R063), for the reason on [`CurationAdmitted`].
+    #[serde(rename = "stage")]
+    pub revision_stage: String,
     /// The addressed flags and their states after this read.
     pub flags: Vec<FlagStateRow>,
     /// The flags this read moved to `Curated`.

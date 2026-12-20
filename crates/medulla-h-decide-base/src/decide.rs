@@ -19,9 +19,6 @@ pub mod shape;
 // decision executor, the NL template binding and the two admin jobs.
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod candidates;
-#[cfg(feature = "decide")]
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod connector_points;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -30,13 +27,8 @@ pub mod drift_registry;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod family;
 #[cfg(feature = "decide")]
-pub mod features;
-#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod prompt_candidates;
-#[cfg(feature = "decide")]
-#[cfg(feature = "decide")]
-pub use family::task_context::read_task_context;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_adapter_lo;
@@ -143,8 +135,6 @@ pub mod stat_placement;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_placement_plan;
-#[cfg(feature = "decide")]
-mod stat_thought_search;
 // MEDULLA-DECISION-ENGINE-R140.104: the trajectory decisions of a task plan.
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -187,10 +177,10 @@ pub async fn handle_revision_proposal_list(
     _state: &SharedState,
     req_id: u64,
     _graph: &str,
-    _verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    _verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     _request: medulla_decision_outcome_types::decision::revision_list::RevisionProposalListRequest,
-) -> medulla_protocol_types::protocol::Response {
-    medulla_protocol_types::protocol::Response::err(
+) -> medulla_protocol_types_result_contract::support_04::Response {
+    medulla_protocol_types_result_contract::support_04::Response::err(
         req_id,
         "RevisionProposalList requires the `decide` feature",
     )

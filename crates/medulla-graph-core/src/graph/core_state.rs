@@ -33,7 +33,7 @@ impl GraphCore {
             path_index_store: RwLock::new(None),
             index_manager: crate::index::IndexManager::with_default_indexes(),
             read_through: RwLock::new(None),
-            node_bloom: RwLock::new(crate::bloom::NodeBloomFilter::default()),
+            node_bloom: RwLock::new(medulla_graph_durable_tier::bloom::NodeBloomFilter::default()),
             bloom_complete: std::sync::atomic::AtomicBool::new(false),
             index_stamps: IndexStamps::default(),
             index_rebuilds: std::sync::atomic::AtomicU64::new(0),
@@ -59,7 +59,20 @@ impl GraphCore {
             node_history: NodeHistory::default(),
             version_commits: VersionCommitLog::default(),
             ledger_dropped_total: std::sync::atomic::AtomicU64::new(0),
+            index_policy: IndexPolicy::from_env(),
         }
+    }
+
+    /// Replace the bounded-index policy this graph was composed with (MEDULLA-CONTRACT-R076.1).
+    #[must_use]
+    pub fn with_index_policy(mut self, policy: IndexPolicy) -> Self {
+        self.index_policy = policy;
+        self
+    }
+
+    /// The bounded-index policy this graph indexes under.
+    pub fn index_policy(&self) -> &IndexPolicy {
+        &self.index_policy
     }
 
     /// The version-keyed query-result cache (CONCEPT:MEDULLA-KG.coordination.distributed-cache-coherence). The query handlers

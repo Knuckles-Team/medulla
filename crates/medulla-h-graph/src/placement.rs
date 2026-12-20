@@ -28,9 +28,9 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::cluster::PlacementRouteWire;
+use medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::PlacementRouteSchemaVersion;
 use medulla_server_api::state::ServerState;
 
@@ -75,22 +75,22 @@ fn route_response(
     }
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::PlacementRoute>(
-            PlacementRouteWire {
-                schema_version: PlacementRouteSchemaVersion::V1,
-                route_id: format!("request:{req_id}"),
-                tenant_ref,
-                partition_ref,
-                authoritative: true,
-                placed,
-                group,
-                epoch,
-                fencing_token: group,
-                stale: client_epoch < epoch,
-                leader_ref: None,
-                endpoints,
-            },
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::PlacementRoute,
+        >(PlacementRouteWire {
+            schema_version: PlacementRouteSchemaVersion::V1,
+            route_id: format!("request:{req_id}"),
+            tenant_ref,
+            partition_ref,
+            authoritative: true,
+            placed,
+            group,
+            epoch,
+            fencing_token: group,
+            stale: client_epoch < epoch,
+            leader_ref: None,
+            endpoints,
+        }),
     )
 }
 
@@ -259,8 +259,12 @@ async fn handle_assign(
     match multi.placement_assign(&tenant, group).await {
         Ok(epoch) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::cluster::PlacementAssign>(
-                medulla_protocol_types::result_contract::cluster::PlacementEpoch { epoch },
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementAssign,
+            >(
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementEpoch {
+                    epoch,
+                },
             ),
         ),
         Err(error) => Response::err(req_id, error),
@@ -292,8 +296,8 @@ async fn handle_placement_admin_op(
 #[cfg(feature = "raft")]
 fn placement_move_result(
     report: &medulla_raft::raft::reshard::PlacementMoveReport,
-) -> medulla_protocol_types::result_contract::cluster::PlacementMoveResult {
-    medulla_protocol_types::result_contract::cluster::PlacementMoveResult {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::PlacementMoveResult {
+    medulla_protocol_types_result_contract::result_contract::cluster::PlacementMoveResult {
         tenant: report.tenant.clone(),
         range: report.range,
         target: report.target,
@@ -302,7 +306,7 @@ fn placement_move_result(
             .graphs
             .iter()
             .map(
-                |graph| medulla_protocol_types::result_contract::cluster::GroupReshardResult {
+                |graph| medulla_protocol_types_result_contract::result_contract::cluster::GroupReshardResult {
                     graph: graph.graph.clone(),
                     from_group: graph.from_group,
                     to_group: graph.to_group,
@@ -336,9 +340,9 @@ async fn handle_move(
     {
         Ok(report) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::cluster::PlacementMove>(
-                placement_move_result(&report),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementMove,
+            >(placement_move_result(&report)),
         ),
         Err(error) => Response::err(req_id, error),
     }
@@ -359,7 +363,7 @@ async fn handle_abort_move(
         Ok(()) => Response::ok(
             req_id,
             ResultPayload::scalar::<
-                medulla_protocol_types::result_contract::cluster::PlacementAbortMove,
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementAbortMove,
             >(true),
         ),
         Err(error) => Response::err(req_id, error),
@@ -367,6 +371,8 @@ async fn handle_abort_move(
 }
 
 #[cfg(feature = "raft")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -380,6 +386,7 @@ pub async fn try_handle(
 }
 
 #[cfg(not(feature = "raft"))]
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     _state: &Arc<RwLock<ServerState>>,
     req_id: u64,

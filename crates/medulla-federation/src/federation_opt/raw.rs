@@ -13,20 +13,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_exec::rowset::{RowSet, TextChannels};
+use medulla_exec_incremental::rowset::{RowSet, TextChannels};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_query_types::wire::Op;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
-use super::budget::refusal;
 use super::mcp::{registered_port, RawToolCall, SharedPort};
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
-use super::session::FederationSession;
-use super::trace::{FetchStrategy, FragmentTrace, RawScanReceipt};
-use crate::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::budget::refusal;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{
+    FetchStrategy, FragmentTrace, RawScanReceipt,
+};
 
 /// The tool that finds candidate ids for a text query.
 pub const RAW_SEARCH: &str = "raw_search";
@@ -61,7 +63,7 @@ struct ScanCost {
 pub(crate) fn resolve_raw(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Option<RawRemote> {
     let (spec, name) = match spec {
         ForeignSourceSpec::Named { name } => (registry?.spec(name)?, Some(name.as_str())),
@@ -249,7 +251,7 @@ pub(crate) fn raw_scan(
 mod tests {
     use super::*;
     use crate::federation_opt::mcp::{ConnectorRowSource, RawToolAnswer};
-    use medulla_exec::budget::FederationBudget;
+    use medulla_exec_incremental::budget::FederationBudget;
     use std::sync::{Arc, Mutex};
 
     /// A loopback connector: three documents, each search scans 4 KiB, each check 1 KiB and

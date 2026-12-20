@@ -22,9 +22,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_ann_codes::semantic_index_service::{
-    EngineStageArtifact, EngineStageInput, SemanticIndexService,
-};
 use medulla_h_retrieve::semantic_index_runtime::graph_source::{
     graph_source_entity_id, GraphSourceSnapshot,
 };
@@ -39,10 +36,11 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::knob_config::knobs;
+use medulla_semantic_index_service::{EngineStageArtifact, EngineStageInput, SemanticIndexService};
 use medulla_server_api::state::{SemanticWake, ServerState};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_transaction::OutboxClaimBudget;
 use sha2::{Digest, Sha256};
 use tokio::sync::{RwLock, Semaphore};
@@ -271,7 +269,7 @@ where
 async fn served_tenant_scope(state: &SharedState) -> Option<String> {
     let current = state.read().await;
     let policy = current.context.request_policy().ok()?;
-    Some(medulla_server_api::carrier::tenant_scope_of(
+    Some(medulla_types::tenant_identity::tenant_scope_of(
         &policy.expected_tenant,
     ))
 }
@@ -291,20 +289,22 @@ async fn bound_space(
 
 /// The bound text embedder: the state's own when its harness injected one, else the process-wide
 /// one, else none.
-struct StaticEmbedder(&'static dyn medulla_exec::exec::TextEmbedder);
+struct StaticEmbedder(&'static dyn medulla_exec_incremental::exec::TextEmbedder);
 
-impl medulla_exec::exec::TextEmbedder for StaticEmbedder {
+impl medulla_exec_incremental::exec::TextEmbedder for StaticEmbedder {
     fn embed(&self, text: &str) -> Result<Vec<f32>, String> {
         self.0.embed(text)
     }
 }
 
-async fn bound_embedder(state: &SharedState) -> Option<Arc<dyn medulla_exec::exec::TextEmbedder>> {
+async fn bound_embedder(
+    state: &SharedState,
+) -> Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>> {
     if let Some(bound) = state.read().await.text_embedder_override.clone() {
         return Some(bound.embedder);
     }
     medulla_server_ops::api::query_txn::query_support::uql_text_embedder().map(|embedder| {
-        Arc::new(StaticEmbedder(embedder)) as Arc<dyn medulla_exec::exec::TextEmbedder>
+        Arc::new(StaticEmbedder(embedder)) as Arc<dyn medulla_exec_incremental::exec::TextEmbedder>
     })
 }
 
@@ -378,7 +378,7 @@ fn binding_authority(
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         claims,
         format!("{SERVICE_ACTOR}-session"),
-        Some(medulla_types::contract::Nonce::minted()),
+        Some(medulla_types_contract::contract::Nonce::minted()),
     );
     CarrierAuthority::from_verified(&context)
 }
@@ -390,7 +390,7 @@ struct BindingRun {
     port: AuthorizedSqlSourceReadPort,
     /// Source entity id to the entity's text at the snapshot the pass read.
     texts: HashMap<String, String>,
-    embedder: Option<Arc<dyn medulla_exec::exec::TextEmbedder>>,
+    embedder: Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>>,
 }
 
 /// Serve every binding of one graph: admit its wakeups, then claim and complete its stages.
@@ -491,7 +491,7 @@ async fn begin_build(
                 now_ms(),
                 SERVICE_ACTOR,
                 &key,
-                medulla_types::contract::Nonce::minted(),
+                medulla_types_contract::contract::Nonce::minted(),
             )
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -524,7 +524,7 @@ async fn prepare_binding(
     wake: &SemanticWake,
     persist_dir: &std::path::Path,
     entry: &TargetBinding,
-    embedder: Option<Arc<dyn medulla_exec::exec::TextEmbedder>>,
+    embedder: Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>>,
 ) -> Result<Option<BindingRun>, String> {
     let service = match existing_semantic_service(persist_dir, &entry.tenant, &entry.binding_id) {
         Ok(service) => service,
@@ -639,7 +639,11 @@ async fn read_snapshot(
     state: &SharedState,
     selector: &medulla_index_types::semantic_index::GraphTextPropertyRef,
 ) -> Result<GraphSourceSnapshot, String> {
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, &selector.graph_id).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+        state,
+        &selector.graph_id,
+    )
+    .await;
     let core = state
         .read()
         .await
@@ -647,7 +651,7 @@ async fn read_snapshot(
         .get(&selector.graph_id)
         .map(|entry| entry.core.clone())
         .ok_or_else(|| "graph_not_found".to_string())?;
-    medulla_server_router_arms::dispatch::router::graph_source::scan_graph_source(
+    medulla_server_router_arms_request_boundary::dispatch::router::graph_source::scan_graph_source(
         &core,
         selector,
         |_, _| true,

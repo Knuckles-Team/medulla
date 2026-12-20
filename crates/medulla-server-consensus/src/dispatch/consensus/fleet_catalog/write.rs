@@ -14,13 +14,11 @@ use medulla_catalog_types::{
     fleet_catalog::FleetOverrideSetRequest, fleet_catalog::FleetWriteDisposition,
     fleet_catalog::FleetWriteReceipt,
 };
-use medulla_protocol_types::result_contract::MethodResult;
-use medulla_protocol_types::{
-    result_contract::cluster::FleetCatalogClearOverride,
-    result_contract::cluster::FleetCatalogRecordDiscovery,
-    result_contract::cluster::FleetCatalogSetOverride,
-};
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogClearOverride;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogRecordDiscovery;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogSetOverride;
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use serde::Serialize;
 
 use super::super::registry::REGISTRY_GRAPH;
@@ -226,7 +224,7 @@ async fn commit_and_respond<M: MethodResult<Body = FleetWriteReceipt>>(
         Ok(write) => commit(state, req_id, caller, verified, write).await,
         Err(error) => Err(error),
     };
-    medulla_server_graph::dispatch::shared::typed_response::<M>(req_id, receipt)
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<M>(req_id, receipt)
 }
 
 pub async fn record_discovery(

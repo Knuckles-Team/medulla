@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use serde::{Deserialize, Serialize};
 

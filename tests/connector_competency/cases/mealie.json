@@ -35,7 +35,7 @@
       "id": "mealie.q2",
       "kind": "cross",
       "question": "Which planned Mealie meals exceed the daily calorie target set in wger, and what did the groceries cost in Firefly III?",
-      "uql": "LET s0 = FOREIGN SCAN 'mealie-mcp'; LET s1 = FOREIGN SCAN 'wger-agent'; LET s2 = FOREIGN SCAN 'firefly-iii-mcp'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'mealie-mcp'; LET s1 = FOREIGN SCAN 'wger-agent'; LET s2 = FOREIGN SCAN 'firefly-iii-mcp'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "mealie-mcp",
         "wger-agent",

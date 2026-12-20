@@ -9,14 +9,10 @@
 pub mod feedback;
 pub mod harness_config;
 pub mod head;
-pub mod log;
 pub mod nl;
 pub mod outcome;
 pub mod placement;
 pub mod placement_plan;
-pub mod retrieval;
-pub mod retrieval_adapter;
-pub mod retrieval_calibration;
 pub mod retrieval_generation;
 pub mod retrieval_plan;
 pub mod run_credit;
@@ -29,8 +25,8 @@ use super::request::LibraryCandidateScope;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::errors::DecisionErrorCode;
-use medulla_types::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     crate::decision::record::CandidateSourceRecord, crate::decision::record::ResolutionKind,
     crate::decision::record::TraceFidelity,
@@ -41,8 +37,7 @@ use {
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,
 };
 
-pub use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-pub use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 pub use outcome::{
     AuditDraw, CalibrationMethod, CalibrationStatement, LinearExplanation, RiskMethod,
     RiskStatement, ScoredOption, StatisticalOutcome,
@@ -50,6 +45,9 @@ pub use outcome::{
 
 /// The largest record batch one `Decide` may return.
 pub const MAX_DECIDE_RECORDS: u16 = 256;
+
+/// Widest query vector an outcome may carry.
+pub const MAX_QUERY_DIMENSIONS: usize = 4_096;
 
 /// What is at stake. Exploration is permitted only for
 /// [`QuestionSafety::Ordinary`]; everything else must be decided on evidence
@@ -376,6 +374,21 @@ pub struct StatisticalInputs {
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
     pub evidence_streams:
         BoundedVec<medulla_decision_policy_types::decision::evidence_stream::EvidenceStreamRef, 16>,
+    /// The caller's declared models of a `run_adjustment` decision with their numbers (tier,
+    /// cost weight). The family concludes from those numbers alone, so replay reads them from
+    /// here and never re-derives them from current state (MEDULLA-DECISION-ENGINE-R158.3);
+    /// omitted for every other question, so their record bytes and digests are unchanged.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub declared_options: BoundedVec<
+        medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
+        64,
+    >,
+    /// The observation windows a `run_adjustment` decision read, before its selection by age,
+    /// so replay concludes from the record and never re-reads the graph
+    /// (MEDULLA-DECISION-ENGINE-R158.3); omitted for every other question.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub observation_windows:
+        BoundedVec<medulla_work_types::run_observation::RunObservationWindow, 256>,
     /// The graph rows a graph-sourced decision read, with the class each row's
     /// typed label gives it (MEDULLA-DECISION-ENGINE-R121.2); omitted when none.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]

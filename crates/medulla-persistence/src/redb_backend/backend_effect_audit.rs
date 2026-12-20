@@ -6,7 +6,7 @@
 //! credential; the revision, outcome and time are bound by `params_sha256`.
 
 use super::*;
-use medulla_work_types::work_item_read::EffectWriteResult;
+use medulla_work_types_orchestration::work_item_read::EffectWriteResult;
 
 /// Who did what, for one committed effect write.
 pub struct EffectAudit<'a> {

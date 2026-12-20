@@ -14,7 +14,7 @@
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 
 const MAX_FIELD_BYTES: usize = 1024;
 /// `SparkBatch::artifact_ref` must reference a REGISTERED artifact, never a
@@ -139,8 +139,8 @@ pub enum SubmissionRefusal {
 
 impl SubmissionRefusal {
     /// The registered `ServerErrorCode` wire token.
-    pub const fn code(&self) -> medulla_types::contract::ServerErrorCode {
-        use medulla_types::contract::ServerErrorCode;
+    pub const fn code(&self) -> medulla_types_contract::contract::ServerErrorCode {
+        use medulla_types_contract::contract::ServerErrorCode;
         match self {
             Self::FenceFieldMissing(_) => ServerErrorCode::FenceFieldMissing,
             Self::PresetUnavailable => ServerErrorCode::PresetUnavailable,
@@ -173,9 +173,9 @@ impl SubmissionFence {
 pub fn check_snapshot(
     known_snapshots: &[&str],
     snapshot_id: &str,
-) -> Result<(), medulla_types::contract::ServerErrorCode> {
+) -> Result<(), medulla_types_contract::contract::ServerErrorCode> {
     if snapshot_id.is_empty() || !known_snapshots.contains(&snapshot_id) {
-        return Err(medulla_types::contract::ServerErrorCode::SnapshotUnknown);
+        return Err(medulla_types_contract::contract::ServerErrorCode::SnapshotUnknown);
     }
     Ok(())
 }

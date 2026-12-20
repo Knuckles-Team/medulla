@@ -12,10 +12,11 @@ use crate::common;
 use crate::test_support;
 
 use medulla_decision_statistical_types::claims::ObserverRef;
-use medulla_protocol_types::protocol::{Method, Response};
-use medulla_server_api::knob_config;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::ingest::jobs_seam;
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use medulla_work_types::memory::{
     MemoryKind, MemoryRecord, MemoryRememberRequest, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,
 };
@@ -42,7 +43,7 @@ const BASE_MS: i64 = 1_000_000;
 /// The tenant scope the engine keys memory records, derive payloads and queues on: the opaque
 /// scope of the verified tenant (MEDULLA-DECISION-ENGINE-R154.1).
 fn tenant_scope() -> String {
-    medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT)
+    medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT)
 }
 
 fn member(slug: &str) -> ParticipantId {

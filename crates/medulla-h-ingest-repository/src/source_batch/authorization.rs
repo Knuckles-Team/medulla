@@ -3,7 +3,7 @@
 //! grants access.
 
 use medulla_protocol_types::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 use medulla_server_auth::sql_catalog_acl::SqlSourceAuthorityWrite;
 use medulla_server_auth::sql_catalog_acl::ACCESS_DENIED;

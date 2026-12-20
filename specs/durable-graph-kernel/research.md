@@ -5,14 +5,14 @@
 - Write admission: `crates/medulla-transaction/src/kernel.rs:98` (`MutationKernel::admit`) admits every MutationBatch (MEDULLA-DURABLE-KERNEL-R043).
 - Write envelope: `crates/medulla-protocol-types/src/mutation_batch/model/batch.rs:56` defines `MutationBatch`.
 - Envelope screen: `crates/medulla-protocol-types/src/change_envelope.rs:294` (`ChangeEnvelope::validate`) owns the attested-text rule of MEDULLA-DURABLE-KERNEL-R043.7.
-- Outbox head rule: `crates/medulla-transaction/src/outbox/claim.rs:698` (`head_only_attempt`) and the operator route `crates/medulla-h-jobs/src/mutation_outbox.rs:33` (MEDULLA-DURABLE-KERNEL-R001).
+- Outbox head rule: `crates/medulla-transaction/src/outbox/claim.rs:698` (`head_only_attempt`) and the operator route `crates/medulla-h-jobs-executor-quality/src/mutation_outbox.rs` (MEDULLA-DURABLE-KERNEL-R001).
 - Layout lineage: `crates/medulla-storage/src/owner/lineage.rs:913` (`layout_predecessors`) drives upgrade refusal and migration (MEDULLA-DURABLE-KERNEL-R003, MEDULLA-DURABLE-KERNEL-R060).
 - Served dispatch: `crates/medulla-server-router/src/dispatch/request_boundary.rs:95` (`dispatch_with_context`) is the one authorization chokepoint of served methods.
 - Work items: `crates/medulla-work-store/src/redb_store/work_item/dispatch.rs:44` (`apply_work_item_rows`) applies every WorkItem family write.
 - Job plane: `crates/medulla-jobs/src/store.rs:1371` (`fail_attempt_fenced`) applies the durable retry policy (MEDULLA-DURABLE-KERNEL-R082.8).
 - KV modality: `crates/medulla-server-blob/src/kv/dispatch_handlers.rs:183` (`refuse_reserved_namespace`) guards every served KV write (MEDULLA-DURABLE-KERNEL-R102.2).
 - Change feed: `crates/medulla-h-graph/src/graph_ops/graph_change_feed.rs:75` (`live_limits`) answers MEDULLA-DURABLE-KERNEL-R043.100.5.
-- Recovery: `crates/medulla-persistence/src/backup.rs:856` (`restore_graph_shards`) restores bundle shards (MEDULLA-DURABLE-KERNEL-R862.1).
+- Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_graph_shards`) restores bundle shards (MEDULLA-DURABLE-KERNEL-R862.1).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables, for example `KV_MODEL_VERSION_MISMATCH` at `crates/medulla-wire-msg/src/kvcache_http/mod.rs:168`.
 - Cross-repo consumers: ARBORA-A2A-R001.7 (peer registry) and MEDULLA-CONTRACT-R001.4.1 (wire vectors) consume rows of this spec.
 
@@ -44,14 +44,14 @@
 - ecosystem-boundaries: none found; the rows own engine storage, served methods and the engine Python client only
 - C-1: R868 kept `crates/medulla-durable/src/agent_bus.rs`, while R095.1000 deleted it. Resolution: resolved `crates/medulla-work-types/src/agent_bus.rs:1`; R868 now names that file.
 - C-2: R085.1 names `SyncState` and the field `state`, while R875.1 renames them. Resolution: resolved `crates/medulla-mutation-types/src/memory_sync.rs:391`; the code holds `SyncStanding`, and R875.1 owns the rename.
-- C-3: R101.6 reads `DowntimeJobObservation.has_checkpoint`, which R101.5 does not list. Resolution: resolved `crates/medulla-work-types/src/downtime.rs:59`; the field exists.
+- C-3: R101.6 reads `DowntimeJobObservation.has_checkpoint`, which R101.5 does not list. Resolution: resolved `crates/medulla-work-types-orchestration/src/downtime.rs`; the field exists.
 - C-4: R082.7 and R082.8 depended on each other after a guessed dependency. Resolution: decided D-2; both depend on R082.1 only.
 - C-5: R076.1 states a `max_queue_depth` range of [100, 1,000,000] that `validate` does not enforce. `validate` does enforce the retry bounds at `crates/medulla-work-types/src/scheduler_config.rs:725` and line 814. Resolution: decided D-3; the clauses follow `crates/medulla-work-types/src/scheduler_config.rs:712`.
-- C-6: R082.7 says the status tick derives from the lease, but the program path keeps a fixed tick. Resolution: decided D-3; `crates/medulla-h-jobs/src/jobs/executor_program.rs:173` keeps 250 ms.
+- C-6: R082.7 says the status tick derives from the lease, but the program path keeps a fixed tick. Resolution: decided D-3; `crates/medulla-h-jobs-executor-quality/src/jobs/executor_program.rs` keeps 250 ms.
 - C-7: R024.1, R024.6, R024.7 and R024.8 name `register_*` functions the served source path does not call. Resolution: decided D-3; the served path is `foreign_source_handlers::try_handle`.
 - C-8: R028.3, R028.5.x and R861.3 name refusal text the code returns uncoded. Resolution: decided D-3; `Refuses:` lists only declared codes, per A-1.
 - C-10: Article R-III requires a latency budget, a memory budget and a benchmark per row. Most rows here state none. Resolution: decided D-6.
-- C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-types/src/contract/server_error_code.rs:1307` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
+- C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-types-contract/src/contract/server_error_code.rs` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
 - C-9: R028.1 and R028.1.2.3 name consumers MERISTEM-BOUNDARY-R043.8 and MERISTEM-BOUNDARY-R043.9.2.1, which the cross-repository index lacks. Resolution: decided D-4; the names stay as consumer notes and gate nothing.
 - C-12: the assignment named one effect receipt per step through R820, but the receipt is one per `(work_item_id, attempt)` and ends the item. Resolution: decided D-3; R820.7 adds a step-keyed journal.
 - C-13: the assignment called the cross-modal commit one redb transaction, but the semantic owner and the blob store are separate files. Resolution: decided D-3; R891 stores vector deltas and the reference in the graph shard.
@@ -361,7 +361,7 @@ Open item for the gate: `LAYOUT-REGEN` is not needed (no stored layout changed);
 
 ## Mixed-precision renditions and attention-guided promotion (MEDULLA-DURABLE-KERNEL-R083.9, R042.8)
 
-Grounding: the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:937`) and `put_block` (`mod.rs:1013`); the route dispatch `handle_authorized` (`mod.rs:787`) with the `fork::route` sub-surface (`mod.rs:795`); `SharedKvStoreBackend::store_block_priced` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:405`), `fetch_with_neighbors` (`shared_store.rs:267`) and `page_in_ranked` (`shared_store.rs:624`, no production caller before this row); the knobs `kvcache.*` (`crates/medulla-server-api/src/knob_config.rs:226`); the refusal enum `KvTierError` (`crates/medulla-kvcache/src/contract.rs`); the Python client `RemoteKVConnector` (`medulla/kvcache/connector.py:221`); rows R083.4 to R083.8 and R800.5. The consumer row is SCION-CONNECTOR-CONTROL-R937; its research holds the survey of published techniques.
+Grounding: the block routes `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:937`) and `put_block` (`mod.rs:1013`); the route dispatch `handle_authorized` (`mod.rs:787`) with the `fork::route` sub-surface (`mod.rs:795`); `SharedKvStoreBackend::store_block_priced` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:405`), `fetch_with_neighbors` (`shared_store.rs:267`) and `page_in_ranked` (`shared_store.rs:624`, no production caller before this row); the knobs `kvcache.*` (`crates/medulla-server-api-knob-config/src/knob_config.rs:226`); the refusal enum `KvTierError` (`crates/medulla-kvcache/src/contract.rs`); the Python client `RemoteKVConnector` (`medulla/kvcache/connector.py:221`); rows R083.4 to R083.8 and R800.5. The consumer row is SCION-CONNECTOR-CONTROL-R937; its research holds the survey of published techniques.
 
 - Decision: renditions are opaque bytes under `"{hash}~{precision}"`. The engine never quantizes or decodes them, because the accelerator side produces both renditions in one pass and owns the kernel format. The engine keeps only the precision token and the byte length.
 - Decision: a low-bit put needs a stored `q8` rendition first. This makes "every low-bit block has a `q8` copy" an invariant of the store, which the accuracy target of the consumer needs.
@@ -470,3 +470,8 @@ residency, backend outcome, durable cold reads and the restart read.
 - One durable unit for graph, vector and blob. Engines that keep vectors in a separate index acknowledge a graph write before the vector is searchable. A delta row committed with the node makes the vector searchable at acknowledgement; the 50 ms target is one group-commit window plus one search.
 - Sharding. Engines that shard one graph hold topology on one node. Property sharding keeps topology together and spreads the larger property bytes; with node blobs of 512 bytes and edge blobs of 128 bytes the topology is about 12 percent of resident bytes, so one leader holding the topology and one third of properties lands near 0.12 + 0.88 / 3 = 0.41, under the 45 percent target.
 - Receipts. A published number without its measurement is the risk; the table gate removes it.
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: The caller chain of R011.2 cited stale lines of `pre_merge_test_module.rs`. The manifest, `EmptyTestSelection` and both tests hold. Closed by: MEDULLA-DURABLE-KERNEL-R011.2

@@ -3,14 +3,12 @@
 //! The machine runs over the state KIND ([`PartitionKind`], the discriminant of
 //! [`PartitionState`]). `Moving` carries its target group as payload, so the target comes in
 //! with the event ([`PartitionMove`]) and goes out in the next `PlacementEntry`; no field is
-//! added to the entry. [`PlacementEntry::apply_move`] is the one transition function and the
-//! only place a partition's state changes.
+//! added to the entry. The one transition function is [`super::PlacementEntry::apply`], and it
+//! is the only place a partition's state changes.
 
-use medulla_types::transition_refused::{
-    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
-};
+use medulla_types_contract::transition_refused::{Edge, MachineDef, MachineEvent, MachineState};
 
-use super::{PartitionState, PlacementEntry};
+use super::PartitionState;
 use crate::raft::GroupId;
 
 /// The kind (discriminant) of a [`PartitionState`]: the state set of `PartitionMoveMachine`.
@@ -159,57 +157,11 @@ pub static PARTITION_MOVE_MACHINE: MachineDef<PartitionKind, PartitionMoveEvent,
         ],
     };
 
-impl PlacementEntry {
-    /// The one transition function of `PartitionMoveMachine`: the entry after `mv`, or the typed
-    /// refusal. A replayed start (edge P02) returns the entry unchanged, so the caller writes
-    /// nothing.
-    pub fn apply_move(&self, mv: PartitionMove) -> Result<PlacementEntry, TransitionRefused> {
-        let moving_to = |target: GroupId| self.state == PartitionState::Moving { target };
-        let edge = transition(
-            &PARTITION_MOVE_MACHINE,
-            self.state.kind(),
-            mv.event(),
-            |guard| match (guard, mv) {
-                (GUARD_TARGET_NOT_OWNER, PartitionMove::StartMove { target }) => {
-                    self.group != target
-                }
-                (GUARD_TARGET_IS_MOVE_TARGET, PartitionMove::StartMove { target })
-                | (GUARD_MOVING_TO_REQUESTED_TARGET, PartitionMove::FenceCutover { target, .. }) => {
-                    moving_to(target)
-                }
-                (
-                    GUARD_SOURCE_OWNS_AT_ORIGINAL_EPOCH,
-                    PartitionMove::AbortMove {
-                        source,
-                        target,
-                        original_epoch,
-                    },
-                ) => self.group == source && self.epoch == original_epoch && moving_to(target),
-                _ => false,
-            },
-        )?;
-        let mut next = self.clone();
-        match (edge.id, mv) {
-            ("P01", PartitionMove::StartMove { target }) => {
-                next.state = PartitionState::Moving { target };
-            }
-            ("P03", PartitionMove::FenceCutover { target, epoch }) => {
-                next.group = target;
-                next.epoch = epoch;
-                next.state = PartitionState::Active;
-            }
-            ("P04", PartitionMove::AbortMove { .. }) => next.state = PartitionState::Active,
-            _ => {}
-        }
-        Ok(next)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::raft::placement::PartitionKey;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use crate::raft::placement::{PartitionKey, PlacementEntry};
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     fn entry(group: GroupId, epoch: u64, state: PartitionState) -> PlacementEntry {
         PlacementEntry {
@@ -225,12 +177,12 @@ mod tests {
     fn edge_p01_active_start_move() {
         let active = entry(7, 11, PartitionState::Active);
         let moving = active
-            .apply_move(PartitionMove::StartMove { target: 9 })
+            .apply(PartitionMove::StartMove { target: 9 })
             .unwrap();
         assert_eq!(moving.state, PartitionState::Moving { target: 9 });
         assert_eq!((moving.group, moving.epoch), (7, 11), "no epoch bump");
         let refused = active
-            .apply_move(PartitionMove::StartMove { target: 7 })
+            .apply(PartitionMove::StartMove { target: 7 })
             .unwrap_err();
         assert_eq!(refused.reason, TransitionRefusalReason::GuardFailed);
     }
@@ -240,11 +192,11 @@ mod tests {
     fn edge_p02_moving_start_move_replays() {
         let moving = entry(7, 11, PartitionState::Moving { target: 9 });
         let replay = moving
-            .apply_move(PartitionMove::StartMove { target: 9 })
+            .apply(PartitionMove::StartMove { target: 9 })
             .unwrap();
         assert_eq!(replay, moving, "the replay writes nothing");
         let refused = moving
-            .apply_move(PartitionMove::StartMove { target: 10 })
+            .apply(PartitionMove::StartMove { target: 10 })
             .unwrap_err();
         assert_eq!(refused.reason, TransitionRefusalReason::GuardFailed);
     }
@@ -254,7 +206,7 @@ mod tests {
     fn edge_p03_moving_fence_cutover() {
         let moving = entry(7, 11, PartitionState::Moving { target: 9 });
         let cut = moving
-            .apply_move(PartitionMove::FenceCutover {
+            .apply(PartitionMove::FenceCutover {
                 target: 9,
                 epoch: 12,
             })
@@ -264,7 +216,7 @@ mod tests {
             (9, 12, PartitionState::Active)
         );
         let refused = moving
-            .apply_move(PartitionMove::FenceCutover {
+            .apply(PartitionMove::FenceCutover {
                 target: 8,
                 epoch: 12,
             })
@@ -281,13 +233,13 @@ mod tests {
             target,
             original_epoch,
         };
-        let back = moving.apply_move(abort(7, 9, 11)).unwrap();
+        let back = moving.apply(abort(7, 9, 11)).unwrap();
         assert_eq!(
             (back.group, back.epoch, back.state),
             (7, 11, PartitionState::Active)
         );
         for bad in [abort(6, 9, 11), abort(7, 9, 10), abort(7, 8, 11)] {
-            let refused = moving.apply_move(bad).unwrap_err();
+            let refused = moving.apply(bad).unwrap_err();
             assert_eq!(refused.reason, TransitionRefusalReason::GuardFailed);
         }
     }
@@ -310,7 +262,7 @@ mod tests {
                 original_epoch: 11,
             },
         ] {
-            let refused = active.apply_move(event).unwrap_err();
+            let refused = active.apply(event).unwrap_err();
             assert_eq!(refused.reason, TransitionRefusalReason::IllegalTransition);
             assert_eq!(refused.machine, "PartitionMoveMachine");
         }
@@ -355,7 +307,7 @@ mod tests {
             let (from, event) = moves(edge.id);
             assert_eq!(from.state.kind(), edge.from, "{}", edge.id);
             let next = from
-                .apply_move(event)
+                .apply(event)
                 .unwrap_or_else(|e| panic!("{}: {e:?}", edge.id));
             assert_eq!(next.state.kind(), edge.to, "{}", edge.id);
         }
@@ -368,7 +320,7 @@ mod tests {
         // A start to another target while moving is refused.
         let moving = entry(7, 11, PartitionState::Moving { target: 9 });
         let refused = moving
-            .apply_move(PartitionMove::StartMove { target: 4 })
+            .apply(PartitionMove::StartMove { target: 4 })
             .unwrap_err();
         assert_eq!(refused.machine, "PartitionMoveMachine");
         assert_eq!(refused.reason, TransitionRefusalReason::GuardFailed);
@@ -386,7 +338,7 @@ mod tests {
             },
         ] {
             let name = event.event().name();
-            let refused = active.apply_move(event).unwrap_err();
+            let refused = active.apply(event).unwrap_err();
             assert_eq!(refused.machine, "PartitionMoveMachine");
             assert_eq!(refused.from, "active");
             assert_eq!(refused.event, name);
@@ -424,19 +376,19 @@ mod tests {
         );
         // Only the transition function writes the field.
         assert!(
-            hits.iter().all(|h| h.contains("partition_move.rs")),
-            "direct state writes outside apply_move: {hits:?}"
+            hits.iter().all(|h| h.contains("/placement.rs")),
+            "direct state writes outside PlacementEntry::apply: {hits:?}"
         );
         let apply = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/src/raft/placement/partition_move.rs"
+            "/src/raft/placement.rs"
         ))
         .expect("source");
-        let start = apply.find("pub fn apply_move").expect("apply_move");
+        let start = apply.find("pub fn apply").expect("apply");
         let end = apply.find("#[cfg(test)]").expect("tests module");
         let inside = apply[start..end]
             .matches(".state = PartitionState::")
             .count();
-        assert_eq!(inside, hits.len(), "every write sits inside apply_move");
+        assert_eq!(inside, hits.len(), "every write sits inside apply");
     }
 }

@@ -13,7 +13,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import request_context
+from conftest import register_commons_agents, request_context
 
 from medulla.client import MedullaClient
 
@@ -26,7 +26,7 @@ def _body(payload):
     return payload
 
 
-def _layer(tenant: str, layer: str, scope: str, settings: dict) -> dict:
+def _layer(tenant: str, layer: str, scope: str, settings: dict, owner: str) -> dict:
     node_id = f"config-layer:{len(tenant)}:{tenant}:{layer}:{scope}"
     return {
         "op": "upsert_node",
@@ -38,6 +38,13 @@ def _layer(tenant: str, layer: str, scope: str, settings: dict) -> dict:
             "scope": scope,
             "revision": 2,
             "settings": settings,
+            # The caller's own configuration layer, owned by the caller. A
+            # BatchUpdate write carries no owner stamp (BUG-193), and an
+            # unowned row with a bare `_visibility` tag grants nothing to a
+            # non-System caller (BUG-064), so `can_see_node` would drop the
+            # row and the read — deliberately no existence oracle — would
+            # answer nothing at all.
+            "_owner": owner,
             "_visibility": "public",
         },
     }
@@ -53,6 +60,13 @@ async def test_layers_are_company_member_teams_and_own_user_in_order(
     suffix = uuid.uuid4().hex[:8]
     person = f"layered-{suffix}"
     context = request_context(agent_id=person, principal=person)
+    # A served test that speaks as a principal other than the System identity
+    # registers it first: under a provisioned identity policy the unregistered
+    # person is denied every graph, so the seed batch would refuse Write access
+    # to the commons. Registration is an isolation grant (read/write the
+    # commons); it does not change who the caller is, so ConfigLayers still
+    # resolves the person's own company/team/user layers.
+    register_commons_agents(person)
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"], verified_context=context
     )
@@ -69,11 +83,11 @@ async def test_layers_are_company_member_teams_and_own_user_in_order(
                     "target": mine,
                     "properties": {"relationship": "memberOf"},
                 },
-                _layer(TEST_TENANT, "company", "", {"skills": ["a"]}),
-                _layer(TEST_TENANT, "team", mine, {"skills": ["b"]}),
-                _layer(TEST_TENANT, "team", other, {"skills": ["c"]}),
-                _layer("some-other-tenant", "company", "", {"skills": ["z"]}),
-                _layer(TEST_TENANT, "user", user_scope, {"hooks": []}),
+                _layer(TEST_TENANT, "company", "", {"skills": ["a"]}, person),
+                _layer(TEST_TENANT, "team", mine, {"skills": ["b"]}, person),
+                _layer(TEST_TENANT, "team", other, {"skills": ["c"]}, person),
+                _layer("some-other-tenant", "company", "", {"skills": ["z"]}, person),
+                _layer(TEST_TENANT, "user", user_scope, {"hooks": []}, person),
             ]
         )
         answer = _body(await client._send("ConfigLayers", {"request": {}}, GRAPH))

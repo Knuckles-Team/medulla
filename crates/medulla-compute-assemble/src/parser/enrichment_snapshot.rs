@@ -76,7 +76,7 @@ fn bounded_id(value: &str) -> bool {
 }
 
 fn sha256_hex(value: &str) -> bool {
-    medulla_types::contract::Digest256::parse(value).is_ok()
+    medulla_types_contract::contract::Digest256::parse(value).is_ok()
 }
 
 fn valid_candidate(unit: &EligibleUnit) -> bool {
@@ -198,7 +198,7 @@ impl EnrichmentBudgetCheckpoint {
     /// Project the native authority row into the parser's validated page cursor.
     /// Callers check snapshot ownership and then run `validate` on this value.
     pub fn from_durable(
-        durable: &medulla_work_types::native_control::EnrichmentBudgetCheckpoint,
+        durable: &medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint,
     ) -> Self {
         Self {
             schema_version: durable.schema_version,

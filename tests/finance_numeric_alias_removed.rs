@@ -6,7 +6,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{GraphType, Method, Request};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_types::numeric_kernel::NumericEvaluateOp as Op;
 use serde_json::Value;
 

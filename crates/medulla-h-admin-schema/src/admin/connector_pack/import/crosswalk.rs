@@ -11,7 +11,7 @@ use medulla_catalog_types::domain_pack::{
     VocabularyCrosswalk, VocabularyCrosswalkError,
 };
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::validation::{section_bytes, violation};
 use super::vocabulary::PinnedVocabulary;

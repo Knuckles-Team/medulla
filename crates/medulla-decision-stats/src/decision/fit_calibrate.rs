@@ -21,7 +21,7 @@ use medulla_decision_types::{
 use medulla_decision_types::{
     decision::statistical::RiskMethod, decision::statistical::RiskStatement,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,
@@ -46,7 +46,7 @@ use medulla_numeric::calibration::isotonic::fit_isotonic_weighted;
 use medulla_numeric::{
     detkernel::optimise::minimise_convex_bounded, detkernel::optimise::DEFAULT_BISECTION_STEPS,
 };
-use medulla_numeric::{risk::calibrate_selective_risk, risk::RiskTarget, risk::SampleGate};
+use medulla_numeric_risk::{calibrate_selective_risk, RiskTarget, SampleGate};
 use {
     medulla_decision_stats_records::conformal::acceptability_score,
     medulla_decision_stats_records::conformal::realised_coverage_interval,

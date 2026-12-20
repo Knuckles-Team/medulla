@@ -14,8 +14,9 @@
 use crate::common;
 
 use common::*;
-use medulla_exec::dag::PlanDag;
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::dag::PlanDag;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::TimeAxis;
 use medulla_query_types::wire::{Op, Plan, Pred};
 

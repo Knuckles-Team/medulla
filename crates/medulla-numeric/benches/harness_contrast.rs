@@ -11,7 +11,7 @@ use medulla_decision_types::{
     decision::harness_contrast::decide_contrast, decision::harness_contrast::ContrastCandidate,
     decision::harness_contrast::ContrastEvidence, decision::harness_contrast::ContrastKnobs,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     orchestration::improvement::HarnessContrast, orchestration::improvement::HarnessProbeRun,
 };
 

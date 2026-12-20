@@ -5,13 +5,13 @@
 
 use std::sync::Arc;
 
-use medulla_agent_types::agent_topology::TopologyInputs;
-use medulla_agent_types::agent_topology::TopologyRequirements;
+use medulla_agent_graph_types::agent_topology::TopologyInputs;
+use medulla_agent_graph_types::agent_topology::TopologyRequirements;
 use medulla_decision_types::decision::record::TemplateFacts;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{capacity_premise, topology_schema, SharedState};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The request graph's core, behind the ordinary read ACL.
 pub async fn graph_core(

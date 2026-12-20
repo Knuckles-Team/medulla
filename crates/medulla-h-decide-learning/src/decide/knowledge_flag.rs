@@ -9,8 +9,8 @@
 //! context. `Raise` needs scope `knowledge:flag`; `Resolve` needs `knowledge:curate`. A refusal
 //! plans nothing.
 
-use medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -42,34 +42,34 @@ pub mod served {
     use std::collections::BTreeMap;
 
     use medulla_graph_core::graph::GraphView;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
         KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::transition_refused::MachineState;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
     use {
-        medulla_decision_statistical_types::knowledge_flag::evidence_digest,
-        medulla_decision_statistical_types::knowledge_flag::flag_id_of,
-        medulla_decision_statistical_types::knowledge_flag::flag_key,
-        medulla_decision_statistical_types::knowledge_flag::FlagKind,
-        medulla_decision_statistical_types::knowledge_flag::FlagResolution,
-        medulla_decision_statistical_types::knowledge_flag::FlagState,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlag,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagView,
-        medulla_decision_statistical_types::knowledge_flag::RaiseOutcome,
-        medulla_decision_statistical_types::knowledge_flag::EVIDENCE_AGENT_ASSERTED,
-        medulla_decision_statistical_types::knowledge_flag::FLAG_LIST_MAX,
-        medulla_decision_statistical_types::knowledge_flag::FLAG_NOT_FOUND,
-        medulla_decision_statistical_types::knowledge_flag::FLAG_RESOLVE_ROLE_REQUIRED,
-        medulla_decision_statistical_types::knowledge_flag::FLAG_RUN_UNKNOWN,
-        medulla_decision_statistical_types::knowledge_flag::FLAG_TARGET_UNKNOWN,
-        medulla_decision_statistical_types::knowledge_flag::KNOWLEDGE_FLAG_CLASS,
+        medulla_decision_knowledge_flag::knowledge_flag::evidence_digest,
+        medulla_decision_knowledge_flag::knowledge_flag::flag_id_of,
+        medulla_decision_knowledge_flag::knowledge_flag::flag_key,
+        medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
+        medulla_decision_knowledge_flag::knowledge_flag::FlagResolution,
+        medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagView,
+        medulla_decision_knowledge_flag::knowledge_flag::RaiseOutcome,
+        medulla_decision_knowledge_flag::knowledge_flag::EVIDENCE_AGENT_ASSERTED,
+        medulla_decision_knowledge_flag::knowledge_flag::FLAG_LIST_MAX,
+        medulla_decision_knowledge_flag::knowledge_flag::FLAG_NOT_FOUND,
+        medulla_decision_knowledge_flag::knowledge_flag::FLAG_RESOLVE_ROLE_REQUIRED,
+        medulla_decision_knowledge_flag::knowledge_flag::FLAG_RUN_UNKNOWN,
+        medulla_decision_knowledge_flag::knowledge_flag::FLAG_TARGET_UNKNOWN,
+        medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_CLASS,
     };
     use {
         medulla_decision_stats_records::decision::knowledge_flag::raise,
@@ -259,10 +259,18 @@ pub mod served {
             let row = view.node_row_object(id)?;
             let class = row.get("node_type").and_then(Value::as_str);
             let same_run = row.get("run_id").and_then(Value::as_str) == Some(run_id);
-            let same_tenant = ["tenant", "tenant_id"]
-                .iter()
-                .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                .all(|owner| owner == tenant);
+            let same_tenant = [
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                "tenant_id",
+            ]
+            .iter()
+            .filter_map(|key| row.get(*key).and_then(Value::as_str))
+            // The engine stamps the tenant's scope form on every node; compare scopes,
+            // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+            .all(|owner| {
+                medulla_types::tenant_identity::tenant_scope_of(owner)
+                    == medulla_types::tenant_identity::tenant_scope_of(tenant)
+            });
             (class == Some(RUN_TRACE) && same_run && same_tenant).then(|| id.clone())
         })
     }
@@ -270,7 +278,7 @@ pub mod served {
     /// The node a `target_ref` names: the whole reference or the part after its prefix is a
     /// node id of the view (a topic names its gap node `gap:<slug>`).
     fn target_node(view: &GraphView, target_ref: &str) -> Option<String> {
-        let rest = medulla_decision_statistical_types::knowledge_flag::target_form(target_ref)
+        let rest = medulla_decision_knowledge_flag::knowledge_flag::target_form(target_ref)
             .map(|(_, rest)| rest.to_string())?;
         let candidates = [target_ref.to_string(), rest.clone(), format!("gap:{rest}")];
         candidates
@@ -300,7 +308,8 @@ pub mod served {
             .filter(|flag| flag.run_id == candidate.run_id && flag.state == FlagState::Open)
             .count() as u64;
         let knobs = FlagKnobs {
-            max_open_per_run: medulla_server_api::knob_config::knobs().flag_max_open_per_run,
+            max_open_per_run: medulla_server_api_knob_config::knob_config::knobs()
+                .flag_max_open_per_run,
         };
         let decision = raise(&candidate, existing.as_ref(), run_open, &knobs).map_err(refused)?;
         let flag = decision.flag;
@@ -467,10 +476,18 @@ pub mod served {
                 .iter()
                 .any(|key| row.get(*key).and_then(Value::as_str) == Some(correction_id))
                 || id == correction_id;
-            let owned = ["tenant", "tenant_id"]
-                .iter()
-                .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                .all(|owner| owner == tenant);
+            let owned = [
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                "tenant_id",
+            ]
+            .iter()
+            .filter_map(|key| row.get(*key).and_then(Value::as_str))
+            // The engine stamps the tenant's scope form on every node; compare scopes,
+            // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+            .all(|owner| {
+                medulla_types::tenant_identity::tenant_scope_of(owner)
+                    == medulla_types::tenant_identity::tenant_scope_of(tenant)
+            });
             (class == Some(CORRECTION_CLASS) && named && owned).then(|| id.clone())
         })
     }
@@ -509,7 +526,10 @@ pub mod served {
         }
         properties.insert("type".into(), KNOWLEDGE_FLAG_CLASS.into());
         properties.insert("node_type".into(), KNOWLEDGE_FLAG_CLASS.into());
-        properties.insert("tenant".into(), flag.tenant_id.clone().into());
+        properties.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            flag.tenant_id.clone().into(),
+        );
         properties.insert("evidence_class".into(), EVIDENCE_AGENT_ASSERTED.into());
         // The machine state as the vocabulary names it (`flagStatus`, MEDULLA-ORCH-VOCAB-R817.4).
         properties.insert("flagStatus".into(), flag.state.stored().into());

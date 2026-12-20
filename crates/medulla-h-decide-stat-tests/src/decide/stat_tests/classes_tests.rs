@@ -90,7 +90,7 @@ async fn add_graph_rows(h: &Harness, graph: &str, rows: &[(&str, serde_json::Val
             .registry
             .create_graph(
                 graph,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

@@ -21,14 +21,15 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_storage::{
-    OwnedStoreHandle, PhysicalStoreIdentity, RecordedOperation, ScopeGrantVerifier, ScopedRead,
-    SemanticIndexOwner, StorageKernel,
+    OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, ScopedRead, SemanticIndexOwner,
+    StorageKernel,
 };
+use medulla_storage_recovery::tables::RecordedOperation;
 use medulla_transaction::{
     AdmittedMutation, AdmittedOwnerWrite, Begin, MutationKernel, OutboxClaimBudget,
     OutboxClaimOutcome,
 };
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -229,15 +230,16 @@ impl ServingDoor {
     }
 
     /// Test seeding only: the storage kernel, for fixtures that read or write
-    /// rows no production path does. Compiled out of every non-test build.
-    #[cfg(test)]
+    /// rows no production path does. Compiled only under `cfg(test)` or the
+    /// `test-support` feature, so out of every production build.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn storage_kernel(&self) -> &StorageKernel {
         &self.kernel
     }
 
-    /// Test seeding only: the mutation kernel. Compiled out of every
-    /// non-test build.
-    #[cfg(test)]
+    /// Test seeding only: the mutation kernel. Compiled only under `cfg(test)`
+    /// or the `test-support` feature, so out of every production build.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn mutation_kernel(&self) -> &MutationKernel {
         &self.mutations
     }
@@ -637,7 +639,8 @@ mod tenant_open_tests {
 
     #[test]
     fn two_migrated_bindings_share_one_physical_tenant_owner() {
-        let root = super::super::tests::tmp_dir("semantic-tenant-open");
+        let root_dir = tempfile::tempdir().unwrap();
+        let root = root_dir.path();
         let tenant = "native";
         let mut sources = Vec::new();
         for binding in ["binding-a", "binding-b"] {
@@ -713,6 +716,5 @@ mod tenant_open_tests {
         .is_err());
         drop(first);
         drop(second);
-        let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -25,11 +25,23 @@ DASH = "orders-overview"
 CAT = "https://knuckles-team.github.io/ontology/catalog#"
 
 
-def _connect(graph: str | None, agent_id: str, roles: list[str] | None = None) -> Any:
+def _connect(
+    graph: str | None, agent_id: str | None = None, roles: list[str] | None = None
+) -> Any:
+    # No agent id speaks as the suite's System identity: the provisioned
+    # identity policy admits a registered or System caller to every graph, so
+    # the lifecycle client creates and deletes the graph it binds to (the
+    # stewardship fixture's pattern). An unregistered agent may create a graph
+    # but is denied every later write and the teardown.
+    context = (
+        request_context(agent_id=agent_id, roles=roles)
+        if agent_id
+        else request_context(roles=roles)
+    )
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         graph_name=graph,
-        verified_context=request_context(agent_id=agent_id, roles=roles),
+        verified_context=context,
     )
 
 
@@ -67,7 +79,9 @@ def _node(client: Any, graph: str, node_id: str) -> dict[str, Any]:
 @pytest.fixture
 def served():
     graph = f"medulla-r109-{uuid.uuid4().hex}"
-    admin = _connect(None, "test-system")
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph)
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")
@@ -178,8 +192,11 @@ def test_stale_revision_missing_grant_invalid_body_and_purged_asset_refuse(serve
 def test_revision_grant_and_delete_history_and_usage_are_served(served):
     # spec: MEDULLA-TYPED-PACKS-R109.5
     graph, owner, member, _ = served
+    # The two saves carry different bodies: the revision digest is deterministic
+    # (save() in medulla-core-lifecycle), so identical bodies have identical
+    # body_sha256 and the revision history proves nothing.
     _save(owner, graph, 0, "orders")
-    _save(owner, graph, 1, "orders")
+    _save(owner, graph, 1, "orders", "refunds")
     first = _node(owner, graph, f"dashboard_revision:{DASH}:1")
     second = _node(owner, graph, f"dashboard_revision:{DASH}:2")
     assert (first["revision"], first["prior_revision"]) == (1, 0)
@@ -218,12 +235,16 @@ def test_revision_grant_and_delete_history_and_usage_are_served(served):
 def test_dashboard_save_conflict_share_lineage_search_and_soft_delete(served):
     # spec: MEDULLA-TYPED-PACKS-R109.6
     graph, owner, member, stranger = served
+    # The panels' sources are graph nodes: a save links only the sources the
+    # graph holds as nodes (R109.6). A bare name is a node id, not a turtle
+    # IRI — the source nodes are written as nodes, each carrying its label.
     for source in ("orders", "refunds"):
-        owner.rdf.add_triples(
-            turtle=(
-                f"<{source}> <http://www.w3.org/2004/02/skos/core#prefLabel> "
-                f'"{source}" .\n'
-            )
+        owner.nodes.add(
+            source,
+            {
+                "type": "Column",
+                "http://www.w3.org/2004/02/skos/core#prefLabel": source,
+            },
         )
     first = _save(owner, graph, 0, "orders", "refunds")
     with pytest.raises(Exception, match="DASHBOARD_REVISION_CONFLICT"):

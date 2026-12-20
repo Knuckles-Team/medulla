@@ -551,7 +551,7 @@ def test_crate_isolation_feature_wiring():
 
     # Every write of the RLS owner key carries the security feature that
     # gates the key in medulla-graph-core.
-    lines = _source("medulla-h-ingest", "src", "ingest_readback.rs").splitlines()
+    lines = _source("medulla-h-ingest-served", "src", "ingest_readback.rs").splitlines()
     sites = [i for i, line in enumerate(lines) if "RLS_OWNER_ID_KEY" in line]
     assert sites, "the readback module must still name the owner key"
     for index in sites:

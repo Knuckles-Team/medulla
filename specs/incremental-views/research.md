@@ -24,6 +24,9 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D-2. SQL row-change events come from the parity spec
 
+- Finding: no `InsertRow`, `UpdateRow`, `DeleteRow` or `emit_row_changes` exists. `CdcKind` has only node and edge variants (`crates/medulla-query-types/src/wire_streaming.rs:17`).
+- Finding: the cited paths of MEDULLA-ENGINE-PARITY-R015.1 and R015.2 moved. `commit_txn_batch_result` is in `crates/medulla-table-store/src/tables/store.rs:2033`. The SQL commit caller is `crates/medulla-h-query-read-explain-handlers/src/query/sql_catalog.rs:269`. `CdcHub::emit` is in `crates/medulla-server-cdc/src/cdc.rs:269`.
+- Decision: R009, R010.1 and R010.2 depend on R015.1 and R015.2. They are not in the first slice.
 - Finding: `CdcKind` carries `InsertRow`, `UpdateRow` and `DeleteRow` (`crates/medulla-query-types/src/wire_streaming.rs:17`). `CdcHub::emit_row_changes` publishes them (`crates/medulla-server-cdc/src/cdc.rs:383`).
 - Finding: `commit_txn_batch_result` is in `crates/medulla-table-store/src/tables/store.rs:2298`. `CdcHub::emit` is in `crates/medulla-server-cdc/src/cdc.rs:325`.
 - Decision: R009, R010.1 and R010.2 depend on MEDULLA-ENGINE-PARITY-R015.1 and R015.2, which own these events. This spec adds no second row-change path.
@@ -65,7 +68,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D-9. Refusal codes
 
-- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-types/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
+- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
 - Decision: every new code of this spec is a `ServerErrorCode` variant. The decision refusal taxonomy MEDULLA-DECISION-ENGINE-R010.100 covers decision outcomes only.
 
 ### D-10. No new served method
@@ -111,7 +114,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D-19. Rows list the row-expression and corrupt-state refusals their path emits
 
-- Finding: `RowExpr::eval` refuses with `ROW_EXPR_FLOAT`, `ROW_EXPR_NOT_DECIMAL`, `ROW_EXPR_OVERFLOW`, `ROW_EXPR_TYPE`, `ROW_EXPR_UNKNOWN_COLUMN` and `ROW_EXPR_UNSUPPORTED_VALUE` (`crates/medulla-table-store/src/tables/matview_incremental.rs:229`).
+- Finding: `RowExpr::eval` refuses with `ROW_EXPR_FLOAT`, `ROW_EXPR_NOT_DECIMAL`, `ROW_EXPR_OVERFLOW`, `ROW_EXPR_TYPE`, `ROW_EXPR_UNKNOWN_COLUMN` and `ROW_EXPR_UNSUPPORTED_VALUE` (`crates/medulla-table-catalog/src/matview_incremental.rs`).
 - Finding: maintenance refuses a missing result table or a negative group count with `MATVIEW_STATE_CORRUPT` (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:462`).
 - Finding: these codes are text prefixes, not `ServerErrorCode` variants, so they break the D-9 rule.
 - Decision: R009.1, R009.3, R009.4, R009.5, R012.2 and R013.2 list each code their path emits. `ROW_EXPR_DIVIDE_BY_ZERO` comes only from the `avg` division, so R009.1 and R009.3 omit it.
@@ -119,8 +122,8 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D-20. A float extreme refuses the commit today
 
-- Finding: `GroupState::apply` evaluates a `min` or `max` argument with `RowExpr::eval` (`crates/medulla-table-store/src/tables/matview_incremental.rs:594`).
-- Finding: `RowExpr::eval` refuses a float cell with `ROW_EXPR_FLOAT` (`crates/medulla-table-store/src/tables/matview_incremental.rs:176`).
+- Finding: `GroupState::apply` evaluates a `min` or `max` argument with `RowExpr::eval` (`crates/medulla-table-catalog/src/matview_incremental.rs`).
+- Finding: `RowExpr::eval` refuses a float cell with `ROW_EXPR_FLOAT` (`crates/medulla-table-catalog/src/matview_incremental.rs`).
 - Decision: R012.3 keeps float extremes as its target. The `ROW_EXPR_FLOAT` refusal of a float extreme is an open gap of R012.2, and R012.2 lists the code.
 
 ## Plan view output delta and the catalog scope (R005.3, R005.5, R010.1)
@@ -133,20 +136,20 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 - Change entry: `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:325`) calls `matview::note_change` and `matview::apply_delta_with_output` (`crates/medulla-server-cdc/src/cdc.rs:492`).
 - Delta model: `ZRow` and `Delta` (`crates/medulla-types/src/delta.rs:34`, `crates/medulla-types/src/delta.rs:73`); `Delta::consolidate` (`crates/medulla-types/src/delta.rs:98`).
-- Kernel: `Circuit::compile` (`crates/medulla-exec/src/incremental/circuit.rs:350`), `Circuit::apply` (`crates/medulla-exec/src/incremental/circuit.rs:393`), `Circuit::current` (`crates/medulla-exec/src/incremental/circuit.rs:557`).
+- Kernel: `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::apply` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::current` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`).
 - Manager: `Mode` (`crates/medulla-server-cdc/src/matview/manager.rs:37`), `PlanMatViewManager` (`crates/medulla-server-cdc/src/matview/manager.rs:183`), `apply_delta` (`crates/medulla-server-cdc/src/matview/manager.rs:428`).
 - Define path: `define_plan_matview` and `index_matview` (`crates/medulla-h-txn/src/dist_compute.rs:436`, `crates/medulla-h-txn/src/dist_compute.rs:475`); boot reload `reload_matviews` (`crates/medulla-h-txn/src/dist_compute.rs:694`).
 - SQL views: `maintain_views` (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:564`), called by `commit_with_changes` (`crates/medulla-table-store/src/tables/store.rs:2433`); view rows publish through `publish_row_changes` (`crates/medulla-table-store/src/tables/store.rs:2351`).
 - View feed: `view_feed_graph` (`crates/medulla-h-query/src/streaming.rs:179`) and the `CdcRead` arm (`crates/medulla-h-query/src/streaming.rs:607`).
 - Closure: `refresh_one` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:245`) and `retract_axioms` (`crates/medulla-reasoner/src/owl/retract.rs:24`).
-- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-types/src/contract/server_error_code.rs:8`).
+- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs`).
 - Lifecycles: `MATERIALIZATION_STATUS_MACHINE` (`crates/medulla-types/src/materialization_status_machine.rs:71`) and `MaterializationPhase` (`crates/medulla-core/src/registry.rs:102`).
 - Cross-repo row: `ARBORA-OPS-R018` serves `CdcRead` and `Sql`; the seam is MEDULLA-INCREMENTAL-VIEWS-R010.4 with [contracts/view-change-feed.md](contracts/view-change-feed.md).
 
 ## Assumptions
 
 - A-1: The change ring and the graph version live in memory only. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/core_cache.rs:47`. Decision: boot reseeds every plan view (D-5).
-- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-types/src/contract/server_error_code.rs:8`. Decision: every new code is a `ServerErrorCode` variant (D-9).
+- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs:8`. Decision: every new code is a `ServerErrorCode` variant (D-9).
 - A-3: SQL row-change events exist for maintenance to read. Status: resolved-by-fact `crates/medulla-server-cdc/src/cdc.rs:383`. Decision: the parity spec owns them (D-2).
 - A-4: A float sum drifts from a recompute. Status: decided D-8. Decision: incremental `sum` and `avg` accept exact types only.
 - A-5: Arbora already serves `Sql` and `CdcRead`. Status: decided D-10. Decision: no new served method.
@@ -176,8 +179,8 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - C-5: R012.2 budgeted a read of one group, but `recompute_group_extreme` reads the source table (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:539`). Resolution: decided D-17; see that decision above
 - C-6: R009.3, R010.2, R012.3, R013.2, R013.3 and R016.2 named moved files, old lines and renamed functions. Resolution: resolved MEDULLA-INCREMENTAL-VIEWS-R009.3; each row now cites the current file, line and function
 - C-7: R005.2 and R005.4 specify counters and metrics that no production code updates (`crates/medulla-server-cdc/src/matview/manager.rs:157`). Resolution: decided D-18; see that decision above
-- C-9: D-9 makes each refusal code a `ServerErrorCode` variant. The `ROW_EXPR_` codes and `MATVIEW_STATE_CORRUPT` are text prefixes (`crates/medulla-table-store/src/tables/matview_incremental.rs:110`). Resolution: decided D-19; see that decision above
-- C-10: R012.3 accepts float extremes, but maintenance refuses a float `min` or `max` with `ROW_EXPR_FLOAT` (`crates/medulla-table-store/src/tables/matview_incremental.rs:594`). Resolution: decided D-20; see that decision above
+- C-9: D-9 makes each refusal code a `ServerErrorCode` variant. The `ROW_EXPR_` codes and `MATVIEW_STATE_CORRUPT` are text prefixes (`crates/medulla-table-catalog/src/matview_incremental.rs`). Resolution: decided D-19; see that decision above
+- C-10: R012.3 accepts float extremes, but maintenance refuses a float `min` or `max` with `ROW_EXPR_FLOAT` (`crates/medulla-table-catalog/src/matview_incremental.rs`). Resolution: decided D-20; see that decision above
 - C-8: repository article R-III asks every row for budgets, and R016.1 and R016.2 had none. Resolution: resolved MEDULLA-INCREMENTAL-VIEWS-R016.1; R016.1 and R016.2 now state a budget and a benchmark
 
 ## Alternatives

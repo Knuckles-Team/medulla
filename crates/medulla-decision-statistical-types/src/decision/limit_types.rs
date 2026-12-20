@@ -5,7 +5,7 @@
 //! both are in this crate. The checking behaviour is
 //! `medulla_decision_outcome_types::decision::limit_guard`.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 /// The proposed action breaches a pinned limit.

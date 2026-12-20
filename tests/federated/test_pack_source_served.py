@@ -90,9 +90,10 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
     native_id = RECORDING_ITEMS[0]["id"]
     text = (
         f"LET native = MATCH (:Note); "
-        f"LET live = FOREIGN SCAN '{SOURCE_ID}'; JOIN native, live"
+        f"LET live = FOREIGN SCAN '{SOURCE_ID}'; JOIN live, native |> LIMIT 10"
     )
-    # The journey asserts the stored nodes are exactly the native one before and after.
+    # The journey asserts the stored nodes are exactly the native one before and after,
+    # and that the answer holds exactly the joined row (only the native row survives).
     answer = _run_journey(
         "mcp_tool",
         clean_graph,
@@ -100,6 +101,7 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
         connector=connector,
         native_id=native_id,
         text=text,
+        expected_row_ids=[native_id],
     )
     rows = answer["rows"]
     assert [row["id"] for row in rows] == [native_id], answer
@@ -110,4 +112,14 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
 
 
 def _stored_nodes_of(client: Any) -> list[str]:
-    return sorted(client.nodes.ids())
+    """The stored nodes that are not registration metadata.
+
+    ``RegisterForeignSource`` writes one ``vg-contract:`` ``MetadataContract`` node
+    into the request graph (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1): registration
+    metadata, not a row of the source, so the zero-copy audit does not count it.
+    """
+    return sorted(
+        node_id
+        for node_id in client.nodes.ids()
+        if not node_id.startswith("vg-contract:")
+    )

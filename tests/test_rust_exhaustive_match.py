@@ -222,9 +222,9 @@ def _function_line(path: Path, name: str) -> int:
 
 
 def test_real_tree_dispatcher_with_a_trailing_catch_all_is_not_exempt():
-    """`streaming.rs::try_handle`: cyclomatic 12, cognitive 3, trailing catch-all.
+    """`streaming.rs::try_handle`: cyclomatic 13, cognitive 3, trailing catch-all.
 
-    The ten match arms leave a residual cyclomatic complexity of two, so this
+    The eleven match arms leave a residual cyclomatic complexity of two, so this
     function would qualify for the exhaustive-dispatch exemption if the final
     `other => Err(other)` arm were missed.
     """
@@ -234,10 +234,10 @@ def test_real_tree_dispatcher_with_a_trailing_catch_all_is_not_exempt():
     source = path.read_text(encoding="utf-8")
 
     shape = module.dispatch_shape(source, line)
-    assert shape == (10, 1, 0)
-    assert 12 - shape.arms == 2
+    assert shape == (11, 1, 0)
+    assert 13 - shape.arms == 2
     assert not module.exhaustive_dispatch_exempt(
-        source, line, 12, 3, CAP_CYCLOMATIC, CAP_COGNITIVE
+        source, line, 13, 3, CAP_CYCLOMATIC, CAP_COGNITIVE
     )
 
 
@@ -323,18 +323,21 @@ def test_a_fallback_the_full_build_may_compile_is_still_a_catch_all(attribute):
 
 
 def test_real_tree_feature_gated_dispatcher_is_measured_as_the_full_build():
-    """`medulla-exec exec::dispatch::apply`: cccc cyclomatic 11 including a
-    `#[cfg(not(all(..)))] _` fallback the full build does not compile. With an
-    extra unconditional arm planted, it fails again."""
+    """`medulla-exec exec::dispatch::apply`: a flat exhaustive dispatcher whose
+    arms include `#[cfg(...)]` fallbacks the full build does not compile; the
+    measurement subtracts exactly those arms. apply has grown past the cap even
+    in the full build, so the dispatch exemption no longer reaches it — the
+    complexity gate scores its arm bodies (MEDULLA-CONTRACT-R010) — and the pin
+    tracks the measurement. With an extra unconditional arm planted, the
+    full-build measurement grows again."""
     module = _module()
     path = ROOT / "crates" / "medulla-exec" / "src" / "exec" / "dispatch.rs"
     line = _function_line(path, "apply")
     source = path.read_text(encoding="utf-8")
     shape = module.dispatch_shape(source, line)
-    assert shape is not None and shape.absent == 1 and shape.catch_alls == 0
-    assert module.exhaustive_dispatch_exempt(
-        source, line, shape.arms + shape.absent, 1, CAP_CYCLOMATIC, CAP_COGNITIVE
-    )
+    assert shape is not None and shape.absent == 2 and shape.catch_alls == 0
+    # The full build measures the dispatcher without the arms it omits.
+    assert module.full_build_cyclomatic(shape, shape.arms + shape.absent) == shape.arms
     planted = source.replace(
         "        Op::Udf { .. } => apply_single_feature_ops(op, input, ctx),",
         "        Op::Udf { .. } => apply_single_feature_ops(op, input, ctx),\n"
@@ -344,6 +347,6 @@ def test_real_tree_feature_gated_dispatcher_is_measured_as_the_full_build():
     assert planted != source
     grown = module.dispatch_shape(planted, line)
     assert grown is not None and grown.arms == shape.arms + 1
-    assert not module.exhaustive_dispatch_exempt(
-        planted, line, grown.arms + grown.absent, 1, CAP_CYCLOMATIC, CAP_COGNITIVE
-    )
+    assert grown.absent == shape.absent
+    # An unconditional arm counts against the full build; it is never subtracted.
+    assert module.full_build_cyclomatic(grown, grown.arms + grown.absent) == grown.arms

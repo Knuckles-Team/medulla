@@ -19,6 +19,7 @@
 //! data, and bounding it is exactly what `BoundCodeRows` is for.
 
 use super::{kernel_error, SemanticCodeError};
+use crate::semantic_ann_codes::RefusalCause;
 
 /// Largest value written into one `medulla_ann` row. The `part` key component
 /// exists so a code buffer is chunked instead of stored as one
@@ -63,11 +64,14 @@ impl<'t> BoundCodeRows<'t> {
     /// refused even though the kernel's layout bound would allow it.
     fn permit(&self, key: (&str, &str, u64, &str)) -> Result<(), SemanticCodeError> {
         if key.0 != self.tenant || key.1 != self.binding || key.2 != self.generation {
-            return Err(SemanticCodeError::Refused(format!(
-                "semantic code write may not address another generation's rows \
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::ScopeViolation,
+                format!(
+                    "semantic code write may not address another generation's rows \
                  (bound to {}/{}/{}, attempted {}/{}/{})",
-                self.tenant, self.binding, self.generation, key.0, key.1, key.2
-            )));
+                    self.tenant, self.binding, self.generation, key.0, key.1, key.2
+                ),
+            ));
         }
         Ok(())
     }

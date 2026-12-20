@@ -6,9 +6,10 @@ use super::checkpoint::{authoritative_generation_state, GenerationCoordinates};
 use super::reconciliation::compare_source_revision;
 use super::record::{decode, encode, encode_valid, row};
 use super::{
-    ensure, is_stage_intent_topic, kernel_error, refused, semantic_contract_error, stage_consumer,
-    stage_consumer_parts, stage_intent_topic, SemanticCodeError, SemanticCodeStore,
-    SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES, SEMANTIC_STAGE_RECEIPT_TOPIC,
+    ensure, ensure_as, is_stage_intent_topic, kernel_error, refused, semantic_contract_error,
+    stage_consumer, stage_consumer_parts, stage_intent_topic, RefusalCause, SemanticCodeError,
+    SemanticCodeStore, SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES,
+    SEMANTIC_STAGE_RECEIPT_TOPIC,
 };
 use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticBindingState,
@@ -134,7 +135,7 @@ impl SemanticCodeStore {
     /// deliberately separate from predecessor validation so a retry can find
     /// an already-recorded transition and acknowledge a newly reclaimed lease
     /// without treating a completed stage as fresh work.
-    pub(crate) fn parse_stage_lease(
+    pub fn parse_stage_lease(
         &self,
         lease: &MutationOutboxLease,
         consumer: &str,
@@ -155,7 +156,7 @@ impl SemanticCodeStore {
     /// Install one worker's durable subscriptions: one consumer per queue
     /// class (`<worker>#<class>`), each on its own class topic. Idempotent for
     /// the same worker.
-    pub(crate) fn subscribe_stage_consumer(&self, worker: &str) -> Result<(), SemanticCodeError> {
+    pub fn subscribe_stage_consumer(&self, worker: &str) -> Result<(), SemanticCodeError> {
         for class in SEMANTIC_QUEUE_CLASSES {
             self.door
                 .outbox_subscribe(&stage_consumer(worker, class), stage_intent_topic(class))
@@ -166,7 +167,7 @@ impl SemanticCodeStore {
 
     /// Claim every class for one worker, fastest class first, under one
     /// budget. A class that defers does not stop the others.
-    pub(crate) fn claim_stage_leases(
+    pub fn claim_stage_leases(
         &self,
         worker: &str,
         budget: &mut OutboxClaimBudget,
@@ -185,7 +186,7 @@ impl SemanticCodeStore {
     /// Bounded, non-blocking claim of ONE class's consumer for a worker. A
     /// scheduler owns the budget and tenant order; this adapter never loops or
     /// creates an in-memory queue.
-    pub(crate) fn claim_stage_class(
+    pub fn claim_stage_class(
         &self,
         worker: &str,
         class: SemanticQueueClass,
@@ -197,7 +198,7 @@ impl SemanticCodeStore {
 
     /// [`Self::claim_stage_class`], and the number of leases of superseded generations the claim
     /// dropped.
-    pub(crate) fn claim_stage_class_fenced(
+    pub fn claim_stage_class_fenced(
         &self,
         worker: &str,
         class: SemanticQueueClass,
@@ -240,7 +241,7 @@ impl SemanticCodeStore {
     }
 
     /// The operator view of this binding's stage outbox.
-    pub(crate) fn outbox_operator_view(
+    pub fn outbox_operator_view(
         &self,
         view: &medulla_transaction::OutboxView,
         now_ms: u64,
@@ -249,14 +250,15 @@ impl SemanticCodeStore {
     }
 
     /// An operator write on this binding's stage outbox.
-    pub(crate) fn outbox_operator_write(
+    pub fn outbox_operator_write(
         &self,
         write: medulla_transaction::OutboxWrite,
     ) -> Result<medulla_transaction::OutboxWriteReply, SemanticCodeError> {
         self.door.operator_write(write).map_err(kernel_error)
     }
 
-    pub(crate) fn stage_status(
+    /// The outbox status of `consumer` on this binding's stage-intent queue.
+    pub fn stage_status(
         &self,
         consumer: &str,
         now_ms: u64,
@@ -269,7 +271,7 @@ impl SemanticCodeStore {
     /// rechecks the durable epoch/expiry/record and advances the watermark in
     /// the same delivery transaction; fabricated or reclaimed leases therefore
     /// cannot be accepted by this port.
-    pub(crate) fn ack_stage_lease(
+    pub fn ack_stage_lease(
         &self,
         lease: &MutationOutboxLease,
         now_ms: u64,
@@ -281,7 +283,8 @@ impl SemanticCodeStore {
             .map_err(kernel_error)
     }
 
-    pub(crate) fn release_stage_lease(
+    /// Release a claimed stage lease without acknowledging it, so it can be claimed again.
+    pub fn release_stage_lease(
         &self,
         lease: &MutationOutboxLease,
     ) -> Result<(), SemanticCodeError> {
@@ -337,7 +340,10 @@ impl SemanticCodeStore {
         now_ms: u64,
     ) -> Result<(), SemanticCodeError> {
         lease.record.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("invalid semantic lease record: {error}"))
+            SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                format!("invalid semantic lease record: {error}"),
+            )
         })?;
         ensure(
             !consumer.trim().is_empty() && lease_belongs_to(&lease.consumer, consumer),
@@ -373,15 +379,17 @@ impl SemanticCodeStore {
         // `validate_stage_lease` reads it, so dropping the requirement adds
         // no way to bypass this gate — it only stops the gate from bypassing
         // a real, correctly-issued lease.
-        ensure(
+        ensure_as(
             lease.lease_epoch != 0,
+            RefusalCause::LeaseAbsent,
             &format!(
                 "semantic stage lease is ABSENT: lease_epoch=0 for consumer \
                  {consumer:?} — no lease has ever been issued for this outbox row"
             ),
         )?;
-        ensure(
+        ensure_as(
             lease.lease_until_ms > now_ms,
+            RefusalCause::LeaseExpired,
             &format!(
                 "semantic stage lease has EXPIRED: lease_until_ms={} <= \
                  now_ms={now_ms} for consumer {consumer:?}",
@@ -405,8 +413,9 @@ impl SemanticCodeStore {
         let binding = self
             .read_binding_in(&read)?
             .ok_or_else(|| refused("semantic stage lease has no durable binding authority"))?;
-        ensure(
+        ensure_as(
             intent.generation >= binding.generation,
+            RefusalCause::LeaseSuperseded,
             &format!(
                 "{GENERATION_SUPERSEDED}: {}",
                 superseded_detail(&binding, intent)
@@ -428,7 +437,7 @@ impl SemanticCodeStore {
     /// way. The envelope is fenced as for any lease, and the generation must be older than the
     /// head's; the acknowledgement keeps the ordered queue moving
     /// (MEDULLA-FEDERATED-QUERY-R756.2).
-    pub(crate) fn discard_superseded_lease(
+    pub fn discard_superseded_lease(
         &self,
         lease: &MutationOutboxLease,
         now_ms: u64,
@@ -523,9 +532,10 @@ fn ensure_canonical_intent_event(
     )?;
     for (name, expected) in intent_headers(intent) {
         if event.headers.get(name).map(String::as_str) != Some(expected.as_str()) {
-            return Err(SemanticCodeError::Refused(format!(
-                "semantic stage lease header {name} does not match its canonical intent"
-            )));
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                format!("semantic stage lease header {name} does not match its canonical intent"),
+            ));
         }
     }
     Ok(())
@@ -768,7 +778,12 @@ fn derived_successor(
         })
     })
     .transpose()
-    .map_err(|error| SemanticCodeError::Refused(format!("successor intent rejected: {error:?}")))
+    .map_err(|error| {
+        SemanticCodeError::refusal(
+            RefusalCause::TransitionRefused,
+            format!("successor intent rejected: {error:?}"),
+        )
+    })
 }
 
 impl SemanticCodeStore {
@@ -823,7 +838,10 @@ impl SemanticCodeStore {
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| {
-                SemanticCodeError::Refused(format!("sibling successor intent rejected: {error:?}"))
+                SemanticCodeError::refusal(
+                    RefusalCause::TransitionRefused,
+                    format!("sibling successor intent rejected: {error:?}"),
+                )
             })
     }
 }

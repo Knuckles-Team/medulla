@@ -25,14 +25,13 @@ use medulla_protocol_types::{
     mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord,
     mutation_batch::MutationBatchStatus,
 };
-use medulla_storage::{
-    decode_ledger_record, encode_bounded, ledger_scope_key, OperationReplayRow, OwnerDomain,
-    RecordedOperation,
-};
-use medulla_types::contract::Digest256;
+use medulla_storage::{ledger_scope_key, OwnerDomain};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::tables::{OperationReplayRow, RecordedOperation};
+use medulla_types_contract::contract::Digest256;
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 /// The one durable replay decision for one proposed attempt.

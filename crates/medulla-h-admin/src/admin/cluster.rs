@@ -15,33 +15,33 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_persistence::rebalance::plan_rebalance;
-use medulla_persistence::rebalance::shard_loads_from_catalog;
-use medulla_persistence::rebalance::shard_loads_from_graph_loads;
+use medulla_persistence_shardops::rebalance::plan_rebalance;
+use medulla_persistence_shardops::rebalance::shard_loads_from_catalog;
+use medulla_persistence_shardops::rebalance::shard_loads_from_graph_loads;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_ops::api::admin::saga::begin_admin_saga_with_nonce;
 use medulla_server_ops::api::admin::saga::finish_admin_saga;
 use {
-    medulla_h_admin_schema::admin::backup::cleanup_backup_stage,
-    medulla_h_admin_schema::admin::backup::cleanup_restore_retry_stage,
-    medulla_h_admin_schema::admin::backup::create_private_directory,
-    medulla_h_admin_schema::admin::backup::now_secs,
-    medulla_h_admin_schema::admin::backup::opaque_ref,
-    medulla_h_admin_schema::admin::backup::resolve_backup_destination,
-    medulla_h_admin_schema::admin::backup::resolve_backup_source,
+    medulla_h_admin_content::admin::backup::cleanup_backup_stage,
+    medulla_h_admin_content::admin::backup::cleanup_restore_retry_stage,
+    medulla_h_admin_content::admin::backup::create_private_directory,
+    medulla_h_admin_content::admin::backup::now_secs,
+    medulla_h_admin_content::admin::backup::opaque_ref,
+    medulla_h_admin_content::admin::backup::resolve_backup_destination,
+    medulla_h_admin_content::admin::backup::resolve_backup_source,
 };
 use {
-    medulla_h_admin_schema::admin::saga::catalog_saga,
-    medulla_h_admin_schema::admin::saga::live_graph_loads,
-    medulla_h_admin_schema::admin::saga::no_catalog,
-    medulla_h_admin_schema::admin::saga::rebalance_opts,
-    medulla_h_admin_schema::admin::saga::rebalance_plan_report,
-    medulla_h_admin_schema::admin::saga::reshard_report,
+    medulla_h_admin_content::admin::saga::catalog_saga,
+    medulla_h_admin_content::admin::saga::live_graph_loads,
+    medulla_h_admin_content::admin::saga::no_catalog,
+    medulla_h_admin_content::admin::saga::rebalance_opts,
+    medulla_h_admin_content::admin::saga::rebalance_plan_report,
+    medulla_h_admin_content::admin::saga::reshard_report,
 };
 
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
@@ -51,7 +51,9 @@ use {
 // R010.1) and must serve without `redb`; the durable-substrate ops stay
 // `redb`-gated and refuse by name otherwise — the same refusal the runtime
 // `as_redb` path returns when the process has no durable backend.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
 #[allow(unused_variables)] // caller/attempt_nonce serve the redb-gated ops only
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -62,18 +64,18 @@ pub async fn try_handle(
     // The served contract read needs no durable substrates (MEDULLA-CONTRACT-R054):
     // serve it before the backend gate.
     if let Method::DescribeContract { .. } = method {
-        return Ok(medulla_h_admin_schema::admin::describe_contract::handle(
+        return Ok(medulla_h_admin_content::admin::describe_contract::handle(
             req_id, method,
         ));
     }
     // The runtime introspection reads process registries, never a substrate
     // (MEDULLA-OBSERVE-R006.1): serve it before the backend gate too.
     if let Method::Introspect { .. } = method {
-        return Ok(medulla_h_admin_schema::admin::introspect::handle(state, req_id, method).await);
+        return Ok(medulla_h_admin_content::admin::introspect::handle(state, req_id, method).await);
     }
     // The profile samples the process or reads the same registries: no substrate either.
     if let Method::Profile { .. } = method {
-        return Ok(medulla_h_admin_schema::admin::profile::handle(req_id, method).await);
+        return Ok(medulla_h_admin_content::admin::profile::handle(req_id, method).await);
     }
     #[cfg(feature = "redb")]
     {
@@ -97,7 +99,7 @@ pub async fn try_handle(
         match method {
             Method::Reshard { graph, to_shard } => Ok(handle_reshard(call, graph, to_shard).await),
             Method::CatalogAssign { graph, shard, node } => Ok(catalog_saga::<
-                medulla_protocol_types::result_contract::cluster::CatalogAssign,
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogAssign,
             >(
                 req_id,
                 caller,
@@ -107,7 +109,7 @@ pub async fn try_handle(
                 |catalog| catalog.assign(&medulla_kernel::persist::sanitize(&graph), shard, node),
             )),
             Method::CatalogReassign { graph, shard } => Ok(catalog_saga::<
-                medulla_protocol_types::result_contract::cluster::CatalogReassign,
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogReassign,
             >(
                 req_id,
                 caller,
@@ -117,7 +119,7 @@ pub async fn try_handle(
                 |catalog| catalog.reassign(&medulla_kernel::persist::sanitize(&graph), shard),
             )),
             Method::CatalogRemove { graph } => Ok(catalog_saga::<
-                medulla_protocol_types::result_contract::cluster::CatalogRemove,
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogRemove,
             >(
                 req_id,
                 caller,
@@ -168,9 +170,9 @@ async fn handle_reshard(call: AdminSagaCall<'_>, graph: String, to_shard: u32) -
         Ok(report) => report,
         Err(e) => return Response::err(call.req_id, format!("Reshard failed: {e}")),
     };
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::Reshard>(
-        reshard_report(&report),
-    )
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::Reshard,
+    >(reshard_report(&report))
     .and_then(|result| finish_admin_saga(call.backend, saga.batch, saga.created_at_ms, result))
     {
         Ok(result) => Response::ok(call.req_id, result),
@@ -190,7 +192,7 @@ fn handle_catalog_list(
         .entries()
         .into_iter()
         .map(|(graph, assignment)| {
-            medulla_protocol_types::result_contract::cluster::CatalogPlacement {
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogPlacement {
                 graph,
                 shard: assignment.shard,
                 node: assignment.node,
@@ -199,13 +201,19 @@ fn handle_catalog_list(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CatalogList>(
-            medulla_protocol_types::result_contract::cluster::CatalogListing { placements },
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogList,
+        >(
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing {
+                placements,
+            },
         ),
     )
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_plan(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -223,7 +231,7 @@ async fn handle_rebalance_plan(
                 .map(|(g, l)| {
                     (
                         g.clone(),
-                        medulla_persistence::redb_backend::shard_index(g, k) as u32,
+                        medulla_persistence_shardops::shard_layout::shard_index(g, k) as u32,
                         *l,
                     )
                 })
@@ -234,9 +242,9 @@ async fn handle_rebalance_plan(
     let plan = plan_rebalance(&shards, rebalance_opts(tolerance, max_moves));
     Ok(Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::RebalancePlan>(
-            rebalance_plan_report(&plan, &shards),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan,
+        >(rebalance_plan_report(&plan, &shards)),
     ))
 }
 
@@ -278,6 +286,8 @@ impl AdminSagaCall<'_> {
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_execute(
     state: &Arc<RwLock<ServerState>>,
     call: AdminSagaCall<'_>,
@@ -301,9 +311,9 @@ async fn handle_rebalance_execute(
         Ok(reports) => {
             let executed = reports.iter().map(reshard_report).collect();
             match ResultPayload::of::<
-                medulla_protocol_types::result_contract::cluster::RebalanceExecute,
+                medulla_protocol_types_result_contract::result_contract::cluster::RebalanceExecute,
             >(
-                medulla_protocol_types::result_contract::cluster::RebalanceExecution { executed },
+                medulla_protocol_types_result_contract::result_contract::cluster::RebalanceExecution { executed },
             )
             .and_then(|result| finish_admin_saga(backend, saga.batch, saga.created_at_ms, result))
             {
@@ -319,6 +329,8 @@ async fn handle_rebalance_execute(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_backup(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -354,7 +366,7 @@ async fn handle_backup(
         guard
             .isolation
             .policy_store()
-            .map(medulla_persistence::durable_stores::RbacBundledStore)
+            .map(medulla_persistence_shardops::durable_stores::RbacBundledStore)
     };
     #[cfg(feature = "kv")]
     let kv_store = { state.read().await.kv_store().cloned() };
@@ -369,7 +381,9 @@ async fn handle_backup(
     #[cfg(feature = "redb")]
     let branch_registry = {
         let guard = state.read().await;
-        match medulla_persistence::branch_registry_store::shared_branch_registry(&guard) {
+        match medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(
+            &guard,
+        ) {
             Ok(registry) => Some(registry),
             Err(error) => return Ok(Response::err(req_id, error)),
         }
@@ -468,6 +482,8 @@ async fn publish_backup_stage(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_restore(
     call: AdminSagaCall<'_>,
     source: String,
@@ -531,7 +547,8 @@ async fn handle_restore(
     if let Err(error) = create_private_directory(&stage) {
         return Ok(Response::err(req_id, error));
     }
-    match medulla_persistence::backup::restore_bundle(&source, &stage, target_shards, None) {
+    match medulla_persistence_shardops::backup::restore_bundle(&source, &stage, target_shards, None)
+    {
         Ok(r) => {
             // The receipt is portable and contains no local username or
             // filesystem reference. The deterministic stage token is

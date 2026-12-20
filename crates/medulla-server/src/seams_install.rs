@@ -25,9 +25,11 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
-            crate::freshness_search_port::FederationSearchPort::new(state.foreign_sources()),
-        ));
+        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(
+            std::sync::Arc::new(crate::freshness_search_port::FederationSearchPort::new(
+                state.foreign_sources(),
+            )),
+        );
     }
 }
 
@@ -55,7 +57,7 @@ pub fn install_downtime_bodies(shared: &std::sync::Arc<tokio::sync::RwLock<Serve
         runtime.spawn(async move {
             if let Err(error) = crate::planner_promotion::restore_champion(
                 &restored,
-                medulla_exec::learned_cost::PlanRecordStore::global(),
+                medulla_exec_incremental::learned_cost::PlanRecordStore::global(),
             )
             .await
             {
@@ -101,12 +103,12 @@ pub fn install_state_seams(state: &ServerState) {
 
     // The plan record store keeps `query.plan_records` records per tenant
     // (MEDULLA-FEDERATED-QUERY-R732.1); exec cannot read the server knobs, so it is bound here.
-    medulla_exec::learned_cost::PlanRecordStore::global().set_per_tenant_cap(
-        usize::try_from(medulla_server_api::knob_config::knobs().query_plan_records)
+    medulla_exec_incremental::learned_cost::PlanRecordStore::global().set_per_tenant_cap(
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_plan_records)
             .unwrap_or(usize::MAX),
     );
-    medulla_exec::learned_cost::PlanRecordStore::global().set_shadow_fraction(
-        medulla_server_api::knob_config::knobs().query_planner_shadow_fraction,
+    medulla_exec_incremental::learned_cost::PlanRecordStore::global().set_shadow_fraction(
+        medulla_server_api_knob_config::knob_config::knobs().query_planner_shadow_fraction,
     );
 
     // L2 dispatch re-entry.
@@ -117,7 +119,7 @@ pub fn install_state_seams(state: &ServerState) {
     // Mention resolution reads the held graph through a port the ingest crate declares; the
     // gateway implements it (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
     #[cfg(any(feature = "server", feature = "query", feature = "security", feature = "redb"))]
-    let _ = medulla_h_ingest_repository::source_ingestion::entity_resolve::bind_candidate_source(
+    let _ = medulla_h_ingest_source::source_ingestion::entity_resolve::bind_candidate_source(
         std::sync::Arc::new(
             medulla_h_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
         ),
@@ -159,7 +161,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_admin_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_admin_schema::admin::AdminSeam),
+        std::sync::Arc::new(medulla_h_admin_content::admin::AdminSeam),
     );
     #[cfg(any(
         feature = "server",
@@ -169,7 +171,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_decide_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     );
 
     // The branch-merge conflict decider (MEDULLA-DECISION-ENGINE-R828).
@@ -276,10 +278,10 @@ impl medulla_server_ops::api::ingest::GraphApi for GraphSeam {
         req_id: u64,
         caller: Option<&str>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         medulla_h_graph::graph_ops::terminal::try_handle(
             state,
             req_id,

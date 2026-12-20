@@ -48,14 +48,11 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
     (
         "crates/medulla-h-jobs/src/jobs.rs",
         &[
-            r#"mine_labeled_cancellable("#,
             r#"TenantJobQuota"#,
             r#"stage_result_fenced("#,
-            r#"commit_internal_graph_methods("#,
             r#"complete_publication_fenced("#,
             r#"verified v2 RequestContext"#,
             r#"validate_remote_result_privacy("#,
-            r#"association_rule_id_from_row("#,
             r#"refresh_job_metrics("#,
             r#"analytics_pool_config("#,
             r#"for slot in 0..workers"#,
@@ -67,6 +64,16 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
             r#"FinalizeJobPublication"#,
             r#"apply_consensus_job_publication_commit("#,
             r#"apply_consensus_job_publication_finalize("#,
+        ],
+    ),
+    // The executor half of the job handler lives in its own crate since the partition split:
+    // the claim, the data-plane write and the worker validation are read from its module tree.
+    (
+        "crates/medulla-h-jobs-executor-quality/src/jobs.rs",
+        &[
+            r#"mine_labeled_cancellable("#,
+            r#"commit_internal_graph_methods("#,
+            r#"association_rule_id_from_row("#,
         ],
     ),
     (
@@ -98,7 +105,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-server-api/src/authority_context.rs",
+        "crates/medulla-server-api-knob-config/src/authority_context.rs",
         &[
             r#"allows_analytics_worker"#,
             r#"allows_action("analytics:worker")"#,
@@ -138,10 +145,10 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-h-query-read/src/query/explain_handlers.rs",
+        "crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs",
         &[
             r#""reasoning-recompute""#,
-            r#"status: medulla_protocol_types::protocol::RECOMPUTE_QUEUED_STATUS.to_string()"#,
+            r#"status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS.to_string()"#,
             r#"projection_pending: true"#,
         ],
     ),
@@ -398,7 +405,7 @@ impl JobStore {
 
     #[test]
     fn required_marker_table_shape_is_pinned() {
-        assert_eq!(REQUIRED_MARKERS.len(), 11, "marker table row count changed");
+        assert_eq!(REQUIRED_MARKERS.len(), 12, "marker table row count changed");
         assert_eq!(
             REQUIRED_MARKERS.iter().map(|(_, m)| m.len()).sum::<usize>(),
             82
@@ -410,13 +417,14 @@ impl JobStore {
             [
                 "Cargo.toml",
                 "crates/medulla-epistemic/src/incremental.rs",
+                "crates/medulla-h-jobs-executor-quality/src/jobs.rs",
                 "crates/medulla-h-jobs/src/jobs.rs",
-                "crates/medulla-h-query-read/src/query/explain_handlers.rs",
+                "crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs",
                 "crates/medulla-h-retrieve/src/reasoning_projection.rs",
                 "crates/medulla-jobs/src/model.rs",
                 "crates/medulla-jobs/src/store.rs",
                 "crates/medulla-raft/src/raft/mod.rs",
-                "crates/medulla-server-api/src/authority_context.rs",
+                "crates/medulla-server-api-knob-config/src/authority_context.rs",
                 "crates/medulla-server-consensus/src/dispatch.rs",
                 "crates/medulla-work-types/src/jobs.rs",
             ]

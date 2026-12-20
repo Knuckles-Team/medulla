@@ -17,7 +17,7 @@ import uuid
 import pytest
 import stewardship_support as support
 from _sparql_solutions import solution_values
-from conftest import request_context
+from conftest import TEST_AGENT_ID, request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -73,11 +73,27 @@ def _ranked(admin, text: str) -> list[tuple[str, float]]:
 def test_one_search_ranks_all_families_with_usage_and_endorsement_boost(catalog_graph):
     # spec: MEDULLA-TYPED-PACKS-R108.16
     admin = catalog_graph
-    lines = [PREFIX]
+    cp = "https://knuckles-team.github.io/ontology/connector-pack#"
+    digest = "ef" * 32
+    lines = [
+        PREFIX,
+        # R106.1/R106.2: every connector-backed asset names one connector and
+        # carries the owner_missing flag until an assignment governs it; the
+        # served class of a resource is an owl:Class (R106.4).
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n",
+        "<urn:medulla:connector:orders> a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n",
+        "<urn:medulla:class:orders> a owl:Class .\n",
+    ]
     for family, cls in FAMILIES.items():
+        served = (
+            f" ; <{cp}servesClass> <urn:medulla:class:orders>"
+            if cls == "DataResource"
+            else ""
+        )
         lines.append(
             f"<urn:medulla:asset:{family}:orders> a cat:{cls} ; skos:prefLabel "
-            f'"orders {family}" .\n'
+            f'"orders {family}" ; <{cp}ofConnector> <urn:medulla:connector:orders> ; '
+            f'<{cp}digest> "{digest}" ; cat:flag "owner_missing"{served} .\n'
         )
     admin.rdf.add_triples(turtle="".join(lines))
 
@@ -88,18 +104,40 @@ def test_one_search_ranks_all_families_with_usage_and_endorsement_boost(catalog_
     # An asset that matches nothing is not a hit.
     assert _ranked(admin, "zzz-no-such-asset") == []
 
-    # A deprecation (cat:flag) lowers the rank of the asset it is set on.
+    # A deprecation lowers the rank of the asset it is set on. R802.7: the
+    # trust flag rides the served steward path — a raw `cat:flag` write of a
+    # trust value is outside the asset flag set (R106.2).
     baseline = dict(_ranked(admin, "orders"))
     skill = "urn:medulla:asset:skill:orders"
-    admin.rdf.add_triples(turtle=f'{PREFIX}<{skill}> cat:flag "deprecated" .\n')
+    support.stewardship(
+        admin,
+        admin._graph_name,
+        {
+            "op": "set_trust_flag",
+            "asset": skill,
+            "flag": "deprecation",
+            "reason": "suite deprecation",
+        },
+    )
     after_deprecate = dict(_ranked(admin, "orders"))
     key = next(k for k in after_deprecate if k.strip("<>") == skill)
     base_key = next(k for k in baseline if k.strip("<>") == skill)
     assert after_deprecate[key] < baseline[base_key]
 
-    # An endorsement (cat:flag) raises the rank of the asset it is set on.
+    # An endorsement raises the rank of the asset it is set on. R802.7: a
+    # trust flag rides the served steward path — a raw `cat:flag` write of a
+    # trust value is outside the asset flag set (R106.2).
     prompt = "urn:medulla:asset:prompt:orders"
-    admin.rdf.add_triples(turtle=f'{PREFIX}<{prompt}> cat:flag "endorsement" .\n')
+    support.stewardship(
+        admin,
+        admin._graph_name,
+        {
+            "op": "set_trust_flag",
+            "asset": prompt,
+            "flag": "endorsement",
+            "reason": "suite endorsement",
+        },
+    )
     after_endorse = dict(_ranked(admin, "orders"))
     endorsed = next(k for k in after_endorse if k.strip("<>") == prompt)
     unendorsed = next(k for k in baseline if k.strip("<>") == prompt)
@@ -139,7 +177,10 @@ def test_dashboard_report_saved_query_and_template_register_with_reads_and_usage
     saved = "urn:medulla:asset:stored-query:sales-by-region%3A1"
     saved_node = f"<{saved}>"
     found = solution_values(admin.rdf.sparql(f"SELECT ?c WHERE {{ <{saved}> a ?c }}"))
-    assert [row["c"].strip("<>") for row in found] == [f"{CATALOG}SavedQueryAsset"]
+    # The parent `cat:Asset` typing is materialised beside the concrete class (RDFS).
+    assert sorted(row["c"].strip("<>") for row in found) == sorted(
+        [f"{CATALOG}SavedQueryAsset", f"{CATALOG}Asset"]
+    )
     source = solution_values(
         admin.rdf.sparql(f"SELECT ?s WHERE {{ <{saved}> <{CATALOG}sourceRecord> ?s }}")
     )
@@ -160,11 +201,18 @@ def test_dashboard_report_saved_query_and_template_register_with_reads_and_usage
     admin.rdf.add_triples(
         turtle=(
             f"{PREFIX}"
+            # R106.1/R106.4: the resource carries the pack digest its connector
+            # binding names, and the class it serves is an owl:Class.
+            "<urn:class:Sale> a <http://www.w3.org/2002/07/owl#Class> .\n"
             f"<urn:medulla:asset:resource:sales> a cat:DataResource ; skos:prefLabel "
             f'"sales resource" ; '
             f'cat:flag "owner_missing" ; '
             f"<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
             f"<urn:c:a> ; "
+            f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
+            # Quoted like every sibling digest: a bare hex token is not a valid
+            # RDF object for the Turtle parser.
+            f'"{"ef" * 32}" ; '
             f"<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
             f"<urn:class:Sale> .\n"
             f"<urn:medulla:asset:dashboard:sales> a cat:DashboardAsset ; "
@@ -223,9 +271,13 @@ def test_model_asset_links_registry_ref_schemas_and_training_lineage_without_wei
     admin.rdf.add_triples(
         turtle=(
             f"{PREFIX}"
+            # R106.4: the served class is an owl:Class, and the resource carries
+            # the pack digest its connector binding names (R106.1).
+            "<urn:class:Sale> a <http://www.w3.org/2002/07/owl#Class> .\n"
             "<urn:medulla:asset:resource:train> a cat:DataResource ; skos:prefLabel "
             '"training data" ; cat:flag "owner_missing" ; '
             "<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> <urn:c:a> ; "
+            f'<https://knuckles-team.github.io/ontology/connector-pack#digest> "{"cd" * 32}" ; '
             "<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
             "<urn:class:Sale> ; cat:lineageTo <urn:medulla:asset:model:churn> .\n"
             "<urn:medulla:asset:model:churn> a cat:ModelAsset ; skos:prefLabel "
@@ -321,12 +373,14 @@ def test_contract_harvest_stores_schema_keys_views_indexes_and_no_rows(catalog_g
         + f"<urn:harvest:table:orders> <{cp}servesClass> <urn:harvest:Order> ; "
         "cat:hasField <urn:harvest:field:id> , <urn:harvest:field:note> .\n"
         + asset("urn:harvest:field:id", "Field", "id", ("owner_missing",))
+        + f"<urn:harvest:field:id> <{cp}servesProperty> <urn:harvest:prop:id> .\n"
         + asset(
             "urn:harvest:field:note",
             "Field",
             "note",
             ("owner_missing", "field_unmapped"),
         )
+        + f"<urn:harvest:field:note> <{cp}servesProperty> <urn:harvest:prop:note> .\n"
         + asset(
             "urn:harvest:view:open_orders",
             "ViewAsset",
@@ -347,7 +401,8 @@ def test_contract_harvest_stores_schema_keys_views_indexes_and_no_rows(catalog_g
     # mapping committed flagged.
     for kind, count in (
         ("SchemaAsset", 1),
-        ("DataResource", 2),
+        ("DataResource", 1),
+        ("ViewAsset", 1),
         ("Field", 2),
         ("KeyAsset", 1),
         ("IndexAsset", 1),
@@ -587,6 +642,13 @@ def test_sensitivity_propagates_downstream_as_proposal_and_asset_names_its_polic
         verified_context=request_context(roles=["steward"]),
     )
 
+    # R802.3: a promotion is only authorized by a steward assignment governing
+    # the promoted asset, for the promoting principal.
+    support.provision_assigner(graph)
+    support.assign_stewards(
+        support.assigner(graph), graph, "col:r1089.src", TEST_AGENT_ID
+    )
+
     def node(node_id: str, properties: dict) -> None:
         steward._send(
             "AddNode",
@@ -641,7 +703,7 @@ def test_sensitivity_propagates_downstream_as_proposal_and_asset_names_its_polic
     policy = "urn:medulla:policy:orders-mask"
     admin.rdf.add_triples(
         turtle=(
-            f"{PREFIX}<{asset}> a cat:Product ; cat:hasOwner <urn:owner:a> ; "
+            f"{PREFIX}<{asset}> a cat:ProductAsset ; cat:hasOwner <urn:owner:a> ; "
             f"cat:governedBy <{policy}> .\n"
         )
     )
@@ -668,9 +730,25 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
 
     def article_turtle(version: int, status: str) -> str:
         return (
-            f'{PREFIX}<{asset}> a cat:DataResource ; skos:prefLabel "invoices" .\n'
+            f"{PREFIX}"
+            # R106.1/R106.4: every connector-backed asset names one connector and
+            # carries the owner_missing flag; the served class is an owl:Class.
+            "<urn:medulla:connector:invoices> "
+            "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
+            "<urn:medulla:class:invoices> "
+            "a <http://www.w3.org/2002/07/owl#Class> .\n"
+            f'<{asset}> a cat:DataResource ; skos:prefLabel "invoices" ; '
+            'cat:flag "owner_missing" ; '
+            "<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+            "<urn:medulla:connector:invoices> ; "
+            f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
+            # The digest is a quoted literal: a bare hex token is not a valid RDF
+            # object, exactly as the passing sibling fixtures quote theirs.
+            f'"{"ef" * 32}" ; '
+            "<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
+            "<urn:medulla:class:invoices> .\n"
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{article}> a cat:Article ; skos:prefLabel "Invoice onboarding" ;\n'
+            f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
             f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
             f'  cat:articleStatus "{status}" ;\n'
             f"  cat:aboutAsset <{asset}> ; cat:inBusinessDomain <{domain}> .\n"
@@ -701,7 +779,7 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
     reviewer = support.connect(agent_id=REVIEWER)
     try:
         support.register_agents(graph, REVIEWER)
-        request_id = support.approved_request(admin, reviewer, graph, f"<{article}>")
+        request_id = support.approved_request(reviewer, graph, f"<{article}>")
     finally:
         reviewer.close()
     assert move(admin, "approve", request_id)["status"] == "approved"
@@ -730,8 +808,12 @@ def test_annotations_attach_to_any_asset_and_trust_flags_reuse_the_steward_path(
     asset = "urn:medulla:asset:resource:orders"
     note = "urn:annotation:orders:1"
     asset_turtle = (
-        f'{PREFIX}<{asset}> a cat:DataResource ; skos:prefLabel "orders ledger" ;'
+        # R106.4: the served class is an owl:Class; the owner shape (R106.2)
+        # takes the owner_missing flag beside the named owner.
+        f"{PREFIX}<urn:class:Order> a <http://www.w3.org/2002/07/owl#Class> .\n"
+        f'<{asset}> a cat:DataResource ; skos:prefLabel "orders ledger" ;'
         " cat:hasOwner <urn:principal:data-team> ;"
+        ' cat:flag "owner_missing" ;'
         " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> <urn:c:a> ;"
         " <https://knuckles-team.github.io/ontology/connector-pack#servesClass> <urn:class:Order> ;"
         f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{"ab" * 32}" .\n'
@@ -824,7 +906,9 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
     # spec: MEDULLA-TYPED-PACKS-R108.17
     graph = f"medulla-r10817-{uuid.uuid4().hex}"
     owner_id, stranger_id = "agent-catalog-reader", "agent-catalog-stranger"
-    admin = support.connect()
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this test creates the graph it binds to.
+    admin = support.connect(graph)
     created = False
     owner = stranger = None
     try:
@@ -837,14 +921,29 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         tool = "urn:medulla:asset:tool:orders"
         skill = "urn:medulla:asset:skill:orders"
         prompt = "urn:medulla:asset:prompt:refunds"
+        # R106.1/R106.2: every connector-backed asset names one connector, carries
+        # the pack digest and the owner_missing flag until an assignment governs it.
+        digest = "ef" * 32
         owner.rdf.add_triples(
             turtle=(
-                f'{PREFIX}<{tool}> a cat:ToolAsset ; skos:prefLabel "orders tool" ;'
-                " cat:hasOwner <urn:principal:data-team> .\n"
+                f"{PREFIX}"
+                "<urn:medulla:connector:orders> "
+                "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
+                f'<{tool}> a cat:ToolAsset ; skos:prefLabel "orders tool" ;'
+                ' cat:hasOwner <urn:principal:data-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f'<{skill}> a cat:SkillAsset ; skos:prefLabel "orders skill" ;'
-                " cat:hasOwner <urn:principal:ops-team> .\n"
+                ' cat:hasOwner <urn:principal:ops-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f'<{prompt}> a cat:PromptAsset ; skos:prefLabel "refunds prompt" ;'
-                " cat:hasOwner <urn:principal:data-team> .\n"
+                ' cat:hasOwner <urn:principal:data-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f"<urn:annotation:orders:1> a cat:Annotation ; cat:annotates <{tool}> ;"
                 ' cat:annotationKind "rating" ; cat:annotationAuthor "agent-a" ;'
                 f' cat:annotatedAtMs "1700000000000"^^<{xsd}nonNegativeInteger> ;'
@@ -955,7 +1054,7 @@ def test_metric_formula_binds_terms_and_unknown_term_refuses(catalog_graph):
         escaped = formula.replace("\\", "\\\\").replace('"', '\\"')
         return (
             f'{PREFIX}<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{node}> a cat:Metric ; skos:prefLabel "{node}" ;\n'
+            f'<{node}> a cat:MetricAsset ; skos:prefLabel "{node}" ;\n'
             f'  cat:metricName "Net revenue" ; cat:metricDomain <{domain}> ;\n'
             f'  cat:metricUnit "USD" ; cat:metricFormula "{escaped}" .\n{extra}'
         )

@@ -5,9 +5,9 @@
 
 use medulla_index_types::managed_index::ManagedIndexStatus;
 
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-use medulla_table_store::tables::embedding_binding::ColumnVectorAdvice;
-use medulla_table_store::tables::PropertyGraphCatalogRecord;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::embedding_binding::ColumnVectorAdvice;
+use medulla_table_catalog::PropertyGraphCatalogRecord;
 use medulla_table_store::tables::TableStore;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};
@@ -42,7 +42,7 @@ pub(crate) struct StoreCatalog {
     pub(crate) vector_advice: Option<Vec<ColumnVectorAdvice>>,
     /// The sessions `pg_stat_activity` and `pg_stat_database` answer from
     /// (MEDULLA-DURABLE-KERNEL-R035.3.1); the caller supplies them filtered.
-    pub(crate) sessions: Vec<super::catalog::PgStatActivityRow>,
+    pub(crate) sessions: Vec<medulla_sql_system_catalog::PgStatActivityRow>,
 }
 
 impl StoreCatalog {

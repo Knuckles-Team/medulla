@@ -28,7 +28,7 @@ use tracing::{error, info};
 use super::ServerState;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::request_scope::{self, RequestCancel};
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 
@@ -45,10 +45,11 @@ use framing::{
     validate_msgpack_frame, FrameReadError, HARD_MAX_REQUEST_FRAME_BYTES,
 };
 use framing::{
-    encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits, IngressEnd,
+    encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits,
+    ConnectionWork, IngressEnd,
 };
 #[cfg(test)]
-use medulla_server_graph::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
+use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
 pub use tls::{prepare_tcp_tls, PreparedTcpTls, TcpTlsConfig};
 
 #[cfg(feature = "server-tls")]
@@ -73,6 +74,12 @@ pub struct ShutdownCoordinator {
     /// to the top of the loop (where it reads `requested`) without waiting for a new
     /// connection. The latch — not this edge — is the source of truth.
     notify: Notify,
+    /// Set once a connection has been accepted (MEDULLA-DURABLE-KERNEL-R006.6).
+    /// The documented lifecycle (docs/engine_modes.md) enters the idle watch only
+    /// from Serving — "refcount reaches 0" — so the idle watcher's countdown starts
+    /// only once this stands: a never-served engine has no last client disconnect
+    /// to be idle after, and must not self-terminate before its first client.
+    served: AtomicBool,
 }
 
 impl ShutdownCoordinator {
@@ -83,6 +90,14 @@ impl ShutdownCoordinator {
     /// Current number of in-flight connections (the reference count).
     pub fn active_connections(&self) -> usize {
         self.active.load(Ordering::SeqCst)
+    }
+
+    /// True once the engine has accepted at least one connection
+    /// (MEDULLA-DURABLE-KERNEL-R006.6): the idle watcher's grace countdown is
+    /// meaningful only after the engine has served, so a slow startup under
+    /// host load can never kill it before its first client.
+    pub fn has_served(&self) -> bool {
+        self.served.load(Ordering::SeqCst)
     }
 
     /// True once shutdown has been triggered (latched).
@@ -115,6 +130,10 @@ struct ConnGuard {
 impl ConnGuard {
     fn new(coord: Arc<ShutdownCoordinator>) -> Self {
         coord.active.fetch_add(1, Ordering::SeqCst);
+        // MEDULLA-DURABLE-KERNEL-R006.6: the accept itself is the record that
+        // the engine has served — set here, at the accept, so no poll can miss
+        // a connection that came and went between polls.
+        coord.served.store(true, Ordering::SeqCst);
         Self { coord }
     }
 }
@@ -130,10 +149,13 @@ impl Drop for ConnGuard {
 /// daemon self-terminates a grace period after its last client disconnects, the
 /// auto-bundled-engine mode agent-utilities' EngineResolver opts into by passing
 /// `--idle-shutdown-secs`). A connection arriving DURING the grace period resets
-/// the timer (the watcher re-observes a non-zero count and re-arms). Only spawned
-/// when `idle_secs > 0`; absent/0 ⇒ no watcher, the engine runs forever
-/// (long-living/persistent mode). The watcher polls once a second, so a
-/// 1-second idle window is honored without busy-polling.
+/// the timer (the watcher re-observes a non-zero count and re-arms). The countdown
+/// only ever starts after the engine has served at least one connection
+/// (MEDULLA-DURABLE-KERNEL-R006.6): a never-served engine has no last client
+/// disconnect, so a slow startup under host load can never kill it before its
+/// first client. Only spawned when `idle_secs > 0`; absent/0 ⇒ no watcher, the
+/// engine runs forever (long-living/persistent mode). The watcher polls once a
+/// second, so a 1-second idle window is honored without busy-polling.
 pub async fn run_idle_watcher(coord: Arc<ShutdownCoordinator>, idle_secs: u64) {
     let idle = std::time::Duration::from_secs(idle_secs);
     // Poll once a second: fine-grained enough to honor a 1s idle window, coarse
@@ -148,6 +170,14 @@ pub async fn run_idle_watcher(coord: Arc<ShutdownCoordinator>, idle_secs: u64) {
         let active = coord.active_connections();
         if active > 0 {
             // A connection is live → cancel any pending idle timer.
+            idle_since = None;
+            continue;
+        }
+        if !coord.has_served() {
+            // MEDULLA-DURABLE-KERNEL-R006.6: the engine has never accepted a
+            // connection — there is no last disconnect the grace could run
+            // from, so the countdown does not start. The engine serves its
+            // first client whenever it arrives, however late.
             idle_since = None;
             continue;
         }
@@ -343,7 +373,7 @@ impl AdmissionPools {
 
 #[derive(Default)]
 struct QosAdmission {
-    context: Option<medulla_server_api::authority_context::VerifiedRequestContext>,
+    context: Option<medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
     permit: Option<medulla_server_obs::qos::QosPermit>,
 }
 
@@ -353,7 +383,7 @@ async fn admit_qos_request(
     req: &Request,
     state: &RwLock<ServerState>,
     scheduler: Option<&Arc<medulla_server_obs::qos::QosScheduler>>,
-) -> Result<QosAdmission, Response> {
+) -> Result<QosAdmission, Box<Response>> {
     let Some(scheduler) = scheduler else {
         return Ok(QosAdmission::default());
     };
@@ -365,16 +395,16 @@ async fn admit_qos_request(
         medulla_kernel::metrics::process().auth_failure();
         // Same typed refusal as dispatch: QoS admission verifies first when it is
         // enabled, so a generic refusal here would hide the cause class.
-        Response::err(
+        Box::new(Response::err(
             req.id,
             medulla_server_auth::auth::authentication_refusal(&error),
-        )
+        ))
     })?;
     let principal_scope = context.principal_persistence_id();
     let qos_request = medulla_server_obs::qos::classify(&principal_scope, context.priority())
         .map_err(|error| {
             medulla_kernel::metrics::process().auth_failure();
-            Response::err(req.id, error)
+            Box::new(Response::err(req.id, error))
         })?;
     match scheduler.try_admit(&qos_request) {
         medulla_server_obs::qos::QosDecision::Admit(permit) => {
@@ -387,7 +417,7 @@ async fn admit_qos_request(
         medulla_server_obs::qos::QosDecision::Reject(why) => {
             medulla_kernel::metrics::process().qos_shed(qos_request.class.label(), why.label());
             medulla_kernel::metrics::process().busy_rejected();
-            Err(Response::err(req.id, why.busy_message()))
+            Err(Box::new(Response::err(req.id, why.busy_message())))
         }
     }
 }
@@ -435,7 +465,7 @@ async fn reserve_request(
         Ok(admission) => admission,
         Err(response) => {
             drop(connection);
-            return Err(queue_admission_rejection(tx, response).await);
+            return Err(queue_admission_rejection(tx, *response).await);
         }
     };
     match admit_request(
@@ -542,14 +572,14 @@ where
     let qos = medulla_server_obs::qos::configured();
     let limits = ConnectionLimits::configured();
     let conn_limit = per_connection_inflight_limit();
-    let connection = Arc::new(Semaphore::new(conn_limit));
+    let work = ConnectionWork::new(conn_limit);
     let (mut reader, writer) = tokio::io::split(stream);
     let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(conn_limit + 64);
     let writer = tokio::spawn(write_responses(writer, rx, limits.io_timeout));
     let peer_gone = RequestCancel::new();
 
     loop {
-        let req = match next_request(&mut reader, &tx, limits).await {
+        let req = match next_request(&mut reader, &tx, limits, &work).await {
             Ok(req) => req,
             Err(IngressEnd::PeerClosed) => {
                 // The client left: nothing it had in flight has a reader (EH-536).
@@ -560,7 +590,7 @@ where
         };
         let is_shutdown = matches!(req.method, Method::Shutdown);
         let reservation =
-            match reserve_request(&req, &state, &connection, &pools, qos.as_ref(), &tx).await {
+            match reserve_request(&req, &state, work.permits(), &pools, qos.as_ref(), &tx).await {
                 Ok(reservation) => reservation,
                 Err(AdmissionFailure::Rejected) => continue,
                 Err(AdmissionFailure::Closed) => break,

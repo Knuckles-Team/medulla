@@ -14,16 +14,18 @@ pub(super) fn commit_outcome(
     };
     let outcome = match keyed_replay {
         Some(replayed) => {
-            medulla_protocol_types::result_contract::transactions::CommitOutcome::Keyed {
+            medulla_protocol_types_result_contract::result_contract::transactions::CommitOutcome::Keyed {
                 committed,
                 replayed,
             }
         }
         None => {
-            medulla_protocol_types::result_contract::transactions::CommitOutcome::Unkeyed(committed)
+            medulla_protocol_types_result_contract::result_contract::transactions::CommitOutcome::Unkeyed(committed)
         }
     };
-    ResultPayload::of::<medulla_protocol_types::result_contract::transactions::Commit>(outcome)
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::transactions::Commit>(
+        outcome,
+    )
 }
 
 #[cfg(test)]
@@ -176,6 +178,8 @@ pub(super) struct CommitOpenTxnArgs<'a> {
 /// plan, atomically seal it as Prepared (or return its replay), and hand the
 /// staged state + receipt back to the caller. `Err(_)` carries the final,
 /// already `tag_commit_response`-tagged `Response` for an early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_open_txn(
     state: &Arc<RwLock<ServerState>>,
     args: CommitOpenTxnArgs<'_>,
@@ -247,6 +251,8 @@ pub(super) async fn commit_open_txn(
 /// crash-recovered commit, or resume a durably Prepared parent. `Err(_)`
 /// carries the final, already `tag_commit_response`-tagged `Response` for an
 /// early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_resume_txn(
     state: &Arc<RwLock<ServerState>>,
     request: ResumeTxnRequest<'_>,
@@ -299,6 +305,8 @@ pub(super) enum ResumedCommit {
 /// Reconcile a crash-recovered commit, or resume a durably Prepared parent.
 /// Shared by the ordinary `Commit` path and the consensus prepare path, which
 /// differ only in what they do with the outcome. `Err(_)` is a final response.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn reconcile_or_resume_txn(
     state: &Arc<RwLock<ServerState>>,
     request: ResumeTxnRequest<'_>,

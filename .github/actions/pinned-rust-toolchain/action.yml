@@ -26,6 +26,18 @@ runs:
         version: '0.11.7'
         python-version: '3.14'
         activate-environment: true
+    # The venv setup-uv creates and activates holds no pip, and PyO3/maturin-
+    # action's host build path — every command but build/publish, the release
+    # server-binary leg's `sdist` pass included — runs a FATAL
+    # `python3 -m pip install patchelf` on Linux against the activated
+    # interpreter (the cffi install beside it is ignorable; this one is not).
+    # Seed pip so those legs find one; without it the Linux server legs die
+    # before their first cargo command. Evidenced by dispatch run
+    # 48015923057 (server-binary linux-aarch64, 2026-12-08): v3.3.5 escaped
+    # only because its tag predates the uv switch 36d5abc67b.
+    - name: Seed pip into the activated venv
+      shell: bash
+      run: uv pip install pip
     - name: Read tracked Rust toolchain pin
       id: pin
       shell: bash

@@ -79,7 +79,7 @@ impl ServiceBudget {
     /// The defaults, each overridable by the federation limits
     /// `MEDULLA_FEDERATION_MAX_{BIND_KEYS,REQUESTS,ROWS,WALL_MS}`.
     pub fn from_env() -> Self {
-        use medulla_types::runtime_limit::positive_from_env;
+        use medulla_types_contract::runtime_limit::positive_from_env;
         let d = Self::default();
         let wall_ms = u64::try_from(d.max_wall.as_millis()).unwrap_or(u64::MAX);
         Self {

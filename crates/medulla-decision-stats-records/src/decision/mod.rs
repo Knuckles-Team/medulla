@@ -23,7 +23,6 @@
 //! caller sorts options by id), and every value that reaches a record is
 //! quantised first.
 
-pub mod adapter;
 pub mod admission;
 pub mod analyst_synthesis;
 pub mod autonomy;

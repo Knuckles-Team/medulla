@@ -1,10 +1,12 @@
 use super::store_prelude::*;
 use super::*;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::change_envelope::{ChangeCursor, ChangeEnvelopeRecord, ContentVersion};
+use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::MethodWriteFamily;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::ScopedOwnerTableMut;
 
 /// Methods whose complete authoritative effect is represented by the NODES/EDGES/
@@ -41,7 +43,7 @@ pub fn supports_atomic_batch_rows(method: &Method) -> bool {
 ///
 /// Every native write of a WorkItem row goes through here, so this is the one
 /// place the row's revision advances: `props` leaves carrying
-/// `medulla_work_types::work_item_read::WORK_ITEM_ROW_REVISION` one past the revision it
+/// `medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_REVISION` one past the revision it
 /// was read at (1 for a new row). `GetWorkItem`/`ListWorkItems` project it as
 /// the caller-visible `version`.
 ///
@@ -56,8 +58,8 @@ pub fn write_work_item_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    use medulla_work_types::native_control::WORK_ITEM_LIFECYCLE_REVISION;
-    use medulla_work_types::work_item_read::WORK_ITEM_ROW_REVISION;
+    use medulla_work_types_orchestration::native_control::WORK_ITEM_LIFECYCLE_REVISION;
+    use medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_REVISION;
     let revision = property_u64(props, WORK_ITEM_ROW_REVISION).saturating_add(1);
     props.insert(
         WORK_ITEM_ROW_REVISION.into(),
@@ -106,7 +108,7 @@ fn append_work_item_transition(
     lifecycle_revision: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    use medulla_work_types::work_item_read::{
+    use medulla_work_types_orchestration::work_item_read::{
         WorkItemStatus, WorkItemTransitionEntry, WORK_ITEM_ROW_REVISION,
     };
     // A row that is not a WorkItem, or carries no status at all, has no lifecycle to record.
@@ -596,7 +598,8 @@ pub fn encode_meta_with_incarnation(
         name,
         gtype,
         incarnation_id,
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
+        None,
         None,
     )
 }
@@ -605,8 +608,9 @@ pub fn encode_meta_record(
     name: &str,
     graph_type: GraphType,
     incarnation_id: &str,
-    schema_sources: &medulla_graph_core::graph::GraphSchemaSources,
+    schema_sources: &medulla_graph_schema_sources::GraphSchemaSources,
     importing: Option<&str>,
+    owner: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if name.trim().is_empty() || incarnation_id.trim().is_empty() {
         return Err("graph metadata identity fields must not be empty".to_string());
@@ -619,6 +623,11 @@ pub fn encode_meta_record(
         incarnation_id: incarnation_id.to_string(),
         schema_sources: std::sync::Arc::new(schema_sources.clone()),
         importing: importing.map(str::to_string),
+        // MEDULLA-IDENTITY-R765.1: the owning tenant of a tenant graph, as
+        // recorded at creation or by the one upgrade step of R765.6. A row
+        // without the field decodes as `None`: no owner recorded, and the
+        // access chokepoint refuses rather than deriving one from the name.
+        owner: owner.map(str::to_string),
     })
     .map_err(|error| format!("encode graph metadata: {error}"))
 }
@@ -658,7 +667,7 @@ pub fn decode_meta_record(graph: &str, blob: &[u8]) -> Result<GraphMetaRecord, S
     if record.schema_version != GRAPH_META_SCHEMA_VERSION {
         return Err(format!(
             "{}: graph metadata for {graph} has unsupported schema version {}",
-            medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
             record.schema_version
         ));
     }
@@ -686,7 +695,8 @@ fn undecodable_meta_error(graph: &str, blob: &[u8], current_error: &str) -> Stri
         {
             format!(
                 "{}: graph metadata for {graph} has unsupported schema version {schema_version}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
             )
         }
         _ => format!("decode graph metadata for {graph}: {current_error}"),
@@ -707,11 +717,17 @@ pub struct GraphMetaRecord {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     /// Required current graph schema authority.
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     /// The knowledge-bundle import still writing this graph (MEDULLA-DURABLE-KERNEL-R877.3).
     /// Absent once the import is `ready`; a row without the field decodes as not importing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importing: Option<String>,
+    /// The owning tenant recorded at creation (MEDULLA-IDENTITY-R765.1): the
+    /// id half of the registry entry's (kind, id) owner record, written for a
+    /// `GraphType::Tenant` graph at creation and by the one upgrade step of
+    /// MEDULLA-IDENTITY-R765.6. A row without the field decodes as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -721,9 +737,11 @@ pub struct GraphMetaRecordCurrent {
     pub name: String,
     pub graph_type: GraphType,
     pub incarnation_id: String,
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importing: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -734,7 +752,7 @@ pub struct LegacyGraphMetaRecordWithPolicy {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     #[serde(deserialize_with = "deserialize_required_option")]
-    pub integrity_policy: Option<medulla_graph_core::graph::LegacyIntegrityPolicy>,
+    pub integrity_policy: Option<medulla_graph_schema_sources::LegacyIntegrityPolicy>,
 }
 
 #[derive(serde::Deserialize)]
@@ -766,6 +784,7 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
                     incarnation_id: value.incarnation_id,
                     schema_sources,
                     importing: value.importing,
+                    owner: value.owner,
                 })
             }
             GraphMetaRecordWire::V2(value) if value.schema_version == 2 => Ok(Self {
@@ -773,20 +792,23 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
                 name: value.name,
                 graph_type: value.graph_type,
                 incarnation_id: value.incarnation_id,
-                schema_sources: medulla_graph_core::graph::lift_v2_integrity_policy(
+                schema_sources: medulla_graph_schema_sources::lift_v2_integrity_policy(
                     value.integrity_policy,
                 )
                 .map_err(D::Error::custom)?,
                 importing: None,
+                owner: None,
             }),
             GraphMetaRecordWire::Current(value) => Err(D::Error::custom(format!(
                 "{}: unsupported graph metadata schema version {}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
                 value.schema_version
             ))),
             GraphMetaRecordWire::V2(value) => Err(D::Error::custom(format!(
                 "{}: unsupported legacy graph metadata schema version {}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
                 value.schema_version
             ))),
         }
@@ -868,9 +890,10 @@ pub fn decode_legacy_meta_record(graph: &str, blob: &[u8]) -> Option<GraphMetaRe
         name: legacy.name,
         graph_type: legacy.graph_type,
         schema_sources: std::sync::Arc::new(
-            medulla_graph_core::graph::GraphSchemaSources::default(),
+            medulla_graph_schema_sources::GraphSchemaSources::default(),
         ),
         importing: None,
+        owner: None,
     })
     .inspect(|_| {
         tracing::info!(

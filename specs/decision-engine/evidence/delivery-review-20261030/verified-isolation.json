@@ -2,7 +2,7 @@
  "method": "VERIFIED leaf rows bound only to crate-level tests. \"orphan_modules\": the module that defines the tested items has no public item referenced by non-test code under src/. \"unit_only_kernels\": the bound test is a crate integration test; the kernel is reached in production, but no served test proves the row.",
  "orphan_modules": [
   {
-   "module": "crates/medulla-types/src/test_support/decision.rs",
+   "module": "crates/medulla-types-contract/src/test_support/decision.rs",
    "rows": [
     "MEDULLA-DECISION-ENGINE-R061.1"
    ]

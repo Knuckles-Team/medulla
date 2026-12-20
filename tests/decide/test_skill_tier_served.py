@@ -26,18 +26,30 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 
 import pytest
-from _commons_generation import publish_schema
-from conftest import TEST_TENANT, request_context
+from _commons_generation import (
+    DIM,
+    establish_commons_generation,
+    publish_schema,
+)
+from _commons_generation import (
+    connect as commons_connect,
+)
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
+from ontology_pack_support import import_entries
 
+from medulla import ConnectorPackEntryContent
 from medulla import decision_client as dc
-from medulla.client import MedullaClient
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
+from medulla.generated.connector_pack import PackAnnotations, PackEntryKind
 
 TRAJECTORY = [{"kind": "tool", "name": "search"}]
 ROLLOUTS = 60
@@ -227,11 +239,13 @@ async def _journey(prefix: str) -> dict[str, Any]:
         ana, root, stranger = (
             f"principal:{prefix}-{n}" for n in ("ana", "root", "eve")
         )
-        support, platform, persona = (
-            f"team:{prefix}-support",
-            f"team:{prefix}-platform",
-            f"persona:{prefix}-support",
-        )
+        # The platform team is the engine's constant id (`PLATFORM_TEAM`): a
+        # Core or AlwaysOn review is admitted only when the reviewer's team IS
+        # that id, so the node carries it verbatim. The graph is per-test
+        # (`tier-<prefix>`), so the fixed id cannot collide between runs.
+        support = f"team:{prefix}-support"
+        platform = "platform"
+        persona = f"persona:{prefix}-support"
         await client.lifecycle.batch_update(
             [
                 *(
@@ -292,7 +306,18 @@ async def _journey(prefix: str) -> dict[str, Any]:
             core_skill, "core", "revision:one", "revision:zero", core_review
         )
 
-        # AlwaysOn.
+        # AlwaysOn: the gate admits it only for a revision that already holds
+        # Core, so always_on_skill climbs through Core first — its own healthy
+        # suite report, then the Core promotion, then AlwaysOn (the one-skill
+        # climb the L3 proof runs, over the wire).
+        await decisions.skill_eval(_eval_request(always_on_skill, 20, 4))
+        out["always_on_core"] = await journey.promote(
+            always_on_skill,
+            "core",
+            "revision:one",
+            "revision:zero",
+            _review("core", platform, root),
+        )
         out["always_on"] = await journey.promote(
             always_on_skill,
             "always_on",
@@ -302,17 +327,65 @@ async def _journey(prefix: str) -> dict[str, Any]:
         )
 
         # The load set of the persona: the always-on skills first.
+        # A load set ranks by the job embedding (R715): the commons generation
+        # names the space the embedding is read in.
+        # The generation cycle runs on the engine's default graph, not the
+        # journey's own graph.
+        commons = await commons_connect()
+        try:
+            space = await establish_commons_generation(commons)
+        finally:
+            await commons.close()
         question = {
             "job_text": "look up an order and close the ticket",
+            "job_embedding": [1.0] + [0.0] * (DIM - 1),
+            "embedding_version": space["space_digest"],
             "max_tools": 64,
             "max_agents": 1,
             "graph": graph,
             "persona": persona,
         }
+        # The load set fills from the designation index, and an index with no
+        # visible component abstains (LOAD_SET_NO_DESIGNATED_COMPONENT, R176.4):
+        # the job needs one tool in the library before the persona's skills are
+        # listed beside it. The pack is imported through the one import path and
+        # the feed indexes it asynchronously.
+        connector = f"tier-pack-{prefix}"
+        imported = await import_entries(
+            client,
+            connector,
+            [
+                ConnectorPackEntryContent(
+                    kind=PackEntryKind.TOOL,
+                    uri=f"tool://{connector}/lookup_order",
+                    name="lookup_order",
+                    media_type="application/json",
+                    body=json.dumps(
+                        {
+                            "name": "lookup_order",
+                            "description": "look up an order and close the ticket",
+                        }
+                    ).encode(),
+                    input_schema=b'{"properties":{"q":{"type":"string"}},"type":"object"}',
+                    annotations=PackAnnotations(provides=["cap:order-lookup"]),
+                )
+            ],
+        )
+        assert imported["result"] == "imported", imported
         request = dc.load_set_request(
             TEST_TENANT, f"tier-load-{prefix}", question, schema
         )
-        loaded = (await decisions.decide(request))["records"][0]
+        deadline = time.monotonic() + 240
+        while True:
+            try:
+                loaded = (await decisions.decide(request))["records"][0]
+            except EngineResponseError as error:  # the feed has not indexed yet
+                assert time.monotonic() < deadline, error
+            else:
+                if "answer" in loaded:
+                    break
+                assert time.monotonic() < deadline, loaded["outcome"]
+            await asyncio.sleep(0.5)
         out["tiered"] = [
             (entry["skill_ref"], entry.get("tier"))
             for entry in loaded["answer"]["value"]["tiered_skills"]
@@ -343,6 +416,7 @@ def test_a_skill_climbs_tiers_and_the_load_set_follows(clean_graph) -> None:
     assert out["report"]["band"] == "healthy", out["report"]
     assert out["report"]["case_count"] == 20, out["report"]
     assert "tier:target=core" in _facts(out["core"])
+    assert "tier:target=core" in _facts(out["always_on_core"])
 
     assert "tier:target=always_on" in _facts(out["always_on"])
     sealed = re.search(r"tier:always_on=(\d+)/100", _facts(out["always_on"]))
@@ -375,6 +449,39 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
         await admin.tenants.create(graph)
     finally:
         await admin.close()
+    # A person is a verified caller like any other: under a provisioned identity
+    # policy an unregistered caller is denied every graph, so register the
+    # person through the System identity before they write. Two roles, the
+    # suite's established second-principal mechanism (the pack importer's):
+    # `graph-access:<graph>` reads and writes the review graph, and a `suite:`
+    # role carries the RBAC Admin grant the journey's closing champion-pointer
+    # move needs — a Govern act (`admin:decision-head`) that a non-System
+    # identity holds through that grant. Registration is an isolation grant,
+    # not a change of who the caller is: the claims still name the person as
+    # their own principal with no delegation, so R739 still binds the reviewer
+    # to the caller and the engine still reads the person's graph role from it.
+    system = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    try:
+        graph_role = f"graph-access:{graph}"
+        head_role = f"suite:tier-head-{prefix}"
+        system.rbac.add_role(graph_role)
+        system.rbac.add_role(head_role)
+        for action in ("Read", "Write"):
+            system.rbac.add_grant(graph_role, {"Graph": graph}, action)
+        system.rbac.add_grant(head_role, "All", "Admin", "Allow")
+        system.consensus.register_identity(
+            person,
+            "Agent",
+            [],
+            [graph_role, head_role],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=person_context,
@@ -387,15 +494,32 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
         other_skill = f"skill:{prefix}-other@1"
         support = f"team:{prefix}-support"
         public = {"_visibility": "public"}
+        # A person is not the System principal: the row-level rules deny it an
+        # unowned untagged row, and a bare `_visibility` tag with no owner
+        # grants nothing (MEDULLA-IDENTITY-R760; BUG-064). The seeds the
+        # journey reads back therefore carry an owner: the person node and the
+        # team it belongs to are the person's own, and each skill revision
+        # names its author (`_owner`, which `is_author` reads per R739). The
+        # memberOf edge rides its two visible endpoints, so `teams_of` finds
+        # the person's team and the bound reviewer qualifies for it.
+        owned = {"_owner": person}
         await client.lifecycle.batch_update(
             [
-                _node(person, "Entity"),
-                _node(support, "Entity"),
+                {
+                    "op": "upsert_node",
+                    "id": person,
+                    "properties": {"type": "Entity", **owned},
+                },
+                {
+                    "op": "upsert_node",
+                    "id": support,
+                    "properties": {"type": "Entity", **owned},
+                },
                 _edge(person, support, "memberOf"),
                 {
                     "op": "upsert_node",
                     "id": own_skill,
-                    "properties": {"type": "Skill", **public},
+                    "properties": {"type": "Skill", **owned, **public},
                 },
                 {
                     "op": "upsert_node",

@@ -22,8 +22,11 @@ use medulla_storage::{
 
 /// What one S6 activation reads before it builds the image and the activation artifact.
 pub struct S6Inputs {
+    /// The binding being activated.
     pub binding: SemanticBinding,
+    /// The generation's lexical-index checkpoint.
     pub lexical_checkpoint: SemanticGenerationCheckpoint,
+    /// The generation's ANN-index checkpoint.
     pub ann_checkpoint: SemanticGenerationCheckpoint,
     /// The S6 aggregate over the generation's current source progress.
     pub aggregate: SemanticGenerationAggregate,

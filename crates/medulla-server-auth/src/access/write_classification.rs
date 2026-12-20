@@ -651,7 +651,7 @@ mod eh316_eh319_slim_profile_tests {
     fn list_registered_servers_is_a_read() {
         let method = Method::ListRegisteredServers {
             request:
-                medulla_protocol_types::result_contract::cluster::RegisteredServerListRequest {
+                medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest {
                     limit: None,
                     cursor: None,
                 },
@@ -684,7 +684,7 @@ mod eh316_eh319_slim_profile_tests {
                 request: FleetDiscoveryRecordRequest {
                     server_name: "github".to_string(),
                     scope: DiscoveryScope::TenantLocal,
-                    connector: medulla_types::contract::ResourceId::new("github").unwrap(),
+                    connector: medulla_types_contract::contract::ResourceId::new("github").unwrap(),
                     outcome: DiscoveryOutcome::Reachable,
                     counts: DiscoveryCounts::default(),
                     expected_revision: None,

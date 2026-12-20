@@ -275,7 +275,6 @@ fn small_scenario(limits: &Limits) -> Vec<String> {
         .expect("shard open scenario lock poisoned");
     let phase_log = PhaseLog::get();
     let scratch = scratch("shard-open-budget-");
-    std::env::set_var("MEDULLA_REDB_SHARDS", SHARDS.to_string());
 
     let load = Load::start(scratch.path());
     let mut fresh_attempts = Vec::new();
@@ -289,7 +288,7 @@ fn small_scenario(limits: &Limits) -> Vec<String> {
 
         phase_log.take();
         let started = std::time::Instant::now();
-        let backend = RedbBackend::open(dir.clone(), 8192).expect("fresh open");
+        let backend = RedbBackend::open_with_shards(dir.clone(), 8192, SHARDS).expect("fresh open");
         let took = started.elapsed();
         fresh_attempts.push(Attempt {
             took,
@@ -302,7 +301,7 @@ fn small_scenario(limits: &Limits) -> Vec<String> {
 
         phase_log.take();
         let started = std::time::Instant::now();
-        let backend = RedbBackend::open(dir, 8192).expect("reopen");
+        let backend = RedbBackend::open_with_shards(dir, 8192, SHARDS).expect("reopen");
         let took = started.elapsed();
         reopen_attempts.push(Attempt {
             took,
@@ -586,7 +585,7 @@ fn competing_backend_startup_preserves_the_other_openers_files() {
 fn backend_startup_coexists_with_the_engine_lifetime_lock() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path().to_string_lossy().to_string();
-    let lifetime_lock = medulla_core::persist_lock::acquire(&directory).unwrap();
+    let lifetime_lock = medulla_core_lifecycle::persist_lock::acquire(&directory).unwrap();
     let backend = RedbBackend::open_with_shards(directory, 64, 1).unwrap();
     backend.shutdown();
     drop(backend);

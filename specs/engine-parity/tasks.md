@@ -36,6 +36,7 @@ One task per leaf row of `requirements.md`, producer first within each user stor
 - [x] T029 [US3] MEDULLA-ENGINE-PARITY-R011.1 Constraints: unique, foreign key, check and not null: model and behavior
 - [x] T030 [US3] MEDULLA-ENGINE-PARITY-R011.2 Constraints: unique, foreign key, check and not null: wiring and refusal
 - [ ] T031 [P] [US3] MEDULLA-ENGINE-PARITY-R011.3 Constraints: unique, foreign key, check and not null: hot-path proof
+- [x] T058 [US3] MEDULLA-ENGINE-PARITY-R011.4 Constraints: key checks through a key directory
 - [x] T032 [US3] MEDULLA-ENGINE-PARITY-R012.1 Triggers as statechart rules: model and behavior
 - [x] T033 [US3] MEDULLA-ENGINE-PARITY-R012.2 Triggers as statechart rules: wiring and refusal
 - [ ] T034 [P] [US3] MEDULLA-ENGINE-PARITY-R012.3 Triggers as statechart rules: hot-path proof
@@ -77,3 +78,4 @@ One task per leaf row of `requirements.md`, producer first within each user stor
   - Out of scope: a second columnar copy (retired, MEDULLA-ENGINE-PARITY-R018), zone-map pruning for user tables, a parquet table store, vectorised aggregate pushdown into the store, and the time-series segment scans, which stay columnar in `crates/medulla-tsdb`.
   - Docs: `docs/benchmarks.md` (the `tpch_sf1` receipt row), `docs/capabilities.md` (the SQL row names the scan partitions and the two result bounds).
   - Accept: `cargo test -p medulla-sql --lib partitioned_scan` and `cargo test -p medulla-sql --lib spill` and `cargo test --features full --test sql_stream_served` and `cargo bench --features full --bench tpch_sf1`.
+- [ ] T058 [US3] MEDULLA-ENGINE-PARITY-R022 Store declared-dimension vector cells as packed fixed-width f32 runs beside `Cell::Vector`; prove read-back equality, the unchanged dimension refusal at write, and that rows stored in the older per-row form still read.

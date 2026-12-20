@@ -28,8 +28,8 @@ use std::time::Duration;
 use openraft::async_runtime::watch::WatchReceiver;
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft_xshard::cross_shard_txn::CrossShardCoordinator;
 use medulla_raft_xshard::cross_shard_txn::CrossShardTxn;
@@ -75,7 +75,7 @@ fn harness_isolation() -> medulla_isolation::isolation::IsolationLayer {
 /// from the process-global `MEDULLA_ENCRYPTION_KEY`. A concurrent key mutation
 /// between two of those opens fails the canary check, so the env has to hold still for
 /// the whole body, not just the first open. That is the READ guard
-/// `medulla_kernel::crypto::provisioned_test_env_read_lock` hands back, after taking (and
+/// `medulla_kernel::crypto::acquire_test_env_read_lock` hands back, after taking (and
 /// releasing) the WRITE guard for the one-time provisioning -- the only safe order,
 /// since `tokio::sync::RwLock` is not reentrant.
 ///
@@ -85,7 +85,7 @@ fn harness_isolation() -> medulla_isolation::isolation::IsolationLayer {
 /// while holding it, so whichever ran FIRST would have hung the binary on the
 /// provisioning's own write acquisition.
 async fn env_read_guard() -> medulla_kernel::crypto::TestEnvReadGuard {
-    medulla_kernel::crypto::provisioned_test_env_read_lock().await
+    medulla_kernel::crypto::acquire_test_env_read_lock().await
 }
 
 /// A unique, empty temporary directory for one scenario.
@@ -537,8 +537,8 @@ async fn recovery_aborts_in_doubt_txn_with_no_decision_record() {
 //    driven through the BeginTxn→stage→Commit HANDLER, is atomic.
 // ─────────────────────────────────────────────────────────────────────────
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const XSHARD_HARNESS_TEST_AGENT: &str = "xshard-harness-agent";
 
@@ -552,7 +552,7 @@ async fn txn_handle(
     req_id: u64,
     _caller: Option<&str>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     // A per-request idempotency key, exactly as a signed client envelope carries
     // (`auth.rs` binds it into the MAC per request). The shared
     // `verified_for_test` helper pins a CONSTANT key, and this harness issues two
@@ -560,7 +560,7 @@ async fn txn_handle(
     // transaction-lifecycle saga key and the second was refused with
     // `IDEMPOTENCY_CONFLICT`. See `verified_for_test_with_idempotency_key`.
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
             XSHARD_HARNESS_TEST_AGENT,
             &format!("xshard-harness:{req_id}"),
         );
@@ -579,6 +579,7 @@ async fn txn_handle(
     };
     txn.try_handle(state, req_id, XSHARD_HARNESS_TEST_AGENT, &context, method)
         .await
+        .map_err(Box::new)
 }
 
 /// Register `shardA`/`shardB` in the registry + wire `state.multi_raft` so the
@@ -1350,19 +1351,19 @@ async fn write_node(
     props: serde_json::Value,
 ) {
     let g = multi.group(gid).await.expect("group exists");
-    let req = medulla_raft::raft::RaftRequest {
+    let req = medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(graph),
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-xshard-harness",
             graph,
             &format!("{node}:{props}"),
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),

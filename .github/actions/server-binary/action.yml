@@ -11,6 +11,13 @@ description: >-
 runs:
   using: composite
   steps:
+    # MEDULLA-CONTRACT-R069.5: a release artifact compiles only the dependencies and
+    # features its own crates declare, not the workspace-hack union; this runs before
+    # every compile step of the pass so both passes build the identical reduced tree.
+    - name: Build from the declared dependency closure, not the unified set
+      shell: bash
+      run: python scripts/release_dependency_closure.py
+
     - name: Select the release target directory
       id: build-environment
       shell: bash

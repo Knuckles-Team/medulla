@@ -1,7 +1,7 @@
 //! medulla-server-auth: Request authentication, access checks and the SQL catalog ACL.
 //!
 //! Layer F4 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: engine-identity-and-scope (request boundary).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: engine-identity-and-scope (request boundary).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

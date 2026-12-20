@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The domain of a tool-set digest.
 pub const SUB_CALL_TOOL_SET_DOMAIN: &str = "sub_call_tool_set";

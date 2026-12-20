@@ -84,6 +84,55 @@ pub fn refuse_authority_forgery(
     Ok(())
 }
 
+/// Refuse a create that names an owner or a tenant other than its writer's
+/// (MEDULLA-IDENTITY-R760.6). The engine stamps both on create, so a value the caller supplied
+/// that differs from the verified writer's would plant a node under someone else's ownership
+/// or in another tenant. The writer's owner is the verified agent id; the tenant compares by
+/// canonical identity, so the raw tenant id and its opaque scope are one tenant. A privileged
+/// caller (`System` or holding the admin capability) is not judged.
+pub fn refuse_forged_stamps(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    agent_id: &str,
+    tenant_scope: &str,
+    privileged: bool,
+) -> Result<(), String> {
+    if privileged {
+        return Ok(());
+    }
+    for write in node_writes(method)? {
+        if rows.stored(write.node_id())?.is_some() {
+            continue;
+        }
+        let Some(row) = created_row(&write) else {
+            continue;
+        };
+        let forged = |what: &str| {
+            Err(format!(
+                "ACCESS_DENIED: node '{}' names {what} other than its writer's",
+                write.node_id()
+            ))
+        };
+        if row
+            .get("_owner_id")
+            .and_then(|value| value.as_str())
+            .is_some_and(|owner| owner != agent_id)
+        {
+            return forged("an owner");
+        }
+        if row
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(|value| value.as_str())
+            .is_some_and(|tenant| {
+                !medulla_types::tenant_identity::same_tenant(tenant, tenant_scope)
+            })
+        {
+            return forged("a tenant");
+        }
+    }
+    Ok(())
+}
+
 type Row = serde_json::Map<String, serde_json::Value>;
 
 /// The asset ids named by the assignment rows among `rows`, empty when none is an assignment.
@@ -181,6 +230,19 @@ mod tests {
         assert!(refuse_authority_forgery(&remove, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&forged, &rows(), caller("owner", false)).unwrap();
         refuse_authority_forgery(&forged, &rows(), caller("root", true)).unwrap();
+        // The owner ruling (2026-12-06) keeps the guard over Owner-role assignments too: an
+        // assignment that confers asset ownership (and stamps the asset's `_owner_id`) is
+        // written by no one but the named asset's owner or a governance admin.
+        let confer = Method::AddNode {
+            node_id: "confer".into(),
+            properties_msgpack: blob(serde_json::json!({
+                "type": ASSIGNMENT_LABEL, "scope_kind": "asset", "scope_id": "ds",
+                "role": "owner", "principal": "sam"
+            })),
+        };
+        assert!(refuse_authority_forgery(&confer, &rows(), caller("mallory", false)).is_err());
+        refuse_authority_forgery(&confer, &rows(), caller("owner", false)).unwrap();
+        refuse_authority_forgery(&confer, &rows(), caller("root", true)).unwrap();
     }
 
     // spec: MEDULLA-IDENTITY-R760.4

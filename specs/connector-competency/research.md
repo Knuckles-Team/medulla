@@ -82,6 +82,11 @@ Question: how does the closing served proof run question 1 through `Decide` kind
 
 Decision: the same case imports the finance pack a second time under a derived connector name into a fresh graph, attaches it there, and asks the served designation for the target class `:Position` (the class the pack's risk tools operate on). It reuses the commons generation and schema helpers of the R172.12.6 served test, so there is one way to establish the commons embedding space. The answer must name exactly the two tools that operate on `:Position`, each with a `target_designation` premise that cites the pack, and never the tool that operates on `:FinancialInstrument`. The missing-pack abstention for question 1 is asserted in the same test before the pack is imported (`PACK_NOT_IMPORTED`, naming the connector), using the served `requires_packs` check of R084.7.
 
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: R066 now marks `tests/connector_competency/cases/wger.json` planned, and the file is indeed absent. Closed by: MEDULLA-CQ-CONN-R066
 ## Grounding
 
 - Served entry: `crates/medulla-protocol-types/src/protocol/method/method_05.rs:154` declares `Method::Uql`, the entry of every question row.
@@ -89,24 +94,24 @@ Decision: the same case imports the finance pack a second time under a derived c
 - Coverage block: `crates/medulla-h-query/src/query/uql_statement.rs:127` copies the foreign coverage into the answer.
 - Foreign scan: `crates/medulla-exec/src/exec/dispatch.rs:468` runs `Op::ForeignScan` through `crates/medulla-federation/src/federation_opt/federated.rs:75`.
 - Source rows: `crates/medulla-federation/src/federation_opt/run.rs:34` and `crates/medulla-federation/src/federation_opt/mod.rs:123` fetch the rows.
-- Registry: `crates/medulla-federation/src/federation.rs:2121` declares `ForeignSourceRegistry`. Its `resolve` at `:2359` fails with an uncoded message.
-- Served legs: `crates/medulla-h-query-read/src/query/foreign_leg.rs:12` (`served_foreign_leg`) and `:116` (`unreadable_reason`).
+- Registry: `crates/medulla-federation-engine/src/federation.rs` declares `ForeignSourceRegistry`. Its `resolve` at `:2359` fails with an uncoded message.
+- Served legs: `crates/medulla-h-query-read-explain-handlers/src/query/foreign_leg.rs` (`served_foreign_leg`) and `:116` (`unreadable_reason`).
 - Per-source access: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:268` (`exclude_unreadable`) and `:574` (`SOURCE_APPROVAL_NOT_ADMITTED`).
 - Foreign reads: `crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:527` (`bind_many_for_query`) collects nested names at `:556`.
 - Coverage type: `crates/medulla-query-types/src/wire_query_core.rs:1317` declares `UqlSourceCoverage`.
-- Abstention reason: `crates/medulla-identity-core-types/src/authority_audit.rs:33` declares `NotUsedReason::Unconnected`.
+- Abstention reason: `crates/medulla-identity-core-types-relations/src/authority_audit.rs` declares `NotUsedReason::Unconnected`.
 - Link ingest: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:313` (`SourceIngest`) routes at `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:525`.
-- Ingest request: `crates/medulla-source-types/src/source_ingestion.rs:336` declares `SourceIngestionRequest`.
+- Ingest request: `crates/medulla-source-types-machine/src/source_ingestion.rs` declares `SourceIngestionRequest`.
 - Pack import: `crates/medulla-h-admin/src/admin/connector_pack.rs:54` routes `Import` to `serve_import` at `:163`.
 - Pack validation: `crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:78` (`validate_and_commit`). The orphan check is `import/validation.rs:1000`.
 - Missing pack: `crates/medulla-h-sparql/src/rdf/dispatch.rs:427` (`missing_required_pack`) refuses `PACK_NOT_IMPORTED`.
-- Core catalog: `crates/medulla-graph-core/src/graph/schema_sources.rs:435` (`default`) and `:1091` (`core_specs`) load every vocabulary module.
+- Core catalog: `crates/medulla-graph-schema-sources/src/lib.rs:490` (`default`) and `:1161` (`core_specs`) load every vocabulary module.
 - Schema compose: `crates/medulla-server-api/src/schema_compose.rs:161` refuses `SHAPES_INVALID` and `:163` refuses `ONTOLOGY_INVALID`.
 - Shape guard: `crates/medulla-shacl/src/policy.rs:161` rejects a shape violation with a message and no code.
 - Harness: `tests/connector_competency/cases.py:193` (`load_cases`), with `CASE_INVALID` at `:20`.
 - Fixture source: `tests/connector_competency/fixture_source.py:22` (`FixtureSource`).
 - Served test: `tests/connector_competency/test_competency_served.py:332` (`test_case`) and `:446` (`test_case_abstains`). Held codes are at `:52`.
-- Read caps: `crates/medulla-exec/src/budget.rs:188` reads `MEDULLA_FEDERATION_MAX_ROWS`.
+- Read caps: `crates/medulla-exec-incremental/src/budget.rs` reads `MEDULLA_FEDERATION_MAX_ROWS`.
 - Existing rows: `MEDULLA-CQ-CONN-R067.9`, `MEDULLA-CQ-CONN-R067.10`, `MEDULLA-CQ-CONN-R084.7`, `MEDULLA-CQ-CONN-R090`.
 - Cross-repo rows: `MEDULLA-FEDERATED-QUERY-R722.5`, `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-CQ-XSRC-R004.5`, `ARBORA-FLEET-R041.7`, `ARBORA-ACCEPTANCE-R006.7`.
 - Contracts: `contracts/connector-access-contracts.md:3`, `contracts/arbora-fleet-onboarding.md:1` and `contracts/arbora-federated-read.md:1`.
@@ -116,7 +121,7 @@ Decision: the same case imports the finance pack a second time under a derived c
 - A-1: Every question row reaches a source through one served chain. Status: resolved-by-fact `crates/medulla-h-query/src/query/uql_statement.rs:28`. Decision: the clauses cite one chain.
 - A-2: An unreadable source abstains and never fails the query. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:268`. Decision: the clauses name coverage with reason unconnected.
 - A-3: A held mapping refuses at open, chunk or bind. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:574`. Decision: each question row names `SOURCE_APPROVAL_NOT_ADMITTED`.
-- A-4: Vocabulary terms load with the core catalog at bootstrap. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:435`. Decision: vocabulary rows need no served write.
+- A-4: Vocabulary terms load with the core catalog at bootstrap. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1161`. Decision: vocabulary rows need no served write.
 - A-5: The rows keep their specified answers where the code falls short. Status: decided D-2. Decision: clauses state the built behaviour, and research records the gap.
 - A-6: Status markers are computed. Status: decided D-4. Decision: the author leaves every planned marker on a row.
 

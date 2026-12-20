@@ -3,8 +3,8 @@
 // centrality. Neo4j GDS `gds.degree` / `gds.betweenness` / `gds.eigenvector` /
 // `gds.articleRank` / `gds.closeness` / `gds.harmonic` parity.
 
-use super::graph::AdjacencyGraph;
 use super::shortest_path::dijkstra;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::collections::VecDeque;
 use std::hash::Hash;
 

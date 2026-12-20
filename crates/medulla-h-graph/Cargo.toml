@@ -14,6 +14,7 @@ name = "medulla_h_graph"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 hmac = "0.12"
 medulla-agent-types = { path = "../medulla-agent-types" }
@@ -22,6 +23,7 @@ medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-direct-state = { path = "../medulla-direct-state" }
@@ -29,11 +31,13 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-persistence = { path = "../medulla-persistence" }
-medulla-storage = { path = "../medulla-storage" }
+medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }
+medulla-storage-backend-spec = { path = "../medulla-storage-backend-spec" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-raft = { path = "../medulla-raft" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-types = { path = "../medulla-types" }
 medulla-finance-types = { path = "../medulla-finance-types" }
@@ -47,12 +51,16 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
+medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 medulla-isolation = { path = "../medulla-isolation", features = ["security"] }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["shacl"] }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
@@ -62,15 +70,21 @@ medulla-document = { path = "../medulla-document" }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-finance-quant = { path = "../medulla-finance-quant", optional = true }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-h-graph-ops = { path = "../medulla-h-graph-ops" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 blob = ["dep:medulla-server-blob", "medulla-server-blob/blob", "redb", "medulla-h-graph-gateway/blob"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-server-mutation/broker", "medulla-types/broker", "medulla-h-graph-gateway/broker"]
 cypher = ["medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-server-mutation/cypher", "medulla-h-graph-gateway/cypher"]
-decide = ["dep:medulla-numeric", "medulla-numeric/decision", "numeric", "redb", "shacl", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-persistence/decide", "medulla-raft/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "mining", "owl", "owl-dl", "query", "server", "sparql", "medulla-h-graph-gateway/decide"]
+decide = ["dep:medulla-numeric", "medulla-numeric/decision", "numeric", "redb", "shacl", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-persistence-catalog-ledgers/decide", "medulla-persistence/decide", "medulla-raft/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "mining", "owl", "owl-dl", "query", "server", "sparql", "medulla-h-graph-gateway/decide"]
 federation = ["query", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-h-graph-gateway/federation"]
 finance = ["dep:medulla-numeric", "dep:medulla-finance-quant", "medulla-result-types/finance", "medulla-protocol-types/finance", "medulla-types/finance", "medulla-finance-types/finance", "medulla-h-graph-gateway/finance"]
 epistemic = ["query", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-raft/epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-h-graph-gateway/epistemic"]
@@ -82,9 +96,9 @@ numeric = ["dep:medulla-numeric", "medulla-kernel/numeric", "medulla-persistence
 owl = ["sparql", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-raft/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "server", "medulla-h-graph-gateway/owl"]
 query = ["redb", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-raft/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-h-graph-gateway/query"]
 raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "server", "medulla-h-graph-gateway/raft"]
-rdf = ["medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server", "medulla-h-graph-gateway/rdf"]
+rdf = ["medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server", "medulla-h-graph-gateway/rdf"]
 reasoning = ["medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-raft/reasoning", "medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-server-mutation/reasoning", "medulla-h-graph-gateway/reasoning"]
-redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-server-api/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-h-graph-gateway/redb"]
+redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-server-api/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-h-graph-gateway/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-h-graph-gateway/security"]
 shacl = ["rdf", "medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-raft/shacl", "medulla-server-api/shacl", "medulla-server-cdc/shacl", "medulla-server-mutation/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-h-graph-gateway/shacl"]
 sparql = ["rdf", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-raft/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "server", "medulla-h-graph-gateway/sparql"]
@@ -111,6 +125,7 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-mutation = { path = "../medulla-server-mutation", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support", "security"] }

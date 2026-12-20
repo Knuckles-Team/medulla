@@ -12,8 +12,8 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_h_ingest_repository::source_ingestion::governance::admit_record_governance;
-use medulla_source_types::source_ingestion::MAX_SOURCE_RECORDS;
+use medulla_h_ingest_source::source_ingestion::governance::admit_record_governance;
+use medulla_source_types_machine::source_ingestion::MAX_SOURCE_RECORDS;
 
 const BATCHES: usize = 10;
 const BUDGET_P50: Duration = Duration::from_millis(2);

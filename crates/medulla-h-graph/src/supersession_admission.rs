@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::change_envelope::{ChangeEnvelope, SUPERSEDES};
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 fn refuse(code: ServerErrorCode, detail: String) -> String {
     format!("{}: {detail}", code.as_str())

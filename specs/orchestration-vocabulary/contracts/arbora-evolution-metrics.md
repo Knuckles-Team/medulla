@@ -14,7 +14,7 @@ Arbora sends the UQL statement `evolution_trace_metrics` of the `HARNESS_QUERIES
 
 ## Authoritative types
 
-`crates/medulla-mutation-types/src/evolution_metrics.rs` and the statement entry in `crates/medulla-mutation-types/src/harness_metrics.rs`.
+`crates/medulla-mutation-types-harness-metrics/src/evolution_metrics.rs` and the statement entry in `crates/medulla-mutation-types-harness-metrics/src/harness_metrics.rs`.
 
 ## Test vectors
 

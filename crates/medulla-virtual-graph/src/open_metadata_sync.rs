@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 use {
     medulla_catalog_source_types::open_metadata::inbound_mutations,
@@ -172,7 +172,8 @@ impl SyncAdapter for OpenMetadataSyncAdapter {
             }
             None => Value::Null,
         };
-        Digest256::sha256(canonical.to_string().as_bytes()).to_hex()
+        Digest256::sha256(medulla_types_contract::contract::canonical_json(&canonical).as_bytes())
+            .to_hex()
     }
 
     fn inbound_mutations(&self, _key: &str, record: &Value) -> Vec<SyncMutation> {

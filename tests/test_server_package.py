@@ -47,7 +47,6 @@ def test_one_distribution_no_server_extra_and_no_retired_name() -> None:
     surfaces = [
         ROOT / "pyproject.toml",
         ROOT / "uv.lock",
-        ROOT / ".config/bumpversion.cfg",
         DOCKERFILE,
         ROOT / "README.md",
         *sorted((ROOT / ".github").rglob("*.yml")),
@@ -97,22 +96,22 @@ def test_folded_wheel_builds_the_server_per_target_and_folds_it_in() -> None:
     assert "--profile release-server --features full,ast-extended" in script
     assert "--bin medulla-server" in script
     assert "medulla-server.exe" in script
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin)" in script
+    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
     assert "CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert os.access(BUILD_SCRIPT, os.X_OK)
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.9")
-def test_release_builds_publish_and_verify_only_medulla() -> None:
+def test_release_builds_and_freezes_only_medulla() -> None:
     jobs = _yaml(RELEASE)["jobs"]
     assert "build-server" not in jobs
-    assert set(jobs["verify-pypi"]["needs"]) == {
+    assert set(jobs["candidate-set"]["needs"]) == {
         "build",
-        "publish-x86",
+        "build-x86",
         "build-sdist",
         "release-fixed-point",
     }
-    verify = _script(jobs["verify-pypi"])
+    verify = _script(jobs["candidate-set"])
     assert "--package medulla " in verify
     for tag in ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "win_amd64"):
         assert tag in verify
@@ -129,8 +128,9 @@ def test_server_reports_the_release_version() -> None:
     head = main[main.index("#[derive(Parser, Debug)]") : main.index("struct Args")]
     assert "#[command(version)]" in head
     assert '#[command(name = "medulla-server")]' in head
-    cfg = (ROOT / ".config/bumpversion.cfg").read_text()
-    assert "[bumpversion:file:Cargo.toml]" in cfg
+    assert isinstance(
+        tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"], str
+    )
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.11")
@@ -167,9 +167,12 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
 def test_one_version_and_a_build_only_dispatch() -> None:
     version = _version()
     assert f"ARG EGS_VERSION={version}" in DOCKERFILE.read_text()
-    cfg = (ROOT / ".config/bumpversion.cfg").read_text()
-    assert "[bumpversion:file:docker/Dockerfile]" in cfg
-    assert "ARG EGS_VERSION={current_version}" in cfg
+    declared = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["metadata"][
+        "autoversioner"
+    ]["extra"]
+    assert [(e["path"], e["template"]) for e in declared] == [
+        ("docker/Dockerfile", "ARG EGS_VERSION={version}")
+    ]
     doc = _yaml(RELEASE)
     triggers = doc[True] if True in doc else doc["on"]
     assert set(triggers["workflow_dispatch"]["inputs"]) == {"force_untested"}
@@ -179,16 +182,15 @@ def test_one_version_and_a_build_only_dispatch() -> None:
     for job in doc["jobs"].values():
         for step in job.get("steps", []):
             body = str(step.get("run", "")) + str(step.get("uses", ""))
-            if "publish-distribution" in body or "twine upload" in body:
-                assert tag_push in str(step.get("if", "")) + str(job.get("if", ""))
+            assert "publish-distribution" not in body and "twine upload" not in body
     assert tag_push in doc["jobs"]["server-image"]["if"]
 
 
-def test_tag_release_creates_the_github_release_after_pypi() -> None:
-    """The GitHub release follows the PyPI check and the codec requalification."""
+def test_tag_release_creates_the_github_release_after_the_candidate_set() -> None:
+    """The GitHub release follows the frozen candidate set and the codec requal."""
     job = _yaml(RELEASE)["jobs"]["github-release"]
     assert job["needs"] == [
-        "verify-pypi",
+        "candidate-set",
         "method-codec",
         "release-fixed-point",
         "symbols-gate",
@@ -214,6 +216,16 @@ def test_release_compiles_the_server_once_per_platform_and_folds_those_bytes() -
     )
     upload = next(s for s in server["steps"] if "upload-artifact" in s.get("uses", ""))
     assert upload["with"]["name"] == "server-${{ matrix.name }}"
+    # The prebuilt analytical database library travels with the server
+    # (MEDULLA-CONTRACT-R066.3): the wheel fold-in step looks for it in
+    # dist-server-bin, so the upload must carry it beside the executable.
+    upload_paths = upload["with"]["path"].splitlines()
+    assert "dist-server-bin/medulla-server*" in upload_paths
+    assert any(
+        p.startswith("dist-server-bin/")
+        and p.split("/")[-1] in {"libduckdb.so", "libduckdb.dylib", "duckdb.dll"}
+        for p in upload_paths
+    ), "the server artifact must carry the prebuilt library it links"
     folds = [
         s for s in build["steps"] if s.get("uses") == "./.github/actions/folded-wheel"
     ]

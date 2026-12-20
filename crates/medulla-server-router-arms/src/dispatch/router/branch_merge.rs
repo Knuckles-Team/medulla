@@ -8,7 +8,8 @@
 //! context, then the registry transaction writes the history rows, the commit
 //! rows and the head move under the merge's replay key. A merge whose registry
 //! write failed is retried by running it again. A merge into `main` writes the
-//! base graph and has no registry half.
+//! base graph, and its registry half moves the changeset chain of `main` when the source carries
+//! changesets `main` lacks.
 
 use super::*;
 
@@ -32,7 +33,7 @@ pub async fn handle_branch_merge(
 ) -> Response {
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_graph::graph_ops::branch::publish::MergeCommitError;
-    use medulla_persistence::branch_registry_store::HeadMoveError;
+    use medulla_persistence_auxiliary_stores::branch_registry_store::HeadMoveError;
     let (tenant, graph, source, target, merge_base, policy) = fields;
     let request = ops::BranchMergeRequest {
         tenant,
@@ -52,6 +53,13 @@ pub async fn handle_branch_merge(
         }
         ops::publish::MergeStep::Apply(plan) => *plan,
     };
+    // MEDULLA-BRANCH-MERGE-R007: a merge into `main` that `main` also moved for joins the two
+    // sides' changed files before anything commits; a row both edited refuses
+    // `REQUIREMENT_EDIT_CONFLICT` (MEDULLA-SDLC-R012.6).
+    let plan = match seal_trunk_merge(state, verified, plan).await {
+        Ok(plan) => plan,
+        Err(refusal) => return Response::err(req.id, refusal),
+    };
     let effects = RouterMergeEffects {
         state,
         req,
@@ -69,12 +77,115 @@ pub async fn handle_branch_merge(
             req.id,
             format!(
                 "{}: branch merge refused",
-                medulla_types::contract::ServerErrorCode::MergeTargetStale.as_str()
+                medulla_types_contract::contract::ServerErrorCode::MergeTargetStale.as_str()
             ),
         ),
         Err(MergeCommitError::Head(HeadMoveError::Store(detail))) => Response::err(req.id, detail),
         Err(MergeCommitError::Finish(error)) => ops::publish_failure_response(req.id, error),
     }
+}
+
+/// Check the row edits of a merge into `main` that `main` moved for, and give its two-parent
+/// commit the changeset that joins the sides: the source's net paths with every path `main` also
+/// changed merged, over `main`'s first parent, so a tree read walks through it.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn seal_trunk_merge(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    plan: medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    use medulla_h_ingest_served::source_changeset::{
+        merge_into_trunk, AcceptContext, AcceptError, ChunkStoreBlobs,
+    };
+    use medulla_server_blob::blob::store::ChunkStore;
+    use medulla_server_blob::blob::BlobStateExt;
+    use medulla_source_types::source_changeset::{decode_changeset, ChangedPath, Changeset};
+    let Some(divergence) = plan.trunk_divergence().cloned() else {
+        return Ok(plan);
+    };
+    let changesets = |payloads: &[Vec<u8>]| -> Vec<(String, Changeset)> {
+        payloads
+            .iter()
+            .filter_map(|bytes| decode_changeset(bytes).ok())
+            .map(|changeset| (changeset.id.clone(), changeset))
+            .collect()
+    };
+    let (source_only, main_only, common) = (
+        changesets(&divergence.source_only),
+        changesets(&divergence.main_only),
+        changesets(&divergence.common),
+    );
+    // The source's net paths: the newest entry of each path.
+    let mut net: Vec<ChangedPath> = Vec::new();
+    for (_, changeset) in &source_only {
+        for path in &changeset.changed_paths {
+            if !net.iter().any(|held| held.path == path.path) {
+                net.push(path.clone());
+            }
+        }
+    }
+    let store: Arc<dyn ChunkStore> = {
+        let s = state.read().await;
+        match s.blob_cursors() {
+            Some(cursors) => Arc::clone(&cursors.store),
+            None => return Err("Blob substrate disabled (no persist dir configured)".to_string()),
+        }
+    };
+    let owner = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
+        .map(|authority| authority.owner_scope().to_string())?;
+    let (main_head, source_head) = plan.merge_parents();
+    let author = verified.principal().to_string();
+    let created_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0);
+    let repo = plan.repo().to_string();
+    let sealed = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let blobs = ChunkStoreBlobs(store.as_ref(), &owner);
+        let ctx = AcceptContext {
+            author_principal: &author,
+            created_at_ms,
+            blobs: &blobs,
+            merge: medulla_h_graph::graph_ops::branch::line_merge::FILE_MERGER,
+            agent_identity: None,
+            git_origin: None,
+            symbol_edit: None,
+        };
+        let changed_paths = match merge_into_trunk(&net, &main_only, &common, &ctx) {
+            Ok(paths) => paths,
+            Err(AcceptError::Refused(refusal)) => return Err(refusal.message()),
+            Err(AcceptError::Store(error)) => return Err(error),
+        };
+        let changeset = Changeset {
+            id: String::new(),
+            repo,
+            parents: vec![main_head, source_head.clone()],
+            author_principal: author.clone(),
+            message: format!("merge {source_head} into main"),
+            changed_paths,
+            created_at: created_at_ms,
+            trailers: Default::default(),
+            agent_identity: None,
+            run_trace_id: None,
+            git: None,
+            symbol_edit: None,
+        }
+        .sealed();
+        rmp_serde::to_vec_named(&changeset).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    Ok(plan.with_merge_payload(sealed))
+}
+
+/// Without the blob substrate there are no changesets to join.
+#[cfg(all(feature = "redb", not(feature = "blob")))]
+async fn seal_trunk_merge(
+    _state: &Arc<RwLock<ServerState>>,
+    _verified: &VerifiedRequestContext,
+    plan: medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    Ok(plan)
 }
 
 /// The graph half of a merge: one `BatchUpdate` under the caller's verified context through the

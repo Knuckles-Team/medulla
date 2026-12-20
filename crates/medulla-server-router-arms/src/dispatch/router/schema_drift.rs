@@ -15,29 +15,29 @@ use std::sync::Arc;
 use medulla_catalog_types::graph_schema::approval::approved_candidate_digest;
 use medulla_catalog_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::result_contract::ingestion::{
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
     SchemaDriftGet as SchemaDriftGetResult, SchemaDriftList as SchemaDriftListResult,
     SchemaRepairApprove as SchemaRepairApproveResult,
     SchemaRepairPropose as SchemaRepairProposeResult,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_server_graph::dispatch::shared::{
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_source_types::schema_drift_methods::{
+use medulla_source_types_machine::schema_drift_methods::{
     SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
     SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
 };
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use {
-    medulla_h_ingest_repository::source_ingestion::drift_methods::approved_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::get,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::list,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::repair_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::source_id_of,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::QuarantineRow,
+    medulla_h_ingest_source::source_ingestion::drift_methods::approved_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::get,
+    medulla_h_ingest_source::source_ingestion::drift_methods::list,
+    medulla_h_ingest_source::source_ingestion::drift_methods::repair_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::source_id_of,
+    medulla_h_ingest_source::source_ingestion::drift_methods::QuarantineRow,
 };
 
 const MAX_QUARANTINES_READ: usize = 100_000;
@@ -61,7 +61,7 @@ async fn read_graph(
 ) -> Result<
     (
         Arc<GraphCore>,
-        medulla_server_api::carrier::GraphReadAuthority,
+        medulla_server_api_knob_config::carrier::GraphReadAuthority,
     ),
     String,
 > {
@@ -78,7 +78,7 @@ async fn read_graph(
 /// Every quarantine row the caller can see, with its decoded properties.
 fn quarantine_rows(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
 ) -> Vec<QuarantineRow> {
     core.get_nodes_by_label(SOURCE_QUARANTINE_TYPE, MAX_QUARANTINES_READ)
         .into_iter()
@@ -125,10 +125,22 @@ pub async fn drift_get(
     typed_response::<SchemaDriftGetResult>(req.id, result)
 }
 
-/// The composed schema digest an inner `GraphSchema` answer reports.
+/// The composed schema digest an inner `GraphSchema` answer reports. The method's result
+/// contract declares `Raw<GraphSchemaCommitted>` (MEDULLA-CONTRACT-R076.3), so the Raw arm
+/// decodes the msgpack answer; a Json answer still reads.
 fn composed_digest_of(response: &Response) -> Result<String, String> {
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     match &response.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Json(value)) => value
+        Some(ResultPayload::Raw(bytes)) => {
+            let committed = rmp_serde::from_slice::<
+                medulla_catalog_types::graph_schema::GraphSchemaCommitted,
+            >(bytes)
+            .map_err(|error| {
+                format!("INVALID_ARGUMENT: the schema answer does not decode: {error}")
+            })?;
+            Ok(committed.composed_digest)
+        }
+        Some(ResultPayload::Json(value)) => value
             .get("composed_digest")
             .and_then(Value::as_str)
             .map(str::to_owned)

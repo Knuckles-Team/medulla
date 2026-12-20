@@ -12,6 +12,7 @@ name = "medulla_ann_codes"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-ann = { path = "../medulla-ann" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -19,6 +20,7 @@ serde = { version = "1.0", features = ["derive", "rc"] }
 hex = "0.4"
 redb = { workspace = true, optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 sha2 = { version = "0.10", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -28,8 +30,12 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-ann-redb = ["medulla-semantic-index/ann", "dep:redb", "dep:sha2", "dep:medulla-storage", "dep:medulla-transaction"]
+ann-redb = ["medulla-semantic-index/ann", "dep:redb", "dep:sha2", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction"]
+# Exposes the crate-private seams the white-box tests in medulla-ann-codes-tests reach
+# (`semantic_ann_codes::test_access`, `test_scope_grant`). Only test crates enable it.
+test-support = []
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+tempfile = "3"

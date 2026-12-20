@@ -4,10 +4,11 @@ use medulla_virtual_graph::process_sync::ProcessSyncAdapter;
 use medulla_virtual_graph::source_sync::{GraphEdge, GraphEdges, GraphNodes, SyncAdapter};
 use serde_json::{json, Value};
 
-const BPMN: &str =
-    include_str!("../../medulla-core/tests/fixtures/process_equivalence/invoice-approval.bpmn");
+const BPMN: &str = include_str!(
+    "../../medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.bpmn"
+);
 const EPC: &str = include_str!(
-    "../../medulla-core/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
+    "../../medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
 );
 
 fn adapter() -> ProcessSyncAdapter {

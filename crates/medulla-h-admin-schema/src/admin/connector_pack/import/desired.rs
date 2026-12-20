@@ -14,11 +14,11 @@ use medulla_catalog_types::{
     connector_pack::PackEntryKind, connector_pack::PackViolation,
     connector_pack::PackViolationCode,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
+use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
-use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
 use super::annotations::partition_capabilities;
 use super::facts::{component_kind, facts};
@@ -247,7 +247,15 @@ impl DesiredBuilder<'_> {
         requires: Vec<ComponentDependency>,
     ) -> Result<AgentComponentDraft, String> {
         let digest = medulla_catalog_types::connector_pack::digest::entry_digest(entry)?;
-        let facts = self.component_facts(entry, &digest);
+        // The component publishes the bytes its content_ref names: the raw body's
+        // SHA-256, the same digest the engine CAS stores and verifies. For an
+        // unchunked section it equals the section digest; for a chunked section
+        // (MEDULLA-TYPED-PACKS-R023.2) the section digest is a framed digest of the
+        // chunk digests and names no stored byte string, so the CAS-side identity
+        // (content_ref, the content_digest the pointer check compares it with, and
+        // the holder row) carries the raw digest throughout.
+        let body_digest = Digest256::sha256(body);
+        let facts = self.component_facts(entry, &digest, body_digest);
         let mut attributes = component_attributes(self.request, entry, &digest);
         if entry.kind == PackEntryKind::Resource && entry.uri == CONNECTOR_DECLARATION_URI {
             attributes.insert("connector.declaration".into(), "true".into());
@@ -266,8 +274,8 @@ impl DesiredBuilder<'_> {
                 .contract_version
                 .clone()
                 .unwrap_or_else(|| format!("entry-{}", &digest.to_hex()[..12])),
-            content_digest: format!("sha256:{}", entry.body.sha256.to_hex()),
-            content_ref: Some(format!("eg-body:sha256:{}", entry.body.sha256.to_hex())),
+            content_digest: format!("sha256:{}", body_digest.to_hex()),
+            content_ref: Some(format!("eg-body:sha256:{}", body_digest.to_hex())),
             facts,
             provenance: self.provenance(entry)?,
             summary: bounded_summary(entry, body),
@@ -286,8 +294,13 @@ impl DesiredBuilder<'_> {
         })
     }
 
-    fn component_facts(&mut self, entry: &PackEntry, digest: &Digest256) -> AgentComponentFacts {
-        match facts(entry, digest) {
+    fn component_facts(
+        &mut self,
+        entry: &PackEntry,
+        digest: &Digest256,
+        body_digest: Digest256,
+    ) -> AgentComponentFacts {
+        match facts(entry, digest, body_digest) {
             Ok(facts) => facts,
             Err(error) => {
                 self.violations.push(violation(

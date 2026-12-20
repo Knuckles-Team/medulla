@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use medulla_table_store::tables::TableStore;
 use sha2::{Digest, Sha256};
 
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 // RF-019: the one maintenance worker of every open catalog's ANN authority.
 mod ann_maintenance;
@@ -49,7 +49,7 @@ pub struct SqlOwnerMutation<'a> {
     pub kind: &'static str,
     pub scope: &'a str,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub created_at_ms: u64,
 }
 
@@ -181,12 +181,8 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
             return Err("owner-scoped SQL catalog file is unavailable".to_string());
         }
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
-            .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
-    }
+    medulla_direct_state::durable_directory::restrict_to_owner(parent, true)
+        .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
 
     let mut stores = registry()
         .lock()
@@ -209,20 +205,17 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
     )
     .map_err(|_| "owner-scoped SQL catalog could not be opened".to_string())?;
     store.install_deferred_fk_pending_max(
-        medulla_server_api::knob_config::knobs().tables_deferred_fk_pending_max as usize,
+        medulla_server_api_knob_config::knob_config::knobs().tables_deferred_fk_pending_max
+            as usize,
     );
     store.column_usage().configure(column_advice_settings(
-        medulla_server_api::knob_config::knobs(),
+        medulla_server_api_knob_config::knob_config::knobs(),
     ));
     medulla_table_store::tables::install_trigger_depth_max(
-        medulla_server_api::knob_config::knobs().tables_trigger_depth_max,
+        medulla_server_api_knob_config::knob_config::knobs().tables_trigger_depth_max,
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
-    }
+    medulla_direct_state::durable_directory::restrict_to_owner(path, false)
+        .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
     stores.insert(key, store.clone());
     Ok(store)
 }
@@ -230,10 +223,10 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
 /// The resolved `sql_advice.*` knobs as the settings one tenant's usage counters
 /// read (MEDULLA-FEDERATED-QUERY-R077.6.3).
 fn column_advice_settings(
-    knobs: &medulla_server_api::knob_config::KnobConfig,
-) -> medulla_table_store::tables::AdviceSettings {
-    medulla_table_store::tables::AdviceSettings {
-        policy: medulla_table_store::tables::AdvicePolicy {
+    knobs: &medulla_server_api_knob_config::knob_config::KnobConfig,
+) -> medulla_table_catalog::AdviceSettings {
+    medulla_table_catalog::AdviceSettings {
+        policy: medulla_table_catalog::AdvicePolicy {
             min_samples: knobs.sql_advice_min_samples,
             w_demand: knobs.sql_advice_w_demand,
             w_length: knobs.sql_advice_w_length,
@@ -339,7 +332,7 @@ pub fn test_persist_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     fn authority(actor: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(
@@ -405,7 +398,7 @@ mod tests {
     fn same_verified_actor_shares_catalog_across_native_protocols() {
         let pg = CarrierAuthority::from_verified(
             &VerifiedRequestContext::authenticated_sql_wire_actor(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 "native-test-key",
                 "pgwire",
                 "actor-a",
@@ -416,7 +409,7 @@ mod tests {
         .unwrap();
         let mysql = CarrierAuthority::from_verified(
             &VerifiedRequestContext::authenticated_sql_wire_actor(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 "native-test-key",
                 "mysql-wire",
                 "actor-a",

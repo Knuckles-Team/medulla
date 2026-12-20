@@ -19,9 +19,9 @@ use medulla_catalog_types::{
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const INTERFACE_TYPE: &str = medulla_types::ontology_iri!("core#Interface");
@@ -41,7 +41,7 @@ struct InterfaceMarks {
 }
 
 impl InterfaceMarks {
-    fn of(model: &medulla_core::ontology::object_model::ObjectModel) -> Self {
+    fn of(model: &medulla_core_lifecycle::ontology::object_model::ObjectModel) -> Self {
         let mut implements: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for implementation in &model.implementations {
             implements
@@ -90,7 +90,7 @@ pub async fn handle_classes(
         Ok(view) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::reasoning::GraphSchemaClasses,
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaClasses,
             >(view),
         ),
         Err(error) => Response::err(req_id, error),
@@ -137,7 +137,7 @@ fn with_node_counts(
         }
         term.node_count = Some(count);
     }
-    view.terms = medulla_types::contract::BoundedVec::new(terms)?;
+    view.terms = medulla_types_contract::contract::BoundedVec::new(terms)?;
     Ok(view)
 }
 
@@ -182,7 +182,7 @@ fn classes_page(
         graph: graph_name.to_string(),
         composed_digest: sources.composed_digest().to_hex(),
         total_terms,
-        terms: medulla_types::contract::BoundedVec::new(page)?,
+        terms: medulla_types_contract::contract::BoundedVec::new(page)?,
         interfaces: interface_reports(&model)?,
         next_cursor,
     })
@@ -192,7 +192,7 @@ fn classes_page(
 /// compiles its shapes from (MEDULLA-TYPED-PACKS-R650.7).
 fn object_model(
     sources: &GraphSchemaSources,
-) -> Result<medulla_core::ontology::object_model::ObjectModel, String> {
+) -> Result<medulla_core_lifecycle::ontology::object_model::ObjectModel, String> {
     let documents: Vec<&str> = sources.ontologies().map(|(_, text)| text).collect();
     medulla_rdf::pack::extract_object_model(&documents).map_err(|error| {
         format!(
@@ -206,9 +206,9 @@ fn object_model(
 /// Every `:implementsInterface` the composed schema declares, with the required
 /// members the implementing class lacks (MEDULLA-TYPED-PACKS-R650.3).
 fn interface_reports(
-    model: &medulla_core::ontology::object_model::ObjectModel,
+    model: &medulla_core_lifecycle::ontology::object_model::ObjectModel,
 ) -> Result<Vec<GraphSchemaInterfaceView>, String> {
-    use medulla_core::ontology::object_model::interface_gaps;
+    use medulla_core_lifecycle::ontology::object_model::interface_gaps;
 
     let mut missing: BTreeMap<(String, String), Vec<String>> = model
         .implementations
@@ -289,7 +289,7 @@ fn term_view(
 /// never listed with an older revision number.
 fn active_ontology_revision(sources: &GraphSchemaSources, source_id: &str) -> Option<u64> {
     match sources.dynamic.get(source_id).map(|source| &source.origin) {
-        Some(medulla_graph_core::graph::SchemaSourceOrigin::Ontology { revision, .. }) => {
+        Some(medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { revision, .. }) => {
             Some(*revision)
         }
         _ => None,
@@ -366,8 +366,8 @@ fn declared_position(triple: &Triple) -> Option<GraphSchemaTermPosition> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     const ADMIN_ONTOLOGY: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n\
         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\

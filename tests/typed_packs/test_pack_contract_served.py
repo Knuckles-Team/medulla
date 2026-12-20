@@ -339,27 +339,43 @@ def test_breaking_release_waits_for_approval_then_serves() -> None:
 
     held, active, foreign_before = asyncio.run(hold())
     graph = f"pack-approval-{tag}"
-    client = support.connect(None)
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this test creates the graph it binds to (the
+    # None-bound client sends a nil graph the engine's Request.graph: String
+    # contract refuses).
+    client = support.connect(graph)
     try:
         client.tenants.create(graph, graph_type="Global")
         support.register_agents(graph, support.REVIEWER)
         reviewer = support.connect(agent_id=support.REVIEWER)
         try:
-            support.assign_stewards(
-                client,
-                graph,
-                target,
-                support.principal(),
-                support.principal(support.REVIEWER),
-            )
-            request_id = support.open_request(
-                client, graph, target, held["held"]["change_request"]["proposed_digest"]
-            )
-            support.stewardship(
-                reviewer,
-                graph,
-                {"op": "review", "request_id": request_id, "approve": True},
-            )
+            # The assign and the request are opened by the registered non-System
+            # assigner (the approved_request pattern): a non-System create is
+            # owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer can read
+            # the rows it reviews — a System write carries no owner and a hidden
+            # row answers as absent. System keeps the apply.
+            opener = support.assigner(graph)
+            try:
+                support.assign_stewards(
+                    opener,
+                    graph,
+                    target,
+                    support.principal(),
+                    support.principal(support.REVIEWER),
+                )
+                request_id = support.open_request(
+                    opener,
+                    graph,
+                    target,
+                    held["held"]["change_request"]["proposed_digest"],
+                )
+                support.stewardship(
+                    reviewer,
+                    graph,
+                    {"op": "review", "request_id": request_id, "approve": True},
+                )
+            finally:
+                opener.close()
         finally:
             reviewer.close()
         applied = support.stewardship(

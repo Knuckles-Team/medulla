@@ -18,7 +18,7 @@ use medulla_sql::sql::metastore_federation::{HiveSource, HiveSources};
 
 /// The metastore client of one registered source, timeout from `metastore.timeout_ms`.
 pub fn hms_client(label: &str, endpoint: &str, database_filter: Option<String>) -> HmsClient {
-    let timeout_ms = medulla_server_api::knob_config::knobs().metastore_timeout_ms;
+    let timeout_ms = medulla_server_api_knob_config::knob_config::knobs().metastore_timeout_ms;
     HmsClient::new(
         endpoint,
         label,
@@ -70,7 +70,7 @@ impl HiveSources for OwnedHiveSources {
                     .into(),
             )),
         };
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Ok(HiveSource {
             label: name.clone(),
             client: Arc::new(hms_client(name, endpoint, filter.clone())),

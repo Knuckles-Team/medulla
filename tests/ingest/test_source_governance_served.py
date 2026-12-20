@@ -31,7 +31,13 @@ def _governed(connector: str, page: int, previous: int | None, records: list) ->
 
 def _record(connector: str, record_id: str, governance: dict | None) -> dict:
     base = _batch(connector, 1, None, record_id)["records"][0]
-    payload: dict[str, Any] = {"id": record_id, "name": record_id}
+    # The class is `Document`, so the record carries the mapped body text too
+    # (MEDULLA-INGEST-WORKER-R003.8): a document record without text quarantines.
+    payload: dict[str, Any] = {
+        "id": record_id,
+        "name": record_id,
+        "text": f"The record {record_id}.",
+    }
     if governance is not None:
         payload["_governance"] = governance
     return {**base, "record_id": record_id, "payload": payload}

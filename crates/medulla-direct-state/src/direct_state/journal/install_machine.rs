@@ -6,7 +6,7 @@
 //! [`DirectStateInstallPhase::apply`] the one transition function. An install journal is
 //! written `Prepared`; publishing it is the only event, and `Published` is terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -80,7 +80,7 @@ impl DirectStateInstallPhase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.4
     #[test]

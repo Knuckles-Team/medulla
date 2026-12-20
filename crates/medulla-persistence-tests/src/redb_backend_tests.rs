@@ -8,8 +8,6 @@ use medulla_persistence::redb_backend::commands::{
     MutationBatchPayload, PageQuery,
 };
 #[allow(unused_imports)]
-use medulla_persistence::redb_backend::shard_writer::shard_index;
-#[allow(unused_imports)]
 use medulla_persistence::redb_backend::shard_writer::{
     join_blocking_in_order, resolve_flush_threshold, resolve_shard_count,
 };
@@ -25,6 +23,8 @@ use medulla_persistence::redb_backend::writer_thread::in_control_write;
 use medulla_persistence::redb_backend::writer_thread::run;
 #[allow(unused_imports)]
 use medulla_persistence::redb_backend::*;
+#[allow(unused_imports)]
+use medulla_persistence_shardops::shard_layout::shard_index;
 #[allow(unused_imports)]
 use medulla_protocol_types::mutation_batch::*;
 #[allow(unused_imports)]
@@ -90,6 +90,9 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::mutation_batch::MUTATION_ACTOR_HEADER;
 use medulla_protocol_types::protocol::Request;
+// MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
+// `protocol::*` glob no longer provides it, so import it explicitly.
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
 const TEST_AGENT: &str = "unit-test-agent";
@@ -110,6 +113,7 @@ fn caller_outbox_batch(graph: &str, batch_id: &str) -> MutationBatch {
     );
     let actor = format!("principal:sha256:{}", "b".repeat(64));
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: medulla_store::redb_store::store_graph_names::fixture_operation_envelope(
@@ -166,7 +170,12 @@ async fn redb_backend_outbox_subscription_is_durable_and_topic_bound() {
     let topic = "projection.backend";
     let batch = caller_outbox_batch(graph, "backend-outbox-batch");
 
-    let backend = RedbBackend::open(dir_s.clone(), 64).expect("open redb backend");
+    let backend = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("open redb backend");
     PersistenceBackend::commit_mutation_batch(&backend, graph, &batch, None, 11)
         .await
         .expect("caller batch commits through the backend");
@@ -188,7 +197,12 @@ async fn redb_backend_outbox_subscription_is_durable_and_topic_bound() {
     backend.shutdown();
     drop(backend);
 
-    let backend = RedbBackend::open(dir_s.clone(), 64).expect("reopen redb backend");
+    let backend = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("reopen redb backend");
     PersistenceBackend::subscribe_mutation_outbox(&backend, graph, consumer, topic)
         .await
         .expect("subscription survives restart");
@@ -647,79 +661,40 @@ async fn redb_durable_roundtrip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// GOC-16/NE-028: save/restore-on-drop for the encryption env vars, held under the SAME
-/// crate-wide [`medulla_kernel::crypto::acquire_test_env_lock`] every other encryption-key
-/// test in this file and in `crypto.rs` contends on. Unlike
-/// `txn_commit_persists_to_redb`'s `std::sync::Once` (which only ever SETS
-/// `ENCRYPTION_KEY_ENV`, never unsets it — safe because no other test depends on
-/// it being absent), these tests specifically need the key ABSENT at least once,
-/// so a one-directional Once cannot be reused here; this restores the exact prior
-/// value (present or absent) on drop instead.
+/// GOC-16/NE-028: the at-rest posture a test injects into `open_with_crypto`, resolved
+/// from fixed variable pairs by the same resolver the engine composition uses. No test
+/// touches the process environment (MEDULLA-CONTRACT-R076.1).
 #[cfg(feature = "security")]
-struct EncryptionRequiredEnvGuard {
-    prev_key: Option<String>,
-    prev_key_id: Option<String>,
-    prev_key_version: Option<String>,
-    prev_required: Option<String>,
+fn at_rest(key: Option<&str>, required_mode: &str) -> medulla_kernel::crypto::AtRestConfig {
+    at_rest_with(key, required_mode, None)
 }
 
+/// [`at_rest`] with a pinned key identity and version.
 #[cfg(feature = "security")]
-impl EncryptionRequiredEnvGuard {
-    fn set(key: Option<&str>, required_mode: &str) -> Self {
-        let prev_key = std::env::var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV).ok();
-        let prev_key_id = std::env::var(medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV).ok();
-        let prev_key_version =
-            std::env::var(medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV).ok();
-        let prev_required = std::env::var(medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV).ok();
-        match key {
-            Some(k) => std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, k),
-            None => std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV),
-        }
-        std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV);
-        std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV);
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV,
-            required_mode,
-        );
-        Self {
-            prev_key,
-            prev_key_id,
-            prev_key_version,
-            prev_required,
-        }
+fn at_rest_with(
+    key: Option<&str>,
+    required_mode: &str,
+    key_ref: Option<(&str, &str)>,
+) -> medulla_kernel::crypto::AtRestConfig {
+    use medulla_kernel::crypto::{
+        ENCRYPTION_KEY_ENV, ENCRYPTION_KEY_ID_ENV, ENCRYPTION_KEY_VERSION_ENV,
+        ENCRYPTION_REQUIRED_ENV,
+    };
+    let mut pairs: Vec<(&str, &str)> = vec![(ENCRYPTION_REQUIRED_ENV, required_mode)];
+    if let Some(key) = key {
+        pairs.push((ENCRYPTION_KEY_ENV, key));
     }
-
-    fn set_with_ref(key: &str, key_id: &str, key_version: &str) -> Self {
-        let guard = Self::set(Some(key), "warn");
-        std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV, key_id);
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV,
-            key_version,
-        );
-        guard
+    if let Some((id, version)) = key_ref {
+        pairs.push((ENCRYPTION_KEY_ID_ENV, id));
+        pairs.push((ENCRYPTION_KEY_VERSION_ENV, version));
     }
-}
-
-#[cfg(feature = "security")]
-impl Drop for EncryptionRequiredEnvGuard {
-    fn drop(&mut self) {
-        match self.prev_key.take() {
-            Some(v) => std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, v),
-            None => std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV),
-        }
-        match self.prev_key_id.take() {
-            Some(v) => std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV, v),
-            None => std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV),
-        }
-        match self.prev_key_version.take() {
-            Some(v) => std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV, v),
-            None => std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV),
-        }
-        match self.prev_required.take() {
-            Some(v) => std::env::set_var(medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV, v),
-            None => std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV),
-        }
-    }
+    medulla_kernel::crypto::AtRestConfig::from_lookup(&|name: &str| {
+        pairs
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| std::ffi::OsString::from(*v))
+    })
+    .expect("a valid at-rest posture")
 }
 
 /// GOC-16 known-bad proof: `MEDULLA_ENCRYPTION_REQUIRED=on` with no
@@ -729,15 +704,14 @@ impl Drop for EncryptionRequiredEnvGuard {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_required_on_refuses_to_open_without_a_key() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _guard = EncryptionRequiredEnvGuard::set(None, "on");
+    let crypto = at_rest(None, "on");
 
     let dir =
         std::env::temp_dir().join(format!("medulla-redb-enc-required-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
-    let result = RedbBackend::open(dir_s.clone(), 64);
+    let result = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto);
 
     // `unwrap_err()` would require `RedbBackend: Debug` (it formats the Ok
     // side on failure); the backend deliberately does not derive it, since
@@ -759,8 +733,7 @@ async fn encryption_required_on_refuses_to_open_without_a_key() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_required_on_succeeds_when_a_key_is_set() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _guard = EncryptionRequiredEnvGuard::set(Some("redb-encryption-required-test-key"), "on");
+    let crypto = at_rest(Some("redb-encryption-required-test-key"), "on");
 
     let dir = std::env::temp_dir().join(format!(
         "medulla-redb-enc-required-ok-{}",
@@ -769,7 +742,7 @@ async fn encryption_required_on_succeeds_when_a_key_is_set() {
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
-    let backend = RedbBackend::open(dir_s.clone(), 64)
+    let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
         .expect("a configured key must open cleanly under ENCRYPTION_REQUIRED=on");
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
@@ -783,23 +756,21 @@ async fn encryption_required_on_succeeds_when_a_key_is_set() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_key_mismatch_refuses_to_reopen() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-
     let dir =
         std::env::temp_dir().join(format!("medulla-redb-enc-mismatch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
     {
-        let _guard = EncryptionRequiredEnvGuard::set(Some("original-key-material"), "warn");
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(Some("original-key-material"), "warn");
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("first open with a fresh key must establish the canary and succeed");
         backend.shutdown();
     }
 
     let result = {
-        let _guard = EncryptionRequiredEnvGuard::set(Some("a-completely-different-key"), "warn");
-        RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(Some("a-completely-different-key"), "warn");
+        RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
     };
     let message = match result {
         Ok(_) => panic!("reopening with the WRONG key must fail closed, not open silently"),
@@ -819,7 +790,6 @@ async fn encryption_key_mismatch_refuses_to_reopen() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_key_reference_mismatch_refuses_to_reopen() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = std::env::temp_dir().join(format!(
         "medulla-redb-enc-key-ref-mismatch-{}",
         std::process::id()
@@ -828,17 +798,23 @@ async fn encryption_key_reference_mismatch_refuses_to_reopen() {
     let dir_s = dir.to_string_lossy().to_string();
 
     {
-        let _guard =
-            EncryptionRequiredEnvGuard::set_with_ref("stable-key-material", "kms/graph", "1");
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest_with(
+            Some("stable-key-material"),
+            "warn",
+            Some(("kms/graph", "1")),
+        );
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("first open must establish the pinned reference");
         backend.shutdown();
     }
 
     let result = {
-        let _guard =
-            EncryptionRequiredEnvGuard::set_with_ref("stable-key-material", "kms/graph", "2");
-        RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest_with(
+            Some("stable-key-material"),
+            "warn",
+            Some(("kms/graph", "2")),
+        );
+        RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
     };
     let message = match result {
         Ok(_) => panic!("changing key version must fail closed before writer startup"),
@@ -855,15 +831,14 @@ async fn encryption_key_reference_mismatch_refuses_to_reopen() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_key_same_key_reopens_cleanly_across_multiple_opens() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _guard = EncryptionRequiredEnvGuard::set(Some("stable-key-material"), "warn");
+    let crypto = at_rest(Some("stable-key-material"), "warn");
 
     let dir = std::env::temp_dir().join(format!("medulla-redb-enc-stable-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
     for _ in 0..3 {
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("reopening with the SAME key must keep succeeding");
         backend.shutdown();
     }
@@ -876,15 +851,14 @@ async fn encryption_key_same_key_reopens_cleanly_across_multiple_opens() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_never_configured_skips_the_canary_check_entirely() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _guard = EncryptionRequiredEnvGuard::set(None, "off");
+    let crypto = at_rest(None, "off");
 
     let dir = std::env::temp_dir().join(format!("medulla-redb-enc-none-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
     for _ in 0..2 {
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("no key configured must keep opening exactly as before");
         backend.shutdown();
     }
@@ -904,7 +878,6 @@ async fn encryption_never_configured_skips_the_canary_check_entirely() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn populated_plaintext_store_refuses_a_brand_new_key() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = std::env::temp_dir().join(format!(
         "medulla-redb-enc-adopt-plaintext-{}",
         std::process::id()
@@ -914,13 +887,14 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
 
     // Write real durable rows with encryption OFF — a plaintext store.
     {
-        let _guard = EncryptionRequiredEnvGuard::set(None, "off");
-        let backend = RedbBackend::open(dir_s.clone(), 64).expect("plaintext open");
+        let crypto = at_rest(None, "off");
+        let backend =
+            RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto).expect("plaintext open");
         backend
             .register_graph(
                 "plain",
                 "plain",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
             )
             .await
             .expect("register");
@@ -929,8 +903,8 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
 
     // Now hand it a key it has never seen.
     let result = {
-        let _guard = EncryptionRequiredEnvGuard::set(Some("a-brand-new-key"), "warn");
-        RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(Some("a-brand-new-key"), "warn");
+        RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
     };
     let message = match result {
         Ok(_) => panic!(
@@ -952,8 +926,8 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
 
     // The store is untouched: it still opens with encryption off.
     {
-        let _guard = EncryptionRequiredEnvGuard::set(None, "off");
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(None, "off");
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("the refused open must leave the plaintext store serviceable");
         backend.shutdown();
     }
@@ -972,20 +946,19 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encrypted_store_refuses_to_open_without_a_key() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = std::env::temp_dir().join(format!("medulla-redb-enc-nokey-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
     {
-        let _guard = EncryptionRequiredEnvGuard::set(Some("sealing-key-material"), "warn");
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(Some("sealing-key-material"), "warn");
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("first open establishes the canary on an empty store");
         backend
             .register_graph(
                 "sealed",
                 "sealed",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
             )
             .await
             .expect("register");
@@ -994,8 +967,8 @@ async fn encrypted_store_refuses_to_open_without_a_key() {
 
     // `off` deliberately: the refusal must not depend on the required-mode posture.
     let result = {
-        let _guard = EncryptionRequiredEnvGuard::set(None, "off");
-        RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(None, "off");
+        RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
     };
     let message = match result {
         Ok(_) => panic!("an ENCRYPTED store must refuse to open with no key configured"),
@@ -1009,8 +982,8 @@ async fn encrypted_store_refuses_to_open_without_a_key() {
 
     // With the original key it opens again — the refusal changed nothing on disk.
     {
-        let _guard = EncryptionRequiredEnvGuard::set(Some("sealing-key-material"), "warn");
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let crypto = at_rest(Some("sealing-key-material"), "warn");
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .expect("the original key must still open the store");
         backend.shutdown();
     }
@@ -1024,10 +997,8 @@ async fn encrypted_store_refuses_to_open_without_a_key() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn encryption_required_off_and_warn_still_open_without_a_key() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-
     for mode in ["off", "warn"] {
-        let _guard = EncryptionRequiredEnvGuard::set(None, mode);
+        let crypto = at_rest(None, mode);
         let dir = std::env::temp_dir().join(format!(
             "medulla-redb-enc-required-{mode}-{}",
             std::process::id()
@@ -1035,7 +1006,7 @@ async fn encryption_required_off_and_warn_still_open_without_a_key() {
         let _ = std::fs::remove_dir_all(&dir);
         let dir_s = dir.to_string_lossy().to_string();
 
-        let backend = RedbBackend::open(dir_s.clone(), 64)
+        let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &crypto)
             .unwrap_or_else(|e| panic!("mode {mode:?} must still open without a key: {e}"));
         backend.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
@@ -1058,29 +1029,29 @@ async fn encryption_required_off_and_warn_still_open_without_a_key() {
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn txn_commit_persists_to_redb() {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     // Held for the whole test: the `Commit` below reaches `seal_txn_recovery_plan`
-    // (fails closed without a configured `MEDULLA_ENCRYPTION_KEY`), and
+    // (fails closed without a configured at-rest key), and
     // this test ALSO reopens the backend ("reload via redb-only") — both opens
-    // must resolve the same cipher. See `medulla_kernel::crypto::acquire_test_env_lock`'s
+    // are keyed through `test_at_rest_config`. See `medulla_kernel::crypto::acquire_test_env_lock`'s
     // doc for the full mechanism.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    // Under the write guard taken above, so it does not acquire anything itself.
-    // ONE shared key value for the whole binary -- see
-    // `medulla_kernel::crypto::TEST_AT_REST_KEY`'s doc for why a per-module value was the
-    // bug and not a convenience.
-    #[cfg(feature = "security")]
-    medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
 
     const SECRET: &str = "redb-txn-secret";
     let dir = std::env::temp_dir().join(format!("medulla-redb-txn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
-    let backend: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 64).expect("open redb backend"));
+    let backend: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir_s.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .expect("open redb backend"),
+    );
     backend
         .register_graph("__commons__", "__commons__", GraphType::Commons)
         .await
@@ -1173,7 +1144,12 @@ async fn txn_commit_persists_to_redb() {
     }
     drop(backend);
 
-    let backend2 = RedbBackend::open(dir_s.clone(), 64).expect("reopen redb backend");
+    let backend2 = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("reopen redb backend");
     let state2 = new_state(Some(dir_s.clone()));
     backend2.load_all(&state2).await.unwrap();
     let core2 = {
@@ -1211,8 +1187,8 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-recreate";
     let dir = std::env::temp_dir().join(format!("medulla-redb-recreate-{}", std::process::id()));
@@ -1319,11 +1295,12 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
         Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
         other => panic!("unexpected get result: {other:?}"),
     };
-    assert_eq!(
-        got,
-        Some(props(serde_json::json!({"v": 2}))),
-        "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
-    );
+    let written = got.unwrap_or_else(|| {
+        panic!(
+            "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
+        )
+    });
+    crate::stamped_blob::assert_user_props(&written, serde_json::json!({"v": 2}));
     // `shutdown()` stops each shard's writer THREAD but does not close its
     // `Database` — the handle lives in the `ShardWriter`, so redb keeps its advisory
     // file lock for as long as ANY `Arc<RedbBackend>` survives (see the
@@ -1379,11 +1356,10 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
             !core2.has_node("stale"),
             "deleted tenant's node 'stale' resurrected from redb on load_all after recreate"
         );
-        assert_eq!(
-            core2.get_node_properties("n1"),
-            Some(props(serde_json::json!({"v": 2}))),
-            "recreated tenant's n1 must survive a reload as {{v:2}}"
-        );
+        let written = core2
+            .get_node_properties("n1")
+            .expect("recreated tenant's n1 must survive a reload as its new write");
+        crate::stamped_blob::assert_user_props(&written, serde_json::json!({"v": 2}));
     }
     backend2.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
@@ -1411,8 +1387,8 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-churn";
     const CYCLES: u64 = 50;
@@ -1493,12 +1469,13 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
                 Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
                 other => panic!("cycle {cycle} unexpected get result: {other:?}"),
             };
-            assert_eq!(
-                got,
-                Some(props(serde_json::json!({"cycle": cycle}))),
-                "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
-                 was silently dropped (in-memory churn corruption)"
-            );
+            let written = got.unwrap_or_else(|| {
+                panic!(
+                    "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
+                     was silently dropped (in-memory churn corruption)"
+                )
+            });
+            crate::stamped_blob::assert_user_props(&written, serde_json::json!({"cycle": cycle}));
 
             // IN-MEMORY proof: NodeCount reads the registry's live GraphCore
             // directly (NO durable read-through), so it sees ONLY what actually
@@ -1551,7 +1528,7 @@ async fn dispatch_authoritative_durable_without_checkpoint() {
     // encryption-at-rest cipher. See `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-auth-dispatch";
     let dir = std::env::temp_dir().join(format!("medulla-redb-authd-{}", std::process::id()));
@@ -1722,7 +1699,7 @@ async fn record_durable_coalesces_many_writers() {
 //   (b) reads complete CONCURRENTLY while many writes are in flight (MVCC, not
 //       serialized behind the writer queue);
 //   (c) a read after a write-ack sees the latest committed value (consistency).
-// None mutate env, so they need no LINGER_ENV_LOCK guard.
+// None mutate env.
 
 /// (a) Read-through serves the node from a snapshot and triggers NO writer commit.
 /// Proven via the per-shard commit counters (MEDULLA-026 `commit_stats_all`): after the
@@ -1962,12 +1939,6 @@ async fn read_after_ack_sees_latest_committed() {
 /// the fixture, and is released only after the remaining 255 commands are
 /// queued. The burst therefore lands in the same pending batch by construction;
 /// no scheduling overlap or wall-clock window is part of the assertion.
-///
-/// Serializes the remaining env-mutating linger fixture. The coalescing fixture
-/// injects its config directly; the disabled baseline still reads
-/// `MEDULLA_REDB_GROUP_*` once at open.
-static LINGER_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[tokio::test(flavor = "multi_thread")]
 async fn micro_linger_coalesces_concurrent_writers() {
     // Holds the encryption env still for this test's whole body: it opens a
@@ -2090,14 +2061,17 @@ async fn micro_linger_disabled_preserves_durability() {
     let dir = std::env::temp_dir().join(format!("medulla-redb-nolinger-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
-    let backend = {
-        // Serialized vs the coalesce test so its linger value can't leak into our `open`.
-        let _env = LINGER_ENV_LOCK.lock().unwrap();
-        std::env::set_var("MEDULLA_REDB_GROUP_LINGER_US", "0");
-        let b = Arc::new(RedbBackend::open(dir_s.clone(), 256).expect("open"));
-        std::env::remove_var("MEDULLA_REDB_GROUP_LINGER_US");
-        b
-    };
+    let backend = Arc::new(
+        RedbBackend::open_with_group_commit_config(
+            dir_s.clone(),
+            256,
+            medulla_persistence::redb_backend::RedbGroupCommitConfig {
+                linger: std::time::Duration::ZERO,
+                ..Default::default()
+            },
+        )
+        .expect("open"),
+    );
 
     let stats = backend.commit_stats();
     let n = 64usize;
@@ -2154,7 +2128,9 @@ async fn seed_authoritative(
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         // Wire read-through exactly like startup (attaches to g1 + __commons__).
         let factory = Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+                backend.clone(),
+            ),
         );
         s.registry.set_read_through_factory(factory);
     }
@@ -2270,7 +2246,9 @@ async fn authoritative_eviction_never_drops_undurable_node() {
         s.persistence = Some(backend.clone());
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         let factory = Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+                backend.clone(),
+            ),
         );
         s.registry.set_read_through_factory(factory);
         s.registry.get("g1").map(|e| e.core.clone()).unwrap()
@@ -2383,8 +2361,8 @@ async fn audit_verify_dispatch_detects_tamper() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::AuditReport;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::AuditReport;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "audit-secret";
     let dir = std::env::temp_dir().join(format!("medulla-audit-{}", std::process::id()));
@@ -2417,7 +2395,7 @@ async fn audit_verify_dispatch_detects_tamper() {
     }
 
     // Served AuditVerify ⇒ ok.
-    let decode = |r: medulla_protocol_types::protocol::Response| -> AuditReport {
+    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> AuditReport {
         match r.result {
             Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
             other => panic!("expected raw AuditReport, got {other:?}"),
@@ -2468,8 +2446,8 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::LedgerReadResult;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::LedgerReadResult;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "get-ledger-secret";
     let dir = std::env::temp_dir().join(format!("medulla-get-ledger-{}", std::process::id()));
@@ -2500,12 +2478,13 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
         assert!(r.error.is_none(), "add failed: {:?}", r.error);
     }
 
-    let decode = |r: medulla_protocol_types::protocol::Response| -> LedgerReadResult {
-        match r.result {
-            Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
-            other => panic!("expected a typed LedgerReadResult, got {other:?}"),
-        }
-    };
+    let decode =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
+            match r.result {
+                Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
+                other => panic!("expected a typed LedgerReadResult, got {other:?}"),
+            }
+        };
     let ledger = decode(dispatch_on_heap(&state, req(4, Method::GetLedger)).await);
     assert!(
         ledger.populated,
@@ -2542,8 +2521,8 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
 /// needed -- `GetLedger` is the very first request this graph ever sees.
 #[tokio::test]
 async fn get_ledger_dispatch_types_a_genuinely_empty_ledger_distinctly() {
-    use medulla_protocol_types::protocol::LedgerReadResult;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::LedgerReadResult;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "get-ledger-empty-secret";
     let state = new_state(None);
@@ -2553,12 +2532,13 @@ async fn get_ledger_dispatch_types_a_genuinely_empty_ledger_distinctly() {
     }
     let req = |id: u64, method: Method| current_request(SECRET, id, "__commons__", method);
 
-    let decode = |r: medulla_protocol_types::protocol::Response| -> LedgerReadResult {
-        match r.result {
-            Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
-            other => panic!("expected a typed LedgerReadResult, got {other:?}"),
-        }
-    };
+    let decode =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
+            match r.result {
+                Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
+                other => panic!("expected a typed LedgerReadResult, got {other:?}"),
+            }
+        };
     let ledger = decode(dispatch_on_heap(&state, req(1, Method::GetLedger)).await);
     assert!(
         ledger.populated,
@@ -2594,9 +2574,9 @@ async fn provenance_anchor_inclusion_proof_detects_tamper() {
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     use medulla_persistence::provenance_anchor;
-    use medulla_protocol_types::protocol::AuditReport;
-    use medulla_protocol_types::protocol::MerkleInclusionReport;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::AuditReport;
+    use medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "provenance-secret";
     let dir = std::env::temp_dir().join(format!("medulla-provenance-{}", std::process::id()));
@@ -2680,12 +2660,13 @@ async fn provenance_anchor_inclusion_proof_detects_tamper() {
         "idle sweep must not bump authority"
     );
 
-    let decode_report = |r: medulla_protocol_types::protocol::Response| -> MerkleInclusionReport {
-        match r.result {
-            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
-            other => panic!("expected raw MerkleInclusionReport, got {other:?}"),
-        }
-    };
+    let decode_report =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> MerkleInclusionReport {
+            match r.result {
+                Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
+                other => panic!("expected raw MerkleInclusionReport, got {other:?}"),
+            }
+        };
 
     // A clean, freshly-anchored ToolCall node verifies.
     let clean = decode_report(
@@ -2868,11 +2849,7 @@ async fn k1_uses_canonical_indexed_layout() {
     // var) so a concurrent test can't leak K into this layout assertion.
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
-    let auto = {
-        let _env = LINGER_ENV_LOCK.lock().unwrap();
-        std::env::remove_var("MEDULLA_REDB_SHARDS");
-        RedbBackend::open(dir_s.clone(), 64).expect("open auto")
-    };
+    let auto = RedbBackend::open(dir_s.clone(), 64).expect("open auto");
     assert_eq!(auto.shard_count(), 1, "cfg(test) default K=1");
     assert!(dir.join("graph-0.redb").exists());
     auto.shutdown();
@@ -3092,13 +3069,11 @@ async fn shards_env_override_is_honored() {
     let dir = std::env::temp_dir().join(format!("medulla-shard-env-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
-    let backend = {
-        let _env = LINGER_ENV_LOCK.lock().unwrap();
-        std::env::set_var("MEDULLA_REDB_SHARDS", "3");
-        let b = RedbBackend::open(dir_s.clone(), 64).expect("open");
-        std::env::remove_var("MEDULLA_REDB_SHARDS");
-        b
-    };
+    // The override text `3` resolves to K=3 (clamped to the supported range), and the
+    // resolved count is what `open` hands the layout.
+    let k = medulla_persistence::redb_backend::shard_writer::parse_shard_count_override("3")
+        .expect("a numeric override is honored");
+    let backend = RedbBackend::open_with_shards(dir_s.clone(), 64, k).expect("open");
     assert_eq!(backend.shard_count(), 3, "env override sets K=3");
     for i in 0..3 {
         assert!(dir.join(format!("graph-{i}.redb")).exists());
@@ -3118,7 +3093,7 @@ async fn catalog_auto_attach_gate_and_empty_is_fnv1a() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
     let root = std::env::temp_dir().join(format!("medulla-r5-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
 
@@ -3172,7 +3147,7 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3330,8 +3305,8 @@ async fn cold_offload_evicts_then_serves_on_access() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::cold_offload::offload_cold_tenants;
-    use medulla_persistence::cold_offload::ColdTenantTracker;
+    use medulla_persistence_auxiliary_stores::cold_offload::offload_cold_tenants;
+    use medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker;
     let dir = std::env::temp_dir().join(format!("medulla-r6-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
@@ -3512,10 +3487,10 @@ async fn rebalance_execute_balances_and_preserves_data() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::rebalance::plan_rebalance;
-    use medulla_persistence::rebalance::shard_loads_from_catalog;
-    use medulla_persistence::rebalance::RebalanceOptions;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_shardops::rebalance::plan_rebalance;
+    use medulla_persistence_shardops::rebalance::shard_loads_from_catalog;
+    use medulla_persistence_shardops::rebalance::RebalanceOptions;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r3-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3582,7 +3557,7 @@ async fn online_reshard_delta_is_small_for_idle_graph() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-delta-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3675,9 +3650,11 @@ async fn online_reshard_preserves_resource_lane_capacity_and_provenance_tables()
     // round-trips regardless of test execution order/composition.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     #[cfg(feature = "security")]
-    let _enc_guard = EncryptionRequiredEnvGuard::set(None, "off");
+    let crypto = at_rest(None, "off");
+    #[cfg(not(feature = "security"))]
+    let crypto = medulla_kernel::crypto::AtRestConfig::unencrypted();
     use medulla_lane_store::redb_store::development_lane;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
     use medulla_resource_store::redb_store::capacity_lease;
     #[cfg(feature = "security")]
     use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
@@ -3694,7 +3671,7 @@ async fn online_reshard_preserves_resource_lane_capacity_and_provenance_tables()
     // it down to raw-seed the WD5-BUG-04 tables — the same "open, register,
     // shutdown, raw-seed" sequence `shard_migrate.rs`'s own coverage test uses.
     {
-        let backend = RedbBackend::open_with_shards(dir_s.clone(), 256, K)
+        let backend = RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 256, K, &crypto)
             .expect("open")
             .with_catalog(catalog.clone());
         backend
@@ -3732,7 +3709,7 @@ async fn online_reshard_preserves_resource_lane_capacity_and_provenance_tables()
     #[cfg(feature = "security")]
     assert_eq!(table_row_count(&src_path, PROVENANCE_ANCHOR_MEMBERS), 1);
 
-    let backend = RedbBackend::open_with_shards(dir_s.clone(), 256, K)
+    let backend = RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 256, K, &crypto)
         .expect("reopen")
         .with_catalog(catalog.clone());
     let report = backend
@@ -3818,8 +3795,8 @@ async fn admin_rpc_dispatch_roundtrip() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     const SECRET: &str = "admin-rpc";
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-admin-{}", std::process::id()));
@@ -3907,7 +3884,7 @@ async fn admin_rpc_dispatch_roundtrip() {
 /// the dispatch read/write path relies on.
 #[test]
 fn touch_keeps_accessed_graph_resident_idle_is_cold() {
-    use medulla_persistence::cold_offload::ColdTenantTracker;
+    use medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker;
     let tracker = ColdTenantTracker::new();
     let window = Duration::from_millis(40);
     tracker.touch("hot");

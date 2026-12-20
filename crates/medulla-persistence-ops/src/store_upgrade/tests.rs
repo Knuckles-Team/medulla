@@ -5,9 +5,9 @@
 
 use super::discover::served_identity;
 use super::*;
-use medulla_persistence::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
+use medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
 use medulla_storage::{
     create_predecessor_owner_file, AgentLibraryOwner, GraphShardOwner, LayoutPredecessor,
     OwnerLayout, StorageKernel, AGENT_LIBRARY_BEFORE_MCP_CATALOG, AGENT_LIBRARY_REVISIONS,
@@ -121,7 +121,7 @@ pub(super) fn statuses(report: &Report) -> Vec<(&str, StoreStatus)> {
     report
         .stores
         .iter()
-        .map(|store| (store.file.as_str(), store.status))
+        .map(|store| (store.file.as_str(), store.outcome))
         .collect()
 }
 
@@ -325,7 +325,7 @@ fn apply_upgrades_a_sql_catalog_and_keeps_its_rows() {
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
-    assert_eq!(report.stores[0].status, StoreStatus::Upgraded);
+    assert_eq!(report.stores[0].outcome, StoreStatus::Upgraded);
     assert_eq!(report.stores[0].layout, Some("sql"));
     assert_eq!(
         get(&catalog, SQL_ROWS, ("tenant-a:table", 7)),
@@ -353,7 +353,8 @@ fn both_verbs_refuse_while_an_engine_holds_the_data_directory() {
     let dir = data_dir();
     let library = old_agent_library(dir.path());
     let before = file_digest(&library);
-    let engine = medulla_core::persist_lock::acquire(dir.path().to_str().unwrap()).unwrap();
+    let engine =
+        medulla_core_lifecycle::persist_lock::acquire(dir.path().to_str().unwrap()).unwrap();
 
     let applied = apply(dir.path(), &confirmed());
     assert_eq!(applied.exit_code, EXIT_FAILED, "{}", applied.render());

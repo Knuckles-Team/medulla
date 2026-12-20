@@ -17,7 +17,11 @@ fn clustered_mutation_inventory_is_complete() {
         .map(|(name, _, _)| name)
         .collect();
     let mut covered: BTreeSet<&'static str> = GATEWAY_ROUTED.iter().copied().collect();
-    covered.extend(medulla_raft::raft::NATIVE_CONSENSUS_METHODS.iter().copied());
+    covered.extend(
+        medulla_raft_command::command::NATIVE_CONSENSUS_METHODS
+            .iter()
+            .copied(),
+    );
     covered.extend(CONSENSUS_FANOUT_METHODS.iter().copied());
     covered.extend(SELF_ROUTED_ADMIN_METHODS.iter().copied());
     covered.extend(plan::LOCAL_ONLY_METHODS.iter().copied());
@@ -121,10 +125,11 @@ fn clustered_mutation_inventory_is_complete() {
     // The same discriminator explained on `SELF_ROUTED_ADMIN_METHODS`: NOT
     // ALSO present in `raft::NATIVE_CONSENSUS_METHODS`, or `cluster_mutation_route`
     // would be ambiguous about which route wins.
-    let native_consensus: BTreeSet<&'static str> = medulla_raft::raft::NATIVE_CONSENSUS_METHODS
-        .iter()
-        .copied()
-        .collect();
+    let native_consensus: BTreeSet<&'static str> =
+        medulla_raft_command::command::NATIVE_CONSENSUS_METHODS
+            .iter()
+            .copied()
+            .collect();
     for name in SELF_ROUTED_ADMIN_METHODS
         .iter()
         .chain(plan::LOCAL_ONLY_METHODS)

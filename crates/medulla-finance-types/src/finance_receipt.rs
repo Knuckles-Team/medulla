@@ -7,7 +7,7 @@
 //! `state-machines-v1.ttl` repeats. A retry is the `Retry` edge: it raises
 //! `attempt` by one in the same step, so no caller rewrites the counter.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -291,7 +291,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             refused.reason,
-            medulla_types::transition_refused::TransitionRefusalReason::GuardFailed
+            medulla_types_contract::transition_refused::TransitionRefusalReason::GuardFailed
         );
         assert_eq!(refused.machine, "FinanceReceiptMachine");
     }
@@ -317,7 +317,7 @@ mod tests {
             let refused = FinanceReceiptState::Completed.step(1, event).unwrap_err();
             assert_eq!(
                 refused.reason,
-                medulla_types::transition_refused::TransitionRefusalReason::TerminalState
+                medulla_types_contract::transition_refused::TransitionRefusalReason::TerminalState
             );
         }
     }

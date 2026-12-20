@@ -84,24 +84,21 @@ repos:
 - repo: https://github.com/Knuckles-Team/pipelines
   rev: main # sanctioned exception to immutable pins; shared gate repository tracked at head
   hooks:
-  - id: public-surface
-    stages: [pre-commit, manual]
-  - id: ste-staged
-    # Prose lint is advisory: it reports but never fails CI (fleet CI standard).
-    entry: bash -c 'pipelines-hook ste-staged || echo "ste-staged advisory findings above (non-blocking)"'
-    exclude: ^vendor/
-    stages: [pre-commit]
+  # public-surface and ste-staged are DEPRECATED in pipelines'
+  # .pre-commit-hooks.yaml; the fleet standard (reference/precommit-standard.md)
+  # keeps no reference to deprecated ids, so both entries are removed.
   # One spec check: standard, decomposition, status computed at read time, commit trailers.
   - id: spec
     stages: [pre-push, manual]
   # Constitution Article XXXI: every lifecycle/status state is an explicit state machine with a closed
-  # transition table and tests for every legal and illegal transition. Report mode: the whole census prints
-  # on every run (verbose) and exits 0, with no baseline. MEDULLA-CONTRACT-R063 clears it and switches to
-  # the blocking state-machine-shape hook. It scans the whole tree and never fails, so it runs on the manual
-  # stage only (`pre-commit run --hook-stage manual state-machine-census`), not on every commit.
-  - id: state-machine-census
-    verbose: true
-    stages: [manual]
+  # transition table and tests for every legal and illegal transition. Blocking: any finding fails the
+  # commit and the push (MEDULLA-CONTRACT-R063).
+  - id: state-machine-shape
+    # The check reads the whole tree, not the staged files (the shared hook's own definition), so
+    # running it at commit and at push repeats no file-scoped work (MEDULLA-CONTRACT-R075.6).
+    pass_filenames: false
+    always_run: true
+    stages: [pre-commit, pre-push]
 - repo: https://github.com/jendrikseipp/vulture
   rev: b0f67ba0044693aa9ec0d38fe460590facc98004 # v2.16
   hooks:
@@ -154,14 +151,6 @@ repos:
   - id: lane-guard
 - repo: local
   hooks:
-  - id: check-bumpversion
-    name: validate bumpversion config
-    entry: |-
-      uvx --from bump2version==1.0.1 bump2version --config-file .config/bumpversion.cfg patch --dry-run --allow-dirty
-    language: system
-    pass_filenames: false
-    always_run: true
-    stages: [pre-push, manual]  # whole-repo scan (MEDULLA-CONTRACT-R053.7.1)
   - id: complexity-staged
     name: Complexity (cccc) - no NEW function over cyclomatic 10 / cognitive 15, none regressed
     entry: python3 scripts/check_complexity_staged.py
@@ -291,6 +280,13 @@ repos:
     pass_filenames: false
     always_run: true
     stages: [manual]
+  - id: unsorted-json-digest
+    name: No digest over unsorted serde_json output
+    entry: python3 scripts/check_unsorted_json_digest.py
+    language: system
+    pass_filenames: false
+    files: ^crates/.*\.rs$
+    stages: [pre-push]
   - id: canonical-property-schema
     name: Canonical structural property schema
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check canonical-property-schema -- cargo xtask canonical-property-schema
@@ -299,7 +295,7 @@ repos:
     always_run: true
     stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
   - id: crate-size-budget
-    name: No workspace crate holds more than 25,000 lines of Rust
+    name: No workspace crate holds more than 15,000 lines of Rust
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check crate-size-budget -- cargo xtask crate-size-budget
     language: system
     pass_filenames: false

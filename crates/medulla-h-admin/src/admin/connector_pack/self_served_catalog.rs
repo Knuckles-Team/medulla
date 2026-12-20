@@ -12,6 +12,7 @@
 //! the registry graph lock, and the catalog-generation compare-and-set.
 
 use super::{Arc, Response, RwLock, ServerState, VerifiedRequestContext};
+use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
 
 pub(super) async fn serve(
     state: &Arc<RwLock<ServerState>>,
@@ -29,7 +30,7 @@ pub(super) async fn serve(
         match attest(state, req_id, verified, request).await {
             Ok(binding) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackAttestSelfServedCatalog,
                 >(&binding),
             ),
@@ -49,14 +50,15 @@ async fn attest(
         pack_component_id, self_served_candidate, self_served_component_revision,
         validate_connector, PackEntryKind, SelfServedAttester,
     };
-    use medulla_persistence_records::connector_pack::catalog_authority::published_server_content;
+    use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::published_server_content;
     use {
-        medulla_h_admin_schema::admin::connector_pack::catalog_authority::admit_catalog_write,
-        medulla_h_admin_schema::admin::connector_pack::catalog_authority::require_catalog_attester,
+        medulla_h_admin_content::admin::catalog_authority::admit_catalog_write,
+        medulla_h_admin_content::admin::catalog_authority::require_catalog_attester,
     };
 
     require_catalog_attester(verified, &request.context.tenant_id, true)?;
     validate_connector(&request.connector)?;
+    let bootstrap = state.read().await.connector_pack_importers.clone();
     let authorization_scope_digest =
         verified.tenant_local_catalog_partition_digest(&request.server_name)?;
     // The import that consumes this binding checks it under the same tenant
@@ -67,10 +69,10 @@ async fn attest(
         state,
         req_id,
         verified,
-        medulla_h_admin_schema::observed_registration!(request),
+        medulla_h_admin_content::observed_registration!(request),
     )
     .await?;
-    super::authorize_importer(&store, verified, &request.connector)?;
+    super::authorize_importer(&store, verified, &request.connector, bootstrap.as_deref())?;
     let component_id = pack_component_id(
         request.connector.as_str(),
         PackEntryKind::McpServer,

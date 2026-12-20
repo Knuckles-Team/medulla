@@ -218,7 +218,7 @@ All keys here are documentation values. The tenant of the host vectors is `tenan
 
 Preference vectors: keys `[uuid 00000000-0000-0000-0000-000000000000, serial SN-0001, host alpha]` select the serial key. Keys `[host alpha, bmc AA-BB-CC-DD-EE-01]` select the bmc key. An empty list selects none.
 
-The vectors live in `crates/medulla-source-types/tests/vectors/machine_iri.json`, and the Python test reads the same file.
+The vectors live in `crates/medulla-source-types-machine/tests/vectors/machine_iri.json`, and the Python test reads the same file.
 
 | Key anchor of | Anchor id |
 |---|---|

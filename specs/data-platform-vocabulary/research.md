@@ -1,9 +1,16 @@
+# MEDULLA-DATAPLAT-VOCAB research
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: The plan claimed no code abstraction and closed shapes for every term. Only five shapes are closed. `dp:StoreMappingShape` and `REFUSED_VALUE_OPERATIONS` refuse value-reading mappings. Closed by: MEDULLA-DATAPLAT-VOCAB-R005.4
 # MEDULLA-DATAPLAT-VOCAB — Research
 
 ## Grounding
 
-- Entry point: `crates/medulla-graph-core/src/graph/schema_sources.rs:434` (`GraphSchemaSources::default`) builds the core sources at bootstrap.
-- Registration: `crates/medulla-graph-core/src/graph/schema_sources.rs:1731` is the `data-platform` `CoreSpec` with its ontology and shapes (MEDULLA-DATAPLAT-VOCAB-R001.4).
+- Entry point: `crates/medulla-graph-schema-sources/src/lib.rs` (`GraphSchemaSources::default`) builds the core sources at bootstrap.
+- Registration: `crates/medulla-graph-schema-sources/src/lib.rs` is the `data-platform` `CoreSpec` with its ontology and shapes (MEDULLA-DATAPLAT-VOCAB-R001.4).
 - Vocabulary: `crates/medulla-core/ontology/data_platform-v1.ttl:20` imports the virtual-graph module, and `crates/medulla-core/ontology/data_platform-v1.ttl:48` declares `dp:StoreMapping`.
 - Shapes: `crates/medulla-core/ontology/data_platform-v1.shapes.ttl:17` (document field), `:53` (partition lag), `:76` to `:127` (closed secret shapes), `:149` (`dp:StoreMappingShape`).
 - Source kinds: `crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl:20` lists `document` in the `sh:in` list (MEDULLA-DATAPLAT-VOCAB-R001.3).
@@ -13,18 +20,18 @@
 - Attach path: `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`), with codes at `crates/medulla-catalog-types/src/graph_schema.rs:573`.
 - Read path: `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`) reads through the operation of `MEDULLA-FEDERATED-QUERY-R073`.
 - Tests: `crates/medulla-core/tests/data_platform_vocab.rs:242` (`load_data_platform`), `:692` (`store_mapping_fixture`), `:841` (`validate_fixture`), `:1411` (`assert_alignment_resolves`).
-- Machines: `crates/medulla-types/src/transition_refused.rs:21` defines `TRANSITION_REFUSED`, and `crates/medulla-types/src/access_request_machine.rs:18` is the first machine of MEDULLA-DATAPLAT-VOCAB-R009.
-- Durable-unit write: `crates/medulla-h-graph-gateway/src/harness_admission.rs:1056` (`validate_durable_unit`) admits a client-written unit node (MEDULLA-DATAPLAT-VOCAB-R009.3).
-- Served moves: `crates/medulla-server-router/src/dispatch/router/data_product.rs:455` (`decide`) and `crates/medulla-server-graph/src/dispatch/stewardship.rs:527` (`move_request`).
-- Glossary move: `crates/medulla-server-graph/src/dispatch/glossary.rs:429` (`transition`) commits the subject and its move record.
-- Quality-rule chain: `crates/medulla-server-router-arms/src/dispatch/router/quality.rs:8` to `crates/medulla-h-jobs/src/quality_rule.rs:52` (MEDULLA-DATAPLAT-VOCAB-R009.6).
+- Machines: `crates/medulla-types-contract/src/transition_refused.rs` defines `TRANSITION_REFUSED`, and `crates/medulla-types/src/access_request_machine.rs:18` is the first machine of MEDULLA-DATAPLAT-VOCAB-R009.
+- Durable-unit write: `crates/medulla-h-graph-ops/src/harness_admission.rs` (`validate_durable_unit`) admits a client-written unit node (MEDULLA-DATAPLAT-VOCAB-R009.3).
+- Served moves: `crates/medulla-server-router/src/dispatch/router/data_product.rs:455` (`decide`) and `crates/medulla-server-graph-served-methods/src/dispatch/stewardship.rs` (`move_request`).
+- Glossary move: `crates/medulla-server-graph-served-methods/src/dispatch/glossary.rs` (`transition`) commits the subject and its move record.
+- Quality-rule chain: `crates/medulla-server-router-arms/src/dispatch/router/quality.rs:8` to `crates/medulla-h-jobs-executor-quality/src/quality_rule.rs` (MEDULLA-DATAPLAT-VOCAB-R009.6).
 - Same-repo rows: MEDULLA-UNIFIED-DATA-PLANE-R037, MEDULLA-UNIFIED-DATA-PLANE-R038.2, MEDULLA-TYPED-PACKS-R105.10.3, MEDULLA-ORCH-VOCAB-R811.4.
 - Cross-repo rows: CONN-OBJECTSTORE-MCP-DATA-PLATFORM-OPERATIONS-R001, CONN-VECTOR-MCP-DATA-PLATFORM-OPERATIONS-R001, CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.
 - Cross-repo rows: CONN-CLARITY-API-DATA-PLATFORM-OPERATIONS-R001 and CONN-DATA-SCIENCE-MCP-DATA-PLATFORM-OPERATIONS-R001, each with a seam contract in `contracts/`.
 
 ## Assumptions
 
-- A-1: The vocabulary loads once per process from compiled-in text. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:1731`. Decision: no migration path; a new binary replaces the whole core set.
+- A-1: The vocabulary loads once per process from compiled-in text. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:489`. Decision: no migration path; a new binary replaces the whole core set.
 - A-2: The data-platform shapes run on the enforcing write path. Status: resolved-by-fact `crates/medulla-server-api/src/icv_guard.rs:273`. Decision: shape rows state the guard rejection as their outcome.
 - A-3: A shape violation of this module has no stable refusal code. Status: decided D-1. Decision: shape rows write `Refuses: none.` and the outcome names the guard rejection.
 - A-4: Fixtures reach production only through the approved-mapping attach path. Status: decided D-2. Decision: fixture rows name the attach refusal codes, and the gap is C-3.

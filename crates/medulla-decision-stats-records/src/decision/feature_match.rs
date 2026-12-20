@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use {
     medulla_decision_statistical_types::decision::feature_match::FeatureMatrixRow,
     medulla_decision_statistical_types::decision::feature_match::LedgerEntry,

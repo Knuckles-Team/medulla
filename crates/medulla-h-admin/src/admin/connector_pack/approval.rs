@@ -8,9 +8,10 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_persistence_catalog_ledgers::connector_pack::approval::ConnectorPackApprovalExt;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 pub(crate) async fn serve(
     state: &Arc<RwLock<ServerState>>,
@@ -66,13 +67,15 @@ pub(crate) async fn serve(
         )
         .await;
         match result {
-            Ok(result) => match medulla_protocol_types::protocol::ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::storage::ConnectorPackApproveSource,
-            >(&result)
-            {
-                Ok(payload) => Response::ok(req_id, payload),
-                Err(error) => Response::err(req_id, error),
-            },
+            Ok(result) => {
+                match medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
+                    medulla_protocol_types::result_contract::storage::ConnectorPackApproveSource,
+                >(&result)
+                {
+                    Ok(payload) => Response::ok(req_id, payload),
+                    Err(error) => Response::err(req_id, error),
+                }
+            }
             Err(error) => Response::err(req_id, error),
         }
     }

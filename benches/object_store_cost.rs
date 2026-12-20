@@ -14,10 +14,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use medulla_persistence::object_store_backend::ObjectStoreBackend;
-use medulla_storage::object::commit::{CommitRefusal, GraphBootstrap};
-use medulla_storage::object::counting::CountingObjectStore;
-use medulla_storage::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
-use medulla_storage::{DurabilityClass, StorageBackendSpec};
+use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
+use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
+use medulla_storage_recovery::object::counting::CountingObjectStore;
+use medulla_storage_recovery::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
 use object_store::memory::InMemory;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
@@ -38,7 +38,7 @@ fn base() -> String {
 fn bootstrap() -> Result<GraphBootstrap, CommitRefusal> {
     Ok(GraphBootstrap {
         graph_name: GRAPH.into(),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         graph_version: 0,
         snapshot: Vec::new(),
         seal_key_id: None,
@@ -53,7 +53,7 @@ async fn seed(store: &dyn ObjectStore) {
         version: 0,
         parent_version: None,
         graph_name: GRAPH.into(),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         graph_version: 0,
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.into(),

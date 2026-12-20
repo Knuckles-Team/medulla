@@ -68,6 +68,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T058 [US1] MEDULLA-SDLC-R012.6 Specs change through the graph.
 - [ ] T059 [US1] MEDULLA-SDLC-R012.7 Lifecycle evidence lives with the requirement: `judges` edge in `gate_verdict::record`, `requirement_evidence.uql` fixture, no new edge kind.
 - [x] T060 [US4] MEDULLA-SDLC-R012.8 Project mode record.
+- [ ] T073 [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
 - [ ] T143 [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
 - [ ] T061 [US5] MEDULLA-SDLC-R013 Scenario runs gate phases and release bundles.
 - [ ] T062 [US2] MEDULLA-SDLC-R014 Spec artifacts are graph records .
@@ -77,6 +78,12 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T066 [US2] MEDULLA-SDLC-R014.4 Contracts form the seam graph.
 - [x] T067 [P] [US2] MEDULLA-SDLC-R014.5 Spec-driven development ontology pack.
 - [ ] T068 [US2] MEDULLA-SDLC-R014.6 Competency questions over the artifact graph.
+- [x] T120 [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
+- [x] T121 [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
+- [x] T069 [US2] MEDULLA-SDLC-R014.7 Plan sections are records.
+- [x] T070 [US2] MEDULLA-SDLC-R014.8 Wiring: spec artifacts ingest with the repository code graph.
+- [ ] T071 [US2] MEDULLA-SDLC-R014.9 Hot-path proof: served artifact graph.
+- [ ] T122 [US2] MEDULLA-SDLC-R014.15 Context questions for a task, a plan section, a contract, a seam and a plan's goals.
 - [x] T144 [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
 - [x] T145 [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
 - [x] T069 [US2] MEDULLA-SDLC-R014.7 Plan sections are records.
@@ -103,6 +110,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [x] T090 [US4] MEDULLA-SDLC-R017.5 Proposals follow the project mode.
 - [x] T091 [US4] MEDULLA-SDLC-R017.6 Proposals are reviewed in the interface and the spec-delivery page.
 - [ ] T092 [US4] MEDULLA-SDLC-R017.7 Hot-path proof: goal to pull request.
+- [ ] T123 [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
 - [ ] T147 [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
 - [ ] T093 [US2] MEDULLA-SDLC-R018 Release graph is ingested .
 - [ ] T094 [US2] MEDULLA-SDLC-R018.1 Bundle plans ingest as records.
@@ -150,4 +158,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T151 [US1] MEDULLA-SDLC-R014.12.1 Row terms: `usesTerm` edges and glossary term nodes.
 - [ ] T141 MEDULLA-SDLC-R019.16 Typed merge-arming request
 - [ ] T142 MEDULLA-SDLC-R019.17 Served answer to a delivery question
+- [ ] T143 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
+- [ ] T144 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.
 - [ ] T150 [US1] MEDULLA-SDLC-R031 The Python profile mirrors the defect, triage, spec-status and lifecycle-trace request shapes.
+- [ ] T151 [US1] MEDULLA-SDLC-R032 The development skill carries the guardrails and the deep references.

@@ -5,11 +5,12 @@ use std::sync::Arc;
 use medulla_catalog_types::graph_schema::{
     ontology_source_key, GraphSchemaOp, OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY,
 };
-use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, SchemaSourceOrigin};
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
 use medulla_h_admin_schema::graph_schema::ontology_import::{
     import_ontology, withdraw_ontology, OntologyAuthority,
 };
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 
 const EX_A: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Alpha> a owl:Class .\n";
 const EX_B: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Beta> a owl:Class .\n";
@@ -279,7 +280,8 @@ mod served {
     use medulla_catalog_types::graph_schema::{
         GraphSchemaClassesView, GraphSchemaOp, GraphSchemaSourcesView, SchemaSourceOriginView,
     };
-    use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::{build_current_test_request, dispatch_test_on_heap};
 
@@ -377,7 +379,7 @@ mod served {
                 assert_eq!(revision, 1);
                 assert_eq!(
                     importer,
-                    medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+                    medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
                         AGENT
                     ),
                     "the importer is the hashed request principal"
@@ -428,12 +430,12 @@ mod served {
         assert_eq!(
             digests,
             vec![
-                medulla_types::contract::Digest256::sha256(EX_A.as_bytes()),
-                medulla_types::contract::Digest256::sha256(EX_B.as_bytes()),
+                medulla_types_contract::contract::Digest256::sha256(EX_A.as_bytes()),
+                medulla_types_contract::contract::Digest256::sha256(EX_B.as_bytes()),
             ]
         );
         assert!(history.iter().all(|entry| entry.importer
-            == medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+            == medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
                 AGENT
             )
             && entry.at > 0));

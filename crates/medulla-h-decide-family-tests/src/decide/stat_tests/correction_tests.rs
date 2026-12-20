@@ -4,13 +4,13 @@
 //! correction embedding; the refusals plan nothing; the correction reads back
 //! by receipt id; another tenant reads nothing.
 
+use super::*;
 use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_stats_records::decision::correction::commit_correction;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
-use medulla_h_decide_learning::decide::correction::handle_correction_record;
+use medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use serde_json::Value;
 use {
     medulla_decision_policy_types::correction::task_class_of,
@@ -548,8 +548,8 @@ async fn independent_outcomes_read_per_rule_candidate() {
 // spec: MEDULLA-DECISION-ENGINE-R059
 #[tokio::test]
 async fn aggregate_joins_the_independent_correction_outcomes() {
-    use medulla_decision_types::decision::jobs::RecordWindow;
-    use medulla_decision_types::decision::statistical::log::{
+    use medulla_decision_run_types::decision::jobs::RecordWindow;
+    use medulla_decision_run_types::decision::statistical::log::{
         CorrectionLabelRequest, DecisionLogOp, OutcomeAggregate, OutcomeAggregateRequest,
     };
 
@@ -645,7 +645,7 @@ async fn a_rule_candidate_promotes_on_its_independent_correction_outcomes() {
         medulla_h_decide_base::decide::stat_promotion::correction_set_digest,
         medulla_h_decide_base::decide::stat_promotion::EvidenceError,
         medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
-        medulla_h_decide_learning::decide::stat_promotion_hi::held_out_evidence,
+        medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
     };
 
     let h = harness().await;

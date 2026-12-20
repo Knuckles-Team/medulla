@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_decision_types::decision::statistical::tool_subset::{
     smallest_covering_subset, ToolCoverageCandidate, ToolSubsetRefusal, ToolSubsetRequestBody,
 };
-use medulla_types::contract::BoundedVec;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::{
     ConsolidationPlan, ContextBudget, Memento, MemoryClass, MemoryRecord, MemoryTier, MergeGroup,
     PromotionGroup, RetentionPolicy, TrajectoryEntry,
@@ -440,7 +440,7 @@ pub fn cover_memories(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::TenantId;
+    use medulla_types_contract::contract::TenantId;
     use medulla_work_types::memory::MemoryKind;
 
     fn record(id: &str, tier: MemoryTier, importance: f64, text: &str) -> MemoryRecord {

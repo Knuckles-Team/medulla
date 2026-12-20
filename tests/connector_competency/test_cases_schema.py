@@ -71,6 +71,7 @@ INVALID = [
         ),
     ),
     ("missing key", {k: v for k, v in GOOD.items() if k != "terms"}),
+    ("vocabulary_module empty", _mutate(("vocabulary_module",), [])),
 ]
 
 
@@ -92,6 +93,10 @@ def test_every_rollup_has_a_valid_case_file(tmp_path: Path) -> None:
     ok = _write(tmp_path, GOOD)
     cases = load_file(ok, tmp_path / "cases", tmp_path / "recordings")
     assert [c.id for c in cases] == ["alpha.q1"]
+    listed = _mutate(("vocabulary_module",), ["data_platform-v1.ttl", "media-v1.ttl"])
+    path = _write(tmp_path, listed)
+    cases = load_file(path, tmp_path / "cases", tmp_path / "recordings")
+    assert cases[0].vocabulary_modules == ("data_platform-v1.ttl", "media-v1.ttl")
     for label, doc in INVALID:
         path = _write(tmp_path, doc)
         with pytest.raises(CaseInvalid) as err:

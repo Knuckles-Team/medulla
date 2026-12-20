@@ -24,8 +24,8 @@ use medulla_storage::{
 };
 use std::collections::BTreeSet;
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 mod outbox;
@@ -50,8 +50,8 @@ impl MutationKernel {
 
     /// The move-once write authority itself, for test code that must write a
     /// deliberately malformed row.
-    #[cfg(test)]
-    pub(crate) fn authority(&self) -> &MutationOwnerAuthority {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn authority(&self) -> &MutationOwnerAuthority {
         &self.authority
     }
 
@@ -521,7 +521,7 @@ impl MutationKernel {
     ) -> Result<
         Option<(
             MutationBatchRecord,
-            medulla_storage::MutationClass,
+            medulla_storage_recovery::tables::MutationClass,
             Vec<medulla_mutation_types::mutation_scope::MutationOutboxRecord>,
         )>,
         String,

@@ -11,14 +11,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_stats_records::decision::bm25;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::extracted_fact::TripleWire;
 use medulla_ingestion_types::ingest_rules::subclass_closure;
 use medulla_ingestion_types::ingestion_wire::{
     OntologySlice, OntologySliceRequest, SliceClass, SliceProperty,
 };
 use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
 use sha2::{Digest as _, Sha256};
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";

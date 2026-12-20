@@ -9,11 +9,11 @@ use medulla_tables::index::{
     SecondaryIndexColumn, SecondaryIndexOrder, SecondaryIndexSpec, SECONDARY_INDEX_SCHEMA_VERSION,
 };
 
-use super::super::index_plan::IndexPlan;
 use super::{
     create_secondary_index_in, decode_stored, drop_ann_index_in, drop_secondary_index_in,
     get_schema_in, map_err, SqlWrite, TableStore, SECONDARY_INDEXES,
 };
+use medulla_table_catalog::index_plan::IndexPlan;
 
 /// The table owning the secondary index called `name` in `tenant_scope`, if any.
 fn secondary_index_table_write(

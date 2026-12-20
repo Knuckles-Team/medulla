@@ -22,19 +22,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::ops_context::GraphOpsContext;
 use super::*;
 use medulla_decision_memory::memory::episodes::{
     episodes_visible_at, first_session_overlap, valid_episode, RecordStamp,
 };
 use medulla_decision_stats_records::decision::memory as kernel;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_modality::media_memory::match_derivation;
-use medulla_protocol_types::result_contract::graph::{
+use medulla_protocol_types_result_contract::result_contract::graph::{
     MemoryExport as MemoryExportResultKind, MemoryRecall as MemoryRecallResultKind,
     MemoryRemember as MemoryRememberResultKind,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::{
     Episode, EpisodeScope, EpisodeSpec, MemoryDriftReport, MemoryExportManifest,
     MemoryExportRequest, MemoryExportResult, MemoryHit, MemoryRecallRequest, MemoryRecallResult,
@@ -237,14 +237,18 @@ fn usage_props(tenant: &str, bytes: u64) -> serde_json::Value {
     serde_json::json!({"type": USAGE_NODE_TYPE, TENANT_KEY: tenant, "bytes": bytes})
 }
 
-/// Decode one node of `tenant`; anything else reads as absent.
+/// Decode one node of `tenant`; anything else reads as absent. The record's own
+/// tenant is the caller's spelling of it, so it compares as one identity with
+/// the verified scope (MEDULLA-FEDERATED-QUERY-R078.3): the raw and the opaque
+/// `carrier-tenant:` form of one tenant name one tenant.
 fn decode(blob: &[u8], tenant: &str) -> Option<Stored> {
     let mut props = medulla_types::msgpack::decode_property_object(blob).ok()?;
     if props.remove(TENANT_KEY)?.as_str()? != tenant {
         return None;
     }
     let record = MemoryRecord::from_props(&props).ok()?;
-    (record.tenant.as_str() == tenant).then_some(Stored { record })
+    medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant)
+        .then_some(Stored { record })
 }
 
 fn read_stored(core: &GraphCore, tenant: &str, memory_id: &str) -> Option<Stored> {
@@ -572,7 +576,10 @@ pub fn admit_remember(
     let record = &request.record;
     // A record naming another tenant answers exactly like a record that does not exist for
     // the caller (MEDULLA-DECISION-ENGINE-R651.4): no distinct code, no existence oracle.
-    if record.tenant.as_str() != tenant {
+    // One tenant has one identity (MEDULLA-FEDERATED-QUERY-R078.3): the record's tenant is
+    // the caller's spelling of the verified tenant, raw or opaque, and a foreign tenant is
+    // one whose scope differs.
+    if !medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant) {
         return Err(absent_record(record.memory_id.as_str()));
     }
     if record.schema_version != MEMORY_RECORD_SCHEMA_VERSION {
@@ -891,7 +898,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         let mut hasher = Sha256::new();
         hasher.update(attempt.as_bytes());
         hasher.update(b"memory-remember-embedding");
-        medulla_types::contract::Nonce::from_bytes(hasher.finalize().into())
+        medulla_types_contract::contract::Nonce::from_bytes(hasher.finalize().into())
     });
     let ctx = &MutationCtx {
         attempt_nonce: nonce,
@@ -915,7 +922,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         status_writer: ctx.status_writer,
     };
     let (node_id, embedding) = (node_id.clone(), embedding.clone());
-    let scope = super::gateway_graph::EmbeddingWriteScope {
+    let scope = medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
         tenant: ctx.tenant_scope.to_string(),
         graph: ctx.graph_name.to_string(),
         shard: ctx.persistence.map_or(0, |p| {
@@ -925,7 +932,9 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
     let plan = MutationPlan::for_method(write);
     Some(
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, write, move |core| {
-            super::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
+            medulla_h_graph_ops::graph_ops::gateway_graph::apply_add_embedding(
+                core, node_id, embedding, &scope,
+            )
         })
         .await,
     )
@@ -1207,6 +1216,10 @@ fn read_session_note(
     let digest = props.remove("record_digest")?.as_str()?.to_string();
     props.remove("type");
     props.remove("_owner");
+    // The write chokepoint stamps the writer's tenant and owner on every node it creates
+    // (MEDULLA-IDENTITY-R760.6); the body refuses unknown fields, so those stamps come off
+    // before it decodes, or every stored note would read as absent.
+    medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(&mut props);
     let body: SessionNoteBody = serde_json::from_value(serde_json::Value::Object(props)).ok()?;
     let embedding = core
         .semantic_store
@@ -1764,15 +1777,16 @@ pub async fn try_handle_memory_surface(
     let answer = match &method {
         Method::MemoryRecall { request } => {
             let now_ms = i64::try_from(authoritative_now_ms()).unwrap_or(i64::MAX);
-            let documents = match super::assistant_profile::resolve_document_sets(
-                &ctx,
-                &request.document_set_ids,
-            )
-            .await
-            {
-                Ok(allowed) => allowed,
-                Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),
-            };
+            let documents =
+                match medulla_h_graph_ops::graph_ops::assistant_profile::resolve_document_sets(
+                    &ctx,
+                    &request.document_set_ids,
+                )
+                .await
+                {
+                    Ok(allowed) => allowed,
+                    Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),
+                };
             let sessions = match resolve_memory_scope(&ctx, &tenant, request) {
                 Ok(sessions) => sessions,
                 Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),

@@ -21,9 +21,9 @@ profiler = ["dep:libc", "dep:medulla-version"]
 chaos = []
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 libc = { version = "0.2", optional = true }
-medulla-types = { path = "../medulla-types" }
 medulla-version = { path = "../medulla-version", optional = true }
 parking_lot = "0.12"
 serde = { version = "1.0", features = ["derive", "rc"] }

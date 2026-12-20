@@ -12,8 +12,10 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
 
-use crate::federation::{fetch_sql_columns, ForeignSource, ForeignSourceRegistry};
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation::{
+    fetch_sql_columns, ForeignSource, ForeignSourceRegistry,
+};
 
 type Rows = Vec<HashMap<String, String>>;
 type Reader = dyn Fn(&str, &str) -> Result<Rows, String> + Send + Sync;
@@ -293,9 +295,9 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("does not match"));
         assert!(registry.is_empty());
-        assert!(crate::federation::source_for(
+        assert!(medulla_federation_engine::federation::source_for(
             &spec(),
-            &crate::federation_ssrf::OutboundAllow::default()
+            &medulla_federation_engine::federation_ssrf::OutboundAllow::default()
         )
         .fetch()
         .is_err());

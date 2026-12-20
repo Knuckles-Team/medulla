@@ -429,7 +429,7 @@ pub(super) const REASON_IDENTITY_STORE_ADMIN_GATED: &str =
 pub(super) const REASON_OWNERSHIP_PLAN_ADMIN_GATED: &str =
     "GraphOwnershipPlan answers from the durable write ledger and creator of one graph's shard file (crates/medulla-store/src/redb_store/write_ledger.rs) and the identity store's ownership records, never from node or edge rows: it reads per-principal write counts, not graph content, so there is no per-node RLS to filter on; authority is the exact identity:admin scope";
 pub(super) const REASON_DELEGATION_RECORD_TENANT_SCOPED: &str =
-    "GetDelegationRecord answers from the engine identity store's delegation table (crates/medulla-identity-core-types/src/identity/store/delegation.rs), a point read keyed by WorkItem id under the verified request tenant: another tenant's record resolves as absent. It is control-plane identity metadata, not one resolved graph's rows, so there is no per-node RLS to filter on; authority is the exact identity:read scope";
+    "GetDelegationRecord answers from the engine identity store's delegation table (crates/medulla-identity-core-types-store/src/store/delegation.rs), a point read keyed by WorkItem id under the verified request tenant: another tenant's record resolves as absent. It is control-plane identity metadata, not one resolved graph's rows, so there is no per-node RLS to filter on; authority is the exact identity:read scope";
 pub(super) const REASON_OBSERVER_LOG_TENANT_SCOPED: &str = "ObserverList answers from the verified tenant's own observer log (crates/medulla-store/src/redb_store/observer_log.rs), a redb table keyed by the tenant's log scope that no other tenant's verified context can name, never from node or edge rows: there is no per-node RLS to filter on; authority is the verified tenant plus the exact events:read scope";
 pub(super) const REASON_TELEMETRY_TENANT_SCOPED: &str =
     "GetTelemetrySnapshot reads the in-process observability series store (crates/medulla-server-obs/src/obs/telemetry_snapshot.rs), never a GraphView/GraphCore: it keeps only series whose `medulla_tenant` label equals the verified request tenant and refuses a tenant argument that differs, so authority is the verified tenant plus the exact telemetry:read scope rather than per-node _owner/_visibility/_grants";
@@ -460,7 +460,7 @@ pub(super) const REASON_NATIVE_RESERVATION_READ: &str =
 pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
     "dispatch.rs's dedicated WorkItem-claim-capability block routes VerifyWorkItemClaimCapability to redb_store::work_item_capability::verify_work_item_claim_capability against its own private ledger, keyed by an AuthenticatedAuthority derived from the verified request context -- never enters MutationBatch/result/outbox/CDC projections or a GraphView, same posture as MintWorkItemClaimCapability's write-side native ledger";
 // RMDD-28 dispatch wiring (fix/medulla-devlane-dispatch): `DevelopmentLaneStatus`/
-// `QueryDevelopmentLane` now route through `medulla_h_jobs::development_lane::try_handle` to
+// `QueryDevelopmentLane` now route through `medulla_h_jobs_executor_quality::development_lane::try_handle` to
 // `PersistenceBackend::read_development_lane[_status]`, which call
 // `redb_store::development_lane::read_development_lane[_status]` directly against the native
 // `development_lane_*` redb tables -- never a `GraphView`/`core.analysis_snapshot()`. Gated by
@@ -469,7 +469,7 @@ pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
 // redacts `worktree_locator`/`host_ref`/`host_target_alias` on every row returned, so no
 // additional per-caller redaction is needed here the way `ResourceReservationStatus` needs one.
 pub(super) const REASON_NATIVE_DEVELOPMENT_LANE_READ: &str =
-    "medulla_h_jobs::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
+    "medulla_h_jobs_executor_quality::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
 
 // RF-ADR-010 A1: an assembly reads ONE tenant-bound agent_library.redb snapshot
 // through the same tenant-scoped accessors the four agent layers use. The
@@ -528,18 +528,18 @@ pub(super) const REASON_SOURCE_INGESTION_MARKER: &str =
 // `medulla_capabilities` catalog; no durable substrates are read, so it serves
 // in every build, including non-`redb`.
 pub(super) const REASON_CONTRACT_CATALOG_METADATA: &str =
-    "DescribeContract answers from the static medulla_capabilities catalog (medulla_h_admin_schema::admin::describe_contract, routed by the control-plane admin arm in dispatch/router/control_plane.rs): one bounded page of method descriptors, the scope registry on the first page and the contract catalog digest on every page -- no durable substrates are read and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the contract:read scope";
+    "DescribeContract answers from the static medulla_capabilities catalog (medulla_h_admin_content::admin::describe_contract, routed by the control-plane admin arm in dispatch/router/control_plane.rs): one bounded page of method descriptors, the scope registry on the first page and the contract catalog digest on every page -- no durable substrates are read and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the contract:read scope";
 
 // MEDULLA-OBSERVE-R006.1: `Introspect` reads the process's own runtime registries (tasks,
 // per-graph readiness and the sections that follow); the rows describe the engine, not
 // graph content, and carry no payload and no token, so there is no row for RLS to filter.
 pub(super) const REASON_RUNTIME_INTROSPECTION: &str =
-    "Introspect answers from the process-wide runtime registries of medulla_observe (medulla_h_admin_schema::admin::introspect, routed by the control-plane admin arm in dispatch/router/control_plane.rs): rows describe the engine's own tasks, readiness and runtime, carry no payload and no token, and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the observe:read scope";
+    "Introspect answers from the process-wide runtime registries of medulla_observe (medulla_h_admin_content::admin::introspect, routed by the control-plane admin arm in dispatch/router/control_plane.rs): rows describe the engine's own tasks, readiness and runtime, carry no payload and no token, and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the observe:read scope";
 
 // MEDULLA-OBSERVE-R010.1: `Profile` samples the process's own threads or snapshots the same
 // runtime registries as `Introspect`; frames and rows describe the engine, never graph content.
 pub(super) const REASON_RUNTIME_PROFILE: &str =
-    "Profile answers from the process itself (medulla_h_admin_schema::admin::profile, routed by the control-plane admin arm in dispatch/router/control_plane.rs): folded stacks of the engine's own threads, or a snapshot of the runtime registries; it holds no graph content and no token, so there is no row for RLS to filter.";
+    "Profile answers from the process itself (medulla_h_admin_content::admin::profile, routed by the control-plane admin arm in dispatch/router/control_plane.rs): folded stacks of the engine's own threads, or a snapshot of the runtime registries; it holds no graph content and no token, so there is no row for RLS to filter.";
 
 // RF-ADR-010 DL-4: `Decide` reads its candidates from ONE tenant-bound
 // agent_library.redb snapshot through `AgentComponent.Search`'s accessor, and
@@ -572,7 +572,7 @@ pub(super) const REASON_SOURCE_DRAIN_STATUS: &str =
     "source_ingest::source_drain_status reads the one source_drain:<id> node of the verified tenant through the graph client under the caller's own graph read authority -- the drain record of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:enqueue in allows_method";
 // MEDULLA-REPO-INGEST-R002.651.3: the dead-letter list is the verified tenant's own parked tasks.
 pub(super) const REASON_DEAD_LETTER_LIST: &str =
-    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_h_jobs::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
+    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_h_jobs_executor_quality::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
 // MEDULLA-DURABLE-KERNEL-R101.5: the recorded downtime selections are engine-owned commons facts.
 // MEDULLA-DURABLE-KERNEL-R074.2: the worker registry is in-memory process state.
 pub(super) const REASON_WORKER_REGISTRY: &str =
@@ -967,7 +967,7 @@ pub(super) const NOT_YET_AUDITED: &[(&str, &str)] = &[
 mod read_only_ops_tests {
     use super::READ_ONLY_OPS;
     use medulla_catalog_types::graph_schema::{DiffTarget, GraphSchemaOp};
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     // spec: MEDULLA-TYPED-PACKS-R804.3
     #[test]

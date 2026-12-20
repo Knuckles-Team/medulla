@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use base64::Engine as _;
-use medulla_types::contract::{OpaqueId, TenantId};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{OpaqueId, TenantId};
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
@@ -186,7 +186,9 @@ impl QueryVector {
             ));
         }
         Ok(bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
             .collect())
     }

@@ -13,9 +13,9 @@
 use crate::common;
 
 use common::*;
-use medulla_exec::dag::{PlanDag, PlanNode};
-use medulla_exec::exec::PlanCtx;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::dag::{PlanDag, PlanNode};
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::{Op, Plan, Pred};
 use proptest::prelude::*;
 
@@ -54,7 +54,7 @@ proptest! {
             PlanNode::new(Op::Limit { k: usize::MAX }, vec![]),
             PlanNode::new(Op::Limit { k: join_k }, vec![0, 1]),
         ]);
-        let via_dag = medulla_exec::dag_exec::execute_dag_with(&dag, &ctx, |id, _node, _input| {
+        let via_dag = medulla_exec::dag_exec::execute_dag_with(&dag, &ctx, |id, _node, _input, _node_ctx| {
             Ok(match id {
                 0 => Some(branch_a.clone()),
                 1 => Some(branch_b.clone()),

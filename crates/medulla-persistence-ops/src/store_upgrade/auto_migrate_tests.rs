@@ -30,8 +30,8 @@ const SHARD_FROM_A_NEWER_BUILD: LayoutPredecessor = LayoutPredecessor {
     file_name: "graph-0.redb",
 };
 
-fn lock(dir: &Path) -> medulla_core::persist_lock::PersistDirLock {
-    medulla_core::persist_lock::acquire(&dir.to_string_lossy()).unwrap()
+fn lock(dir: &Path) -> medulla_core_lifecycle::persist_lock::PersistDirLock {
+    medulla_core_lifecycle::persist_lock::acquire(&dir.to_string_lossy()).unwrap()
 }
 
 /// A previous-patch data directory: one graph shard and one Agent Library,
@@ -66,7 +66,7 @@ fn open_migrates_a_previous_patch_store_under_the_held_lock_and_keeps_rows() {
     let upgraded: Vec<_> = migration
         .stores
         .iter()
-        .map(|store| (store.file.as_str(), store.status))
+        .map(|store| (store.file.as_str(), store.outcome))
         .collect();
     assert_eq!(
         upgraded,
@@ -160,7 +160,7 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
     assert!(resumed.resumed);
     assert_eq!(resumed.stores.len(), 1);
     assert_eq!(resumed.stores[0].file, AGENT_LIBRARY_FILE);
-    assert_eq!(resumed.stores[0].status, StoreStatus::Upgraded);
+    assert_eq!(resumed.stores[0].outcome, StoreStatus::Upgraded);
     assert_eq!(read_journal_states(dir.path()), None);
     assert_rows_kept(&shard, &library);
     drop(held);

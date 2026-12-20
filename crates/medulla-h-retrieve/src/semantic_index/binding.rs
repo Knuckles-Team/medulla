@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use medulla_ann_codes::semantic_ann_codes::OperationAttribution;
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticIndexOp,
     semantic_index::SemanticSqlSourceManifest,
 };
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
-use medulla_types::contract::Nonce;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
+use medulla_semantic_index_service::SemanticIndexService;
+use medulla_types_contract::contract::Nonce;
 
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{blocking, contracts, reply, stamp_draft_identity, SemanticIndexContext};
 
@@ -184,7 +184,7 @@ fn check_sql_column_source(
             "COLUMN_UNKNOWN: the source column is not in the table schema",
         )));
     };
-    if !medulla_table_store::tables::is_embeddable(column.ty) {
+    if !medulla_table_catalog::is_embeddable(column.ty) {
         return Err(Box::new(Response::err(
             ctx.req_id,
             "COLUMN_TYPE_UNSUPPORTED: only text and json columns can be embedded",

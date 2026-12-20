@@ -1,7 +1,8 @@
 //! Private HNSW traversal and graph wiring phases.
 
+use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashSet};
+use std::collections::BinaryHeap;
 
 use crate::ivfpq::SearchResult;
 
@@ -163,6 +164,76 @@ fn search_with_allow(
         .collect()
 }
 
+/// Worker-scoped beam scratch (MEDULLA-ANN-INDEX-QUALITY-R002): the visit
+/// marks and the two frontier heaps live in one pool per thread, so the
+/// steady-state hot path allocates no visit container per query. Visits are
+/// marked with the monotonic generation stamp instead of a per-query clear:
+/// a mark belongs to the walk that stamped it, so a stale mark is impossible
+/// and concurrent queries (one pool per worker) are race-free.
+struct BeamScratch {
+    /// The current walk's generation stamp; a mark equal to it is visited.
+    generation: u64,
+    /// One stamp slot per node, indexed by internal node index.
+    marks: Vec<u64>,
+    /// Nodes visited in this walk (for the traversal trace).
+    explored: u64,
+    /// The still-to-expand candidate frontier (min-pops nearest-first).
+    candidates: BinaryHeap<Reverse<Cand>>,
+    /// The best-so-far results (max-pops farthest-first, trimmed to `ef`).
+    kept: BinaryHeap<Cand>,
+}
+
+impl BeamScratch {
+    fn new() -> Self {
+        Self {
+            generation: 0,
+            marks: Vec::new(),
+            explored: 0,
+            candidates: BinaryHeap::new(),
+            kept: BinaryHeap::new(),
+        }
+    }
+
+    /// Begin one walk: clear the candidate frontier (the kept heap is always
+    /// drained by the walk itself), advance the generation stamp, and size the
+    /// marks array to the node count. On stamp wraparound the marks are
+    /// cleared, so no stale stamp can ever be mistaken for this walk's.
+    fn begin(&mut self, nodes: usize) {
+        self.candidates.clear();
+        if self.generation == u64::MAX {
+            self.marks.iter_mut().for_each(|mark| *mark = 0);
+            self.generation = 1;
+        } else {
+            self.generation += 1;
+        }
+        if self.marks.len() < nodes {
+            self.marks.resize(nodes, 0);
+        }
+        self.explored = 0;
+    }
+
+    /// Mark `node` visited for this walk; `true` when the mark is new (the
+    /// walk has not visited the node before).
+    #[inline]
+    fn mark_if_new(&mut self, node: usize) -> bool {
+        if self.marks[node] == self.generation {
+            false
+        } else {
+            self.marks[node] = self.generation;
+            self.explored += 1;
+            true
+        }
+    }
+}
+
+thread_local! {
+    /// The worker-scoped beam pool: one per hot path per thread. Concurrent
+    /// queries on different threads never share containers; queries on one
+    /// thread are separated by the generation stamp instead of a per-query
+    /// clear.
+    static BEAM_SCRATCH: RefCell<BeamScratch> = RefCell::new(BeamScratch::new());
+}
+
 /// Beam search at one layer (Malkov & Yashunin Algorithm 2). Explores from the
 /// entry points and keeps the `ef` nearest nodes found, using exact distances.
 pub(super) fn search_layer(
@@ -172,50 +243,130 @@ pub(super) fn search_layer(
     ef: usize,
     layer: usize,
 ) -> Vec<Cand> {
-    let (mut visited, mut candidates, mut kept) =
-        seed_beam(index, query, entries, ef * 4, ef, None);
-
-    while let Some(Reverse(candidate)) = candidates.pop() {
-        if beam_should_stop(&kept, &candidate, ef) {
-            break;
-        }
-        expand_layer_node(
-            index,
-            query,
-            candidate.node,
-            layer,
-            ef,
-            (&mut visited, &mut candidates, &mut kept),
-        );
-    }
-    kept.into_vec()
+    run_beam(index, query, entries, ef, layer, None)
 }
 
-fn seed_beam(
+/// Filtered layer-0 traversal. Disallowed nodes remain routing bridges but never
+/// enter the result beam.
+pub(super) fn search_layer_filtered(
     index: &HnswIndex,
     query: &[f32],
     entries: &[usize],
-    capacity: usize,
-    limit: usize,
+    ef: usize,
+    layer: usize,
+    allow: &dyn Fn(u64) -> bool,
+) -> Vec<Cand> {
+    run_beam(index, query, entries, ef, layer, Some(allow))
+}
+
+fn run_beam(
+    index: &HnswIndex,
+    query: &[f32],
+    entries: &[usize],
+    ef: usize,
+    layer: usize,
     allow: Option<&dyn Fn(u64) -> bool>,
-) -> (HashSet<usize>, BinaryHeap<Reverse<Cand>>, BinaryHeap<Cand>) {
-    let mut visited: HashSet<usize> = HashSet::with_capacity(capacity);
-    let mut candidates: BinaryHeap<Reverse<Cand>> = BinaryHeap::new();
-    let mut kept: BinaryHeap<Cand> = BinaryHeap::new();
+) -> Vec<Cand> {
+    // The walk takes the worker-scoped scratch. A re-entrant walk — the
+    // filtered walk's `allow` predicate is caller code and may query again —
+    // cannot borrow the pool and runs on local containers with the same
+    // generation-mark algorithm. The borrow is consumed inside the closure:
+    // a `RefMut` cannot outlive `try_with`, so the walk runs within it.
+    let pooled = BEAM_SCRATCH.try_with(|cell| match cell.try_borrow_mut() {
+        Ok(mut scratch) => {
+            scratch.begin(index.nodes.len());
+            Some(beam(index, query, entries, ef, layer, allow, &mut scratch))
+        }
+        Err(_) => None,
+    });
+    match pooled {
+        Ok(Some(result)) => result,
+        _ => {
+            let mut local = BeamScratch::new();
+            local.begin(index.nodes.len());
+            beam(index, query, entries, ef, layer, allow, &mut local)
+        }
+    }
+}
+
+fn beam(
+    index: &HnswIndex,
+    query: &[f32],
+    entries: &[usize],
+    ef: usize,
+    layer: usize,
+    allow: Option<&dyn Fn(u64) -> bool>,
+    scratch: &mut BeamScratch,
+) -> Vec<Cand> {
     for &entry in entries {
+        scratch.mark_if_new(entry);
         let candidate = Cand {
             dist: dist_to(index, query, entry),
             node: entry,
             id: index.nodes[entry].id,
         };
-        visited.insert(entry);
-        candidates.push(Reverse(candidate));
+        scratch.candidates.push(Reverse(candidate));
         if allow.is_none_or(|predicate| predicate(candidate.id)) {
-            kept.push(candidate);
+            scratch.kept.push(candidate);
         }
     }
-    trim_kept(&mut kept, limit);
-    (visited, candidates, kept)
+    trim_kept(&mut scratch.kept, ef);
+
+    while let Some(Reverse(candidate)) = scratch.candidates.pop() {
+        if beam_should_stop(&scratch.kept, &candidate, ef) {
+            break;
+        }
+        expand_beam_node(index, query, candidate.node, layer, ef, allow, scratch);
+    }
+
+    // The result container is the walk's output: drain the kept heap into a
+    // fresh vector (the pooled heaps are retained for the next walk).
+    let mut out: Vec<Cand> = Vec::with_capacity(scratch.kept.len());
+    while let Some(cand) = scratch.kept.pop() {
+        out.push(cand);
+    }
+    if allow.is_some() {
+        tracing::trace!(
+            target: "medulla_ann::hnsw",
+            mode = "filtered",
+            ef,
+            explored = scratch.explored,
+            allowed_found = out.len(),
+            "hnsw filtered layer search",
+        );
+    }
+    out
+}
+
+fn expand_beam_node(
+    index: &HnswIndex,
+    query: &[f32],
+    node: usize,
+    layer: usize,
+    ef: usize,
+    allow: Option<&dyn Fn(u64) -> bool>,
+    scratch: &mut BeamScratch,
+) {
+    for &neighbor in &index.nodes[node].neighbors[layer] {
+        if !scratch.mark_if_new(neighbor) {
+            continue;
+        }
+        let distance = dist_to(index, query, neighbor);
+        let next = Cand {
+            dist: distance,
+            node: neighbor,
+            id: index.nodes[neighbor].id,
+        };
+        match allow {
+            None => admit_layer_candidate(next, ef, &mut scratch.candidates, &mut scratch.kept),
+            Some(allow) => {
+                if filtered_candidate_is_promising(&scratch.kept, ef, distance) {
+                    scratch.candidates.push(Reverse(next));
+                    admit_filtered_candidate(next, ef, allow, &mut scratch.kept);
+                }
+            }
+        }
+    }
 }
 
 fn trim_kept(kept: &mut BinaryHeap<Cand>, ef: usize) {
@@ -229,43 +380,6 @@ fn beam_should_stop(kept: &BinaryHeap<Cand>, candidate: &Cand, ef: usize) -> boo
     kept.len() >= ef && kept.peek().is_some_and(|worst| candidate.dist > worst.dist)
 }
 
-fn expand_layer_node(
-    index: &HnswIndex,
-    query: &[f32],
-    node: usize,
-    layer: usize,
-    ef: usize,
-    // The beam state threaded through every candidate admitted at this layer:
-    // the visited set, the still-to-expand candidate frontier, and the kept
-    // (best-so-far) results. The three are always read and mutated together.
-    beam: (
-        &mut HashSet<usize>,
-        &mut BinaryHeap<Reverse<Cand>>,
-        &mut BinaryHeap<Cand>,
-    ),
-) {
-    let (visited, candidates, kept) = beam;
-    for &neighbor in &index.nodes[node].neighbors[layer] {
-        if !visited.insert(neighbor) {
-            continue;
-        }
-        let next = Cand {
-            dist: dist_to(index, query, neighbor),
-            node: neighbor,
-            id: index.nodes[neighbor].id,
-        };
-        admit_layer_candidate(next, ef, candidates, kept);
-    }
-}
-
-struct FilteredBeam<'a> {
-    ef: usize,
-    allow: &'a dyn Fn(u64) -> bool,
-    visited: &'a mut HashSet<usize>,
-    candidates: &'a mut BinaryHeap<Reverse<Cand>>,
-    results: &'a mut BinaryHeap<Cand>,
-}
-
 fn admit_layer_candidate(
     next: Cand,
     ef: usize,
@@ -277,72 +391,6 @@ fn admit_layer_candidate(
         kept.push(next);
         if kept.len() > ef {
             kept.pop();
-        }
-    }
-}
-
-/// Filtered layer-0 traversal. Disallowed nodes remain routing bridges but never
-/// enter the result beam.
-pub(super) fn search_layer_filtered(
-    index: &HnswIndex,
-    query: &[f32],
-    entries: &[usize],
-    ef: usize,
-    layer: usize,
-    allow: &dyn Fn(u64) -> bool,
-) -> Vec<Cand> {
-    let (mut visited, mut candidates, mut results) =
-        seed_beam(index, query, entries, ef * 8, ef, Some(allow));
-
-    while let Some(Reverse(candidate)) = candidates.pop() {
-        if beam_should_stop(&results, &candidate, ef) {
-            break;
-        }
-        expand_filtered_node(
-            index,
-            query,
-            candidate.node,
-            layer,
-            FilteredBeam {
-                ef,
-                allow,
-                visited: &mut visited,
-                candidates: &mut candidates,
-                results: &mut results,
-            },
-        );
-    }
-    tracing::trace!(
-        target: "medulla_ann::hnsw",
-        mode = "filtered",
-        ef,
-        explored = visited.len(),
-        allowed_found = results.len(),
-        "hnsw filtered layer search",
-    );
-    results.into_vec()
-}
-
-fn expand_filtered_node(
-    index: &HnswIndex,
-    query: &[f32],
-    node: usize,
-    layer: usize,
-    beam: FilteredBeam<'_>,
-) {
-    for &neighbor in &index.nodes[node].neighbors[layer] {
-        if !beam.visited.insert(neighbor) {
-            continue;
-        }
-        let distance = dist_to(index, query, neighbor);
-        if filtered_candidate_is_promising(beam.results, beam.ef, distance) {
-            let next = Cand {
-                dist: distance,
-                node: neighbor,
-                id: index.nodes[neighbor].id,
-            };
-            beam.candidates.push(Reverse(next));
-            admit_filtered_candidate(next, beam.ef, beam.allow, beam.results);
         }
     }
 }
@@ -363,5 +411,91 @@ fn admit_filtered_candidate(
         if results.len() > ef {
             results.pop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::HnswIndex;
+    use super::BEAM_SCRATCH;
+    use crate::flat::Metric;
+    use rand::{Rng, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R002
+    #[test]
+    fn pooled_visited_marks_are_generation_scoped() {
+        let dim = 8;
+        let mut rng = ChaCha8Rng::seed_from_u64(17);
+        let mut index = HnswIndex::new(dim, Metric::L2, 16, 64, 7);
+        for id in 0..300u64 {
+            let vector: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * 2.0 - 1.0).collect();
+            index.insert(id, vector);
+        }
+        let mut qr = ChaCha8Rng::seed_from_u64(2024);
+        let q1: Vec<f32> = (0..dim).map(|_| qr.gen::<f32>() * 2.0 - 1.0).collect();
+        let q2: Vec<f32> = (0..dim).map(|_| qr.gen::<f32>() * 2.0 - 1.0).collect();
+
+        // Sequential reuse: the same query through one pool returns identical
+        // results — the generation stamp makes the previous query's marks
+        // invisible instead of clearing them.
+        let base_q1 = index.search(&q1, 10, 50);
+        assert_eq!(index.search(&q1, 10, 50), base_q1);
+
+        // Interleaved queries: each query's visited set is independent; no
+        // query observes another's marks.
+        let base_q2 = index.search(&q2, 10, 50);
+        assert_eq!(index.search(&q1, 10, 50), base_q1);
+        assert_eq!(index.search(&q2, 10, 50), base_q2);
+
+        // Mark-level: the pool's marks never outrun the generation stamp, so
+        // a stale mark cannot be mistaken for this query's visit.
+        BEAM_SCRATCH.with(|cell| {
+            let scratch = cell.borrow();
+            assert!(scratch.marks.iter().all(|&mark| mark <= scratch.generation));
+            assert!(scratch.marks.iter().any(|&mark| mark == scratch.generation));
+        });
+
+        // Wraparound: a stamp at the ceiling clears the marks (the
+        // overflow-safe reset); the next walk starts clean and results are
+        // unchanged.
+        BEAM_SCRATCH.with(|cell| {
+            cell.borrow_mut().generation = u64::MAX;
+            cell.borrow_mut().marks[0] = u64::MAX;
+        });
+        assert_eq!(index.search(&q1, 10, 50), base_q1);
+        BEAM_SCRATCH.with(|cell| {
+            let scratch = cell.borrow();
+            assert!(scratch.generation < u64::MAX);
+            assert!(scratch.marks.iter().all(|&mark| mark != u64::MAX));
+        });
+
+        // Concurrent workers: each thread runs its own pool; every walk
+        // agrees with the sequential baseline.
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..8 {
+                        assert_eq!(index.search(&q1, 10, 50), base_q1);
+                        assert_eq!(index.search(&q2, 10, 50), base_q2);
+                    }
+                });
+            }
+        });
+
+        // Re-entrant walk: an allow predicate that queries again cannot
+        // borrow the pool (the outer walk holds it) and falls back to local
+        // containers — the filtered result is unchanged.
+        let plain = index.search_filtered(&q1, 10, 50, Some(&|id| id % 3 != 0));
+        let reentrant = index.search_filtered(
+            &q1,
+            10,
+            50,
+            Some(&|id| {
+                let _ = index.search(&q1, 3, 16);
+                id % 3 != 0
+            }),
+        );
+        assert_eq!(reentrant, plain);
     }
 }

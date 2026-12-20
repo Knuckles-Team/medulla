@@ -15,7 +15,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_statechart::StatechartStore;
 use medulla_transaction::OutboxClaimBudget;
@@ -112,12 +113,11 @@ async fn publish_row(
                 request_id: 0,
                 principal: Some(PRINCIPAL),
             },
-            graph,
+            medulla_server_mutation::mutation_batch::CommitScope { tenant, graph },
             &batch_id,
             vec![Method::BatchUpdate { operations_msgpack }],
             &ResultPayload::Bool(true),
-        )
-        .with_tenant_scope(tenant),
+        ),
     )
     .await
     .map_err(|error| format!("MEMORY_EVENT_PUBLISH_FAILED: {error}"))?;

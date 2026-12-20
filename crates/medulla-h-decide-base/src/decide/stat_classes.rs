@@ -24,7 +24,7 @@ pub struct DerivedClasses {
 #[cfg(feature = "owl")]
 mod imp {
     use super::*;
-    use medulla_reasoner::{
+    use medulla_reasoner_datalog::{
         rules::capability::classify_components, rules::capability::ClassificationPolicy,
         rules::capability::ProfiledComponent, rules::capability::DERIVATION_RULES,
     };
@@ -52,7 +52,7 @@ mod imp {
     }
 
     /// Derive the classes of every entry from its declared facts.
-    pub(in super::super) fn derive(entries: &[AgentComponentEntry]) -> DerivedClasses {
+    pub fn derive(entries: &[AgentComponentEntry]) -> DerivedClasses {
         let components: Vec<ProfiledComponent<'_>> = entries
             .iter()
             .map(|entry| ProfiledComponent {
@@ -64,7 +64,7 @@ mod imp {
             &components,
             &policy(),
             &medulla_reasoner::owl::Ontology::default(),
-            &medulla_reasoner::rules::RuleSet::default(),
+            &medulla_reasoner_datalog::rules::RuleSet::default(),
         );
         let by_component = derived
             .components
@@ -94,10 +94,10 @@ mod imp {
         None
     }
 
-    pub(in super::super) fn derive(_entries: &[AgentComponentEntry]) -> DerivedClasses {
+    pub fn derive(_entries: &[AgentComponentEntry]) -> DerivedClasses {
         DerivedClasses::default()
     }
 }
 
 pub use imp::current_rules;
-pub(super) use imp::derive;
+pub use imp::derive;

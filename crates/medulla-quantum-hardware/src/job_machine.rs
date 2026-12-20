@@ -8,7 +8,7 @@
 //! description is `HardwareJobMachine` in `state-machines-v1.ttl`.
 
 use medulla_quantum_core::backend::JobStatus;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -214,7 +214,7 @@ impl HardwareJobPhase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-CONTRACT-R062.2
     #[test]

@@ -91,6 +91,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T083 [US2] MEDULLA-TYPED-PACKS-R049 contract_pin is carried as an opaque Graft SDK claim
 - [ ] T084 [US2] MEDULLA-TYPED-PACKS-R050 Per-entry contract_version replaces package-version pinning
 - [ ] T085 [US2] MEDULLA-TYPED-PACKS-R051 Composable per-graph schema source sets
+- [ ] T378 [US2] MEDULLA-TYPED-PACKS-R051.1 A schema read never takes the graph's write lane, and composition runs before it
+- [ ] T379 [US2] MEDULLA-TYPED-PACKS-R051.2 A native RDF write is checked against the neighbourhood its policy reaches
 - [ ] T086 [US2] MEDULLA-TYPED-PACKS-R052 No pack-specific stand-in for pending schema authority
 - [ ] T087 [US2] MEDULLA-TYPED-PACKS-R053 Visible-staleness snapshot for non-pack schema attach
 - [ ] T088 [US2] MEDULLA-TYPED-PACKS-R054 One topic per Agent Library outbox consumer
@@ -118,7 +120,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T111 [US3] MEDULLA-TYPED-PACKS-R071.2 Shipped modules extend core classes and never import core
 - [ ] T112 [US3] MEDULLA-TYPED-PACKS-R071.100 Canonical hierarchical concept paths
 - [ ] T113 [US3] MEDULLA-TYPED-PACKS-R073 Raise the core schema source bound to 64 and split world_model
-- [ ] T114 [US3] MEDULLA-TYPED-PACKS-R074 Least-privilege per-pack projection grant with recorded failure
+- [ ] T114 [US3] MEDULLA-TYPED-PACKS-R074 Pack projection runs as the importer under the pack administration role, with recorded failure
+- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R074.2 The importer binding names a resolvable principal, rewritten once by migration (next train, after IDENTITY T111)
+- [ ] T372 [US3] MEDULLA-TYPED-PACKS-R074.1 Pack graphs belong to the engine system tenant, and only a pack administrator's import writes them (next train, after T371 and IDENTITY T113)
 - [ ] T115 [US3] MEDULLA-TYPED-PACKS-R077 GraphSchemaClasses exposes canonical class and property names
 - [ ] T116 [US3] MEDULLA-TYPED-PACKS-R078 Proven retrieval-plan templates keyed by task class and schema digest
 - [ ] T117 [US3] MEDULLA-TYPED-PACKS-R081 The Rust engine owns the object model; medulla/ontology is a read-only Python API
@@ -183,6 +187,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T175 [US4] MEDULLA-TYPED-PACKS-R102.5 Surface refusals
 - [ ] T176 [US4] MEDULLA-TYPED-PACKS-R102.6 Surface evidence
 - [x] T177 [US4] MEDULLA-TYPED-PACKS-R102.7 Surface hot-path proof
+- [x] T380 [US4] MEDULLA-TYPED-PACKS-R102.8 Preflight validates the stamped form and refuses an authored stamped property
 - [ ] T178 [US4] MEDULLA-TYPED-PACKS-R103.1 Model
 - [ ] T179 [US4] MEDULLA-TYPED-PACKS-R103.2 Runtime ontology import behaviour
 - [ ] T180 [US4] MEDULLA-TYPED-PACKS-R103.3 Runtime ontology import wiring
@@ -298,7 +303,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T282 [US7] MEDULLA-TYPED-PACKS-R802.7 Trust flags on assets
 - [x] T283 [US7] MEDULLA-TYPED-PACKS-R802.8 Critical data elements
 - [ ] T284 [US7] MEDULLA-TYPED-PACKS-R803.1 BUILD: add `ChecksumAlgorithm`, `DetectorRule`, `SensitiveDetector.rule`, `Detection.sample_size`/`scanned_at_ms`, `InvalidDetector`, `SensitiveDetector::validate`, `DEFAULT_THRESHOLD` and `builtin_detectors()` to `crates/medulla-query-types/src/sensitive_detect.rs`; test `detector_rules_round_trip_and_validate`
-- [x] T285 [US7] MEDULLA-TYPED-PACKS-R803.2 Add `crates/medulla-core/src/sensitive_scan.rs` (`ScanLimits`, `DetectorResources`, `NoResources`, `ScanError`, `scan_values`, `passing`), the `regex` dependency and the `DETECTOR_RESOURCE_MISSING` / `SCAN_LIMITS_INVALID` codes; test `scan_values_counts_hits_without_values`
+- [x] T285 [US7] MEDULLA-TYPED-PACKS-R803.2 Add `crates/medulla-core-lifecycle/src/sensitive_scan.rs` (`ScanLimits`, `DetectorResources`, `NoResources`, `ScanError`, `scan_values`, `passing`), the `regex` dependency and the `DETECTOR_RESOURCE_MISSING` / `SCAN_LIMITS_INVALID` codes; test `scan_values_counts_hits_without_values`
 - [ ] T286 [US7] MEDULLA-TYPED-PACKS-R803.3 Job wiring
 - [x] T287 [US7] MEDULLA-TYPED-PACKS-R803.4 Refusals
 - [x] T288 [US7] MEDULLA-TYPED-PACKS-R803.5 Evidence
@@ -367,9 +372,14 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T366 [US2] MEDULLA-TYPED-PACKS-R023.1 A pack has no entry cap: its index arrives in ordered pages
 - [ ] T367 [US2] MEDULLA-TYPED-PACKS-R023.2 A large section is chunked, not admitted by a larger constant
 - [ ] T368 [US2] MEDULLA-TYPED-PACKS-R023.3 SHACL validation runs in bounded slices
+- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R011.1 Agent Library list: one cursor-paged page of the tenant's agents
+- [ ] T372 [US3] MEDULLA-TYPED-PACKS-R011.2 Agent Library kinds: get and a kind on list
+- [ ] T373 [US2] MEDULLA-TYPED-PACKS-R814.1 ConnectorPack.catalog_reconciliation_receipt
 - [ ] T371 MEDULLA-TYPED-PACKS-R011.1 Agent Library list returns one cursor-paged page of the tenant's agents
 - [ ] T372 MEDULLA-TYPED-PACKS-R011.2 Agent Library kinds: get and a kind filter on list
 - [ ] T373 MEDULLA-TYPED-PACKS-R072.101 The engine holds the skill and tool enabled toggle
 - [ ] T374 MEDULLA-TYPED-PACKS-R650.8 Interface marker on the class rows of GraphSchemaClasses
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
+- [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
+- [x] T377 MEDULLA-TYPED-PACKS-R822 Every engine-issued commit of one served call carries its own attempt identity
 - [ ] T376 [US7] MEDULLA-TYPED-PACKS-R801.8 Glossary reads come from the ontology: `ReadGlossary` returns label, definition, superclass, source ontology and the defined flag per term, and a term without a definition is reported undefined

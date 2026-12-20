@@ -162,7 +162,7 @@ jobs:
         /opt/python/3.14.7/bin/python3 -m venv "$RUNNER_TEMP/release-python"
         echo "$RUNNER_TEMP/release-python/bin" >> "$GITHUB_PATH"
         channel=$(python3 -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml','rb'))['toolchain']['channel'])")
-        case "$channel" in 1.96.0) ;; *) echo 'Tracked Rust pin is not in the reviewed release profile' >&2; exit 1;; esac
+        case "$channel" in 1.100.1) ;; *) echo 'Tracked Rust pin is not in the reviewed release profile' >&2; exit 1;; esac
         rustup run "$channel" rustc --version
         echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065

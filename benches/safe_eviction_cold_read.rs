@@ -22,7 +22,8 @@ mod test_support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const SECRET: &str = "safe-eviction-cold-read-bench-secret";
 const KEY: &str = "safe-eviction-cold-read-bench-encryption-key";
@@ -39,8 +40,7 @@ fn process_cpu_time() -> Duration {
 
 async fn write_nodes(state: &test_support::SharedState) {
     const BLOCK: usize = 5_000;
-    let mut id = 10;
-    for start in (0..NODE_COUNT).step_by(BLOCK) {
+    for (id, start) in (10..).zip((0..NODE_COUNT).step_by(BLOCK)) {
         let ops: Vec<serde_json::Value> = (start..(start + BLOCK).min(NODE_COUNT))
             .map(|i| {
                 serde_json::json!({
@@ -60,7 +60,6 @@ async fn write_nodes(state: &test_support::SharedState) {
             },
         )
         .await;
-        id += 1;
     }
 }
 
@@ -74,7 +73,9 @@ async fn body() {
     )
     .await;
     let factory = Arc::new(
-        medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     state
         .write()

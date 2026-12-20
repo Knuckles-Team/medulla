@@ -11,8 +11,8 @@
 use super::skill_workflow::TypeRef;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use {

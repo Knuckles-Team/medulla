@@ -17,7 +17,7 @@ mod signal_models;
 mod telemetry;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 /// Handle a `Finance*` method. `Err(method)` hands a non-finance method back to the
 /// dispatcher (routing fall-through). (CONCEPT:MEDULLA-KG.query.dispatch-convention — server dispatch convention)

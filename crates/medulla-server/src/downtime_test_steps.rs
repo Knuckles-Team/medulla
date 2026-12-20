@@ -29,10 +29,11 @@ impl DowntimeBody for TestStepsBody {
             .unwrap_or(0);
         let after = before.saturating_add(1);
         if after >= TOTAL_STEPS {
-            let result = medulla_h_jobs::jobs::downtime_output_result(
-                input.job,
-                &serde_json::json!({ "steps": after }),
-            )?;
+            let result =
+                medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                    input.job,
+                    &serde_json::json!({ "steps": after }),
+                )?;
             Ok(DowntimeStep::Done {
                 result: Box::new(result),
                 working_bytes: 1_024,

@@ -99,20 +99,18 @@ fn build_held_midway_does_not_block_writers_or_queries() {
     };
     wait_for(&hold.reached);
 
-    // The build is held mid-training: a writer takes the lock at once.
-    let began = Instant::now();
-    lock.write()
+    // The build is held mid-training: a writer takes the lock without waiting. `try_write`
+    // answers whether the lock is free right now, so the claim holds on any host speed and
+    // no clock is read.
+    lock.try_write()
+        .expect("the build holds no store lock: a writer takes it at once")
         .add_embedding("late".into(), vec![0.25; DIM])
         .unwrap();
-    assert!(
-        began.elapsed() < Duration::from_millis(50),
-        "writer waited {:?}",
-        began.elapsed()
-    );
     // A query answers (exact search) while the build holds.
-    let began = Instant::now();
-    let hits = lock.read().semantic_search(&[0.25; DIM], 3);
-    assert!(began.elapsed() < Duration::from_secs(2));
+    let hits = lock
+        .try_read()
+        .expect("the build holds no store lock: a reader takes it at once")
+        .semantic_search(&[0.25; DIM], 3);
     assert_eq!(hits.first().map(|h| h.0.as_str()), Some("late"));
 
     hold.release.store(true, Ordering::SeqCst);

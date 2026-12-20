@@ -30,7 +30,7 @@ pub(crate) async fn handle_uql(
     text: String,
     params: UqlParams,
     prepare: bool,
-    foreign_executions: medulla_types::contract::BoundedVec<
+    foreign_executions: medulla_types_contract::contract::BoundedVec<
         medulla_catalog_types::foreign_read::ForeignReadExecutionRef,
         16,
     >,
@@ -54,7 +54,9 @@ pub(crate) async fn handle_uql(
     }
     // MEDULLA-ORCH-VOCAB-R010.1: a named harness metric statement.
     if !prepare && foreign_executions.is_empty() {
-        if let Some(query) = medulla_mutation_types::harness_metrics::harness_query(&text) {
+        if let Some(query) =
+            medulla_mutation_types_harness_metrics::harness_metrics::harness_query(&text)
+        {
             return Ok(
                 medulla_h_query_read::query::harness_metrics::handle_harness_metric(
                     ctx, query, &params,
@@ -72,7 +74,9 @@ pub(crate) async fn handle_uql(
     // foreign-read lifecycle accepts only these server-owned values; callers
     // never need to reproduce Rust's named-MessagePack serialization.
     let query_digest =
-        match medulla_h_query_read::query::planning::foreign_uql_query_digest(&text, &params) {
+        match medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+            &text, &params,
+        ) {
             Ok(digest) => digest,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
@@ -95,7 +99,7 @@ pub(crate) async fn handle_uql(
         .map_err(|detail| format!("PLAN_SCOPE_INVALID: {detail}"))
         .and_then(|scope| {
             inject_served_scope(&mut stmt, &mut binding, &scope).map_err(|error| match error {
-                medulla_table_store::plan_scope::PlanScopeError::Unverified => error.to_string(),
+                medulla_table_scope::plan_scope::PlanScopeError::Unverified => error.to_string(),
                 other => format!("PLAN_SCOPE_INVALID: {other}"),
             })
         })
@@ -122,6 +126,14 @@ pub(crate) async fn handle_uql(
         Ok(legs) => legs,
         Err(resp) => return Ok(resp),
     };
+    // MEDULLA-CQ-CONN-R085.6: a registered source the engine has no connector to read is
+    // listed unconnected in the coverage block, not read.
+    #[cfg(feature = "federation")]
+    let legs = {
+        let mut legs = legs;
+        report_unconnected_sources(&mut legs, &binding, !foreign_executions.is_empty());
+        legs
+    };
     // MEDULLA-CQ-CONN-R090: the per-source coverage of the host-driven read.
     #[cfg(feature = "federation")]
     let source_coverage = legs.foreign_coverage.clone();
@@ -130,14 +142,25 @@ pub(crate) async fn handle_uql(
     // MEDULLA-FEDERATED-QUERY-R706.7: the caller tenant's masking policies, read
     // from the tenant graph itself (an unfiltered snapshot: a policy the caller
     // cannot see must still apply to them). A malformed record refuses the query.
-    let policies = match medulla_exec::policy_mask::load_policy_set(
-        ctx.graph_name,
+    // The tenant is the verified carrier's scope — the spelling every verified
+    // writer stamps on the node it creates (MEDULLA-FEDERATED-QUERY-R078.3), so
+    // the loader's owner check matches — with the graph name as the carrier-less
+    // fallback, the same resolution the plan scope uses.
+    let policy_tenant = ctx
+        .read_authority
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .map_or_else(
+            || ctx.graph_name.to_owned(),
+            |carrier| carrier.tenant_scope().to_owned(),
+        );
+    let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
+        &policy_tenant,
         &ctx.core.analysis_snapshot(),
     ) {
         Ok(set) => set,
         Err(error) => return Ok(Response::err(req_id, error.to_string())),
     };
-    let policy_digest = medulla_exec::policy_mask::policy_digest(&policies);
+    let policy_digest = medulla_exec_incremental::policy_mask::policy_digest(&policies);
     let principal = ctx.caller.to_string();
     let tenant = ctx.graph_name.to_string();
     // MEDULLA-DECISION-ENGINE-R144.8: a caller budget is clamped to the tenant ceiling
@@ -191,7 +214,7 @@ pub(crate) async fn handle_uql(
             req_id,
             ctx.core.version(),
             snap,
-            &medulla_server_api::read_scope::bound_variables(&binding),
+            &medulla_server_api_knob_config::read_scope::bound_variables(&binding),
         ) {
             return Ok(refused);
         }
@@ -204,7 +227,7 @@ pub(crate) async fn handle_uql(
     let started = std::time::Instant::now();
     // MEDULLA-FEDERATED-QUERY-R706.11: the shape-policy evaluation of this request, if any.
     let evaluations =
-        std::sync::Arc::new(medulla_exec::policy_mask::PolicyEvaluationLog::default());
+        std::sync::Arc::new(medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default());
     let evaluation_sink = std::sync::Arc::clone(&evaluations);
     let result = run_unified_off_lock_with(
         ctx.state,
@@ -227,7 +250,7 @@ pub(crate) async fn handle_uql(
                 .with_interactive(true)
                 .with_snapshot_revision(version)
                 .with_snapshot_commit_ms(committed_at_ms);
-            let mut result = medulla_plan::uql::serve::run_statement(&stmt_for_run, &bound)?;
+            let mut result = medulla_plan_uql::uql::serve::run_statement(&stmt_for_run, &bound)?;
             if let medulla_query_types::wire::UqlResult::Rows {
                 snapshot_revision,
                 knowledge_revision: reported_knowledge_revision,
@@ -370,10 +393,10 @@ impl UqlMetering {
 #[cfg(feature = "query")]
 fn served_plan_scope(
     ctx: &QueryHandlerCtx<'_>,
-) -> Result<medulla_table_store::plan_scope::PlanScope, String> {
+) -> Result<medulla_table_scope::plan_scope::PlanScope, String> {
     let carrier = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier);
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier);
     let clearance_labels = carrier
         .map(|carrier| carrier.scopes().to_vec())
         .unwrap_or_default();
@@ -381,7 +404,17 @@ fn served_plan_scope(
         || ctx.graph_name.to_owned(),
         |carrier| carrier.tenant_scope().to_owned(),
     );
-    medulla_table_store::plan_scope::PlanScope::new(tenant, clearance_labels, carrier.is_some())
+    // The graph is attached before the reach resolves, so the plan scope carries the same
+    // tenant-tree reach a list and a point read use.
+    if let Some(authority) = ctx.read_authority {
+        authority.attach_source(ctx.core);
+    }
+    let reach = ctx
+        .read_authority
+        .map(medulla_server_api_knob_config::carrier::GraphReadAuthority::tenant_reach_scopes)
+        .unwrap_or_default();
+    medulla_table_scope::plan_scope::PlanScope::new(tenant, clearance_labels, carrier.is_some())
+        .map(|scope| scope.with_reach(reach))
         .map_err(|error| error.to_string())
 }
 
@@ -394,9 +427,9 @@ fn served_plan_scope(
 fn inject_served_scope(
     stmt: &mut medulla_uql::Statement,
     binding: &mut medulla_query_types::wire::Plan,
-    scope: &medulla_table_store::plan_scope::PlanScope,
-) -> Result<(), medulla_table_store::plan_scope::PlanScopeError> {
-    use medulla_table_store::plan_scope::inject_scope;
+    scope: &medulla_table_scope::plan_scope::PlanScope,
+) -> Result<(), medulla_table_scope::plan_scope::PlanScopeError> {
+    use medulla_table_scope::plan_scope::inject_scope;
     inject_scope(binding, scope)?;
     if let medulla_uql::Body::Pipeline(plan) = &mut stmt.body {
         inject_scope(plan, scope)?;
@@ -700,18 +733,25 @@ mod served_tests {
 
         let params = std::collections::BTreeMap::new();
         let statement = medulla_uql::parse_statement(text, &params).expect("parse explain");
-        let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
+        let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
-        // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
-        medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
+        // path executes — the caller scope injected after binding. The served
+        // scope's tenant is the carrier's verified tenant scope — the opaque
+        // carrier-tenant form of the "tenant-shared" tenant the fixture signs
+        // — not the graph name; the labels are the verified scopes ["*"].
+        let scope = medulla_table_scope::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
+        medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
-            medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)
-                .expect("query digest")
+            medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+                text, &params
+            )
+            .expect("query digest")
         );
         assert_eq!(
             plan_digest,
@@ -749,18 +789,25 @@ mod served_tests {
         };
         let params = std::collections::BTreeMap::new();
         let statement = medulla_uql::parse_statement(text, &params).expect("parse query");
-        let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
+        let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
-        // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
-        medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
+        // path executes — the caller scope injected after binding. The served
+        // scope's tenant is the carrier's verified tenant scope — the opaque
+        // carrier-tenant form of the "tenant-shared" tenant the fixture signs
+        // — not the graph name; the labels are the verified scopes ["*"].
+        let scope = medulla_table_scope::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
+        medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
-            medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)
-                .expect("query digest")
+            medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+                text, &params
+            )
+            .expect("query digest")
         );
         assert_eq!(
             plan_digest,
@@ -849,7 +896,7 @@ mod served_tests {
 
 /// MEDULLA-FEDERATED-QUERY-R720.4: how many distinct plan ids a served program ran under.
 #[cfg(feature = "federation")]
-fn distinct_plan_ids(ids: &[medulla_types::contract::Digest256]) -> u32 {
+fn distinct_plan_ids(ids: &[medulla_types_contract::contract::Digest256]) -> u32 {
     let distinct: std::collections::BTreeSet<_> = ids.iter().copied().collect();
     u32::try_from(distinct.len()).unwrap_or(u32::MAX)
 }
@@ -858,7 +905,7 @@ fn distinct_plan_ids(ids: &[medulla_types::contract::Digest256]) -> u32 {
 /// the server-computed query digest, and no two share an `execution_id`.
 fn check_foreign_executions(
     executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
-    query_digest: &medulla_types::contract::Digest256,
+    query_digest: &medulla_types_contract::contract::Digest256,
 ) -> Result<(), String> {
     if executions
         .iter()
@@ -866,7 +913,7 @@ fn check_foreign_executions(
     {
         return Err(format!(
             "{}: query digest differs",
-            medulla_types::contract::ServerErrorCode::ForeignReadQueryMismatch
+            medulla_types_contract::contract::ServerErrorCode::ForeignReadQueryMismatch
         ));
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -876,7 +923,7 @@ fn check_foreign_executions(
     {
         return Err(format!(
             "{}: two executions carry the same execution_id",
-            medulla_types::contract::ServerErrorCode::ForeignReadExecutionDuplicate
+            medulla_types_contract::contract::ServerErrorCode::ForeignReadExecutionDuplicate
         ));
     }
     Ok(())
@@ -886,7 +933,7 @@ fn check_foreign_executions(
 mod tests {
     use super::*;
     use medulla_catalog_types::foreign_read::ForeignReadExecutionRef;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     fn execution(execution_id: u64, digest: Digest256) -> ForeignReadExecutionRef {
         ForeignReadExecutionRef {

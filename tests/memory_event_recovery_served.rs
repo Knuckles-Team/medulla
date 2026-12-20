@@ -13,7 +13,7 @@ use crate::test_support;
 use std::collections::BTreeMap;
 
 use medulla_h_jobs::memory_event_publisher::publish_claim_events;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types::participant::ParticipantId;
 use medulla_work_types::participant::{Participant, ParticipantKind};
 use {
@@ -81,7 +81,7 @@ async fn an_unpublished_claim_event_is_published_once_by_the_recovery_pass() {
     let serve = |op: ClaimOp| {
         let (state, verified) = (state.clone(), verified.clone());
         async move {
-            let served = medulla_h_decide::decide::claims::handle_claims_planned(
+            let served = medulla_h_decide_commit::decide::claims::handle_claims_planned(
                 &state, 1, GRAPH, &verified, op,
             )
             .await;

@@ -8,7 +8,7 @@
       "media_type": "application/json",
       "annotations": {
         "provides": [
-          "eg:capability/incident-triage"
+          "eg:capability/analysis/classify"
         ],
         "prompt_role": "system"
       },
@@ -29,7 +29,7 @@
       "media_type": "application/json",
       "annotations": {
         "provides": [
-          "eg:capability/incident-triage"
+          "eg:capability/analysis/classify"
         ],
         "read_only_hint": true
       },

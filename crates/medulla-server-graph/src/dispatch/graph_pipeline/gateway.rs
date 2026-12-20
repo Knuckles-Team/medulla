@@ -10,7 +10,7 @@ pub struct GatewayRouteCtx<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
@@ -116,7 +116,7 @@ async fn commit_query_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respo
 pub async fn route_query_gateway(
     ctx: GatewayRouteCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     if medulla_server_mutation::mutation::is_query_gateway_method(&method)
         && !medulla_server_mutation::mutation::is_query_native_coordinator(&method)
     {
@@ -138,7 +138,7 @@ pub async fn route_query_gateway(
     .await
     {
         Ok(r) => Ok(r),
-        Err(m) => Err(m),
+        Err(m) => Err(Box::new(m)),
     }
 }
 #[cfg(feature = "rdf")]
@@ -164,18 +164,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
             &method,
             true,
             move |staged_core| async move {
-                // MEDULLA-TYPED-PACKS-R108.17: the first write that carries a catalog asset
-                // registers the catalog stored queries in the same staged graph.
-                #[cfg(feature = "query")]
-                let seed_core = match &method_apply {
-                    Method::AddTriples {
-                        turtle, ntriples, ..
-                    } if medulla_h_sparql::rdf::carries_catalog_asset(turtle, ntriples) => {
-                        Some(staged_core.clone())
-                    }
-                    _ => None,
-                };
-                let response = medulla_h_sparql::rdf::try_handle(
+                medulla_h_sparql::rdf::try_handle(
                     state,
                     medulla_server_api::api::reentry::TryHandleContext {
                         req_id,
@@ -192,16 +181,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
                 .map_err(|_| {
                     "ENGINE_UNAVAILABLE: rdf surface not available in this build".to_string()
                 })
-                .and_then(medulla_h_graph_gateway::graph_ops::gateway_response_result);
-                #[cfg(feature = "query")]
-                if let (Ok(_), Some(core)) = (&response, seed_core) {
-                    medulla_h_query::query::seed_catalog_queries(
-                        &core,
-                        rdf_read_authority.as_ref(),
-                        graph_name,
-                    )?;
-                }
-                response
+                .and_then(medulla_h_graph_gateway::graph_ops::gateway_response_result)
             },
         )
         .await;
@@ -214,7 +194,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
 pub async fn route_rdf_gateway(
     ctx: GatewayRouteCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     if medulla_server_mutation::mutation::is_rdf_gateway_method(&method) {
         return Ok(commit_rdf_gateway(ctx, method).await);
     }
@@ -234,6 +214,6 @@ pub async fn route_rdf_gateway(
     .await
     {
         Ok(r) => Ok(r),
-        Err(m) => Err(m),
+        Err(m) => Err(Box::new(m)),
     }
 }

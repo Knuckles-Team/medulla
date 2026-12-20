@@ -3,7 +3,7 @@
 //!
 //! One served `CorpusRetrieve` request selects a mode (grep, entity, session or
 //! lineage) and returns typed rows. The wire types live in
-//! `medulla_types::corpus_retrieval` and are re-exported here; the mode functions
+//! `medulla_types_contract::corpus_retrieval` and are re-exported here; the mode functions
 //! read the core only through [`CorpusView`], which the served handler fills from
 //! the row-projected core of the caller, so no mode can reach a row the caller
 //! may not read. Nothing here writes.
@@ -18,7 +18,7 @@ use medulla_decision_stats_records::decision::bm25;
 use medulla_ingestion_types::knowledge_atom::AtomDerived;
 use regex::RegexBuilder;
 
-use medulla_types::corpus_retrieval::*;
+use medulla_types_contract::corpus_retrieval::*;
 
 /// Largest snippet a hit carries, in bytes.
 pub const SNIPPET_BYTES: usize = 200;
@@ -246,7 +246,7 @@ pub fn entity_context_from(
             .then_with(|| a.node_id.cmp(&b.node_id))
     });
     found.truncate(limit);
-    let passages = passages_for(&found, pattern, passage_limit, view)?;
+    let passages = passages_for(&found, seeds, pattern, passage_limit, view)?;
     Ok(EntityContext {
         entity: seeds.first().cloned().unwrap_or_default(),
         hops,
@@ -382,8 +382,16 @@ fn passage_of(
 /// `pattern` over the atom text when `pattern` is set, else by fact confidence; ties break by
 /// atom id, and the list stops at `passage_limit`. An atom the caller's core does not hold is
 /// absent.
+///
+/// Beside each found node's via-path edge, the facts anchored at any of `seeds` are inspected:
+/// the walk starts `reached` with the seeds, so a seed never becomes a found node and a fact
+/// whose endpoint is a seed (wickham → elizabeth) is no via-path edge of the reach that found
+/// the node. Pairing the seed set with every found node keeps a passage per returned fact
+/// (MEDULLA-FEDERATED-QUERY-R653.12). Bounded: the caller's seed list is at most
+/// [`SEED_COUNT`], one lookup per seed × found node.
 pub fn passages_for(
     neighbours: &[WeightedNeighbour],
+    seeds: &[String],
     pattern: Option<&str>,
     passage_limit: usize,
     view: &dyn CorpusView,
@@ -394,24 +402,32 @@ pub fn passages_for(
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut found: Vec<Passage> = Vec::new();
     for neighbour in neighbours {
-        let Some(parent) = neighbour
-            .via
-            .len()
-            .checked_sub(2)
-            .and_then(|at| neighbour.via.get(at))
-        else {
-            continue;
-        };
-        for link in view.fact_links(parent, &neighbour.node_id) {
-            for claim_id in &link.claim_ids {
-                for atom_node in view.claim_atoms(claim_id) {
-                    let Some(passage) =
-                        passage_of(&atom_node, claim_id, link.confidence, &neighbour.via, view)?
-                    else {
-                        continue;
-                    };
-                    if seen.insert(passage.atom_id.clone()) {
-                        found.push(passage);
+        // The fact endpoints adjacent to this found node: its via path's parent,
+        // then every seed (a repeated endpoint is deduplicated by `seen`).
+        let mut endpoints: Vec<&str> = Vec::new();
+        if let Some(at) = neighbour.via.len().checked_sub(2) {
+            if let Some(parent) = neighbour.via.get(at) {
+                endpoints.push(parent.as_str());
+            }
+        }
+        endpoints.extend(seeds.iter().map(String::as_str));
+        for endpoint in endpoints {
+            for link in view.fact_links(endpoint, &neighbour.node_id) {
+                for claim_id in &link.claim_ids {
+                    for atom_node in view.claim_atoms(claim_id) {
+                        let Some(passage) = passage_of(
+                            &atom_node,
+                            claim_id,
+                            link.confidence,
+                            &neighbour.via,
+                            view,
+                        )?
+                        else {
+                            continue;
+                        };
+                        if seen.insert(passage.atom_id.clone()) {
+                            found.push(passage);
+                        }
                     }
                 }
             }
@@ -1333,6 +1349,55 @@ mod passage_tests {
             ))
         );
         assert_eq!(request(None, MAX_PASSAGE_LIMIT).validate(), Ok(()));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R653.12
+    #[test]
+    fn a_seed_anchored_fact_keeps_its_passage_when_another_seed_reaches_the_node() {
+        // The served scenario of R653.12: "Darcy and Wickham" seeds the walk with
+        // both names, elizabeth is reached through darcy's sameAs closure, and the
+        // fact wickham -> elizabeth is anchored at the seed wickham — which the
+        // walk never turns into a found node (the seeds start `reached`). Only
+        // inspecting each found node's via-path edge lost that fact's passage:
+        // the seed set is inspected beside the via path.
+        let mut view = fixture();
+        view.seeds = vec!["darcy".to_string(), "wickham".to_string()];
+        view.facts.push((
+            "wickham".into(),
+            "elizabeth".into(),
+            link("candidate_claim:c4", 0.7),
+        ));
+        view.atoms.insert(
+            "candidate_claim:c4".to_string(),
+            vec!["knowledge_atom:a4".to_string()],
+        );
+        view.nodes.insert(
+            "knowledge_atom:a4".to_string(),
+            object(json!({
+                "type": "KnowledgeAtom", "atom_id": "a4", "kind": "fact",
+                "text": "wickham leftTown elizabeth", "provenance_key": "doc-2#5-38",
+            })),
+        );
+        let question = CorpusRequest {
+            mode: CorpusMode::Entity,
+            pattern: Some("Darcy and Wickham".into()),
+            label: None,
+            entity: None,
+            session_id: None,
+            answer_ref: None,
+            limit: 50,
+            passage_limit: 10,
+        };
+        let answered = dispatch(&question, &view, 8).unwrap().entity.unwrap();
+        let ids = ids(&answered.passages);
+        assert!(
+            ids.contains(&"a4"),
+            "the seed-anchored fact keeps its passage: {ids:?}"
+        );
+        assert!(
+            ids.contains(&"a1") && ids.contains(&"a2"),
+            "the via-path passages are kept: {ids:?}"
+        );
     }
 
     // spec: MEDULLA-INGEST-WORKER-R922.7

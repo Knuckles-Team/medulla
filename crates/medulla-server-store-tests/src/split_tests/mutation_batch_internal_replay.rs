@@ -6,10 +6,11 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_mutation::mutation_batch::*;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 
 /// The opaque serving principal this test's job store is opened as.
@@ -76,7 +77,10 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
                 request_id: 1,
                 principal: Some("internal-caller"),
             },
-            "internal-result-graph",
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: "internal-result-graph",
+            },
             "internal-result-key",
             vec![method.clone()],
             &ResultPayload::String("first-result".to_string()),
@@ -95,7 +99,10 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
                 request_id: 2,
                 principal: Some("internal-caller"),
             },
-            "internal-result-graph",
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: "internal-result-graph",
+            },
             "internal-result-key",
             vec![method],
             &ResultPayload::String("contradictory-result".to_string()),
@@ -105,6 +112,52 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
     .await
     .expect_err("a contradictory terminal result must not replay silently");
     assert!(error.contains("conflicting terminal result"), "{error}");
+}
+
+/// An internal commit on an absolute-IRI graph belongs to the tenant it is given, never to a
+/// tenant named after the graph (an IRI is not a tenant identifier).
+// spec: MEDULLA-FEDERATED-QUERY-R750
+#[tokio::test(flavor = "multi_thread")]
+async fn an_internal_commit_on_an_iri_graph_carries_the_given_tenant() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir(
+        "medulla-internal-mutation-replay",
+        "iri-graph-tenant",
+    );
+    let persistence: Arc<dyn PersistenceBackend> = Arc::new(
+        medulla_persistence::redb_backend::RedbBackend::open(
+            dir.to_string_lossy().into_owned(),
+            64,
+        )
+        .expect("open redb backend"),
+    );
+    let core = Arc::new(GraphCore::new());
+    let tenant = "carrier-tenant:0123456789abcdef";
+    let committed = commit_internal_graph_methods_with_nonce(InternalGraphCommitRequest::new(
+        Some(&persistence),
+        &core,
+        medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: 1,
+            principal: Some("internal-caller"),
+        },
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant,
+            graph: "https://example.test/g/iri-tenant#frag%20one",
+        },
+        "iri-tenant-key",
+        vec![Method::AddNode {
+            node_id: "node-a".to_string(),
+            properties_msgpack: Vec::new(),
+        }],
+        &ResultPayload::Bool(true),
+    ))
+    .await
+    .expect("an IRI-named graph commits under the given tenant");
+    assert_eq!(
+        committed.record.committing_tenant().expect("tenant"),
+        tenant,
+        "the commit belongs to the tenant it was given"
+    );
 }
 
 #[cfg(all(feature = "redb", feature = "program-optimization"))]
@@ -412,6 +465,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
                 input_dataset_ref: job.input_snapshot.dataset_ref.clone(),
                 input_content_digest: job.input_snapshot.content_digest.clone(),
                 input_snapshot_version: job.input_snapshot.version,
+                read_snapshot_version: None,
                 algorithm_ref: format!("{}:{}", job.algo.family, job.algo.algorithm),
                 params_digest: job.algo.params_digest.clone(),
                 implementation_version: job.algo.code_version.clone(),
@@ -482,7 +536,10 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             request_id: 900,
             principal: Some("promotion-binding-seeder"),
         },
-        "program-graph",
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: "program-graph",
+        },
         "program-binding-seed",
         vec![
             Method::AddNode {
@@ -828,7 +885,10 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             request_id: 901,
             principal: Some("promotion-binding-seeder"),
         },
-        "program-graph",
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: "program-graph",
+        },
         "program-binding-wrong-type",
         vec![Method::AddNode {
             node_id: wrong_tool_policy_ref.as_str().to_string(),

@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Resolve a cross-graph union read's graph set to their cores (CONCEPT:MEDULLA-KG.query.cross-graph-union).
 ///
@@ -59,7 +59,7 @@ async fn handle_union_get_node_properties(
     Response::ok(
         req_id,
         ResultPayload::of_encoded_or_null::<
-            medulla_protocol_types::result_contract::graph::UnionGetNodeProperties,
+            medulla_protocol_types_result_contract::result_contract::graph::UnionGetNodeProperties,
         >(props),
     )
 }
@@ -105,7 +105,9 @@ async fn handle_diff_against(
     match serde_json::from_str::<medulla_types::types::GraphDiff>(&diff_str) {
         Ok(diff) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::DiffAgainst>(diff),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::DiffAgainst,
+            >(diff),
         ),
         Err(e) => Response::err(req_id, e.to_string()),
     }
@@ -128,9 +130,9 @@ async fn handle_union_get_nodes_by_label(
     let nodes = union_dedup_nodes_by_label(&cores, &label, limit);
     Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::graph::UnionGetNodesByLabel>(
-            nodes,
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::graph::UnionGetNodesByLabel,
+        >(nodes),
     )
 }
 

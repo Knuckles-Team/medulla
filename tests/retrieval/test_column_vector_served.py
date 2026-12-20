@@ -14,7 +14,7 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context
+from conftest import TEST_TENANT, request_context
 
 from medulla.client import EngineResponseError, MedullaClient
 
@@ -22,7 +22,11 @@ from medulla.client import EngineResponseError, MedullaClient
 def _draft(table: str, column: str) -> dict:
     return {
         "binding_id": f"binding:{table}.{column}",
-        "tenant_id": "placeholder",
+        # The op-level tenant_id is checked against the verified request
+        # tenant before admission (semantic_index.rs), so the draft carries
+        # the context's own tenant, not a placeholder; the engine then
+        # overwrites the draft's identity fields with the carrier's.
+        "tenant_id": TEST_TENANT,
         "actor_scope": "placeholder",
         "effective_actor_scope": "placeholder",
         "purpose_id": "retrieval",
@@ -31,7 +35,7 @@ def _draft(table: str, column: str) -> dict:
             "rbac_policy_digest": "sha256:rbac",
             "row_policy_revision": 1,
             "row_policy_digest": "sha256:row-policy",
-            "source_acl_revision": 0,
+            "source_acl_revision": 1,
             "source_acl_digest": "sha256:acl",
         },
         "source_selector": {
@@ -68,14 +72,19 @@ def _draft(table: str, column: str) -> dict:
 
 async def _admit(client: MedullaClient, table: str, column: str) -> object:
     draft = _draft(table, column)
+    # The wire contract nests the op: `MethodSemanticIndexParams` carries one
+    # field, `op: SemanticIndexOp`, and the op is the internally tagged enum —
+    # a flat op object decodes as the string tag where the enum is expected.
     return await client._send(
         "SemanticIndex",
         {
-            "op": "admit_binding",
-            "binding_id": draft["binding_id"],
-            "tenant_id": draft["tenant_id"],
-            "draft": draft,
-            "idempotency_key": uuid.uuid4().hex,
+            "op": {
+                "op": "admit_binding",
+                "binding_id": draft["binding_id"],
+                "tenant_id": draft["tenant_id"],
+                "draft": draft,
+                "idempotency_key": uuid.uuid4().hex,
+            }
         },
     )
 
@@ -106,11 +115,13 @@ def test_bind_text_refuse_integer(clean_graph):
             await client._send(
                 "SemanticIndex",
                 {
-                    "op": "drop_binding",
-                    "tenant_id": "placeholder",
-                    "binding_id": f"binding:{table}.body",
-                    "expected_generation": 1,
-                    "idempotency_key": uuid.uuid4().hex,
+                    "op": {
+                        "op": "drop_binding",
+                        "tenant_id": TEST_TENANT,
+                        "binding_id": f"binding:{table}.body",
+                        "expected_generation": 1,
+                        "idempotency_key": uuid.uuid4().hex,
+                    }
                 },
             )
         finally:

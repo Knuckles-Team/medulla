@@ -148,7 +148,7 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T142 [US7] MEDULLA-UNIFIED-DATA-PLANE-R700.6 Hot-path proof: a failed criterion applies no effect
 - [ ] T143 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.1 Standards conformance: cohorts, drift scores and consolidation recommendations: Model
 - [ ] T144 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.2 Standards conformance: cohorts, drift scores and consolidation recommendations: Behavior
-- [ ] T145 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.3 Add the `Standard`/`StandardsAsset` node schema, `StandardsDriftResult`, `Method::StandardsDrift { scope, standard }` with its registrations and `handle_standards_drift` in `crates/medulla-h-query-read/src/query/standards.rs`; register `STANDARDS_NODE_INVALID` and `STANDARD_NOT_FOUND`
+- [ ] T145 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.3 Add the `Standard`/`StandardsAsset` node schema, `StandardsDriftResult`, `Method::StandardsDrift { scope, standard }` with its registrations and `handle_standards_drift` in `crates/medulla-h-query-read-explain-handlers/src/query/standards.rs`; register `STANDARDS_NODE_INVALID` and `STANDARD_NOT_FOUND`
 - [ ] T146 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.4 Standards conformance: cohorts, drift scores and consolidation recommendations: Refusal
 - [ ] T147 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.5 Standards conformance: cohorts, drift scores and consolidation recommendations: Evidence
 - [x] T148 [US6] MEDULLA-UNIFIED-DATA-PLANE-R701.6 Hot-path proof: a missing standard scores unscored, never zero
@@ -272,3 +272,5 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Out of scope: coreference, the resolution of pronouns before extraction (a connector and SDK concern owned by SCION-SOURCE-INGEST-R931), the model call (SCION-SOURCE-INGEST-R932), and revoking a link (MEDULLA-UNIFIED-DATA-PLANE-R030.8).
   - Docs: `docs/capabilities.md` (the `SourceIngest` facts row names `verdicts`, `verification_requests` and the two knobs).
   - Accept: `cargo test -p medulla-h-ingest-repository --lib verifier_verdicts_link_or_split_band_pairs` and `pytest tests/data_plane/test_entity_resolution_accuracy_served.py -k test_precision_and_recall_with_and_without_a_verifier` and `cargo bench -p medulla --bench resolve_mentions -- entity_resolution_2k`.
+- [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R794.3 The write guard's refusal reaches the wire as SHACL_VIOLATION.
+- [ ] T243 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.1 Governed kind registration: a System-principal method registers a kind per tenant (planned, 3.3.7).

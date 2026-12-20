@@ -253,7 +253,7 @@ fn a_batch_over_the_byte_ceiling_is_refused_and_a_halved_resend_succeeds() {
 fn one_parse_per_unique_blob_across_branches() {
     use medulla_ingestion_types::ingestion_wire::fixtures::{file_version, live_ref};
     use medulla_ingestion_types::ingestion_wire::IndexRepositoryScope;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use sha2::{Digest, Sha256};
 
     let digest = |body: &str| format!("sha256:{}", hex::encode(Sha256::digest(body.as_bytes())));

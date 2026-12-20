@@ -38,9 +38,10 @@ fn typed_rls_requires_explicit_matching_stamp_and_never_rewrites_cells() {
     let matching = fixture.request("bob");
     let omitted = change(&matching, |batch| {
         batch.columns =
-            medulla_types::contract::BoundedVec::new(vec![id("id"), id("payload")]).unwrap();
-        batch.rows = medulla_types::contract::BoundedVec::new(vec![
-            medulla_types::contract::BoundedVec::new(vec![
+            medulla_types_contract::contract::BoundedVec::new(vec![id("id"), id("payload")])
+                .unwrap();
+        batch.rows = medulla_types_contract::contract::BoundedVec::new(vec![
+            medulla_types_contract::contract::BoundedVec::new(vec![
                 batch.rows.as_slice()[0].as_slice()[0].clone(),
                 batch.rows.as_slice()[0].as_slice()[2].clone(),
             ])
@@ -61,8 +62,8 @@ fn typed_rls_requires_explicit_matching_stamp_and_never_rewrites_cells() {
             medulla_protocol_types::storage_wire::SqlSourceJson::new(serde_json::json!("bob"))
                 .unwrap(),
         );
-        batch.rows = medulla_types::contract::BoundedVec::new(vec![
-            medulla_types::contract::BoundedVec::new(row).unwrap(),
+        batch.rows = medulla_types_contract::contract::BoundedVec::new(vec![
+            medulla_types_contract::contract::BoundedVec::new(row).unwrap(),
         ])
         .unwrap();
     });
@@ -122,7 +123,8 @@ fn fresh_nonce_replay_returns_original_typed_result_without_duplicate_publicatio
     assert!(submit(&fixture, &carrier, request.clone(), 2).is_err());
     let altered = change(&request, |batch| {
         batch.mapping_descriptor.content =
-            medulla_types::contract::RecordBytes::new(b"different mapping".to_vec()).unwrap();
+            medulla_types_contract::contract::RecordBytes::new(b"different mapping".to_vec())
+                .unwrap();
     });
     assert!(submit(&fixture, &carrier, altered, 3)
         .unwrap_err()
@@ -141,9 +143,9 @@ fn append_preserves_sql_null_and_json_null_in_one_batch() {
         let mut second = first.clone();
         second[0] = SqlSourceCell::Int(2);
         second[2] = SqlSourceCell::Null;
-        batch.rows = medulla_types::contract::BoundedVec::new(vec![
-            medulla_types::contract::BoundedVec::new(first).unwrap(),
-            medulla_types::contract::BoundedVec::new(second).unwrap(),
+        batch.rows = medulla_types_contract::contract::BoundedVec::new(vec![
+            medulla_types_contract::contract::BoundedVec::new(first).unwrap(),
+            medulla_types_contract::contract::BoundedVec::new(second).unwrap(),
         ])
         .unwrap();
     });
@@ -168,7 +170,9 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let mut state = ServerState::new(
         "test",
         medulla_isolation::isolation::IsolationLayer::new(),
-        std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+        std::sync::Arc::new(
+            medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+        ),
     );
     state.persist_dir = Some(fixture.directory.to_str().unwrap().into());
     let state = Arc::new(RwLock::new(state));
@@ -179,7 +183,8 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let Some(ResultPayload::Raw(bytes)) = response.result else {
         panic!("result must be raw MessagePack")
     };
-    let result: SqlSourceBatchResult = medulla_storage::decode_ledger_record(&bytes).unwrap();
+    let result: SqlSourceBatchResult =
+        medulla_storage_recovery::codec::decode_ledger_record(&bytes).unwrap();
     assert_eq!(
         result.canonical_digests,
         request.canonical_digests().unwrap()

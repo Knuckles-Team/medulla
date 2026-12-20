@@ -12,15 +12,19 @@ name = "medulla_server_identity"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 hex = "0.4"
 hmac = "0.12"
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-types = { path = "../medulla-types" }
@@ -35,6 +39,8 @@ tracing = "0.1"
 uuid = { version = "1.28", features = ["v4"] }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-graph = { path = "../medulla-server-graph" }
+medulla-server-graph-request-boundary = { path = "../medulla-server-graph-request-boundary" }
+medulla-server-graph-served-methods = { path = "../medulla-server-graph-served-methods" }
 medulla-core = { path = "../medulla-core" }
 
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
@@ -49,20 +55,25 @@ async-trait = { version = "0.1" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 ast = []
-test-support = ["medulla-server-graph/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-auth/test-support"]
+test-support = ["medulla-server-graph/test-support", "medulla-identity-core-types/test-support", "medulla-identity-core-types-store/test-support", "medulla-identity-types/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-auth/test-support", "medulla-server-graph-served-methods/test-support"]
 oidc = ["medulla-server-graph/oidc", "dep:jsonwebtoken", "medulla-server-api/oidc", "medulla-server-auth/oidc"]
-redb = ["medulla-server-graph/redb", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-server-api/redb"]
-security = ["medulla-server-graph/security", "dep:sha1", "dep:argon2", "redb", "oidc", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-types/security"]
+redb = ["medulla-server-graph/redb", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-graph-request-boundary/redb", "medulla-server-graph-served-methods/redb"]
+security = ["medulla-server-graph/security", "dep:sha1", "dep:argon2", "redb", "oidc", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-types/security", "medulla-server-graph-served-methods/security"]
 
 [dev-dependencies]
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-server-graph = { path = "../medulla-server-graph", features = ["test-support"] }
+medulla-server-graph-served-methods = { path = "../medulla-server-graph-served-methods", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

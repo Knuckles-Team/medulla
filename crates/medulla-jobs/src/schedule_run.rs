@@ -8,7 +8,7 @@
 //! budget usage of the current period). [`ScheduleState`] is the explicit pause machine; its
 //! transition function [`ScheduleState::apply`] is the only writer of the state.
 
-use medulla_types::schedule_machine::ScheduleState;
+use medulla_types_contract::schedule_machine::ScheduleState;
 use serde::{Deserialize, Serialize};
 
 use crate::model::AnalyticsJob;
@@ -134,7 +134,10 @@ impl ScheduleRun {
             _ => serde_json::Map::new(),
         };
         fields.insert("type".into(), SCHEDULE_RUN_NODE_TYPE.into());
-        fields.insert("tenant".into(), tenant.into());
+        fields.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            tenant.into(),
+        );
         fields.insert("schedule".into(), name.into());
         fields
     }
@@ -270,8 +273,10 @@ pub fn validate_group(group: Option<&str>, min_spacing_s: u64) -> Result<(), Sch
 
 #[cfg(test)]
 mod tests {
-    use medulla_types::schedule_machine::{ScheduleState, SCHEDULE_MACHINE};
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::schedule_machine::{ScheduleState, SCHEDULE_MACHINE};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     use super::ScheduleBudget;
     use crate::schedule::{ScheduleRecord, ScheduleSpec};
@@ -280,6 +285,7 @@ mod tests {
         ScheduleRecord {
             name: "nightly".into(),
             owner: "alice".into(),
+            originator: "alice".into(),
             tenant: "t1".into(),
             spec: ScheduleSpec::OneShot { at_ms: 1 },
             task_kind: "association.refresh".into(),

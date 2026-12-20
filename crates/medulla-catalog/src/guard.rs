@@ -15,7 +15,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 
 use crate::emit::{Object, Triple, ASSET_NODE_PREFIX, CAT, OWNER_MISSING_FLAG};
 
@@ -82,12 +82,12 @@ pub struct CatalogGuardContext<'a> {
 }
 
 /// Refuse a catalog batch of more than `max` triples. A write that declares no `cat:` asset node
-/// is not a catalog batch and is never refused here.
+/// is not a catalog batch and is never refused here. A batch declares an asset when any of its
+/// triples types a subject with a `cat:`-prefixed class, wherever the subject's IRI lives
+/// (MEDULLA-TYPED-PACKS-R106.4 names no subject restriction).
 pub fn check_batch_size(triples: &[Triple], max: usize) -> Result<(), CatalogGuardError> {
     let declares_asset = triples.iter().any(|t| {
-        t.predicate == RDF_TYPE
-            && t.subject.starts_with(ASSET_NODE_PREFIX)
-            && matches!(&t.object, Object::Iri(class) if class.starts_with(CAT))
+        t.predicate == RDF_TYPE && matches!(&t.object, Object::Iri(class) if class.starts_with(CAT))
     });
     if declares_asset && triples.len() > max {
         return Err(CatalogGuardError::BatchTooLarge {
@@ -208,8 +208,9 @@ mod tests {
     fn orphan_class_and_marked_person_field_are_refused_and_held_marking_passes() {
         let held: BTreeSet<Marking> = [marking("internal")].into();
         let email = format!("{CAT}email");
-        let is_asset =
-            |class: &str| class == format!("{CAT}Product") || class == format!("{CAT}PersonAsset");
+        let is_asset = |class: &str| {
+            class == format!("{CAT}ProductAsset") || class == format!("{CAT}PersonAsset")
+        };
         let field_marking = |predicate: &str| (predicate == email).then(|| marking("pii"));
         let context = CatalogGuardContext {
             is_asset_class: &is_asset,
@@ -219,7 +220,7 @@ mod tests {
         let product = format!("{ASSET_NODE_PREFIX}product:p1");
         let person = format!("{ASSET_NODE_PREFIX}person:alice");
 
-        let ok = vec![typed(&product, &format!("{CAT}Product"))];
+        let ok = vec![typed(&product, &format!("{CAT}ProductAsset"))];
         assert_eq!(check_catalog_write(&ok, &context), Ok(()));
 
         let orphan = vec![typed(&product, &format!("{CAT}Widget"))];
@@ -247,13 +248,38 @@ mod tests {
         assert_eq!(check_catalog_write(&unmarked, &context), Ok(()));
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R106.4
+    #[test]
+    fn an_oversize_catalog_batch_is_refused_wherever_the_asset_iri_lives() {
+        let product = format!("{CAT}ProductAsset");
+        let under_the_mint = vec![
+            typed(&format!("{ASSET_NODE_PREFIX}product:p1"), &product),
+            field(
+                &format!("{ASSET_NODE_PREFIX}product:p1"),
+                &format!("{CAT}hasOwner"),
+            ),
+        ];
+        let elsewhere = vec![
+            typed("https://example.org/asset:p1", &product),
+            field("https://example.org/asset:p1", &format!("{CAT}hasOwner")),
+        ];
+        let no_asset = vec![
+            field("urn:x:node", &format!("{CAT}displayName")),
+            field("urn:x:node", &format!("{CAT}columnName")),
+        ];
+        let too_large = || CatalogGuardError::BatchTooLarge { triples: 2, max: 1 };
+        assert_eq!(check_batch_size(&under_the_mint, 1), Err(too_large()));
+        assert_eq!(check_batch_size(&elsewhere, 1), Err(too_large()));
+        assert_eq!(check_batch_size(&no_asset, 1), Ok(()));
+    }
+
     // spec: MEDULLA-TYPED-PACKS-R108.4
     #[test]
     fn a_node_with_no_owner_is_flagged_and_an_owned_or_flagged_node_is_left_alone() {
         let ownerless = format!("{ASSET_NODE_PREFIX}product:p1");
         let owned = format!("{ASSET_NODE_PREFIX}product:p2");
         let flagged = format!("{ASSET_NODE_PREFIX}product:p3");
-        let product = format!("{CAT}Product");
+        let product = format!("{CAT}ProductAsset");
         let triples = vec![
             typed(&ownerless, &product),
             typed(&owned, &product),

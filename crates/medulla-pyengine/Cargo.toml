@@ -1,6 +1,6 @@
 [package]
 name = "medulla-pyengine"
-version = "3.3.5"
+version = "3.3.6"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "In-process PyO3 binding for the medulla-engine engine core (unified-binary program, workstream W-A). Embeds medulla-core's GraphCore/GraphRegistry directly in the Python process as the pyo3 extension module `medulla.engine`, so a self-contained deployment skips the socket entirely. Opt-in only: OFF by default, never linked by the out-of-process scale-out build (scripts/check_no_pyo3.sh)."
@@ -34,7 +34,7 @@ python = ["dep:pyo3"]
 # "security"))]` behavior). Independent of `python` -- a pure-Rust `cargo test
 # --features security` exercises authority.rs's own RLS unit tests with no pyo3 at
 # all. NOT folded into `pyo3-engine` below yet; see that root feature's own comment.
-security = ["medulla-core/security", "medulla-isolation/security", "medulla-graph-core/security", "medulla-protocol-types/security", "medulla-types/security"]
+security = ["medulla-core/security", "medulla-isolation/security", "medulla-graph-core/security", "medulla-protocol-types/security", "medulla-types/security", "medulla-server-api-knob-config/security"]
 # ---------------------------------------------------------------------------
 # Wave-1 domain features (MEDULLA-PYENGINE-PLAN.md §4.5), pre-added here in ONE Wave-0
 # commit so no later lane ever edits this file again -- it only appends its OWN
@@ -89,6 +89,7 @@ blob = ["medulla-protocol-types/blob", "medulla-types/blob"]
 jobs = ["mining", "dep:medulla-jobs", "medulla-protocol-types/jobs", "medulla-types/jobs"]
 statechart = ["dep:medulla-statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The engine core this binding embeds directly -- the SAME `GraphCore`/
 # `GraphRegistry` the out-of-process Tokio server dispatches against
 # (src/server/dispatch.rs) and the facade's own `EmbeddedEngine` (src/embedded.rs)
@@ -121,16 +122,21 @@ medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-wasm = { path = "../medulla-wasm", optional = true }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
+# The one writer-stamp chokepoint (MEDULLA-IDENTITY-R760.6). This partition sits below
+# the facade and does not depend on medulla-pyengine, so reusing it adds no cycle.
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }

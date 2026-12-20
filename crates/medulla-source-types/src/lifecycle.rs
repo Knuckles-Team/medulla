@@ -7,7 +7,7 @@
 //! enum, so an unknown value is refused at decode.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -112,8 +112,10 @@ pub enum LifecycleKind {
 }
 
 impl LifecycleKind {
-    /// The lifecycle kind a stored node of graph `type` `node_type` stands for. The one
-    /// mapping the changeset accept and the served trace share.
+    /// The lifecycle kind a stored node stands for, by its `type` or — the callers read
+    /// `type` first, then `kind` — its `kind` property value: a run-trace node carries
+    /// `kind: "run_trace"` (MEDULLA-SCM-R012's provenance shape), so that value maps too.
+    /// The one mapping the changeset accept and the served trace share.
     pub fn from_node_type(node_type: &str) -> Option<Self> {
         match node_type {
             "Requirement" => Some(Self::Requirement),
@@ -121,7 +123,7 @@ impl LifecycleKind {
             "TestCase" | "Test" | "TestFile" => Some(Self::TestCase),
             "Changeset" => Some(Self::Changeset),
             "GateVerdict" => Some(Self::GateVerdict),
-            "RunTrace" => Some(Self::RunTrace),
+            "RunTrace" | "run_trace" => Some(Self::RunTrace),
             "Release" => Some(Self::Release),
             "Deployment" => Some(Self::Deployment),
             "Defect" => Some(Self::Defect),
@@ -2000,7 +2002,11 @@ fn scenario_run_default_branch() -> String {
 pub struct ScenarioRun {
     #[serde(default = "scenario_run_schema_version")]
     pub schema_version: u16,
-    pub phase: String,
+    /// The name of the phase this run gates. The wire key stays `phase`
+    /// (MEDULLA-CONTRACT-R063): the value names a phase, it is never a state
+    /// of one, so the field carries the name as what it is.
+    #[serde(rename = "phase")]
+    pub phase_name: String,
     pub scenario_id: String,
     pub commit: String,
     #[serde(default = "scenario_run_default_branch")]
@@ -2021,7 +2027,7 @@ impl ScenarioRun {
     pub fn normalized(mut self) -> Result<Self, LifecycleRefusal> {
         let blank = |text: &str| text.trim().is_empty();
         let missing: Vec<&str> = [
-            ("phase", blank(&self.phase)),
+            ("phase", blank(&self.phase_name)),
             ("scenario_id", blank(&self.scenario_id)),
             ("commit", blank(&self.commit)),
             ("branch", blank(&self.branch)),
@@ -2056,7 +2062,7 @@ impl ScenarioRun {
             &sha256_hex(
                 format!(
                     "{}\n{}\n{}\n{}",
-                    self.phase, self.scenario_id, self.commit, self.branch
+                    self.phase_name, self.scenario_id, self.commit, self.branch
                 )
                 .as_bytes()
             )[..32]
@@ -2152,5 +2158,64 @@ mod defect_transition_tests {
         assert_eq!(verified.defect.status, DefectStatus::Verified);
         assert_eq!(verified.fix_changeset.as_deref(), Some("c1"));
         assert_eq!(verified.defect.symptoms, fixed.defect.symptoms);
+    }
+}
+
+/// Rewrite every `upsert_edge` operation that names its `relationship` as a typed
+/// `remove_edge` of that relationship followed by an `add_edge`.
+///
+/// `upsert_edge` replaces EVERY parallel edge of the ordered pair, so a row-to-test pair
+/// holding `boundTest` and `verifiedBy` lost one of them to the other. The typed removal
+/// replaces only the edge of the same relationship, and the write stays idempotent. An
+/// operation without a relationship, and every other operation, passes through unchanged.
+pub fn typed_edge_operations(operations: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let mut written = Vec::with_capacity(operations.len());
+    for operation in operations {
+        let relationship = (operation["op"] == "upsert_edge")
+            .then(|| operation["properties"]["relationship"].as_str())
+            .flatten()
+            .filter(|relationship| !relationship.trim().is_empty())
+            .map(str::to_owned);
+        let Some(relationship) = relationship else {
+            written.push(operation);
+            continue;
+        };
+        written.push(serde_json::json!({
+            "op": "remove_edge",
+            "source": operation["source"],
+            "target": operation["target"],
+            "relationship": relationship,
+        }));
+        let mut add = operation;
+        add["op"] = "add_edge".into();
+        written.push(add);
+    }
+    written
+}
+
+#[cfg(test)]
+mod typed_edge_tests {
+    use super::typed_edge_operations;
+    use serde_json::json;
+
+    // spec: MEDULLA-SDLC-R001.3
+    #[test]
+    fn an_upsert_with_a_relationship_becomes_a_typed_remove_and_an_add() {
+        let upsert = json!({"op": "upsert_edge", "source": "a", "target": "b",
+            "properties": {"relationship": "verifiedBy", "rule": "r"}});
+        let node = json!({"op": "upsert_node", "id": "a", "properties": {"type": "T"}});
+        let bare = json!({"op": "upsert_edge", "source": "a", "target": "c", "properties": {}});
+        let written = typed_edge_operations(vec![node.clone(), upsert.clone(), bare.clone()]);
+        assert_eq!(
+            written,
+            vec![
+                node,
+                json!({"op": "remove_edge", "source": "a", "target": "b",
+                    "relationship": "verifiedBy"}),
+                json!({"op": "add_edge", "source": "a", "target": "b",
+                    "properties": {"relationship": "verifiedBy", "rule": "r"}}),
+                bare,
+            ]
+        );
     }
 }

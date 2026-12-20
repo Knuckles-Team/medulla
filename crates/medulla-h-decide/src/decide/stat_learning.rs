@@ -8,24 +8,23 @@
 //! derive from their own verified carrier) and the ACL-checked graphs a fit or
 //! a generation evaluation probes.
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_adapter::adapter::AdapterKernel;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterScope,
 };
-use medulla_decision_types::decision::statistical::retrieval_calibration::CalibrationFitRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
-use medulla_decision_types::{
+use medulla_decision_run_types::decision::statistical::retrieval_calibration::CalibrationFitRequest;
+use medulla_decision_run_types::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
     decision::statistical::retrieval::PointerMovement,
     decision::statistical::retrieval::PointerRef,
 };
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
 
 use super::stat_calibration::{calibration_pointer, fit_calibration, qualified_calibration};
-use super::stat_distilled::upload_scores;
 use super::stat_run_credit::record_run;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
@@ -34,16 +33,17 @@ use medulla_decision_stats::decision::drift::DriftThresholds;
 use medulla_h_decide_base::decide::drift_registry::registry;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_h_decide_runlog::decide::stat_retrieval::record_outcome;
+use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
+use medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::record_outcome;
 use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_work_types::native_control::{
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityDemand, NativeControlSchemaVersion,
 };
 use {
@@ -67,17 +67,17 @@ use {
 use {
     medulla_h_decide_base::decide::stat_adapter_lo::adapter_pointer,
     medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer,
-    medulla_h_decide_learning::decide::stat_adapter::ensure_room,
-    medulla_h_decide_learning::decide::stat_adapter::fit_adapter,
-    medulla_h_decide_learning::decide::stat_adapter::monitor,
-    medulla_h_decide_learning::decide::stat_adapter::qualified,
-    medulla_h_decide_learning::decide::stat_adapter::qualified_index,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::ensure_room,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::fit_adapter,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::monitor,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::qualified,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::qualified_index,
 };
 use {
     medulla_h_decide_base::decide::stat_generation::generation_pointer,
     medulla_h_decide_base::decide::stat_generation::qualified_generation,
     medulla_h_decide_base::decide::stat_generation::Generations,
-    medulla_h_decide_runlog::decide::stat_generation_hi::evaluate_generation,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_hi::evaluate_generation,
 };
 use {
     medulla_h_decide_base::decide::stat_log_reader::store_once,
@@ -102,16 +102,16 @@ use {
     medulla_h_decide_base::decide::stat_vectors::GraphVectors,
 };
 use {
-    medulla_h_decide_runlog::decide::policy_activation::guard_activation,
-    medulla_h_decide_runlog::decide::policy_activation::record_review,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::guard_activation,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::record_review,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_generation_cycle::job_id,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::ConfiguredEmbedder,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::NoEndpoint,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::job_id,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::ConfiguredEmbedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::NoEndpoint,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder,
 };
 
 /// What a learning write resolved before its blocking store work.
@@ -247,7 +247,8 @@ impl Serving<'_> {
             index: support.index.as_ref(),
             tenant: self.tenant(),
             lease_id: Some(&support.lease_id),
-            batch_nodes: medulla_server_api::knob_config::knobs().generation_batch_nodes as usize,
+            batch_nodes: medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes
+                as usize,
         };
         run_cycle(&run, request)
     }
@@ -414,6 +415,7 @@ impl Serving<'_> {
     fn refresh_drift(&self, logical: &str, plan_digest: &str) -> Result<LearningRecorded, String> {
         let tenant = self.ctx.tenant_id;
         let graph = self.graph(0)?;
+        tracing::debug!(target: "medulla::drift", graph = logical, plan_digest, "drift refresh begins");
         // The receipt is a graph node committed in the batch of the shard pointers
         // (MEDULLA-DECISION-ENGINE-R174.8.4), so a recorded receipt is read from the graph.
         if let Some(blob) = graph
@@ -481,11 +483,15 @@ impl Serving<'_> {
                 nodes.push((id, region.shard_id));
             }
         }
-        let batch =
-            (medulla_server_api::knob_config::knobs().generation_batch_nodes as usize).max(1);
+        let batch = (medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes
+            as usize)
+            .max(1);
+        tracing::debug!(target: "medulla::drift", graph = logical, nodes = nodes.len(), batch, "drift refresh re-embeds");
         for chunk in nodes.chunks(batch) {
             let texts: Vec<String> = chunk.iter().map(|(id, _)| graph.node_text(id)).collect();
+            let embedding_started = std::time::Instant::now();
             let vectors = embedder.embed(&texts)?;
+            tracing::debug!(target: "medulla::drift", graph = logical, texts = texts.len(), elapsed_ms = embedding_started.elapsed().as_millis() as u64, "drift refresh batch embedded");
             if vectors.len() != chunk.len() {
                 return Err(invalid_parameter(
                     "the embedder returned a vector count other than the batch's",
@@ -860,13 +866,14 @@ async fn acquire_cycle_lease(
         token_budget: None,
         queue_ttl_ms: None,
     };
-    persistence
-        .commit_capacity_lease(
-            &medulla_kernel::persist::sanitize(&eval.logical),
-            Method::AcquireCapacity { request: acquire },
-        )
-        .await
-        .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
+    medulla_server_api::batch_compile::commit_capacity_lease_published(
+        state,
+        &persistence,
+        &eval.logical,
+        Method::AcquireCapacity { request: acquire },
+    )
+    .await
+    .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
     Ok(lease_id)
 }
 
@@ -950,13 +957,17 @@ async fn acquire_drift_lease(
         token_budget: None,
         queue_ttl_ms: None,
     };
-    persistence
-        .commit_capacity_lease(
-            &medulla_kernel::persist::sanitize(logical),
-            Method::AcquireCapacity { request: acquire },
-        )
-        .await
-        .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
+    tracing::debug!(target: "medulla::drift", graph = logical, cell, refreshing = refreshing.is_some(), "drift lease requested");
+    let started = std::time::Instant::now();
+    let committed = medulla_server_api::batch_compile::commit_capacity_lease_published(
+        state,
+        &persistence,
+        logical,
+        Method::AcquireCapacity { request: acquire },
+    )
+    .await;
+    tracing::debug!(target: "medulla::drift", graph = logical, elapsed_ms = started.elapsed().as_millis() as u64, granted = committed.is_ok(), "drift lease answered");
+    committed.map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
     Ok(lease_id)
 }
 
@@ -1046,7 +1057,8 @@ pub(super) async fn prepare(
     };
     let refresh_graph = match write {
         LearningWrite::RefreshFreshness { request } => {
-            super::stat_freshness::open_graph(state, verified, request).await?
+            medulla_h_decide_commit::decide::stat_freshness::open_graph(state, verified, request)
+                .await?
         }
         _ => None,
     };
@@ -1089,7 +1101,7 @@ pub(super) fn dispatch(
         LearningWrite::EvaluateGeneration { request } => s.evaluate(&request),
         LearningWrite::RunGenerationCycle { request } => s.cycle(&request),
         LearningWrite::RefreshFreshness { request } => {
-            let staged = super::stat_freshness::refresh(
+            let staged = medulla_h_decide_commit::decide::stat_freshness::refresh(
                 ctx,
                 &request,
                 inputs.refresh_graph.as_ref(),
@@ -1108,10 +1120,10 @@ pub(super) fn dispatch(
             Box::new(upload_scores(ctx, *upload)?),
         )),
         LearningWrite::RecordFeedback { event } => Ok(LearningRecorded::Feedback(Box::new(
-            super::stat_feedback::record_feedback(ctx, reader, *event)?,
+            medulla_h_decide_commit::decide::stat_feedback::record_feedback(ctx, reader, *event)?,
         ))),
         LearningWrite::PackageRun { run } => Ok(LearningRecorded::PackageRun(Box::new(
-            super::stat_package_run::record_package_run(ctx, *run)?,
+            medulla_h_decide_commit::decide::stat_package_run::record_package_run(ctx, *run)?,
         ))),
         LearningWrite::EvaluateDrift {
             logical_graph,

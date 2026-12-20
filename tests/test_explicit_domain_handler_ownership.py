@@ -9,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDLERS = ROOT / "crates" / "medulla-h-jobs" / "src"
+DEVELOPMENT_LANE_HANDLERS = ROOT / "crates" / "medulla-h-jobs-executor-quality" / "src"
 
 pytestmark = pytest.mark.no_engine
 
@@ -64,8 +65,8 @@ def test_work_item_handler_explicitly_owns_its_transitions() -> None:
 
 
 def test_development_lane_handler_has_six_explicit_writes_and_two_reads() -> None:
-    source = (HANDLERS / "development_lane.rs").read_text()
-    assert _owned_methods(HANDLERS / "development_lane.rs") == (
+    source = (DEVELOPMENT_LANE_HANDLERS / "development_lane.rs").read_text()
+    assert _owned_methods(DEVELOPMENT_LANE_HANDLERS / "development_lane.rs") == (
         DEVELOPMENT_LANE_WRITES | DEVELOPMENT_LANE_READS
     )
     assert "commit_development_lane" in source
@@ -95,16 +96,17 @@ def test_dispatch_routes_to_handlers_without_domain_classifiers() -> None:
     )
     mutation_batch = "\n".join(path.read_text() for path in mutation_batch_paths)
     handler_modules = (HANDLERS / "lib.rs").read_text()
+    development_lane_modules = (DEVELOPMENT_LANE_HANDLERS / "lib.rs").read_text()
 
     assert "medulla_h_jobs::work_item::try_handle" in dispatch
-    assert "medulla_h_jobs::development_lane::try_handle" in dispatch
+    assert "medulla_h_jobs_executor_quality::development_lane::try_handle" in dispatch
     assert "is_work_item_mutation_method(&method)" not in dispatch
     assert "is_development_lane_method" not in dispatch
     assert "dispatch_op_workitem_mutation" not in routing_sources
     assert "dispatch_op_development_lane" not in routing_sources
     assert "is_development_lane_method" not in mutation_batch
     assert "pub mod work_item;" in handler_modules
-    assert "pub mod development_lane;" in handler_modules
+    assert "pub mod development_lane;" in development_lane_modules
 
 
 def test_deleted_lane_classifier_is_absent_from_authority_evidence() -> None:

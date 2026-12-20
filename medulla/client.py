@@ -193,6 +193,26 @@ def _dataset_iris(uris: Sequence[str]) -> list[str]:
     return checked
 
 
+# The control characters (Unicode general category Cc): U+0000-U+001F and
+# U+007F-U+009F — the set the engine's graph-name rule refuses (R740.5).
+_GRAPH_NAME_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+
+
+def _graph_target(graph: str) -> str:
+    """The one named graph a ``sparql`` read addresses
+    (MEDULLA-FEDERATED-QUERY-R740.5): non-empty, at most 2,048 bytes, no control
+    character, kept byte for byte (a ``#`` and percent-encoded bytes are part of
+    the name). A violation raises ``ValueError("INVALID_ARGUMENT: ...")`` before
+    any send."""
+    if not isinstance(graph, str) or not graph:
+        raise ValueError("INVALID_ARGUMENT: the graph name is empty")
+    if len(graph.encode("utf-8")) > 2048:
+        raise ValueError("INVALID_ARGUMENT: the graph name is longer than 2048 bytes")
+    if _GRAPH_NAME_CONTROL.search(graph) is not None:
+        raise ValueError("INVALID_ARGUMENT: the graph name holds a control character")
+    return graph
+
+
 def _stamp_trace_id(request: dict[str, Any]) -> None:
     """Add the ambient trace id to a request frame, outside its signed fields."""
     ambient = _TRACE_ID.get()
@@ -717,6 +737,32 @@ _NATIVE_METHOD_BODIES: dict[str, Callable[[str, dict[str, Any] | None], bytes]] 
 
 def _canonical_method_body(method: str, params: dict[str, Any] | None = None) -> bytes:
     return _NATIVE_METHOD_BODIES.get(method, _engine_method_body)(method, params)
+
+
+#: Per-method memo of whether the engine's ``Method`` variant is a struct one.
+_METHOD_PARAMS_SHAPE: dict[str, bool] = {}
+
+
+def _method_sends_params(method: str) -> bool:
+    """Whether ``method``'s engine ``Method`` variant carries ``params``.
+
+    The enum is internally tagged (``tag = "method", content = "params"``),
+    so a STRUCT variant's frame must carry the ``params`` field even when the
+    caller passed nothing: an empty object decodes to the variant's defaults,
+    while a frame without the field fails to decode ("missing field
+    ``params``"). A UNIT variant is the inverse — it refuses any ``params``
+    content ("invalid type: map, expected unit variant") — so its frame must
+    omit the field. The generated wire mirror answers which is which: every
+    struct variant has a ``Method<Variant>Params`` model and no unit variant
+    has one.
+    """
+    known = _METHOD_PARAMS_SHAPE.get(method)
+    if known is None:
+        from .generated import models as mirror
+
+        known = getattr(mirror, f"Method{method}Params", None) is not None
+        _METHOD_PARAMS_SHAPE[method] = known
+    return known
 
 
 def _canonicalize_method_value(value: Any, *, method: str, field: str = "") -> Any:
@@ -3807,8 +3853,12 @@ _SUBMIT_WORK_ITEM_REQUEST_FIELDS = frozenset(
         "max_tenant_in_flight",
     }
 )
-# Optional admission fields the Rust request omits when absent.
-_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset({"run_id", "conversation", "child_input"})
+# Optional admission fields the Rust request omits when absent. `workflow`
+# carries the registered workflow identity the row records at submit
+# (MEDULLA-TYPED-PACKS-R108.6).
+_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset(
+    {"run_id", "conversation", "child_input", "workflow"}
+)
 _SUBMIT_WORK_ITEM_STRING_FIELDS = (
     "idempotency_key",
     "kind",
@@ -4728,8 +4778,10 @@ class WorkItemClient:
         ``tenant`` must equal the verified request tenant; the engine refuses
         any other with ``ACCESS_DENIED``. The view carries ``work_item_id``,
         ``kind``, ``status``, ``input_ref``, ``metadata``, ``version`` (the row
-        revision) and ``updated_at_ms``; lease owner, epoch and fencing token
-        are never returned.
+        revision), ``updated_at_ms``, ``effect_phase`` and ``effect_receipt``
+        (MEDULLA-DURABLE-KERNEL-R820.1), plus ``workflow`` when the item was
+        submitted for one (MEDULLA-TYPED-PACKS-R108.6); lease owner, epoch and
+        fencing token are never returned.
         """
         value = (
             await _gen.coordination.send_get_work_item(
@@ -5101,7 +5153,7 @@ _WORK_ITEM_OUTCOME_FIELDS = frozenset(
         "terminal_event",
     }
 )
-_WORK_ITEM_VIEW_FIELDS = frozenset(
+_WORK_ITEM_VIEW_REQUIRED_FIELDS = frozenset(
     {
         "work_item_id",
         "kind",
@@ -5111,14 +5163,24 @@ _WORK_ITEM_VIEW_FIELDS = frozenset(
         "version",
         "updated_at_ms",
         "effect_phase",
+        "effect_receipt",
     }
 )
+# `workflow` is the one view field the engine serializes only when present
+# (`skip_serializing_if` on the Rust `WorkItemView`), so its absence is the
+# answer for an item of no workflow, never a contract breach.
+_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset({"workflow"})
 
 
 def _work_item_view(value: Any) -> dict[str, Any]:
     """Validate one engine WorkItem view: exactly the caller-view fields, so a
     lease field can never reach a caller even from a misbehaving engine."""
-    if not isinstance(value, dict) or set(value) != _WORK_ITEM_VIEW_FIELDS:
+    if not isinstance(value, dict):
+        raise RuntimeError("WorkItem view does not match the typed contract")
+    keys = set(value)
+    if not _WORK_ITEM_VIEW_REQUIRED_FIELDS <= keys or keys - (
+        _WORK_ITEM_VIEW_REQUIRED_FIELDS | _WORK_ITEM_VIEW_OPTIONAL_FIELDS
+    ):
         raise RuntimeError("WorkItem view does not match the typed contract")
     return value
 
@@ -7199,7 +7261,17 @@ class EdgeClient:
         frame that would reset the connection. Use :meth:`list_page` (bounded
         by ``limit``) to paginate for large graphs.
         """
-        return await _gen.graph.send_get_edges(self._client)
+        rows = await _gen.graph.send_get_edges(self._client)
+        # The engine encodes each property blob as a MessagePack array of byte values
+        # (`Vec<u8>`); the typed result is `bytes`.
+        return [
+            (
+                source,
+                target,
+                bytes(props) if isinstance(props, list) else props,
+            )
+            for source, target, props in rows
+        ]
 
     async def list_page(
         self,
@@ -9349,9 +9421,10 @@ class ChannelsClient:
         )
 
 
-#: The engine's closed `GraphType` wire enum (`crates/medulla-types/src/protocol.rs`
-#: `pub enum GraphType { Agent, Team, Global, Commons }`). Pinned against that
-#: exact set by `tests/test_create_graph_type_allowlist.py`.
+#: The engine's closed `GraphType` wire enum
+#: (`crates/medulla-protocol-types-result-contract/src/support_04.rs`
+#: `pub enum GraphType { Agent, Team, Tenant, Global, Commons }`). Pinned
+#: against that exact set by `tests/test_create_graph_type_allowlist.py`.
 #:
 #: U-96/U-98: a semantic content label (e.g. `"Ontology"`) is NOT a member of
 #: this closed enum. Before this allowlist, an unsupported value was sent over
@@ -9362,7 +9435,7 @@ class ChannelsClient:
 #: before `_send`, turns that multi-minute timeout into an immediate,
 #: unambiguous `ValueError` and guarantees no request is ever transmitted for
 #: an unsupported type.
-VALID_GRAPH_TYPES = frozenset({"Agent", "Team", "Global", "Commons"})
+VALID_GRAPH_TYPES = frozenset({"Agent", "Team", "Tenant", "Global", "Commons"})
 
 
 class MultiTenantClient:
@@ -11362,27 +11435,31 @@ class FinanceClient:
         """One account's return over ``range`` by ``method`` (``twr``, ``mwr`` or
         ``xirr``), with an optional benchmark over the same window. A missing figure
         is null with a reason, never zero."""
-        return await _gen.compute.send_finance_performance(
-            self._client,
-            {
-                "account": account,
-                "as_of": as_of,
-                "known_at": known_at,
-                "base_currency": base_currency,
-                "method": method,
-                "range": range,
-                "benchmark": benchmark,
-            },
-        )
+        return (
+            await _gen.compute.send_finance_performance(
+                self._client,
+                {
+                    "account": account,
+                    "as_of": as_of,
+                    "known_at": known_at,
+                    "base_currency": base_currency,
+                    "method": method,
+                    "range": range,
+                    "benchmark": benchmark,
+                },
+            )
+        ).payload
 
     # ── Served order proposals (MEDULLA-FINANCE-PRIMITIVES-R015.1, R010.2) ──
     async def order_limit_check(self, proposal: dict[str, Any]) -> Any:
         """Verify one order proposal against the pinned trading policy limits.
 
         Returns ``Passed`` or ``Abstained`` with one limit-breach reason per breach."""
-        return await _gen.compute.send_finance_order_limit_check(
-            self._client, {"proposal": proposal}
-        )
+        return (
+            await _gen.compute.send_finance_order_limit_check(
+                self._client, {"proposal": proposal}
+            )
+        ).payload
 
     async def order_stage(
         self,
@@ -13632,6 +13709,11 @@ _HEAVY_RPC_METHODS = frozenset(
         "Reconcile",
         "RunDatalogReasoning",
         "RunTemporalRules",
+        # The rule fixpoint runs the caller's rules ahead of every builtin the
+        # merged TBox implies, to convergence or the step knob (R608.2-.3): an
+        # unbounded run over the provisioned view is legitimately minutes of
+        # engine work, never the 60s default.
+        "RunRules",
         "GetSubgraph",
         "GetNodes",
         "GetEdges",
@@ -13660,6 +13742,20 @@ _HEAVY_RPC_METHODS = frozenset(
         # likewise.
         "Backup",
         "Restore",
+        # A connector-pack import validates and indexes the whole pack: a
+        # 10,000-entry pack is legitimately minutes of engine work (the paged
+        # import and the derivation-budget scenarios), never the 60s default.
+        "ConnectorPack",
+        # An RDF batch rides the staged-commit path whose snapshot clone/diff
+        # is O(graph): identical 1000-asset batches hold the lock longer as
+        # the graph grows (7.5s -> 68.7s by batch 10). The real fix is
+        # sdlc-owned (HANDOFF open item); the heavy budget is the immediate
+        # mitigation so a legitimately heavy batch fits.
+        "AddTriples",
+        # One correlation RPC over 10,000 anomalies holds the graph lock for
+        # over a minute. Profiling the hold is the sdlc-owned real fix
+        # (HANDOFF open item); the heavy budget is the immediate mitigation.
+        "IncidentCorrelate",
     }
 )
 
@@ -14313,8 +14409,8 @@ class QueryClient:
 
         Returns the typed ``MaterializationStatusResult``:
 
-        * ``status`` -- ``"Fresh"``, ``"Stale"`` or ``"Retracted"``, or ``None``
-          when the materialization is absent.
+        * ``outcome`` (wire key ``status``) -- ``"Fresh"``, ``"Stale"`` or
+          ``"Retracted"``, or ``None`` when the materialization is absent.
         * ``source_graph_version`` -- the non-negative source graph version the
           status was read at.
 
@@ -15673,6 +15769,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> SparqlResult: ...
 
     @overload
@@ -15688,6 +15785,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def sparql(
@@ -15702,6 +15800,7 @@ class RdfClient:
         graph_media_type: str | None = None,
         default_graph_uris: Sequence[str] | None = None,
         named_graph_uris: Sequence[str] | None = None,
+        graph: str | None = None,
     ) -> SparqlResult | dict[str, Any]:
         """Run a SPARQL ``SELECT`` and return the engine's typed ``SparqlResult``
         (EH-377): ``vars``, ``rows`` aligned to them, and one witness proof per row
@@ -15736,6 +15835,13 @@ class RdfClient:
         The engine reads every named graph at one state and refuses the whole query
         ``ACCESS_DENIED`` when the caller may not read one of them, or
         ``SPARQL_DATASET_LIMIT_EXCEEDED`` past the ``sparql.dataset_max_graphs`` knob.
+
+        ``graph`` (MEDULLA-FEDERATED-QUERY-R740.5) addresses one named graph: the
+        engine resolves it through the dataset path and reads it as the default graph
+        of the query in place of the request graph; a denied or unknown graph refuses
+        ``ACCESS_DENIED``. It is a non-empty string of at most 2,048 bytes with no
+        control character, kept byte for byte; a violation raises
+        ``ValueError("INVALID_ARGUMENT: ...")`` before any send.
         """
         params: dict[str, Any] = {
             "query": query,
@@ -15750,6 +15856,8 @@ class RdfClient:
                 params[field] = _dataset_iris(uris)
         if graph_media_type is not None:
             params["graph_media_type"] = graph_media_type
+        if graph is not None:
+            params["graph"] = _graph_target(graph)
         if explain:
             params["explain"] = True
         if requires_packs:
@@ -19680,7 +19788,11 @@ class MedullaClient:
                 request["auth_token"] = self._anonymous_correlation(
                     idempotency_key or f"sandbox-{uuid.uuid4().hex}", self._sandbox
                 )
-            if params:
+            if _method_sends_params(method):
+                # A struct variant always carries params, empty when the
+                # caller passed nothing: the tagged enum requires the field.
+                request["params"] = params if params is not None else {}
+            elif params:
                 request["params"] = params
             _stamp_trace_id(request)
             return request
@@ -19692,7 +19804,11 @@ class MedullaClient:
         }
         verified_context = self._effective_verified_context()
         request["agent_id"] = str(verified_context["agent_id"])
-        if params:
+        if _method_sends_params(method):
+            # A struct variant always carries params, empty when the caller
+            # passed nothing: the tagged enum requires the field.
+            request["params"] = params if params is not None else {}
+        elif params:
             request["params"] = params
         request["auth_token"] = self._compute_verified_token(request, idempotency_key)
         _stamp_trace_id(request)
@@ -20882,7 +20998,9 @@ class MedullaClient:
         ``outcome`` (``created``, ``absorbed`` or ``reopened``), ``status`` and
         ``symptoms``.
         """
-        result = await self._send("FileDefect", {"request": request}, None)
+        result = await self._send(
+            "FileDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("FileDefect returned a non-object result")
         return result
@@ -20897,7 +21015,9 @@ class MedullaClient:
         changeset is refused ``DEFECT_UNVERIFIED``. The receipt names ``node_id``,
         ``from`` and ``to``.
         """
-        result = await self._send("TransitionDefect", {"request": request}, None)
+        result = await self._send(
+            "TransitionDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("TransitionDefect returned a non-object result")
         return result
@@ -20909,7 +21029,9 @@ class MedullaClient:
         ``fix_changeset`` and the stored ``defect``; each symptom lists its ``intake``,
         ``source_record_id``, ``observed_at`` and ``text``.
         """
-        result = await self._send("GetDefect", {"request": request}, None)
+        result = await self._send(
+            "GetDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("GetDefect returned a non-object result")
         return result
@@ -20925,7 +21047,11 @@ class MedullaClient:
         refuses
         ``LANDING_GATE_BLOCKED``.
         """
-        result = await self._send("LandingPolicyPut", {"request": request}, None)
+        result = await self._send(
+            "LandingPolicyPut",
+            {"request": request},
+            (request.get("policy") or {}).get("repo"),
+        )
         if not isinstance(result, dict):
             raise TypeError("LandingPolicyPut returned a non-object result")
         return result

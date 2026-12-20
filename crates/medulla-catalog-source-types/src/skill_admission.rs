@@ -9,7 +9,7 @@
 //! migration receipt must have passed. [`admit_skill_upgrade`] is a pure function over those
 //! inputs; the served operation and the admission record write call it.
 
-use medulla_types::contract::{BoundedVec, Digest256, OpaqueId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, OpaqueId};
 use serde::{Deserialize, Serialize};
 
 use crate::consumer_contract::{compare_contracts, ConsumerContractSchema};

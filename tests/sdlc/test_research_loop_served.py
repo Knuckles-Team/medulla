@@ -103,10 +103,13 @@ async def test_uncited_entry_is_refused(start_medulla_server) -> None:
             },
             GRAPH,
         )
+        stored = _body(
+            await client._send("GetNodeProperties", {"node_id": source}, GRAPH)
+        )
         citation = {
             "kind": "research_citation",
             "record_id": source,
-            "digest": _content_digest(properties),
+            "digest": _content_digest(stored),
         }
         # No research_citation evidence at all.
         with pytest.raises(Exception, match="RESEARCH_ENTRY_UNCITED"):
@@ -160,7 +163,7 @@ def _item_key(unknown_id: str, text: str) -> str:
     return f"research-unknown:{unknown_id}:{digest}"
 
 
-def _research_item(unknown_id: str, text: str, now_ms: int) -> dict:
+def _research_item(unknown_id: str, text: str, now_ms: int, graph: str) -> dict:
     key = _item_key(unknown_id, text)
     return {
         "schema_version": "1",
@@ -174,7 +177,10 @@ def _research_item(unknown_id: str, text: str, now_ms: int) -> dict:
             "audience": TEST_AUDIENCE,
             "authentication_method": "local_process",
             "policy_version": TEST_POLICY_VERSION,
-            "graph": "__commons__",
+            # MEDULLA-IDENTITY-R763.1: the submit context names the graph the
+            # request is addressed to, or the boundary refuses INVALID_ARGUMENT.
+            # The loop submits through the client's graph, so the item carries it.
+            "graph": graph,
             "placement_epoch": None,
             "trace_id": uuid.uuid4().hex,
             "issued_at_ms": now_ms,
@@ -218,7 +224,9 @@ async def _research_next(client, graph: str, unknowns: list[dict], budget: int) 
         dc.DeclaredOption(
             row["unknown_id"],
             numbers={
-                "cost": 250_000 << 32,
+                # Q32 units, not micro-units: 250,000 micro-units is a quarter of one
+                # unit, so one read costs exactly the 250,000 budget.
+                "cost": (250_000 << 32) // 1_000_000,
                 "depth": 0,
                 "gain": 1_000_000 << 32,
                 "p_useful": 1 << 32,
@@ -272,12 +280,12 @@ async def test_only_development_and_evolving_codebases_trigger_research(
 
         # The loop submits one work item per read; a second identical submit replays it.
         now_ms = int(time.time() * 1000)
-        first = await client.work_items.submit(
-            _research_item(unknown_id, answer["rows"][0]["text"], now_ms)
-        )
-        again = await client.work_items.submit(
-            _research_item(unknown_id, answer["rows"][0]["text"], now_ms + 1)
-        )
+        # A retry is the same request: a second submit with other attempt metadata
+        # (request id, trace id, issue time) is a different operation under the one
+        # idempotency key and refuses IDEMPOTENCY_CONFLICT.
+        item = _research_item(unknown_id, answer["rows"][0]["text"], now_ms, GRAPH)
+        first = await client.work_items.submit(item)
+        again = await client.work_items.submit(item)
         assert again["work_item_id"] == first["work_item_id"]
         view = await client.work_items.get(
             tenant=TEST_TENANT, work_item_id=first["work_item_id"]
@@ -390,7 +398,7 @@ async def _research_run(
     unknown = answer["rows"][0]
     now_ms = int(time.time() * 1000)
     item = await client.work_items.submit(
-        _research_item(unknown["unknown_id"], unknown["text"], now_ms)
+        _research_item(unknown["unknown_id"], unknown["text"], now_ms, graph)
     )
     # The loop reads the web search through arbora and ingests the result.
     found = fleet.call("web-search", "web_search", {"query": unknown["text"]})

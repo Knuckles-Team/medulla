@@ -127,11 +127,19 @@ async fn dispatch_query_family(
         }
         // MEDULLA-ORCH-VOCAB-R820.1: cost, tokens and solved count per run group.
         Method::RunMetrics { request } => {
-            return Ok(medulla_h_query_read::query::run_metrics::handle_run_metrics(hctx, *request))
+            return Ok(
+                medulla_h_query_read_explain_handlers::query::run_metrics::handle_run_metrics(
+                    hctx, *request,
+                ),
+            )
         }
         // MEDULLA-ORCH-VOCAB-R820.3: the engine's usage query limit, read from its knobs.
         Method::UsageLiveLimits => {
-            return Ok(medulla_h_query_read::query::run_metrics::handle_usage_live_limits(hctx))
+            return Ok(
+                medulla_h_query_read_explain_handlers::query::run_metrics::handle_usage_live_limits(
+                    hctx,
+                ),
+            )
         }
         // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
         Method::NodeBody { request } => {
@@ -140,13 +148,11 @@ async fn dispatch_query_family(
             ))
         }
         // MEDULLA-ORCH-VOCAB-R009.100: one page of the records correlated to a root run.
-        Method::RunTraceExport { request } => {
-            return Ok(
-                medulla_h_query_read::query::run_trace_export::handle_run_trace_export(
-                    hctx, *request,
-                ),
-            )
-        }
+        Method::RunTraceExport { request } => return Ok(
+            medulla_h_query_read_explain_handlers::query::run_trace_export::handle_run_trace_export(
+                hctx, *request,
+            ),
+        ),
         other => other,
     };
     // MEDULLA-FEDERATED-QUERY-R702.3: one search-task synthesis over the caller's projected evidence.
@@ -192,25 +198,24 @@ async fn dispatch_query_family(
     // MEDULLA-FEDERATED-QUERY-R039.2.5: one search over the caller's encoded documents.
     #[cfg(feature = "query")]
     let method = match method {
-        Method::EncodedDocumentSearch { request } => {
-            return Ok(
-                medulla_h_query_read::query::document_encoding::handle_encoded_search(
-                    hctx, *request,
-                ),
-            )
-        }
+        Method::EncodedDocumentSearch { request } => return Ok(
+            medulla_h_query_read_explain_handlers::query::document_encoding::handle_encoded_search(
+                hctx, *request,
+            ),
+        ),
         other => other,
     };
     // MEDULLA-UNIFIED-DATA-PLANE-R026.4.1: one projected-table read over the caller's graph.
     #[cfg(feature = "query")]
-    let method = match method {
-        Method::ProjectionRead { request } => {
-            return Ok(
-                medulla_h_query_read::query::projection::handle_projection_read(hctx, *request),
-            )
-        }
-        other => other,
-    };
+    let method =
+        match method {
+            Method::ProjectionRead { request } => return Ok(
+                medulla_h_query_read_explain_handlers::query::projection::handle_projection_read(
+                    hctx, *request,
+                ),
+            ),
+            other => other,
+        };
     // MEDULLA-DECISION-ENGINE-R100.100.4: one context search over the caller's visible documents.
     #[cfg(feature = "query")]
     let method = match method {
@@ -347,13 +352,17 @@ fn is_sql_query_method(method: &Method) -> bool {
 async fn dispatch_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Response, Method> {
     // MEDULLA-UNIFIED-DATA-PLANE-R764.3.1: the assets are read off the verified method before it
     // is consumed; usage is recorded only after the server answered it successfully.
-    let assets = medulla_h_query_read::query::asset_usage::query_assets(&method);
+    let assets = medulla_h_query_read_explain_handlers::query::asset_usage::query_assets(&method);
     // MEDULLA-TYPED-PACKS-R108.8: the question digest, never the answer.
-    let digest = medulla_h_query_read::query::asset_usage::question_digest(&method);
+    let digest =
+        medulla_h_query_read_explain_handlers::query::asset_usage::question_digest(&method);
     let result = run_sql_query(ctx, method).await;
     if let Ok(response) = &result {
-        if medulla_h_query_read::query::asset_usage::answered(response) {
-            medulla_h_query_read::query::asset_usage::record_query_usage(ctx, assets, digest).await;
+        if medulla_h_query_read_explain_handlers::query::asset_usage::answered(response) {
+            medulla_h_query_read_explain_handlers::query::asset_usage::record_query_usage(
+                ctx, assets, digest,
+            )
+            .await;
         }
     }
     result
@@ -387,7 +396,12 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
                 .await);
             }
             if let Some(query) = code_map {
-                return Ok(medulla_h_query_read::query::code_map::serve(ctx, &plan, &query).await);
+                return Ok(
+                    medulla_h_query_read_explain_handlers::query::code_map::serve(
+                        ctx, &plan, &query,
+                    )
+                    .await,
+                );
             }
             handle_unified_query(
                 ctx,
@@ -410,7 +424,9 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
         Method::SchemaProjections { op } => handle_schema_projections(ctx, op),
         // MEDULLA-UNIFIED-DATA-PLANE-R030.3: approving one entity link writes its owl:sameAs edge.
         Method::ApproveEntityLink { left, right } => Ok(
-            medulla_h_query_read::query::entity_link::handle_approve(ctx, left, right),
+            medulla_h_query_read_explain_handlers::query::entity_link::handle_approve(
+                ctx, left, right,
+            ),
         ),
         // MEDULLA-FEDERATED-QUERY-R708.3: stored, versioned queries.
         other @ (Method::StoredQueryPut { .. }
@@ -429,7 +445,7 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
             text,
             policy,
         } => Ok(
-            medulla_h_query_read::query::document_encoding::handle_encode_document(
+            medulla_h_query_read_explain_handlers::query::document_encoding::handle_encode_document(
                 ctx,
                 document_id,
                 token_ids,
@@ -862,7 +878,7 @@ async fn handle_sql_with_lease(
         name: ctx.graph_name.to_string(),
         core: Arc::clone(core),
     };
-    let response = medulla_h_query_read::query::sql_read::catalog_sql_response(
+    let response = medulla_h_query_read_explain_handlers::query::sql_read::catalog_sql_response(
         state,
         req_id,
         snap,
@@ -894,15 +910,23 @@ async fn handle_cross_modal_with_lease(
         Err(refusal) => return Ok(refusal),
     };
     // Verified-carrier legs (tsdb scope + the caller's owner-scoped foreign registry, EH-373).
-    let legs = ServedPlanLegs::resolve(state, ctx.graph_name, ctx.read_authority, &plan, None, &[])
-        .await?;
+    let legs = ServedPlanLegs::resolve(
+        state,
+        ctx.graph_name,
+        ctx.read_authority,
+        &plan,
+        None,
+        &[],
+        None,
+    )
+    .await?;
     let (snap, _version) = lease_filtered_snapshot(core, policy_lease, store)?;
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
     let resp = match run_unified_off_lock(state, req_id, core, snap, plan, legs, &scope).await {
         Ok(Ok(rows)) => result_response::<query_results::UnifiedQuery>(req_id, &rows),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "UnifiedQuery error: ",
                 &msg,

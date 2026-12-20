@@ -7,12 +7,12 @@
 //! identifier; the digest covers type, name, properties and relationships, so
 //! two records that differ only in layout or folder compare equal. Inbound
 //! changes write the same node properties as the exchange mapping
-//! (`medulla_core::architecture_exchange::graph::exchange_mutations`).
+//! (`medulla_core_exchange::architecture_exchange::graph::exchange_mutations`).
 
 use std::collections::BTreeMap;
 
-use medulla_core::architecture_exchange::graph::node_id;
-use medulla_types::contract::Digest256;
+use medulla_core_exchange::architecture_exchange::graph::node_id;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 use crate::source_sync::{GraphEdges, GraphNodes, SyncAdapter, SyncMutation};
@@ -77,7 +77,8 @@ impl SyncAdapter for ArchitectureSyncAdapter {
             "properties": properties(record),
             "relationships": relationships(record),
         });
-        Digest256::sha256(canonical.to_string().as_bytes()).to_hex()
+        Digest256::sha256(medulla_types_contract::contract::canonical_json(&canonical).as_bytes())
+            .to_hex()
     }
 
     fn inbound_mutations(&self, key: &str, record: &Value) -> Vec<SyncMutation> {

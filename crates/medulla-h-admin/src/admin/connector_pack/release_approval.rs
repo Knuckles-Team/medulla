@@ -7,13 +7,15 @@
 //! machine's `ContractHistory::approve` is the activation, and the import commit installs the
 //! full pack (members, ontology, shapes) as the connector's head and clears the held slot.
 
+#[cfg(all(feature = "redb", feature = "shacl", feature = "blob"))]
 use medulla_server_blob::blob::BlobStateExt;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The target prefix of a change request that holds a pack release.
 pub const PACK_TARGET_PREFIX: &str = "pack:";
@@ -29,7 +31,7 @@ pub async fn activate_held_release(
     target: &str,
     proposed_digest: &str,
 ) -> Result<Option<String>, String> {
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     let Some(connector) = target.strip_prefix(PACK_TARGET_PREFIX) else {
         return Ok(None);
@@ -47,7 +49,7 @@ pub async fn activate_held_release(
         request_id: 0,
         principal: String::new(),
         caller_principal: String::new(),
-        attempt_nonce: medulla_types::contract::Nonce::minted(),
+        attempt_nonce: medulla_types_contract::contract::Nonce::minted(),
         tenant_id: verified.tenant().to_string(),
         actor_scope: String::new(),
         purpose_id: String::new(),
@@ -68,6 +70,9 @@ pub async fn activate_held_release(
         true,
     )?;
     let tenant = verified.tenant().to_string();
+    // The approving agent commits the staged head, so its record names that agent
+    // (MEDULLA-TYPED-PACKS-R074.2).
+    let importer = verified.agent_id().to_string();
     let proposed_digest = proposed_digest.to_string();
     let cancel = medulla_server_api::request_scope::current();
     let usage = medulla_h_admin_schema::admin::connector_pack::import::release::GraphClassUsage {
@@ -90,6 +95,7 @@ pub async fn activate_held_release(
                 &*blob.store,
                 context,
                 &held,
+                &importer,
                 &cancel,
                 &usage,
             )?;

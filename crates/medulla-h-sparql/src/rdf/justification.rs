@@ -28,8 +28,8 @@
 //! build" catch-all, and the wire stays compatible.
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_prover::dispatch::{dispatch, Claim, ClaimContent, DispatchOutcome};
 use medulla_prover::{bind_proof, production_backend, ProverRefusal, ProverRefusalCode};
 use medulla_query_types::justify_wire::{JustifyClaimContent, JustifyClaimResult};

@@ -10,7 +10,7 @@
 use medulla_source_types::delivery::{ArmingRefusal, ArmingVerdict};
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Text parameter: the graph holding the delivery and its records.
 pub const PARAM_GRAPH: &str = "graph";

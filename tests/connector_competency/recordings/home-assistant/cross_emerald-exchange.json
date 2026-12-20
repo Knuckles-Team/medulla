@@ -7,6 +7,12 @@
       "joinKey": "acct-1",
       "id": "home-assistant-cross_emerald-exchange-1",
       "label": "sensor.wallet"
+    },
+    {
+      "entityId": "sensor.ledger",
+      "joinKey": "txn-1",
+      "id": "home-assistant-cross_emerald-exchange-2",
+      "label": "sensor.ledger"
     }
   ]
 }

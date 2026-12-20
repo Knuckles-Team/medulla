@@ -14,7 +14,7 @@ pub struct RenewWorkItemLeaseInput<'args, 'table, 'crypto> {
 
 pub fn apply_renew_work_item_lease_row(
     input: RenewWorkItemLeaseInput<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let RenewWorkItemLeaseInput {
         fence:
             WorkItemFenceKey {
@@ -48,12 +48,13 @@ pub fn apply_renew_work_item_lease_row(
     // graph permanently read-only (INCIDENT-kg-readonly-2026-07-31).
     let Some(bytes) = current else {
         return lease_renewal_refused(
-            medulla_protocol_types::result_contract::coordination::LeaseRenewalRefusal::Missing,
+            medulla_protocol_types_result_contract::result_contract::coordination::LeaseRenewalRefusal::Missing,
         )
         .map(Some);
     };
     let mut props = decode(&bytes)?;
-    let valid = property_string(&props, "tenant") == tenant
+    let valid = property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        == tenant
         && property_string(&props, "lease_owner") == worker_id
         && super::machine::holds_lease_row(&props)
         && property_u64(&props, "lease_epoch") == lease_epoch
@@ -61,7 +62,7 @@ pub fn apply_renew_work_item_lease_row(
         && property_f64(&props, "lease_expires_at") >= now_ms as f64 / 1000.0;
     if !valid {
         return lease_renewal_refused(
-            medulla_protocol_types::result_contract::coordination::LeaseRenewalRefusal::Fenced,
+            medulla_protocol_types_result_contract::result_contract::coordination::LeaseRenewalRefusal::Fenced,
         )
         .map(Some);
     }
@@ -69,13 +70,13 @@ pub fn apply_renew_work_item_lease_row(
     // W03 (Leased: the first heartbeat starts the work) or W04 (Running: heartbeat),
     // under the fence validated above.
     let event = if super::machine::stored_status(&props)?
-        == medulla_work_types::work_item_machine::WorkItemStatus::Leased
+        == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Leased
     {
-        medulla_work_types::work_item_machine::WorkItemEvent::Start
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Start
     } else {
-        medulla_work_types::work_item_machine::WorkItemEvent::Heartbeat
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Heartbeat
     };
-    let facts = medulla_work_types::work_item_machine::WorkItemFacts {
+    let facts = medulla_work_types_orchestration::work_item_machine::WorkItemFacts {
         fence_matches: true,
         ..super::machine::row_facts(&props, now_s, true)
     };
@@ -104,11 +105,11 @@ fn lease_renewed(
     fencing_token: u64,
     lease_expires_at_ms: u64,
     cancel_requested: bool,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::RenewWorkItemLease,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::RenewWorkItemLease,
     >(
-        medulla_protocol_types::result_contract::coordination::WorkItemLeaseRenewal {
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemLeaseRenewal {
             renewed: true,
             reason: None,
             work_item_id: Some(work_item_id.to_string()),
@@ -123,12 +124,12 @@ fn lease_renewed(
 
 /// A `RenewWorkItemLease` that renewed nothing and changed no row.
 fn lease_renewal_refused(
-    reason: medulla_protocol_types::result_contract::coordination::LeaseRenewalRefusal,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::RenewWorkItemLease,
+    reason: medulla_protocol_types_result_contract::result_contract::coordination::LeaseRenewalRefusal,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::RenewWorkItemLease,
     >(
-        medulla_protocol_types::result_contract::coordination::WorkItemLeaseRenewal {
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemLeaseRenewal {
             renewed: false,
             reason: Some(reason),
             work_item_id: None,
@@ -145,8 +146,10 @@ fn lease_renewal_refused(
 pub fn unchanged_transition<Outcome>(
     outcome: Outcome,
     work_item_id: Option<&str>,
-) -> medulla_protocol_types::result_contract::coordination::WorkItemTransition<Outcome> {
-    medulla_protocol_types::result_contract::coordination::WorkItemTransition {
+) -> medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+    Outcome,
+> {
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
         outcome,
         work_item_id: work_item_id.map(str::to_string),
         lease_epoch: None,
@@ -156,42 +159,45 @@ pub fn unchanged_transition<Outcome>(
 }
 
 pub fn commit_transition_result(
-    transition: medulla_protocol_types::result_contract::coordination::WorkItemTransition<
-        medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome,
+    transition: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
     >,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::CommitWorkItemResult,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::CommitWorkItemResult,
     >(transition)
 }
 
 pub fn cancel_transition_result(
-    transition: medulla_protocol_types::result_contract::coordination::WorkItemTransition<
-        medulla_protocol_types::result_contract::coordination::WorkItemCancelOutcome,
+    transition: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome,
     >,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::CancelWorkItem,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::CancelWorkItem,
     >(transition)
 }
 
 /// The declared status of an applied commit.
 pub fn declared_commit_status(
     status: &str,
-) -> Result<medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome, String> {
+) -> Result<
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
+    String,
+> {
     match status {
         "succeeded" => {
-            Ok(medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Succeeded)
+            Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Succeeded)
         }
-        "failed" => Ok(medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Failed),
+        "failed" => Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Failed),
         "cancelled" => {
-            Ok(medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Cancelled)
+            Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Cancelled)
         }
         "dead_letter" => {
-            Ok(medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::DeadLetter)
+            Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::DeadLetter)
         }
         "retry_scheduled" => {
-            Ok(medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::RetryScheduled)
+            Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::RetryScheduled)
         }
         other => Err(format!(
             "CommitWorkItemResult produced an undeclared status '{other}'"
@@ -256,7 +262,8 @@ pub fn cas_work_item_metadata_preconditions_ok(
 }
 
 fn is_tenant_work_item(props: &serde_json::Map<String, serde_json::Value>, tenant: &str) -> bool {
-    property_string(props, "node_type") == "WorkItem" && property_string(props, "tenant") == tenant
+    property_string(props, "node_type") == "WorkItem"
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
 }
 
 /// Apply the one settable field of a metadata CAS to `props`, after checking its
@@ -319,7 +326,7 @@ pub fn apply_cas_work_item_metadata_row(
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     use medulla_result_types::epistemic_operations_ext::CasWorkItemMetadataOutcome;
     use medulla_result_types::epistemic_operations_ext::CasWorkItemMetadataResult;
     use medulla_result_types::epistemic_operations_ext::CasWorkItemMetadataResultSchemaVersion;
@@ -330,8 +337,8 @@ pub fn apply_cas_work_item_metadata_row(
     validate_cas_work_item_metadata_request(request)?;
 
     let respond = |outcome: CasWorkItemMetadataOutcome, changed: Vec<String>| {
-        Ok(Some(medulla_protocol_types::protocol::ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::CasWorkItemMetadata,
+        Ok(Some(medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::coordination::CasWorkItemMetadata,
         >(CasWorkItemMetadataResult {
             schema_version: CasWorkItemMetadataResultSchemaVersion::V1,
             outcome,

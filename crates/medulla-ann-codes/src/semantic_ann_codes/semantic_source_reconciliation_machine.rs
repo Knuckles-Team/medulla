@@ -9,7 +9,7 @@
 //! its phase against the predecessor's through this machine. The machine has no terminal
 //! state, because completing the reconciliation deletes the record.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -112,7 +112,7 @@ impl SemanticSourceReconciliationPhase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.17
     #[test]
@@ -160,11 +160,11 @@ mod tests {
             ("reconciliation.rs", include_str!("reconciliation.rs")),
             (
                 "source_scan.rs",
-                include_str!("../semantic_index_service/source_scan.rs"),
+                include_str!("../../../medulla-semantic-index-service/src/source_scan.rs"),
             ),
             (
                 "source_turn.rs",
-                include_str!("../semantic_index_service/source_turn.rs"),
+                include_str!("../../../medulla-semantic-index-service/src/source_turn.rs"),
             ),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();

@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 use super::graph_pipeline::dispatch_graph_op;
@@ -58,18 +59,36 @@ pub async fn read_node(
     }
 }
 
+/// The derived-attempt purpose of one engine-issued write: the write's own
+/// content, hashed. Distinct writes of one served call carry distinct
+/// purposes; a re-presented call re-derives the same one (MEDULLA-TYPED-
+/// PACKS-R822).
+pub fn write_attempt_purpose(method: &Method) -> String {
+    use sha2::{Digest, Sha256};
+    let encoded = rmp_serde::to_vec_named(method).unwrap_or_default();
+    format!("write:{}", hex::encode(Sha256::digest(encoded)))
+}
+
 /// Commit one write method; a refusal is the error.
 pub async fn write(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
+    // MEDULLA-TYPED-PACKS-R822: the durable ledger refuses a second commit
+    // under one nonce, so every engine-issued write carries its own derived
+    // attempt identity — the caller's context under the write's content
+    // purpose. A re-presented call re-derives the same identities and the
+    // ledger keeps its replay semantics (MEDULLA-DURABLE-KERNEL-R049).
+    let derived = target
+        .verified
+        .with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,
         target.req_id,
         target.caller,
-        target.verified,
+        &derived,
         method,
     )
     .await;

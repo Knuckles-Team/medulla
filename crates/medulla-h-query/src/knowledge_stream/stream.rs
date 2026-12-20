@@ -18,8 +18,28 @@ pub(super) fn serve_execution(
     let family = request.query.family();
     let query_bytes = rmp_serde::to_vec_named(&request.query)
         .map_err(|_| "KnowledgeStream query encoding failed")?;
-    let snapshot_bytes = rmp_serde::to_vec_named(&execution.source_result)
-        .map_err(|_| "KnowledgeStream source result encoding failed")?;
+    // The snapshot and evidence-set references are keyed over this encoding, minted on one page and
+    // re-derived on the next from a fresh execution. A result's `serde_json::Value` cells keep
+    // the key order they were decoded in (`preserve_order`), so the encoding sorts them: the
+    // reference then depends on the content, not on how the cells were built.
+    let snapshot_bytes = match &execution.source_result {
+        ResultPayload::NodeList(items) => rmp_serde::to_vec_named(
+            &items
+                .iter()
+                .map(|(id, value)| {
+                    (
+                        id.as_str(),
+                        medulla_types_contract::contract::sorted_value(value),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        ),
+        ResultPayload::Json(value) => {
+            rmp_serde::to_vec_named(&medulla_types_contract::contract::sorted_value(value))
+        }
+        other => rmp_serde::to_vec_named(other),
+    }
+    .map_err(|_| "KnowledgeStream source result encoding failed")?;
     let context = stream_context(
         graph_name,
         authority,

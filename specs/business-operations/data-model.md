@@ -62,5 +62,5 @@ The lot quantity reuses `:lotQuantity` of `finance-v1.ttl`. The pack declares it
 
 ## Status machines
 
-- `ObligationInstanceMachine` in `crates/medulla-core/src/obligation_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of an instance status (MEDULLA-BUSINESS-OPS-R001.5).
-- `ApprovalRequestMachine` in `crates/medulla-core/src/approval_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of a request status (MEDULLA-BUSINESS-OPS-R001.7).
+- `ObligationInstanceMachine` in `crates/medulla-core-lifecycle/src/obligation_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of an instance status (MEDULLA-BUSINESS-OPS-R001.5).
+- `ApprovalRequestMachine` in `crates/medulla-core-vocabulary/src/approval_machine.rs`, mirrored in `state-machines-v1.ttl`. Its `apply` is the only writer of a request status (MEDULLA-BUSINESS-OPS-R001.7).

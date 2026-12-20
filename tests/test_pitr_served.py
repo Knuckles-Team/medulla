@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
-import os
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,7 +31,7 @@ from _loopback_object_store import (
     LoopbackObjectStore,
 )
 from conftest import find_server_binary, server_timeout
-from test_store_copy_restore import BACKUP_ROOT_ENV, _private_dir
+from test_store_copy_restore import BACKUP_ROOT_ENV, _private_dir, writer_env
 from test_upgrade_store_listing import (
     AGENT,
     SIGNER_KEY,
@@ -195,7 +194,7 @@ class _Journey:
             capture_output=True,
             text=True,
             timeout=server_timeout(),
-            env={**os.environ, **_archive_env(self.store)},
+            env={**writer_env(), **_archive_env(self.store)},
         )
 
 

@@ -6,7 +6,9 @@
       "image": "example/app",
       "joinKey": "repo-5",
       "id": "container-manager-mcp-cross_dockerhub-api-1",
-      "label": "example/app"
+      "label": "example/app",
+      "repository": "example/app",
+      "deployedTag": "1.0.0"
     }
   ]
 }

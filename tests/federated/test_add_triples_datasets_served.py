@@ -33,7 +33,13 @@ async def _connect(graph: str, **context: object) -> MedullaClient:
 
 
 def _grant_write(agent_id: str, graphs: list[str]) -> None:
-    """Register `agent_id` with read and write on exactly `graphs`."""
+    """Register `agent_id` with read and write on exactly `graphs`.
+
+    The writer also holds the RBAC Admin capability: this suite's
+    `icv_configure` calls require the `security:admin` scope, and a non-System
+    identity holds it through an explicit Admin grant (the provisioning
+    pattern of tests/conftest.py's pack-admin fixture).
+    """
     system = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
@@ -46,6 +52,10 @@ def _grant_write(agent_id: str, graphs: list[str]) -> None:
             for action in ("Read", "Write"):
                 system.rbac.add_grant(role, {"Graph": graph}, action)
             roles.append(role)
+        admin_role = "suite:dataset-admin"
+        system.rbac.add_role(admin_role)
+        system.rbac.add_grant(admin_role, "All", "Admin", "Allow")
+        roles.append(admin_role)
         system.consensus.register_identity(
             agent_id,
             "Agent",
@@ -79,9 +89,12 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
     writer = f"dataset-writer-{run}"
     _grant_write(writer, [graph_a, graph_b])
 
-    # The graph the writer cannot write exists: the refusal is not a creation one.
+    # A connection does not create its graph: the three graphs are created up front.
     outsider = await _connect(graph_c)
     try:
+        for graph in (graph_a, graph_b, graph_c):
+            await outsider.tenants.create(graph)
+        # The graph the writer cannot write exists: the refusal is not a creation one.
         await outsider.rdf.icv_configure(SHAPES)
     finally:
         await outsider.close()
@@ -99,8 +112,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
             f"<{graph_b}> {{ <{EX}s2> <{EX}p> <{EX}ob> . }}\n"
         )
         await client.rdf.add_triples(trig=trig)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
 
         # A quad in a graph the caller cannot write refuses the whole body.
         nquads = (
@@ -109,8 +122,8 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
         )
         with pytest.raises(EngineResponseError, match="RDF_DATASET_GRAPH_MISMATCH"):
             await client.rdf.add_triples(nquads=nquads)
-        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
-        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+        assert await _objects(client, graph_a) == [f"{EX}oa"]
+        assert await _objects(client, graph_b) == [f"{EX}ob"]
     finally:
         await client.close()
 
@@ -145,6 +158,13 @@ async def test_a_dataset_write_runs_the_catalog_guards_on_every_graph() -> None:
     graph_a, graph_b = (f"{EX}g/{run}/{name}" for name in "ab")
     writer = f"catalog-dataset-writer-{run}"
     _grant_write(writer, [graph_a, graph_b])
+    # A connection does not create its graph: both graphs are created up front.
+    creator = await _connect(graph_a)
+    try:
+        for graph in (graph_a, graph_b):
+            await creator.tenants.create(graph)
+    finally:
+        await creator.close()
     for graph in (graph_a, graph_b):
         target = await _connect(graph, agent_id=writer)
         try:

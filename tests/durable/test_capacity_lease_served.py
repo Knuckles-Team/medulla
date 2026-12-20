@@ -175,14 +175,16 @@ def test_background_lease_cannot_spend_reserved_floor(tmp_path):
         assert stale["decision"] == "stale_fence"
 
         # Another owner is refused before the ledger; another tenant cannot
-        # renew or release a lease it does not hold.
+        # renew or release a lease it does not hold: the store's fence check
+        # refuses a request whose tenant or owner does not match the durable
+        # lease with the machine's typed guard refusal (MEDULLA-PLACEMENT-
+        # R786.3), not with a decision, and the owner's own renewal below still
+        # proves the lease is untouched and holds no lease data for the
+        # stranger.
         other_owner = _mutate(rpc, sock, "ReleaseCapacity", lease, owner=STRANGER)
         assert "ACCESS_DENIED" in str(other_owner.get("error"))
-        cross = _value(
-            ok(_mutate(rpc, sock, "RenewCapacity", lease, tenant=OTHER_TENANT))
-        )
-        assert cross["decision"] == "stale_fence"
-        assert cross["leases"] == []
+        cross = _mutate(rpc, sock, "RenewCapacity", lease, tenant=OTHER_TENANT)
+        assert "TRANSITION_REFUSED" in str(cross.get("error")), cross
 
         # A live lease renews and releases; the released spare is spendable again.
         renewed = _value(

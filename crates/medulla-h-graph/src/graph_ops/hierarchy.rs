@@ -1,8 +1,8 @@
 use super::*;
 
 use super::subgraph::decoded_edge_properties;
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::{
     compute_result::algorithms::ClusterExpansion,
     compute_result::algorithms::ClusterHierarchySummary,
@@ -126,6 +126,8 @@ async fn handle_cluster_hierarchy_clusters(
 /// error `Response` the two `ClusterHierarchy*` read handlers previously built
 /// inline (both carried a byte-identical copy of this block before the
 /// extraction). `Err(Response)` is the caller's early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn load_cached_cluster_hierarchy(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

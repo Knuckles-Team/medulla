@@ -7,7 +7,7 @@ description: >
   in this repo. Covers the Rust-native rule (new behaviour is a Rust crate exposed through
   the generated wire contract; Python/Go/JS are clients, not a second implementation),
   where heavy builds run, how to regenerate and check the contract, and the commit vs.
-  manual pre-commit stages. Not for live Kubernetes promotion (see medulla-deploy).
+  manual pre-commit stages. Not for using the engine (use using-arbora) and not for live Kubernetes promotion (see medulla-deploy).
 domain: development
 license: MIT
 tags: [medulla, rust, development, build, test, wire-contract, gates]
@@ -239,16 +239,20 @@ for its platform at `medulla/_bin/medulla-server` (`.exe` on Windows).
 - `docker/Dockerfile` builds the server image from the Linux `medulla` wheel staged in
   `docker/wheels`; `release.yml` jobs `server-image` and `server-manifest` push one image
   per architecture by digest and join them into one tag on `v*` tags.
-- The version moves with the engine through `.config/bumpversion.cfg`; the server has no
+- The version moves with the engine through `autoversioner`; the server has no
   separate version.
+
+## Guardrails and the layer model
+
+Before adding a crate, constant, predicate, table list, helper, gate or a second route to an existing capability, read `references/guardrails.md`: twelve guardrails with what enforces each, the authorization model, the crate layer model, the gate-authoring rules, the MutationBatch scope-versus-domain contract, an anti-sprawl checklist and the seven failure patterns. The deep material sits beside it: `references/authorization-reference.md`, `references/architecture-reference.md`, `references/gates-reference.md`, `references/mutation-batch-reference.md`, `references/failure-patterns-reference.md` and `references/build-and-test-reference.md`; the full text of sections 1, 4 and 8 is in `references/authorization-model-section.md`, `references/gate-authoring-section.md` and `references/build-and-test-rules-section.md`. Counts and paths in them are dated; re-derive a number with the command beside it before you cite it.
 
 ## Release
 
 Summary in `AGENTS.md` "Release". Bump first, tag last. A tag on a commit with the previous version rebuilds the old version. PyPI then refuses it.
 
-1. Bump first: run `bump2version --config-file .config/bumpversion.cfg --no-tag patch` (or `minor`, `major`, or `--new-version X.Y.Z`). The wheel version is dynamic from `crates/medulla-pyengine/Cargo.toml` `[package].version`. The config also moves root `Cargo.toml`, `Cargo.lock`, `README.md` and `docker/Dockerfile`. Refresh the lock (`cargo update --workspace`) and any fixture that embeds the version. Then open the PR.
+1. Bump first: run `autoversioner bump patch` (or `minor`, `major`, or `autoversioner set X.Y.Z`). The wheel version is dynamic from `crates/medulla-pyengine/Cargo.toml` `[package].version`. The tool also moves root `Cargo.toml`, `Cargo.lock` and `docker/Dockerfile`. Refresh any fixture that embeds the version. Then open the PR.
 2. Merge the bump PR to `main`.
-3. On the merged `main` commit, confirm `crates/medulla-pyengine/Cargo.toml` and `current_version` in `.config/bumpversion.cfg` equal the intended `X.Y.Z`. PyPI must not have that version: `curl -s -o /dev/null -w '%{http_code}' https://pypi.org/pypi/medulla/X.Y.Z/json` prints `404`. Alternatively run `python3 -I <pipelines>/.github/actions/verify-release-version/verify_release_version.py --root . --ref refs/tags/vX.Y.Z` once it is on pipelines `main`.
+3. On the merged `main` commit, run `autoversioner check` and confirm the version it prints is the intended `X.Y.Z`. PyPI must not have that version: `curl -s -o /dev/null -w '%{http_code}' https://pypi.org/pypi/medulla/X.Y.Z/json` prints `404`. Alternatively run `python3 -I <pipelines>/.github/actions/verify-release-version/verify_release_version.py --root . --ref refs/tags/vX.Y.Z` once it is on pipelines `main`.
 4. Only then push the tag `vX.Y.Z` on that commit; `release.yml` triggers on `v*`.
 5. Confirm the `medulla` wheels and sdist are on PyPI at `X.Y.Z`.
 6. Tag on the wrong commit and nothing published: delete the tag and re-tag. Anything published: cut the next patch, because PyPI never accepts a file twice.

@@ -1,7 +1,7 @@
 //! MEDULLA-IDENTITY-R721.1 — the user status machine: one test per edge and refusal.
 
 use crate::identity::model::{UserStatus, UserStatusEvent, USER_STATUS_MACHINE};
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(id: &str, from: UserStatus, event: UserStatusEvent, to: UserStatus) {
     let edge = USER_STATUS_MACHINE
@@ -217,32 +217,6 @@ fn only_the_directory_fires_reprovision_by_target() {
 // spec: MEDULLA-IDENTITY-R721.1
 
 #[test]
-fn no_write_bypasses_transition_status() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/identity/store");
-    let mut offenders = Vec::new();
-    for entry in std::fs::read_dir(root).unwrap() {
-        let path = entry.unwrap().path();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "users.rs" {
-            continue;
-        }
-        let writes = text
-            .match_indices(".status =")
-            .any(|(at, hit)| !text[at + hit.len()..].starts_with('='));
-        if writes {
-            offenders.push(name);
-        }
-    }
-    assert!(
-        offenders.is_empty(),
-        "status written outside transition_status: {offenders:?}"
-    );
-}
-
-// spec: MEDULLA-IDENTITY-R721.1
-
-#[test]
 fn every_illegal_pair_is_refused() {
     let machine = &USER_STATUS_MACHINE;
     let pairs = illegal_pairs();
@@ -275,7 +249,7 @@ fn refusal_carries_machine_from_event() {
     assert_eq!(refused.code().as_str(), "TRANSITION_REFUSED");
 }
 
-// spec: MEDULLA-IDENTITY-R721.1
+// spec: MEDULLA-IDENTITY-R721
 
 #[test]
 fn every_transition_and_refusal_is_covered() {

@@ -1,7 +1,7 @@
 //! medulla-uql: UQL language: parser, binder and lowering to the executor.
 //!
 //! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: federated-query-and-reasoning (UQL).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (UQL).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -57,11 +57,11 @@ pub mod print;
 /// Running a parsed statement: rows with score channels, EXPLAIN, PROFILE (UQL-07/08/09).
 pub use diag::render_caret;
 pub use diag::{UqlError, UqlWarnCode, UqlWarning, ALL_CODES};
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 pub use parser::call_stored::{CallArg, CallStored};
 #[cfg(feature = "query")]
 pub use parser::program::to_plan_dag;
-pub use parser::program::{Annotations, Body, DagNode, Mode, Statement, UQL_VERSION};
+pub use parser::program::{Annotations, Body, CellAlias, DagNode, Mode, Statement, UQL_VERSION};
 pub use print::canonicalize;
 
 /// Typed parameter bindings: `$name` → value.

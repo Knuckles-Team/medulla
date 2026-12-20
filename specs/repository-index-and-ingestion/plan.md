@@ -30,8 +30,9 @@ Medulla indexes a repository snapshot and ingests governed source observations t
 
 ```text
 crates/medulla-h-ingest-repository/src/repository_index.rs        existing: lowering, commit budget, envelope build
-crates/medulla-h-ingest/src/source_ingestion.rs        existing: SourceIngest prepare and finish
-crates/medulla-h-ingest/src/web_ingest.rs              existing: document chunks
+crates/medulla-h-ingest/src/source_ingestion.rs                   existing: SourceIngest prepare
+crates/medulla-h-ingest-transcript/src/source_ingestion.rs        existing: SourceIngest finish
+crates/medulla-h-ingest-served/src/web_ingest.rs              existing: document chunks
 crates/medulla-h-ingest/src/repository_index/          new: enrich.rs (run_after_commit)
 crates/medulla-h-ingest/src/                           new: ingest_throughput.rs, ingest_readback.rs, dead_letter.rs, source_ingestion/skill_document.rs, repository_index/enrich/fingerprint.rs
 crates/medulla-server-graph/src/dispatch/              existing: change_envelope.rs, graph_pipeline/repository_index.rs
@@ -203,7 +204,7 @@ Shapes: lowering stays in `repository_index.rs`; a new write path reuses `Change
 
 ## Production caller chain
 
-A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router-arms/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
+A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
 
 Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Method::Uql`. `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` (`:66`) routes them to `crates/medulla-h-query-read/src/query/code_context.rs` (`handle_code_context` `:361`, `handle_code_navigation` `:257`). The code index cache of `MEDULLA-REPO-INGEST-R809` replaces the `code_sites` scan (`:145`). `Method::ImpactOfChange` (`MEDULLA-REPO-INGEST-R804.2`) joins this chain through `code_impact.rs`. Post-commit enrichment adds symbol embeddings (`MEDULLA-REPO-INGEST-R803.1`), seam links (`MEDULLA-REPO-INGEST-R806.3`) and symbol history (`MEDULLA-REPO-INGEST-R808`) inside `run_after_commit` (`crates/medulla-h-ingest-repository/src/repository_index/enrich.rs:579`). Healing and the Verified rung attach in `route_repository_index` (`MEDULLA-REPO-INGEST-R805.1`, `MEDULLA-REPO-INGEST-R807`).
 
@@ -214,6 +215,50 @@ Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Me
 - The host admits and runs skill plans and grants working memory (`ARBORA-HOST-R001.2.1.2`, `ARBORA-CAPACITY-R753`): [contracts/arbora-host-skill-compile.md](contracts/arbora-host-skill-compile.md).
 
 ### Amendments
+
+### 2026-12-14 — The binding's plan digest compares derived-stripped (MEDULLA-REPO-INGEST-R002.1.3)
+
+`check_skill_binding` compared `Digest256::sha256(plan.plan_digest.as_bytes())`
+of the SERVED plan against the node's stored `plan_digest`. The served plan
+rides through `attach_critical_chain` and `attach_horizons`
+(`stat_task_plan.rs::task_plan`), and `attach_horizons` always re-stamps
+`plan_digest` over the attached horizons (the v2 reading of
+`compute_plan_digest`). The node's stored digest comes from `compile_skill`,
+which digests the `plan_explicit_tasks` base plan with no derived parts (the
+v1 reading) — the two can never be equal, so every fresh binding refused
+`SKILL_BINDING_STALE: plan_digest differs` and
+`tests/test_skill_plan_served.py::test_changed_document_marks_binding_stale`
+never reached its fresh-pin assertion (rig-proven on the cycle engine). The
+comparison now reads `without_derived(plan).plan_digest` — the same
+served-versus-derived reading `medulla-decision-outcome-types`'
+`current_plan.rs` uses ("`without_derived` recomputes the digest of the
+stripped plan"). The staleness rule, the refusal codes and the write side are
+unchanged; the R002.1.3 row carries the clarified comparison.
+
+### 2026-12-13 — The receipt's owner stamp rides the security feature (MEDULLA-REPO-INGEST-R002.100)
+
+R002.100 writes the `:ReadbackReceipt` node owned (`_owner_id`) by the reading
+principal, and R002.101 gives the bound `:HydrationRun` the same stamp. The
+write site in `crates/medulla-h-ingest-served/src/ingest_readback.rs` named
+`medulla_graph_core::rls::RLS_OWNER_ID_KEY` ungated, but that constant sits
+behind graph-core's `security` feature (as every RLS key has since the 3.0.0
+split), so every feature-less build of the crate failed E0425 — and the scoped
+`cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc compile the engine
+feature-less, so all ten of them failed at the build. The stamp now rides the
+crate's `security` feature, the one that turns graph-core's RLS on: a
+security build (the served engine, every spec proof) stamps the receipt and
+the run node exactly as the rows name; a feature-less build has no row
+visibility and stamps no owner key. The unit assertion follows the stamp.
+
+### 2026-12-13 — Served skill-plan refusals keep their codes (MEDULLA-REPO-INGEST-R002.1.3, R002.1.4)
+
+The served skill-plan tests reached the engine and the refusals came back as
+"INTERNAL: method response code is not declared for this operation": the seven
+`compile_skill` codes of R002.1.4 were absent from the `SourceIngest` method
+error set and `SKILL_BINDING_STALE` of R002.1.3 from the `Decide` one, so the
+request boundary rewrote them. `crates/medulla-capabilities/src/error_routing.rs`
+now declares both families on the methods these rows name; a bounded test pins
+the declaration and its negatives.
 
 ### 2026-12-08 — Lean 4 dialect ingestion (MEDULLA-REPO-INGEST-R012)
 

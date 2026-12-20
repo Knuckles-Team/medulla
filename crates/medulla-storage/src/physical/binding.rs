@@ -1,19 +1,19 @@
-use crate::codec::{decode_ledger_record, encode_bounded};
 use crate::owner::{validate_cached_manifest_read, validate_declared_owner_tables};
-use crate::physical::incarnation::{
-    require_persisted_root, StoreIdentityDigest, STORAGE_KERNEL_SCHEMA_VERSION,
-};
 use crate::physical::root::{
     reject_prototype_names, validate_handle_write, PhysicalStore, StoreHandle, ValidatedWrite,
 };
-use crate::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::physical::incarnation::{
+    require_persisted_root, StoreIdentityDigest, STORAGE_KERNEL_SCHEMA_VERSION,
+};
+use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use redb::{ReadTransaction, ReadableTable, TableHandle, WriteTransaction};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ScopeBinding {
+pub struct ScopeBinding {
     pub schema_version: u16,
     pub store_identity_digest: StoreIdentityDigest,
     pub identity: MutationScopeIdentity,
@@ -22,7 +22,7 @@ pub(crate) struct ScopeBinding {
 
 /// Bind a logical scope once. Exact re-entry is idempotent; any generation,
 /// tenant, domain, resource, store-root, or initial-version mismatch fails closed.
-pub(crate) fn bind_scope_in(
+pub fn bind_scope_in(
     handle: &StoreHandle,
     wtx: &WriteTransaction,
     identity: &MutationScopeIdentity,
@@ -173,7 +173,7 @@ pub(crate) fn retire_scope_in(
 /// The store authority (persisted root, owner manifest, declared census) is
 /// NOT re-proved here: `begin_write` proved it once for this transaction and
 /// nothing can change it before commit (EH-390, see
-/// [`crate::physical::write_authority`]). The [`ValidatedWrite`] parameter is
+/// [`medulla_storage_recovery::physical::write_authority`]). The [`ValidatedWrite`] parameter is
 /// the proof: only `begin_write` constructs one.
 pub(crate) fn binding_for_write(
     store: &PhysicalStore,
@@ -194,7 +194,7 @@ pub(crate) fn binding_for_write(
     validate_binding(decode_binding(bytes.value())?, handle, identity)
 }
 
-pub(crate) fn binding_for_read(
+pub fn binding_for_read(
     store: &PhysicalStore,
     rtx: &ReadTransaction,
     identity: &MutationScopeIdentity,

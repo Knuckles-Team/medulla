@@ -63,8 +63,14 @@ def test_modality_retry_binds_caller_tenant_and_physical_graph_key() -> None:
 
 def test_universal_read_cache_key_follows_query_children() -> None:
     module = _load_gate("check_universal_read_rls.py", "e1_universal_query_family")
-    query = module.read_module_tree(
-        "crates/medulla-h-query-read/src/query.rs", root_dir=ROOT
+    # The query family spans both crates, as the gate reads it: the SQL catalog
+    # that salts the cache key sits in the explain-handlers crate.
+    query = "\n".join(
+        module.read_module_tree(path, root_dir=ROOT)
+        for path in (
+            "crates/medulla-h-query-read/src/query.rs",
+            "crates/medulla-h-query-read-explain-handlers/src/query.rs",
+        )
     )
     rdf = module.rdf_handler_source()
     dispatch = module.served_dispatch_source()

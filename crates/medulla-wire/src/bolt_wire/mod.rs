@@ -28,6 +28,7 @@
 //! Bolt routing / cluster discovery (`ROUTE`) and the full Bolt 5.x feature set
 //! (notifications config, element-id, etc.) are not implemented.
 
+#[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,13 +41,13 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::QueryResult;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
@@ -372,7 +373,7 @@ struct BoltGraphContext {
     core: Arc<GraphCore>,
     materialization_manifest:
         Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: medulla_isolation::isolation::IsolationLayer,
@@ -732,7 +733,7 @@ async fn begin_transaction(session: &BoltSession) -> Result<BoltTransaction, Bol
     })?;
     let (graph, context) = graph_context(session).await?;
     authorize_cypher(verified, &graph, &context, false)?;
-    let _guard = medulla_server_api::routed_write_coalescer::lock_graph(&graph).await;
+    let _guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
     Ok(BoltTransaction {
         base_snapshot: context.core.snapshot(),
         base_version: context.core.version(),
@@ -1045,7 +1046,7 @@ mod tests {
         Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     ) {
         use medulla_persistence::redb_backend::RedbBackend;
-        use medulla_protocol_types::protocol::GraphType;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
 
         let backend = RedbBackend::open(dir.to_string_lossy().to_string(), 64)
             .expect("open Bolt test backend");
@@ -1467,7 +1468,7 @@ mod tests {
         // `MEDULLA_ENCRYPTION_KEY`, so the two opens must observe the SAME env
         // var value or the reopen panics with "encrypted durable value is missing
         // sealed framing" (or, with a different key, "decryption failed"). Without
-        // this lock, a concurrent `crypto::tests::EnvGuard`-protected test elsewhere in
+        // this lock, a concurrent environment-mutating test elsewhere in
         // the crate can transiently flip that process-global var between the two
         // opens. See `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full
         // mechanism (this was the actual root cause of this test's parallel flake).

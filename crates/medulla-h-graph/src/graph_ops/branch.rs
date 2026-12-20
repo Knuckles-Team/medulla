@@ -23,14 +23,14 @@ use medulla_mutation_types::branch::{
     branch_target_graph, classify, merge_base, validate_branch_name, Branch, BranchMergeReceipt,
     BranchMutationRefusal, BranchRef, BranchWriteReceipt, Head, MergeOutcome, RESERVED_BRANCH_NAME,
 };
-use medulla_persistence::branch_registry_store::{
+use medulla_persistence_auxiliary_stores::branch_registry_store::{
     shared_branch_registry, AppendError, AppendedCommit, BranchCommitInput, BranchCreateError,
     BranchRegistry, CommitPlan, HeadMoveError, HistoryReader, MergeView, MergeWrite, PayloadReader,
 };
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The wire fields of `Method::CreateBranch`.
@@ -114,9 +114,10 @@ fn respond(req_id: u64, outcome: Result<Branch, BranchCreateError>) -> Response 
         Err(BranchCreateError::Refused(code)) => return refuse(req_id, code),
         Err(BranchCreateError::Store(detail)) => return Response::err(req_id, detail),
     };
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CreateBranch>(
-        branch,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::CreateBranch,
+    >(branch)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }
@@ -289,6 +290,8 @@ fn classify_branches(
 /// `up_to_date` writes nothing. A `fast_forward` and a diverged merge both go
 /// through `publish_merge` (R007), which plans the write and answers a
 /// [`publish::MergeStep`]: the router arm applies the plan in one transaction.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub async fn plan_branch_merge(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -356,9 +359,10 @@ pub async fn plan_branch_merge(
 
 /// The served response of a merge receipt.
 pub fn merge_receipt_response(req_id: u64, receipt: BranchMergeReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchMerge>(
-        receipt,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::BranchMerge,
+    >(receipt)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }
@@ -430,6 +434,92 @@ pub async fn resolve_target(
     })
 }
 
+/// The trunk `main` as a read target (MEDULLA-BRANCH-MERGE-R007, MEDULLA-SDLC-R015.4): the
+/// changeset chain the merges into the base graph carried onto it. `main` has such a chain only
+/// once a merge landed on it; before that it is `BRANCH_UNKNOWN`, as it is for a write.
+pub async fn resolve_read_target(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    reference: BranchRef,
+) -> Result<BranchTarget, BranchTargetError> {
+    if reference.name != RESERVED_BRANCH_NAME {
+        return resolve_target(state, verified, reference).await;
+    }
+    if reference.tenant != verified.tenant() {
+        return Err(BranchTargetError::Refused(
+            BranchMutationRefusal::BranchTenantDenied,
+        ));
+    }
+    let registry = {
+        let s = state.read().await;
+        shared_branch_registry(&s).map_err(BranchTargetError::Store)?
+    };
+    let lookup = {
+        let (registry, reference) = (Arc::clone(&registry), reference.clone());
+        let tenant = verified.tenant().to_string();
+        tokio::task::spawn_blocking(move || registry.resolve_live(&reference, &tenant))
+            .await
+            .map_err(|error| BranchTargetError::Store(error.to_string()))?
+            .map_err(BranchTargetError::Store)?
+    };
+    lookup.map_err(BranchTargetError::Refused)?;
+    Ok(BranchTarget {
+        target_graph: reference.graph.clone(),
+        reference,
+        registry,
+    })
+}
+
+/// The trunk `main` as the target of a merge: its registry row is made on the first merge that
+/// lands on it, with the empty chain `<graph>@0` as its head, and its data graph is the base
+/// graph itself (MEDULLA-BRANCH-MERGE-R007).
+pub async fn trunk_target(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    graph: &str,
+) -> Result<BranchTarget, BranchTargetError> {
+    let registry = {
+        let s = state.read().await;
+        shared_branch_registry(&s).map_err(BranchTargetError::Store)?
+    };
+    let reference = BranchRef {
+        tenant: verified.tenant().to_string(),
+        graph: graph.to_string(),
+        name: RESERVED_BRANCH_NAME.to_string(),
+    };
+    let row = medulla_mutation_types::branch::Branch {
+        tenant: reference.tenant.clone(),
+        graph: graph.to_string(),
+        name: RESERVED_BRANCH_NAME.to_string(),
+        base_version: 0,
+        head_commit: format!("{graph}@0"),
+        created_by: verified.principal().to_string(),
+        created_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0),
+        deleted: false,
+    };
+    let made = {
+        let registry = Arc::clone(&registry);
+        tokio::task::spawn_blocking(move || registry.create(&row))
+            .await
+            .map_err(|error| BranchTargetError::Store(error.to_string()))?
+    };
+    match made {
+        Ok(()) | Err(BranchCreateError::Refused(ServerErrorCode::BranchExists)) => {}
+        Err(BranchCreateError::Refused(code)) => {
+            return Err(BranchTargetError::Store(code.as_str().to_string()))
+        }
+        Err(BranchCreateError::Store(detail)) => return Err(BranchTargetError::Store(detail)),
+    }
+    Ok(BranchTarget {
+        target_graph: graph.to_string(),
+        reference,
+        registry,
+    })
+}
+
 impl BranchTarget {
     /// The commit a prior attempt with `batch_id` already appended.
     pub async fn replayed(
@@ -485,7 +575,7 @@ impl BranchTarget {
         tenant: &str,
         repo: &str,
         principal: &str,
-    ) -> Result<Vec<medulla_source_types::source_path_grant::PathGrant>, String> {
+    ) -> Result<Vec<medulla_source_types_machine::source_path_grant::PathGrant>, String> {
         let registry = Arc::clone(&self.registry);
         let (tenant, repo, principal) =
             (tenant.to_string(), repo.to_string(), principal.to_string());
@@ -613,9 +703,10 @@ pub fn invalid_write(req_id: u64, detail: &str) -> Response {
 
 /// The payload of a served branch receipt.
 pub fn receipt_response(req_id: u64, receipt: BranchWriteReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchWrite>(
-        receipt,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::BranchWrite,
+    >(receipt)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }

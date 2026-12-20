@@ -65,9 +65,9 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackSourceApprovalResult, connector_pack::PackSourceApproval,
     connector_pack::PackSourceRegistration,
 };
-use medulla_federation::{federation::ForeignSourceRegistry, federation::SharedForeignSource};
+use medulla_federation_engine::federation::{ForeignSourceRegistry, SharedForeignSource};
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::probe_machine::ProbeRecord,
     medulla_catalog_source_types::probe_machine::ProbeState,
@@ -76,7 +76,7 @@ use {
 use super::foreign_share::{may_use_shared, share_resource, shared_name};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// `(verified owner scope, source name)` — the catalog key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -135,7 +135,7 @@ pub struct ForeignSourceCatalog {
     probe_ended: tokio::sync::Notify,
     /// The destinations a registered source may dial beyond public HTTPS, declared where the
     /// engine is composed. Empty refuses every internal destination.
-    allow: medulla_federation::federation_ssrf::OutboundAllow,
+    allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 /// One registered SQLite file source the capture poll reads
@@ -240,6 +240,13 @@ pub struct OwnedForeignRegistry {
     owner_scope: String,
     cache_salt: String,
     registry: ForeignSourceRegistry,
+    /// The source names this registry bound a completed execution record for,
+    /// when it was built by binding executions ([`ForeignSourceCatalog::bind_registered_many`]);
+    /// `None` for a catalog-driven registry. A host-driven query reads a source
+    /// only through its completed execution record: for such a registry a name
+    /// without a bound record is unreadable even when the caller's catalog
+    /// still resolves it (a registration whose admitted read never completed).
+    bound_executions: Option<std::collections::BTreeSet<String>>,
 }
 
 impl OwnedForeignRegistry {
@@ -249,27 +256,37 @@ impl OwnedForeignRegistry {
         &mut self,
         sources: std::collections::HashMap<
             String,
-            medulla_federation::federation_opt::SourceWatermark,
+            medulla_federation_engine::federation_opt::cache::SourceWatermark,
         >,
     ) {
         self.registry.set_cache_scope(std::sync::Arc::new(
-            medulla_federation::federation_opt::FragmentCacheScope::new(
+            medulla_federation_engine::federation_opt::FragmentCacheScope::new(
                 self.cache_salt.clone(),
                 sources,
             ),
         ));
     }
-    /// Make every name in `names` that this caller's registry cannot resolve read as an
+    /// Make every name in `names` that this query cannot read resolve to an
     /// empty source, and report for each name whether it is readable
-    /// (MEDULLA-CQ-CONN-R090). A name is unreadable when it is absent from the caller's
-    /// owner-scoped catalog and not shared to the caller; an unknown name and another
-    /// owner's name are the same case, so the report never confirms that a source the
-    /// caller cannot see exists. The empty source adds no rows, so the plan keeps its shape.
+    /// (MEDULLA-CQ-CONN-R090). A catalog-driven registry reads a name when it
+    /// is present in the caller's owner-scoped catalog or shared to the caller;
+    /// an unknown name and another owner's name are the same case, so the
+    /// report never confirms that a source the caller cannot see exists. A
+    /// host-driven registry (built by binding completed execution records)
+    /// reads a name only when THIS query bound a completed execution record
+    /// for it: catalog membership alone does not make a name readable there,
+    /// so a source whose admitted, completed host-driven read never happened
+    /// is replaced by an empty table and reported unconnected, never resolved
+    /// live from the catalog. The empty source adds no rows, so the plan
+    /// keeps its shape.
     pub fn exclude_unreadable(&mut self, names: &[String]) -> Vec<(String, bool)> {
         names
             .iter()
             .map(|name| {
-                let readable = self.registry.get(name).is_some();
+                let readable = match &self.bound_executions {
+                    Some(bound) => bound.contains(name),
+                    None => self.registry.get(name).is_some(),
+                };
                 if !readable {
                     self.registry
                         .register_table(name.clone(), std::iter::empty());
@@ -277,6 +294,36 @@ impl OwnedForeignRegistry {
                 (name.clone(), readable)
             })
             .collect()
+    }
+
+    /// Make every name in `names` that is an operation-bound MCP source with no connector
+    /// port to read through resolve to an empty source, and return those names
+    /// (MEDULLA-CQ-CONN-R085.6): a source the caller's catalog registers but the engine has
+    /// no connector to read is listed, not read, so a read that cannot reach the connector
+    /// is reported unconnected instead of refusing the whole statement. Only the `Uql`
+    /// statement, whose answer carries the source coverage block, calls this; a read that
+    /// carries no coverage block (`UnifiedQuery`) keeps refusing `SOURCE_UNREACHABLE`
+    /// (MEDULLA-FEDERATED-QUERY-R073.3).
+    pub fn exclude_portless_mcp(&mut self, names: &[String]) -> Vec<String> {
+        if medulla_federation::federation_opt::mcp::registered_port(self.registry.allow()).is_some()
+        {
+            return Vec::new();
+        }
+        let portless: Vec<String> = names
+            .iter()
+            .filter(|name| {
+                matches!(
+                    self.registry.spec(name.as_str()),
+                    Some(ForeignSourceSpec::Mcp { .. })
+                )
+            })
+            .cloned()
+            .collect();
+        for name in &portless {
+            self.registry
+                .register_table(name.clone(), std::iter::empty());
+        }
+        portless
     }
 
     /// The verified owner (tenant+principal) scope this registry was built for.
@@ -303,7 +350,7 @@ impl OwnedForeignRegistry {
 impl ForeignSourceCatalog {
     /// An empty catalog whose registrations and sources may dial the destinations `allow`
     /// names beyond public HTTPS.
-    pub fn with_allow(allow: medulla_federation::federation_ssrf::OutboundAllow) -> Self {
+    pub fn with_allow(allow: medulla_federation_engine::federation_ssrf::OutboundAllow) -> Self {
         Self {
             allow,
             ..Self::default()
@@ -311,7 +358,7 @@ impl ForeignSourceCatalog {
     }
 
     /// The destinations this catalog's registrations and sources may dial beyond public HTTPS.
-    pub fn allow(&self) -> &medulla_federation::federation_ssrf::OutboundAllow {
+    pub fn allow(&self) -> &medulla_federation_engine::federation_ssrf::OutboundAllow {
         &self.allow
     }
 
@@ -336,7 +383,7 @@ impl ForeignSourceCatalog {
         quota.validate().map_err(|reason| {
             format!(
                 "{}: {reason}",
-                medulla_types::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
             )
         })?;
         validate_search_capability(&spec)?;
@@ -472,6 +519,7 @@ impl ForeignSourceCatalog {
             owner_scope: owner_scope.to_string(),
             cache_salt,
             registry,
+            bound_executions: None,
         }
     }
 
@@ -652,6 +700,15 @@ impl ForeignSourceCatalog {
             descriptors.push(descriptor);
         }
         let mut scoped = self.registry_for(caller, isolation);
+        // This registry is host-driven: `exclude_unreadable` reads a name as
+        // readable only with a bound completed execution record, not from the
+        // caller's catalog membership.
+        scoped.bound_executions = Some(
+            sources
+                .iter()
+                .map(|(_, name, _)| name.clone())
+                .collect::<std::collections::BTreeSet<_>>(),
+        );
         for ((_, _, driver), descriptor) in sources.iter().zip(descriptors) {
             scoped.registry.register_bound_trusted_host(
                 descriptor.name,
@@ -860,7 +917,7 @@ impl ForeignSourceCatalog {
     /// among several principals of the tenant the lowest owner scope (string order)
     /// wins, which makes the choice deterministic.
     pub fn spec_for_tenant(&self, tenant: &str, name: &str) -> Option<ForeignSourceSpec> {
-        let tenant_scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+        let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
         self.entries
             .iter()
             .filter(|entry| entry.key().name == name && entry.value().tenant_scope == tenant_scope)
@@ -956,7 +1013,7 @@ impl ForeignSourceCatalog {
             }
             (state, _) => Err(format!(
                 "SOURCE_UNAVAILABLE: the catalog probe is {}",
-                medulla_types::transition_refused::MachineState::stored(state)
+                medulla_types_contract::transition_refused::MachineState::stored(state)
             )),
         }
     }
@@ -1046,14 +1103,15 @@ impl ForeignSourceCatalog {
             entry.probe.start().map_err(|refused| {
                 format!(
                     "{}: {} {} on {}",
-                    medulla_types::transition_refused::TRANSITION_REFUSED,
+                    medulla_types_contract::transition_refused::TRANSITION_REFUSED,
                     refused.machine,
                     refused.event,
                     refused.from
                 )
             })?;
         }
-        let pool_size = medulla_server_api::knob_config::knobs().foreign_mysql_pool_size as u32;
+        let pool_size =
+            medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
         let read = if postgres.is_some() {
             medulla_plan::postgres_catalog::read_catalog(&dsn, &[], pool_size, &self.allow).await
         } else {
@@ -1078,7 +1136,7 @@ impl ForeignSourceCatalog {
         outcome.map_err(|refused| {
             format!(
                 "{}: {} {} on {}",
-                medulla_types::transition_refused::TRANSITION_REFUSED,
+                medulla_types_contract::transition_refused::TRANSITION_REFUSED,
                 refused.machine,
                 refused.event,
                 refused.from
@@ -1094,10 +1152,10 @@ impl ForeignSourceCatalog {
 /// their own gates still run where they ran before (see the module doc).
 fn verify_outbound_before_register(
     spec: &ForeignSourceSpec,
-    allow: &medulla_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<(), String> {
-    use medulla_server_api::knob_config as knobs;
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_server_api_knob_config::knob_config as knobs;
+    use medulla_types_contract::contract::ServerErrorCode;
     if let ForeignSourceSpec::SqliteFile { path, .. } = spec {
         return verify_file_root(
             path,
@@ -1112,7 +1170,7 @@ fn verify_outbound_before_register(
         let kind = config.validate().map_err(|missing| {
             format!("INVALID_ARGUMENT: warehouse source config invalid: {missing}")
         })?;
-        medulla_federation::warehouse_foreign::check_outbound(config, allow)?;
+        medulla_federation_engine::warehouse_foreign::check_outbound(config, allow)?;
         if kind == medulla_query_types::warehouse_federation::WarehouseSourceKind::DuckDb {
             let path = config
                 .fields
@@ -1151,7 +1209,7 @@ fn verify_outbound_before_register(
             );
         }
         if watermark.is_some() {
-            return Err(medulla_federation::clickhouse_foreign::capture_refusal());
+            return Err(medulla_federation_engine::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
             let is_reference = ["env://", "openbao://"].iter().any(|scheme| {
@@ -1166,11 +1224,13 @@ fn verify_outbound_before_register(
                 );
             }
         }
-        return medulla_federation::clickhouse_foreign::check_outbound(host, *port, *tls, allow);
+        return medulla_federation_engine::clickhouse_foreign::check_outbound(
+            host, *port, *tls, allow,
+        );
     }
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        return medulla_federation::federation_ssrf::check_sql_dsn(dsn, allow);
+        return medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow);
     }
     if let ForeignSourceSpec::Metastore {
         endpoint,
@@ -1180,7 +1240,7 @@ fn verify_outbound_before_register(
     {
         // The destination passes the outbound gate, and the auth reference must be a secret
         // reference, never an inline secret.
-        medulla_federation::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
+        medulla_federation_engine::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
         return medulla_lake::metastore::MetastoreCatalogSpec {
             endpoint: endpoint.clone(),
             database_filter: database_filter.clone(),
@@ -1201,7 +1261,7 @@ fn verify_outbound_before_register(
 fn verify_file_root(
     path: &str,
     roots: &[std::path::PathBuf],
-    denied: medulla_types::contract::ServerErrorCode,
+    denied: medulla_types_contract::contract::ServerErrorCode,
     key: &str,
 ) -> Result<(), String> {
     let Ok(canonical) = std::fs::canonicalize(path) else {
@@ -1334,7 +1394,7 @@ mod tests {
         let catalog = ForeignSourceCatalog::default();
         let in_tenant = |agent: &str, tenant: &str| {
             CarrierAuthority::from_verified(
-                &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                     agent, tenant,
                 ),
             )
@@ -1387,7 +1447,7 @@ mod tests {
             verify_file_root(
                 path,
                 roots,
-                medulla_types::contract::ServerErrorCode::SqliteFileDenied,
+                medulla_types_contract::contract::ServerErrorCode::SqliteFileDenied,
                 "foreign.sqlite.allowed_roots",
             )
         };
@@ -1589,7 +1649,7 @@ mod tests {
         fn an_allowed_sql_destination_still_registers() {
             let a = carrier("agent-a");
             let catalog = ForeignSourceCatalog::with_allow(
-                medulla_federation::federation_ssrf::OutboundAllow::from_entries([
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
                     "127.0.0.1:5432",
                 ]),
             );

@@ -4,7 +4,7 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
-use crate::writer_reply::await_writer_reply;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 
 // ── Sharded K-way durable writer (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable) ────────────────────────────
 //
@@ -22,21 +22,6 @@ use crate::writer_reply::await_writer_reply;
 // the same canonical `graph-<n>.redb` naming contract, including `graph-0.redb` for
 // K=1. K is FIXED per persist-dir once created: `reconcile_shard_layout` validates
 // and honors the current on-disk layout (changing K needs an offline migration).
-
-/// Stable FNV-1a routing of a graph's sanitized fname to a shard index (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
-/// Deterministic across processes/restarts (NOT `DefaultHasher` randomness) — a graph
-/// MUST resolve to the same shard every boot or its durable rows become unreachable.
-pub fn shard_index(graph_fname: &str, k: usize) -> usize {
-    if k <= 1 {
-        return 0;
-    }
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in graph_fname.as_bytes() {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    (hash % k as u64) as usize
-}
 
 /// Run one blocking closure PER shard CONCURRENTLY on the blocking pool and collect
 /// their results in shard order (CONCEPT:AU-KG.backend.roadmap-f-parallel-cross, roadmap F — parallel cross-shard read
@@ -58,6 +43,16 @@ where
         );
     }
     Ok(out)
+}
+
+/// Parse the `MEDULLA_REDB_SHARDS` override text: a count clamped to `1..=MAX_SHARD_COUNT`, or
+/// `None` when it is not a number (the auto-sizing then decides). Split from the environment
+/// read so a test supplies the text instead of mutating the process environment.
+pub fn parse_shard_count_override(raw: &str) -> Option<usize> {
+    raw.trim()
+        .parse::<usize>()
+        .ok()
+        .map(|n| n.clamp(1, medulla_store::redb_layout::MAX_SHARD_COUNT))
 }
 
 /// Resolve the shard count K (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
@@ -93,10 +88,12 @@ pub fn resolve_shard_count() -> usize {
         );
         return groups as usize;
     }
-    if let Ok(v) = std::env::var("MEDULLA_REDB_SHARDS") {
-        if let Ok(n) = v.trim().parse::<usize>() {
-            return n.clamp(1, medulla_store::redb_layout::MAX_SHARD_COUNT);
-        }
+    if let Some(n) = std::env::var("MEDULLA_REDB_SHARDS")
+        .ok()
+        .as_deref()
+        .and_then(parse_shard_count_override)
+    {
+        return n;
     }
     #[cfg(any(test, feature = "test-support"))]
     {
@@ -564,7 +561,7 @@ impl DeadlineSender {
                 self.stats.record_refused_full();
                 format!(
                     "{}: redb commit queue stayed full for {} ms; nothing was enqueued, retry with backoff",
-                    medulla_types::contract::ServerErrorCode::CommitQueueFull.as_str(),
+                    medulla_types_contract::contract::ServerErrorCode::CommitQueueFull.as_str(),
                     self.timeout.as_millis()
                 )
             }

@@ -41,6 +41,7 @@ DIMENSIONS = 8
 REVISION = "1"
 _MODALITIES = ("text", "image", "audio", "video")
 _TEXT_TO_TEXT = {"query": "text", "target": "text"}
+_TEXT_TO_IMAGE = {"query": "text", "target": "image"}
 
 
 def space(
@@ -128,14 +129,20 @@ def test_missing_embedding_shortfall_and_refusals(start_medulla_server) -> None:
         finally:
             cl.tenants.delete(other)
 
-        # A graph whose space is pinned to another revision than the registered encoder.
+        # A pair the declared space does not bind refuses before ranking:
+        # EMBEDDING_SPACE_INCOMPATIBLE is pair_allowed's (R039.1.2) — both sides of a
+        # pair must bind one identity tuple — and a single-modality space (no
+        # bindings) binds no pair. A revision the registry does not carry refuses
+        # QUERY_ENCODER_UNAVAILABLE instead (R039.1.3), which case one asserts.
         mismatched = f"multimodal-mismatch-{uuid.uuid4().hex[:8]}"
         cl.tenants.create(mismatched)
         try:
             put(cl, mismatched, "d", {"type": "Doc"}, hashed("d"))
-            declare(cl, mismatched, space(revision="2", digest="space-digest-b"))
+            unbound = space(digest="space-digest-b")
+            unbound["modalities"] = []
+            declare(cl, mismatched, unbound)
             with pytest.raises(EngineResponseError) as incompatible:
-                unified(cl, mismatched, _ranked_ops("entry", 4), _TEXT_TO_TEXT)
+                unified(cl, mismatched, _ranked_ops("entry", 4), _TEXT_TO_IMAGE)
             assert "EMBEDDING_SPACE_INCOMPATIBLE" in str(incompatible.value)
         finally:
             cl.tenants.delete(mismatched)

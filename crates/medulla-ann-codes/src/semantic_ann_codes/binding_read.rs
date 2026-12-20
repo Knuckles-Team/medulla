@@ -38,7 +38,7 @@ impl SemanticCodeStore {
     /// catalog lookup over at most the filter's validated entity set. A filter
     /// must never be silently ignored: source visibility and revision are
     /// proven from durable source-progress rows before the binding is returned.
-    pub(crate) fn binding_matches_filter(
+    pub fn binding_matches_filter(
         &self,
         filter: &SemanticIndexFilter,
     ) -> Result<bool, SemanticCodeError> {

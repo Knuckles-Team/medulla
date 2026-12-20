@@ -18,6 +18,7 @@ name = "medulla_geo"
 # minimal and folds cleanly into the `geo` serving tiers. serde_json (already linked
 # workspace-wide) backs ONLY the GeoJSON reader/writer, behind the `geo-io` feature.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 serde = { version = "1.0", features = ["derive"] }
 # The one `GeoTaskMachine` the task status runs on (MEDULLA-FEDERATED-QUERY-R738.8); `kernels` layer over the `contract` layer.
 medulla-types = { path = "../medulla-types" }

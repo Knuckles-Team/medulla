@@ -1,11 +1,11 @@
 //! The graph-scoped route of `LineageIngest` (MEDULLA-UNIFIED-DATA-PLANE-R702.3).
 //!
 //! It arrives after graph ACL, tenant binding, lazy-open and placement lookup,
-//! lowers one drained batch with `medulla_h_ingest::lineage` and commits it
+//! lowers one drained batch with `medulla_h_ingest_served::lineage` and commits it
 //! through the existing ChangeEnvelope authority, exactly like
 //! `EnrichDocument`.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Drain, lower and commit one served batch of lineage events.
@@ -13,7 +13,7 @@ pub async fn route_lineage_ingest(
     ctx: GraphOpRouting<'_>,
     events: Vec<medulla_catalog_source_types::lineage::LineageEvent>,
 ) -> Response {
-    use medulla_h_ingest::lineage;
+    use medulla_h_ingest_served::lineage;
     let core = ctx.core;
     let known_edge = |source: &str, target: &str| core.has_edge(source, target);
     let lowered = lower(&ctx, events, &known_edge).await;
@@ -26,19 +26,16 @@ pub async fn route_lineage_ingest(
     }
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &lineage::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => respond(committed.id, receipt),
@@ -51,9 +48,9 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::LineageIngest>(
-            receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::LineageIngest,
+        >(receipt),
     )
 }
 
@@ -70,7 +67,7 @@ async fn lower(
     ),
     String,
 > {
-    use medulla_h_ingest::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
+    use medulla_h_ingest_served::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
     #[cfg(feature = "federation")]
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let core = ctx.core;
@@ -89,42 +86,46 @@ async fn lower(
         };
         return lineage::handle_lineage_ingest(events, known_edge, &none);
     }
+    // A build without attached catalogs holds no catalog to resolve a statement against: every
+    // batch that carries SQL is refused, so it needs neither the query seam nor the caller.
+    #[cfg(not(feature = "federation"))]
+    let derive =
+        |_: &str, _: medulla_catalog_source_types::lineage::LineageDialect, _: &str, _: &str| {
+            Err::<medulla_catalog_source_types::lineage::LineageResult, _>(
+                ColumnDeriveFailure::Refused(
+                    "LINEAGE_CATALOG_MISSING: this build holds no attached catalogs".to_string(),
+                ),
+            )
+        };
+    #[cfg(feature = "federation")]
     let seam = medulla_server_ops::api::query_txn::query_seam(ctx.state).await;
+    #[cfg(feature = "federation")]
     let state = ctx.state.read().await;
+    #[cfg(feature = "federation")]
     let carrier = ctx
         .read_authority
         .as_ref()
         .and_then(|authority| authority.carrier());
+    #[cfg(feature = "federation")]
     let derive = |sql: &str, dialect, source: &str, target: &str| {
         let seam = seam.as_ref().ok_or_else(|| {
             ColumnDeriveFailure::Refused("ENGINE_UNAVAILABLE: no query seam installed".to_string())
         })?;
-        #[cfg(feature = "federation")]
-        let catalog = {
-            let carrier = carrier.ok_or_else(|| {
-                ColumnDeriveFailure::Refused(
-                    "ACCESS_DENIED: column lineage needs a verified caller".to_string(),
-                )
+        let carrier = carrier.ok_or_else(|| {
+            ColumnDeriveFailure::Refused(
+                "ACCESS_DENIED: column lineage needs a verified caller".to_string(),
+            )
+        })?;
+        let catalog = state
+            .foreign_sources()
+            .catalog_read(carrier, source)
+            .map_err(|refusal| {
+                if refusal.starts_with("SCHEMA_DRIFT") {
+                    ColumnDeriveFailure::Refused(refusal)
+                } else {
+                    ColumnDeriveFailure::Refused(format!("LINEAGE_CATALOG_MISSING: {refusal}"))
+                }
             })?;
-            state
-                .foreign_sources()
-                .catalog_read(carrier, source)
-                .map_err(|refusal| {
-                    if refusal.starts_with("SCHEMA_DRIFT") {
-                        ColumnDeriveFailure::Refused(refusal)
-                    } else {
-                        ColumnDeriveFailure::Refused(format!("LINEAGE_CATALOG_MISSING: {refusal}"))
-                    }
-                })?
-        };
-        #[cfg(not(feature = "federation"))]
-        let catalog = {
-            let _ = (&state, carrier, source);
-            return Err(ColumnDeriveFailure::Refused(
-                "LINEAGE_CATALOG_MISSING: this build holds no attached catalogs".to_string(),
-            ));
-        };
-        #[cfg(feature = "federation")]
         seam.derive_column_lineage(sql, dialect, &catalog, target)
             .map_err(|error| match error {
                 medulla_catalog_source_types::lineage::LineageError::Parse(ref detail)

@@ -4,7 +4,7 @@ use crate::physical::root::is_retired_prototype_table;
 use crate::recovery::evidence::{
     copy_table, HashSnapshot, StrictRecoveryEvidence, StrictTableEvidence,
 };
-use crate::tables::open_declared_ledger_tables;
+use medulla_storage_recovery::tables::open_declared_ledger_tables;
 use redb::{
     Key, ReadTransaction, ReadableTable, TableDefinition, TableHandle, Value, WriteTransaction,
 };
@@ -34,10 +34,10 @@ const JOB_TABLES_STR: [TableDefinition<'static, &str, &str>; 3] = [
 /// `not_before_ms` beside a six-variant `state`; the records of the current layout are one
 /// state with its data (`analytics_job_records`). The definition stays only so the offline
 /// upgrade can hash, convert and delete the table of a `JOBS_BEFORE_JOB_MACHINE` file.
-pub(crate) const ANALYTICS_JOBS_BEFORE_JOB_MACHINE: TableDefinition<'static, &str, &[u8]> =
+pub const ANALYTICS_JOBS_BEFORE_JOB_MACHINE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_jobs");
 /// The current analytics-job record table.
-pub(crate) const ANALYTICS_JOB_RECORDS: TableDefinition<'static, &str, &[u8]> =
+pub const ANALYTICS_JOB_RECORDS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_job_records");
 const JOB_META: TableDefinition<'static, &str, u64> =
     TableDefinition::new("analytics_job_scheduler_meta");
@@ -54,14 +54,14 @@ const BY_DEADLINE: TableDefinition<'static, (i64, &str), ()> =
 const CANCELLATION: TableDefinition<'static, &str, ()> =
     TableDefinition::new("analytics_job_cancellation_reconcile");
 /// (tenant, queue) to (queued, running) task counts (MEDULLA-INGEST-WORKER-R001.4.1).
-pub(crate) const TASK_QUEUE_TOTALS: TableDefinition<'static, (&str, &str), (u64, u64)> =
+pub const TASK_QUEUE_TOTALS: TableDefinition<'static, (&str, &str), (u64, u64)> =
     TableDefinition::new("analytics_job_task_queue_totals");
 /// (tenant, queue, created_at_ms, job id) of every non-terminal task.
 /// One parked ingest task per task id: the canonical JSON of its `DeadLetterItem`
 /// (MEDULLA-INGEST-WORKER-R001.9).
-pub(crate) const TASK_DEAD_LETTERS: TableDefinition<'static, &str, &[u8]> =
+pub const TASK_DEAD_LETTERS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_job_task_dead_letters");
-pub(crate) const TASK_QUEUE_OLDEST: TableDefinition<'static, (&str, &str, i64, &str), ()> =
+pub const TASK_QUEUE_OLDEST: TableDefinition<'static, (&str, &str, i64, &str), ()> =
     TableDefinition::new("analytics_job_task_queue_oldest");
 const STATECHARTS: [TableDefinition<'static, &str, &[u8]>; 2] = [
     TableDefinition::new("statechart_defs"),
@@ -73,12 +73,11 @@ const TS_ROWS: [TableDefinition<'static, &str, &[u8]>; 2] = [
     TableDefinition::new("series_meta"),
     TableDefinition::new("series_projection_state"),
 ];
-pub(crate) const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("kv");
+pub const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("kv");
 /// The retired KV-cache cold table. No current layout declares it: the cache's cold rung
 /// is a namespace of the `kv` table. The definition stays only so the offline upgrade can
 /// hash and delete the table of a `KV_BEFORE_NAMESPACE_COLD` file.
-pub(crate) const KV_COLD: TableDefinition<'static, &[u8], &[u8]> =
-    TableDefinition::new("eg_kvcache_cold");
+pub const KV_COLD: TableDefinition<'static, &[u8], &[u8]> = TableDefinition::new("eg_kvcache_cold");
 const PATH_INDEX: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("path_index");
 /// The ANN code buffers of one semantic index generation.
 ///
@@ -133,7 +132,7 @@ pub const SQL_ANN_DIRTY: TableDefinition<'static, (&str, u64), u64> =
 pub const SQL_EDGE_INDEXES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("__sql_edge_indexes__");
 /// The table catalog: table name -> MessagePack `TableSchema`.
-pub(crate) const SQL_CATALOG: TableDefinition<'static, &str, &[u8]> =
+pub const SQL_CATALOG: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("__sql_catalog__");
 const SQL_STR_BYTES: [TableDefinition<'static, &str, &[u8]>; 7] = [
     SQL_CATALOG,
@@ -150,7 +149,7 @@ const SQL_STR_STR: [TableDefinition<'static, &str, &str>; 2] = [
 ];
 const SQL_ROWS: TableDefinition<'static, (&str, u64), &[u8]> = TableDefinition::new("__sql_rows__");
 /// The per-table physical rowid allocator: table name -> next rowid.
-pub(crate) const SQL_SEQ: TableDefinition<'static, &str, u64> = TableDefinition::new("__sql_seq__");
+pub const SQL_SEQ: TableDefinition<'static, &str, u64> = TableDefinition::new("__sql_seq__");
 /// Named sequences (MEDULLA-ENGINE-PARITY-R013.1/R013.2): four `u64` entries per
 /// sequence (`start`, `increment`, `cache`, `high_mark`) under
 /// [`sequence_row_key`]. A `SERIAL` column draws its values from
@@ -563,7 +562,9 @@ macro_rules! visit_owner_tables {
                 $visit!(CAPABILITY_REWARD);
                 $visit!(DECISION_RETRY_ALLOWANCES);
             }
-            OwnerLayout::BranchRegistry => $visit!(crate::owner::branch_registry::BRANCH_REGISTRY),
+            OwnerLayout::BranchRegistry => {
+                $visit!(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)
+            }
             OwnerLayout::RetrievalState => $visit!(crate::owner::retrieval_state::DOC_STATE),
             OwnerLayout::SchedulerConfig => {
                 $visit!(crate::owner::scheduler_config::SCHEDULER_CONFIG)
@@ -572,7 +573,7 @@ macro_rules! visit_owner_tables {
                 $visit!(crate::owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS)
             }
             OwnerLayout::ObserveStartup => {
-                $visit!(crate::owner::observe_startup::OBSERVE_STARTUP_REPORT)
+                $visit!(medulla_storage_recovery::owner::observe_startup::OBSERVE_STARTUP_REPORT)
             }
         }
     }};
@@ -592,7 +593,10 @@ pub(crate) fn open_declared_owner_tables(
     Ok(())
 }
 
-pub(crate) fn validate_declared_owner_tables(
+/// Prove every declared owner table of `layout` opens under `rtx`, after checking the owner
+/// registry agrees with the table contract. The white-box storage suite calls this across
+/// the crate edge.
+pub fn validate_declared_owner_tables(
     rtx: &ReadTransaction,
     layout: OwnerLayout,
 ) -> Result<(), String> {
@@ -635,7 +639,7 @@ where
     M: IntoIterator,
     M::Item: redb::MultimapTableHandle,
 {
-    let expected = crate::tables::ledger_table_names()
+    let expected = medulla_storage_recovery::tables::ledger_table_names()
         .into_iter()
         .chain(owner_table_names(layout).iter().copied())
         .map(str::to_string)
@@ -763,7 +767,7 @@ pub(crate) fn predecessor_evidence(
     let mut rows = 0;
     macro_rules! hash_predecessor {
         ($table:expr) => {{
-            if crate::tables::ledger_table_names().contains(&$table.name())
+            if medulla_storage_recovery::tables::ledger_table_names().contains(&$table.name())
                 || owner_tables.contains(&$table.name())
             {
                 let (count, fingerprint) = source.hash_table(&mut hasher, $table)?;
@@ -776,7 +780,7 @@ pub(crate) fn predecessor_evidence(
             }
         }};
     }
-    crate::tables::visit_ledger_tables!(hash_predecessor);
+    medulla_storage_recovery::visit_ledger_tables!(hash_predecessor);
     let ledger_rows = rows;
     visit_owner_tables!(layout, hash_predecessor);
     // A predecessor may still carry a table the current layout retired.
@@ -844,7 +848,7 @@ pub(crate) fn renamed_owner_table_names(
 /// Snapshot providers use this projection to bind their static section
 /// manifest without duplicating the mutation-store registry.
 pub fn declared_table_names(layout: OwnerLayout) -> Vec<&'static str> {
-    let mut names = crate::tables::ledger_table_names();
+    let mut names = medulla_storage_recovery::tables::ledger_table_names();
     names.extend_from_slice(owner_table_names(layout));
     names.sort_unstable();
     names
@@ -946,7 +950,7 @@ pub fn owner_table_names(layout: OwnerLayout) -> &'static [&'static str] {
         OwnerLayout::TenantCatalog => &["tenant_catalog"],
         OwnerLayout::NodeInfo => &["node_info", "node_info_meta"],
         OwnerLayout::ClusterHierarchy => &["cluster_hierarchy"],
-        OwnerLayout::GraphShard => crate::owner::graph_shard::GRAPH_SHARD_TABLES,
+        OwnerLayout::GraphShard => medulla_storage_schema::graph_shard::GRAPH_SHARD_TABLES,
         OwnerLayout::AgentLibrary => &[
             "agent_library",
             "agent_library_heads",
@@ -986,8 +990,8 @@ pub(crate) fn is_mutation_authority_marker(name: &str) -> bool {
     is_known_mutation_table(name) || is_retired_prototype_table(name)
 }
 
-pub(crate) fn is_known_mutation_table(name: &str) -> bool {
-    crate::tables::ledger_table_names().contains(&name)
+pub fn is_known_mutation_table(name: &str) -> bool {
+    medulla_storage_recovery::tables::ledger_table_names().contains(&name)
         || owner_layouts()
             .iter()
             .any(|layout| owner_table_names(*layout).contains(&name))
@@ -1033,13 +1037,13 @@ fn validate_owner_registry_equality_uncached() -> Result<(), String> {
 /// The ledger tables get the same K/V-vs-contract cross-check the owner tables
 /// already had. Without it, a wrong `key_type_id`/`value_type_id` string in
 /// `contract.rs` silently shifts the layout digest instead of failing.
-pub(crate) fn validate_ledger_registry_types() -> Result<(), String> {
+pub fn validate_ledger_registry_types() -> Result<(), String> {
     macro_rules! check {
         ($table:expr) => {{
             validate_ledger_type($table)?;
         }};
     }
-    crate::tables::visit_ledger_tables!(check);
+    medulla_storage_recovery::visit_ledger_tables!(check);
     Ok(())
 }
 
@@ -1078,7 +1082,7 @@ where
 }
 
 /// Every layout, in registry order (the lineage module's one list).
-pub(crate) fn owner_layouts() -> [OwnerLayout; 23] {
+pub fn owner_layouts() -> [OwnerLayout; 23] {
     crate::owner::lineage::ALL_LAYOUTS
 }
 

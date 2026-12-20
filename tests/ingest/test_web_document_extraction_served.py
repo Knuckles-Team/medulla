@@ -29,12 +29,25 @@ async def _claim_extraction(
     client: Any, worker: str, document_id: str
 ) -> list[dict[str, Any]]:
     """Every claimable extraction task of `document_id` (the queue is shared by the
-    tenant)."""
+    tenant).
+
+    A worker that holds a live claim is handed that claim again (a claim whose
+    response was lost is replayed to the same worker), so each claimed task is
+    acked before the next claim, as a worker does when it has finished one."""
     claimed: list[dict[str, Any]] = []
     while (task := await _claim(client, worker)) is not None:
         envelope = json.loads(task["payload_ref"])
         if envelope["corpus_key"] == document_id:
             claimed.append({"task": task, "envelope": envelope})
+        await client._send(
+            "TaskQueueAck",
+            {
+                "task_id": task["task_id"],
+                "worker_id": worker,
+                "outcome": "Succeeded",
+                "detail": "",
+            },
+        )
     return claimed
 
 

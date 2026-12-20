@@ -6,7 +6,7 @@
 //! with `TRANSITION_REFUSED`. `Degraded` carries a typed [`DegradeReason`] in the graph's
 //! record. The edges D01 to D12 are in `specs/engine-observability/data-model.md`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

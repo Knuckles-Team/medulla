@@ -148,7 +148,7 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use parking_lot::RwLock;
 
 /// A shared, cheaply-cloneable handle to one in-process engine's graph
@@ -271,6 +271,11 @@ mod py {
     use super::authority::EmbeddedAuthority;
     use super::errors::map_engine_error;
     use super::{create_graph, new_registry, resolve_core, SharedRegistry};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::{
+        stamp_one, NodeWriter, OwnerStamp,
+    };
+    use medulla_types::tenant_identity::tenant_scope_of;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
 
@@ -378,19 +383,54 @@ mod py {
         /// AddNode — ONE batched call, no return payload (mirrors the wire
         /// `Method::AddNode`). `properties_msgpack` is the SAME MessagePack
         /// encoding `NodeClient.add` already produces client-side
-        /// (`msgpack.packb`) for the socket transport — this boundary never
-        /// decodes it, it is stored (and later returned) exactly as given,
-        /// byte-for-byte identical to what the out-of-process path stores.
+        /// (`msgpack.packb`) for the socket transport. When this engine carries
+        /// a caller and tenant, the shared writer stamp (MEDULLA-IDENTITY-R760.6)
+        /// fills the node's missing tenant and owner before the blob is stored;
+        /// a supplied stamp is preserved, never replaced.
+        #[pyo3(signature = (graph, node_id, properties_msgpack, agent_id=None))]
         fn add_node(
             &self,
             py: Python<'_>,
             graph: String,
             node_id: String,
             properties_msgpack: Vec<u8>,
+            agent_id: Option<String>,
         ) -> PyResult<()> {
             let registry = self.registry.clone();
+            let authority = self.authority.clone();
             py.detach(move || {
                 let core = resolve_core(&registry, &graph).map_err(map_engine_error)?;
+                let mut method = Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                };
+                if let (Some(caller), Some(tenant)) = (
+                    agent_id.as_deref().or(authority.agent_id()),
+                    authority.tenant(),
+                ) {
+                    method = stamp_one(
+                        method,
+                        &NodeWriter {
+                            principal: Some(caller),
+                            tenant: &tenant_scope_of(tenant),
+                            owner: if authority.isolation().is_system(caller) {
+                                OwnerStamp::Never
+                            } else {
+                                OwnerStamp::Always
+                            },
+                        },
+                    );
+                }
+                let Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                    ..
+                } = method
+                else {
+                    return Err(map_engine_error(
+                        "INVALID_ARGUMENT: AddNode stamp changed method",
+                    ));
+                };
                 core.add_node(node_id, properties_msgpack);
                 Ok(())
             })

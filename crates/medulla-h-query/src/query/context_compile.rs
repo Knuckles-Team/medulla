@@ -13,11 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::retrieval_round::{reranker_binding, RerankerBinding};
 use super::*;
-use medulla_decision_types::decision::context_bundle::{
+use medulla_decision_run_types::decision::context_bundle::{
     BundleKey, Citation, ContextBundle, ContextBundleRequest, ContextMode, DroppedReason,
     DroppedRecord, ExcludedItem, ExclusionReason, ProofEdge, MAX_TOP_N,
 };
-use medulla_exec::access_check::{
+use medulla_exec_incremental::access_check::{
     filter_hits, AccessCache, AccessHit, AccessMode, DropReason, MAX_CACHE_TTL_MS,
 };
 use medulla_h_query_read::query::access_port::ForeignAccessCheckPort;
@@ -334,20 +334,28 @@ fn arm_scores(
 /// bundle is never cached: its answer is only as fresh as the check).
 struct Compiled {
     bundle: ContextBundle,
+    /// Only the result cache reads it: a bundle with a read-time check is never cached.
+    #[cfg(feature = "result-cache")]
     cacheable: bool,
+}
+
+/// The caller-scoped inputs of one compile: who asks, under which policy
+/// digest, with which access and federation settings and champion curve.
+/// Bundled so `run_compile` stays at three arguments.
+struct CompileCall<'a> {
+    tenant: &'a str,
+    principal: &'a str,
+    policy_digest: &'a str,
+    access: ForeignAccessCheckPort,
+    curve: Option<&'a RerankCurve>,
 }
 
 fn run_compile(
     core: &GraphCore,
     request: &ContextBundleRequest,
-    tenant: &str,
-    principal: &str,
-    policy_digest: &str,
-    access_servers: BTreeMap<String, String>,
-    federation_allow: Vec<String>,
-    curve: Option<&RerankCurve>,
+    mut call: CompileCall<'_>,
 ) -> Result<Compiled, Refusal> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bytes_per_token = knobs.context_facts_bytes_per_token;
     let revision = core.version();
     let declared = match request.agent_ref.as_deref() {
@@ -382,19 +390,14 @@ fn run_compile(
             })
         })
         .collect();
+    #[cfg(feature = "result-cache")]
     let cacheable = hits.iter().all(|h| h.mode == AccessMode::Synced);
     let mut cache = AccessCache::new(MAX_CACHE_TTL_MS);
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let filtered = filter_hits(
-        hits,
-        principal,
-        &mut ForeignAccessCheckPort::new(access_servers, federation_allow),
-        &mut cache,
-        now_ms,
-    );
+    let filtered = filter_hits(hits, call.principal, &mut call.access, &mut cache, now_ms);
     let mut pre_excluded = Vec::new();
     let mut unchecked_dropped = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
@@ -450,7 +453,7 @@ fn run_compile(
     let rerank = (!request.query_text.trim().is_empty()).then(|| RerankInputs {
         query: request.query_text.clone(),
         rerank_k: usize::try_from(knobs.retrieval_rerank_k).unwrap_or(usize::MAX),
-        curve: curve.cloned(),
+        curve: call.curve.cloned(),
         docs: nodes
             .iter()
             .filter_map(|(id, node)| {
@@ -468,9 +471,9 @@ fn run_compile(
             .collect(),
     });
     let inputs = CompileInputs {
-        tenant: tenant.to_string(),
+        tenant: call.tenant.to_string(),
         graph_revision: revision,
-        policy_digest: policy_digest.to_string(),
+        policy_digest: call.policy_digest.to_string(),
         rankings,
         pre_excluded,
         unchecked_dropped,
@@ -509,7 +512,11 @@ fn run_compile(
     })?;
     let mut bundle = bundle;
     bundle.scope_digest = scope_digest;
-    Ok(Compiled { bundle, cacheable })
+    Ok(Compiled {
+        bundle,
+        #[cfg(feature = "result-cache")]
+        cacheable,
+    })
 }
 
 /// The identity of the scorer the rerank stage will run with: the bound
@@ -530,8 +537,8 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
     // The verified carrier tenant: the partition decision state is served from.
     let tenant = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
-        .map(medulla_server_api::carrier::CarrierAuthority::tenant_scope)?
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .map(medulla_server_api_knob_config::carrier::CarrierAuthority::tenant_scope)?
         .to_string();
     let store = ctx.state.read().await.agent_library()?;
     let scorer = effective_scorer();
@@ -552,7 +559,7 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
         }
     };
     let scale =
-        f64::from(medulla_decision_types::decision::statistical::retrieval_calibration::PPM);
+        f64::from(medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM);
     let knots = fitted
         .curve
         .knots
@@ -711,8 +718,10 @@ pub(crate) async fn handle_context_compile(
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
 
-    let access_servers = access_check_servers(ctx).await;
-    let federation_allow = ctx.state.read().await.federation_allow.clone();
+    let access = ForeignAccessCheckPort::new(
+        access_check_servers(ctx).await,
+        ctx.state.read().await.federation_allow.clone(),
+    );
     let core = Arc::clone(ctx.core);
     let principal = ctx.caller.to_string();
     let worker_tenant = tenant.clone();
@@ -721,12 +730,13 @@ pub(crate) async fn handle_context_compile(
         run_compile(
             &core,
             &worker_request,
-            &worker_tenant,
-            &principal,
-            &policy,
-            access_servers,
-            federation_allow,
-            curve.as_ref(),
+            CompileCall {
+                tenant: &worker_tenant,
+                principal: &principal,
+                policy_digest: &policy,
+                access,
+                curve: curve.as_ref(),
+            },
         )
     })
     .await;

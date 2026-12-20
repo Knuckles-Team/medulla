@@ -8,15 +8,15 @@
 //! claims the reader may see, grounds the question in their statements and cites each sentence. A
 //! question nothing grounds is an abstention, `NO_GROUNDED_CLAIMS`. Nothing is written.
 
+use medulla_decision_run_types::decision::knob_families::participant::default_u64;
+use medulla_decision_run_types::participant_memory::{ParticipantAnswer, ParticipantQuestion};
 use medulla_decision_stats_records::decision::participant_card::confidence_ppm;
-use medulla_decision_types::decision::knob_families::participant::default_u64;
 use medulla_decision_types::decision::record::outcome::{AbstainReason, RefusalSurface};
-use medulla_decision_types::participant_memory::{ParticipantAnswer, ParticipantQuestion};
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::coordination::ParticipantReadAsk;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_protocol_types_result_contract::result_contract::coordination::ParticipantReadAsk;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::claims::ClaimRecord,
     medulla_decision_statistical_types::claims::EvidenceChannel,
@@ -103,7 +103,7 @@ async fn ask(
         );
     }
     let tenant = verified.tenant();
-    let core = super::claims::participants_of(state, graph).await;
+    let core = medulla_h_decide_commit::decide::claims::participants_of(state, graph).await;
     let exists = |slug: &_| {
         core.as_ref()
             .is_some_and(|core| participant_exists(core, tenant, slug))
@@ -130,7 +130,7 @@ async fn ask(
     };
     let reader = medulla_epistemic::claims::ReaderView::of(view.observer, sessions);
     let persist_dir = { state.read().await.persist_dir.clone() };
-    let claims = super::claims::served::ClaimStore::open(
+    let claims = medulla_h_decide_commit::decide::claims::served::ClaimStore::open(
         persist_dir.as_deref(),
         tenant,
         &verified.principal_persistence_id(),

@@ -11,13 +11,13 @@ license = "MIT"
 name = "medulla_epistemic"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # Bottom of the DAG: the stored typed model + Distribution value.
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 # The GraphView snapshot the propagation walk runs over (read-only, off-lock).
-medulla-core = { path = "../medulla-core" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 # The conjugate Bayesian backend — `probabilistic::bayesian_update` IS the
 # ConfidenceModel numeric core (rides medulla-compute's pure `reasoning` feature, no heavy dep).
@@ -39,6 +39,7 @@ tracing = { version = "0.1", optional = true }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-work-types = { path = "../medulla-work-types" }
@@ -75,7 +76,7 @@ epistemic-tms = ["dep:tracing", "medulla-types/epistemic", "medulla-query-types/
 # default, deliberately NOT folded into any tier aggregate (pi/node/full) — it is a
 # capability-discovery/testing seam, not a serving feature. `cargo test -p
 # medulla-epistemic --features contract` runs the suite.
-contract = ["dep:medulla-modality", "medulla-compute-assemble/contract", "medulla-core/contract", "medulla-graph-core/contract"]
+contract = ["dep:medulla-modality", "medulla-compute-assemble/contract", "medulla-graph-core/contract"]
 # EPI-P3-3 — calibrated probabilistic + causal reasoning: a linear structural
 # causal model (SCM) over named variables supporting genuine do-calculus
 # interventions (graph surgery — cut incoming edges, don't just condition),
@@ -93,7 +94,7 @@ epistemic-causal = []
 # an evidence node inside an `explain_belief` proof tree the actor cannot see. Pulls
 # in `medulla-core/security` (where `RowVisibility`/`can_see_row` live); OFF by default so
 # a plain build links neither. See `src/redact.rs`.
-epistemic-redaction = ["medulla-core/security", "medulla-isolation/security", "medulla-graph-core/security"]
+epistemic-redaction = ["medulla-isolation/security", "medulla-graph-core/security"]
 # X-1 (CONCEPT:MEDULLA-X1) — the multimodal evidence-graph spine + citation resolver:
 # lets an `:Evidence` node (the SAME typed-node-by-convention `:Claim`/`:Evidence`
 # shape this crate's own module docs describe) carry one complete, governed

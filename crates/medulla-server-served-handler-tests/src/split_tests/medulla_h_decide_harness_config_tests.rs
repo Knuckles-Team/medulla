@@ -6,19 +6,20 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
+use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_run_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 use medulla_decision_types::decision::statistical::harness_config::{
     ActionSpace, HarnessConfigAnswer, HarnessPart, PlanScaffold,
 };
-use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
 };
-use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,
@@ -1014,7 +1015,7 @@ fn effective_request(
 async fn allowlist_narrows_tool_subset() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let cfg = Cfg::default();
-    let scope = medulla_server_api::carrier::tenant_scope_of(TENANT);
+    let scope = medulla_types::tenant_identity::tenant_scope_of(TENANT);
     let (h, asked) = config_fixture(&cfg).await;
     // Without a profile the cheapest cover is tool-a + tool-b.
     let plain = decided(&h, asked.clone()).await;
@@ -1179,7 +1180,7 @@ async fn allowlist_narrows_tool_subset() {
 async fn profile_ref_without_access_is_refused() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let cfg = Cfg::default();
-    let scope = medulla_server_api::carrier::tenant_scope_of(TENANT);
+    let scope = medulla_types::tenant_identity::tenant_scope_of(TENANT);
     let (h, asked) = config_fixture(&cfg).await;
 
     let own = assistant_profile("prof-own", "decider", &["tool-b", "tool-c"], no_hints());

@@ -21,10 +21,10 @@ use medulla_index_types::managed_index::IndexBlock;
 use medulla_index_types::managed_index::IndexBlockReason;
 
 use super::{lock, read, write, AnnIndexStatus, AnnLimits, AnnSlot, DurableMark};
-use crate::tables::ann_plan::AnnIndexPlan;
-use crate::tables::ann_plan::AnnMethod;
 use crate::tables::store::GenerationWrite;
 use crate::tables::TableStore;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnMethod;
 
 /// Extensions fold at most this fraction (as a divisor) of a generation's rows
 /// before the next refresh rebuilds it from a full snapshot.

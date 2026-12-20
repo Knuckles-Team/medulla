@@ -3,7 +3,7 @@
 use medulla_decision_types::decision::context_package::{
     ContextPackageBudget, ContextPackageCandidate, ContextPackageErrorCode, ContextPackageRequest,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{effective_capacity, lower, select, select_with};
 

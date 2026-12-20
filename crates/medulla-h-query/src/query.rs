@@ -7,19 +7,56 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
-#[cfg(feature = "query")]
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+#[cfg(all(feature = "query", feature = "security"))]
 use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::result_contract::{query as query_results, MethodResult};
+use medulla_protocol_types::result_contract::query as query_results;
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
 
 use medulla_h_query_read::query::*;
+// The query-handler foundation lives in the partition crate
+// (MEDULLA-CONTRACT-R077.3); this crate names those modules from the owning
+// crate, behind the same gates each module is built under
+// (MEDULLA-SDLC-R021.8).
+#[cfg(feature = "query")]
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+use medulla_h_query_read_explain_handlers::query::base::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::column_lineage::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::corpus_retrieve::*;
+use medulla_h_query_read_explain_handlers::query::explain_handlers::*;
+#[cfg(any(
+    feature = "epistemic-tms",
+    feature = "evidence-graph",
+    feature = "epistemic-causal"
+))]
+#[cfg(feature = "federation")]
+use medulla_h_query_read_explain_handlers::query::foreign_leg::*;
+#[cfg(all(feature = "query", feature = "result-cache"))]
+#[cfg(feature = "graphql")]
+use medulla_h_query_read_explain_handlers::query::graphql::*;
+use medulla_h_query_read_explain_handlers::query::overlay::*;
+use medulla_h_query_read_explain_handlers::query::planning::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::schema_projections::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::segment_filter::*;
+#[cfg(all(feature = "query", feature = "federation", feature = "rdf"))]
+use medulla_h_query_read_explain_handlers::query::source_coverage::*;
+use medulla_h_query_read_explain_handlers::query::sql_catalog::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::sql_read::*;
+#[cfg(feature = "query")]
+use medulla_h_query_read_explain_handlers::query::standards::*;
 
 #[cfg(all(feature = "query", feature = "ann-redb"))]
 mod bookmark_relations;
@@ -56,7 +93,6 @@ mod viewport;
 
 pub use dispatch::try_handle;
 pub use dispatch::{try_handle_with_policy, PolicyAwareQuery};
-pub use stored_query::{catalog_query_head_nodes, catalog_query_seed_nodes, seed_catalog_queries};
 
 #[cfg(feature = "query")]
 pub(crate) use context_compile::handle_context_compile;
@@ -65,6 +101,8 @@ pub(crate) use context_search::handle_context_search;
 #[cfg(feature = "query")]
 pub(crate) use indexless::handle_indexless_retrieve;
 pub(crate) use nl::*;
+#[cfg(feature = "query")]
+pub use retrieval_round::bind_reranker_from;
 #[cfg(feature = "query")]
 pub(crate) use retrieval_round::handle_retrieval_round;
 #[cfg(feature = "query")]
@@ -124,8 +162,12 @@ pub mod current_auth_test_support {
     #[cfg(feature = "redb")]
     pub(super) fn open_test_backend(dir: String) -> Arc<dyn PersistenceBackend> {
         Arc::new(
-            medulla_persistence::redb_backend::RedbBackend::open(dir, 4096)
-                .expect("open test redb backend"),
+            medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+                dir,
+                4096,
+                &medulla_kernel::crypto::test_at_rest_config(),
+            )
+            .expect("open test redb backend"),
         )
     }
 
@@ -165,8 +207,8 @@ pub mod current_auth_test_support {
         pub(in super::super) use medulla_identity_core_types::acl::AgentRole;
         pub(in super::super) use medulla_protocol_types::protocol::Method;
         pub(in super::super) use medulla_protocol_types::protocol::Request;
-        pub(in super::super) use medulla_protocol_types::protocol::Response;
-        pub(in super::super) use medulla_protocol_types::protocol::ResultPayload;
+        pub(in super::super) use medulla_protocol_types_result_contract::support_04::Response;
+        pub(in super::super) use medulla_protocol_types_result_contract::support_04::ResultPayload;
         pub(in super::super) use medulla_server_api::state::ServerState;
         pub(in super::super) use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
         pub(in super::super) use std::sync::Arc;
@@ -1017,7 +1059,7 @@ mod dispatch_write_tests {
     /// Decode a `Raw(QueryResult)` write/read response into `(columns, rows)` where each
     /// row is the decoded `Vec<serde_json::Value>` cell list.
     fn query_result(resp: &Response) -> (Vec<String>, Vec<Vec<serde_json::Value>>) {
-        let qr: medulla_protocol_types::protocol::QueryResult =
+        let qr: medulla_protocol_types_result_contract::support_01::QueryResult =
             rmp_serde::from_slice(&raw(resp)).expect("QueryResult");
         let rows = qr
             .rows
@@ -1663,20 +1705,9 @@ mod txn_ryow_dispatch_tests {
         //
         // A second, layered requirement: the cross-modal handler-commit path seals
         // its transaction recovery plan (`medulla_h_txn::txn::seal_txn_recovery_plan`),
-        // which fail-closed REQUIRES `MEDULLA_ENCRYPTION_KEY` to be configured —
-        // the SAME seal requirement `redb_backend::tests::cm_dir` already documents and
-        // provisions for its own cross-modal ACID tests. Mirror that exact pattern (a
-        // `std::sync::Once`-guarded env var set, since it is process-global).
-        // The `Once` below sets a process-global env var, and `MEDULLA_
-        // ENCRYPTION_KEY` must then stay stable for the rest of this test (a
-        // `RedbBackend` resolves+caches its cipher ONCE at `open()`, called right
-        // below). Both callers of `state()` (`in_txn_cross_modal_ryow`,
-        // `commit_makes_txn_writes_visible_off_txn`) hold `medulla_kernel::crypto::
-        // acquire_test_env_lock()` for their ENTIRE body — see that lock's doc — so
-        // this `Once` always fires (or, after the first caller, is a no-op check)
-        // inside that held lock. Do NOT also acquire the lock here: `std::sync::
-        // Mutex` is not reentrant, and the caller already holds it.
-        medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
+        // which fail-closed REQUIRES an at-rest key to be configured. `open_test_backend`
+        // opens the store under `medulla_kernel::crypto::test_at_rest_config()`, so the key
+        // is injected into the store and the process environment is never touched.
         persisted_state(SECRET, current_isolation())
     }
 
@@ -1888,8 +1919,8 @@ mod txn_ryow_dispatch_tests {
 // isolated unit tests.
 #[cfg(all(test, feature = "evidence-graph", feature = "alignment"))]
 mod evidence_resolver_wiring_tests {
-    use super::explain_evidence_wire;
     use medulla_graph_core::graph::GraphCore;
+    use medulla_h_query_read_explain_handlers::query::explain_wire_b::explain_evidence_wire;
     use medulla_server_blob::blob::stream::stream_blob_put;
     use medulla_server_blob::blob::ChunkStore;
     use medulla_server_blob::blob::RedbChunkStore;

@@ -1,18 +1,18 @@
 //! Re-drive the graph projection of a connector's current committed pack head.
 
-use medulla_catalog_types::{connector_pack::PackEntryKind, connector_pack::PackProjectionState};
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
+use medulla_catalog_types::{connector_pack::PackEntryKind, connector_pack::PackProjectionState};
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::admin::connector_pack::reproject::surface;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-use medulla_persistence_records::connector_pack::projection::ConnectorPackProjectionPlan;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]
-use medulla_persistence_records::connector_pack::projection::PackProjectionBody;
-use medulla_protocol_types::protocol::Response;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::PackProjectionBody;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]
 use medulla_server_blob::blob::BlobStateExt;
 use std::sync::Arc;
@@ -39,13 +39,18 @@ pub(crate) fn is_retryable_projection_error(error: &str) -> bool {
 /// Test seam: for each named connector, the number of its next projection body
 /// reads that report the chunk store unavailable. One entry per connector, so
 /// tests that inject different connectors never overwrite each other.
-#[cfg(all(test, feature = "redb", feature = "blob", feature = "shacl"))]
-pub(crate) static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<
-    std::collections::BTreeMap<String, u32>,
-> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl"
+))]
+pub static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::graph_schema::PackProjectionDocuments;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 
 pub(crate) async fn serve(
     state: &Arc<RwLock<ServerState>>,
@@ -103,6 +108,12 @@ pub(crate) async fn project_head(
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
 ) -> Result<medulla_catalog_types::connector_pack::PackImportReceipt, String> {
+    // The one place the pack administration role is defined for every projection path
+    // (MEDULLA-TYPED-PACKS-R074.1): the worker and `ConnectorPack.Reproject` both pass here.
+    if let Err(error) = crate::connector_pack_projection::pack_admin::ensure_defined(state).await {
+        let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
+        return Err(record_projection_failure(store, &context, plan, &error));
+    }
     let documents = match materialize_current_projection(state, plan).await {
         Ok(documents) => documents,
         Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
@@ -208,7 +219,7 @@ async fn materialize_current_projection(
     state: &Arc<RwLock<ServerState>>,
     plan: &ConnectorPackProjectionPlan,
 ) -> Result<PackProjectionDocuments, String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         use medulla_kernel::lock_recovery::LockRecovery;
         let mut inject = INJECT_BLOB_UNAVAILABLE.lock_or_panic("injected blob failure");
@@ -365,7 +376,7 @@ fn projection_documents_from_store(
             PackEntryKind::ExternalSchema => (&mut external_schemas, &mut external_length),
             PackEntryKind::Resource
                 if body.uri
-                    == medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI =>
+                    == medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI =>
             {
                 declaration = Some(text.to_string());
                 continue;
@@ -464,7 +475,7 @@ mod tests {
     use super::*;
     use medulla_server_blob::blob::engine_bodies::EngineBody;
     use medulla_server_blob::blob::store::ChunkStore as _;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use sha2::{Digest as _, Sha256};
 
     fn body(bytes: &[u8]) -> EngineBody {
@@ -563,5 +574,24 @@ mod tests {
             projection_error_code("unstructured failure"),
             "PACK_PROJECTION_FAILED"
         );
+    }
+}
+
+/// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl"
+))]
+pub mod test_access {
+    pub use super::INJECT_BLOB_UNAVAILABLE;
+
+    /// The closed list of retryable projection failure codes.
+    pub const RETRYABLE_PROJECTION_CODES: &[&str] = super::RETRYABLE_PROJECTION_CODES;
+
+    /// Whether a projection failure carries a retryable code.
+    pub fn is_retryable_projection_error(error: &str) -> bool {
+        super::is_retryable_projection_error(error)
     }
 }

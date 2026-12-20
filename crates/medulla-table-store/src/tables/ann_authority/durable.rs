@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::generation::{AnnGeneration, AnnGraph, IvfSpace};
-use crate::tables::ann_plan::AnnIndexPlan;
-use crate::tables::ann_plan::AnnMethod;
 use crate::tables::store::{AnnChangedRows, StoredGeneration};
 use crate::tables::TableStore;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnMethod;
 
 /// Largest payload one generation may restore from.
 const MAX_PAYLOAD_BYTES: u64 = 16 * 1024 * 1024 * 1024;

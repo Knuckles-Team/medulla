@@ -64,8 +64,11 @@ pub fn work_item_identity_mismatch(
     medulla_store::redb_store::property_string(pre_props, "node_type") != "WorkItem"
         || medulla_store::redb_store::property_string(pre_props, "kind")
             != work_item_kind_name(DevelopmentLaneWorkItemKind::Lifecycle)
-        || medulla_store::redb_store::property_string(pre_props, "tenant") != hold.tenant_ref
-        || !medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(
+        || medulla_store::redb_store::property_string(
+            pre_props,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ) != hold.tenant_ref
+        || !medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
             medulla_store::redb_store::property_string(pre_props, "status"),
         )
 }
@@ -190,7 +193,9 @@ pub fn transition_work_item_terminal_hold(
     }
 
     let terminal =
-        medulla_work_types::work_item_machine::WorkItemStatus::is_terminal_text(next_status);
+        medulla_work_types_orchestration::work_item_machine::WorkItemStatus::is_terminal_text(
+            next_status,
+        );
     if !terminal {
         return Err(ACTIVE_HOLD_REQUIRES_TERMINAL_WORK_ITEM.to_string());
     }
@@ -262,7 +267,9 @@ pub fn transition_terminal_hold(
     global_policy_revision: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    if !medulla_work_types::work_item_machine::WorkItemStatus::is_terminal_text(terminal_state) {
+    if !medulla_work_types_orchestration::work_item_machine::WorkItemStatus::is_terminal_text(
+        terminal_state,
+    ) {
         return Err("development lane terminal state is invalid".to_string());
     }
     let retained = row

@@ -30,25 +30,25 @@ pub fn commit_work_item_result_precheck(
     fencing_token: u64,
     now_ms: u64,
 ) -> Option<
-    medulla_protocol_types::result_contract::coordination::WorkItemTransition<
-        medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome,
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
     >,
-> {
-    if property_string(props, "tenant") != tenant {
+>{
+    if property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Missing,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
             None,
         ));
     }
     if super::machine::is_terminal_row(props) {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Noop,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Noop,
             Some(work_item_id),
         ));
     }
     if !commit_work_item_lease_is_valid(props, worker_id, lease_epoch, fencing_token, now_ms) {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Fenced,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Fenced,
             Some(work_item_id),
         ));
     }
@@ -68,7 +68,9 @@ pub fn commit_work_item_apply_status(
     fencing_token: u64,
     now_s: f64,
 ) -> Result<&'static str, String> {
-    use medulla_work_types::work_item_machine::{CommitOutcome, WorkItemEvent, WorkItemFacts};
+    use medulla_work_types_orchestration::work_item_machine::{
+        CommitOutcome, WorkItemEvent, WorkItemFacts,
+    };
     let commit = CommitOutcome::from_commit(outcome, retryable).ok_or_else(|| {
         "CommitWorkItemResult outcome must be succeeded, failed, or cancelled".to_string()
     })?;
@@ -162,12 +164,12 @@ pub fn commit_work_item_release_downstream(
         // W01: the last open dependency cleared.
         if count == 0
             && super::machine::stored_status(&child_props)?
-                == medulla_work_types::work_item_machine::WorkItemStatus::Submitted
+                == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
         {
             let facts = super::machine::row_facts(&child_props, now_s, false);
             super::machine::fire(
                 &mut child_props,
-                medulla_work_types::work_item_machine::WorkItemEvent::DepsSatisfied,
+                medulla_work_types_orchestration::work_item_machine::WorkItemEvent::DepsSatisfied,
                 &facts,
             )?;
         }
@@ -192,7 +194,8 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
     pub now_ms: u64,
     pub outcome_extension:
         Option<&'args medulla_result_types::outcome_bundle::TerminalOutcomeExtension>,
-    pub run_completion: Option<&'args medulla_work_types::run_completion::RunCompletionInput>,
+    pub run_completion:
+        Option<&'args medulla_work_types_orchestration::run_completion::RunCompletionInput>,
     pub batch_id: &'args str,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub transitions:
@@ -222,7 +225,7 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
 
 pub fn apply_commit_work_item_result_row(
     input: CommitWorkItemResultInput<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let current = input
         .nodes
         .get((input.graph, input.work_item_id))?
@@ -230,7 +233,7 @@ pub fn apply_commit_work_item_result_row(
         .transpose()?;
     let Some(bytes) = current else {
         return commit_transition_result(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Missing,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
             None,
         ))
         .map(Some);
@@ -305,7 +308,7 @@ pub fn apply_commit_work_item_result_row(
     record_outcome_refs(&mut props, committed_status, input.outcome_extension)?;
     if let Some(completion) = input.run_completion {
         use sha2::{Digest, Sha256};
-        let payload = medulla_work_types::run_completion::RunCompletionPayload {
+        let payload = medulla_work_types_orchestration::run_completion::RunCompletionPayload {
             completion: completion.clone(),
             tenant: input.tenant.into(),
             work_item_id: input.work_item_id.into(),
@@ -316,11 +319,11 @@ pub fn apply_commit_work_item_result_row(
         };
         let bytes = rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?;
         props.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_BATCH.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH.into(),
             input.batch_id.into(),
         );
         props.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_DIGEST.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST.into(),
             hex::encode(Sha256::digest(&bytes)).into(),
         );
     }
@@ -356,7 +359,7 @@ pub fn apply_commit_work_item_result_row(
                     committed_status,
                     receipt_nodes: &extension.receipt_nodes,
                     workflow: props
-                        .get(medulla_work_types::work_item_read::WORK_ITEM_ROW_WORKFLOW)
+                        .get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_WORKFLOW)
                         .and_then(|value| serde_json::from_value(value.clone()).ok()),
                 },
                 input.nodes,
@@ -374,7 +377,7 @@ pub fn apply_commit_work_item_result_row(
         }
     }
     commit_transition_result(
-        medulla_protocol_types::result_contract::coordination::WorkItemTransition {
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
             outcome: declared_commit_status(committed_status)?,
             work_item_id: Some(input.work_item_id.to_string()),
             lease_epoch: Some(input.lease_epoch),
@@ -540,14 +543,14 @@ fn record_outcome_refs(
     committed_status: &str,
     extension: Option<&medulla_result_types::outcome_bundle::TerminalOutcomeExtension>,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_OUTCOME_DIGEST, work_item_read::WORK_ITEM_OUTCOME_REF,
         work_item_read::WORK_ITEM_TOOL_CALL_REFS, work_item_read::WORK_ITEM_TRACE_REF,
     };
     let Some(extension) = extension.filter(|_| committed_status != "retry_scheduled") else {
         return Ok(());
     };
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_EVENT_BATCH, work_item_read::WORK_ITEM_EVENT_DIGEST,
     };
     use sha2::{Digest, Sha256};
@@ -589,7 +592,7 @@ struct ReceiptRowsInput<'a> {
     committed_status: &'a str,
     receipt_nodes: &'a [medulla_result_types::outcome_bundle::ReceiptNode],
     /// The workflow the work item row recorded at submit (MEDULLA-TYPED-PACKS-R108.6).
-    workflow: Option<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    workflow: Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 }
 
 /// The property of a `RunTrace` receipt node that carries its [`RunTraceRecord`]
@@ -599,7 +602,7 @@ const RUN_TRACE_FIELD: &str = "run_trace";
 fn run_trace_invalid(detail: impl std::fmt::Display) -> String {
     format!(
         "{}: {detail}",
-        medulla_types::contract::ServerErrorCode::RunTraceInvalid.as_str()
+        medulla_types_contract::contract::ServerErrorCode::RunTraceInvalid.as_str()
     )
 }
 
@@ -758,7 +761,7 @@ fn apply_receipt_rows(
         for edge in &projection.edges {
             let props = rmp_serde::to_vec_named(&serde_json::json!({
                 "relationship": edge.edge_type,
-                "tenant": input.tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
             }))
             .map_err(|error| error.to_string())?;
             let sealed = crypto.seal(&props);
@@ -779,7 +782,10 @@ fn stamp_class(properties_msgpack: &[u8], tenant: &str, class: &str) -> Result<V
     let mut properties: std::collections::BTreeMap<String, serde_json::Value> =
         rmp_serde::from_slice(properties_msgpack).map_err(|error| error.to_string())?;
     properties.insert("node_type".into(), class.into());
-    properties.insert("tenant".into(), tenant.into());
+    properties.insert(
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+        tenant.into(),
+    );
     rmp_serde::to_vec_named(&properties).map_err(|error| error.to_string())
 }
 
@@ -796,7 +802,7 @@ pub const RUN_TRACE_WORKFLOW_DIGEST: &str = "workflow_content_digest";
 fn stamp_run_trace(
     properties_msgpack: &[u8],
     tenant: &str,
-    workflow: Option<&medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    workflow: Option<&medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 ) -> Result<Vec<u8>, String> {
     let stamped = stamp_class(properties_msgpack, tenant, "RunTrace")?;
     let mut properties: std::collections::BTreeMap<String, serde_json::Value> =
@@ -843,7 +849,7 @@ fn write_child_of_edge(
     };
     let props = rmp_serde::to_vec_named(&serde_json::json!({
         "relationship": "child_of",
-        "tenant": input.tenant,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
     }))
     .map_err(|error| error.to_string())?;
     let sealed = crypto.seal(&props);
@@ -1136,10 +1142,12 @@ mod tests {
         }
     }
 
-    fn status_of(payload: medulla_protocol_types::protocol::ResultPayload) -> String {
+    fn status_of(
+        payload: medulla_protocol_types_result_contract::support_04::ResultPayload,
+    ) -> String {
         let value: serde_json::Value = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
-            medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
                 rmp_serde::from_slice(&bytes).unwrap()
             }
             other => panic!("unexpected commit payload {other:?}"),

@@ -19,7 +19,7 @@ pytestmark = pytest.mark.no_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 MACHINE_FILES = sorted(
-    (ROOT / "crates" / "medulla-source-types" / "src" / "machine").glob("*.rs")
+    (ROOT / "crates" / "medulla-source-types-machine" / "src" / "machine").glob("*.rs")
 ) + [ROOT / "crates" / "medulla-pyengine" / "src" / "machine.rs"]
 PUBLIC_FN = re.compile(r"^\s*pub fn (\w+)", re.MULTILINE)
 TEST_MODULE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub )?mod \w+ \{")
@@ -79,7 +79,7 @@ def test_every_new_symbol_has_a_production_caller() -> None:
 @pytest.mark.spec("MEDULLA-MACHINE-R008")
 def test_the_vocabulary_and_the_functions_are_registered() -> None:
     schema_sources = (
-        ROOT / "crates/medulla-graph-core/src/graph/schema_sources.rs"
+        ROOT / "crates/medulla-graph-schema-sources/src/lib.rs"
     ).read_text(encoding="utf-8")
     assert "machine-v1.ttl" in schema_sources
     assert "machine-v1.shapes.ttl" in schema_sources

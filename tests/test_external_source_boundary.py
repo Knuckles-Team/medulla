@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import psycopg
 import pytest
@@ -12,6 +13,27 @@ ENGINE_ROWS = 100_000
 OUTSIDE_ROWS = 10_000
 SELECTED_ROWS = 100
 SOURCE = "ext_join_source"
+
+# The engine rows commit as BatchUpdate chunks: one AddNode RPC per row is one
+# full-image commit staging per row, and 100 000 individual commits are
+# O(graph^2) work that outlives the test timeout.
+SEED_CHUNK = 25_000
+
+
+def _seed_rows(client: Any) -> None:
+    """Seed the engine-side rows of the join through BatchUpdate."""
+    for start in range(0, ENGINE_ROWS, SEED_CHUNK):
+        stop = min(start + SEED_CHUNK, ENGINE_ROWS)
+        client.lifecycle.batch_update(
+            [
+                {
+                    "op": "add_node",
+                    "id": f"row:{index}",
+                    "properties": {"type": "Row", "ordinal": index},
+                }
+                for index in range(start, stop)
+            ]
+        )
 
 
 def _seed_outside(dsn: str) -> None:
@@ -35,9 +57,8 @@ def _stage_clauses(report: dict) -> list[str]:
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R019.3")
 def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
     _seed_outside(outside_postgres_dsn)
-    for index in range(ENGINE_ROWS):
-        clean_graph.nodes.add(f"row:{index}", {"type": "Row", "ordinal": index})
-    clean_graph.register_foreign_source(
+    _seed_rows(clean_graph)
+    clean_graph.query.register_foreign_source(
         SOURCE,
         {
             "Sql": {
@@ -49,7 +70,7 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
         },
     )
 
-    report = clean_graph.uql(
+    report = clean_graph.query.uql(
         f"PROFILE MATCH (:Row) |> FOREIGN SCAN '{SOURCE}' JOIN |> WHERE k = 'hit' "
         "|> RETURN id"
     )

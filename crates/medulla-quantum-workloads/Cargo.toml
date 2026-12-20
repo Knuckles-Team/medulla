@@ -32,7 +32,6 @@ name = "medulla_quantum_workloads"
 medulla-uql = { path = "../medulla-uql", features = ["query"] }
 medulla-types = { path = "../medulla-types" }
 medulla-core = { path = "../medulla-core" }
-medulla-plan = { path = "../medulla-plan", features = ["query"] }
 medulla-quantum-core = { path = "../medulla-quantum-core" }
 medulla-quantum-gates = { path = "../medulla-quantum-gates" }
 medulla-quantum-sim = { path = "../medulla-quantum-sim" }
@@ -47,6 +46,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]

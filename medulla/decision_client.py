@@ -641,9 +641,11 @@ def process_plan_request(
 
 
 def _json_value(value: Any) -> Any:
-    """A ``serde_json::Value`` as the engine encodes it: object keys sorted."""
+    """A ``serde_json::Value`` as the engine encodes it: object keys in the
+    order the caller sent them (the workspace builds ``serde_json`` with
+    ``preserve_order``, so a map keeps its insertion order, not a sorted one)."""
     if isinstance(value, Mapping):
-        return {key: _json_value(value[key]) for key in sorted(value)}
+        return {key: _json_value(item) for key, item in value.items()}
     if isinstance(value, list):
         return [_json_value(item) for item in value]
     return value
@@ -2825,9 +2827,12 @@ async def record_measured_fact(
         idempotency_key=f"measured-fact:{model_profile_ref}:{field}:{evaluation_id}",
     )
     payload = result.payload
+    # The publish commits an AgentComponentCommittedResult: the committed entry
+    # rides under `component` (the sibling graph/template committed results name
+    # their entry the same way), not under a bare `entry` key.
     return MeasuredFactRecorded(
         component_id=model_profile_ref,
-        entry_revision=payload["entry"]["entry_revision"],
+        entry_revision=payload["component"]["entry_revision"],
         replayed=False,
     )
 

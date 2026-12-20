@@ -40,7 +40,7 @@
       "id": "postiz.q2",
       "kind": "cross",
       "question": "Which Postiz posts promote a campaign that Listmonk also sent, and which got the better engagement?",
-      "uql": "LET s0 = FOREIGN SCAN 'postiz-agent'; LET s1 = FOREIGN SCAN 'listmonk-api'; JOIN s0, s1",
+      "uql": "LET s0 = FOREIGN SCAN 'postiz-agent'; LET s1 = FOREIGN SCAN 'listmonk-api'; JOIN s0, s1 |> LIMIT 100000",
       "sources": [
         "postiz-agent",
         "listmonk-api"

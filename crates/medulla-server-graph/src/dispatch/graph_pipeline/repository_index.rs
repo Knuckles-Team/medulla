@@ -42,7 +42,7 @@ type IndexScope = Box<medulla_ingestion_types::ingestion_wire::IndexRepositorySc
 fn validate_scope_paths(
     scope: &medulla_ingestion_types::ingestion_wire::IndexRepositoryScope,
 ) -> Result<(), String> {
-    use super::super::request_boundary::preflight::validate_ast_logical_path;
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::validate_ast_logical_path;
     let versions = scope.file_versions.iter().map(|item| item.path.as_str());
     let removed = scope
         .tombstones
@@ -79,6 +79,7 @@ struct AcceptFollow {
     delta: Vec<(medulla_source_types::source_changeset::Changeset, u64)>,
     #[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
     source: Option<crate::dispatch::changeset_lifecycle::BranchChain>,
+    #[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
     branch: String,
 }
 
@@ -99,10 +100,10 @@ async fn branch_changesets(
     use medulla_source_types::source_changeset::decode_changeset;
     let registry = {
         let guard = ctx.state.read().await;
-        medulla_persistence::branch_registry_store::shared_branch_registry(&guard)?
+        medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(&guard)?
     };
     let reference = medulla_mutation_types::branch::BranchRef {
-        tenant: ctx.tenant_scope.to_string(),
+        tenant: ctx.verified_context.tenant().to_string(),
         graph: ctx.graph_name.to_string(),
         name: branch.to_string(),
     };
@@ -177,6 +178,7 @@ async fn branch_changesets(
 }
 
 /// Decode, validate and parse+project one scoped batch (off the reactor).
+/// The Err variant is boxed — clippy::result_large_err under the 1.100.1 pin.
 #[cfg(feature = "ast")]
 async fn index_scoped(
     ctx: GraphOpRouting<'_>,
@@ -187,9 +189,11 @@ async fn index_scoped(
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
     ),
-    Response,
+    Box<Response>,
 > {
-    use super::super::request_boundary::preflight::{ast_input_limits, decode_ast_sources};
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
+        ast_input_limits, decode_ast_sources,
+    };
     let req_id = ctx.req_id;
     // Entries are content-keyed: one path may name several blobs (EH-280).
     let files = decode_ast_sources(&files_msgpack, ast_input_limits())
@@ -216,7 +220,7 @@ async fn index_scoped(
         ..
     } = branch_changesets(&ctx, &branch_name, &stored_specs)
         .await
-        .map_err(|error| Response::err(req_id, error))?;
+        .map_err(|error| Box::new(Response::err(req_id, error)))?;
     #[cfg(all(feature = "redb", feature = "blob"))]
     let follow = AcceptFollow {
         delta: changesets
@@ -229,9 +233,7 @@ async fn index_scoped(
     #[cfg(not(all(feature = "redb", feature = "blob")))]
     let follow = {
         let _ = &seqs;
-        AcceptFollow {
-            branch: branch_name.clone(),
-        }
+        AcceptFollow::default()
     };
     // MEDULLA-SCM-R006: the generation this full index leaves; the next changeset chains
     // from the branch head.
@@ -300,7 +302,7 @@ async fn index_scoped(
             Ok::<_, String>((result, files, scope.repository_id.clone()))
         })
         .await?
-        .map_err(|error| Response::err(req_id, error))?;
+        .map_err(|error| Box::new(Response::err(req_id, error)))?;
     let refs = admit_repository_sources(ctx, &repository_id, &files).await?;
     attach_content_refs(&mut result, &refs);
     Ok((result, follow))
@@ -335,11 +337,14 @@ async fn index_scoped(
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
     ),
-    Response,
+    Box<Response>,
 > {
     let req_id = ctx.req_id;
     let _ = (files_msgpack, scope);
-    Err(Response::err(req_id, "AST feature not enabled".to_string()))
+    Err(Box::new(Response::err(
+        req_id,
+        "AST feature not enabled".to_string(),
+    )))
 }
 
 /// Admit source bytes as one tenant/repository-scoped CAS owner transaction.
@@ -350,7 +355,7 @@ async fn admit_repository_sources(
     ctx: GraphOpRouting<'_>,
     repository_id: &str,
     files: &[(String, Vec<u8>)],
-) -> Result<std::collections::BTreeMap<String, (String, u64)>, Response> {
+) -> Result<std::collections::BTreeMap<String, (String, u64)>, Box<Response>> {
     use sha2::{Digest, Sha256};
     let Some(blob) = ctx.state.read().await.blob_cursors().cloned() else {
         return Ok(Default::default());
@@ -361,7 +366,7 @@ async fn admit_repository_sources(
         .iter()
         .map(
             |(_, bytes)| medulla_server_blob::blob::engine_bodies::EngineBody {
-                sha256: medulla_types::contract::Digest256::from_bytes(
+                sha256: medulla_types_contract::contract::Digest256::from_bytes(
                     Sha256::digest(bytes).into(),
                 ),
                 body: bytes.clone(),
@@ -377,8 +382,8 @@ async fn admit_repository_sources(
         )
     })
     .await
-    .map_err(|error| Response::err(ctx.req_id, error.to_string()))?
-    .map_err(|error| Response::err(ctx.req_id, error))?;
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error.to_string())))?
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error)))?;
     Ok(stored
         .into_iter()
         .map(|body| {
@@ -395,17 +400,20 @@ async fn admit_repository_sources(
     _ctx: GraphOpRouting<'_>,
     _repository_id: &str,
     _files: &[(String, Vec<u8>)],
-) -> Result<std::collections::BTreeMap<String, (String, u64)>, Response> {
+) -> Result<std::collections::BTreeMap<String, (String, u64)>, Box<Response>> {
     Ok(Default::default())
 }
 
 /// Whether this exact write-set was already committed to the graph.
-async fn already_committed(ctx: &GraphOpRouting<'_>, envelope_id: &str) -> Result<bool, Response> {
+async fn already_committed(
+    ctx: &GraphOpRouting<'_>,
+    envelope_id: &str,
+) -> Result<bool, Box<Response>> {
     let Some(persistence) = ctx.persistence.as_ref() else {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             ctx.req_id,
             "branch-aware repository indexing requires durable persistence",
-        ));
+        )));
     };
     persistence
         .read_change_envelope(
@@ -414,25 +422,85 @@ async fn already_committed(ctx: &GraphOpRouting<'_>, envelope_id: &str) -> Resul
         )
         .await
         .map(|record| record.is_some())
-        .map_err(|error| Response::err(ctx.req_id, error))
+        .map_err(|error| Box::new(Response::err(ctx.req_id, error)))
+}
+
+/// The graph version a write stamps as its expectation: the authoritative
+/// scope version the kernel compares it against, never the serving projection
+/// alone (MEDULLA-DURABLE-KERNEL-R031.2.1). The read first accounts a durable
+/// commit the projection missed, so the stamp and the projection agree. A build
+/// without durable persistence has no other authority than the projection.
+pub async fn stamped_graph_version(
+    persistence: Option<
+        &std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
+    >,
+    graph_name: &str,
+    core: &medulla_graph_core::graph::GraphCore,
+) -> Result<u64, String> {
+    match persistence {
+        Some(persistence) => {
+            medulla_server_api::batch_compile::authoritative_graph_version(
+                persistence,
+                &medulla_kernel::persist::sanitize(graph_name),
+                core,
+            )
+            .await
+        }
+        None => Ok(core.version()),
+    }
 }
 
 /// The verified coordinates an engine-lowered envelope commits under, shared
-/// by the repository-index and document-enrichment routes.
-pub fn commit_context<'a>(
+/// by the repository-index and document-enrichment routes. Its graph version
+/// is the authoritative stamp of [`stamped_graph_version`].
+pub async fn commit_context<'a>(
     ctx: &GraphOpRouting<'a>,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-) -> medulla_h_ingest_repository::repository_index::IndexCommitContext<'a> {
-    medulla_h_ingest_repository::repository_index::IndexCommitContext {
-        request_id: ctx.req_id,
-        graph_name: ctx.graph_name,
-        tenant_scope: ctx.tenant_scope,
-        verified: ctx.verified_context,
-        graph_version: ctx.core.version(),
-        placement_epoch,
-        fencing_token,
-    }
+) -> Result<medulla_h_ingest_repository::repository_index::IndexCommitContext<'a>, String> {
+    let graph_version =
+        stamped_graph_version(ctx.persistence.as_ref(), ctx.graph_name, ctx.core).await?;
+    Ok(
+        medulla_h_ingest_repository::repository_index::IndexCommitContext {
+            request_id: ctx.req_id,
+            graph_name: ctx.graph_name,
+            tenant_scope: ctx.tenant_scope,
+            verified: ctx.verified_context,
+            graph_version,
+            placement_epoch,
+            fencing_token,
+        },
+    )
+}
+
+/// Commit a write set the engine lowered itself as one labelled ChangeEnvelope.
+///
+/// The envelope carries the graph version the route read, so that version is read under
+/// the graph write lock and the apply reuses the same guard: a commit landing between the
+/// read and the apply (the batch's own follow-on enrichment, another writer) must not
+/// refuse the batch with a `WRITE_CONFLICT` its caller never chose and cannot correct
+/// (MEDULLA-UNIFIED-DATA-PLANE-R651.6).
+pub async fn commit_labelled_write_set(
+    ctx: GraphOpRouting<'_>,
+    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    placement_epoch: u64,
+    fencing_token: Option<u64>,
+) -> Response {
+    let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
+    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
+        &commit_ctx,
+        write_set,
+        labels,
+    ) {
+        Ok(envelope) => envelope,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
+    crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope).await
 }
 
 /// Parse, project and durably commit one scoped `IndexRepository` batch.
@@ -451,7 +519,7 @@ pub async fn route_repository_index(
     let repository_id = scope.repository_id.clone();
     let (result, follow) = match index_scoped(ctx, files_msgpack, scope).await {
         Ok(indexed) => indexed,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     // The requirement records this index writes: references waiting on them resolve once the
     // batch commits.
@@ -472,7 +540,7 @@ pub async fn route_repository_index(
             return medulla_h_ingest_repository::repository_index::respond(ctx.req_id, result)
         }
         Ok(false) => {}
-        Err(response) => return response,
+        Err(response) => return *response,
     }
     #[cfg(all(feature = "ast", feature = "redb"))]
     let pending = match enrichment::pending_intent(ctx, &result, &envelope_id).await {
@@ -480,10 +548,13 @@ pub async fn route_repository_index(
         Err(error) => return Response::err(ctx.req_id, error),
     };
     // MEDULLA-REPO-INGEST-R600.3: the durable follow-on work item commits in
-    // this batch's own outbox and is claimed after the index commits.
+    // this batch's own outbox and is claimed after the index commits. The item
+    // names the index commit's principal as its originator: the consumer
+    // commits the enrichment as that principal (MEDULLA-PLACEMENT-R790.3).
     let follow_on = match medulla_h_ingest_repository::repository_index::enrich::follow_on_intent(
         &envelope_id,
         follow_on_scope,
+        ctx.verified_context.principal(),
     ) {
         Ok(intent) => intent,
         Err(error) => return Response::err(ctx.req_id, error),
@@ -503,7 +574,10 @@ pub async fn route_repository_index(
     // graph write lock: a commit landing between the read and the apply (the
     // previous batch's follow-on enrichment) must not refuse this batch.
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
     let envelope = match medulla_h_ingest_repository::repository_index::build_envelope_with_outbox(
         &commit_ctx,
         write_set,
@@ -553,10 +627,11 @@ async fn accept_followers(
         .blob_cursors()
         .map(|cursors| std::sync::Arc::clone(&cursors.store));
     if let (Some(source), Some(store)) = (follow.source, store) {
-        let owner =
-            medulla_server_api::carrier::CarrierAuthority::from_verified(ctx.verified_context)?
-                .owner_scope()
-                .to_string();
+        let owner = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            ctx.verified_context,
+        )?
+        .owner_scope()
+        .to_string();
         for (changeset, seq) in &follow.delta {
             Box::pin(accept_edges(
                 ctx.state,
@@ -603,8 +678,8 @@ fn pending_source_budget(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::request_boundary::preflight::preflight_request_msgpack;
     use medulla_protocol_types::protocol::Method;
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::preflight_request_msgpack;
 
     #[cfg(feature = "ast")]
     #[test]
@@ -640,6 +715,89 @@ mod tests {
             Some("12")
         );
         assert!(!result.nodes[1].properties.contains_key("content_ref"));
+    }
+
+    /// A persistence stub whose mutation scope reports one fixed durable version.
+    struct DurableVersion(u64);
+
+    #[async_trait::async_trait]
+    impl medulla_server_api::api::persistence::PersistenceBackend for DurableVersion {
+        async fn read_mutation_graph_version(
+            &self,
+            _graph_fname: &str,
+        ) -> Result<Option<u64>, String> {
+            Ok(Some(self.0))
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    /// A fresh graph's durable scope advanced to 3 while the serving projection
+    /// stayed at 2, and the first scoped `IndexRepository` stamped 2 from the
+    /// projection: `STALE_VERSION: mutation scope expected version 2 but
+    /// authoritative version is 3`. The stamp every engine-lowered envelope
+    /// takes is now the authoritative version, accounted into the projection
+    /// first, so the kernel check agrees with it.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.2.1
+    #[tokio::test]
+    async fn the_lowered_envelope_stamp_accounts_a_durable_write_the_projection_missed() {
+        use medulla_server_api::api::persistence::PersistenceBackend;
+        let core = medulla_graph_core::graph::GraphCore::new();
+        core.mark_dirty();
+        core.mark_dirty();
+        assert_eq!(core.version(), 2);
+        let ahead: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(3));
+        let stamped = super::stamped_graph_version(Some(&ahead), "g", &core)
+            .await
+            .expect("a durable version ahead of the projection is the stamp");
+        assert_eq!(stamped, 3, "the stamp is the authoritative version");
+        assert_eq!(core.version(), 3, "the serving projection now equals it");
+
+        let behind: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(1));
+        let error = super::stamped_graph_version(Some(&behind), "g", &core)
+            .await
+            .expect_err("a projection ahead of its authority is refused");
+        assert!(
+            error.contains("does not match the serving projection"),
+            "{error}"
+        );
+        assert!(
+            error.starts_with("SERVING_PROJECTION_AHEAD: "),
+            "the refusal carries its typed code: {error}"
+        );
+
+        let unpersisted = super::stamped_graph_version(None, "g", &core)
+            .await
+            .expect("without persistence the projection is the authority");
+        assert_eq!(unpersisted, 3);
+    }
+
+    /// An unlocked reader of the authoritative version sits between a writer's durable
+    /// commit and its publication: the durable version is 3, the projection 2. The
+    /// read-only form answers 3 and leaves the projection at 2, so no reader sees the
+    /// version of the commit with the content of the one before.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.2
+    #[tokio::test]
+    async fn an_unlocked_reader_between_commit_and_publish_does_not_move_the_projection() {
+        use medulla_server_api::api::persistence::PersistenceBackend;
+        let core = medulla_graph_core::graph::GraphCore::new();
+        core.mark_dirty();
+        core.mark_dirty();
+        let ahead: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(3));
+        let read =
+            medulla_server_api::batch_compile::read_authoritative_graph_version(&ahead, "g", &core)
+                .await
+                .expect("the durable version is readable");
+        assert_eq!(read, 3);
+        assert_eq!(core.version(), 2, "the read did not write the projection");
+        // The writer then publishes its own commit at exactly version 3.
+        core.mark_dirty_at(3);
+        assert_eq!(core.version(), 3);
+        // A locked accounting after the publication changes nothing.
+        let stamped = super::stamped_graph_version(Some(&ahead), "g", &core)
+            .await
+            .expect("equal versions agree");
+        assert_eq!((stamped, core.version()), (3, 3));
     }
 
     /// A caller cannot claim the repository-snapshot class on the public

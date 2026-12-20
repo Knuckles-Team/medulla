@@ -17,15 +17,13 @@ use medulla_jobs::schedule::{
     ScheduleRecord, ScheduleSpec, PAPER_INTAKE_SCHEDULE, PAPER_INTAKE_TASK_KIND,
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_types::schedule_machine::ScheduleState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_types_contract::schedule_machine::ScheduleState;
 use tokio::sync::RwLock;
-
-/// The service name the registration runs under.
-pub const PAPER_INTAKE_SERVICE: &str = "paper-intake";
 
 /// The principal and agent id of the paper intake service (`service:<name>`).
 pub const PAPER_INTAKE_ACTOR: &str = "service:paper-intake";
@@ -36,10 +34,12 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 
 /// The record the schedule holds for `interval_s`, owned by `owner` in `tenant`.
 pub fn paper_intake_record(tenant: &str, owner: &str, interval_s: u64) -> ScheduleRecord {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     ScheduleRecord {
         name: PAPER_INTAKE_SCHEDULE.to_string(),
         owner: owner.to_string(),
+        // The paper intake service is the schedule's one writer (the Paper-intake row).
+        originator: PAPER_INTAKE_ACTOR.to_string(),
         tenant: tenant.to_string(),
         spec: ScheduleSpec::Interval {
             every_ms: interval_s.saturating_mul(1_000),
@@ -80,20 +80,9 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         // originator-captured authority — the registered identity the recorded owner
         // persists to, holding exactly the two scopes its two calls need — minted the
         // way the job runner mints a job's context. No fixed service actor is minted:
-        // the grant below keeps provisioning the identity's exact-graph rights, and
-        // the record is captured here from the classification table's row.
-        #[cfg(feature = "security")]
-        medulla_server_api::service_grant::ServiceGraphGrant {
-            actor: PAPER_INTAKE_ACTOR,
-            role_prefix: PAPER_INTAKE_SERVICE,
-            unbootstrapped: "PAPER_INTAKE_POLICY_UNBOOTSTRAPPED",
-        }
-        .ensure(
-            &mut medulla_server_api::state::timed_write(state)
-                .await
-                .isolation,
-            COMMONS_GRAPH,
-        )?;
+        // the record is captured here from the classification table's row, and the
+        // chokepoint of MEDULLA-IDENTITY-R765.3 decides the identity's access from
+        // the persisted store.
         let tenant = server.request_policy()?.expected_tenant.clone();
         let authority = medulla_jobs::actor_authority::actor_authority(
             PAPER_INTAKE_ACTOR,
@@ -107,7 +96,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         .actor_scope()
         .to_string();
     let tenant = context.tenant().to_string();
-    let interval_s = medulla_server_api::knob_config::knobs().paper_intake_interval;
+    let interval_s = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
     let record = paper_intake_record(&tenant, &owner, interval_s);
     let request = |method: Method| Request {
         id: 0,

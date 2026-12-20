@@ -95,7 +95,7 @@ macro_rules! persistence_graph {
         fn graph_catalog_schema_sources(
             &self,
             graph_fname: &str,
-        ) -> Result<Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>, String>
+        ) -> Result<Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>>, String>
         {
             let writer = self.shard_for(graph_fname);
             let shard = writer
@@ -160,7 +160,7 @@ macro_rules! persistence_graph {
         fn audit_verify_blocking(
             &self,
             graph_fname: &str,
-        ) -> Result<medulla_protocol_types::protocol::AuditReport, String> {
+        ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String> {
             RedbBackend::audit_verify_blocking(self, graph_fname)
         }
 

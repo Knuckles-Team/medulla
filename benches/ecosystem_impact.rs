@@ -12,7 +12,7 @@
 
 use std::time::Instant;
 
-use medulla_core::ecosystem::{
+use medulla_core_vocabulary::ecosystem::{
     inherit_severity, propagate_package_risk_with, PackageFinding, Severity, DEPENDS_ON,
 };
 use medulla_graph_core::graph::GraphCore;

@@ -4,18 +4,18 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 
 ## Grounding
 
-- Entry point: `crates/medulla-graph-core/src/graph/schema_sources.rs:1764` registers the `supply_chain` core source with `shapes: None` at line 1767.
-- Entry point: `crates/medulla-graph-core/src/graph/schema_sources.rs:1753` registers the `commercial` core source with its shapes companion.
-- Entry point: `crates/medulla-graph-core/src/graph/schema_sources.rs:1340` registers the `infrastructure` core source with its shapes companion.
+- Entry point: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `supply_chain` core source with `shapes: None` at line 1767.
+- Entry point: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `commercial` core source with its shapes companion.
+- Entry point: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `infrastructure` core source with its shapes companion.
 - Caller: `crates/medulla-server-api/src/schema_compose.rs:92` (`validate_entering_schema`) checks every composed schema and refuses with `SHAPES_INVALID` at line 161.
 - Caller: `crates/medulla-virtual-graph/src/source_selection/live.rs:267` (`fixture_from_schema_sources`) reads the mapping fixtures of R005 and R006.
 - Caller: `crates/medulla-h-mining/src/mining/gateway_derived.rs:281` dispatches `MineRiskPropagation` to `insight.rs:205` (`handle_risk_propagation`).
 - Caller: `crates/medulla-h-mining/src/mining/impact.rs:273` (`handle_impact`) branches to `handle_ecosystem_impact` at line 334.
-- Data store: none; the terms compile into the binary, and `crates/medulla-core/src/ecosystem.rs:69` reads the graph only.
+- Data store: none; the terms compile into the binary, and `crates/medulla-core-vocabulary/src/ecosystem.rs` reads the graph only.
 - Refusal: `crates/medulla-h-mining/src/mining/impact.rs:357` maps `PackageRefusal::UnknownPackage` to `ECOSYSTEM_PACKAGE_UNKNOWN`.
 - Refusal: `crates/medulla-h-mining/src/mining/impact.rs:310` declares `ECOSYSTEM_DEPTH_OUT_OF_RANGE`, and `insight.rs:226` refuses empty `nodes` with `INVALID_ARGUMENT`.
 - Refusal: `crates/medulla-server-api/src/icv_guard.rs:580` gives typed codes to catalog and object-model shapes only.
-- Report type: `crates/medulla-source-types/src/supply_chain_report.rs:48` declares `ContractCoverage`.
+- Report type: `crates/medulla-source-types-machine/src/supply_chain_report.rs` declares `ContractCoverage`.
 - Report handler: `crates/medulla-h-sparql/src/supply_chain_impact.rs:102` reads `analysis_snapshot` and filters by `node_visible`.
 - Contract: `contracts/connector-class-resolution.md:1` and `contracts/commercial-mapping-acceptance.md:1`.
 - Contract: `contracts/uptime-monitor-access.md:1` covers the R006 citation of the uptime monitor connector row.
@@ -25,7 +25,7 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 
 ## Assumptions
 
-- A-1: Every graph composes the core sources of `GraphSchemaSources::default()`. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:1764`. Decision: declaration rows trigger on core schema composition.
+- A-1: Every graph composes the core sources of `GraphSchemaSources::default()`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:489`. Decision: declaration rows trigger on core schema composition.
 - A-2: Only the contract shape names a code in its violation message. Status: resolved-by-fact `crates/medulla-core/ontology/commercial-v1.shapes.ttl:19`. Decision: R003.5 names the two message codes, and the other shape rows state `Refuses: none.`
 - A-3: The served methods reach handlers only after the dispatch chokepoint admits the caller. Status: decided D-8. Decision: authz cells cite the served row that tests the boundary.
 - A-4: The connector file `container.ttl:83` cited by R002.4 lives in the connector repository. Status: decided D-9. Decision: the shared IRI is proven by the bound declaration test in this repository.
@@ -49,7 +49,7 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 - constitution: C-11
 - ecosystem-boundaries: C-12
 - C-1: Forty-eight rows cited old lines and names, for example `schema_sources.rs` lines 1162, 1155 and 893, `schema_compose.rs:84` and `live.rs:198`. Resolution: resolved MEDULLA-SUPPLY-VOCAB-R001.1.1; each row now cites the current line, shape name, fixture and namespace.
-- C-2: R001.4 says production enforces the supply-chain shapes, but the `supply_chain` core source has `shapes: None` (`crates/medulla-graph-core/src/graph/schema_sources.rs:1767`). Resolution: decided D-1; see that decision below.
+- C-2: R001.4 says production enforces the supply-chain shapes, but the `supply_chain` core source has `shapes: None` (`crates/medulla-graph-schema-sources/src/lib.rs`). Resolution: decided D-1; see that decision below.
 - C-3: R003.8 models order lines as `kg:suppliesItem` edges (`crates/medulla-core/ontology/commercial-v1.ttl:118`). That property has the domain `kg:Supplier` (`crates/medulla-core/ontology/supply_chain-v1.ttl:31`). Resolution: decided D-2; see that decision below.
 - C-4: R003.4 declares `kg:supportsCapability` once, but `crates/medulla-core/ontology/commercial-v1.ttl` declares it at lines 87 and 110. Resolution: decided D-3; see that decision below.
 - C-5: R003.13 and R003.15 ask for core imports, but `commercial-v1.ttl` has no `owl:imports`, unlike `supply_chain-v1.ttl:16`. Resolution: decided D-4; see that decision below.

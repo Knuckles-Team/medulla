@@ -226,7 +226,12 @@ def delivery_declaration(connector: str) -> ConnectorPackEntryContent:
         "connector": connector,
         "schema_mappings": {
             "item": {
-                "fields": {"id": "identifier", "name": "label"},
+                # The record is a Document (R003.8): its text is the mapped
+                # `body` property, and complete_document needs non-empty text,
+                # so the delivery stream carries it in `name` (the drift gate
+                # samples the raw payload; the mapping targets are the
+                # normalizer's, not the classifier's).
+                "fields": {"id": "identifier", "name": "body"},
                 "ontology_class": "Document",
             }
         },
@@ -417,7 +422,8 @@ async def test_breaking_delivery_is_quarantined() -> None:
             await submit_delivery(client, delivery_batch(connector, 3, 2, {"name": 7}))
         assert "breaking" in str(refused.value).lower()
         # The refusal is typed: the engine's per-stream DriftReports, so a runner keeps
-        # the report digest without parsing text (SCION-SOURCE-INGEST-R007.1).
+        # the report digest without parsing text.
+        # spec: SCION-SOURCE-INGEST-R007.1
         assert isinstance(refused.value, SchemaDriftQuarantinedError)
         assert refused.value.drift
         assert refused.value.drift[0].report.action is DriftAction.QUARANTINED
@@ -432,7 +438,11 @@ async def test_breaking_delivery_is_quarantined() -> None:
         item = stored["dead_letter"]
         assert item["reason"] == "schema_drift"
         assert item["queue"] == "source-ingestion"
-        assert item["payload_digest"].startswith("sha256:")
+        # A dead-letter payload_digest is a Digest256: its wire contract is exactly
+        # 64 lowercase hex characters, no prefix (the sibling process-sync served
+        # test asserts the same shape).
+        assert len(item["payload_digest"]) == 64
+        assert int(item["payload_digest"], 16) >= 0
         assert "alpha" not in json.dumps(stored) and "beta" not in json.dumps(stored)
 
         # The checkpoint did not advance: the next delivery names page 2 as its base.

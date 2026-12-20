@@ -15,6 +15,13 @@
       "joinKey": "chg-2",
       "id": "atlassian-cross_github-2",
       "label": "PROJ-8"
+    },
+    {
+      "issueKey": "PROJ-9",
+      "issueState": "open",
+      "joinKey": "repo-1",
+      "id": "atlassian-cross_github-3",
+      "label": "PROJ-9"
     }
   ]
 }

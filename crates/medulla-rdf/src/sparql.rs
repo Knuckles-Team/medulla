@@ -37,7 +37,7 @@ use spargebra::algebra::{
 use spargebra::term::{GroundTerm, NamedNodePattern, TermPattern, TriplePattern, Variable};
 use spargebra::{Query, SparqlParser};
 
-use crate::mapping::RDF_MULTI_VALUE_KEY;
+use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 mod dataset_names;
 pub use dataset_names::{query_graph_names, QueryGraphNames};
@@ -200,7 +200,17 @@ impl Projection {
             .into_iter()
             .flatten()
             .filter_map(serde_json::Value::as_str);
+        // An ingested record keeps its class's label in `type` and the mapped class IRI whole
+        // in `source_class_iri` (MEDULLA-INGEST-WORKER-R606.2): the IRI is the class the node is
+        // typed with, where the bare label names none.
+        let class_iri = obj
+            .get("source_class_iri")
+            .and_then(|x| x.as_str())
+            .filter(|class| {
+                (class.contains("://") || class.starts_with("urn:")) && Some(*class) != own
+            });
         own.into_iter()
+            .chain(class_iri)
             .chain(entailed)
             .filter_map(|ty| self.node_type_iri(node_key, ty))
             .collect()
@@ -601,6 +611,18 @@ fn evaluate_query(
 
 /// Evaluate the query form under an already-scoped context.
 fn evaluate_form(ctx: &Ctx, query: &Query) -> Result<QueryOutcome, String> {
+    // MEDULLA-UNIFIED-DATA-PLANE-R764.4: a literal catalog search text over the knob or
+    // blank ends the query with its coded refusal even when the query has no solution,
+    // where the per-solution check of `eval_catalog_function` never runs.
+    let pattern = match query {
+        Query::Select { pattern, .. }
+        | Query::Ask { pattern, .. }
+        | Query::Construct { pattern, .. }
+        | Query::Describe { pattern, .. } => pattern,
+    };
+    if let Some(coded) = catalog_text_refusal(pattern) {
+        return Err(coded);
+    }
     match query {
         Query::Select { pattern, .. } => {
             let solutions = eval_pattern(ctx, pattern)?;
@@ -667,6 +689,10 @@ pub fn eval_where(
     pattern: &GraphPattern,
     proj: &Projection,
 ) -> Result<Vec<Solution>, String> {
+    // MEDULLA-UNIFIED-DATA-PLANE-R764.4: the same coded refusal as the query path.
+    if let Some(coded) = catalog_text_refusal(pattern) {
+        return Err(coded);
+    }
     let refusal = std::sync::OnceLock::new();
     let env = QueryEnv::unbased();
     let ctx = Ctx {

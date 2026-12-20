@@ -6,13 +6,13 @@ pub use super::super::agent_fixtures::{
 #[cfg(test)]
 use super::super::agent_revision::{decode_status_result, validate_status_record};
 use super::*;
-use medulla_agent_types::agent_component::ComponentDependency;
-#[cfg(test)]
-use medulla_agent_types::agent_library::AgentLibraryLifecycle;
-use medulla_agent_types::{
+use medulla_agent_graph_types::{
     agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
     agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
 };
+use medulla_agent_types::agent_component::ComponentDependency;
+#[cfg(test)]
+use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 #[cfg(test)]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 
@@ -95,7 +95,7 @@ fn edge(from: &str, to: &str) -> AgentGraphEdge {
         from: from.into(),
         to: to.into(),
         condition: None,
-        kind: medulla_agent_types::agent_graph::AgentGraphEdgeKind::Feeds,
+        kind: medulla_agent_graph_types::agent_graph::AgentGraphEdgeKind::Feeds,
     }
 }
 
@@ -347,9 +347,11 @@ fn graph_status_rejects_an_unwrapped_result() {
         draft(&store, "tenant-a", "graph-invalid"),
     )
     .unwrap();
-    let raw_result =
-        medulla_storage::encode_bounded(&published.result, "unwrapped agent graph status result")
-            .unwrap();
+    let raw_result = medulla_storage_recovery::codec::encode_bounded(
+        &published.result,
+        "unwrapped agent graph status result",
+    )
+    .unwrap();
     let error = decode_status_result::<GraphLayer>(&raw_result).unwrap_err();
     assert!(!error.is_empty(), "an unwrapped result must fail closed");
 }
@@ -747,8 +749,8 @@ pub fn publish_topology_template(
     store: &AgentLibraryStore,
     tenant_id: &str,
     graph_id: &str,
-    topology: medulla_agent_types::agent_topology::TopologyFacts,
-) -> medulla_agent_types::delegation::AgentGraphEntryRef {
+    topology: medulla_agent_graph_types::agent_topology::TopologyFacts,
+) -> medulla_agent_graph_types::delegation::AgentGraphEntryRef {
     let mut graph = draft(store, tenant_id, graph_id);
     graph.topology = Some(topology);
     let (actor_scope, purpose_id, policy_digest) = (
@@ -762,7 +764,7 @@ pub fn publish_topology_template(
         .expect("revisions read")
         .pop()
         .expect("one revision");
-    medulla_agent_types::delegation::AgentGraphEntryRef {
+    medulla_agent_graph_types::delegation::AgentGraphEntryRef {
         tenant_id: tenant_id.to_string(),
         graph_id: graph_id.to_string(),
         entry_revision: entry.entry_revision,
@@ -782,7 +784,7 @@ pub fn publish_deployment_templates(
     store: &AgentLibraryStore,
     tenant_id: &str,
     targets: &[&str],
-) -> Vec<medulla_agent_types::delegation::AgentGraphEntryRef> {
+) -> Vec<medulla_agent_graph_types::delegation::AgentGraphEntryRef> {
     let steps = [
         ("render-artifact", "agent:research"),
         ("apply", "agent:write"),
@@ -827,7 +829,7 @@ pub fn publish_deployment_templates(
                 .expect("revisions read")
                 .pop()
                 .expect("one revision");
-            medulla_agent_types::delegation::AgentGraphEntryRef {
+            medulla_agent_graph_types::delegation::AgentGraphEntryRef {
                 tenant_id: tenant_id.to_string(),
                 graph_id,
                 entry_revision: entry.entry_revision,

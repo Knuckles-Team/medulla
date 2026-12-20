@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Per-tenant opaque coordinator key for a command that owns its OWN store
 /// (keyed by blob/kv/series/job/statechart/catalog id) and is therefore not
@@ -87,12 +87,12 @@ const TRANSACTION_LEDGER_ROUTE: &str = "TransactionLedger";
 /// the shared `Transaction` domain label `command.domain()` reports.
 #[cfg(feature = "raft")]
 fn native_route_ledger_override(
-    command: &medulla_raft::raft::NativeMutationCommand,
+    command: &medulla_raft_command::command::NativeMutationCommand,
     domain: Option<String>,
 ) -> Option<String> {
     if matches!(
         command,
-        medulla_raft::raft::NativeMutationCommand::Transaction { .. }
+        medulla_raft_command::command::NativeMutationCommand::Transaction { .. }
     ) {
         return Some(TRANSACTION_LEDGER_ROUTE.to_string());
     }
@@ -110,7 +110,7 @@ fn native_route_target(
     request_graph: &str,
     tenant_scope: &str,
     method: &Method,
-    command: &medulla_raft::raft::NativeMutationCommand,
+    command: &medulla_raft_command::command::NativeMutationCommand,
 ) -> String {
     // Publication coordination commands share the AnalyticsJob domain for
     // validation, but their target is the named request graph. The sealed
@@ -118,8 +118,8 @@ fn native_route_target(
     #[cfg(feature = "jobs")]
     if matches!(
         command,
-        medulla_raft::raft::NativeMutationCommand::JobPublicationCommit { .. }
-            | medulla_raft::raft::NativeMutationCommand::JobPublicationFinalize { .. }
+        medulla_raft_command::command::NativeMutationCommand::JobPublicationCommit { .. }
+            | medulla_raft_command::command::NativeMutationCommand::JobPublicationFinalize { .. }
     ) {
         return request_graph.to_string();
     }
@@ -167,12 +167,13 @@ mod consensus_admin_route_tests {
             },
             Method::CreateChannel {
                 channel_id: "opaque-channel".to_string(),
-                channel_type: medulla_protocol_types::protocol::ChannelType::PeerToPeer,
+                channel_type:
+                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "opaque-creator".to_string(),
                 initial_members: Vec::new(),
             },
         ] {
-            let command = medulla_raft::raft::NativeMutationCommand::from_public_method(
+            let command = medulla_raft_command::command::NativeMutationCommand::from_public_method(
                 method.clone(),
                 auth_material,
             )
@@ -189,7 +190,7 @@ mod consensus_admin_route_tests {
         let method = Method::RbacAdmin {
             op: medulla_identity_core_types::acl::RbacAdminOp::List,
         };
-        let command = medulla_raft::raft::NativeMutationCommand::from_public_method(
+        let command = medulla_raft_command::command::NativeMutationCommand::from_public_method(
             method.clone(),
             "consensus-identity-route-test",
         )
@@ -213,7 +214,7 @@ mod consensus_admin_route_tests {
             ),
             stamp: None,
         };
-        let command = medulla_raft::raft::NativeMutationCommand::from_public_method(
+        let command = medulla_raft_command::command::NativeMutationCommand::from_public_method(
             method.clone(),
             "consensus-identity-mutation-route-test",
         )
@@ -299,11 +300,11 @@ mod consensus_admin_route_tests {
 pub struct NativeProposal<'a> {
     pub state: &'a Arc<RwLock<ServerState>>,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub authority: &'a CarrierAuthority,
     pub server_secret: &'a str,
     pub graph_name: &'a str,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub commit_keyed: bool,
 }
 
@@ -351,11 +352,11 @@ async fn resolve_native_proposal_route(
     request_graph: &str,
     authority: &CarrierAuthority,
     method: &Method,
-    command: &medulla_raft::raft::NativeMutationCommand,
+    command: &medulla_raft_command::command::NativeMutationCommand,
 ) -> (
     String,
     Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
 ) {
     let graph_name = native_route_target(request_graph, authority.tenant_scope(), method, command);
     let current = timed_read(state).await;
@@ -365,7 +366,7 @@ async fn resolve_native_proposal_route(
             .registry
             .get(&graph_name)
             .map(|entry| entry.graph_type)
-            .unwrap_or(medulla_protocol_types::protocol::GraphType::Global),
+            .unwrap_or(medulla_protocol_types_result_contract::support_04::GraphType::Global),
     };
     let multi = current.multi_raft();
     drop(current);
@@ -376,9 +377,9 @@ async fn resolve_native_proposal_route(
 fn build_native_raft_request(
     proposal: &NativeProposal<'_>,
     routed: &medulla_raft::raft::multi::RoutedRaftHandle,
-    command: medulla_raft::raft::NativeMutationCommand,
+    command: medulla_raft_command::command::NativeMutationCommand,
     identity_bootstrap: bool,
-) -> Result<medulla_raft::raft::RaftRequest, Box<Response>> {
+) -> Result<medulla_raft_command::request::RaftRequest, Box<Response>> {
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let graph_fname = medulla_kernel::persist::sanitize(proposal.graph_name);
     let graph_scope = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
@@ -395,28 +396,27 @@ fn build_native_raft_request(
         Some(proposal.authority.actor_scope()),
         proposal.authority.idempotency_key(),
     );
-    let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
-            batch_id,
-            proposal.request_id,
-            proposal.attempt_nonce,
-            proposal.authority.tenant_scope(),
-            proposal.authority.actor_scope().to_string(),
-            identity_bootstrap,
-            medulla_server_api::api::persistence::RaftMutationTiming {
-                placement_epoch: routed.epoch,
-                fencing_token: routed.placed.then_some(routed.group_id),
-                created_at_ms: committed_at_ms,
-            },
-        ) {
-            Ok(mutation) => mutation,
-            Err(error) => return Err(Box::new(Response::err(proposal.request_id, error))),
-        };
-    Ok(medulla_raft::raft::RaftRequest {
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        batch_id,
+        proposal.request_id,
+        proposal.attempt_nonce,
+        proposal.authority.tenant_scope(),
+        proposal.authority.actor_scope().to_string(),
+        identity_bootstrap,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: routed.epoch,
+            fencing_token: routed.placed.then_some(routed.group_id),
+            created_at_ms: committed_at_ms,
+        },
+    ) {
+        Ok(mutation) => mutation,
+        Err(error) => return Err(Box::new(Response::err(proposal.request_id, error))),
+    };
+    Ok(medulla_raft_command::request::RaftRequest {
         graph_fname,
         graph_name: proposal.graph_name.to_string(),
         graph_type: proposal.graph_type,
-        command: medulla_raft::raft::ReplicatedMutation::Native { command },
+        command: medulla_raft_command::command::ReplicatedMutation::Native { command },
         committed_at_ms,
         mutation,
     })
@@ -524,7 +524,7 @@ async fn dispatch_native_raft_write(
     coordination: NativeCoordination,
     multi: Arc<medulla_raft::raft::multi::MultiRaft>,
     routed: medulla_raft::raft::multi::RoutedRaftHandle,
-    request: medulla_raft::raft::RaftRequest,
+    request: medulla_raft_command::request::RaftRequest,
 ) -> Response {
     let request_id = proposal.request_id;
     let response = match routed.handle.client_write(request).await {
@@ -589,7 +589,7 @@ pub async fn propose_native_mutation(
         }
     );
     let server_secret = timed_read(state).await.auth_secret.clone();
-    let command = match medulla_raft::raft::NativeMutationCommand::from_public_method(
+    let command = match medulla_raft_command::command::NativeMutationCommand::from_public_method(
         method.clone(),
         &server_secret,
     ) {

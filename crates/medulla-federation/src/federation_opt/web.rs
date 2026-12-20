@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_exec::rowset::{RowSet, TextChannels, ValueChannels};
+use medulla_exec_incremental::rowset::{RowSet, TextChannels, ValueChannels};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_query_types::wire::Op;
 use serde_json::{json, Value};
@@ -24,14 +24,14 @@ use {
     medulla_catalog_source_types::web_source::WebSearchCapability,
 };
 
-use super::budget::UNSUPPORTED_SEARCH_ARGUMENT;
 use super::mcp::McpRemote;
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
-use super::session::FederationSession;
-use super::trace::{FetchStrategy, FragmentTrace};
-use crate::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::budget::UNSUPPORTED_SEARCH_ARGUMENT;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
 
 /// The arguments of one web query: the text and the optional narrowing the tool declares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -113,7 +113,7 @@ pub(crate) struct WebRemote {
 pub(crate) fn resolve_web(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Option<WebRemote> {
     resolve_web_with(spec, registry, super::mcp::registered_port(allow))
 }
@@ -154,7 +154,7 @@ pub(crate) fn resolve_web_with(
 pub fn web_entry_ttl_ms(
     spec: &ForeignSourceSpec,
     ttl_s: u64,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Option<u64> {
     resolve_web(spec, None, allow).map(|_| ttl_s.saturating_mul(1000))
 }
@@ -169,7 +169,7 @@ pub fn web_read(
     query: &str,
     session: &FederationSession,
     now_ms: u64,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<Option<medulla_catalog_source_types::web_source::WebCandidateSet>, String> {
     web_read_with(
         spec,
@@ -218,7 +218,7 @@ pub(crate) fn web_scan(
         &WebQuery::new(text),
         remote,
         session,
-        super::cache::now_ms(),
+        medulla_federation_engine::federation_opt::cache::now_ms(),
     )?;
     if join && !input.is_empty() {
         let keep = input.id_set();

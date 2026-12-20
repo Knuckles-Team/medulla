@@ -110,17 +110,22 @@ The reference is a managed document intelligence product. It parses PDF, office,
 
 ## Grounding
 
+- Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692` (`route_source_ingestion_request`).
+- Caller: `crates/medulla-h-ingest/src/source_ingestion.rs:70` (`prepare`) and `:821` (`prepare_extension_batch`).
+- Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`), which calls `chunk_text` at `:353`.
+- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725` (`admit_facts`).
+- Existing code: `crates/medulla-document/src/fragment.rs:65` (`Fragment`), `:213` (`ReaderRegistry::read`); `crates/medulla-document/src/readers/mod.rs:53` (`ReaderLimits`), `:112` (`text_registry`).
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:850` (`route_source_ingestion_request`).
 - Caller: `crates/medulla-h-ingest/src/source_ingestion.rs:374` (`prepare`) and `:838` (`prepare_extension_batch`).
 - Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:346` (`normalize_record`), which builds the structured chunking at `:432`.
-- Data store: `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:777` (`admit_facts`).
+- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`admit_facts`).
 - Existing code: `crates/medulla-document/src/fragment.rs:112` (`Fragment`), `:313` (`ReaderRegistry::read`); `crates/medulla-document/src/readers/mod.rs:52` (`ReaderLimits`), `:111` (`text_registry`).
 - Existing code: `crates/medulla-shacl/src/icv.rs:178` (`check_write_with_inferences`); the reasoner's `is_consistent_within` in `medulla_reasoner::tableau::abox`.
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`).
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1032` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`): one extraction job per chunk, `target` the chunk node id.
-- Existing code: `crates/medulla-h-ingest/src/web_ingest.rs:435` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:211` (`held_chunk`) reads it back.
+- Existing code: `crates/medulla-h-ingest-served/src/web_ingest.rs` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`held_chunk`) reads it back.
 - Existing row: `MEDULLA-INGEST-WORKER-R700`, `R701`, `R002`, `R605`, `R913`; `MEDULLA-INCREMENTAL-VIEWS-R011`; `MEDULLA-TYPED-PACKS-R103`; `MEDULLA-SRC-AUTH-R004`.
 - Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
@@ -130,8 +135,8 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - A-1: the readers lacked EPUB, plain text and Markdown support when R700.11 and R700.12 were written. Status: resolved-by-fact `crates/medulla-document/src/readers/mod.rs:21`. Decision: R700.11 added `epub.rs` and R700.12 added `text.rs` to the reader registry.
 - A-2: a scanned PDF page yields no text fragment. Status: resolved-by-fact `crates/medulla-document/src/readers/pdf.rs:202`. Decision: the PDF reader lists an image-only page as one `VisualUnit` of kind `ImageOnlyPage` for the worker (R922).
 - A-3: the reasoner's consistency check fits a per-fact budget. Status: decided D-1. Decision: `ingest.admission_reasoning_steps` bounds it (default 200,000); a fact that exhausts it is rejected with its reason, never admitted unchecked.
-- A-5: the extraction worker needs a new served method to read its unit's text. Status: resolved-by-fact `crates/medulla-h-ingest/src/web_ingest.rs:435`: the chunk node already holds `text`, and served `GetNodeProperties` reads it. Decision: `MEDULLA-INGEST-WORKER-R921.10` names the existing read; the engine adds no method.
-- A-6: the SDK worker's facts header needs a drain id and a staging target the claimed job does not carry (`crates/medulla-source-types/src/ingest_job.rs`, `IngestJobEnvelope`). Status: decided D-13. Decision: `MEDULLA-INGEST-WORKER-R921.11` adds the context to extraction envelopes; the model part of the provenance stays the worker's.
+- A-5: the extraction worker needs a new served method to read its unit's text. Status: resolved-by-fact `crates/medulla-h-ingest-served/src/web_ingest.rs:415`: the chunk node already holds `text`, and served `GetNodeProperties` reads it. Decision: `MEDULLA-INGEST-WORKER-R921.10` names the existing read; the engine adds no method.
+- A-6: the SDK worker's facts header needs a drain id and a staging target the claimed job does not carry (`crates/medulla-source-types-machine/src/ingest_job.rs`, `IngestJobEnvelope`). Status: decided D-13. Decision: `MEDULLA-INGEST-WORKER-R921.11` adds the context to extraction envelopes; the model part of the provenance stays the worker's.
 - A-7: the SDK worker has no served read for a visual unit's bytes; R922.3 lists the units but no method answers their bytes. Status: decided D-14. Decision: `MEDULLA-INGEST-WORKER-R922.9` adds `ReadVisualUnit`. Gap noted, not decided here: no engine path enqueues the SDK worker's `Induction` or `Derived` jobs (`IngestJobKind` has neither kind).
 - A-4: the portable format's key names match the reference product's export. Status: decided D-2. Decision: the codec's test vector is a captured real export; the SDK rows name the keys and the codec refuses unknown versions.
 
@@ -151,7 +156,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 
 - same-repo: C-1 MEDULLA-UNIFIED-DATA-PLANE-R030.4 names `handle_approve` the only `owl:sameAs` writer, and R030.7 adds policy links. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R030.7, which extracts the one writer `write_same_as` that both call.
 - same-repo: C-2 MEDULLA-UNIFIED-DATA-PLANE-R030.2 and R030.3 cited a handler file that does not exist. Resolution: resolved: the rows now cite the `resolve_entity` decision family file.
-- same-repo: C-3 R904.2 and R904.3 derive a container id from tenant, connector and container id. The container path hashes each item's own `source` field (`crates/medulla-core/src/source_hierarchy.rs:237`). The record edge hashes the batch connector (`crates/medulla-h-ingest/src/source_ingestion.rs:3424`). No check ties the item `source` to the batch connector (`crates/medulla-h-ingest/src/source_ingestion.rs:1182`). Resolution: decided D-3.
+- same-repo: C-3 R904.2 and R904.3 derive a container id from tenant, connector and container id. The container path hashes each item's own `source` field (`crates/medulla-core-lifecycle/src/source_hierarchy.rs`). The record edge hashes the batch connector (`crates/medulla-h-ingest/src/source_ingestion.rs:3424`). No check ties the item `source` to the batch connector (`crates/medulla-h-ingest/src/source_ingestion.rs:1182`). Resolution: decided D-3.
 - same-repo: C-4 R001.3 says the claim orders by the partition key, but enqueue stores the key only in its receipt (`crates/medulla-h-ingest-repository/src/ingest_queue.rs:154`). Resolution: decided D-4.
 - same-repo: C-5 R605.3 routes before graph resolution, and `ingest_reroute` returns no route for an unusable record (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:721`). Resolution: decided D-5.
 - same-repo: C-6 R903.5 states the fixed 20 percent guard. The lifted-guard check repeats the literal `20` instead of `MASS_DELETE_PERCENT` (`crates/medulla-h-ingest/src/source_ingestion.rs:984`, `crates/medulla-ingestion-types/src/ingest_rules.rs:32`). Resolution: decided D-6.
@@ -159,9 +164,9 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - same-repo: C-8 R604.2 and R604.5 name callers that do not exist yet (`crates/medulla-types/src/ingest_lanes.rs:108`, `crates/medulla-kernel/src/metrics/ingest.rs:69`). Resolution: decided D-8.
 - same-repo: C-9 R605.6 and R606.6 budget the served path, and the benches time narrower steps (`benches/ingest_drain.rs:1`, `benches/ingest_materialize.rs:1`). Resolution: decided D-9.
 - same-repo: C-10 R910.1 names the live-set marker, and extension batches use a permissions object id (`crates/medulla-h-ingest/src/source_ingestion.rs:1280`). Resolution: decided D-10.
-- same-repo: C-11 R903.1 names `SourceEnumeration` and `ReconcilePlan`, and the served sweep uses `EnumerationPage`, `StagedRun` and `StoredPlan`. Resolution: resolved `crates/medulla-h-ingest/src/source_ingestion/sweep.rs:122` and the decision "reconcile runs and plans are graph facts".
+- same-repo: C-11 R903.1 names `SourceEnumeration` and `ReconcilePlan`, and the served sweep uses `EnumerationPage`, `StagedRun` and `StoredPlan`. Resolution: resolved `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs` and the decision "reconcile runs and plans are graph facts".
 - same-repo: C-12 R001.1010 names `IngestBatchReport`, and the call answers `DataPrepDeclareReceipt`. Resolution: resolved by the data-prep decision above: the receipt stays until R001.1010 lands.
-- same-repo: C-13 R912.1 replaces the enumeration transition function, and the replacement is already in the code. Resolution: resolved `crates/medulla-h-ingest/src/source_ingestion/sweep.rs:122`.
+- same-repo: C-13 R912.1 replaces the enumeration transition function, and the replacement is already in the code. Resolution: resolved `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs`.
 - cross-repo-index: C-14 the research cites `OVERSTORY-APPS-R055` and `SG-CONTENT-R006`, and the row index holds neither. The overstory index ends at `OVERSTORY-APPS-R054`, and skill-graphs ends at `SG-CONTENT-R005.2`. Every other cited cross-repo row resolves in the index. Resolution: decided D-11.
 - constitution: C-15 article R-III asks every row for a latency budget, a memory budget and a benchmark. Only the hot-path proof rows state them, for example R605.6, R606.6 and R001.1011. Resolution: decided D-12.
 - ecosystem-boundaries: none found. The engine stores facts and calls no model. The SDK owns the codecs and the model call. Arbora serves the operations, overstory hosts the canvas, and skill-graphs stays content only.

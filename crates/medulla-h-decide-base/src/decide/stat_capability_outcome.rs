@@ -12,7 +12,7 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_memory::memory::capability_index::CapabilityIndex;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{BoundedVec, OpaqueId, TenantId};
+use medulla_types_contract::contract::{BoundedVec, OpaqueId, TenantId};
 use {
     medulla_decision_policy_types::decision::capability_designation::apply_capability_outcome,
     medulla_decision_policy_types::decision::capability_designation::capability_outcome_key,

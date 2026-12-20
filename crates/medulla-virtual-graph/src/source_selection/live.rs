@@ -6,13 +6,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use oxrdf::{Term, Triple};
 
 use super::{AuthorityOrigin, AuthorityRow, CoverageFixture, Materialisation};
 use crate::source_sync::{RecordRole, SyncAuthority, SyncDirection};
-use medulla_identity_core_types::authority_audit::SourceRole;
+use medulla_identity_core_types_relations::authority_audit::SourceRole;
 
 const VG: &str = medulla_types::ontology_iri!("virtual-graph#");
 const SC: &str = medulla_types::ontology_iri!("surface-contract#");
@@ -200,6 +200,15 @@ fn parse_role(value: &str) -> Option<SourceRole> {
     serde_json::from_value(serde_json::Value::String(value.to_string())).ok()
 }
 
+/// A document-local anonymous structure — a scoped blank node's `_:` label
+/// (`MEDULLA-TYPED-PACKS-R093.1`) — is an OWL restriction or union, never a
+/// class a caller can ask about: MEDULLA-SRC-AUTH-R004.5.1 keeps it out of
+/// the fixture's class universe, so no served verdict ever carries an
+/// internal node id as its class.
+fn is_named_class(class: &str) -> bool {
+    !class.starts_with("_:")
+}
+
 /// Add the rows, connection facts and subclass axioms of one document.
 fn absorb(
     mut fixture: CoverageFixture,
@@ -226,7 +235,13 @@ fn absorb(
         }
     }
     for (subject, predicates) in &index.0 {
+        if !is_named_class(subject) {
+            continue;
+        }
         for superclass in predicates.get(RDFS_SUBCLASS).into_iter().flatten() {
+            if !is_named_class(superclass) {
+                continue;
+            }
             fixture = fixture.with_subclass(subject, superclass);
         }
     }
@@ -387,7 +402,7 @@ pub fn sync_authorities(sources: &GraphSchemaSources) -> Result<Vec<SyncAuthorit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
+    use medulla_graph_schema_sources::GraphSchemaSource;
     use std::sync::Arc;
 
     const DOC: &str = r#"
@@ -433,8 +448,35 @@ ex:none a vg:SourceConnection ; vg:foreignSourceName "none-mcp" .
         .collect();
         assert_eq!(
             closed,
-            medulla_graph_core::graph::SOURCE_ROLE_VALUES.to_vec(),
+            medulla_graph_schema_sources::SOURCE_ROLE_VALUES.to_vec(),
             "the attach-time role set is the engine's role set"
+        );
+    }
+
+    // spec: MEDULLA-SRC-AUTH-R004.5.1
+    #[test]
+    fn an_anonymous_subclass_axiom_is_not_a_class() {
+        let doc = r#"
+@prefix ex: <urn:eg:fixture:anon:> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Named a owl:Class .
+ex:Named rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:p ] .
+ex:Other rdfs:subClassOf ex:Named .
+"#;
+        let source =
+            GraphSchemaSource::new(SchemaSourceOrigin::Operator, None, Some(Arc::from(doc)), 1)
+                .unwrap();
+        let mut dynamic = BTreeMap::new();
+        dynamic.insert("operator".to_string(), source);
+        let sources = GraphSchemaSources::with_dynamic(dynamic).unwrap();
+        let fixture = fixture_from_schema_sources(&sources).unwrap();
+        let classes = fixture.class_names();
+        assert!(classes.contains("urn:eg:fixture:anon:Named"));
+        assert!(classes.contains("urn:eg:fixture:anon:Other"));
+        assert!(
+            !classes.iter().any(|class| class.starts_with("_:")),
+            "an anonymous subclass axiom leaked its scoped label as a class: {classes:?}"
         );
     }
 }

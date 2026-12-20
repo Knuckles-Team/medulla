@@ -9,10 +9,10 @@
 
 use std::sync::Arc;
 
-use medulla_exec::budget::FederationBudget;
-use medulla_federation::federation_opt::FederationSession;
+use medulla_exec_incremental::budget::FederationBudget;
 use medulla_federation::federation_opt::{web_entry_ttl_ms, web_read};
-use medulla_h_decide::decide::stat_freshness::{
+use medulla_federation_engine::federation_opt::FederationSession;
+use medulla_h_decide_commit::decide::stat_freshness::{
     SearchHit, SearchHits, SearchSourceBinding, SearchSourcePort, SEARCH_SOURCE_NAME,
 };
 use medulla_server_ops::api::query_txn::foreign_catalog::ForeignSourceCatalog;
@@ -33,8 +33,25 @@ impl FederationSearchPort {
 }
 
 impl SearchSourcePort for FederationSearchPort {
-    fn binding(&self, tenant: &str, _graph: &str) -> Option<SearchSourceBinding> {
-        let spec = self.catalog.spec_for_tenant(tenant, SEARCH_SOURCE_NAME)?;
+    fn binding(&self, tenant: &str, graph: &str) -> Option<SearchSourceBinding> {
+        let spec = self.catalog.spec_for_tenant(tenant, SEARCH_SOURCE_NAME);
+        // The decision points of a refresh binding, for an operator tracing why a graph has no
+        // search source: the tenant scope and graph asked, whether the tenant registered a source
+        // named `search`, its kind (never its server, tool or any argument), and whether it
+        // resolved as a web metasearch source.
+        let web = spec
+            .as_ref()
+            .map(|spec| web_entry_ttl_ms(spec, 0, self.catalog.allow()).is_some());
+        tracing::debug!(
+            target: "medulla::freshness",
+            tenant_scope = %medulla_types::tenant_identity::tenant_scope_of(tenant),
+            graph,
+            registered = spec.is_some(),
+            kind = spec.as_ref().map(spec_kind),
+            web_source = ?web,
+            "freshness search source binding"
+        );
+        let spec = spec?;
         // A source that is not a web metasearch source binds nothing.
         web_entry_ttl_ms(&spec, 0, self.catalog.allow())?;
         Some(SearchSourceBinding {
@@ -72,5 +89,17 @@ impl SearchSourcePort for FederationSearchPort {
                 })
                 .collect(),
         })
+    }
+}
+
+/// The kind of a foreign source spec, for tracing: never its address, server or tool.
+fn spec_kind(spec: &medulla_query_types::wire::ForeignSourceSpec) -> &'static str {
+    use medulla_query_types::wire::ForeignSourceSpec as Spec;
+    match spec {
+        Spec::Mcp { .. } => "mcp",
+        Spec::Api { .. } => "api",
+        Spec::HttpJson { .. } => "http_json",
+        Spec::Named { .. } => "named",
+        _ => "other",
     }
 }

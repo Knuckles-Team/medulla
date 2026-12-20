@@ -8,8 +8,9 @@ use crate::common;
 use crate::test_support;
 
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
-use medulla_work_types::observation_state::{
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_work_types_orchestration::observation_state::{
     ObservationInput, ObservationKey, ObservationRecord, ObservationStateOp,
 };
 
@@ -94,7 +95,7 @@ async fn state_is_run_bound() {
     // The record keys on the opaque tenant scope of the verified tenant, as the engine does.
     assert_eq!(
         stored.tenant_id,
-        medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT)
+        medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT)
     );
     assert_eq!(stored.run_id, "run-1");
     assert_eq!(stored.expires_at_ms, live);

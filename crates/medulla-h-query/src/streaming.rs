@@ -19,21 +19,24 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::AccessLevel;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::messaging as results;
+use medulla_protocol_types_result_contract::result_contract::messaging as results;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::CdcEvent;
 use medulla_query_types::wire::ContinuousAgg;
 use medulla_query_types::wire::ContinuousQuerySpec;
 use medulla_query_types::wire::WatchBatch;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 
 /// Pull the CDC hub, or an ERROR response if the engine booted without one (only if a
 /// future build path leaves it `None` — `streaming` builds always construct it).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn hub_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -160,6 +163,8 @@ fn sanitize_watch(authority: &GraphReadAuthority, batch: WatchBatch) -> WatchBat
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn authorized_hub(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -184,7 +189,7 @@ fn view_feed_graph(feed: &str) -> Result<Option<String>, String> {
         Some(def) => Ok(Some(def.graph)),
         None => Err(format!(
             "{}: plan view '{name}' is not defined",
-            medulla_types::contract::ServerErrorCode::MatviewUnknown.as_str()
+            medulla_types_contract::contract::ServerErrorCode::MatviewUnknown.as_str()
         )),
     }
 }
@@ -582,6 +587,8 @@ impl<'a> StreamingRequest<'a> {
 
 /// Handle the streaming methods. Returns `Err(method)` for any non-streaming method so
 /// the dispatch chain falls through — though dispatch only routes streaming methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

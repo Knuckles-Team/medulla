@@ -12,9 +12,12 @@ name = "medulla_wire_core"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-sql = { path = "../medulla-sql" }
+medulla-sql-system-catalog = { path = "../medulla-sql-system-catalog", features = ["sql"] }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 async-trait = { version = "0.1" }
 hex = "0.4"
@@ -43,6 +46,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation", features = ["federation-sql"] }
 medulla-uql = { path = "../medulla-uql" }
 medulla-plan = { path = "../medulla-plan", optional = true }
@@ -51,6 +55,9 @@ rustix = { version = "1.1.5", optional = true, features = ["fs"] }
 futures = { version = "0.3", optional = true }
 pgwire = { version = "0.43", optional = true, default-features = false, features = ["server-api", "_ring"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 broker = ["medulla-core/broker", "medulla-server-api/broker"]
@@ -62,7 +69,7 @@ redis-wire = ["medulla-server-api/redis-wire"]
 federation = ["query", "dep:medulla-plan", "medulla-plan/federation", "medulla-exec/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-uql/federation"]
 mysql-wire = ["query", "dep:sha1"]
 pgwire = ["query", "dep:rustix", "dep:pgwire", "dep:futures"]
-query = ["redb", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "dep:medulla-plan", "medulla-plan/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
+query = ["redb", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-sql-system-catalog/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "dep:medulla-plan", "medulla-plan/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
 redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-ops/redb"]
 security = ["redb", "dep:sha1", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-ops/security", "medulla-types/security"]
 sparql = ["medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql"]

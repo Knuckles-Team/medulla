@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use test_support::SharedState;
 use tokio::runtime::Builder;
 
@@ -74,7 +74,10 @@ fn claim_id(i: usize) -> String {
     format!("claim-{i:06}")
 }
 
-async fn call(state: &SharedState, method: Method) -> medulla_protocol_types::protocol::Response {
+async fn call(
+    state: &SharedState,
+    method: Method,
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let response = test_support::dispatch(
         state,
         test_support::commons_request(SECRET, next_id(), method),

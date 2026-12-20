@@ -30,10 +30,11 @@ from _commons_generation import (
     connect,
     establish_commons_generation,
     publish_schema,
+    restartable_engine,
 )
 from _decision_resident_fixture import publish
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT, tenant_request_context
+from conftest import TEST_TENANT, request_context, tenant_request_context
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
 from test_usage_guidance_served import STEPS, _guide, _import_pack, _schema_body
 
@@ -42,7 +43,7 @@ from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind, PackHeadRef
 from tests.federation.conftest import pg_source  # noqa: F401  (a fixture)
-from tests.federation.test_plan_evolution_served import (
+from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine_env is a fixture)
     _explain_baseline,
     _explain_kept,
     _kept_digest,
@@ -50,6 +51,7 @@ from tests.federation.test_plan_evolution_served import (
     _provision_downtime,
     _register_table,
     _seed_locals,
+    engine_env,
 )
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"
@@ -533,9 +535,37 @@ def _answer_params(tenant: str, kinds: list[str]) -> dict[str, Any]:
 
 _PARTS = ("steps", "staffing", "coverage", "guardrails", "bindings", "workflow", "dag")
 
+#: Every kind the solver needs to staff the composed agents: exactly one model
+#: profile and system prompt, at least one tool, skill and ontology. A
+#: tool-only candidate scope makes the programme infeasible, so the assembly
+#: abstains and its staffing, bindings and DAG parts cannot be answers.
+_STAFFABLE_KINDS = ["model_profile", "system_prompt", "tool", "skill", "ontology"]
+
+
+@pytest.fixture
+def isolated_library(tmp_path):
+    """A client of an engine of its own.
+
+    The tenant Agent Library is tenant-wide and no ``graph.clear()`` reaches it:
+    on the worker's shared engine the components earlier tests published (one
+    proof here publishes 65 tools) accumulate into every assembly's candidate
+    scan, and past ``MAX_ASSEMBLY_CANDIDATES`` (64) the scan refuses
+    ``CANDIDATE_SCOPE_TOO_LARGE`` (MEDULLA-DECISION-ENGINE-R065). On its own
+    engine the library holds only the components this proof publishes."""
+    with restartable_engine(tmp_path, "composed", bootstrap=True) as engine:
+        client = SyncMedullaClient.connect(
+            socket_path=engine.socket,
+            auth_secret=engine.secret,
+            verified_context=request_context(),
+        )
+        try:
+            yield client
+        finally:
+            client.close()
+
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R008.5")
-def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
+def test_composed_answer_has_seven_parts_with_provenance(isolated_library) -> None:
     from composed_support import (
         index_composed_repo,
         load_seed_into_request_graph,
@@ -543,16 +573,23 @@ def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
     )
 
     suffix = f"-{uuid.uuid4().hex[:8]}"
-    assert load_seed_into_request_graph(clean_graph)["triples"] > 0
-    publish_composed_library(clean_graph, suffix)
-    index_composed_repo(clean_graph, f"composed-repo-{suffix[1:]}")
+    assert load_seed_into_request_graph(isolated_library)["triples"] > 0
+    publish_composed_library(isolated_library, suffix)
+    index_composed_repo(isolated_library, f"composed-repo-{suffix[1:]}")
+    # The engine admits the plan's tool set against the caller's STORED
+    # run-scope bound (MEDULLA-IDENTITY-R008.1): an unprovisioned principal
+    # gets the empty bound and the assembly abstains by refusal, so the
+    # bound names the tenant's tools before the first answer.
+    from run_scope_support import provision_run_scope
 
-    params = _answer_params(TEST_TENANT, ["tool"])
-    first = clean_graph._send("AgentExecutionAnswer", params)
-    second = clean_graph._send("AgentExecutionAnswer", params)
+    provision_run_scope(isolated_library)
+
+    params = _answer_params(TEST_TENANT, _STAFFABLE_KINDS)
+    first = isolated_library._send("AgentExecutionAnswer", params)
+    second = isolated_library._send("AgentExecutionAnswer", params)
     assert first["task_iri"] == "urn:task:xyz"
     assert first == second, "the answer is stable over two calls"
-    sealed = clean_graph._send(
+    sealed = isolated_library._send(
         "AgentAssemble", {"request": params["request"]["assembly"]}
     )
     assert first["certificate_digest"] == sealed["record"]["record_digest"], (
@@ -573,22 +610,33 @@ def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R008.5")
-def test_composed_answer_cross_tenant_abstains(clean_graph) -> None:
+def test_composed_answer_cross_tenant_abstains(clean_graph, tmp_path) -> None:
     from composed_support import load_seed_into_request_graph
-    from conftest import tenant_request_context
+    from conftest import second_tenant_engine, tenant_request_context
 
     from medulla.client import SyncMedullaClient
 
     load_seed_into_request_graph(clean_graph)
     other = "tenant:composed-other"
-    foreign = SyncMedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=tenant_request_context(other),
-    )
-    try:
-        answer = foreign._send("AgentExecutionAnswer", _answer_params(other, ["tool"]))
-    finally:
-        foreign.close()
+    # The deployment-binding boundary (claims.rs validate_deployment_binding)
+    # refuses any tenant other than the deployment's MEDULLA_TENANT before
+    # dispatch, so the sibling case deploys its own engine under the other
+    # tenant: a fresh deployment holds none of the seed, and every part
+    # abstains for want of rows (the engine's own L3 proof for a task
+    # without rows).
+    # The engine's socket lives under this directory, and a Unix socket path must be shorter
+    # than SUN_LEN (108): the pytest temp directory of this test is already long.
+    with second_tenant_engine(tmp_path / "o", other) as other_engine:
+        foreign = SyncMedullaClient.connect(
+            socket_path=other_engine.socket_path,
+            verified_context=tenant_request_context(other),
+        )
+        try:
+            answer = foreign._send(
+                "AgentExecutionAnswer", _answer_params(other, ["tool"])
+            )
+        finally:
+            foreign.close()
     for name in _PARTS:
         assert answer["parts"][name]["status"] == "abstain", (
             name,
@@ -753,7 +801,7 @@ def _provision_declared_types(graph, tag: str) -> dict[str, tuple[int, bool]]:
     now_ms = int(time.time() * 1000)
     for cell_id, resource_class, capacity in (
         ("downtime:cpu", "cpu", 1_000_000),
-        ("downtime:memory", "memory", 1 << 32),
+        ("downtime:memory", "memory", 1 << 29),
     ):
         graph.capacity_leases.update_cell(
             {
@@ -780,6 +828,9 @@ def test_q11_downtime_next(clean_graph) -> None:
     tag = uuid.uuid4().hex[:8]
     types = _provision_declared_types(clean_graph, tag)
     mine = {iri for iri in types}
+    # A tick that ran while the types were still being written saw some of them without their
+    # budgets, preconditions or capacity cells; only a tick after the last write counts.
+    provisioned_at_ms = int(time.time() * 1000)
 
     # The served read is empty until a tick records a selection, and then the answer
     # names the premise: nothing has been decided yet.
@@ -793,8 +844,12 @@ def test_q11_downtime_next(clean_graph) -> None:
     while time.monotonic() < deadline:
         page = clean_graph.work_items.downtime_selections(limit=20)
         for candidate in page["selections"]:
-            entries = {item["iri"] for item in candidate["chosen"]} | {
-                item["iri"] for item in candidate["skipped"]
+            if candidate["at_ms"] < provisioned_at_ms:
+                continue
+            # The engine answers each job type under the downtime-work namespace.
+            entries = {
+                item["iri"].removeprefix(_DW)
+                for item in candidate["chosen"] + candidate["skipped"]
             }
             if mine <= entries:
                 record = candidate
@@ -808,9 +863,15 @@ def test_q11_downtime_next(clean_graph) -> None:
     )
 
     # The selection is chosen in priority order and the false precondition is skipped.
-    chosen = [item["iri"] for item in record["chosen"] if item["iri"] in mine]
+    chosen = [
+        iri
+        for iri in (item["iri"].removeprefix(_DW) for item in record["chosen"])
+        if iri in mine
+    ]
     assert chosen == [f"dw:q11-{tag}-high", f"dw:q11-{tag}-low"], record
-    skipped = {item["iri"]: item["reason"] for item in record["skipped"]}
+    skipped = {
+        item["iri"].removeprefix(_DW): item["reason"] for item in record["skipped"]
+    }
     assert skipped[f"dw:q11-{tag}-blocked"] == "precondition_false", record
 
     # The question reads the same facts with Sparql: rows of job type, priority, budget
@@ -818,8 +879,11 @@ def test_q11_downtime_next(clean_graph) -> None:
     query = (
         f"PREFIX dw: <{_DW}> "
         "SELECT ?job_type ?priority ?budget ?skip_reason WHERE { "
+        # Only the entries of the tick read above: an earlier tick ran before the last write
+        # and recorded its own skips (a missing budget, a lease with no capacity cell yet).
         "?e a dw:SelectionEntry ; dw:jobType ?job_type ; dw:priority ?priority ; dw:cpuMs ?budget . "
-        "OPTIONAL { ?e dw:skipReason ?skip_reason } }"
+        "OPTIONAL { ?e dw:skipReason ?skip_reason } "
+        f'FILTER(STRSTARTS(STR(?e), "{record["selection_id"]}/")) }}'
     )
     rows = solution_values(clean_graph.rdf.sparql(query))
     ranked = sorted(

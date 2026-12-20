@@ -13,7 +13,7 @@ After a human review, Arbora sends `PolicySourceBind` with `source_ref`, `source
 
 ## Authoritative types
 
-`PolicySourceBinding` in `crates/medulla-types/src/policy_source.rs`.
+`PolicySourceBinding` in `crates/medulla-types-contract/src/policy_source.rs`.
 
 ## Test vectors
 

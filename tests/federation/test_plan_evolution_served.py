@@ -20,11 +20,19 @@ from conftest import tenant_request_context
 
 from medulla.client import SyncMedullaClient
 
-# The knobs resolve from the environment of the server process, which the session
-# fixture starts from this process's environment: name them at collection time.
-os.environ.setdefault("MEDULLA_DOWNTIME_TICK_SECS", "1")
-os.environ.setdefault("MEDULLA_DOWNTIME_IDLE_QUIET_SECS", "10")
-os.environ.setdefault("MEDULLA_FEDERATION_MIN_REPLAYS", "5")
+# The knobs resolve from the environment of the engine this module starts
+# (`engine_env`, see `dedicated_engine`); they are not set on this process.
+KNOBS = {
+    "MEDULLA_DOWNTIME_TICK_SECS": "1",
+    "MEDULLA_DOWNTIME_IDLE_QUIET_SECS": "10",
+    "MEDULLA_FEDERATION_MIN_REPLAYS": "5",
+}
+
+
+@pytest.fixture(scope="module")
+def engine_env(engine_env) -> dict[str, str]:
+    return {**engine_env, **KNOBS}
+
 
 DW = "https://knuckles-team.github.io/ontology/downtime-work#"
 ROWS = 50
@@ -179,7 +187,7 @@ def test_explain_names_kept_plan_and_receipt(clean_graph, pg_source):
     assert report["plan_digest"] == kept
     assert report["receipt_job_id"]
     assert report["baseline_digest"] and report["baseline_digest"] != kept
-    assert report["replays"] >= int(os.environ["MEDULLA_FEDERATION_MIN_REPLAYS"])
+    assert report["replays"] >= int(KNOBS["MEDULLA_FEDERATION_MIN_REPLAYS"])
     for field in ("p50_before_us", "p50_after_us", "bytes_before", "bytes_after"):
         assert isinstance(report[field], int) and report[field] >= 0
 

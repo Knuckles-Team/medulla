@@ -3,7 +3,7 @@
 use super::read_span::{serve_read_span, SpanBlobs, SpanRequest};
 use medulla_document::toc::{build_and_store_toc, StagedToc, TocSink};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -215,8 +215,8 @@ fn served_ingest_then_bounded_span_read() {
 #[cfg(feature = "security")]
 #[test]
 fn read_span_respects_visibility() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use std::sync::Arc;
 
     let blobs = MemoryBlobs::default();

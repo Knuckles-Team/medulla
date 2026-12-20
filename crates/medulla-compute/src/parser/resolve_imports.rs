@@ -213,6 +213,8 @@ fn normalize_join(base: &str, rel: &str) -> String {
 ///   * `go`      — `.go`. No index-file convention (a Go package is every
 ///     `.go` in the directory), so directories do not resolve.
 ///   * `java`    — `.java`. One public type per file; no index convention.
+///   * `lean`    — `.lean` (MEDULLA-REPO-INGEST-R012); module `Legal.Basic`
+///     is `Legal/Basic.lean`. No index-file convention.
 ///
 /// A language with no entry here (C/C++/C#/Ruby/PHP/Bash/Scala/Lua, and the
 /// SQL DDL path, which emits no import facts at all) resolves NOTHING rather
@@ -252,6 +254,15 @@ const GO: LangFamily = LangFamily {
 const JAVA: LangFamily = LangFamily {
     name: "java",
     exts: &["java"],
+    index: &[],
+};
+// Lean 4 (MEDULLA-REPO-INGEST-R012): module `Legal.Basic` is the file
+// `Legal/Basic.lean` — the dotted path the generic resolver already builds
+// (`m.replace('.', "/")`), so the family needs only the extension. No
+// index-file convention: a Lean directory is not a module.
+const LEAN: LangFamily = LangFamily {
+    name: "lean",
+    exts: &["lean"],
     index: &[],
 };
 
@@ -317,6 +328,7 @@ pub(super) fn family_of(path: &str) -> Option<&'static LangFamily> {
         "rs" => &RUST,
         "go" => &GO,
         "java" => &JAVA,
+        "lean" => &LEAN,
         _ => return None,
     })
 }

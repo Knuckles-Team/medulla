@@ -12,7 +12,7 @@ caller (arbora ask)
   -> try_handle                                                crates/medulla-h-sparql/src/foreign_source_handlers.rs
   -> handle (new)                                              crates/medulla-h-sparql/src/supply_chain_impact.rs, cross_source_question.rs
   -> select_sources_with                                       crates/medulla-virtual-graph/src/source_selection.rs
-  -> report assembly                                           crates/medulla-source-types/src/supply_chain_report.rs
+  -> report assembly                                           crates/medulla-source-types-machine/src/supply_chain_report.rs
 ```
 
 ## Technical Context
@@ -57,6 +57,46 @@ New files that rows add are marked `new` in their own `Shape:` sentence.
 No unknowns that block planning; no research.md. Which connected sources exist on the day of the live run is unknown from this repository; that run belongs to Arbora (`ARBORA-FLEET-R052.2`).
 
 ## Phase 1: Design
+
+Design answers:
+
+- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-source-types-machine` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-h-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
+- **Cohesion.** One class-only selection path: every competency question resolves through `select_sources_with`, and one answer family per question, so all reports share the same authority resolution and abstention.
+- **Dependency direction.** `medulla-h-query` and the report builders point down into `medulla-virtual-graph` and `medulla-source-types-machine`; no kernel crate depends on a handler.
+- **Interface depth.** Few entry points: `select_sources_with` for selection and the served competency answer. A new question family adds a case to the existing dispatch, not a new method.
+- **Special cases.** An unconnected rank-1 source abstains as `Unconnected`; a fallback needs `vg:allowFallback`; a subclass declaration serves its subclasses through entailment; effective only while its mapping is approved.
+- **State.** The graph holds all state: source connections, authority links and approved mappings. Selection and report building keep nothing between calls.
+- **Environment.** Authority rank and fallback are graph data, not environment knobs; the plan reads no environment variable.
+
+- **Owner**: medulla (native Rust). The cross-source rows own the ontology
+  vocabulary, the served reads and the typed refusals; Arbora owns the served
+  operations that call them; the connector repositories own their operation
+  contracts.
+- **Cohesion**: the vocabulary module, its shapes companion and the catalog
+  import change together; the source-authority rows and the join queries
+  change together for one answer; the served handler family changes for the
+  wire contract and stays apart.
+- **Dependency direction**: the link-keys vocabulary depends only on core
+  classes; the engine's reasoner and the certification read its declarations;
+  the served reads depend on source selection, never the reverse; medulla
+  never imports the connector SDK, so the census test pins the SDK's contract
+  property list with a citation instead of an import.
+- **Interface depth**: none. The link-keys public surface
+  is the property IRIs, the chain axioms and the shapes; the inverse
+  materialization, the chain pass and the native-label projection are reached
+  only through `RunDatalogReasoning`.
+- **Special cases**: a property whose reference relationship doubles as the
+  derived property is declared once with union domain and range, so no
+  typing fires on either form; a ledger class with no core home is either
+  dropped from the union or given a core home in the module, never invented
+  silently; `requiresNutrient` keeps its own derivation and gets no link-key
+  chain; blank-node chain elements never fire, so both inverses are named
+  properties.
+- **State**: the vocabulary and shapes are immutable data with no runtime
+  state, shipped in the wheel through the existing ontology packaging; the
+  derived edges carry the reasoner's inference stamps, no new stored type.
+- **Environment**: no new runtime dependency for the landed rows (Turtle
+  data, existing registration and packaging).
 
 The rules below bind every row.
 
@@ -107,7 +147,7 @@ Question, then the Arbora intent tool (Arbora repository), then the Medulla hand
 - Alternative rejected: naming connectors in the query. It fails the exit gate (the served swap test `MEDULLA-SRC-AUTH-R009.4`).
 - Entity resolution quality for vendor names is unproven; approval gating bounds the risk.
 
-**D7. Approved links are graph edges; the join is a traversal (`MEDULLA-CQ-XSRC-R004.5`).** `ApproveEntityLink` is the only writer of an attached-record `owl:sameAs` edge, and a UQL `TRAVERSE -[:`owl:sameAs`]-` is the one cross-source join over it. `foreign_scan` keeps its id-equality join; node ids carry the application, so that join never pairs two applications. No proposal store exists, so no answer lists unapproved candidates.
+**D7. Approved links are graph edges; the join is a traversal (`MEDULLA-CQ-XSRC-R004.5`).** `ApproveEntityLink` is the only writer of an attached-record `owl:sameAs` edge, and a UQL `TRAVERSE -[:`owl:sameAs`]-` is the one cross-source join over it. `foreign_scan` keeps its id-equality join; node ids carry the application, so that join never pairs two applications. A host-driven multi-source foreign read joins through the same edges: the served foreign leg gives each row the canonical id of its approved `owl:sameAs` component (smallest node id of `<source>:<row id>`, read once at bind time by a walk over the rows' incident edges, for two or more executions only), so the `JOIN` intersect pairs exactly the approved links. No proposal store exists, so no answer lists unapproved candidates.
 
 **D8. The authority premise is not copied into the fragment trace (`MEDULLA-CQ-XSRC-R005.6` retired).** Source selection is served by `Method::SourceCoverage` and `Method::CrossSourceQuestion`; a foreign fragment reads the named source and records mapping digest and pushed request fields only.
 
@@ -118,6 +158,10 @@ Question, then the Arbora intent tool (Arbora repository), then the Medulla hand
 **D5. Shared supplier and item relation: `:suppliesItem`, no `:suppliedBy` redeclaration.** `kg:suppliesItem` links `kg:Supplier` to `kg:SupplyChainItem`. Existing `kg:suppliedBy` declarations remain source-owned, including the ERPNext purchase-order relation (`MEDULLA-CQ-XSRC-R002.1`).
 
 **D6. Service-to-capability relation: `kg:supportsCapability`.** `kg:supports` (`core-foundation-v1.ttl`) is the evidence-to-claim link, not a service-to-capability relation, and no archimate relation carries service to capability. The commercial shapes target `kg:supportsCapability` (Service to BusinessCapability), so `MEDULLA-CQ-XSRC-R008.2.3` uses it.
+
+**D10. Link-key rows are filed here, not in the world-view family (`MEDULLA-CQ-XSRC-R013` to `R028`).** The gap ledger routes vocabulary rows to `specs/world-view-ontology`, but that family is the spatial world-view vocabulary (districts, buildings, rooms, streets) for the served city view; link-key vocabulary does not belong to it. This family already owns the cross-source linking relations (`MEDULLA-CQ-XSRC-R004.5` approved links) and the cross-connector joins, so the link-key foundation and the per-contract derived properties are filed here as `R013` to `R028`. The rows cite the scion-sdk link contract registry as the property-list authority in prose; the `SCION-SOURCE-INGEST-R926` rows are not filed in this repo yet, so no `contracts/` seam names them — the seam lands with the rows that file them.
+
+**D11. Link-key derivation runs over named inverse helpers (`MEDULLA-CQ-XSRC-R013` to `R028`).** The chain pass projects chain elements through the native relationship label and skips blank-node elements, so a chain element written as `[ owl:inverseOf … ]` never fires (the supply-chain `suppliesServiceViaHost` chain is the dead precedent). The module therefore declares the two inverse helpers as named properties: `linkKeyRecord` (inverse of `hasLinkKey`) and `timelineRecord` (inverse of `timelineOf`). Domain and range unions are blank-node `owl:unionOf` lists wherever a property has more than one class or doubles as its own reference relationship; the engine keeps only named-node domain and range for typing inference, so a union never mis-types a record, and the catalog generator still lists the property.
 
 ### Agent memory acceptance question
 
@@ -150,7 +194,7 @@ none
 
 ## Production caller chain
 
-- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_h_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-h-query-read/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
+- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_h_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
 - `Method::Uql` to `dispatch_sql_query` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`), the entry of the agent-claims program.
 - `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs` to `medulla_h_sparql::foreign_source_handlers::try_handle` to `source_coverage.rs::handle` (planned) to `select_sources_with` (`crates/medulla-virtual-graph/src/source_selection.rs:596`), the first production caller of source selection.
 - `Method::SupplyChainImpact` and `Method::CrossSourceQuestion` (new) to the same `try_handle` to `supply_chain_impact.rs::handle` and `cross_source_question.rs::handle` (new) to `select_sources_with` and the report assemblers of `crates/medulla-source-types/src/`.

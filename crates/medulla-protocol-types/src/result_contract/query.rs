@@ -1,20 +1,31 @@
 //! Declared results of the `query` contract domain.
 
-use super::Dynamic;
-use crate::change_envelope::{ChangeCursor, ChangeEnvelopeRecord, ContentVersion};
-#[cfg(feature = "epistemic")]
-use crate::protocol::{
-    CausalCounterfactualResult, CausalEstimateResult, EpistemicStatusResult, ExplainBeliefResponse,
-    ExplainEvidenceResult, MaterializationStatusResult, RankByProvenanceResult,
-    RecomputeMaterializationResult, ResolveConflictResult, StaleMaterializationsResult,
-    WhatChangedResult,
-};
-#[cfg(feature = "query")]
-use crate::protocol::{ExplainPlanResult, ExplainPolicyResult};
+// MEDULLA-CONTRACT-R076.3 row 8: the result-contract machinery moved to
+// medulla-protocol-types-result-contract; this domain stays welded to the
+// registry (GetChangeEnvelope carries the envelope record) and reaches the
+// moved types through the dependency edge.
+use crate::change_envelope::ChangeEnvelopeRecord;
 use medulla_decision_types::decision::statistical::DecisionBatch;
 use medulla_index_types::{managed_index::EdgeIndexStatusView, managed_index::EdgeSearchView};
 #[cfg(feature = "knowledge-batch")]
 use medulla_ingestion_types::knowledge_stream::KnowledgeStreamBatch;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
+use medulla_protocol_types_result_contract::method_results;
+use medulla_protocol_types_result_contract::result_contract::Dynamic;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::{
+    support_01::ExplainPlanResult, support_02::ExplainPolicyResult,
+};
+#[cfg(feature = "epistemic")]
+use medulla_protocol_types_result_contract::{
+    support_02::{EpistemicStatusResult, ExplainBeliefResponse, WhatChangedResult},
+    support_03::{
+        CausalCounterfactualResult, CausalEstimateResult, ExplainEvidenceResult,
+        MaterializationStatusResult, RecomputeMaterializationResult, ResolveConflictResult,
+        StaleMaterializationsResult,
+    },
+    support_04::RankByProvenanceResult,
+};
 use medulla_result_types::epistemic_operations::EvidenceBundle;
 use medulla_types::types::ContextView;
 
@@ -80,13 +91,13 @@ method_results! {
     #[cfg(feature = "query")]
     RetrievalRound(RetrievalRound) => Json<medulla_result_types::retrieval_round::RoundResult>;
     // MEDULLA-FEDERATED-QUERY-R653.3: the rows of one corpus mode.
-    CorpusRetrieve(CorpusRetrieve) => Raw<medulla_types::corpus_retrieval::CorpusResult>;
+    CorpusRetrieve(CorpusRetrieve) => Raw<medulla_types_contract::corpus_retrieval::CorpusResult>;
     // MEDULLA-FEDERATED-QUERY-R081.103.1: the bins of one viewport query.
     ViewportQuery(ViewportQuery) => Raw<medulla_types::viewport::ViewportResult>;
     // MEDULLA-FEDERATED-QUERY-R081.103.3: the raw points of one resolved selection token.
     ResolveViewportSelection(ResolveViewportSelection) => Raw<medulla_types::viewport::ResolvedSelection>;
     // MEDULLA-SRC-AUTH-R004.6.1: the verdicts and audit of one source-coverage read.
-    SourceCoverage(SourceCoverage) => Raw<medulla_identity_core_types::source_coverage::SourceCoverageReply>;
+    SourceCoverage(SourceCoverage) => Raw<medulla_identity_core_types_relations::source_coverage::SourceCoverageReply>;
     // MEDULLA-DECISION-ENGINE-R100.100.4: the spans of one context search.
     RetrievalContextSearch(RetrievalContextSearch) => Raw<medulla_decision_policy_types::decision::statistical::context_search::RetrievalContextSearchResult>;
     // MEDULLA-DECISION-ENGINE-R144.3: the rows and the cost report of one indexless retrieval.
@@ -94,25 +105,25 @@ method_results! {
     // MEDULLA-FEDERATED-QUERY-R702.3: the accepted task or the typed rejection of one synthesis.
     SynthesizeSearchTask(SynthesizeSearchTask) => Raw<medulla_work_types::search_task::SynthesizeSearchTaskAnswer>;
     // MEDULLA-FEDERATED-QUERY-R654.3: code context and symptom diagnosis.
-    CodeContext(CodeContext) => Raw<medulla_types::code_context::CodeContextAnswer>;
+    CodeContext(CodeContext) => Raw<medulla_types_contract::code_context::CodeContextAnswer>;
     // MEDULLA-REPO-INGEST-R700.3: the findings of one code-health sweep.
     CodeHealthSweep(CodeHealthSweep) => Raw<medulla_ingestion_types::code_health::CodeHealthReport>;
     // MEDULLA-FEDERATED-QUERY-R654.8: symbol locations of the code index.
-    CodeNavigation(CodeNavigation) => Raw<medulla_types::code_context::CodeNavigationAnswer>;
-    Diagnose(Diagnose) => Raw<medulla_types::code_context::SymptomDiagnosis>;
+    CodeNavigation(CodeNavigation) => Raw<medulla_types_contract::code_context::CodeNavigationAnswer>;
+    Diagnose(Diagnose) => Raw<medulla_types_contract::code_context::SymptomDiagnosis>;
     // MEDULLA-MEDIA-VOCAB-R001.102.2, R001.102.3: bookmark search and relations.
-    BookmarkSemanticSearch(BookmarkSemanticSearch) => Raw<medulla_types::bookmark_query::BookmarkSearchResult>;
-    BookmarkRelations(BookmarkRelations) => Raw<medulla_types::bookmark_query::BookmarkRelationsResult>;
+    BookmarkSemanticSearch(BookmarkSemanticSearch) => Raw<medulla_types_contract::bookmark_query::BookmarkSearchResult>;
+    BookmarkRelations(BookmarkRelations) => Raw<medulla_types_contract::bookmark_query::BookmarkRelationsResult>;
     CodeExplanationRead(CodeExplanationRead) => Raw<medulla_types::code_explanation::CodeExplanationAnswer>;
     CodeExplanationNotes(CodeExplanationNotes) => Raw<medulla_types::code_explanation::CodeExplanationNotesAnswer>;
     DesignSkillSequenceRead(DesignSkillSequenceRead) => Raw<medulla_types::design_read::DesignSkillSequenceAnswer>;
     DesignArtifactRead(DesignArtifactRead) => Raw<medulla_types::design_read::DesignArtifactAnswer>;
-    ContextCompile(ContextCompile) => Raw<medulla_decision_types::decision::context_bundle::ContextBundle>;
+    ContextCompile(ContextCompile) => Raw<medulla_decision_run_types::decision::context_bundle::ContextBundle>;
     ColumnLineage(ColumnLineage) => Raw<medulla_catalog_source_types::lineage::LineageResult>;
     // MEDULLA-CQ-XSRC-R008.4: the report of one cross-source question.
     CrossSourceQuestion(CrossSourceQuestion) => Raw<medulla_source_types::cross_source_report::CrossSourceReport>;
     // MEDULLA-CQ-XSRC-R011: the supply-chain impact report.
-    SupplyChainImpact(SupplyChainImpact) => Raw<medulla_source_types::supply_chain_report::SupplyChainImpactReport>;
+    SupplyChainImpact(SupplyChainImpact) => Raw<medulla_source_types_machine::supply_chain_report::SupplyChainImpactReport>;
     // MEDULLA-UNIFIED-DATA-PLANE-R764.8: frequent users and usage suggestions of one asset.
     CatalogUsage(CatalogUsage) => Raw<medulla_catalog_source_types::asset_usage::CatalogUsageAnswer>;
     // MEDULLA-TYPED-PACKS-R108.17: every catalog read answers one `CatalogReadAnswer`.

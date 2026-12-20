@@ -15,7 +15,7 @@ use medulla_decision_statistical_types::decision::codes::COMPILE_MODEL_UNKNOWN;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::skill_evolution::Rollout,
     medulla_decision_policy_types::decision::skill_evolution::RolloutSet,
@@ -91,7 +91,7 @@ pub fn read_noise_band(
 }
 
 fn refuse(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: impl std::fmt::Display,
 ) -> String {
     format!("{}: {detail}", code.as_str())
@@ -112,7 +112,8 @@ pub fn record_ablation(
             record.skill_ref
         )));
     }
-    let min_runs = medulla_server_api::knob_config::knobs().eval_ablation_identical_runs;
+    let min_runs =
+        medulla_server_api_knob_config::knob_config::knobs().eval_ablation_identical_runs;
     let noise = noise_band(&record.identical_scores_ppm, min_runs)
         .map_err(|refusal| refuse(refusal.code, refusal.reason))?;
 

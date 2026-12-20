@@ -28,13 +28,13 @@ impl MedullaStore {
     pub(super) fn compute_durable_method(
         graph_method: &Option<Method>,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<Method, String> {
         #[cfg(feature = "modality-serving")]
         {
             modality_command
-                .map(super::super::SanitizedModalityRaftCommand::receipt_method)
+                .map(medulla_raft_command::modality::SanitizedModalityRaftCommand::receipt_method)
                 .or_else(|| graph_method.clone())
                 .ok_or_else(|| "replicated native command has no receipt method".to_string())
         }
@@ -92,14 +92,17 @@ impl MedullaStore {
         )?;
         batch.validate()?;
         persistence
-            .commit_mutation_batch_state(
-                &req.graph_fname,
-                &batch,
-                state_msgpack,
-                Some(&result),
-                created_at_ms,
+            .commit_mutation_batch_state(medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname: &req.graph_fname,
+                batch: &batch,
+                authoritative_state_msgpack: state_msgpack,
+                result_msgpack: Some(&result),
+                committed_at_ms: created_at_ms,
                 audited,
-            )
+                // The replicated state is a full staged snapshot, applied without a
+                // row-delta origin (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+                origin_method: None,
+            })
             .await
     }
 
@@ -110,7 +113,7 @@ impl MedullaStore {
         persistence: &Arc<dyn PersistenceBackend>,
         graph_method: Option<Method>,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<RaftResponse, String> {
         let durable_method = Self::compute_durable_method(
@@ -222,7 +225,7 @@ impl MedullaStore {
         persistence: &Arc<dyn PersistenceBackend>,
         graph_method: &Option<Method>,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<
         (
@@ -281,7 +284,7 @@ impl MedullaStore {
         staged: &medulla_graph_core::graph::GraphCore,
         graph_method: &Option<Method>,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<Option<ResultPayload>, String> {
         #[cfg(feature = "modality-serving")]
@@ -336,7 +339,7 @@ impl MedullaStore {
     /// extraction). Pure extract-method, byte-identical behaviour.
     pub(super) fn modality_or_default_bool_result(
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<Vec<u8>, String> {
         #[cfg(feature = "modality-serving")]
@@ -345,8 +348,10 @@ impl MedullaStore {
                 return Ok(command.result_msgpack.clone());
             }
         }
-        rmp_serde::to_vec_named(&medulla_protocol_types::protocol::ResultPayload::Bool(true))
-            .map_err(|error| error.to_string())
+        rmp_serde::to_vec_named(
+            &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
+        )
+        .map_err(|error| error.to_string())
     }
 
     /// Install the committed replicated graph image (a phase-2-recovery replay)
@@ -367,7 +372,12 @@ impl MedullaStore {
                 .await?;
         } else {
             core.prepare_snapshot_publish(staged_snapshot, source_version)?;
-            core.mark_dirty();
+            match committed.record.committed_version.graph_target() {
+                Some(version) => {
+                    core.mark_dirty_at(version);
+                }
+                None => core.mark_dirty(),
+            }
         }
         Ok(())
     }
@@ -380,7 +390,7 @@ impl MedullaStore {
         &self,
         req: &RaftRequest,
         committed: &medulla_protocol_types::mutation_batch::MutationBatchCommit,
-        modality_command: Option<&super::super::SanitizedModalityRaftCommand>,
+        modality_command: Option<&medulla_raft_command::modality::SanitizedModalityRaftCommand>,
     ) {
         if committed.replayed {
             return;
@@ -390,7 +400,7 @@ impl MedullaStore {
         };
         let hub = self.ctx.state.read().await.cdc_hub().cloned();
         if let Some(hub) = hub.as_ref() {
-            medulla_server_cdc::cdc::emit_served_modality(hub, &req.graph_name, command.modality);
+            medulla_server_cdc::cdc::emit_served_modality(hub, &req.graph_name, command.modality());
         }
     }
 }

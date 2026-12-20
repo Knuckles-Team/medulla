@@ -34,7 +34,10 @@ _BUDGET = 1_000
 _NODES = 5_000
 _BATCH = 200
 _PLAN = [{"Scan": {"label": "Wide"}}]
-_SPARQL = "SELECT ?s WHERE { ?s ?p ?o }"
+# Only the fixture's own triples. An analytical job reads the live graph, which by then
+# holds the sibling job's published claims, and `?s ?p ?o` over those exceeds the typed
+# result's row limit.
+_SPARQL = 'SELECT ?s WHERE { ?s ?p ?o . FILTER(STRSTARTS(STR(?o), "wide-")) }'
 
 
 @pytest.fixture(scope="module")
@@ -100,6 +103,7 @@ def _wait_published(client, job_id: str) -> dict:
 
 
 # spec: MEDULLA-FEDERATED-QUERY-R731
+# spec: MEDULLA-FEDERATED-QUERY-R731.1
 def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     client, socket_path, secret = budgeted_engine
     client.graph.clear()
@@ -107,7 +111,16 @@ def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     for start in range(0, len(ids), _BATCH):
         client.lifecycle.batch_update(
             [
-                {"op": "add_node", "id": node, "properties": {"type": "Wide"}}
+                # One literal property per node: the interactive Sparql meter counts
+                # the query's solutions, and under the identity projection a type-only
+                # node yields no triple at all (rdf:type synthesis is namespaced-only
+                # and `type` is not a literal triple), so `?s ?p ?o` would match
+                # nothing and never pass the bound.
+                {
+                    "op": "add_node",
+                    "id": node,
+                    "properties": {"type": "Wide", "name": node},
+                }
                 for node in ids[start : start + _BATCH]
             ]
         )
@@ -129,7 +142,13 @@ def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     published = _wait_published(client, unified_job["job_id"])
     rows = published["output"]["rows"]
     assert sorted(row["id"] for row in rows) == ids
-    assert len(_wait_published(client, sparql_job["job_id"])["output"]["rows"]) > 0
+    sparql_published = _wait_published(client, sparql_job["job_id"])
+    assert len(sparql_published["output"]["rows"]) > 0
+
+    # Each result names the graph version it read, which is never before its pin.
+    for job in (published, sparql_published):
+        repro = job["output"]["reproducibility"]
+        assert repro["read_snapshot_version"] >= repro["input_snapshot_version"]
 
     # A second tenant is refused the first tenant's job.
     with SyncMedullaClient.connect(

@@ -4,7 +4,7 @@ use medulla_graph_core::graph::GraphView;
 use medulla_types::materialization_status_machine::{
     MaterializationEvent, MATERIALIZATION_STATUS_MACHINE,
 };
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 use super::{decode, opaque_identity, refused, remove_value, IncrementalReasoningIndex};
 

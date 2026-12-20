@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 struct Catalog {
     rows: BTreeMap<&'static str, (&'static str, [u8; 32])>,

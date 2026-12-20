@@ -11,11 +11,11 @@
 
 use std::sync::{Arc, Weak};
 
-use medulla_federation::federation::ForeignSourceRegistry;
 use medulla_federation::federation_opt::plan_evolution::{
     self, Decision, EvolutionPolicy, EvolutionWork, KeptPlan, PlanEvolutionRefusal,
     PlanObservation, ReplayMeasure, RevertReason,
 };
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_server_api::downtime::{DowntimeBody, DowntimeStep, DowntimeStepInput};
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
@@ -56,7 +56,7 @@ pub struct PlanEvolutionReceipt {
 
 /// The evolution policy the registered `federation.*` knobs resolve to.
 fn policy() -> EvolutionPolicy {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     EvolutionPolicy {
         top_shapes: usize::try_from(knobs.federation_evolution_top_shapes).unwrap_or(usize::MAX),
         min_gain_percent: knobs.federation_min_gain,
@@ -109,7 +109,10 @@ impl DowntimeBody for PlanEvolutionBody {
         });
         let receipts = evolve(&tenant_registries, &policy(), &input.job.job_id);
         let output = serde_json::json!({ "receipts": receipts });
-        let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;
+        let result =
+            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                input.job, &output,
+            )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,
@@ -249,10 +252,10 @@ fn median(mut values: Vec<f64>) -> f64 {
 /// left alone. The tenant with the most qualifying records supplies the challenger (the
 /// lexically first on a tie); the champion is never touched.
 pub fn run_planner_evolution(
-    store: &medulla_exec::learned_cost::PlanRecordStore,
+    store: &medulla_exec_incremental::learned_cost::PlanRecordStore,
     min_records: usize,
 ) -> Vec<PlannerEvolutionReceipt> {
-    use medulla_exec::learned_cost::{CostCorrectionArtifact, CostHeadRevision};
+    use medulla_exec_incremental::learned_cost::{CostCorrectionArtifact, CostHeadRevision};
     let mut receipts = Vec::new();
     let mut best: Option<(usize, CostHeadRevision, usize)> = None;
     for tenant in store.tenants() {
@@ -333,14 +336,15 @@ impl PlannerEvolutionBody {
 
 impl DowntimeBody for PlannerEvolutionBody {
     fn step(&self, input: DowntimeStepInput<'_>) -> Result<DowntimeStep, String> {
-        let min =
-            usize::try_from(medulla_server_api::knob_config::knobs().query_planner_min_records)
-                .unwrap_or(usize::MAX);
+        let min = usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().query_planner_min_records,
+        )
+        .unwrap_or(usize::MAX);
         let state = self
             .state
             .upgrade()
             .ok_or_else(|| "UNAVAILABLE: the engine has stopped".to_string())?;
-        let store = medulla_exec::learned_cost::PlanRecordStore::global();
+        let store = medulla_exec_incremental::learned_cost::PlanRecordStore::global();
         let receipts = run_planner_evolution(store, min);
         // The promotion runs as the principal that enabled the planner policy evolution:
         // the downtime job's own originator, recorded on the job (MEDULLA-PLACEMENT-R790.3).
@@ -363,7 +367,10 @@ impl DowntimeBody for PlannerEvolutionBody {
                     &tenant,
                 ))?;
         let output = serde_json::json!({ "receipts": receipts, "promotion": promotion });
-        let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;
+        let result =
+            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                input.job, &output,
+            )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,
@@ -376,7 +383,9 @@ mod tests {
     #[test]
     // spec: MEDULLA-FEDERATED-QUERY-R732.4
     fn planner_evolution_refits_corrections_from_records() {
-        use medulla_exec::learned_cost::{OpCost, PlanExecutionRecord, PlanRecordStore};
+        use medulla_exec_incremental::learned_cost::{
+            OpCost, PlanExecutionRecord, PlanRecordStore,
+        };
         let record = |tenant: &str| PlanExecutionRecord {
             tenant: tenant.into(),
             shape_digest: "shape".into(),

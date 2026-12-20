@@ -257,8 +257,6 @@ async def send_audit_list(
     models().MethodAuditListParams.model_validate(params or {})
     payload = await client._send(
         "AuditList",
-        "ObserverAppend",
-        "ObserverList",
         params,
         graph,
         idempotency_key=idempotency_key,

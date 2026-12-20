@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -194,7 +194,7 @@ impl ClaimStateKind {
                 machine: CLAIM_MACHINE.name.to_string(),
                 from: self.stored().to_string(),
                 event: format!("to:{}", to.stored()),
-                reason: crate::transition_refused::TransitionRefusalReason::IllegalTransition,
+                reason: medulla_types_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
             }),
         }
     }
@@ -208,7 +208,7 @@ impl ClaimStateKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // proves R738.3: ClaimRecord/ClaimState is one explicit state machine, and every writer routes ...
     // spec: MEDULLA-FEDERATED-QUERY-R738.3

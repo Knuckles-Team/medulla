@@ -7,8 +7,9 @@
 //! revision into the tenant's `component__<digest>` graph, with a typed
 //! `requires` edge to one `ComponentRef` node per pinned dependency. The write
 //! goes through the same graph gateway commit the pack projection uses
-//! ([`crate::graph_schema::commit_internal_graph_write`]), under the same
-//! projection service identity.
+//! ([`crate::graph_schema::commit_internal_graph_write`]), as the principal
+//! that published the revision (MEDULLA-PLACEMENT-R790.3), never as a service
+//! actor.
 //!
 //! * A node is keyed by its component and revision, so a re-delivered or stale
 //!   event finds the node already there and writes nothing new: an old event
@@ -40,8 +41,8 @@ use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_transaction::OutboxRejectReason;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The native projection's one durable consumer name on every tenant's outbox.
 pub const NATIVE_CONSUMER: &str = "native-component-projection";
@@ -169,7 +170,7 @@ async fn project_row(
 ) -> Result<(), Settle> {
     let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
     let event: AgentComponentOutboxEvent =
-        medulla_storage::decode_ledger_record(&lease.record.intent.payload)
+        medulla_storage_recovery::codec::decode_ledger_record(&lease.record.intent.payload)
             .map_err(|error| invalid(error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
@@ -191,7 +192,7 @@ async fn project_row(
     };
     let document = prompt_revision_document(component, &identity);
     let graph = native_component_projection_graph_name(tenant).map_err(invalid)?;
-    write_revision(state, &graph, &identity, document).await
+    write_revision(state, &graph, &identity, &event.performing_actor, document).await
 }
 
 /// Write one revision's document into the tenant's native-component graph.
@@ -199,22 +200,38 @@ async fn write_revision(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
     identity: &PromptBlueprintIdentity,
+    performing_actor: &str,
     document: String,
 ) -> Result<(), Settle> {
     let key = format!("{}:{}", identity.component_id, identity.entry_revision);
-    let (anonymous, server) = {
+    let (anonymous, server, registered) = {
         let state = state.read().await;
-        (state.local_anonymous, state.context.clone())
+        (
+            state.local_anonymous,
+            state.context.clone(),
+            state.isolation.registered_agent_ids(),
+        )
     };
     let verified = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!("{NATIVE_CONSUMER}:{key}")))
     } else {
-        super::service_context_for(&server, NATIVE_CONSUMER, &key).map_err(Settle::Retry)?
+        // The event names its actor by persistence id; the projection acts as the registered
+        // agent that persistence id belongs to (MEDULLA-PLACEMENT-R790.3), never as a service
+        // actor. An actor no registered agent maps to is refused, not retried: the row cannot
+        // become projectable by waiting.
+        let originator = VerifiedRequestContext::agent_id_for_persistence_id(
+            performing_actor,
+            registered.iter().map(String::as_str),
+        )
+        .ok_or_else(|| {
+            Settle::Reject(
+                OutboxRejectReason::InvalidEvent,
+                "NATIVE_COMPONENT_NO_ORIGINATOR: the event's performing actor is no registered agent; its projection is refused".to_string(),
+            )
+        })?;
+        originator_context(&server, &originator).map_err(Settle::Retry)?
     };
-    if !anonymous {
-        grant_access(state, graph).await.map_err(Settle::Retry)?;
-    }
-    let source = medulla_types::contract::ResourceId::new(NATIVE_SOURCE)
+    let source = medulla_types_contract::contract::ResourceId::new(NATIVE_SOURCE)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     medulla_h_admin_schema::graph_schema::resident_internal_graph(
         state,
@@ -253,21 +270,41 @@ async fn write_revision(
     .map_err(classify)
 }
 
-/// Let the projection actor write exactly this native-component graph. A build
-/// without the RBAC policy decides graph access by graph type alone, so there
-/// is nothing to provision there.
-async fn grant_access(state: &Arc<RwLock<ServerState>>, graph: &str) -> Result<(), String> {
-    #[cfg(feature = "security")]
-    {
-        let mut guard = state.write().await;
-        super::super::grant::ensure(&mut guard.isolation, graph)
-            .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))
-    }
-    #[cfg(not(feature = "security"))]
-    {
-        let _ = (state, graph);
-        Ok(())
-    }
+/// The context one native projection write commits under (MEDULLA-PLACEMENT-R790.3): the
+/// principal that published the revision, holding exactly the projection's scope set, minted the
+/// way the job runner mints a job's context. Each dispatch gets a fresh nonce and idempotency
+/// key; the node is keyed by component and revision, so a re-delivered event converges.
+#[cfg(feature = "jobs")]
+fn originator_context(
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    originator: &str,
+) -> Result<VerifiedRequestContext, String> {
+    let tenant = server.request_policy()?.expected_tenant.clone();
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        originator,
+        &tenant,
+        medulla_jobs::actor_authority::NATIVE_COMPONENT_PROJECTION_SCOPES,
+    )
+    .map_err(|error| {
+        format!("the native component projection authority was not captured: {error:?}")
+    })?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        &format!("service:{NATIVE_SOURCE}"),
+    ))
+}
+
+/// The fail-closed answer of a build that carries no job authority: there is no captured
+/// originator record to mint from, and a projection never falls back to a service actor.
+#[cfg(not(feature = "jobs"))]
+fn originator_context(
+    _server: &medulla_server_api_knob_config::server_context::ServerContext,
+    _originator: &str,
+) -> Result<VerifiedRequestContext, String> {
+    Err(
+        "NATIVE_COMPONENT_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the projection is refused"
+            .to_string(),
+    )
 }
 
 /// A failure that may succeed later is redelivered; any other is a refusal.

@@ -22,6 +22,34 @@ pub fn export_triples(core: &GraphCore, graph_name: &str) -> Result<Vec<Triple>,
     Ok(out)
 }
 
+/// `seeds` (each an RDF node id, `<iri>`) and every node within `radius` hops of them, following
+/// edges in either direction: the nodes whose triples a write with that reach must read
+/// (MEDULLA-TYPED-PACKS-R051.2). Its cost follows the neighbourhood, never the graph.
+pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Vec<String> {
+    let mut seen: std::collections::BTreeSet<String> = seeds.iter().cloned().collect();
+    let mut frontier: Vec<String> = seeds.to_vec();
+    for _ in 0..radius {
+        let mut next = Vec::new();
+        for id in &frontier {
+            let around = core
+                .get_successors(id)
+                .unwrap_or_default()
+                .into_iter()
+                .chain(core.get_predecessors(id).unwrap_or_default());
+            for other in around {
+                if seen.insert(other.clone()) {
+                    next.push(other);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    seen.into_iter().collect()
+}
+
 /// The triples that touch `focus` (each an RDF node id, `<iri>`): the literal and type triples of
 /// each focus node, every edge leaving it and every edge entering it. This is [`export_triples`]
 /// restricted to the neighbourhood a write reads, so its cost follows the batch, not the graph
@@ -90,9 +118,14 @@ pub fn is_rdf_term(id: &str) -> bool {
     (id.starts_with('<') && id.ends_with('>')) || id.starts_with("_:")
 }
 
-/// Object triples from edges. Half of [`export_triples`]'s two sources.
+/// Object triples from edges. Half of [`export_triples`]'s two sources. An edge endpoint whose
+/// id is not an RDF term is a plain property-graph element with no RDF identity, so it
+/// contributes no triple rather than failing the whole export (the [`export_view_triples`] rule).
 fn export_edge_triples(core: &GraphCore, out: &mut Vec<Triple>) -> Result<(), String> {
     for (s, o, props) in core.get_edges() {
+        if !is_rdf_term(&s) || !is_rdf_term(&o) {
+            continue;
+        }
         let relationship = medulla_types::msgpack::decode_edge_relationship(&props)
             .ok_or("edge missing relationship")?;
         out.push(make_triple(&s, &relationship, &o)?);
@@ -101,9 +134,13 @@ fn export_edge_triples(core: &GraphCore, out: &mut Vec<Triple>) -> Result<(), St
 }
 
 /// Literal triples + folded rdf:type from one node's property blob. Returns whether
-/// this node was engine bookkeeping (a `__named_graph__:` marker) rather than RDF. The
-/// other half of [`export_triples`]'s two sources.
+/// this node was engine bookkeeping (a `__named_graph__:` marker) rather than RDF. A node
+/// whose id is not an RDF term has no RDF identity and contributes no triple (the
+/// [`export_view_triples`] rule). The other half of [`export_triples`]'s two sources.
 fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<bool, String> {
+    if !is_rdf_term(id) {
+        return Ok(false);
+    }
     if id.starts_with("__named_graph__:") || id.starts_with("__icv_violation__:") {
         return Ok(true); // engine bookkeeping, not RDF.
     }
@@ -121,10 +158,22 @@ fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<
     Ok(false)
 }
 
+/// Whether a node property key is a write-time identity stamp (the tenant placement key and,
+/// in a `security` build, the RLS owner keys, MEDULLA-IDENTITY-R727.1). A stamp is engine
+/// bookkeeping of the row, never an RDF statement: neither the export nor a query shows it.
+pub fn is_identity_stamp_key(key: &str) -> bool {
+    let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    #[cfg(feature = "security")]
+    let stamp = stamp
+        || key == medulla_graph_core::rls::RLS_OWNER_KEY
+        || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+    stamp
+}
+
 /// One property cell of a node's blob → 0+ triples: the reserved multivalue cell
 /// expands to one triple per collided value; `type` (emitted as an explicit rdf:type
-/// edge already) and `graph_name` (marker bookkeeping) are skipped; anything else is a
-/// plain literal cell. Extracted from [`export_node_triples`]'s per-key loop.
+/// edge already), `graph_name` (marker bookkeeping) and the identity stamps are skipped;
+/// anything else is a plain literal cell. Extracted from [`export_node_triples`]'s per-key loop.
 fn export_node_cell(
     id: &str,
     k: &str,
@@ -134,7 +183,7 @@ fn export_node_cell(
     if k == RDF_MULTI_VALUE_KEY {
         return export_multivalue_cell(id, cell, out);
     }
-    if k == "type" || k == "graph_name" {
+    if k == "type" || k == "graph_name" || is_identity_stamp_key(k) {
         return Ok(());
     }
     if let Some(lit) = cell_to_literal(cell) {

@@ -140,6 +140,24 @@ fn per_worker(mut threads: Vec<(u32, f64)>, workers: usize) -> Vec<f64> {
     ratios
 }
 
+/// Whether the worker at `index` is spinning: its busy ratio is at least `spin` in the last
+/// window and in the one before it. Pure over the two window readings, so the rule is proven
+/// with given samples and no clock.
+pub fn is_spinning(
+    last: Option<&[f64]>,
+    previous: Option<&[f64]>,
+    index: usize,
+    spin: f64,
+) -> bool {
+    match (last, previous) {
+        (Some(last), Some(previous)) => {
+            last.get(index).is_some_and(|ratio| *ratio >= spin)
+                && previous.get(index).is_some_and(|ratio| *ratio >= spin)
+        }
+        _ => false,
+    }
+}
+
 struct State {
     started: Instant,
     cpu_at_start: HashMap<u32, Duration>,
@@ -245,10 +263,12 @@ impl RuntimeSampler {
         let rows = (0..workers)
             .map(|index| {
                 let ratio = reported[index];
-                let spinning = match (&state.last, &state.previous) {
-                    (Some(last), Some(previous)) => last[index] >= spin && previous[index] >= spin,
-                    _ => false,
-                };
+                let spinning = is_spinning(
+                    state.last.as_deref(),
+                    state.previous.as_deref(),
+                    index,
+                    spin,
+                );
                 WorkerRow {
                     index,
                     busy_ms: busy[index].as_millis() as u64,

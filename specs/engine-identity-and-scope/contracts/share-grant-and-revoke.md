@@ -13,7 +13,7 @@ Arbora calls `Method::RbacAdmin` with `{"ShareGrant":{"node_id","scope","commons
 
 ## Authoritative types
 
-`RbacAdminOp`, `ShareGrant` and `ShareRevoke` in `crates/medulla-identity-core-types/src/acl.rs`; `ShareScope` in `crates/medulla-identity-core-types/src/identity/segment.rs`.
+`RbacAdminOp`, `ShareGrant` and `ShareRevoke` in `crates/medulla-identity-core-types/src/acl.rs`; `ShareScope` in `crates/medulla-identity-core-types-relations/src/segment.rs`.
 
 ## Test vectors
 

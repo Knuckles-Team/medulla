@@ -1,7 +1,7 @@
 use medulla_capabilities::DurabilityDomain;
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// The pre-authz identity/placement context a gateway call needs, captured by the
 /// caller (`dispatch_graph_op`) from the graph registry BEFORE its read lock is
@@ -1026,8 +1026,10 @@ pub fn cluster_mutation_route(method: &Method) -> ClusterMutationRoute {
         };
     }
     if medulla_server_api::mutation_apply::is_durable_mutation(method)
-        && !medulla_server_api::batch_compile::is_work_item_mutation_method(method)
-        && !medulla_server_api::batch_compile::is_capacity_method(method)
+        && !medulla_server_api_knob_config::batch_compile::canonical::is_work_item_mutation_method(
+            method,
+        )
+        && !medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(method)
     {
         ClusterMutationRoute::ConsensusGraph
     } else {

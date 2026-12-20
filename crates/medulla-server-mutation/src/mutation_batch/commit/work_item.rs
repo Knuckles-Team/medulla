@@ -5,15 +5,15 @@ use sha2::{Digest, Sha256};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
-use medulla_server_api::routed_write_coalescer::lock_graph;
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version, batch_compile::compile::compile_methods,
     batch_compile::compile::CompileBatch,
 };
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 
 fn derive_work_item_identity(
     graph: &str,
@@ -373,7 +373,7 @@ fn mark_work_item_replayed(
             decode_submit_receipt(result)?;
         body.replayed = true;
         return ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::PublishRunCheckpoint,
+            medulla_protocol_types_result_contract::result_contract::coordination::PublishRunCheckpoint,
         >(body);
     }
     Ok(result)
@@ -409,24 +409,26 @@ fn mark_submit_replayed(result: ResultPayload, batch: bool) -> Result<ResultPayl
 }
 
 fn replayed_submit_batch(result: ResultPayload) -> Result<ResultPayload, String> {
-    let mut body: medulla_work_types::native_control::SubmitWorkItemsResult =
+    let mut body: medulla_work_types_orchestration::native_control::SubmitWorkItemsResult =
         decode_submit_receipt(result)?;
     body.replayed = true;
     for child in &mut body.results {
         child.created = false;
         child.replayed = true;
     }
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::SubmitWorkItems>(
-        body,
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItems,
+    >(body)
 }
 
 fn replayed_submit(result: ResultPayload) -> Result<ResultPayload, String> {
-    let mut body: medulla_work_types::native_control::SubmitWorkItemResult =
+    let mut body: medulla_work_types_orchestration::native_control::SubmitWorkItemResult =
         decode_submit_receipt(result)?;
     body.created = false;
     body.replayed = true;
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::SubmitWorkItem>(body)
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem,
+    >(body)
 }
 
 /// Decode a durably committed WorkItem batch's terminal result and publish its
@@ -461,7 +463,12 @@ async fn publish_committed_work_item(
             wrote_trace_edges |= is_trace_receipt(&props);
             core.add_node(node_id, props);
         }
-        core.mark_dirty();
+        match committed.record.committed_version.graph_target() {
+            Some(version) => {
+                core.mark_dirty_at(version);
+            }
+            None => core.mark_dirty(),
+        }
         // A terminal commit's trace receipts also wrote the `produced` and
         // `child_of` edges in the same transaction (R133.8). Edge rows have no
         // per-row read, so the projection is re-installed from the committed

@@ -24,19 +24,28 @@ tokio = { version = "1.53", features = ["sync"] }
 uuid = { version = "1.28", features = ["v4"] }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+# MEDULLA-CONTRACT-R063: the offline reservation upgrade reads a stored row's
+# state, which is a `ResourceReservationMachine` state; the enum is typed here.
+medulla-result-types = { path = "../medulla-result-types" }
 
 object_store = { workspace = true, optional = true }
 serde_json = { workspace = true }
-async-trait = { version = "0.1", optional = true }
-futures-util = { version = "0.3", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-storage-recovery = { path = "../medulla-storage-recovery" }
+medulla-storage-schema = { path = "../medulla-storage-schema" }
 
 [features]
 # Archive segments over the S3-compatible object_store trait of
 # the read row MEDULLA-OBJECT-STORAGE-BACKEND-R002 and the archive row
 # MEDULLA-OBJECT-STORAGE-BACKEND-R006. Feature-gated so
 # the product bundles link no object-store SDK by default.
-object-archive = ["dep:object_store", "dep:async-trait", "dep:futures-util"]
+# The fetch/commit/counting seams moved to medulla-storage-recovery
+# (MEDULLA-CONTRACT-R076.3 row 9) and ride the forwarded gate.
+object-archive = ["dep:object_store", "medulla-storage-recovery/object-archive"]
+# The white-box suite in medulla-storage-tests reaches the internal modules
+# and the `test_access` forwarders through this feature; production builds
+# leave it off, so the crate's public surface is unchanged.
+test-support = []
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.5", features = ["fs", "process"] }

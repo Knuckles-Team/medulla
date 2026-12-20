@@ -33,11 +33,47 @@ pub enum WorkItemKind {
     /// One agent turn on the durable agent-turn queue (`agent_turn`).
     #[serde(rename = "agent_turn")]
     AgentTurn,
+    /// One governed effect reserved by the arbora effect journal.
+    #[serde(rename = "arbora.effect")]
+    ArboraEffect,
+    /// One orchestrated agent task or plan run admitted by arbora.
+    #[serde(rename = "orchestrator_task")]
+    OrchestratorTask,
+    /// One message admitted to an active child conversation.
+    #[serde(rename = "child_input")]
+    ChildInput,
+    /// One durable tool task request.
+    #[serde(rename = "tool_task")]
+    ToolTask,
+    /// One push notification delivery of an agent-to-agent task update.
+    #[serde(rename = "a2a_push")]
+    A2aPush,
+    /// One workflow run started through the served operator surface.
+    #[serde(rename = "workflow.run")]
+    WorkflowRun,
+    /// One persisted fleet scale intent.
+    #[serde(rename = "scale_intent")]
+    ScaleIntent,
+    /// One revision of a persisted fleet scale intent.
+    #[serde(rename = "scale_intent_revision")]
+    ScaleIntentRevision,
+    /// One governed browser-local WebMCP call; distinct from the `browser.control` session step.
+    #[serde(rename = "browser.control.call")]
+    BrowserControlCall,
+    /// One contact delivery admitted by the web interface host.
+    #[serde(rename = "webui.contact.delivery")]
+    WebuiContactDelivery,
+    /// One connector source sync run.
+    #[serde(rename = "arbora.ingest.source_sync")]
+    IngestSourceSync,
+    /// One ingest submission.
+    #[serde(rename = "arbora.ingest.submission")]
+    IngestSubmission,
 }
 
 impl WorkItemKind {
     /// Every admitted kind, in registry order.
-    pub const REGISTRY: [WorkItemKind; 8] = [
+    pub const REGISTRY: [WorkItemKind; 20] = [
         Self::BrowserControl,
         Self::FailureCluster,
         Self::GapRemediation,
@@ -46,6 +82,18 @@ impl WorkItemKind {
         Self::HostStart,
         Self::AgentExecute,
         Self::AgentTurn,
+        Self::ArboraEffect,
+        Self::OrchestratorTask,
+        Self::ChildInput,
+        Self::ToolTask,
+        Self::A2aPush,
+        Self::WorkflowRun,
+        Self::ScaleIntent,
+        Self::ScaleIntentRevision,
+        Self::BrowserControlCall,
+        Self::WebuiContactDelivery,
+        Self::IngestSourceSync,
+        Self::IngestSubmission,
     ];
 
     /// The wire string of this kind.
@@ -55,10 +103,22 @@ impl WorkItemKind {
             Self::FailureCluster => "failure_cluster",
             Self::GapRemediation => "gap_remediation",
             Self::AuthenticatedReplayTest => "authenticated-replay-test",
-            Self::ResearchWeb => crate::host_start::RESEARCH_WEB_KIND,
-            Self::HostStart => crate::host_start::HOST_START_KIND,
+            Self::ResearchWeb => medulla_work_types_orchestration::host_start::RESEARCH_WEB_KIND,
+            Self::HostStart => medulla_work_types_orchestration::host_start::HOST_START_KIND,
             Self::AgentExecute => "agent.execute",
             Self::AgentTurn => "agent_turn",
+            Self::ArboraEffect => "arbora.effect",
+            Self::OrchestratorTask => "orchestrator_task",
+            Self::ChildInput => "child_input",
+            Self::ToolTask => "tool_task",
+            Self::A2aPush => "a2a_push",
+            Self::WorkflowRun => "workflow.run",
+            Self::ScaleIntent => "scale_intent",
+            Self::ScaleIntentRevision => "scale_intent_revision",
+            Self::BrowserControlCall => "browser.control.call",
+            Self::WebuiContactDelivery => "webui.contact.delivery",
+            Self::IngestSourceSync => "arbora.ingest.source_sync",
+            Self::IngestSubmission => "arbora.ingest.submission",
         }
     }
 

@@ -8,15 +8,16 @@
 
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
+#[cfg(feature = "matview")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 // The algo-only Pregel matview lives behind `compute-dist` (it runs cross-shard
 // supersteps over multi-Raft groups). The plan-backed matview path below shares this
 // module but touches NONE of it.
@@ -79,7 +80,7 @@ impl<'a> DistributedRequest<'a> {
     async fn distributed_compute(
         &self,
         graphs: Vec<String>,
-        algo: medulla_protocol_types::protocol::DistAlgo,
+        algo: medulla_protocol_types_result_contract::support_01::DistAlgo,
     ) -> Response {
         let read_authority = match self.require_distributed_read(
             "distributed graph reads require the universal read authority",
@@ -92,7 +93,7 @@ impl<'a> DistributedRequest<'a> {
             Ok(result) => Response::ok(
                 self.req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::compute::DistributedCompute,
+                    medulla_protocol_types_result_contract::result_contract::compute::DistributedCompute,
                 >(result),
             ),
             Err(error) => Response::err(self.req_id, error),
@@ -103,7 +104,7 @@ impl<'a> DistributedRequest<'a> {
         &self,
         name: String,
         graphs: Vec<String>,
-        algo: medulla_protocol_types::protocol::DistAlgo,
+        algo: medulla_protocol_types_result_contract::support_01::DistAlgo,
     ) -> Response {
         let read_authority = match self.require_distributed_read(
             "distributed materialized views require the universal read authority",
@@ -125,7 +126,9 @@ impl<'a> DistributedRequest<'a> {
             algo,
             result,
         };
-        persist_and_index::<medulla_protocol_types::result_contract::cluster::CreateMatView>(
+        persist_and_index::<
+            medulla_protocol_types_result_contract::result_contract::cluster::CreateMatView,
+        >(
             self.state,
             self.req_id,
             self.caller,
@@ -146,9 +149,9 @@ impl<'a> DistributedRequest<'a> {
         match self.load_matview(&name).await {
             Some(view) => Response::ok(
                 self.req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::cluster::GetMatView>(
-                    &view.result,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::cluster::GetMatView,
+                >(&view.result),
             ),
             None => Response::err(self.req_id, format!("no materialized view '{name}'")),
         }
@@ -185,7 +188,9 @@ impl<'a> DistributedRequest<'a> {
                 Err(error) => return Response::err(self.req_id, error),
             };
         view.result = refreshed;
-        persist_and_index::<medulla_protocol_types::result_contract::cluster::RefreshMatView>(
+        persist_and_index::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RefreshMatView,
+        >(
             self.state,
             self.req_id,
             self.caller,
@@ -198,6 +203,8 @@ impl<'a> DistributedRequest<'a> {
 
 /// Try to handle a distributed-compute method. `Ok(resp)` = handled; `Err(method)` =
 /// not mine.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -452,7 +459,7 @@ async fn define_plan_matview(
         let result = finish_control_saga(
             control,
             ResultPayload::scalar::<
-                medulla_protocol_types::result_contract::cluster::PlanMatViewDefine,
+                medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewDefine,
             >(count as u64),
         )?;
         index_matview(&operation_state, def).await;
@@ -473,7 +480,7 @@ async fn define_plan_matview(
 /// path, unchanged), NEVER a silently-wrong incremental result.
 #[cfg(feature = "matview")]
 async fn index_matview(state: &Arc<RwLock<ServerState>>, def: PlanMatView) {
-    let mut circuit = match medulla_exec::incremental::Circuit::compile(&def.plan) {
+    let mut circuit = match medulla_exec_incremental::incremental::Circuit::compile(&def.plan) {
         Ok(circuit) => circuit,
         Err(unsupported) => {
             // First-class, queryable fallback (MEDULLA-INCREMENTAL-VIEWS-R001):
@@ -489,7 +496,7 @@ async fn index_matview(state: &Arc<RwLock<ServerState>>, def: PlanMatView) {
             );
             matview::manager().note_fallback(
                 def,
-                medulla_types::contract::ServerErrorCode::MatviewNotIncremental
+                medulla_types_contract::contract::ServerErrorCode::MatviewNotIncremental
                     .as_str()
                     .to_string(),
             );
@@ -542,7 +549,7 @@ async fn get_plan_matview(state: &Arc<RwLock<ServerState>>, req_id: u64, name: &
             Ok(bytes) => Response::ok(
                 req_id,
                 ResultPayload::of_encoded::<
-                    medulla_protocol_types::result_contract::cluster::PlanMatViewGet,
+                    medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewGet,
                 >(bytes),
             ),
             Err(e) => Response::err(req_id, format!("serialize matview rows: {e}")),
@@ -557,7 +564,7 @@ async fn get_plan_matview(state: &Arc<RwLock<ServerState>>, req_id: u64, name: &
                 return Response::ok(
                     req_id,
                     ResultPayload::of_encoded::<
-                        medulla_protocol_types::result_contract::cluster::PlanMatViewGet,
+                        medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewGet,
                     >(bytes),
                 );
             }
@@ -570,7 +577,7 @@ async fn get_plan_matview(state: &Arc<RwLock<ServerState>>, req_id: u64, name: &
             Response::ok(
                 req_id,
                 ResultPayload::of_encoded::<
-                    medulla_protocol_types::result_contract::cluster::PlanMatViewGet,
+                    medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewGet,
                 >(bytes),
             )
         }
@@ -596,7 +603,7 @@ async fn refresh_plan_matview(
         let result = finish_control_saga(
             control,
             ResultPayload::scalar::<
-                medulla_protocol_types::result_contract::cluster::PlanMatViewRefresh,
+                medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewRefresh,
             >(count as u64),
         )?;
         matview::manager().mark_fresh(name);
@@ -633,7 +640,7 @@ async fn drop_plan_matview(
         let result = finish_control_saga(
             control,
             ResultPayload::scalar::<
-                medulla_protocol_types::result_contract::cluster::PlanMatViewDrop,
+                medulla_protocol_types_result_contract::result_contract::cluster::PlanMatViewDrop,
             >(true),
         )?;
         matview::manager().drop_view(name);
@@ -658,9 +665,9 @@ async fn persist_and_index<M>(
     view: MatView,
 ) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = u64,
-        Encoding = medulla_protocol_types::result_contract::encoding::Count,
+        Encoding = medulla_protocol_types_result_contract::result_contract::encoding::Count,
     >,
 {
     let operation_state = Arc::clone(state);

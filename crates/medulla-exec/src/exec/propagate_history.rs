@@ -20,14 +20,14 @@ use std::collections::{BTreeMap, HashMap};
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::impact_risk::{Coverage, HistoricalRisk, NodeRisk};
 use medulla_query_types::wire::{EdgeDir, Op, Pred, RiskHistorySpec};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use petgraph::stable_graph::NodeIndex;
 
-use super::expand::{admitted_edges, EdgeFilter};
-use super::propagate::node_props;
 use super::PlanCtx;
-use crate::budget::Budget;
-use crate::rowset::RowSet;
+use medulla_exec_incremental::budget::Budget;
+use medulla_exec_incremental::exec::expand::{admitted_edges, EdgeFilter};
+use medulla_exec_incremental::exec::node_props;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// The observation label.
 const OBSERVATION_LABEL: &str = "Observation";

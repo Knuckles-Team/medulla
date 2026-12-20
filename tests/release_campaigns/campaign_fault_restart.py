@@ -48,6 +48,8 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 SyncMedullaClient = importlib.import_module("medulla.client").SyncMedullaClient
 
 SCHEMA_VERSION = 1
+# The armed-fault configuration is its own contract (it gained a batch kind).
+FAULT_SCHEMA_VERSION = 2
 AGENT_ID = "service:exact-certifier"
 # RBAC role names this sandbox's signer may place on an identity it registers
 # (NE-065 scoping; see the registry construction in `Engine.start`). Explicit
@@ -288,6 +290,7 @@ class ExactEngine:
         *,
         tenant: str = TENANT,
         fault: dict[str, object] | None = None,
+        certification_posture: bool = True,
         lazy_page_size: int = 1,
         modality_source_limit: int | None = None,
         redb_shards: int = 1,
@@ -357,6 +360,14 @@ class ExactEngine:
                     },
                     separators=(",", ":"),
                 ),
+                # A transaction seals its recovery plan under the engine's encryption
+                # key; without one the engine refuses to begin a durable transaction
+                # (ENGINE_UNAVAILABLE: transaction durability is not configured). The
+                # key is derived from this run's own secret, so it is never retained.
+                "MEDULLA_ENCRYPTION_KEY": hashlib.sha256(
+                    b"exact-certification-encryption:"
+                    + self.authority.auth_secret.encode("utf-8")
+                ).hexdigest(),
                 "MEDULLA_REDB_SHARDS": str(redb_shards),
                 "MEDULLA_LAZY_OPEN_PAGE_SIZE": str(lazy_page_size),
                 "MEDULLA_BACKUP_ROOT": str(self.backup_dir),
@@ -380,6 +391,8 @@ class ExactEngine:
                 env["MEDULLA_CERTIFICATION_FAULT"] = json.dumps(
                     fault, sort_keys=True, separators=(",", ":")
                 )
+                if certification_posture:
+                    env["MEDULLA_EXACT_CERTIFICATION"] = "1"
 
         def apply_modality_configuration(env: dict[str, str]) -> None:
             if modality_source_limit is None:
@@ -463,7 +476,7 @@ class ExactEngine:
         tenant: str = TENANT,
         scopes: tuple[str, ...] | None = None,
     ) -> SyncMedullaClient:
-        return SyncMedullaClient.connect(
+        client = SyncMedullaClient.connect(
             socket_path=str(self.socket_path),
             auth_secret=self.authority.auth_secret,
             graph_name=graph,
@@ -472,6 +485,12 @@ class ExactEngine:
             heavy_timeout=30.0,
             connect_timeout=5.0,
         )
+        # The engine matches a fault on the request number, and a client starts its
+        # numbers at a random 48-bit value so two connections never share one. The
+        # scenarios count from the first request of a connection, so the count starts
+        # at zero here: the first request after connecting is request 1.
+        client._client._request_id = 0
+        return client
 
     def bootstrap(self, *, tenant: str = TENANT) -> None:
         client = SyncMedullaClient.connect(
@@ -491,7 +510,7 @@ class ExactEngine:
         finally:
             client.close()
 
-    def wait_for_abort(self, request_id: int) -> None:
+    def wait_for_abort(self, request_marker: str) -> None:
         process = self.process
         if process is None:
             _fail("fault_engine_missing")
@@ -513,7 +532,6 @@ class ExactEngine:
         except OSError:
             _fail("fault_marker_unavailable")
         marker = "MEDULLA_CERTIFICATION_FAULT"
-        request_marker = f"request_id={request_id}"
         if marker not in log or request_marker not in log:
             _fail("fault_marker_missing")
         self.process = None
@@ -564,7 +582,18 @@ class Scenario:
     mutate: Mutation
     observe: Observe
     retry_after_restart: bool = False
+    # Phases at which the stopped attempt left its coordinator saga Prepared. The exact
+    # retry is then refused with `SAGA_PREPARED_REQUIRES_RESOLUTION` and runs nothing
+    # (MEDULLA-DURABLE-KERNEL-R068.1); at the other phases the retry runs, or after a
+    # lost acknowledgement returns the stored terminal result.
+    prepared_refusal_phases: tuple[str, ...] = ()
     warm_graphs: tuple[str, ...] = ()
+    # A batch without a usable request number is named by its ordinal instead: the
+    # work-item lease family carries a request number derived from its idempotency
+    # key. `batch_ordinal` counts the batches of this domain at the armed phase,
+    # narrowed to `batch_graph`; the fault log lists every candidate with its ordinal.
+    batch_graph: str | None = None
+    batch_ordinal: int | None = None
 
 
 def _with_client(
@@ -738,34 +767,35 @@ def _lifecycle_present(engine: ExactEngine, _state: State) -> bool:
     return False
 
 
-def _blob_setup(engine: ExactEngine, state: State) -> None:
-    def operation(client: SyncMedullaClient) -> None:
-        digest = client.blob.store(b"exact-certification-payload")
-        if client.blob.incref(digest) != 1:
-            _fail("blob_setup_refcount_invalid")
-        state["blob_digest"] = digest
-
-    _with_client(engine, COMMONS, operation)
+SAGA_REFUSAL_CODE = "SAGA_PREPARED_REQUIRES_RESOLUTION"
+MULTI_GRAPH_PREPARED_PHASES = ("after_rows_before_metadata", "before_commit")
+_BLOB_PAYLOAD = b"exact-certification-payload"
 
 
-def _blob_mutation(engine: ExactEngine, state: State) -> None:
+def _blob_mutation(engine: ExactEngine, _state: State) -> None:
+    # One media object is one request and one blob-store batch. A reference count
+    # cannot show whether a holder change committed (the holder rows are
+    # idempotent per owner), but the object itself can: it reads back only when
+    # its batch committed.
     _with_client(
         engine,
         COMMONS,
-        lambda client: client.blob.unref(state["blob_digest"]),
+        lambda client: client.blob.media_put("text/plain", _BLOB_PAYLOAD),
     )
 
 
-def _blob_present(engine: ExactEngine, state: State) -> bool:
-    # Refcount has no public read API.  Incrementing once distinguishes the two
-    # authoritative states exactly: 2 means the fault rolled back; 1 means unref
-    # committed.  The throwaway store is removed immediately after observation.
-    count = _with_client(
-        engine,
-        COMMONS,
-        lambda client: client.blob.incref(state["blob_digest"]),
-    )
-    return int(count) == 1
+def _blob_present(engine: ExactEngine, _state: State) -> bool:
+    digest = hashlib.sha256(_BLOB_PAYLOAD).hexdigest()
+
+    def read(client: SyncMedullaClient) -> bool:
+        try:
+            return bytes(client.blob.media_get(digest)) == _BLOB_PAYLOAD
+        except Exception as error:
+            if "MEDIA_NOT_FOUND" in str(error):
+                return False
+            raise
+
+    return bool(_with_client(engine, COMMONS, read))
 
 
 def _kv_mutation(engine: ExactEngine, _state: State) -> None:
@@ -1094,7 +1124,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             "blob_mutation",
             "blob_store",
             1,
-            _blob_setup,
+            lambda engine, state: None,
             _blob_mutation,
             _blob_present,
         ),
@@ -1150,6 +1180,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             _multi_graph_mutation,
             _multi_graph_present,
             retry_after_restart=True,
+            prepared_refusal_phases=MULTI_GRAPH_PREPARED_PHASES,
             warm_graphs=MULTI_GRAPHS,
         ),
         Scenario(
@@ -1168,15 +1199,36 @@ def _scenarios() -> tuple[Scenario, ...]:
             _work_item_mutation,
             _work_item_present,
             warm_graphs=(GRAPH,),
+            batch_graph=GRAPH,
+            batch_ordinal=1,
         ),
     )
 
 
+def _abort_marker(scenario: Scenario) -> str:
+    if scenario.batch_ordinal is not None:
+        return f"batch_ordinal={scenario.batch_ordinal}"
+    return f"request_id={scenario.request_id}"
+
+
+def _fault_target(scenario: Scenario) -> dict[str, object]:
+    kind = "operation"
+    if scenario.batch_ordinal is None:
+        return {"batch_kind": kind, "request_id": scenario.request_id}
+    target: dict[str, object] = {
+        "batch_kind": kind,
+        "ordinal": scenario.batch_ordinal,
+    }
+    if scenario.batch_graph is not None:
+        target["graph"] = scenario.batch_graph
+    return target
+
+
 def _fault_spec(scenario: Scenario, phase: str) -> dict[str, object]:
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": FAULT_SCHEMA_VERSION,
         "nonce": os.urandom(32).hex(),
-        "request_id": scenario.request_id,
+        "target": _fault_target(scenario),
         "domain": scenario.domain,
         "phase": phase,
     }
@@ -1207,7 +1259,7 @@ def _run_fault_case(
             pass
         if returned:
             _fail("faulted_mutation_returned")
-        engine.wait_for_abort(scenario.request_id)
+        engine.wait_for_abort(_abort_marker(scenario))
 
         engine.start()
         if scenario.retry_after_restart:
@@ -1215,11 +1267,17 @@ def _run_fault_case(
             # before execution it starts, after children it resumes, and after a
             # lost acknowledgement it returns the terminal stored result.
             _warm_graphs(engine, scenario.warm_graphs)
-            scenario.mutate(engine, state)
+            refusal = _retry_outcome(scenario, engine, state)
+            if (refusal is not None) != (phase in scenario.prepared_refusal_phases):
+                _fail("prepared_saga_retry_mismatch")
         present = scenario.observe(engine, state)
         expected_present = (
             scenario.retry_after_restart or phase == "after_commit_before_ack"
         )
+        if phase in scenario.prepared_refusal_phases:
+            # A refused retry runs nothing: the saga stays Prepared and what the
+            # stopped attempt wrote is reported, not asserted away.
+            expected_present = present
         passed = present == expected_present
         if not passed:
             _fail("restart_atomicity_mismatch")
@@ -1247,6 +1305,17 @@ def _run_fault_case(
     finally:
         engine.stop()
         shutil.rmtree(case_root, ignore_errors=True)
+
+
+def _retry_outcome(scenario: Scenario, engine: ExactEngine, state: State) -> str | None:
+    """Run the exact retry; return the refusal code it met, or None if it ran."""
+    try:
+        scenario.mutate(engine, state)
+    except Exception as error:
+        if SAGA_REFUSAL_CODE in str(error):
+            return SAGA_REFUSAL_CODE
+        raise
+    return None
 
 
 def _digest_json(value: Any) -> str:
@@ -1422,6 +1491,33 @@ def _spatial_certification(
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _unarmed_posture_case(
+    binary: ExactBinary, case_root: Path, authority: EphemeralAuthority
+) -> dict[str, object]:
+    """A fault in the environment of a server NOT started in the certification
+    posture is ignored: the write that the fault names runs and commits normally."""
+    scenario = next(s for s in _scenarios() if s.family == "typed_graph_mutation")
+    engine = ExactEngine(binary, case_root, authority)
+    try:
+        engine.start()
+        engine.bootstrap()
+        scenario.setup(engine, {})
+        engine.stop()
+        engine.start(
+            fault=_fault_spec(scenario, "before_rows"), certification_posture=False
+        )
+        _warm_graphs(engine, scenario.warm_graphs)
+        scenario.mutate(engine, {})
+        process = engine.process
+        if process is None or process.poll() is not None:
+            _fail("unarmed_engine_terminated")
+        if not scenario.observe(engine, {}):
+            _fail("unarmed_write_not_committed")
+        return {"family": scenario.family, "armed": False, "passed": True}
+    finally:
+        engine.stop()
+
+
 def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
     authority = _new_ephemeral_authority()
     matrix: list[dict[str, object]] = []
@@ -1448,6 +1544,7 @@ def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
             binary, root / "tenant-ts", authority
         )
         spatial = _spatial_certification(binary, root / "spatial", authority)
+        unarmed = _unarmed_posture_case(binary, root / "unarmed", authority)
     evidence = {
         "binary": {"sha256": binary_digest},
         "certification": "medulla-exact-fault-restart",
@@ -1458,6 +1555,7 @@ def _run(binary: ExactBinary, binary_digest: str) -> dict[str, object]:
         },
         "matrix": matrix,
         "mutation_domains": list(DOMAINS),
+        "posture_refusal": unarmed,
         "schema_version": SCHEMA_VERSION,
         "summary": {
             "matrix_cases": len(matrix),

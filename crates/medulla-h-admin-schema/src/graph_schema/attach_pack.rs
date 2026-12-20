@@ -10,9 +10,10 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_blob::blob::BlobStateExt;
 use std::sync::Arc;
 
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use tokio::sync::RwLock;
 
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_server_api::state::ServerState;
 
 /// Engine-owned schema bytes selected from one visible ConnectorPack head.

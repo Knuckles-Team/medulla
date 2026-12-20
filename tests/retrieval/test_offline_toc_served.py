@@ -36,7 +36,11 @@ def _declaration(connector: str) -> ConnectorPackEntryContent:
         "connector": connector,
         "schema_mappings": {
             "item": {
-                "fields": {"id": "identifier", "name": "label"},
+                "fields": {
+                    "id": "identifier",
+                    "name": "label",
+                    "source_text": "body",
+                },
                 "ontology_class": "Document",
             }
         },

@@ -1,6 +1,6 @@
 //! Conversation order is reserved with native run admission, not a second store.
 use super::*;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::ChildInputAdmission, native_control::ChildInputState,
     native_control::ConversationTurnAdmission, native_control::NativeControlSchemaVersion,
     native_control::SubmitWorkItemRequest, native_control::WORK_ITEM_LIFECYCLE_REVISION,
@@ -88,7 +88,7 @@ fn preceding_run(
         return Err("CONVERSATION_UNAVAILABLE: predecessor ownership is invalid".into());
     }
     let original: SubmitWorkItemRequest = serde_json::from_value(
-        row.get(medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST)
+        row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST)
             .cloned()
             .ok_or("CONVERSATION_UNAVAILABLE: predecessor admission is missing")?,
     )
@@ -96,15 +96,14 @@ fn preceding_run(
     if !admission_matches(&original, head) {
         return Err("CONVERSATION_UNAVAILABLE: predecessor admission binding changed".into());
     }
-    match medulla_work_types::work_item_machine::WorkItemStatus::from_stored(property_string(
-        &row, "status",
-    )) {
-        Some(medulla_work_types::work_item_machine::WorkItemStatus::Succeeded) => Ok(()),
-        Some(status) if status.is_terminal() => {
+    // A stored status no lifecycle state names fails closed with the machine's typed decode
+    // refusal, never a default (MEDULLA-ORCH-VOCAB-R812.2).
+    match super::machine::stored_status(&row)? {
+        medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Succeeded => Ok(()),
+        status if status.is_terminal() => {
             Err("CONVERSATION_PREDECESSOR_FAILED: explicit recovery is required".into())
         }
-        Some(_) => Err("CONVERSATION_BUSY: preceding turn is still active".into()),
-        None => Err("CONVERSATION_UNAVAILABLE: predecessor state is unknown".into()),
+        _ => Err("CONVERSATION_BUSY: preceding turn is still active".into()),
     }
 }
 
@@ -276,9 +275,9 @@ pub fn reserve_child_input(
     if !super::run_owner::owned(&row, graph, tenant, &input.child_run_id, &child_id, owner) {
         return Err("ACCESS_DENIED: child run is unavailable".into());
     }
-    if medulla_work_types::work_item_machine::WorkItemStatus::is_terminal_text(property_string(
-        &row, "status",
-    )) {
+    if medulla_work_types_orchestration::work_item_machine::WorkItemStatus::is_terminal_text(
+        property_string(&row, "status"),
+    ) {
         return Err("CHILD_TARGET_TERMINAL: child run already finished".into());
     }
     let current = property_u64(&row, WORK_ITEM_LIFECYCLE_REVISION);

@@ -59,8 +59,16 @@ def _load_injector(spec: KernelSpec):
     return module
 
 
-def build_kernel(spec: KernelSpec) -> Path:
-    """Compile a release wheel, extract its extension, and replace stale copies."""
+def build_kernel(spec: KernelSpec, profile: str = "release") -> Path:
+    """Compile a kernel wheel, extract its extension, and replace stale copies.
+
+    The release/wheel path (``profile == "release"``) builds into the isolated
+    target directory and never shares Cargo target state with another lane's
+    worktree. Any other profile is a validation build (MEDULLA-CONTRACT-R082):
+    it targets the warm target directory the runner exports
+    (``CARGO_TARGET_DIR``), so repeated validation builds stay incremental
+    under the profile.
+    """
     if shutil.which("maturin") is None:
         raise SystemExit(
             "maturin is not on PATH; it builds the pyo3 kernel extension.\n"
@@ -72,18 +80,25 @@ def build_kernel(spec: KernelSpec) -> Path:
     # Never share Cargo target state with another lane's worktree.
     env = {key: value for key, value in os.environ.items() if key != "CARGO_TARGET_DIR"}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if profile == "release":
+        target_dir = TARGET_DIR
+    else:
+        warm = os.environ.get("CARGO_TARGET_DIR")
+        target_dir = Path(warm) if warm else TARGET_DIR
     with tempfile.TemporaryDirectory() as temporary:
         output = Path(temporary)
-        command = [
-            "maturin",
-            "build",
-            "--release",
+        command = ["maturin", "build"]
+        if profile == "release":
+            command.append("--release")
+        else:
+            command += ["--profile", profile]
+        command += [
             "-m",
             str(spec.manifest),
             "--features",
             ",".join(spec.features),
             "--target-dir",
-            str(TARGET_DIR),
+            str(target_dir),
             "--out",
             str(output),
         ]
@@ -133,6 +148,16 @@ def main(spec: KernelSpec, argv: list[str] | None = None) -> int:
         action="store_true",
         help="report whether the tree already carries a kernel; build nothing",
     )
+    parser.add_argument(
+        "--profile",
+        default="release",
+        help=(
+            "cargo profile the wheel builds under (MEDULLA-CONTRACT-R082): "
+            "release keeps the release/wheel path unchanged; a validation "
+            "submission passes validate, which builds into the warm target "
+            "directory the runner exports"
+        ),
+    )
     args = parser.parse_args(argv)
     existing = installed_kernels(spec)
     if args.check:
@@ -148,7 +173,7 @@ def main(spec: KernelSpec, argv: list[str] | None = None) -> int:
         return 1
     if existing:
         print(f"replacing existing kernel: {', '.join(p.name for p in existing)}")
-    destination = build_kernel(spec)
+    destination = build_kernel(spec, args.profile)
     print(f"installed {destination} ({destination.stat().st_size} bytes)")
     verify(spec, destination)
     print(

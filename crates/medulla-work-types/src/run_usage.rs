@@ -1,6 +1,6 @@
 //! Bounded aggregation of native immutable run-completion measurements (R801.7).
 //! No prices, inferred counts or client-side authority live in this contract.
-use crate::run_completion::{PhaseTiming, TimingPhase};
+use medulla_work_types_orchestration::run_completion::{PhaseTiming, TimingPhase};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -169,7 +169,7 @@ def test_update_receipt_reads_back(clean_graph):
 def _guarded_swap(new_value: str) -> str:
     """A release pointer swap guarded on the prior state (``"v1"``)."""
     return (
-        "DELETE { <http://ex/release> <http://ex/current> ?v } "
+        'DELETE { <http://ex/release> <http://ex/current> "v1" } '
         f'INSERT {{ <http://ex/release> <http://ex/current> "{new_value}" }} '
         'WHERE { <http://ex/release> <http://ex/current> "v1" }'
     )

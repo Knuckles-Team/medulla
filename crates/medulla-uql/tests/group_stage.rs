@@ -1,9 +1,10 @@
 //! The UQL `GROUP` stage (MEDULLA-FEDERATED-QUERY-R733): grammar, printer round trip,
 //! execution over the one typed tabular channel, and its two refusals.
 
-use medulla_exec::budget::Budget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::{Cell, RowSet};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::Budget;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::{Cell, RowSet};
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::{GroupAgg, GroupAggFunc, Op};
 use medulla_semantic_index::semantic::SemanticStore;

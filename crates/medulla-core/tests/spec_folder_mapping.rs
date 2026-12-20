@@ -1,6 +1,6 @@
 //! Spec folder node kinds (MEDULLA-ORCH-VOCAB-R012.1).
 
-use medulla_core::spec_folder::SpecNodeKind;
+use medulla_core_vocabulary::spec_folder::SpecNodeKind;
 
 const ONTOLOGY: &str = include_str!("../ontology/sdd-v1.ttl");
 const SHAPES: &str = include_str!("../ontology/sdd-v1.shapes.ttl");
@@ -47,7 +47,7 @@ fn node_kinds_are_closed_and_declared() {
 // spec: MEDULLA-ORCH-VOCAB-R012.2
 #[test]
 fn default_rules_classify_each_file_kind() {
-    use medulla_core::spec_folder::{
+    use medulla_core_vocabulary::spec_folder::{
         classify_spec_file, classify_spec_file_by_rule, parse_front_matter, SpecFolderRefusal,
         DEFAULT_SPEC_FILE_RULES,
     };

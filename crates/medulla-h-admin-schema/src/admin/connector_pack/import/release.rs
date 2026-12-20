@@ -22,8 +22,8 @@ use medulla_catalog_types::connector_pack::{
 };
 use medulla_core::stewardship::TargetScopes;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use tokio::sync::RwLock;
 use {
     medulla_catalog_source_types::stewardship::StewardRole,
@@ -36,6 +36,7 @@ use super::validation::section_bytes;
 use crate::admin::connector_pack::contract_diff::{
     diff_release, ContractHistory, ReleaseContract, ReleaseDisposition,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -53,12 +54,12 @@ pub trait ClassUsage: Send + Sync {
         classes: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, String>;
 
-    /// The terms each runtime ontology the tenant (or the importing principal) imported
-    /// declares, by ontology IRI (MEDULLA-TYPED-PACKS-R819.1).
+    /// The terms each runtime ontology imported into `tenant` declares, by ontology IRI
+    /// (MEDULLA-TYPED-PACKS-R819.1): the ontologies held by the graphs whose recorded owning
+    /// tenant is `tenant`, whichever principal of that tenant imported them.
     fn tenant_ontologies(
         &self,
         tenant: &str,
-        principal: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String>;
 }
 
@@ -92,8 +93,8 @@ struct UsageCandidate {
     core: Option<Arc<medulla_graph_core::graph::GraphCore>>,
     /// Whether the resident core's material is complete.
     complete: bool,
-    /// The recorded owner of a resident graph.
-    owner: Option<String>,
+    /// The tenant the registry records as the graph's owner (MEDULLA-IDENTITY-R765.1), if any.
+    owning_tenant: Option<String>,
 }
 
 impl GraphClassUsage {
@@ -110,7 +111,9 @@ impl GraphClassUsage {
             .into_iter()
             .map(|(name, _)| {
                 let entry = state.registry.get(&name);
-                let owner = entry.as_ref().and_then(|entry| entry.owner.clone());
+                let owning_tenant = entry
+                    .as_ref()
+                    .and_then(|entry| entry.owning_tenant().map(|(_, tenant)| tenant.to_string()));
                 let core = entry.map(|entry| entry.core.clone());
                 let complete = core.is_some()
                     && state
@@ -121,7 +124,7 @@ impl GraphClassUsage {
                     name,
                     core,
                     complete,
-                    owner,
+                    owning_tenant,
                 }
             })
             .collect();
@@ -132,7 +135,7 @@ impl GraphClassUsage {
 /// Whether `sources` holds `pack:<connector>` composed from `record_id` for
 /// `tenant`. A source with no recorded tenant counts for every tenant.
 fn composes_tenant_pack(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     source_id: &str,
     tenant: &str,
     record_id: &str,
@@ -140,7 +143,7 @@ fn composes_tenant_pack(
     sources.dynamic.get(source_id).is_some_and(|source| {
         matches!(
             &source.origin,
-            medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+            medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
                 record_id: composed,
                 tenant: recorded,
                 ..
@@ -207,24 +210,27 @@ fn durable_named(
         .collect())
 }
 
+/// Whether a graph whose registry entry records `owning_tenant` holds `tenant`'s runtime
+/// vocabularies: only an exact match of the recorded owning tenant. A graph that records no
+/// tenant (the commons, a System-only graph) belongs to no tenant.
+fn graph_belongs_to_tenant(owning_tenant: Option<&str>, tenant: &str) -> bool {
+    owning_tenant == Some(tenant)
+}
+
 impl ClassUsage for GraphClassUsage {
     fn tenant_ontologies(
         &self,
         tenant: &str,
-        principal: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String> {
-        let owned = medulla_identity_core_types::tenancy::TenantId::new(tenant)
-            .map(|id| medulla_identity_core_types::tenancy::tenant_graph(&id))
-            .map_err(|error| format!("tenant id is invalid: {error:?}"))?;
         let (candidates, persistence) = self.candidates();
         let mut found = super::target_vocabulary::TenantVocabularies::new();
         for candidate in candidates {
-            let belongs = candidate.name == owned
-                || medulla_persistence::cost::tenant_of(&candidate.name) == tenant
-                || candidate
-                    .owner
-                    .as_deref()
-                    .is_some_and(|owner| owner == tenant || owner == principal);
+            // Ownership is the registry's recorded owning tenant, never a graph name or the
+            // importing principal (MEDULLA-IDENTITY-R765.2): another tenant's graphs, and a
+            // graph no tenant owns, contribute nothing.
+            if !graph_belongs_to_tenant(candidate.owning_tenant.as_deref(), tenant) {
+                continue;
+            }
             let graph_fname = medulla_kernel::persist::sanitize(&candidate.name);
             let sources = match (&candidate.core, &persistence) {
                 (Some(core), _) => core.schema_sources(),
@@ -237,18 +243,12 @@ impl ClassUsage for GraphClassUsage {
                 (None, None) => continue,
             };
             for source in sources.dynamic.values() {
-                let medulla_graph_core::graph::SchemaSourceOrigin::Ontology {
-                    ontology_iri,
-                    importer,
-                    ..
+                let medulla_graph_schema_sources::SchemaSourceOrigin::Ontology {
+                    ontology_iri, ..
                 } = &source.origin
                 else {
                     continue;
                 };
-                // A tenant's graph, or any graph holding an ontology the caller itself imported.
-                if !belongs && importer != principal {
-                    continue;
-                }
                 let Some(document) = source.ontology_ttl.as_deref() else {
                     continue;
                 };
@@ -882,5 +882,19 @@ pub fn judge(
                 Some(held),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tenant_vocabulary_tests {
+    use super::graph_belongs_to_tenant;
+
+    // spec: MEDULLA-TYPED-PACKS-R819.1
+    #[test]
+    fn a_graph_holds_a_tenants_vocabularies_only_when_it_records_that_tenant() {
+        assert!(graph_belongs_to_tenant(Some("tenant-a"), "tenant-a"));
+        assert!(!graph_belongs_to_tenant(Some("tenant-b"), "tenant-a"));
+        assert!(!graph_belongs_to_tenant(Some("tenant-a-extra"), "tenant-a"));
+        assert!(!graph_belongs_to_tenant(None, "tenant-a"));
     }
 }

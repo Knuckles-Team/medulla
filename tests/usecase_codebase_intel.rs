@@ -18,7 +18,8 @@
 //! Module-gated on `query` + `owl-plan`; runs under `--features full`.
 #![cfg(all(feature = "query", feature = "owl-plan"))]
 
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::wire::TimeAxis;

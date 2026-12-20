@@ -145,8 +145,8 @@ pub fn required_test_modules() -> Vec<RequiredTestModule> {
         (Raft, "medulla-raft", "raft::", &["raft"][..]),
         (
             Backup,
-            "medulla-transaction",
-            "tests::backup_replay::",
+            "medulla-transaction-tests",
+            "backup_replay::",
             &[][..],
         ),
         (
@@ -253,8 +253,8 @@ mod tests {
             (Raft, "medulla-raft", "raft::", vec!["raft"]),
             (
                 Backup,
-                "medulla-transaction",
-                "tests::backup_replay::",
+                "medulla-transaction-tests",
+                "backup_replay::",
                 vec![],
             ),
             (
@@ -325,7 +325,7 @@ mod tests {
                 "fn durable_log_replays_from_redb_after_restart(",
             ),
             (
-                include_str!("../../medulla-transaction/src/tests/backup_replay.rs"),
+                include_str!("../../medulla-transaction-tests/src/backup_replay.rs"),
                 "fn a_coordinator_backup_preserves_every_consumed_nonce_and_receipt(",
             ),
             (
@@ -339,7 +339,7 @@ mod tests {
         for (source, declaration) in anchors {
             assert!(source.contains(declaration), "missing {declaration}");
         }
-        assert!(include_str!("../../medulla-transaction/src/tests/mod.rs")
+        assert!(include_str!("../../medulla-transaction-tests/src/lib.rs")
             .contains("mod backup_replay;"));
         assert!(include_str!("../../../Cargo.toml").contains("cluster = [\"full\", \"raft\""));
     }

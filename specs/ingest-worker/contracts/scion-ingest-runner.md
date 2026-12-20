@@ -13,7 +13,7 @@ The runner registers with `register_worker`, receives a grant from `admit_worker
 
 ## Authoritative types
 
-`IngestJobEnvelope` in `crates/medulla-source-types/src/ingest_job.rs`. The engine holds no source credential.
+`IngestJobEnvelope` in `crates/medulla-source-types-machine/src/ingest_job.rs`. The engine holds no source credential.
 
 ## Test vectors
 

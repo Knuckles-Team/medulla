@@ -14,8 +14,8 @@
 use serde_json::{Map, Value};
 
 use super::PlanCtx;
-use crate::pred_eval;
-use crate::rowset::{Cell, RowSet};
+use medulla_exec_incremental::pred_eval;
+use medulla_exec_incremental::rowset::{Cell, RowSet};
 use medulla_query_types::wire::Pred;
 
 /// The column an edge's relationship reads under.

@@ -389,7 +389,6 @@ def test_anonymous_connector_sweep_needs_no_authenticated_policy(tmp_path):
 
 def test_anonymous_connector_sweep_projects_committed_pack(tmp_path):
     import asyncio
-    import hashlib
 
     from test_connector_pack_planted import _context, _upload
 
@@ -422,8 +421,9 @@ def test_anonymous_connector_sweep_projects_committed_pack(tmp_path):
                 "bind",
                 {
                     "connector": connector,
-                    "importer": "principal:sha256:"
-                    + hashlib.sha256(b"anonymous").hexdigest(),
+                    # The no-auth principal is the verified agent id "anonymous"; a
+                    # principal persistence id is no importer (R074.2).
+                    "importer": "anonymous",
                 },
             )
             pack = assemble(base_spec(0, connector))
@@ -521,10 +521,15 @@ def test_sandbox_principal_is_admitted_into_its_named_tenant_in_none_mode(tmp_pa
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R003.9")
 def test_sandbox_admission_is_refused_when_the_auth_mode_is_not_none(tmp_path):
+    from conftest import strict_server_env
+
     secret = "synthetic-sandbox-refusal-secret"  # nosec B105
     with server(
         tmp_path,
         mode="authenticated",
+        # An authenticated engine starts only with a verified request-context
+        # configuration (audience, tenant, policy version, security state).
+        extra_env=strict_server_env(str(tmp_path / "security"), auth_secret=secret),
         extra_args=["--auth-secret", secret],
     ) as sock:
         refused = rpc(sock, "Ping", token=sandbox_token("sandbox:p1", "sandbox:t1"))

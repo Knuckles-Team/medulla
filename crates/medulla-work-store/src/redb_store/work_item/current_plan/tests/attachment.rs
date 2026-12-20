@@ -10,6 +10,16 @@ fn attached_request(revision: u64) -> PublishCurrentPlanRequest {
     request
 }
 
+/// The receipt digest is taken over the canonical form (every object key sorted), the form
+/// `publish` binds, not over the struct's field order.
+fn receipt_digest(request: &PublishCurrentPlanRequest) -> String {
+    hex::encode(Sha256::digest(
+        medulla_types_contract::contract::canonical_json_bytes(
+            &serde_json::to_value(request).unwrap(),
+        ),
+    ))
+}
+
 /// Verifies MEDULLA-DURABLE-KERNEL-R028.5.2: Attachment is immutable once bound
 // spec: MEDULLA-DURABLE-KERNEL-R028.5.2
 #[test]
@@ -35,14 +45,8 @@ fn current_plan_attachment_is_immutable_and_scaffold_updates_preserve_it() {
         let mut resolved = scaffold.clone();
         resolved.snapshot.task_plan = first.snapshot.task_plan;
         assert_eq!(read(shard, "owner", 2000), Some(resolved.snapshot.clone()));
-        assert_eq!(
-            receipt.payload_digest,
-            hex::encode(Sha256::digest(serde_json::to_vec(&resolved).unwrap()))
-        );
-        assert_ne!(
-            receipt.payload_digest,
-            hex::encode(Sha256::digest(serde_json::to_vec(&scaffold).unwrap()))
-        );
+        assert_eq!(receipt.payload_digest, receipt_digest(&resolved));
+        assert_ne!(receipt.payload_digest, receipt_digest(&scaffold));
 
         // Expiry hides the view, but never deletes its persisted attachment.
         let persisted = stored_plan(shard);
@@ -80,9 +84,10 @@ fn current_plan_attachment_refusals_preserve_rows() {
     assert!(changed.validate().is_ok());
     let mut reordered = attached_request(1);
     let proposal = reordered.task_plan_proposal.as_mut().unwrap();
-    proposal.tasks =
-        medulla_types::contract::BoundedVec::new(proposal.tasks.iter().cloned().rev().collect())
-            .unwrap();
+    proposal.tasks = medulla_types_contract::contract::BoundedVec::new(
+        proposal.tasks.iter().cloned().rev().collect(),
+    )
+    .unwrap();
     reordered.snapshot.task_plan = Some(plan_explicit_tasks(proposal).unwrap());
     assert_eq!(
         reordered.snapshot.task_plan.as_ref().unwrap().plan_digest,

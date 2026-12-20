@@ -5,6 +5,7 @@ by the caller's item score and seals the tie-break premises."""
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 import pytest
@@ -46,13 +47,18 @@ def _advisory_policy_body() -> dict[str, Any]:
 
 def _publish_policy(client: Any) -> dict[str, Any]:
     body = _advisory_policy_body()
-    request = publication("rank-policy", "decision_policy", {})
+    # The Agent Library head is a tenant-level CAS keyed by component id:
+    # every publish of this fixture (this module and the capability-rank
+    # module that imports it) carries its own id, so expected_revision 0
+    # is always this component's own first head.
+    policy_id = f"rank-policy-{uuid.uuid4().hex[:8]}"
+    request = publication(policy_id, "decision_policy", {})
     component = request["op"]["request"]["component"]
     component["content_digest"] = policy_digest(body)
     component["attributes"] = {"decision.policy": json.dumps(body)}
     entry = client._send("AgentComponent", request)["component"]
     return {
-        "component_id": "rank-policy",
+        "component_id": policy_id,
         "kind": "decision_policy",
         "definition_digest": entry["definition_digest"],
     }
@@ -86,7 +92,9 @@ def _dataset(schema_body: dict[str, Any]) -> dict[str, Any]:
 
 def _publish_head(client: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     body = ds.feature_schema_body([ds.feature("signal", ds.number("signal"))])
-    schema = publish(client, "rank-schema", "feature_schema", body)
+    schema = publish(
+        client, f"rank-schema-{uuid.uuid4().hex[:8]}", "feature_schema", body
+    )
     data = _dataset(body)
     fit = job_requests(schema, data)
     fit["op"]["request"]["head_kind"] = "listwise_logistic"
@@ -99,7 +107,11 @@ def _publish_head(client: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     receipt = evaluated["state"]["output"]["receipt"]
     assert receipt["passed"], receipt["failed_gates"]
     head = publish(
-        client, "rank-head", "decision_head", draft["draft"], receipt["receipt_digest"]
+        client,
+        f"rank-head-{uuid.uuid4().hex[:8]}",
+        "decision_head",
+        draft["draft"],
+        receipt["receipt_digest"],
     )
     return schema, head
 

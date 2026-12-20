@@ -1,10 +1,10 @@
 #[cfg(feature = "redb")]
 use super::graph_pipeline::dispatch_graph_op;
 use super::graph_pipeline::GraphOpRouting;
-#[cfg(feature = "raft")]
-use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
-use medulla_protocol_types::result_contract::transactions as txn_results;
+use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
+#[cfg(feature = "raft")]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Batch envelope coordinator (CONCEPT:MEDULLA-KG.ingest.batched-change-envelopes). Validates
 /// each envelope's context against the verified request authority, groups envelopes
@@ -264,7 +264,7 @@ pub(in crate::dispatch) use multi_graph::decode_multi_graph_batches;
 pub use multi_graph::multi_graph_batch_update;
 
 fn change_envelope_result(
-    committed: &medulla_protocol_types::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
     projection_pending: bool,
 ) -> txn_results::ChangeEnvelopeApplied {
     txn_results::ChangeEnvelopeApplied {
@@ -289,46 +289,46 @@ async fn check_change_envelope_placement_fence(
     #[cfg(feature = "raft")] graph_name: &str,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     #[cfg(feature = "raft")] routed_raft: Option<&medulla_raft::raft::multi::RoutedRaftHandle>,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     #[cfg(feature = "raft")]
     if let Some(routed) = routed_raft {
         let leader = routed.handle.current_leader().await;
         if leader != Some(routed.handle.node_id) {
-            return Err(Response::stale_route(
+            return Err(Box::new(Response::stale_route(
                 req_id,
                 graph_name,
                 routed.group_id,
                 routed.epoch,
                 leader,
                 "ChangeEnvelope commits require the current placement leader",
-            ));
+            )));
         }
         if envelope.mutation.placement_epoch != routed.epoch
             || envelope.mutation.fencing_token != Some(routed.group_id)
         {
-            return Err(Response::stale_route(
+            return Err(Box::new(Response::stale_route(
                 req_id,
                 graph_name,
                 routed.group_id,
                 routed.epoch,
                 leader,
                 "ChangeEnvelope placement epoch or fencing token is stale",
-            ));
+            )));
         }
     } else {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 req_id,
                 "ChangeEnvelope carries a placement fence but no routed placement is active",
-            ));
+            )));
         }
     }
     #[cfg(not(feature = "raft"))]
     if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             req_id,
             "ChangeEnvelope carries a placement fence in a single-node build",
-        ));
+        )));
     }
     Ok(())
 }
@@ -341,7 +341,7 @@ struct ChangeEnvelopeReplicaCtx<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     req_id: u64,
     graph_name: &'a str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     tenant_scope: &'a str,
     fname: &'a str,
     routed_raft: Option<&'a medulla_raft::raft::multi::RoutedRaftHandle>,
@@ -376,41 +376,41 @@ async fn try_replicate_change_envelope(
         .operation()
         .and_then(|operation| operation.nonce_replay_key().ok())
         .map(|key| key.nonce);
-    let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
-            envelope.mutation.batch_id.clone(),
-            // The dispatch request number the batch was compiled for, read back
-            // through the one encoder rather than from a second field.
-            medulla_protocol_types::mutation_batch::batch_request_number(&envelope.mutation)
-                .unwrap_or(req_id),
-            attempt_nonce,
-            tenant_scope,
-            // The CALLER, which under RF-RULING-004's application note is the outbox
-            // `actor` header -- never the serving principal, which is this engine's
-            // own and would compare equal for every caller.
-            medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
-                .unwrap_or_default()
-                .to_string(),
-            false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
-                placement_epoch: envelope.mutation.placement_epoch,
-                fencing_token: envelope.mutation.fencing_token,
-                created_at_ms: envelope.mutation.created_at_ms,
-            },
-        ) {
-            Ok(context) => context,
-            Err(error) => return Some(Response::err(req_id, error)),
-        };
-    let server_secret = timed_read(state).await.auth_secret.clone();
-    let command = match medulla_raft::raft::ReplicatedMutation::change_envelope_with_budget(
-        envelope,
-        source_budget,
-        &server_secret,
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        envelope.mutation.batch_id.clone(),
+        // The dispatch request number the batch was compiled for, read back
+        // through the one encoder rather than from a second field.
+        medulla_protocol_types::mutation_batch::batch_request_number(&envelope.mutation)
+            .unwrap_or(req_id),
+        attempt_nonce,
+        tenant_scope,
+        // The CALLER, which under RF-RULING-004's application note is the outbox
+        // `actor` header -- never the serving principal, which is this engine's
+        // own and would compare equal for every caller.
+        medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+            .unwrap_or_default()
+            .to_string(),
+        false,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: envelope.mutation.placement_epoch,
+            fencing_token: envelope.mutation.fencing_token,
+            created_at_ms: envelope.mutation.created_at_ms,
+        },
     ) {
-        Ok(command) => command,
+        Ok(context) => context,
         Err(error) => return Some(Response::err(req_id, error)),
     };
-    let request = medulla_raft::raft::RaftRequest {
+    let server_secret = timed_read(state).await.auth_secret.clone();
+    let command =
+        match medulla_raft_command::command::ReplicatedMutation::change_envelope_with_budget(
+            envelope,
+            source_budget,
+            &server_secret,
+        ) {
+            Ok(command) => command,
+            Err(error) => return Some(Response::err(req_id, error)),
+        };
+    let request = medulla_raft_command::request::RaftRequest {
         graph_fname: fname.to_string(),
         graph_name: graph_name.to_string(),
         graph_type,
@@ -494,7 +494,14 @@ async fn commit_change_envelope_batch_results(
         Ok(commits) => envelopes
             .iter()
             .zip(commits.iter())
-            .map(|(envelope, committed)| change_envelope_applied_entry(core, envelope, committed))
+            .map(|(envelope, committed)| {
+                change_envelope_applied_entry(
+                    core,
+                    envelope,
+                    committed,
+                    backend.shard_of(fname) as u32,
+                )
+            })
             .collect(),
         Err((failing_index, error)) => {
             change_envelope_abort_entries(envelopes, failing_index, &error)
@@ -509,13 +516,16 @@ async fn commit_change_envelope_batch_results(
 fn change_envelope_applied_entry(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
-    committed: &medulla_protocol_types::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
+    shard: u32,
 ) -> txn_results::ChangeEnvelopeOutcome {
     let projection_error = if committed.replayed {
         None
     } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(core, envelope)
-            .err()
+        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
+            core, envelope, shard,
+        )
+        .err()
     };
     let entry = change_envelope_result(committed, projection_error.is_some());
     if committed.replayed {
@@ -552,7 +562,7 @@ fn change_envelope_abort_entries(
 pub async fn route_change_envelope_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::ApplyChangeEnvelope { envelope } => {
             Ok(apply_one_change_envelope(ctx, *envelope).await)
@@ -572,7 +582,7 @@ pub async fn route_change_envelope_ops(
             partition,
             tenant,
         } => Ok(read_change_cursor(ctx, source, partition, tenant).await),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -584,8 +594,42 @@ fn harness_boundary_envelope(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
 ) -> Result<(), String> {
-    let mut state = medulla_h_graph_gateway::harness_admission::HarnessBoundaryState::default();
+    let mut state = medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
     state.check_envelope(envelope, core)
+}
+
+/// Refuse an envelope whose mutation writes a governance record, unless a System identity
+/// applies it (MEDULLA-IDENTITY-R760.8). The mutation is judged operation by operation
+/// against the stored rows, exactly as a routed row write is. A replicated apply was judged
+/// on the leader that accepted the request.
+async fn refuse_governance_envelope(
+    state: &Arc<RwLock<ServerState>>,
+    caller: Option<&str>,
+    state_machine_authorized: bool,
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+) -> Result<(), String> {
+    if state_machine_authorized {
+        return Ok(());
+    }
+    let system = {
+        let current = state.read().await;
+        medulla_server_mutation::mutation::writer_is_system(
+            &current.isolation,
+            caller,
+            current.local_anonymous,
+        )
+    };
+    for envelope in envelopes {
+        for operation in &envelope.mutation.operations {
+            medulla_kernel::governance_guard::refuse_governance_write(
+                &operation.method,
+                core.as_ref(),
+                system,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn apply_one_change_envelope(
@@ -620,15 +664,14 @@ pub async fn apply_repository_change_envelope(
 /// advance the graph in between, and the envelope then meets a
 /// `WRITE_CONFLICT` the caller never chose and cannot correct. Its route takes
 /// this guard first, reads the version under it, and hands it to the apply.
-pub type GraphWriteGuard = medulla_server_api::routed_write_coalescer::GraphLockGuard;
+pub type GraphWriteGuard = medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard;
 
 /// Take the write lock of `graph_name` for an engine-lowered envelope.
 pub async fn lock_graph_for_lowering(graph_name: &str) -> GraphWriteGuard {
-    medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await
+    medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
 }
 
 /// Apply an engine-lowered envelope whose version was read under `held`.
-#[cfg(not(all(feature = "ast", feature = "redb")))]
 pub async fn apply_lowered_change_envelope(
     ctx: GraphOpRouting<'_>,
     held: GraphWriteGuard,
@@ -686,18 +729,33 @@ async fn apply_one_change_envelope_inner(
     )
     .await
     {
-        return resp;
+        return *resp;
     }
 
     let _mutation_guard = match held {
         Some(guard) => guard,
-        None => medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await,
+        None => {
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
+        }
     };
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
     // graph-relative (a supersession must name the CURRENT version, a
     // published version must not mutate), so they are verified under the
     // write lock, before any durable work.
     if let Err(error) = harness_boundary_envelope(&envelope, core) {
+        return Response::err(req_id, error);
+    }
+    // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
+    // writes, so it is judged as the writes it commits.
+    if let Err(error) = refuse_governance_envelope(
+        ctx.state,
+        ctx.caller,
+        ctx.state_machine_authorized,
+        core,
+        std::slice::from_ref(&envelope),
+    )
+    .await
+    {
         return Response::err(req_id, error);
     }
     // MEDULLA-REPO-INGEST-R002.651.2: a supersession edge and its mark come as a
@@ -783,7 +841,7 @@ async fn apply_one_change_envelope_inner(
             // detail, not as an unclassified refusal (spec: MEDULLA-DURABLE-KERNEL-R043.8).
             return Response::err(
                 req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INTERNAL",
                     "ApplyChangeEnvelope atomic commit failed: ",
                     &error,
@@ -794,8 +852,12 @@ async fn apply_one_change_envelope_inner(
     let projection_error = if committed.replayed {
         None
     } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(core, &envelope)
-            .err()
+        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
+            core,
+            &envelope,
+            backend.shard_of(&fname) as u32,
+        )
+        .err()
     };
     let mut result = change_envelope_result(&committed, projection_error.is_some());
     result.write_conflict = write_conflict;
@@ -1079,7 +1141,8 @@ async fn apply_change_envelope_batch(
             "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT: use per-envelope ApplyChangeEnvelope",
         );
     }
-    let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
             return Response::err(
@@ -1093,7 +1156,7 @@ async fn apply_change_envelope_batch(
     // atomic commit. ONE boundary state spans the batch, in envelope order,
     // so a supersession may name a version written by an earlier envelope of
     // the same write.
-    let mut harness = medulla_h_graph_gateway::harness_admission::HarnessBoundaryState::default();
+    let mut harness = medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
     for (index, envelope) in envelopes.iter().enumerate() {
         if let Err(error) = harness.check_envelope(envelope, &core) {
             // The check error already carries its declared refusal code
@@ -1106,6 +1169,18 @@ async fn apply_change_envelope_batch(
                 format!("{error} (envelope {index}: {})", envelope.envelope_id),
             );
         }
+    }
+    // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
+    if let Err(error) = refuse_governance_envelope(
+        ctx.state,
+        ctx.caller,
+        ctx.state_machine_authorized,
+        &core,
+        &envelopes,
+    )
+    .await
+    {
+        return Response::err(req_id, error);
     }
     let committed_at_ms = envelopes.iter().fold(
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),

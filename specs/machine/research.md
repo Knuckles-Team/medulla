@@ -108,17 +108,17 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 
 ## Grounding
 
-- Vocabulary entry: `crates/medulla-graph-core/src/graph/schema_sources.rs:1091` (`core_specs`) registers modules `machine` and `machine-shapes` near line 1427. Rows MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R008.
+- Vocabulary entry: `crates/medulla-graph-schema-sources/src/lib.rs` (`core_specs`) registers modules `machine` and `machine-shapes` near line 1427. Rows MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R008.
 - Schema composition: `crates/medulla-server-api/src/schema_compose.rs:61` (`validate_and_compose`) loads every core spec at startup.
 - Ontology files: `crates/medulla-core/ontology/machine-v1.ttl:1` and `crates/medulla-core/ontology/machine-v1.shapes.ttl:1`. Rows MEDULLA-MACHINE-R001.1 to MEDULLA-MACHINE-R004.3, MEDULLA-MACHINE-R010.
 - Lifecycle mirror: `crates/medulla-core/ontology/state-machines-v1.ttl:11287` holds the `MachineLifecycle` block. Row MEDULLA-MACHINE-R005.4.
 - Pattern source: `crates/medulla-mutation-types/src/capacity_lease.rs:363` (`CAPACITY_LEASE_MACHINE`) and `:514` (`apply`).
-- Retired terms: `crates/medulla-h-admin-schema/src/namespace_migration.rs:57` (legacy rewrite) and `:244` (`RETIRED_TERMS`). Rows MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R003.3.
+- Retired terms: `crates/medulla-h-admin-content/src/namespace_migration.rs` (legacy rewrite) and `:244` (`RETIRED_TERMS`). Rows MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R003.3.
 - Telemetry binding: `crates/medulla-stream/src/telemetry/binding.rs:122` (`ResolutionPolicy::standard`) and `:138` (rule `otel.host`). Row MEDULLA-MACHINE-R001.4.
-- Identity: `crates/medulla-source-types/src/machine/identity.rs:111` (`normalize_key`), `:210` (`select_key`), `:228` (`machine_iri`), `:243` (`machine_key_iri`). Rows MEDULLA-MACHINE-R002.1, MEDULLA-MACHINE-R002.2, MEDULLA-MACHINE-R002.4.
-- Lifecycle: `crates/medulla-source-types/src/machine/lifecycle.rs:143` (table), `:127` (`holds`), `:227` (`apply`), `:250` (`derive_event`). Rows MEDULLA-MACHINE-R005.1 to MEDULLA-MACHINE-R005.3.
-- Hosts file: `crates/medulla-source-types/src/machine/hosts.rs:203` (`parse_hosts_file`) and `:534` (`normalize_hosts_file`). Rows MEDULLA-MACHINE-R006.1, MEDULLA-MACHINE-R006.2.
-- Records: `crates/medulla-source-types/src/machine/records.rs:155` (`canonical_json`) and `:344` (`check_machine`). Row MEDULLA-MACHINE-R006.3.
+- Identity: `crates/medulla-source-types-machine/src/machine/identity.rs` (`normalize_key`), `:210` (`select_key`), `:228` (`machine_iri`), `:243` (`machine_key_iri`). Rows MEDULLA-MACHINE-R002.1, MEDULLA-MACHINE-R002.2, MEDULLA-MACHINE-R002.4.
+- Lifecycle: `crates/medulla-source-types-machine/src/machine/lifecycle.rs` (table), `:127` (`holds`), `:227` (`apply`), `:250` (`derive_event`). Rows MEDULLA-MACHINE-R005.1 to MEDULLA-MACHINE-R005.3.
+- Hosts file: `crates/medulla-source-types-machine/src/machine/hosts.rs` (`parse_hosts_file`) and `:534` (`normalize_hosts_file`). Rows MEDULLA-MACHINE-R006.1, MEDULLA-MACHINE-R006.2.
+- Records: `crates/medulla-source-types-machine/src/machine/records.rs` (`canonical_json`) and `:344` (`check_machine`). Row MEDULLA-MACHINE-R006.3.
 - Ingest store path: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:517` and `crates/medulla-h-ingest/src/source_ingestion.rs:374` (`prepare`). Rows MEDULLA-MACHINE-R006.4, MEDULLA-MACHINE-R010.
 - Python wheel: `crates/medulla-pyengine/src/lib.rs:885` (`fn engine`) and `crates/medulla-pyengine/src/machine.rs:1`. Row MEDULLA-MACHINE-R007.
 - Served proofs: `tests/test_machine_inventory_ingest_served.py:418` and `tests/test_machine_wiring.py:1`. Rows MEDULLA-MACHINE-R008, MEDULLA-MACHINE-R009.
@@ -153,7 +153,7 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - C-2: MEDULLA-MACHINE-R007 names seven functions, while `crates/medulla-pyengine/src/lib.rs:885` registers fourteen. Resolution: decided D-4.
 - C-3: MEDULLA-MACHINE-R009 asks its question through `UnifiedQuery`, while the served test reads through `Sparql` (`tests/test_machine_inventory_ingest_served.py:7`). Resolution: decided D-5.
 - C-4: MEDULLA-MACHINE-R010 says the newest observation answers the machine read, while only the test computes it (`tests/test_machine_inventory_ingest_served.py:546`). Resolution: decided D-5.
-- C-5: MEDULLA-MACHINE-R006.2 says host names lower-case, while `crates/medulla-source-types/src/machine/hosts.rs:281` refuses an invalid name with `bad_name`. Resolution: decided D-5.
+- C-5: MEDULLA-MACHINE-R006.2 says host names lower-case, while `crates/medulla-source-types-machine/src/machine/hosts.rs` refuses an invalid name with `bad_name`. Resolution: decided D-5.
 - C-6: MEDULLA-MACHINE-R005.4 asks for event individuals with comments, while `crates/medulla-core/ontology/state-machines-v1.ttl:11341` carries labels only. Resolution: decided D-5.
 - C-7: MEDULLA-MACHINE-R004.2 lets `:observes` name a machine, while `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` also fixes the probe kinds and requires a `:Machine` target. Resolution: resolved `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` is stricter than the row and keeps its meaning.
 - C-8: Seven rows cited stale lines and names, for example `schema_sources.rs:1003`, `lib.rs:787` and `compose_schema`. Resolution: resolved by row edits. MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R001.3 and MEDULLA-MACHINE-R001.4 now cite the real lines. MEDULLA-MACHINE-R005.4, MEDULLA-MACHINE-R007 and MEDULLA-MACHINE-R008 also cite them.

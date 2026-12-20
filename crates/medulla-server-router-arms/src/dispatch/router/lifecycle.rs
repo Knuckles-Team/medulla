@@ -2,16 +2,16 @@
 
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_persistence::cold_offload::ColdTrackerStateExt;
-use medulla_server_graph::dispatch::shared::timed_read;
-use medulla_server_graph::dispatch::shared::validate_get_identity_graph;
+use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::validate_get_identity_graph;
 
 /// A `CreateGraph` that finds the graph already resident is either a retry of a
 /// durably-committed create (idempotent success) or a genuine collision.
 async fn reconcile_existing_graph_create(
     backend: &Arc<dyn PersistenceBackend>,
     attempt: medulla_server_mutation::mutation::LifecycleAttempt<'_>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     created_result: ResultPayload,
 ) -> Response {
     let req_id = attempt.request_id;
@@ -33,7 +33,7 @@ async fn reconcile_existing_graph_create(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-create reconciliation failed: ",
                 &e,
@@ -49,21 +49,21 @@ async fn read_committed_graph_version(
     backend: &Arc<dyn PersistenceBackend>,
     graph_fname: &str,
     req_id: u64,
-) -> Result<u64, Response> {
+) -> Result<u64, Box<Response>> {
     match backend.read_mutation_graph_version(graph_fname).await {
         Ok(Some(version)) if version > 0 => Ok(version),
-        Ok(Some(_)) => Err(Response::err(
+        Ok(Some(_)) => Err(Box::new(Response::err(
             req_id,
             "INTERNAL: durable graph registration published an invalid zero version",
-        )),
-        Ok(None) => Err(Response::err(
+        ))),
+        Ok(None) => Err(Box::new(Response::err(
             req_id,
             "INTERNAL: durable graph registration published no authoritative version",
-        )),
-        Err(error) => Err(Response::err(
+        ))),
+        Err(error) => Err(Box::new(Response::err(
             req_id,
             format!("INTERNAL: durable graph version read failed: {error}"),
-        )),
+        ))),
     }
 }
 
@@ -71,7 +71,7 @@ async fn read_committed_graph_version(
 pub struct GraphLifecycleRequest {
     req_id: u64,
     req_agent_id: Option<String>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: String,
     /// Verified carrier tenant scope (EH-375): part of the durable lifecycle batch id,
     /// so two tenants sharing an agent id + idempotency key never replay each other.
@@ -81,6 +81,11 @@ pub struct GraphLifecycleRequest {
     /// The knowledge-bundle import this creation belongs to (MEDULLA-DURABLE-KERNEL-R877.3): the
     /// new graph's registry row and entry carry the id until the import marks it ready.
     importing: Option<String>,
+    /// The owning tenant an engine-internal create names for the new graph's
+    /// durable `graph_meta` row (MEDULLA-IDENTITY-R765.1), set by
+    /// [`Self::with_graph_owner_tenant`]. `None` leaves the row's owner to the
+    /// `GraphType::Tenant` rule of the lifecycle row writer.
+    graph_owner_tenant: Option<String>,
 }
 
 impl GraphLifecycleRequest {
@@ -92,7 +97,8 @@ impl GraphLifecycleRequest {
         verified: &VerifiedRequestContext,
         idempotency_key: String,
     ) -> Result<Self, String> {
-        let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+        let carrier =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
         Ok(Self {
             req_id,
             req_agent_id,
@@ -101,6 +107,7 @@ impl GraphLifecycleRequest {
             tenant_scope: carrier.tenant_scope().to_string(),
             principal: verified.principal().to_string(),
             importing: None,
+            graph_owner_tenant: None,
         })
     }
 }
@@ -111,6 +118,20 @@ impl GraphLifecycleRequest {
     /// step records none and replays under its own idempotency key.
     pub fn without_attempt_nonce(mut self) -> Self {
         self.attempt_nonce = None;
+        self
+    }
+}
+
+impl GraphLifecycleRequest {
+    /// Name the owning tenant an engine-internal create of a tenant's storage
+    /// graph records on the new graph's durable `graph_meta` row
+    /// (MEDULLA-IDENTITY-R765.1): the R765.6 owner upgrade step skips a row
+    /// that already records its owner, so the engine's own `tenant__` naming
+    /// never has to be refused as malformed. Only internal creates set this;
+    /// a public create leaves the row's owner to the `GraphType::Tenant`
+    /// rule of the lifecycle row writer.
+    pub fn with_graph_owner_tenant(mut self, tenant: &str) -> Self {
+        self.graph_owner_tenant = Some(tenant.to_string());
         self
     }
 }
@@ -131,7 +152,7 @@ impl GraphLifecycleRequest {
     /// must not consume the caller's nonce, or that write is refused as a
     /// replay (`REPLAY_NONCE_CONSUMED`).
     pub fn with_own_attempt_nonce(mut self) -> Self {
-        self.attempt_nonce = Some(medulla_types::contract::Nonce::minted());
+        self.attempt_nonce = Some(medulla_types_contract::contract::Nonce::minted());
         self
     }
 }
@@ -165,7 +186,7 @@ pub async fn create_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 ) -> Response {
     let req_id = request.req_id;
     // Refuse a reserved RBAC-resource name (e.g. `foreign-source:`) BEFORE the durable
@@ -173,8 +194,10 @@ pub async fn create_graph(
     if let Err(reserved) = medulla_core::registry::validate_graph_name(&graph_name) {
         return Response::err(req_id, reserved);
     }
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CreateGraph>(
-        medulla_protocol_types::result_contract::cluster::GraphCreated {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph,
+    >(
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphCreated {
             created: graph_name.clone(),
         },
     ) {
@@ -185,33 +208,13 @@ pub async fn create_graph(
     }
 }
 
-/// Replicated authority names a fingerprint, not a proven identity-store
-/// subject. It may equal another user's raw ID, so never bind a managed user
-/// from it. Keep the graph result and the existing unmanaged route unchanged.
-#[cfg(feature = "security")]
-fn provision_created_tenant_access(
-    state: &mut ServerState,
-    graph: &str,
-    creator: Option<&str>,
-) -> Result<(), String> {
-    #[cfg(feature = "raft")]
-    if medulla_kernel::kernel::dispatch_support::is_replicated_apply()
-        && creator.is_some_and(|id| state.isolation.rbac().identity_store().manages(id))
-    {
-        return Ok(());
-    }
-    state
-        .isolation
-        .provision_tenant_graph_access(graph, creator)
-}
-
 /// `CreateGraph` once its declared result is encoded: the durable registration,
 /// then the resident incarnation.
 async fn create_declared_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     created_result: ResultPayload,
 ) -> Response {
     let GraphLifecycleRequest {
@@ -222,11 +225,31 @@ async fn create_declared_graph(
         tenant_scope,
         principal,
         importing,
+        graph_owner_tenant,
     } = request;
+    // MEDULLA-IDENTITY-R765.1: a tenant graph records the caller's verified
+    // tenant as its owning tenant in the registry entry, written here at the
+    // incarnation commit. A create that holds no verified tenant refuses
+    // before anything commits: an owner is never derived from a graph name, a
+    // write signal or a grant. Any other graph keeps the creator as its owner,
+    // which is what peer-deny / manager-access checks resolve against.
+    let owner =
+        if graph_type == medulla_protocol_types_result_contract::support_04::GraphType::Tenant {
+            if tenant_scope.trim().is_empty() {
+                return Response::err(
+                req_id,
+                "ACCESS_DENIED: a tenant graph is created by a caller holding a verified tenant",
+            );
+            }
+            Some(tenant_scope.to_string())
+        } else {
+            req_agent_id.clone()
+        };
     // Lifecycle shares the same per-graph serialization lane as ordinary
     // MutationBatch/txn writes.  The durable identity must land before the
     // registry publishes this incarnation.
-    let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(&graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
     let (backend, already_exists) = {
         let s = timed_read(state).await;
         (s.persistence.clone(), s.registry.exists(&graph_name))
@@ -261,30 +284,34 @@ async fn create_declared_graph(
         )
         .await;
     }
-    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(
-        medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(
-            &backend,
-            "create",
-            medulla_server_mutation::mutation_batch::CommitOrigin {
-                request_id: req_id,
-                principal: req_agent_id.as_deref(),
-            },
-            &idempotency_key,
-            &graph_name,
-            Method::CreateGraph {
-                graph_name: graph_name.clone(),
-                graph_type,
-            },
-            &created_result,
-        )
-        .with_attempt_nonce(attempt_nonce)
-        .with_tenant_scope(&tenant_scope),
-    )
-    .await
-    {
+    let mut lifecycle = medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(
+        &backend,
+        "create",
+        medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: req_id,
+            principal: req_agent_id.as_deref(),
+        },
+        &idempotency_key,
+        &graph_name,
+        Method::CreateGraph {
+            graph_name: graph_name.clone(),
+            graph_type,
+        },
+        &created_result,
+    );
+    lifecycle = lifecycle.with_attempt_nonce(attempt_nonce);
+    lifecycle = lifecycle.with_tenant_scope(&tenant_scope);
+    // MEDULLA-IDENTITY-R765.1: an engine-internal create of a tenant's storage
+    // graph names its owning tenant, so the durable `graph_meta` row records
+    // the owner at creation instead of leaving the R765.6 upgrade step to
+    // refuse the engine's own `tenant__` naming as malformed.
+    if let Some(owner) = graph_owner_tenant.as_deref() {
+        lifecycle = lifecycle.with_graph_owner_tenant(owner);
+    }
+    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle).await {
         return Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph registration failed: ",
                 &e,
@@ -301,7 +328,7 @@ async fn create_declared_graph(
             if let Err(error) = redb.record_graph_creator(&graph_fname, &principal).await {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types::error_registry::classify_refusal(
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph creator record failed: ",
                         &error,
@@ -322,7 +349,7 @@ async fn create_declared_graph(
             {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types::error_registry::classify_refusal(
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph import marker failed: ",
                         &error,
@@ -336,7 +363,7 @@ async fn create_declared_graph(
     let committed_version = match read_committed_graph_version(&backend, &graph_fname, req_id).await
     {
         Ok(version) => version,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
 
     let mut s = timed_write(state).await;
@@ -345,48 +372,37 @@ async fn create_declared_graph(
     // the coldest resident graph if the finite cap is already reached.
     #[cfg(feature = "redb")]
     {
-        let cap = medulla_persistence::cold_offload::max_resident_graphs();
+        let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
         let tracker = s.ensure_cold_tracker();
-        medulla_persistence::cold_offload::admit_capacity(&mut s, &tracker, &graph_name, cap);
+        medulla_persistence_auxiliary_stores::cold_offload::admit_capacity(
+            &mut s,
+            &tracker,
+            &graph_name,
+            cap,
+        );
         // `s`: &mut ServerState via RwLockWriteGuard's DerefMut
     }
-    // The creator (when identified) becomes the graph owner, which is
-    // what peer-deny / manager-access checks resolve against.
+    // The recorded owner: the verified tenant for a tenant graph
+    // (MEDULLA-IDENTITY-R765.1), the creator otherwise. Peer-deny /
+    // manager-access checks resolve non-tenant graphs against it.
     match s.registry.create_graph_with_incarnation(
         &graph_name,
         graph_type,
-        req_agent_id.clone(),
+        owner,
         incarnation_id,
         committed_version,
     ) {
         Ok(()) => {
             s.registry.set_importing(&graph_name, importing);
             medulla_kernel::metrics::process().set_graph_size(&graph_name, 0, 0);
-            // Close the CreateGraph RBAC-provisioning gap (P0 tenant-graph
-            // fix): a tenant graph's `owner` field is otherwise dead under
-            // the mandatory `security` build (`check_access` ignores
-            // `graph_owner`), so nothing has ever made a freshly-created
-            // tenant graph durably readable/writable by an ordinary
-            // registered principal. Idempotent; a failure here must never
-            // fail graph creation itself (the graph is already durably
-            // committed) — it is logged and self-heals on the next
-            // `CreateGraph` for a sibling graph of the same tenant, or the
-            // deployment-time remediation pass. Security-only (mirrors the
-            // `Method::RbacAdmin` precedent above): a non-`security` build
-            // decides graph access via `check_access`'s owner-based ACL
-            // branch directly, so there is no RBAC store here to provision.
-            #[cfg(feature = "security")]
-            if let Err(error) =
-                provision_created_tenant_access(&mut s, &graph_name, req_agent_id.as_deref())
-            {
-                tracing::warn!(
-                    graph = %graph_name,
-                    %error,
-                    "tenant graph RBAC auto-provisioning failed after graph creation \
-                     committed; the graph exists but may still be unreadable for \
-                     non-System principals until this is retried"
-                );
-            }
+            // MEDULLA-IDENTITY-R765.4: graph creation provisions no grant.
+            // The registry entry records the owning tenant (the owner decision
+            // above, MEDULLA-IDENTITY-R765.1) and the access chokepoint
+            // decides the tenant graph by the caller's role in it
+            // (MEDULLA-IDENTITY-R765.3); per-graph grants exist only for the
+            // tenant-tree shared links and the explicit elevations, and the
+            // commons Read exception is issued with the tenant membership
+            // role (MEDULLA-IDENTITY-R006).
             Response::ok(req_id, created_result)
         }
         Err(e) => Response::err(req_id, e),
@@ -418,7 +434,7 @@ async fn reconcile_missing_graph_delete(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-delete reconciliation failed: ",
                 &e,
@@ -434,8 +450,10 @@ pub async fn delete_graph(
     graph_name: &str,
 ) -> Response {
     let req_id = request.req_id;
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::DeleteGraph>(
-        medulla_protocol_types::result_contract::cluster::GraphDeleted {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::DeleteGraph,
+    >(
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphDeleted {
             deleted: graph_name.to_string(),
         },
     ) {
@@ -470,11 +488,13 @@ async fn delete_declared_graph(
         tenant_scope,
         principal: _,
         importing: _,
+        graph_owner_tenant: _,
     } = request;
     // Fence gateway/txn writes for this graph across durable purge and RAM
     // teardown.  A retry after a crash at that boundary reconciles from the
     // durable batch record.
-    let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     let (backend, exists, denied) = {
         let s = timed_read(state).await;
         let record = s.registry.catalog_record(graph_name);
@@ -545,7 +565,7 @@ async fn delete_declared_graph(
     {
         return Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph purge failed: ",
                 &e,
@@ -678,9 +698,9 @@ pub async fn dispatch_get_identity(
             drop(s);
             Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::security::GetIdentity>(
-                    identity,
-                ),
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::security::GetIdentity,
+                >(identity),
             )
         }
         Err(error) => Response::err(req_id, error),
@@ -693,9 +713,9 @@ pub async fn dispatch_get_identity(
 #[cfg(feature = "security")]
 fn rbac_admin_ack<M>(req_id: u64, outcome: Result<(), String>, acknowledgement: &str) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = String,
-        Encoding = medulla_protocol_types::result_contract::encoding::Text,
+        Encoding = medulla_protocol_types_result_contract::result_contract::encoding::Text,
     >,
 {
     match outcome {
@@ -735,7 +755,7 @@ fn rbac_admin_response(
     audit: medulla_isolation::isolation::AuditActor<'_>,
 ) -> Response {
     use medulla_identity_core_types::acl::RbacAdminOp;
-    use medulla_protocol_types::result_contract::security as results;
+    use medulla_protocol_types_result_contract::result_contract::security as results;
     match op {
         RbacAdminOp::List => {
             let policy = s.isolation.rbac();

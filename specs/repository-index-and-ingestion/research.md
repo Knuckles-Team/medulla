@@ -92,14 +92,14 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - Enrichment: `crates/medulla-enrich/src/code.rs:226` (`EdgeSet::apply`), `crates/medulla-enrich/src/history.rs:224`, `crates/medulla-enrich/src/links.rs:188`.
 - Existing rows: `MEDULLA-REPO-INGEST-R006.3`, `R006.4`, `R009`, `R600.2`, `R601.2`, `R602.2`, `R603.2`; `MEDULLA-FEDERATED-QUERY-R654.2`, `R654.4`, `R654.8`, `R650.1`; `MEDULLA-SCM-R005.2`, `MEDULLA-SCM-R006`.
 - Cross-repository rows: `ARBORA-OPS-R987` and `ARBORA-HARNESS-PLUGINS-R019`, bound by `contracts/arbora-code-intelligence.md`.
-- Skill binding read: `crates/medulla-h-decide-learning/src/decide/stat_task_plan_hi.rs:38` calls `check_skill_binding` at `crates/medulla-h-decide-runlog/src/decide/stat_task_plan.rs:454` (`MEDULLA-REPO-INGEST-R002.1.3`).
+- Skill binding read: `crates/medulla-h-decide-learning/src/decide/stat_task_plan_hi.rs:38` calls `check_skill_binding` at `crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_task_plan.rs` (`MEDULLA-REPO-INGEST-R002.1.3`).
 - Staleness function: `crates/medulla-ingestion-types/src/skill_plan.rs:59` (`skill_binding_stale`).
-- Hydration binding: `crates/medulla-h-ingest/src/ingest_readback.rs:213` (`bind_hydration_run`, `MEDULLA-REPO-INGEST-R002.101`).
+- Hydration binding: `crates/medulla-h-ingest-served/src/ingest_readback.rs` (`bind_hydration_run`, `MEDULLA-REPO-INGEST-R002.101`).
 - Supersession check: `crates/medulla-h-graph/src/supersession_admission.rs:33` (`MEDULLA-REPO-INGEST-R002.651.2`).
 - Dead-letter store: `crates/medulla-jobs/src/store/task_queue.rs:335` and `:374` (`MEDULLA-REPO-INGEST-R002.651.3`).
 - Conformance: `crates/medulla-mining/src/mining/process_mining.rs:157` and `crates/medulla-h-mining/src/mining/process.rs:230` (`MEDULLA-REPO-INGEST-R002.651.4`).
 - Code health read: `crates/medulla-h-query-read/src/query/code_context.rs:394` (`MEDULLA-REPO-INGEST-R700.3`).
-- Document sections: `crates/medulla-h-ingest/src/web_ingest.rs:371` and `crates/medulla-document/src/processing.rs:538` (`MEDULLA-REPO-INGEST-R652.3`).
+- Document sections: `crates/medulla-h-ingest-served/src/web_ingest.rs` and `crates/medulla-document/src/processing.rs:538` (`MEDULLA-REPO-INGEST-R652.3`).
 - File fingerprints: `crates/medulla-h-ingest-repository/src/repository_index/enrich/fingerprint.rs:32` (`MEDULLA-REPO-INGEST-R603.3`).
 - Throughput method: declared at `crates/medulla-protocol-types/src/protocol/method/method_10.rs:328`, not yet served (`crates/medulla-server-auth/src/access/read_classification.rs:946`).
 - Parse verdicts: `crates/medulla-compute/src/parser/tree_sitter.rs:223` (`parse_failed`, `MEDULLA-REPO-INGEST-R012.1`).
@@ -136,7 +136,7 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - constitution: C-2 below, against article R-III
 - ecosystem-boundaries: none found; medulla owns ingest, storage and query, and arbora owns the served tools
 - C-2: Article R-III asks every row for a latency budget, a memory budget and a benchmark. Model, refusal and evidence rows state none. Resolution: decided D-5.
-- C-3: `MEDULLA-REPO-INGEST-R002.1.3` named `stat_task_plan.rs::plan_of_request` as the reader. The code reads in `check_skill_binding`. Resolution: resolved `crates/medulla-h-decide-runlog/src/decide/stat_task_plan.rs:454`.
+- C-3: `MEDULLA-REPO-INGEST-R002.1.3` named `stat_task_plan.rs::plan_of_request` as the reader. The code reads in `check_skill_binding`. Resolution: resolved `crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_task_plan.rs`.
 - C-4: `MEDULLA-REPO-INGEST-R012.3` named no refusal code for a binding to an absent declaration. Resolution: decided D-6.
 - C-5: `MEDULLA-REPO-INGEST-R004` names `SeriesDefine` with many sources. The code serves `TsDefineSeries` with one source and keeps lineage in the receipt. Resolution: decided D-7.
 - C-6: `MEDULLA-REPO-INGEST-R005` asks for group-committed nonces. The ledger keeps a memory window and checks only non-mutating requests. Resolution: decided D-7.
@@ -168,6 +168,8 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 
 ## Review
 
+- Author: the authoring agent of the medulla spec lane
+- Reviewer: an independent read-only review agent; crate-split pass by independent-review-split-B
 - Author: spec-readiness author agent RII
 - Reviewer: spec-readiness reviewer agent RIV
 - R-1: line citations for `handle_uql`, `execute`, `dispatch_query_family` and `route_repository_index` were stale. Closed by: MEDULLA-REPO-INGEST-R805.1
@@ -178,6 +180,7 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - R-6: the closure edge set and the new wire fields were loose. Closed by: MEDULLA-REPO-INGEST-R804.1
 - R-7: the index cache named a crate that cannot read the graph core. Closed by: MEDULLA-REPO-INGEST-R809
 - R-8: test levels and rollup test names did not match the rows. Closed by: decided D-4. Test-spec levels follow each row's first test, and a rollup says it closes through its children.
+- R-9: R006.2 described a worker that does not call `regularize` yet; the row now states what is built. Closed by: MEDULLA-REPO-INGEST-R006.2
 - R-9: R012.3 refused only the unknown endpoint, but the code also refuses SOURCE_RELATIONSHIP_ENDPOINT_TYPE_MISMATCH and SOURCE_RELATIONSHIP_ENDPOINT_WITHDRAWN (source_ingestion.rs:2909-2970). Closed by: MEDULLA-REPO-INGEST-R012.3
 - R-10: the unknown-endpoint check reads only SourceIngest nodes, so a declaration known only to IndexRepository would refuse. Closed by: decided D-9
 - R-11: R006.1 said the method variant and descriptor were new, but both exist, and the method refuses METHOD_NOT_YET_SERVED. Closed by: MEDULLA-REPO-INGEST-R006.1

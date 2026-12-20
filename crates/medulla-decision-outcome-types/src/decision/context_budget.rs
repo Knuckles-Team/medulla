@@ -113,7 +113,7 @@ pub enum ContextBudgetRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for ContextBudgetRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         match self {
             Self::BudgetExhausted { .. } => {
                 medulla_decision_statistical_types::decision::codes::CONTEXT_BUDGET_EXHAUSTED
@@ -409,7 +409,7 @@ pub enum SignalRefusal {
 
 impl SignalRefusal {
     /// The registered code (`decision::codes`).
-    pub fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    pub fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         use medulla_decision_statistical_types::decision::codes;
         match self {
             Self::Invalid { .. } => codes::SIGNAL_INVALID,

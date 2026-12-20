@@ -8,21 +8,21 @@ use medulla_sql::sql::exec_graph_table_typed_with_tables;
 use medulla_sql_lang::{
     sql::classify::classify, sql::classify::StatementKind, sql::pgq::parse_property_graph_ddl,
 };
-use medulla_table_store::tables::AlterPropertyGraphAction;
-use medulla_table_store::tables::DropBehavior;
-use medulla_table_store::tables::ElementKind;
-use medulla_table_store::tables::GraphOwner;
-use medulla_table_store::tables::LabelDefinition;
-use medulla_table_store::tables::PropertyGraphDefinition;
-use medulla_table_store::tables::PropertyGraphObjectId;
-use medulla_table_store::tables::PropertyGraphStatement;
-use medulla_table_store::tables::PropertyGraphTxnOp;
-use medulla_table_store::tables::PropertySet;
-use medulla_table_store::tables::SqlIdentifier;
-use medulla_table_store::tables::SqlName;
+use medulla_table_catalog::AlterPropertyGraphAction;
+use medulla_table_catalog::DropBehavior;
+use medulla_table_catalog::ElementKind;
+use medulla_table_catalog::GraphOwner;
+use medulla_table_catalog::LabelDefinition;
+use medulla_table_catalog::PropertyGraphDefinition;
+use medulla_table_catalog::PropertyGraphObjectId;
+use medulla_table_catalog::PropertyGraphStatement;
+use medulla_table_catalog::PropertyGraphTxnOp;
+use medulla_table_catalog::PropertySet;
+use medulla_table_catalog::SqlIdentifier;
+use medulla_table_catalog::SqlName;
+use medulla_table_catalog::TableTxn;
+use medulla_table_catalog::TxnOp;
 use medulla_table_store::tables::TableStore;
-use medulla_table_store::tables::TableTxn;
-use medulla_table_store::tables::TxnOp;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;
 use medulla_tables::schema::TableConstraint;
@@ -384,11 +384,11 @@ fn alter_resolves_owner_element_and_label_changes_and_rejects_set_schema() {
             &AlterPropertyGraphAction::AlterElement {
                 kind: ElementKind::Vertex,
                 alias: id("customers"),
-                actions: vec![medulla_table_store::tables::AlterElementAction::AddLabel(
+                actions: vec![medulla_table_catalog::AlterElementAction::AddLabel(
                     LabelDefinition {
                         name: id("account"),
                         properties: PropertySet::Explicit(vec![
-                            medulla_table_store::tables::PropertyDefinition {
+                            medulla_table_catalog::PropertyDefinition {
                                 source_column: id("name"),
                                 property_name: id("name"),
                             },

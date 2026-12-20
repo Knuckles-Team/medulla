@@ -8,6 +8,7 @@ statement and targets (rows or competency questions); each target gets a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -20,7 +21,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _landing_fixture import LandingRepo, add_node, cited_fact, content_digest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, register_commons_agents, request_context
+
+from medulla.generated.index_repository import IndexRepositoryScope
 
 GRAPH = "__commons__"
 
@@ -135,7 +138,7 @@ async def _cited(client, suffix: str) -> dict:
     return {
         "kind": "code_graph_fact",
         "record_id": record_id,
-        "digest": _content_digest(properties),
+        "digest": _content_digest(await _node(client, record_id)),
     }
 
 
@@ -153,7 +156,7 @@ async def test_proposal_without_evidence_is_refused(start_medulla_server) -> Non
         record_id = f"fact:{suffix}"
         properties = {"type": "CodeFact", "name": f"fact-{suffix}"}
         await _add_node(client, record_id, properties)
-        digest = _content_digest(properties)
+        digest = _content_digest(await _node(client, record_id))
 
         absent = {
             "kind": "code_graph_fact",
@@ -316,9 +319,19 @@ async def test_proposal_lands_only_through_changeset_and_gates(
     loop = await _connect_as(LOOP_AGENT, TEST_AGENT_ID)
     suffix = uuid.uuid4().hex[:10]
     graph = f"proposal-landing-{suffix}"
+    # A person edits specs; the suite's service identity counts as the loop.
+    editor_id = f"person-{suffix}"
+    editor = None
     repo = None
     try:
-        repo = await LandingRepo.create(person, graph, LOOP_AGENT)
+        # The loop reads the repository graph's proposals through its own identity,
+        # registered before the graph exists so no creation write races the policy save.
+        register_commons_agents(LOOP_AGENT, editor_id, graph=graph)
+        repo = await LandingRepo.create(person, graph, LOOP_AGENT, editor_id)
+        # The loop is an agent: it records its run, and its changesets name it.
+        run = f"run-{suffix}"
+        await add_node(loop, graph, run, {"kind": "run_trace"})
+        editor = await _connect_as(editor_id, editor_id)
         await person._send(
             "ProjectModeSet",
             {"request": {"project": graph, "mode": "development"}},
@@ -370,14 +383,21 @@ async def test_proposal_lands_only_through_changeset_and_gates(
         ):
             with pytest.raises(Exception, match="PROPOSAL_DIRECT_WRITE_REFUSED"):
                 await repo.submit(
-                    loop, "loop/direct", SPEC_PATH, spec, message + trailer
+                    loop,
+                    "loop/direct",
+                    SPEC_PATH,
+                    spec,
+                    message + trailer,
+                    run_trace_id=run,
                 )
         # A person edits the spec tree as any author does; the loop edits other
         # paths freely.
         await repo.branch("person/direct")
-        edited = await repo.submit(person, "person/direct", SPEC_PATH, spec, message)
+        edited = await repo.submit(editor, "person/direct", SPEC_PATH, spec, message)
         assert edited["changeset"]["id"]
-        await repo.submit(loop, "loop/direct", "notes.txt", b"note", message)
+        await repo.submit(
+            loop, "loop/direct", "notes.txt", b"note", message, run_trace_id=run
+        )
 
         # An approved proposal lets the loop deliver it as a changeset.
         decided = _body(
@@ -399,7 +419,9 @@ async def test_proposal_lands_only_through_changeset_and_gates(
             f"feat: edit the row\n\nSpec: MEDULLA-SDLC-R017.4\nProposal: {proposal_id}"
         )
         await repo.branch("loop/delivery")
-        receipt = await repo.submit(loop, "loop/delivery", SPEC_PATH, spec, delivery)
+        receipt = await repo.submit(
+            loop, "loop/delivery", SPEC_PATH, spec, delivery, run_trace_id=run
+        )
         assert receipt["changeset"]["author_principal"] == TEST_AGENT_ID
 
         # The change reaches main only through the gate: no verdict, no landing.
@@ -455,6 +477,8 @@ async def test_proposal_lands_only_through_changeset_and_gates(
     finally:
         if repo is not None:
             await repo.close()
+        if editor is not None:
+            await editor.close()
         await loop.close()
         await person.close()
 
@@ -468,7 +492,13 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
     graph = f"goal-journey-{suffix}"
     repo = None
     try:
+        # The loop reads the repository graph's proposals through its own identity,
+        # registered before the graph exists so no creation write races the policy save.
+        register_commons_agents(LOOP_AGENT, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT)
+        # The loop is an agent: it records its run, and its changesets name it.
+        run = f"run-{suffix}"
+        await add_node(loop, graph, run, {"kind": "run_trace"})
         approval = {
             "approver": "owner",
             "approved_at_ms": 1_700_000_000_000,
@@ -507,6 +537,7 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
             "src/demo.txt",
             b"first try",
             f"feat: first try\n\nSpec: {row}",
+            run_trace_id=run,
         )
         verdict = await repo.record(first, "loop/first", verdict="fail")
         with pytest.raises(Exception, match="LANDING_GATE_BLOCKED"):
@@ -569,8 +600,40 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
             "specs/demo/tasks.md",
             b"- [ ] T001a first half\n- [ ] T001b second half\n",
             message,
+            run_trace_id=run,
         )
         assert merged["outcome"] == "fast_forward"
+
+        # The repository graph ingests main: the landed changeset becomes a node that
+        # cites the row it names (MEDULLA-SDLC-R014.3).
+        spec = (
+            "# Requirements\n\n| ID | Requirement |\n|----|----|\n"
+            f"| `{row}` | **Row.** The demo row. |\n"
+        ).encode()
+        await person.graph.index_repository(
+            [("specs/demo/requirements.md", spec)],
+            scope=IndexRepositoryScope.model_validate(
+                {
+                    "repository_id": graph,
+                    "commits": [],
+                    "refs": [
+                        {
+                            "ref_name": "refs/heads/main",
+                            "revision_id": "e" * 40,
+                            "status": "live",
+                        }
+                    ],
+                    "file_versions": [
+                        {
+                            "ref_name": "refs/heads/main",
+                            "path": "specs/demo/requirements.md",
+                            "blob_digest": "sha256:" + hashlib.sha256(spec).hexdigest(),
+                        }
+                    ],
+                }
+            ),
+            graph=graph,
+        )
 
         # The goal reads its progress: the landed changeset cites the targeted row.
         progress = await person.spec_question(

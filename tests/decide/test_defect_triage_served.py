@@ -111,6 +111,10 @@ def _request(pin: dict, graph: str, defect_id: str, **extra) -> dict:
 
 async def _journey() -> dict:
     graph = f"defect-triage-{uuid.uuid4().hex[:8]}"
+    # The Agent Library head is a tenant-level CAS keyed by component id:
+    # each journey publishes its own schema component, so expected_revision
+    # 0 is this component's own first head (three tests run this journey).
+    schema_id = f"r004-3-schema-{uuid.uuid4().hex[:8]}"
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
@@ -127,14 +131,14 @@ async def _journey() -> dict:
             entry = await client._send(
                 "AgentComponent",
                 publication(
-                    "r004-3-schema",
+                    schema_id,
                     "feature_schema",
                     ds.feature_schema_body([ds.feature("v", ds.number("v"), impute=0)]),
                 ),
                 graph,
             )
             pin = {
-                "component_id": "r004-3-schema",
+                "component_id": schema_id,
                 "kind": "feature_schema",
                 "definition_digest": entry["component"]["definition_digest"],
             }
@@ -182,4 +186,8 @@ def test_triage_replays():
     assert "triage.defect" in facts
     assert "triage.blame:symbol:a=c1@500" in facts
     assert any(fact.startswith("knob:triage.max_frames=") for fact in facts)
-    assert len(journey["logged"]["record"]["record_digest"]) == 64
+    # The decision surface's one digest scheme renders sha256:<64 lowercase
+    # hex> (71 characters), not the bare 64-hex form (MEDULLA-DECISION-ENGINE-
+    # R019.100.2 names the prefixed form for the DecisionLog record digest).
+    digest = journey["logged"]["record"]["record_digest"]
+    assert digest.startswith("sha256:") and len(digest) == 71, digest

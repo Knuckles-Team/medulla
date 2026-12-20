@@ -29,9 +29,9 @@ pub trait AdminApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         let _ = (state, tenant_id, plan, method, op);
-        medulla_protocol_types::protocol::Response::err(
+        medulla_protocol_types_result_contract::support_04::Response::err(
             ctx.req_id,
             "UNAVAILABLE: GraphSchema is not compiled into the installed admin implementation",
         )
@@ -62,7 +62,7 @@ pub trait DecideApi: Send + Sync {
     async fn read_only_relations(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         query: &str,
     ) -> Option<medulla_server_auth::sql_catalog_acl::SharedRelations> {
         let _ = (state, authority, query);
@@ -74,8 +74,8 @@ pub trait DecideApi: Send + Sync {
     async fn decision_source(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
-    ) -> Option<Arc<dyn medulla_exec::exec::DecisionSource>> {
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+    ) -> Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
         let _ = (state, authority);
         None
     }

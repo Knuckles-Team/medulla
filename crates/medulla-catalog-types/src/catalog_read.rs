@@ -138,8 +138,53 @@ pub struct CatalogGovernance {
 pub enum CatalogProposalKind {
     /// A `cat:DescriptionProposal` of a glossary term or asset description.
     Description,
-    /// A `cat:ChangeRequest` of the stewardship flow.
+    /// A `cat:CatalogChangeRequest` of the stewardship flow.
     ChangeRequest,
+}
+
+/// The state a curation row stands at (MEDULLA-CONTRACT-R063): the union of
+/// the `DescriptionState` words (`proposed`, `approved`, `rejected`) and the
+/// `ChangeRequestState` words (`open`, `approved`, `rejected`, `applied`) —
+/// the same closed five the `Proposals` read validates its filter against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum CatalogProposalState {
+    /// A `cat:DescriptionProposal` awaiting review.
+    Proposed,
+    /// A `cat:CatalogChangeRequest` awaiting review.
+    Open,
+    /// Approved by a reviewer, not yet applied.
+    Approved,
+    /// Refused; terminal.
+    Rejected,
+    /// The proposed change was applied; terminal.
+    Applied,
+}
+
+impl CatalogProposalState {
+    /// The stored name of the state, as the row's `state` property carries it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Open => "open",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::Applied => "applied",
+        }
+    }
+
+    /// The state a stored name names; `None` for a name outside the five.
+    pub fn from_stored(name: &str) -> Option<Self> {
+        match name {
+            "proposed" => Some(Self::Proposed),
+            "open" => Some(Self::Open),
+            "approved" => Some(Self::Approved),
+            "rejected" => Some(Self::Rejected),
+            "applied" => Some(Self::Applied),
+            _ => None,
+        }
+    }
 }
 
 /// One curation row of a `Proposals` page.
@@ -153,8 +198,8 @@ pub struct CatalogProposalRow {
     pub kind: CatalogProposalKind,
     /// The term or asset it addresses.
     pub target: String,
-    /// Its state name as stored.
-    pub state: String,
+    /// Its state name as stored, one of the closed five.
+    pub state: CatalogProposalState,
     /// The principal that proposed or opened it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
@@ -309,7 +354,7 @@ mod governance_tests {
                 id: "p1".into(),
                 kind: CatalogProposalKind::ChangeRequest,
                 target: "table:orders".into(),
-                state: "open".into(),
+                state: CatalogProposalState::Open,
                 opened_by: Some("s".into()),
                 reviewers: vec!["o".into()],
                 text: None,

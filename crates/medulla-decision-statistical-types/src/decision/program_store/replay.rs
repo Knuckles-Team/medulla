@@ -4,7 +4,7 @@
 //! ran until a step failed and the planner took over (`fallback`), or was refused (`abstain`).
 //! The row stores the outcome the caller observed; it never re-runs the program.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 use crate::decision::knobs::{KnobSafety, KnobSpec, KnobValue};

@@ -1,3 +1,4 @@
+#![cfg(feature = "query")]
 //! MEDULLA-FEDERATED-QUERY-R736.2: expansion walks schema and similarity relations from the
 //! seeds, stops at the hop bound and refuses past the candidate cap.
 

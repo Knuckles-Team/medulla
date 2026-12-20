@@ -26,8 +26,8 @@ use medulla_catalog_types::catalog_fixtures::contract_control as control;
 use medulla_catalog_types::catalog_fixtures::contract_pack as pack;
 use medulla_catalog_types::connector_pack::digest as pack_digests;
 use medulla_decision_policy_types::decision_fixtures::contract_solver as solver;
-use medulla_decision_types::decision_fixtures::contract_decision as decision;
-use medulla_decision_types::decision_fixtures::contract_statistical as statistical;
+use medulla_decision_run_types::decision_fixtures::contract_decision as decision;
+use medulla_decision_run_types::decision_fixtures::contract_statistical as statistical;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol_fixtures::contract_wave::contract_wave_samples;
 use {
@@ -192,11 +192,12 @@ fn a_bounded_collection_refuses_one_item_past_its_maximum() {
     let mut request = decision::assembly_request();
     let too_many: Vec<String> = (0..=32).map(|index| format!("eg:task/{index}")).collect();
     assert!(
-        medulla_types::contract::BoundedVec::<String, 32>::new(too_many.clone()).is_err(),
+        medulla_types_contract::contract::BoundedVec::<String, 32>::new(too_many.clone()).is_err(),
         "33 tasks must be refused by the bound"
     );
     request.requirements.tasks =
-        medulla_types::contract::BoundedVec::new(too_many[..32].to_vec()).expect("32 tasks fit");
+        medulla_types_contract::contract::BoundedVec::new(too_many[..32].to_vec())
+            .expect("32 tasks fit");
     let mut encoded = serde_json::to_value(&request).expect("the request encodes");
     encoded["requirements"]["tasks"]
         .as_array_mut()
@@ -345,7 +346,8 @@ fn the_pack_digest_layout_depends_on_every_rule_it_states() {
         "a pack digest must bind the exact served catalog generation"
     );
     index.catalog.catalog_generation -= 1;
-    index.catalog.snapshot_digest = medulla_types::contract::Digest256::from_bytes([0x5a; 32]);
+    index.catalog.snapshot_digest =
+        medulla_types_contract::contract::Digest256::from_bytes([0x5a; 32]);
     assert_ne!(
         original,
         pack_digests::pack_digest(&index).expect("digests"),
@@ -397,6 +399,30 @@ fn the_decision_digest_is_domain_separated_and_excludes_itself() {
         "the record digest must not depend on the field that carries it"
     );
     assert!(first.starts_with(medulla_query_types::solve_scalar::DIGEST_TEXT_PREFIX));
+
+    // MEDULLA-CQ-ORCH-R008.5: two clocks, one digest. The clock is recorded and never read
+    // by the math, so an assembly repeated a moment later digests alike.
+    record.created_at_ms = record.created_at_ms.wrapping_add(52);
+    assert_eq!(
+        first,
+        digest::record_digest(&record),
+        "the record digest must not depend on the clock the record was stamped with"
+    );
+
+    // A record sealed by an earlier engine is not verified; a reader names the cause.
+    let mut sealed_earlier = record.clone();
+    sealed_earlier.record_digest = String::new();
+    sealed_earlier.record_id = String::new();
+    let retired = medulla_query_types::solve_scalar::digest_text(
+        digest::RETIRED_DECISION_RECORD_DIGEST_DOMAIN,
+        &sealed_earlier,
+    );
+    assert_ne!(
+        retired, first,
+        "the two domains digest one record differently"
+    );
+    assert!(digest::sealed_under_retired_domain(&record, &retired));
+    assert!(!digest::sealed_under_retired_domain(&record, &first));
 
     let policy_under_record_domain = medulla_query_types::solve_scalar::digest_text(
         digest::DECISION_RECORD_DIGEST_DOMAIN,
@@ -473,7 +499,7 @@ fn sample_entry() -> AgentComponentEntry {
 }
 
 fn digest_text(seed: u8) -> String {
-    medulla_types::test_support::wave::digest_text(seed)
+    medulla_types_contract::test_support::wave::digest_text(seed)
 }
 
 /// Unused imports would be a compile error, so these keep the sample modules

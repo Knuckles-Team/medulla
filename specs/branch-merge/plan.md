@@ -41,7 +41,7 @@ No new store, no new consensus layer and no second writer authority.
 ```text
 crates/medulla-mutation-types/src/branch.rs                     new: Branch, BranchRef, BranchCommit, MergeOutcome, ConflictRecord
 crates/medulla-mutation-types/src/versioning.rs                 new: KgTransaction, KgCommit, KgDiff
-crates/medulla-storage/src/owner/branch_registry.rs    new: BranchRegistry owner layout
+crates/medulla-storage-recovery/src/owner/branch_registry.rs    new: BranchRegistry owner layout
 crates/medulla-storage/src/owner/lineage.rs            existing: ALL_LAYOUTS gains the layout
 crates/medulla-server-api/src/api/conflict_decider.rs  new: ConflictDecider trait
 crates/medulla-h-graph/src/graph_ops/branch.rs         new: handlers and merge_conflicts
@@ -108,3 +108,22 @@ none
 ## Cross-repo seams
 
 - Served branch operations: `MEDULLA-BRANCH-MERGE-R001` provides, `ARBORA-OPS-R006` consumes. Contract: [arbora-branch-operations.md](contracts/arbora-branch-operations.md).
+
+### Amendments
+
+#### 2026-12-14: a change both sides made identically converges instead of conflicting
+
+`MEDULLA-BRANCH-MERGE-R004` compares each entity's base, source and target
+  versions and reads every `(changed vs base, changed vs base)` = `(true, true)`
+  as a `ConflictRecord`. A trunk re-merge breaks that reading: after a merge
+  published a branch write to `main`, the node is absent at the branch's base
+  version and present, identically, in both the source fold and the target —
+  the same change on both sides, not two changes. `merge_entities` read it as a
+  both-sides conflict, so `tests/test_branch_merge_publish.py::test_merge_into_main_writes_the_base_graph`'s re-run merge routed through `merge_conflicts`
+  and refused `CONFLICT_SCHEMA_MISSING` (`cause-76e9e42f`) although nothing
+  differed. The `(true, true)` case now converges when the source and target
+  versions are equal: the identity is unchanged — nothing publishes, no conflict
+  record is built, the target keeps its row (a re-merge of an already-published
+  write reads this way; the R007 trunk re-run answers `up_to_date` with no
+  registry write). Differing both-sides versions stay conflicts, unchanged. The
+  R004 row carries the rule.

@@ -6,7 +6,7 @@
 //! runner measured into a score, and [`track_failure`] counts consecutive
 //! failures and opens one incident through an [`IncidentSink`].
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::quality::InvalidQualityRule,
     medulla_catalog_source_types::quality::QualityDimension,

@@ -5,7 +5,7 @@ Consumer: arbora ARBORA-FLEET-R052.1
 
 ## Wire shape
 
-Arbora serves one intent tool that takes the question's ontology class roots and calls `Method::SupplyChainImpact` (new variant in `crates/medulla-protocol-types/src/protocol/method/method_10.rs`). Medulla returns `SupplyChainImpactReport` of `crates/medulla-source-types/src/supply_chain_report.rs`: a list of `ServiceImpact`, `sources_used` and `abstentions`. The method reads only; it writes no record.
+Arbora serves one intent tool that takes the question's ontology class roots and calls `Method::SupplyChainImpact` (new variant in `crates/medulla-protocol-types/src/protocol/method/method_10.rs`). Medulla returns `SupplyChainImpactReport` of `crates/medulla-source-types-machine/src/supply_chain_report.rs`: a list of `ServiceImpact`, `sources_used` and `abstentions`. The method reads only; it writes no record.
 
 ## Refusal codes
 
@@ -13,8 +13,8 @@ Arbora serves one intent tool that takes the question's ontology class roots and
 
 ## Authoritative types
 
-`SupplyChainImpactReport`, `ServiceImpact`, `ServiceImpactItem`, `SourceUsed` and `ReportAbstention` in `crates/medulla-source-types/src/supply_chain_report.rs`.
+`SupplyChainImpactReport`, `ServiceImpact`, `ServiceImpactItem`, `SourceUsed` and `ReportAbstention` in `crates/medulla-source-types-machine/src/supply_chain_report.rs`.
 
 ## Test vectors
 
-`tests/federated/test_supply_chain_impact_served.py` (planned) holds the served vectors that both sides test against; the Rust round-trip vector is `crates/medulla-source-types/src/supply_chain_report.rs::tests::a_valid_report_builds_and_round_trips_the_wire_encoding`.
+`tests/federated/test_supply_chain_impact_served.py` (planned) holds the served vectors that both sides test against; the Rust round-trip vector is `crates/medulla-source-types-machine/src/supply_chain_report.rs::tests::a_valid_report_builds_and_round_trips_the_wire_encoding`.

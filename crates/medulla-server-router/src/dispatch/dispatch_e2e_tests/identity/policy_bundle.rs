@@ -4,7 +4,7 @@
 
 use super::*;
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_auth::access::check_graph_access;
 use {
     medulla_identity_core_types::acl::GrantEffect, medulla_identity_core_types::acl::RbacAction,

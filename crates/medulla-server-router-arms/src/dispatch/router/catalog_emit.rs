@@ -1,14 +1,17 @@
 //! Engine-held records reach the metadata catalog through the one emitter
 //! (MEDULLA-TYPED-PACKS-R108.3).
 //!
-//! An Agent Library publish, a workflow registration and a graph creation each hold a
+//! An Agent Library publish and a workflow registration each hold a
 //! record the engine owns. After the record is durable, `emit_asset` turns it into the
 //! catalog triples that describe it and the triples are committed as one served
 //! `AddTriples` on the graph the request was issued on, so the catalog write guard of
 //! `R108.4` and the ranking index of `R108.16` see them like any other asset. Connector
 //! asset nodes stay with the arbora batch; no family keeps its own index.
 
+#[cfg(feature = "rdf")]
 use super::*;
+#[cfg(feature = "rdf")]
+use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 
 /// Emit one record's catalog nodes into `graph`. A refusal text means the record is durable
 /// but its catalog nodes are not; replaying the same request emits them again (the triples
@@ -31,18 +34,24 @@ pub async fn commit_asset(
     };
     let triples =
         medulla_catalog::emit::emit_asset(record, &links).map_err(|error| error.to_string())?;
+    // MEDULLA-TYPED-PACKS-R822: the emit is the engine-issued follow-up of
+    // the record's own durable commit — it carries its own derived attempt
+    // identity, so the replay ledger's one-nonce rule refuses no follow-up
+    // write of the one served call.
+    let emit = Method::AddTriples {
+        turtle: String::new(),
+        ntriples: medulla_catalog::emit::to_ntriples(&triples),
+        nquads: String::new(),
+        trig: String::new(),
+    };
+    let derived = verified_context.with_derived_attempt(&write_attempt_purpose(&emit));
     let response = dispatch_graph_op(
         state,
         graph,
         req.id,
         req.agent_id.as_deref(),
-        verified_context,
-        Method::AddTriples {
-            turtle: String::new(),
-            ntriples: medulla_catalog::emit::to_ntriples(&triples),
-            nquads: String::new(),
-            trig: String::new(),
-        },
+        &derived,
+        emit,
     )
     .await;
     match response.refusal_text() {
@@ -113,15 +122,19 @@ async fn asset_evidence(
         graph_revision: None,
         changed_at_ms,
     };
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(state, graph)
+        .await;
     {
-        let current = medulla_server_graph::dispatch::shared::timed_read(state).await;
-        if let Ok((core, _)) = medulla_server_graph::dispatch::shared::authorized_graph_read(
-            &current,
-            graph,
-            verified_context,
-            &format!("GRAPH_NOT_FOUND: {graph}"),
-        ) {
+        let current =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
+        if let Ok((core, _)) =
+            medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
+                &current,
+                graph,
+                verified_context,
+                &format!("GRAPH_NOT_FOUND: {graph}"),
+            )
+        {
             evidence.graph_revision = Some(core.version());
         }
     }
@@ -140,7 +153,8 @@ async fn asset_evidence(
         verified: verified_context,
     };
     if let Ok(assignments) =
-        medulla_server_graph::dispatch::stewardship::load_assignments(state, &target).await
+        medulla_server_graph_served_methods::dispatch::stewardship::load_assignments(state, &target)
+            .await
     {
         let scopes = medulla_core::stewardship::TargetScopes {
             asset: Some(subject),
@@ -174,7 +188,8 @@ pub struct RunTraceAsset {
     pub run_id: String,
     pub tenant: String,
     pub work_item_id: String,
-    pub definition: Option<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    pub definition:
+        Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 }
 
 /// The runs a terminal commit records: one per `RunTrace` receipt node of its outcome
@@ -221,8 +236,8 @@ fn run_traces(
 /// valid. Any other row (no workflow, a malformed digest) still records the run, with no link.
 #[cfg(feature = "rdf")]
 fn definition_of(
-    view: Option<&medulla_work_types::work_item_read::WorkItemView>,
-) -> Option<medulla_work_types::orchestration::workflows::WorkflowIdentity> {
+    view: Option<&medulla_work_types_orchestration::work_item_read::WorkItemView>,
+) -> Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity> {
     view.and_then(|view| view.workflow.clone())
         .filter(|identity| identity.validate().is_ok())
 }
@@ -236,8 +251,8 @@ async fn read_work_item(
     verified_context: &VerifiedRequestContext,
     graph: &str,
     run: &RunTraceAsset,
-) -> Option<medulla_work_types::work_item_read::WorkItemView> {
-    use medulla_protocol_types::protocol::ResultPayload;
+) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     let response = dispatch_graph_op(
         state,
         graph,
@@ -252,7 +267,7 @@ async fn read_work_item(
     .await;
     match response.result {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            Option<medulla_work_types::work_item_read::WorkItemView>,
+            Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
         >(&bytes)
         .ok()
         .flatten(),
@@ -295,8 +310,8 @@ pub async fn commit_runs(
 mod run_trace_tests {
     use super::*;
     use medulla_result_types::outcome_bundle::{ReceiptNode, ReceiptNodeKind};
-    use medulla_work_types::orchestration::workflows::WorkflowIdentity;
-    use medulla_work_types::work_item_read::WorkItemView;
+    use medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity;
+    use medulla_work_types_orchestration::work_item_read::WorkItemView;
 
     fn trace_node(run_id: &str) -> ReceiptNode {
         ReceiptNode {
@@ -376,7 +391,7 @@ mod tests {
         let before = emit_failures();
         let ok = Response::ok(
             7,
-            medulla_protocol_types::protocol::ResultPayload::Raw(Vec::new()),
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(Vec::new()),
         );
         let answered = after_emit(ok, 7, Err("CATALOG_EMIT_FAILED: boom".to_string()));
         assert!(answered.error.is_none());

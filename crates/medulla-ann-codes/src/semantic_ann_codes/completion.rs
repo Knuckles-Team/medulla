@@ -52,7 +52,7 @@ impl SemanticCodeStore {
     /// committed transition and is replay-safe: if a process dies between the
     /// two durable transactions, the next lease finds the byte-identical stage
     /// mutation and only retries the acknowledgement.
-    pub(crate) fn complete_stage(
+    pub fn complete_stage(
         &self,
         lease: &MutationOutboxLease,
         transition: &SemanticStageTransition,
@@ -67,7 +67,7 @@ impl SemanticCodeStore {
     /// checkpoint and manifest are persisted beside the stage transition and
     /// successor intent, so a replay cannot observe a completed stage without
     /// the artifact that its checkpoint names.
-    pub(crate) fn complete_generation_stage(
+    pub fn complete_generation_stage(
         &self,
         lease: &MutationOutboxLease,
         transition: &SemanticStageTransition,
@@ -304,7 +304,7 @@ impl SemanticCodeStore {
     /// reclaimed, wrong-consumer, or wrong-owner lease cannot acknowledge a
     /// retained result, while a changed client intent conflicts before any
     /// delivery cursor is advanced.
-    pub(crate) fn replay_completed_sql_source_stage(
+    pub fn replay_completed_sql_source_stage(
         &self,
         lease: &MutationOutboxLease,
         expected_intent: &SemanticStageIntent,
@@ -343,9 +343,10 @@ impl SemanticCodeStore {
     /// Test-only readback for restart proofs.  The production replay route
     /// above returns the retained transition and durable receipt; tests that
     /// verify the retained authorization time use this narrow artifact accessor instead of
-    /// reaching into the semantic owner's tables or kernel fields.
-    #[cfg(test)]
-    pub(crate) fn recorded_sql_source_artifact(
+    /// reaching into the semantic owner's tables or kernel fields. Compiled only
+    /// under `cfg(test)` or the `test-support` feature.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn recorded_sql_source_artifact(
         &self,
         intent_digest: SemanticDigest,
     ) -> Result<Option<SemanticStageArtifact>, SemanticCodeError> {

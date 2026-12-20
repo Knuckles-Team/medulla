@@ -3,8 +3,8 @@
 //! `DecisionLog` `Evaluate`, and `Decide` promotes only a cleared full window
 //! and never counts another tenant's outcomes.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::curriculum::CurriculumRequest,
     medulla_decision_policy_types::decision::curriculum::CurriculumStage,
@@ -16,10 +16,10 @@ use {
     medulla_decision_statistical_types::decision::numeric::QuantisedValue,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
-    medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::facts,
-    medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request,
-    medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::persisted_files,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::facts,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::persisted_files,
 };
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,

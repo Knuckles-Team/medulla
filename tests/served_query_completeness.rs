@@ -21,7 +21,8 @@ use std::sync::Arc;
 use serde_json::json;
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_server_api::state::ServerState;
@@ -378,7 +379,7 @@ async fn served_filtered_ranktext_returns_every_matching_candidate() {
 
 /// MEDULLA-FEDERATED-QUERY-R027 candidate evidence: the Method::Uql route must preserve the
 /// plan-level multi-stage EXPLAIN/PROFILE/RETURN contract, rather than proving it only
-/// through `medulla_plan::uql::serve::run_statement`.
+/// through `medulla_plan_uql::uql::serve::run_statement`.
 #[tokio::test]
 async fn served_multistage_uql_explain_profile_and_return_channels() {
     const PROGRAM: &str = "LET docs = MATCH (:Doc); LET cited = FROM docs |> TRAVERSE CITES; \

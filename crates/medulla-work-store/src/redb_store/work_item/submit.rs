@@ -11,7 +11,7 @@ pub fn check_work_item_kind(
     medulla_work_types::work_item_kind::WorkItemKind::from_wire(kind).ok_or_else(|| {
         format!(
             "{}: work item kind '{}' is not in the registry",
-            medulla_types::contract::ServerErrorCode::WorkItemKindUnknown,
+            medulla_types_contract::contract::ServerErrorCode::WorkItemKindUnknown,
             kind.chars().take(64).collect::<String>()
         )
     })
@@ -19,9 +19,9 @@ pub fn check_work_item_kind(
 
 pub fn validate_submit_work_item_identity(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::NativeControlSchemaVersion, native_control::MAX_SUBMIT_REF_BYTES,
     };
     if request.schema_version != NativeControlSchemaVersion::V1 {
@@ -49,9 +49,9 @@ pub fn validate_submit_work_item_identity(
 }
 
 pub fn validate_submit_work_item_refs(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::MAX_SUBMIT_DEPENDENCIES, native_control::MAX_SUBMIT_REF_BYTES,
     };
     if request.command_digest.len() != 64
@@ -73,7 +73,7 @@ pub fn validate_submit_work_item_refs(
 
 pub fn validate_submit_work_item_identity_and_refs(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
     validate_submit_work_item_identity(graph, request)?;
     validate_submit_work_item_refs(request)?;
@@ -81,7 +81,7 @@ pub fn validate_submit_work_item_identity_and_refs(
 }
 
 pub fn resolve_submit_work_item_max_inflight(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<u64, String> {
     let max_inflight = if request.max_tenant_in_flight == 0 {
         4096
@@ -107,9 +107,9 @@ pub fn resolve_submit_work_item_max_inflight(
 }
 
 pub fn validate_submit_work_item_provenance_and_metadata(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::MAX_SUBMIT_METADATA_BYTES, native_control::MAX_SUBMIT_PROVENANCE_REFS,
         native_control::MAX_SUBMIT_REF_BYTES,
     };
@@ -129,7 +129,7 @@ pub fn validate_submit_work_item_provenance_and_metadata(
 }
 
 pub fn resolve_submit_work_item_admission_limits(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<u64, String> {
     let max_inflight = resolve_submit_work_item_max_inflight(request)?;
     validate_submit_work_item_provenance_and_metadata(request)?;
@@ -137,7 +137,7 @@ pub fn resolve_submit_work_item_admission_limits(
 }
 
 pub fn check_submit_work_item_dependencies_unique(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<Vec<String>, String> {
     let mut dependencies = request.depends_on.clone();
     dependencies.sort();
@@ -174,7 +174,9 @@ pub fn resolve_submit_work_item_dependency_row(
             "SubmitWorkItem dependency '{dependency}' is not a WorkItem"
         ));
     }
-    if property_string(&props, "tenant") != context_tenant {
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != context_tenant
+    {
         return Err("ACCESS_DENIED: WorkItem dependency tenant mismatch".to_string());
     }
     Ok(property_string(&props, "status") != "succeeded")
@@ -207,7 +209,7 @@ pub type SubmitWorkItemDependencies = (u64, Vec<String>, Vec<(String, bool)>);
 
 pub fn validate_and_resolve_submit_work_item_dependencies(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<SubmitWorkItemDependencies, String> {
@@ -231,7 +233,8 @@ pub fn is_submit_work_item_inflight_row(
     context_tenant: &str,
 ) -> Result<bool, String> {
     if property_string(props, "node_type") != "WorkItem"
-        || property_string(props, "tenant") != context_tenant
+        || property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            != context_tenant
     {
         return Ok(false);
     }
@@ -267,7 +270,7 @@ pub fn count_submit_work_item_tenant_inflight(
 pub fn resolve_submit_work_item_id(
     graph: &str,
     context_tenant: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
 ) -> Result<String, String> {
     use sha2::{Digest, Sha256};
@@ -313,7 +316,7 @@ pub fn resolve_submit_work_item_command_sequence(
 struct SubmitWorkItemAdmission<'args, 'table, 'crypto> {
     pub graph: &'args str,
     pub context_tenant: &'args str,
-    pub request: &'args medulla_work_types::native_control::SubmitWorkItemRequest,
+    pub request: &'args medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub command_sequences: &'args mut ScopedOwnerTableMut<'table, &'static str, u64>,
     pub max_inflight: u64,
@@ -348,15 +351,17 @@ fn admit_and_identify_submit_work_item(
 /// dependency is open.
 pub fn submit_work_item_status(
     pending_dependencies: usize,
-) -> medulla_work_types::work_item_machine::WorkItemStatus {
-    medulla_work_types::work_item_machine::WorkItemStatus::initial(pending_dependencies as u64)
+) -> medulla_work_types_orchestration::work_item_machine::WorkItemStatus {
+    medulla_work_types_orchestration::work_item_machine::WorkItemStatus::initial(
+        pending_dependencies as u64,
+    )
 }
 
 fn insert_submit_work_item_identity_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
     context_tenant: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
-    status: medulla_work_types::work_item_machine::WorkItemStatus,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
+    status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus,
 ) {
     props.insert(
         "node_type".into(),
@@ -367,7 +372,7 @@ fn insert_submit_work_item_identity_props(
         serde_json::Value::String(format!("WorkItem: {}", request.kind)),
     );
     props.insert(
-        "tenant".into(),
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
         serde_json::Value::String(context_tenant.to_string()),
     );
     props.insert(
@@ -439,7 +444,7 @@ fn insert_submit_work_item_lease_props(props: &mut serde_json::Map<String, serde
 
 fn insert_submit_work_item_artifact_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) {
     props.insert(
         "input_artifact_refs".into(),
@@ -462,7 +467,7 @@ fn insert_submit_work_item_artifact_props(
 
 fn insert_submit_work_item_identity_metadata_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     now_s: f64,
 ) {
     props.insert("created_at".into(), serde_json::Value::from(now_s));
@@ -492,7 +497,7 @@ fn insert_submit_work_item_identity_metadata_props(
     if let Some(workflow) = &request.workflow {
         if let Ok(value) = serde_json::to_value(workflow) {
             props.insert(
-                medulla_work_types::work_item_read::WORK_ITEM_ROW_WORKFLOW.into(),
+                medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_WORKFLOW.into(),
                 value,
             );
         }
@@ -501,7 +506,7 @@ fn insert_submit_work_item_identity_metadata_props(
 
 fn insert_submit_work_item_provenance_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     command_sequence: u64,
 ) -> Result<(), String> {
     props.insert(
@@ -535,12 +540,12 @@ fn insert_submit_work_item_provenance_props(
 
 pub fn build_submit_work_item_props(
     context_tenant: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     dependencies: &[String],
     pending_dependencies: usize,
     command_sequence: u64,
     now_s: f64,
-    status: medulla_work_types::work_item_machine::WorkItemStatus,
+    status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus,
 ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     let mut props = serde_json::Map::new();
     insert_submit_work_item_identity_props(&mut props, context_tenant, request, status);
@@ -563,7 +568,7 @@ pub fn write_submit_work_item_dependency_edges(
     for dependency in dependencies {
         let edge_props = rmp_serde::to_vec_named(&serde_json::json!({
             "relationship": "DEPENDS_ON",
-            "tenant": context_tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: context_tenant,
         }))
         .map_err(|e| e.to_string())?;
         let sealed = crypto.seal(&edge_props);
@@ -645,7 +650,7 @@ pub struct SubmitWorkItemWrite<'args, 'table, 'crypto> {
     pub graph: &'args str,
     pub work_item_id: &'args str,
     pub context_tenant: &'args str,
-    pub request: &'args medulla_work_types::native_control::SubmitWorkItemRequest,
+    pub request: &'args medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     pub dependencies: &'args [String],
     pub dependency_rows: &'args [(String, bool)],
     pub command_sequence: u64,
@@ -695,7 +700,7 @@ pub fn write_submit_work_item_node_and_edges(
     if let Some(owner) = owner {
         props.insert("run_owner_binding".into(), owner);
         props.insert(
-            medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST.into(),
+            medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST.into(),
             serde_json::to_value(request).map_err(|error| error.to_string())?,
         );
     }
@@ -722,7 +727,7 @@ pub fn write_submit_work_item_node_and_edges(
 pub struct SubmitWorkItemResultInput<'a> {
     pub work_item_id: String,
     pub command_sequence: u64,
-    pub request: &'a medulla_work_types::native_control::SubmitWorkItemRequest,
+    pub request: &'a medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     pub dependencies: &'a [String],
     pub dependency_rows: &'a [(String, bool)],
     pub inflight: u64,
@@ -732,7 +737,7 @@ pub struct SubmitWorkItemResultInput<'a> {
 
 pub fn build_submit_work_item_result(
     input: SubmitWorkItemResultInput<'_>,
-) -> medulla_work_types::native_control::SubmitWorkItemResult {
+) -> medulla_work_types_orchestration::native_control::SubmitWorkItemResult {
     let SubmitWorkItemResultInput {
         work_item_id,
         command_sequence,
@@ -755,8 +760,9 @@ pub fn build_submit_work_item_result(
             .filter(|(_, pending)| *pending)
             .map(|(dependency, _)| dependency.clone()),
     );
-    medulla_work_types::native_control::SubmitWorkItemResult {
-        schema_version: medulla_work_types::native_control::NativeControlSchemaVersion::V1,
+    medulla_work_types_orchestration::native_control::SubmitWorkItemResult {
+        schema_version:
+            medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
         work_item_id,
         status: submit_work_item_status(pending_dependencies),
         created: true,
@@ -775,7 +781,7 @@ pub fn build_submit_work_item_result(
 
 pub fn apply_submit_work_item_rows<'txn, 'crypto>(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
     edges: &mut ScopedOwnerTableMut<
@@ -785,7 +791,7 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
     >,
     command_sequences: &mut ScopedOwnerTableMut<'txn, &'static str, u64>,
     scope: WorkItemCommitScope<'crypto, '_>,
-) -> Result<medulla_work_types::native_control::SubmitWorkItemResult, String> {
+) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemResult, String> {
     let WorkItemCommitScope {
         crypto,
         authoritative_now_ms,
@@ -854,7 +860,7 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
 
 pub fn apply_submit_work_items_rows<'txn, 'crypto>(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemsRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
     nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
     edges: &mut ScopedOwnerTableMut<
@@ -864,14 +870,14 @@ pub fn apply_submit_work_items_rows<'txn, 'crypto>(
     >,
     command_sequences: &mut ScopedOwnerTableMut<'txn, &'static str, u64>,
     scope: WorkItemCommitScope<'crypto, '_>,
-) -> Result<medulla_work_types::native_control::SubmitWorkItemsResult, String> {
+) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemsResult, String> {
     let WorkItemCommitScope {
         crypto,
         authoritative_now_ms,
         outbox_id,
         admitted_actor,
     } = scope;
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::NativeControlSchemaVersion, native_control::MAX_SUBMIT_BATCH,
         native_control::MAX_SUBMIT_BATCH_CHANGED_IDS,
     };
@@ -917,19 +923,21 @@ pub fn apply_submit_work_items_rows<'txn, 'crypto>(
         changed.extend(result.changed_work_item_ids.clone());
         results.push(result);
     }
-    Ok(medulla_work_types::native_control::SubmitWorkItemsResult {
-        schema_version: NativeControlSchemaVersion::V1,
-        results,
-        replayed: false,
-        outbox_id: outbox_id.to_string(),
-        changed_work_item_ids: changed,
-    })
+    Ok(
+        medulla_work_types_orchestration::native_control::SubmitWorkItemsResult {
+            schema_version: NativeControlSchemaVersion::V1,
+            results,
+            replayed: false,
+            outbox_id: outbox_id.to_string(),
+            changed_work_item_ids: changed,
+        },
+    )
 }
 
 fn validate_batch_child(
     graph: &str,
     tenant: &str,
-    child: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    child: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
     if child.run_id.is_some() {
         return Err("run admission requires a single SubmitWorkItem".into());
@@ -945,7 +953,7 @@ fn validate_batch_child(
 /// subset, decision reference and harness digest). The signature is verified
 /// by the worker before it claims the turn.
 fn validate_dispatch_carrier(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
     use medulla_work_types::agent_turn::{DispatchCarrier, DISPATCH_CARRIER_METADATA_KEY};
     if request.kind != "agent_turn" {
@@ -969,17 +977,18 @@ mod tests {
     use crate::redb_store::work_item::test_shard::{
         apply, open, run_request, submit_run_rows, with_write, GRAPH,
     };
-    use medulla_protocol_types::protocol::{Method, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };
-    use medulla_work_types::native_control::SubmitWorkItemResult;
     use medulla_work_types::work_item_kind::WorkItemKind;
+    use medulla_work_types_orchestration::native_control::SubmitWorkItemResult;
 
     fn request_of(
         kind: &str,
         key: &str,
-    ) -> medulla_work_types::native_control::SubmitWorkItemRequest {
+    ) -> medulla_work_types_orchestration::native_control::SubmitWorkItemRequest {
         let mut request = run_request();
         request.kind = kind.to_string();
         request.idempotency_key = key.to_string();
@@ -1080,5 +1089,67 @@ mod tests {
         );
         assert!(check_work_item_kind("research_web").is_ok());
         assert!(check_work_item_kind("").is_err());
+    }
+
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind arbora submits. Each
+    /// names its wire string literally, so a rename or a dropped kind fails here
+    /// and not only in a derived loop.
+    macro_rules! admitted_kind_test {
+        ($name:ident, $wire:literal) => {
+            // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+            #[test]
+            fn $name() {
+                let temp = open(concat!("admitted-", stringify!($name)));
+                let submitted = submit(&temp.shard, $wire, "admitted-1")
+                    .unwrap_or_else(|error| panic!("{} must submit: {error}", $wire));
+                assert!(submitted.created);
+                assert_eq!(
+                    WorkItemKind::from_wire($wire).map(WorkItemKind::as_str),
+                    Some($wire)
+                );
+            }
+        };
+    }
+
+    admitted_kind_test!(arbora_effect, "arbora.effect");
+    admitted_kind_test!(orchestrator_task, "orchestrator_task");
+    admitted_kind_test!(child_input, "child_input");
+    admitted_kind_test!(tool_task, "tool_task");
+    admitted_kind_test!(a2a_push, "a2a_push");
+    admitted_kind_test!(workflow_run, "workflow.run");
+    admitted_kind_test!(scale_intent, "scale_intent");
+    admitted_kind_test!(scale_intent_revision, "scale_intent_revision");
+    admitted_kind_test!(browser_control_call, "browser.control.call");
+    admitted_kind_test!(webui_contact_delivery, "webui.contact.delivery");
+    admitted_kind_test!(ingest_source_sync, "arbora.ingest.source_sync");
+    admitted_kind_test!(ingest_submission, "arbora.ingest.submission");
+
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: a near miss of an admitted kind is still
+    /// refused, and the registry has no duplicate wire string.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766.1
+    #[test]
+    fn near_miss_kinds_still_refuse_and_the_registry_has_no_duplicates() {
+        let temp = open("near-miss-kind");
+        for (index, kind) in [
+            "browser.control.calls",
+            "arbora",
+            "Arbora.Effect",
+            "workflow",
+            "tool-task",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let refused = submit(&temp.shard, kind, &format!("near-{index}")).unwrap_err();
+            assert!(
+                refused.starts_with("WORK_ITEM_KIND_UNKNOWN"),
+                "{kind}: {refused}"
+            );
+        }
+        let mut wires: Vec<&str> = WorkItemKind::REGISTRY.iter().map(|k| k.as_str()).collect();
+        wires.sort_unstable();
+        wires.dedup();
+        assert_eq!(wires.len(), WorkItemKind::REGISTRY.len());
     }
 }

@@ -75,6 +75,7 @@ motif = ["dep:rustfft"]
 evaluate = []
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The one engine release version (`KERNEL_REVISION` reports it).
 medulla-version = { path = "../medulla-version" }
 # arrays / reductions / element-wise / broadcasting — mature ndarray primitives.
@@ -148,16 +149,19 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+# The risk-control kernels sit above this crate; the statistics-kernel tests exercise them.
+medulla-numeric-risk = { path = "../medulla-numeric-risk" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
+medulla-decision-run-types = { path = "../medulla-decision-run-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types" }
 libc = "0.2"
-# Shared Decide-layer fixtures (`medulla_types::test_support::decision`).
+# Shared Decide-layer fixtures (`medulla_types_contract::test_support::decision`).
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 # The offline scorer-training example reads an FX-SYNTH gold corpus exported as
 # JSON (`examples/decision_scorer_train.rs`), and the pandas reference goldens
@@ -168,6 +172,7 @@ rmp-serde = "1.3"
 medulla-decision-stats = { path = "../medulla-decision-stats", features = ["decision"] }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 
 [[example]]
 name = "decision_scorer_train"

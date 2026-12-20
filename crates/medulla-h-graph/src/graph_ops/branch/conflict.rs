@@ -23,9 +23,9 @@ use medulla_mutation_types::branch::{
     ConflictOutcome, ConflictRecord, ConflictSide, CONFLICT_PROVENANCE_KEYS,
 };
 use medulla_server_api::api::conflict_decider::decide_conflict;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::{BoundedVec, ServerErrorCode};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::{BoundedVec, ServerErrorCode};
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::resolve_conflict::CONFLICT_OPTION,
@@ -255,7 +255,7 @@ pub async fn merge_conflicts(
 mod tests {
     use super::*;
     use medulla_decision_types::decision::statistical::ScoredOption;
-    use medulla_types::refusal_code::RefusalCode;
+    use medulla_types_contract::refusal_code::RefusalCode;
     use {
         medulla_decision_statistical_types::decision::numeric::QuantScaleTag,
         medulla_decision_statistical_types::decision::numeric::QuantisedValue,
@@ -360,7 +360,7 @@ mod tests {
     // spec: MEDULLA-BRANCH-MERGE-R005
     #[tokio::test]
     async fn a_deleted_or_unparseable_side_is_open_and_runs_no_decision() {
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let state = Arc::new(RwLock::new(ServerState::new_for_test(
             "conflict-test-secret",
             ServerState::test_isolation("agent"),

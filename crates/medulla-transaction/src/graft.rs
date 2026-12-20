@@ -67,10 +67,13 @@ use medulla_protocol_types::{
     mutation_batch::MutationOperation, mutation_batch::VersionExpectation,
 };
 use medulla_storage::{
-    decode_batch_record, decode_ledger_record, encode_bounded, ledger_scope_key, owner_table_names,
-    LedgerRowScope, MutationClass, MutationClassRow, MutationOwnerAuthority, OwnedStoreHandle,
-    OwnerDomain, OwnerPayloadRetirement, PhysicalWriteCapability, ScopeFence, ScopedOwnerTableMut,
-    ScopedRead, StorageKernel,
+    ledger_scope_key, owner_table_names, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain,
+    OwnerPayloadRetirement, PhysicalWriteCapability, ScopedOwnerTableMut, ScopedRead,
+    StorageKernel,
+};
+use medulla_storage_recovery::codec::{decode_batch_record, decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::tables::{
+    LedgerRowScope, MutationClass, MutationClassRow, ScopeFence,
 };
 use redb::TableDefinition;
 
@@ -216,8 +219,8 @@ use reservation::{
     validate_destination_phase_b, validate_reservation_state, with_losing_reservation_cleanup,
 };
 mod copy;
-#[cfg(test)]
-pub(crate) use copy::grafted_table_names;
+#[cfg(any(test, feature = "test-support"))]
+pub use copy::grafted_table_names;
 use copy::{copy_all, restore_fence, retire_source};
 mod marker;
 
@@ -543,8 +546,8 @@ pub(crate) fn graft_begin<S: OwnerDomain, D: OwnerDomain>(
 }
 
 /// Stop after the destination reservation for restart tests.
-#[cfg(test)]
-pub(crate) fn graft_reserve_for_test<S: OwnerDomain, D: OwnerDomain>(
+#[cfg(any(test, feature = "test-support"))]
+pub fn graft_reserve_for_test<S: OwnerDomain, D: OwnerDomain>(
     kernel: &MutationKernel,
     source: &OwnedStoreHandle<S>,
     destination: &GraftDestination<'_, D>,
@@ -854,6 +857,7 @@ fn marker_batch<S: OwnerDomain>(
     // validator deliberately rejects a cross-domain operation.
     let marker_domain = scope_domain(owner.identity());
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: MutationEnvelope::maintenance_for_scope(
@@ -1243,8 +1247,8 @@ fn transplant_phase<S: OwnerDomain, D: OwnerDomain>(
 /// Stop after phase B for restart tests. Production has no phase-boundary
 /// switch: this seam exists only to exercise the durable state a process loss
 /// can leave between the destination commit and source retirement.
-#[cfg(test)]
-pub(crate) fn graft_copy_for_test<S: OwnerDomain, D: OwnerDomain>(
+#[cfg(any(test, feature = "test-support"))]
+pub fn graft_copy_for_test<S: OwnerDomain, D: OwnerDomain>(
     source: GraftSource<'_, S>,
     destination: &GraftDestination<'_, D>,
 ) -> Result<GraftedScope, String> {

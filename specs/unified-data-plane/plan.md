@@ -102,7 +102,7 @@ One line per answer.
 - **Interface depth.** Registration enters at `Method::RegisterForeignSource`; reads enter at `Method::UnifiedQuery`, the SPARQL and openCypher methods and `Method::Sql`, and all reach the one `foreign_scan`. An adapter provides `connect`, `render`, `read_catalog`, `decode_types` and `capture` or an explicit no-capture result; rows add nothing beside them.
 - **Special cases.** None per dialect in the planner: capabilities are declared by the adapter, never inferred from a dialect name, and a fallback is named in EXPLAIN.
 - **State.** The source record and its held catalog live in the owner-scoped foreign catalog; probing follows `CatalogProbeMachine` in `crates/medulla-catalog-source-types/src/probe_machine.rs` (Registered, Probing, Baselined, Drifted, ProbeFailed); capture keeps a durable cursor per subscription. Entity rows stay at the source.
-- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api/src/knob_config.rs` (for example `federation.web_cache_ttl_s` and `foreign.mysql.pool_size`), read once at startup and bounds-checked. The fleet gateway address is `MEDULLA_CONNECTOR_GATEWAY_URL`, used only when no host connector port is registered. Secrets are references to the deployment's secret provider.
+- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api-knob-config/src/knob_config.rs` (for example `federation.web_cache_ttl_s` and `foreign.mysql.pool_size`), read once at startup and bounds-checked. The fleet gateway address is `MEDULLA_CONNECTOR_GATEWAY_URL`, used only when no host connector port is registered. Secrets are references to the deployment's secret provider.
 
 ### Authority and reuse
 
@@ -189,7 +189,7 @@ Data flow: served row write -> `semantic.index.source_dirty/v1` outbox record ->
 
 Types: `ModalityCheck`, `PromotionVerdict`, `PromotionBlocked`. Attach point: before `tag_batch`. Production caller: the Wiring row creates the call site in the re-embed worker. Failure behavior: a block keeps the prior version active and tags nothing.
 
-Existing code: `crates/medulla-ann/src/version.rs:32`, `version.rs:54`, `version.rs:129`, `crates/medulla-ann/src/recall.rs:28`, `crates/medulla-table-store/src/tables/embedding_binding.rs:526`, `crates/medulla-modality/src/lib.rs`. Reachable today: no; `EmbeddingVersionStore` has no production caller. Search terms used: embedder_digest, model_digest, promot, projector, modality, recall_at, retrieval_check.
+Existing code: `crates/medulla-ann/src/version.rs:32`, `version.rs:54`, `version.rs:129`, `crates/medulla-ann/src/recall.rs:28`, `crates/medulla-table-catalog/src/embedding_binding.rs:526`, `crates/medulla-modality/src/lib.rs`. Reachable today: no; `EmbeddingVersionStore` has no production caller. Search terms used: embedder_digest, model_digest, promot, projector, modality, recall_at, retrieval_check.
 
 Decision: gate on each modality separately, so an average cannot hide one regression. Rejected alternative: gate on mean recall, because it passes a candidate that breaks a single modality.
 
@@ -284,11 +284,11 @@ the cursor, scope-stamping and refusal decisions.
 
 `virtual_view.rs` compiles one `MATCH ... RETURN` to one SPARQL `SELECT`; refusals are `ViewRefusal` codes and run no source statement. Same-database joins push as one statement through `ObdaSource::scan_join`.
 
-Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_projection_read` in `crates/medulla-h-query-read/src/query/projection.rs` (types and pure evaluation in `crates/medulla-types/src/projection_read.rs`, codes `PROJECTION_MAPPING_UNAPPROVED`, `PROJECTION_MAPPING_STALE`, `PROJECTION_ACCESS_DENIED`, `PROJECTION_READ_ONLY` in `ServerErrorCode`). The pgwire session binds `medulla.mapping` through `WireSession::bind_mapping`; `refuse_projection_write` in `crates/medulla-wire-core/src/wire/projection.rs` refuses writes. Served tests: `tests/projection_read_served.rs`.
+Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_projection_read` in `crates/medulla-h-query-read-explain-handlers/src/query/projection.rs` (types and pure evaluation in `crates/medulla-types/src/projection_read.rs`, codes `PROJECTION_MAPPING_UNAPPROVED`, `PROJECTION_MAPPING_STALE`, `PROJECTION_ACCESS_DENIED`, `PROJECTION_READ_ONLY` in `ServerErrorCode`). The pgwire session binds `medulla.mapping` through `WireSession::bind_mapping`; `refuse_projection_write` in `crates/medulla-wire-core/src/wire/projection.rs` refuses writes. Served tests: `tests/projection_read_served.rs`.
 
 ### Discovery at registration (R038.2.1)
 `RegisterForeignSource` → `discover_source` (exhaustive `discoverer_for(SourceCategory)`) → catalog insert → `write_contract` (one durable `AddNode` of `vg:MetadataContract`). Live catalog read for PostgreSQL-wire and MySQL-family sources; declared-shape hash for the rest. See research.md.
-Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_projection_read` in `crates/medulla-h-query-read/src/query/projection.rs` (types and pure evaluation in `crates/medulla-types/src/projection_read.rs`, codes `PROJECTION_MAPPING_UNAPPROVED`, `PROJECTION_MAPPING_STALE`, `PROJECTION_ACCESS_DENIED`, `PROJECTION_READ_ONLY` in `ServerErrorCode`). The pgwire session binds `medulla.mapping` through `WireSession::bind_mapping`; `refuse_projection_write` in `crates/medulla-wire-core/src/wire/projection.rs` refuses writes. Served tests: `tests/projection_read_served.rs`.
+Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_projection_read` in `crates/medulla-h-query-read-explain-handlers/src/query/projection.rs` (types and pure evaluation in `crates/medulla-types/src/projection_read.rs`, codes `PROJECTION_MAPPING_UNAPPROVED`, `PROJECTION_MAPPING_STALE`, `PROJECTION_ACCESS_DENIED`, `PROJECTION_READ_ONLY` in `ServerErrorCode`). The pgwire session binds `medulla.mapping` through `WireSession::bind_mapping`; `refuse_projection_write` in `crates/medulla-wire-core/src/wire/projection.rs` refuses writes. Served tests: `tests/projection_read_served.rs`.
 
 ### Profile and quality jobs (R761.3, R762.3)
 
@@ -352,16 +352,22 @@ none
 
 ## Production caller chain
 
-- `Method::RegisterForeignSource` arm (`crates/medulla-server-router-arms/src/dispatch/request_boundary/saga.rs`) to `ForeignSourceCatalog::register` (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`), which verifies the outbound target before it persists.
-- `Method::UnifiedQuery` through `dispatch_graph_op` (`crates/medulla-server-graph/src/dispatch/graph_pipeline.rs:68`) to `handle_unified_query` (`crates/medulla-h-query-read/src/query/sql_read.rs:309`) to `FederatedExec` (`crates/medulla-federation/src/federation_opt/federated.rs`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), reached from the operator dispatch at `crates/medulla-exec/src/exec/dispatch.rs:364`.
-- `Method::Sql` to `handle_sql` (`crates/medulla-h-query-read/src/query/sql_read.rs:136`), whose session registers `hive` and the other table functions in `register_pg_common` (`crates/medulla-sql/src/sql/exec.rs:75`).
+- `Method::RegisterForeignSource` arm (`crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/saga.rs`) to `ForeignSourceCatalog::register` (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`), which verifies the outbound target before it persists.
+- `Method::UnifiedQuery` through `dispatch_graph_op` (`crates/medulla-server-graph/src/dispatch/graph_pipeline.rs:68`) to `handle_unified_query` (`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:309`) to `FederatedExec` (`crates/medulla-federation/src/federation_opt/federated.rs`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), reached from the operator dispatch at `crates/medulla-exec/src/exec/dispatch.rs:364`.
+- `Method::Sql` to `handle_sql` (`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:136`), whose session registers `hive` and the other table functions in `register_pg_common` (`crates/medulla-sql/src/sql/exec.rs:75`).
 - `Method::CypherQuery` to `handle_cypher_query` (`crates/medulla-h-query-read/src/query/cypher.rs:47`) to `handle_cypher_read` (`cypher.rs:67`), which compiles a named view to the virtual SPARQL path.
-- Every scan records a `FragmentTrace` through `FederationSession::record` (`crates/medulla-federation/src/federation_opt/session.rs:113`), which feeds EXPLAIN and provenance.
+- Every scan records a `FragmentTrace` through `FederationSession::record` (`crates/medulla-federation-engine/src/federation_opt/session.rs:113`), which feeds EXPLAIN and provenance.
 - The Iceberg REST listener starts in `spawn_iceberg_listener` (`src/main.rs:903`) and serves through `serve_inner` (`crates/medulla-server-lake/src/lake/rest/mod.rs:296`) to `route` (`mod.rs:403`) after `resolve_carrier` (`mod.rs:160`).
 - `Method::SemanticIndex` arm (`crates/medulla-server-router/src/dispatch/router/control_plane.rs:404`) to `handle_semantic_index` in `crates/medulla-h-retrieve`, where the promotion gate runs before a binding goes `Live`.
 - The Postgres wire listener `serve_prepared` (`crates/medulla-wire/src/pgwire/mod.rs:1940`) classifies each statement and refuses a write to a projected table.
 - Obsolete paths to delete: `CatalogPrincipal` and `authorize_catalog_call` in `crates/medulla-lake/src/catalog.rs`, which have no production caller once the carrier gate is the only authorization.
 - `Method::SourceIngest` kind `facts` through `route_source_ingestion_request` to `admit_facts` and `supersede_chunk_claims` (R651.7.8), whose closes are `Method::InvalidateNode` and `Method::InvalidateEdge`, and to `admit_against_ontology` and `resolve_mentions` with the `PairVerifier` port (R030.13).
+
+### Amendments
+
+### 2026-12-13: the served search pushdown needs the plan LIMIT hint, the injected allow and the fused-row source cells
+
+- `MEDULLA-UNIFIED-DATA-PLANE-R038.5.6`'s "No production change" premise was false on three points, all repaired. (1) Its Test column requires the planner to page with `k == 10` — `min(5 * 2, 50)` — so the plan's `Limit` 5 must reach the fused-branch search scan as its hint. `collect_hints` (`crates/medulla-federation-engine/src/federation_opt/session.rs`) derived a hint only from a source op immediately followed by a `Limit` inside the same op list, never from the `Limit` trailing the `FuseRrf` that encloses the branch, so the scan pushed the default 10 doubled to 20 in one page. The hint now propagates the enclosing `FuseRrf`'s trailing `Limit` into its branches' foreign scans. (2) The inline `Mcp` spec dials the connector gateway through the shared outbound guard (MEDULLA-FEDERATED-QUERY-R043), and a plan resolving no registry fell back to deny-all, so the operator-injected `MEDULLA_FEDERATION_ALLOW` — which this suite's conftest adds the loopback port to at collection time — never reached the POST. The served foreign leg binds the catalog registry even for an inline-only plan (federated-query-and-reasoning plan, 2026-12-13). (3) Its Test column also requires each fused row to carry the recorded score in channel `remote`, but `fuse_rrf` (`crates/medulla-exec/src/exec.rs`, private, `text` feature) kept only each branch's ranked ids and rebuilt the answer with `RowSet::from_scored`, so the foreign branch's `with_values` cells — the `remote` channel `search_scan` attaches (`crates/medulla-federation/src/federation_opt/search.rs`) — never reached the served rows (`unified_rows` reads the final RowSet's value/text channels). `fuse_rrf` now carries every branch's named cells into the fused rows (first branch holding a row and channel wins, in branch order; a stored branch attaches nothing, so a fully local fusion is byte-identical). This supersedes `MEDULLA-UNIFIED-DATA-PLANE-R038.5.3`'s "`fuse_rrf` is unchanged" shape note; its ranking rule (remote channel, ties by entity IRI) and its behaviour for registered (Named) sources are unchanged, as are `MEDULLA-UNIFIED-DATA-PLANE-R038.5.2`/`.3`'s refusal codes.
 
 ## Cross-repo seams
 
@@ -371,3 +377,9 @@ none
 - Gramps pilot corpus and phase exits: `MEDULLA-UNIFIED-DATA-PLANE-R026.2.2` provides, `CONN-GRAMPS-MCP-CONNECTOR-CONTENT-R001` consumes. Contract: [gramps-native-pilot.md](contracts/gramps-native-pilot.md).
 - Cross-application entity links: `MEDULLA-UNIFIED-DATA-PLANE-R030.3` provides, `CONN-IMMICH-API-R001` consumes. Contract: [immich-entity-links.md](contracts/immich-entity-links.md).
 - Verifier verdicts for entity pairs: `MEDULLA-UNIFIED-DATA-PLANE-R030.13` provides the question `verify_entity_match`, `SCION-SOURCE-INGEST-R932` consumes it, and `SCION-SOURCE-INGEST-R931` owns the coreference step before extraction. Contract: [scion-entity-verifier.md](contracts/scion-entity-verifier.md).
+
+### Amendments
+
+### 2026-12-14: the contract-write refusal is declared on its method
+
+`MEDULLA-UNIFIED-DATA-PLANE-R038.2.1` names two refusals, `DISCOVERY_UNREACHABLE` and `DISCOVERY_CONTRACT_WRITE_FAILED`, and the registration handler types both, but `RegisterForeignSource`'s method contract listed only the former, so the response boundary masked the durable contract-write refusal as INTERNAL. The code is now declared on the method beside the row's other entry; the row's behavior is unchanged.

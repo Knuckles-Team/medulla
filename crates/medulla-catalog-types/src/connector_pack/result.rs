@@ -9,8 +9,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::connector_pack::{McpCatalogSnapshotBinding, PackHeadRef, PackSourceRegistration};
-use medulla_types::closed_error_codes;
-use medulla_types::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
+use medulla_types_contract::closed_error_codes;
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
 
 /// Why a pack was rejected. Screaming-snake on the wire, so the code a caller
 /// reads is the code the design documents.
@@ -46,6 +46,10 @@ pub enum PackViolationCode {
     // A pack ontology class has no subclass path to the parent catalog
     // (MEDULLA-TYPED-PACKS-R105.1); the import is refused.
     OntologyOrphan,
+    // A pack ontology names the parent catalog in owl:imports; the builder
+    // lifts the reference into an ontology-import: requirement instead
+    // (MEDULLA-TYPED-PACKS-R105).
+    OntologyPackImportsCore,
     // A skill graph layer refusal (MEDULLA-TYPED-PACKS-R701.4).
     SkillGraphLayerIriMismatch,
     SkillGraphLayerWithoutGraph,
@@ -456,5 +460,15 @@ closed_error_codes! {
         SourceRegistrationNotFound => "SOURCE_REGISTRATION_NOT_FOUND",
         /// The request's source body digest does not match the current member.
         SourceContractMismatch => "SOURCE_CONTRACT_MISMATCH",
+        /// The connector's importer binding names no principal the engine resolves; it
+        /// imports and projects nothing until an administrator rebinds it
+        /// (MEDULLA-TYPED-PACKS-R074.2).
+        ConnectorPackImporterUnresolved => "CONNECTOR_PACK_IMPORTER_UNRESOLVED",
+        /// The live MCP server registration is not the one the catalog attester observed: its
+        /// registry revision or digest moved, or it is no longer enabled.
+        McpRegistrationStale => "MCP_REGISTRATION_STALE",
+        /// The live MCP server registration's URL or resources differ from the configuration
+        /// the attester digested.
+        McpRegistrationConfigChanged => "MCP_REGISTRATION_CONFIG_CHANGED",
     }
 }

@@ -34,14 +34,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retrieval"))
 import pytest
 from _commons_generation import (
     DIM,
+    Engine,
     connect,
     establish_commons_generation,
     publish_schema,
+    restartable_engine,
 )
 from _decision_resident_fixture import publish
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT
-from expansion_harness import ChatStub, served_engine
+from conftest import TEST_TENANT, request_context
+from expansion_harness import SECRET, ChatStub, served_engine
 from expansion_harness import connect as sync_connect
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
 from test_catalog_assets_served import (  # noqa: F401  (catalog_graph is a fixture)
@@ -63,7 +65,7 @@ from test_usage_guidance_served import (
 
 from medulla import ConnectorPackEntryContent
 from medulla import decision_client as dc
-from medulla.client import EngineResponseError
+from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind
 
 PACKS = Path(__file__).parent / "fixtures" / "probes" / "packs"
@@ -90,12 +92,27 @@ def planner_engine(tmp_path_factory):
 def test_probe_1(planner_engine) -> None:
     """How many nodes does the graph hold, by label?"""
     sock, stub = planner_engine
-    client = sync_connect(sock)
+    question = "how many nodes by label"
     graph = f"probe-1-{uuid.uuid4().hex[:8]}"
-    client.tenants.create(graph)
+    admin = sync_connect(sock)
+    admin.tenants.create(graph)
+    # The client binds the probe graph: AddNode, CountNode and the reads all
+    # target it. `auto` legitimately plans this question in SPARQL (R058.4.2
+    # scores sparql by the linked core-ontology properties — "nodes" trims to
+    # "node" — and uql by linked labels, which none are), so the request names
+    # the UQL dialect the probe's engine path plans in (R009.1).
+    client = SyncMedullaClient.connect(
+        socket_path=sock,
+        auth_secret=SECRET,
+        verified_context=request_context(),
+        graph_name=graph,
+    )
     try:
         # An empty graph answers zero rows, never an invented count.
-        assert client.query.nl_query("how many nodes by label", graph=graph) == []
+        assert client.query.nl_query(question, graph=graph, dialect="uql") == []
+        # A new graph holds no node the engine wrote: the count is zero for every caller.
+        assert client.nodes.count() == 0
+        assert client.query.uql(NODE_COUNT_UQL)["rows"] == []
 
         total = 0
         for label, count in LABELS.items():
@@ -104,14 +121,22 @@ def test_probe_1(planner_engine) -> None:
                 total += 1
         assert total == 12
 
-        rows = client.query.nl_query("how many nodes by label", graph=graph)
+        rows = client.query.nl_query(question, graph=graph, dialect="uql")
         assert stub.calls >= 2, "the planner is asked once per question"
-        by_label = {row["id"]: row.get("channels", row).get("count") for row in rows}
-        assert {label: int(by_label[label]) for label in LABELS} == LABELS, rows
+        # NlQuery answers [node id, score | nil] pairs: one row per label.
+        assert sorted(row[0] for row in rows) == sorted(LABELS), rows
+        # The planned UQL is disclosed by NlQueryExplain (R058.2.2.1) and runs
+        # on the unified read path with its typed count column.
+        planned = client.query.nl_query_explain(question, graph=graph)
+        assert planned["uql"] == NODE_COUNT_UQL, planned
+        result = client.query.uql(planned["uql"])
+        by_label = {row["id"]: row["channels"]["count"] for row in result["rows"]}
+        assert {label: int(by_label[label]) for label in LABELS} == LABELS, result
         # The group-by total equals the engine's own node count.
         assert sum(int(count) for count in by_label.values()) == client.nodes.count()
     finally:
-        client.tenants.delete(graph)
+        admin.tenants.delete(graph)
+        admin.close()
         client.close()
 
 
@@ -362,20 +387,22 @@ def _probe_packs(suffix: str) -> list[tuple[str, list[ConnectorPackEntryContent]
     return packs
 
 
-async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any], str]:
-    client = await connect()
+async def _load_set(
+    engine: Engine, job_text: str, required: list[str]
+) -> tuple[dict[str, Any], str]:
+    client = await connect(engine=engine)
     try:
         space = await establish_commons_generation(client)
         schema = await publish_schema(client)
     finally:
         await client.close()
     graph = f"probe-load-set-{uuid.uuid4().hex[:8]}"
-    admin = await connect()
+    admin = await connect(engine=engine)
     try:
         await admin.tenants.create(graph)
     finally:
         await admin.close()
-    client = await connect(graph)
+    client = await connect(graph, engine=engine)
     decision = dc.DecisionClient(client=client)
     suffix = uuid.uuid4().hex[:8]
 
@@ -417,9 +444,15 @@ async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any],
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R009.5")
-def test_probe_5() -> None:
+def test_probe_5(tmp_path) -> None:
     """Find a tool that lists Docker containers."""
-    record, suffix = asyncio.run(_load_set("list docker containers", []))
+    # The load set answers from the tenant's whole Agent Library, which no
+    # graph.clear() reaches (run_scope_support): on the shared engine the
+    # answer lists every component the worker's other tests published, and
+    # their tools can outrank the probe's. The probe drives its own engine,
+    # so its library holds only its own packs.
+    with restartable_engine(tmp_path, "probe-5", bootstrap=True) as engine:
+        record, suffix = asyncio.run(_load_set(engine, "list docker containers", []))
     answer = (record.get("answer") or {}).get("value") or {}
     tools = [json.dumps(tool) for tool in answer["tools"]]
     assert "list_containers" in tools[0], tools
@@ -477,9 +510,12 @@ def test_probe_5_no_matching_capability() -> None:
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R009.6")
-def test_probe_6() -> None:
+def test_probe_6(tmp_path) -> None:
     """Delegate: list running containers."""
-    record, _ = asyncio.run(_load_set("list running containers", []))
+    # Isolated like probe 5: its own engine, so the negative check reads the
+    # probe's own library and nothing another test published.
+    with restartable_engine(tmp_path, "probe-6", bootstrap=True) as engine:
+        record, _ = asyncio.run(_load_set(engine, "list running containers", []))
     answer = (record.get("answer") or {}).get("value") or {}
     tools = [json.dumps(tool) for tool in answer["tools"]]
     # The engine names the tool; Arbora builds the call arguments from the tool's

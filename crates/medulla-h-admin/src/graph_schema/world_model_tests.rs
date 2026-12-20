@@ -13,7 +13,7 @@ use super::test_support::{
     assert_core_catalog, assert_shape_targets, conforms, kg, object_iri, parse_scoped,
     unmapped_classes, wired_with_fixture, KG, OWL_IMPORTS,
 };
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_server_api::schema_compose::validate_and_compose;
 
 const FOX: &str = "<http://example.org/world#fox>";
@@ -96,10 +96,10 @@ fn fixture_triples() -> Vec<Triple> {
 
 /// OWL 2 RL materialization (subclass, sub-property, domain/range, inverse, chains) of
 /// the wired modules plus the fixture.
-fn materialized() -> medulla_reasoner::rules::RuleReasonResult {
+fn materialized() -> medulla_reasoner_datalog::rules::RuleReasonResult {
     let triples = fixture_triples();
     let ontology = medulla_reasoner::owl::parse_ontology(&triples);
-    medulla_reasoner::rules::reason_triples(&triples, &ontology, &Default::default())
+    medulla_reasoner_datalog::rules::reason_triples(&triples, &ontology, &Default::default())
 }
 
 // spec: MEDULLA-TYPED-PACKS-R073

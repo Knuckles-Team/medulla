@@ -13,7 +13,7 @@ The host checkpoint port of a Meristem run writes one node per durable unit. It 
 
 ## Authoritative types
 
-`DurableUnit`, `DurableUnitStatus` and `units_in_resume_order` in `crates/medulla-types/src/durable_unit.rs`. `validate_durable_unit` in `crates/medulla-h-graph-gateway/src/harness_admission.rs`. On the Meristem side, `RunCheckpointPort` in `meristem/host_ports.py` is the host port.
+`DurableUnit`, `DurableUnitStatus` and `units_in_resume_order` in `crates/medulla-types/src/durable_unit.rs`. `validate_durable_unit` in `crates/medulla-h-graph-ops/src/harness_admission.rs`. On the Meristem side, `RunCheckpointPort` in `meristem/host_ports.py` is the host port.
 
 ## Test vectors
 

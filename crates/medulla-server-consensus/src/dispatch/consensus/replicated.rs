@@ -33,7 +33,7 @@ pub async fn apply_replicated_native(
     graph: String,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     method: Method,
 ) -> Response {
     if capability_authority_unavailable(&method) {
@@ -69,7 +69,7 @@ pub async fn apply_replicated_native(
 #[cfg(feature = "raft")]
 fn replicated_apply_scope(
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> ReplicatedApplyScope {
     ReplicatedApplyScope {
         committed_at_ms,
@@ -84,7 +84,7 @@ pub async fn apply_replicated_transaction_participant(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     phase: medulla_server_api::api::reentry::TransactionParticipantPhase,
     participant: ReplicatedParticipantRef<'_>,
@@ -149,7 +149,7 @@ pub async fn apply_replicated_transaction_prepare(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     txn_id: &str,
     idempotency_key: Option<&str>,
     expected_tenant: Option<&str>,
@@ -171,7 +171,7 @@ async fn apply_replicated_transaction_prepare_inner(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     txn_id: &str,
     idempotency_key: Option<&str>,
     expected_tenant: Option<&str>,
@@ -200,7 +200,7 @@ async fn apply_replicated_transaction_prepare_inner(
 #[cfg(feature = "raft")]
 fn validate_replicated_prepare_tenant(
     request_id: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     expected_tenant: Option<&str>,
 ) -> Result<(), Box<Response>> {
     if expected_tenant != Some(authority.tenant_scope.as_str()) {
@@ -216,7 +216,7 @@ fn validate_replicated_prepare_tenant(
 pub async fn apply_replicated_transaction_decision(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     commit: bool,
 ) -> Result<bool, String> {
@@ -237,7 +237,7 @@ pub async fn apply_replicated_transaction_decision(
 pub async fn apply_replicated_transaction_finalize(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     commit: bool,
 ) -> Result<bool, String> {
@@ -259,7 +259,7 @@ pub async fn apply_replicated_job_publication_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     coordinator_id: &str,
     plan: &[u8],
@@ -283,7 +283,7 @@ pub async fn apply_replicated_job_publication_commit(
 pub async fn apply_replicated_job_publication_finalize(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     receipt: &[u8],
 ) -> Result<ResultPayload, String> {

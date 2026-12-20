@@ -14,6 +14,7 @@ import subprocess
 import time
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 import msgpack
 import pytest
@@ -27,17 +28,25 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-# The served engine's outbound allow-list is read from the process environment at start,
-# so the loopback source named here is allowed before the session engine starts.
-_PG_PORT = _free_port()
-os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(
-    part
-    for part in (
-        os.environ.get("MEDULLA_FEDERATION_ALLOW", ""),
-        f"127.0.0.1:{_PG_PORT}",
-    )
-    if part
-)
+_ENV_DSN = "MEDULLA_TEST_PG_DSN"
+
+
+def _source_port() -> int:
+    """The named server's port when one is given, else a free one."""
+    named = os.environ.get(_ENV_DSN)
+    port = urlsplit(named).port if named else None
+    return port or _free_port()
+
+
+# The served engine's outbound allow-list is read from its environment at start: this
+# module's engine names the loopback source (see `dedicated_engine`), the one the
+# nightly lane's `MEDULLA_TEST_PG_DSN` names or the disposable container's port.
+_PG_PORT = _source_port()
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    return {"MEDULLA_FEDERATION_ALLOW": f"127.0.0.1:{_PG_PORT}"}
 
 
 def _client() -> Any:
@@ -117,9 +126,6 @@ def test_usage_counts_come_from_served_queries(start_medulla_server) -> None:
     finally:
         client.tenants.delete(graph)
         client.close()
-
-
-_ENV_DSN = "MEDULLA_TEST_PG_DSN"
 
 
 @pytest.fixture(scope="module")
@@ -484,10 +490,24 @@ def test_hit_components_listed(start_medulla_server) -> None:
             turtle=(
                 f"@prefix cat: <{_CATALOG}> .\n"
                 "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                "@prefix cp: <https://knuckles-team.github.io/"
+                "ontology/connector-pack#> .\n"
+                # R106.1/R106.2: every connector-backed asset names one connector,
+                # carries the pack digest and the owner_missing flag until an
+                # assignment governs it; a resource serves one owl:Class.
+                "<urn:medulla:connector:nodes> a cp:Connector .\n"
+                "<urn:medulla:class:nodes> a owl:Class .\n"
                 "<urn:medulla:asset:table:nodes> a cat:DataResource ; "
-                'skos:prefLabel "nodes" .\n'
+                'skos:prefLabel "nodes" ; cat:flag "owner_missing" ; '
+                "cp:ofConnector <urn:medulla:connector:nodes> ; "
+                f'cp:digest "ef{"0" * 62}" ; '
+                "cp:servesClass <urn:medulla:class:nodes> .\n"
                 "<urn:medulla:asset:table:unused> a cat:DataResource ; "
-                'skos:prefLabel "nodes archive" .\n'
+                'skos:prefLabel "nodes archive" ; cat:flag "owner_missing" ; '
+                "cp:ofConnector <urn:medulla:connector:nodes> ; "
+                f'cp:digest "ab{"0" * 62}" ; '
+                "cp:servesClass <urn:medulla:class:nodes> .\n"
             )
         )
         # The reads of the asset named `nodes` come only from the server's own dispatch.
@@ -573,9 +593,13 @@ def test_search_refusals(start_medulla_server) -> None:
                 )
 
         # An asset the caller cannot read is no hit; the caller's total is unchanged.
+        # The row is the owner's private row (RLS): the reader has no read path to it.
         needle = f"hiddenasset{tag}"
         before = len(_relevance_rows(reader, needle))
-        owner.nodes.add(f"urn:medulla:asset:hidden:{tag}", {_SKOS_LABEL: needle})
+        owner.nodes.add(
+            f"urn:medulla:asset:hidden:{tag}",
+            {_SKOS_LABEL: needle, "_visibility": "private"},
+        )
         assert len(_relevance_rows(owner, needle)) == 1
         assert len(_relevance_rows(reader, needle)) == before == 0
     finally:
@@ -611,13 +635,21 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
         "} ORDER BY DESC(?score) ?asset LIMIT %d OFFSET %d"
     )
     try:
-        # Every tenth asset matches by name, every fiftieth also by description; the
-        # rest never match.
+        # Every tenth asset matches by name, every five hundredth also by
+        # description; the rest never match. Each batch binds its assets to one
+        # connector: R106.1 and R106.2 require every connector-backed asset to
+        # name its connector, carry the pack digest and the owner_missing flag,
+        # and serve one owl:Class.
         for start in range(0, _ASSET_COUNT, 1_000):
             lines = [
                 f"@prefix cat: <{_CATALOG}> .\n",
                 "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n",
                 "@prefix dct: <http://purl.org/dc/terms/> .\n",
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n",
+                "@prefix cp: <https://knuckles-team.github.io/"
+                "ontology/connector-pack#> .\n",
+                f"<urn:medulla:connector:batch-{start:05d}> a cp:Connector .\n",
+                f"<urn:medulla:class:batch-{start:05d}> a owl:Class .\n",
             ]
             for index in range(start, start + 1_000):
                 name = (
@@ -625,9 +657,12 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
                 )
                 lines.append(
                     f"<urn:medulla:asset:table:{index:05d}> a cat:DataResource ; "
-                    f'skos:prefLabel "{name}"'
+                    f'skos:prefLabel "{name}" ; cat:flag "owner_missing" ; '
+                    f"cp:ofConnector <urn:medulla:connector:batch-{start:05d}> ; "
+                    f'cp:digest "{(index % 16):x}{"0" * 63}" ; '
+                    f"cp:servesClass <urn:medulla:class:batch-{start:05d}>"
                 )
-                if index % 50 == 0:
+                if index % 500 == 0:
                     lines.append(f' ; dct:description "ledgerfact detail {index}"')
                 lines.append(" .\n")
             client.rdf.add_triples(turtle="".join(lines))
@@ -638,7 +673,10 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
         assert len(first) == _PAGE
         scores = [float(row["score"]) for row in first]
         assert scores == sorted(scores, reverse=True)
-        assert scores[0] > scores[-1]
+        # Equal scores are ordered by asset IRI ascending: a tie has one order.
+        for earlier, later in zip(first, first[1:], strict=False):
+            if earlier["score"] == later["score"]:
+                assert earlier["asset"] < later["asset"]
         best = {row["asset"].strip("<>") for row in first[:10]}
         assert all(int(asset.rsplit(":", 1)[1]) % 50 == 0 for asset in best)
 
@@ -655,6 +693,13 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
             offset += _PAGE
         assert len(seen) == len(set(seen)) == _ASSET_COUNT // 10
         assert seen[:_PAGE] == [row["asset"].strip("<>") for row in first]
+        # The description match ranks above a name-only match: the assets that also
+        # match by description (every five hundredth) fill the first places, ahead of
+        # every name-only match on every later page.
+        described = _ASSET_COUNT // 500
+        assert described < _PAGE
+        assert all(int(a.rsplit(":", 1)[1]) % 500 == 0 for a in seen[:described])
+        assert all(int(a.rsplit(":", 1)[1]) % 500 != 0 for a in seen[described:])
 
         # Text over the knob refuses.
         with pytest.raises(Exception, match="CATALOG_QUERY_TOO_LONG"):

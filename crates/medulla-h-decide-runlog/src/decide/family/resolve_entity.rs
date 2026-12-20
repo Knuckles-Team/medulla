@@ -35,9 +35,9 @@
 
 use std::sync::Arc;
 
+use medulla_decision_adapter::adapter::to_q16;
 use medulla_decision_program_types::decision::knob_families::resolve_entity as resolve_entity_knobs;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_stats_records::decision::adapter::to_q16;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::statistical::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::{
@@ -47,9 +47,9 @@ use medulla_index_types::entity_resolution::{
     decide_merge, identity_evidence, ApprovalRefusal, IdentityEvidence, MergeDecision,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::codes::ER_BELOW_THRESHOLD,
@@ -217,7 +217,7 @@ pub fn identity_premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let CandidateSource::Declared { options } = &request.candidates else {
         return Vec::new();
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let mut out = Vec::new();
     let provenance = || PremiseProvenance::Request {
         field: "candidates.options".to_string(),
@@ -582,7 +582,7 @@ fn first_declared_proposal(request: &DecideRequest) -> Option<String> {
 }
 
 fn family_abstention(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: String,
 ) -> Result<StatisticalOutcome, String> {
     Ok(StatisticalOutcome::Abstained {
@@ -643,7 +643,7 @@ fn review_params(
             evaluation.rejected,
         ));
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let outcomes: Vec<ReviewOutcome> = reviews.iter().map(|(_, outcome)| *outcome).collect();
     let window = usize::try_from(knobs.er_drift_window).map_err(invalid)?;
     let max_ppm = u32::try_from(knobs.er_drift_max_ppm).map_err(invalid)?;
@@ -704,7 +704,7 @@ pub async fn with_candidates(
             ));
         };
         let view = graph_vectors(state, verified.agent_id(), graph).await?;
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         let k = usize::try_from(knobs.er_candidate_k).map_err(invalid)?;
         let max_nodes = usize::try_from(knobs.er_index_max_nodes).map_err(invalid)?;
         check_tenants(options.as_slice(), &view)?;

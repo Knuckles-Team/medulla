@@ -20,10 +20,10 @@
 use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
-use medulla_work_types::work_item_read::WorkItemListRequest;
+use medulla_work_types_orchestration::work_item_read::WorkItemListRequest;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 /// One decoded WorkItem read.
@@ -65,7 +65,7 @@ pub enum WorkItemRead {
         work_item_id: String,
     },
     /// graph-os MEDULLA-5: one page of control leases.
-    ControlLeases(medulla_work_types::control_lease::ListControlLeasesRequest),
+    ControlLeases(medulla_work_types_orchestration::control_lease::ListControlLeasesRequest),
     /// graph-os MEDULLA-2: one native control lease.
     ControlLease {
         tenant: String,
@@ -77,11 +77,11 @@ pub enum WorkItemRead {
         gap_id: String,
     },
     /// EH-348: one page of Gaps.
-    Gaps(medulla_work_types::work_market::GapListRequest),
+    Gaps(medulla_work_types_orchestration::work_market::GapListRequest),
     /// MEDULLA-DURABLE-KERNEL-R820.3: the receipt of one attempt.
-    EffectReceipt(medulla_work_types::work_item_read::EffectRecordKey),
+    EffectReceipt(medulla_work_types_orchestration::work_item_read::EffectRecordKey),
     /// MEDULLA-DURABLE-KERNEL-R820.3: the admitted request of one attempt.
-    AdmittedRequest(medulla_work_types::work_item_read::EffectRecordKey),
+    AdmittedRequest(medulla_work_types_orchestration::work_item_read::EffectRecordKey),
     /// MEDULLA-DECISION-ENGINE-R133.7.3: one page of a stored recursive trace.
     /// `content_authorized` is whether the verified caller holds `trace:read-content`.
     TraceCritique {
@@ -122,7 +122,10 @@ pub async fn answer(
     read: WorkItemRead,
 ) -> Response {
     if let Err(denied) =
-        super::native_write_authority::require_carrier_tenant(read.tenant(), verified_tenant)
+        medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(
+            read.tenant(),
+            verified_tenant,
+        )
     {
         medulla_kernel::metrics::process().access_denied();
         return Response::err(req_id, denied);
@@ -135,12 +138,14 @@ pub async fn answer(
         limit,
     } = &read
     {
-        if let Err(invalid) = medulla_work_types::work_item_read::validate_work_item_transitions(
-            tenant,
-            work_item_id,
-            cursor.as_deref(),
-            *limit,
-        ) {
+        if let Err(invalid) =
+            medulla_work_types_orchestration::work_item_read::validate_work_item_transitions(
+                tenant,
+                work_item_id,
+                cursor.as_deref(),
+                *limit,
+            )
+        {
             return Response::err(req_id, invalid);
         }
     }
@@ -160,8 +165,9 @@ pub async fn answer(
 /// widening other read contracts.
 fn preserves_native_refusal(error: &str, checkpoint: bool, critique: bool) -> bool {
     error.split_once(": ").is_some_and(|(code, _)| {
-        code == medulla_types::contract::ServerErrorCode::RunAdmissionUnavailable.as_str()
-            || (checkpoint && code == medulla_types::contract::EngineErrorCode::Conflict.as_str())
+        code == medulla_types_contract::contract::ServerErrorCode::RunAdmissionUnavailable.as_str()
+            || (checkpoint
+                && code == medulla_types_contract::contract::EngineErrorCode::Conflict.as_str())
             || (critique && TRACE_CRITIQUE_CODES.contains(&code))
     })
 }
@@ -181,14 +187,14 @@ async fn serve_native(
     persistence: &Option<Arc<dyn PersistenceBackend>>,
     read: WorkItemRead,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::GapGet, result_contract::coordination::GapList,
-        result_contract::coordination::GetControlLease, result_contract::coordination::GetWorkItem,
-        result_contract::coordination::GetWorkItemOutcome,
-        result_contract::coordination::ListControlLeases,
-        result_contract::coordination::ListWorkItemTransitions,
-        result_contract::coordination::ListWorkItems,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::GapGet;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GapList;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetControlLease;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItem;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItemOutcome;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListControlLeases;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItemTransitions;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItems;
     let backend = persistence
         .as_ref()
         .and_then(|backend| backend.as_redb())
@@ -200,7 +206,7 @@ async fn serve_native(
             actor,
         } => {
             let actor = medulla_server_api::batch_compile::principal_fingerprint(&actor)?;
-            ResultPayload::of::<medulla_protocol_types::result_contract::coordination::GetRunWorkItem>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::GetRunWorkItem>(
                 backend
                     .read_run_work_item(graph, &tenant, &run_id, &actor)
                     .await?,
@@ -213,7 +219,7 @@ async fn serve_native(
         } => {
             let actor = medulla_server_api::batch_compile::principal_fingerprint(&actor)?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::GetSessionUsage,
+                medulla_protocol_types_result_contract::result_contract::coordination::GetSessionUsage,
             >(
                 backend
                     .read_session_usage(graph, &tenant, &context_id, &actor)
@@ -223,7 +229,7 @@ async fn serve_native(
         WorkItemRead::Checkpoint { request, actor } => {
             let actor = medulla_server_api::batch_compile::principal_fingerprint(&actor)?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::GetRunCheckpoint,
+                medulla_protocol_types_result_contract::result_contract::coordination::GetRunCheckpoint,
             >(backend.read_run_checkpoint(graph, request, &actor).await?)
         }
         WorkItemRead::CurrentPlan {
@@ -232,7 +238,7 @@ async fn serve_native(
             actor,
         } => {
             let actor = medulla_server_api::batch_compile::principal_fingerprint(&actor)?;
-            ResultPayload::of::<medulla_protocol_types::result_contract::coordination::GetCurrentPlan>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::GetCurrentPlan>(
                 backend
                     .read_current_plan(graph, &tenant, &run_id, &actor)
                     .await?,
@@ -283,12 +289,12 @@ async fn serve_native(
         }
         WorkItemRead::EffectReceipt(key) => {
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::GetEffectReceipt,
+                medulla_protocol_types_result_contract::result_contract::coordination::GetEffectReceipt,
             >(backend.read_effect_receipt(graph, key).await?)
         }
         WorkItemRead::AdmittedRequest(key) => {
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::GetAdmittedRequest,
+                medulla_protocol_types_result_contract::result_contract::coordination::GetAdmittedRequest,
             >(backend.read_admitted_request(graph, key).await?)
         }
         WorkItemRead::TraceCritique {
@@ -296,9 +302,9 @@ async fn serve_native(
             content_authorized,
         } => {
             let page_limit =
-                u32::try_from(medulla_server_api::knob_config::knobs().trace_critique_page_limit)
+                u32::try_from(medulla_server_api_knob_config::knob_config::knobs().trace_critique_page_limit)
                     .map_err(|error| error.to_string())?;
-            ResultPayload::of::<medulla_protocol_types::result_contract::coordination::TraceCritique>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::TraceCritique>(
                 backend
                     .read_trace_critique(graph, query, content_authorized, page_limit)
                     .await?,

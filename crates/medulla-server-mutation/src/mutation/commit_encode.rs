@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
 
 use super::{
     commit_finalize, commit_mutation_body_replay_response, compile_batch_and_encode_result,
@@ -16,7 +16,7 @@ use super::{
 pub(super) fn staged_commit_error(req_id: u64, error: &str) -> Response {
     Response::err(
         req_id,
-        medulla_protocol_types::error_registry::classify_refusal(
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
             "INTERNAL",
             "staged MutationBatch durable commit failed: ",
             error,
@@ -45,6 +45,15 @@ pub(super) fn diff_and_serialize_staged_mutation(
             )));
         }
     };
+    // MEDULLA-IDENTITY-R760.8: the one place every staged write (query, RDF, ingest, import,
+    // handler-applied) is a set of row operations, judged against the base image.
+    if let Err(refused) = super::row_write_guard::refuse_staged_governance_writes(
+        ctx,
+        base_snapshot_for_delta,
+        row_delta.operations(),
+    ) {
+        return Err(Box::new(Response::err(ctx.req_id, refused)));
+    }
     let state_msgpack = match row_delta.to_msgpack() {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -160,18 +169,23 @@ pub(super) async fn commit_staged_with_receipt(
         Err(response) => return *response,
     };
     let committed = match persistence
-        .commit_mutation_batch_state(
-            fname,
-            &batch,
-            state_msgpack,
-            Some(&result),
-            created_at_ms,
+        .commit_mutation_batch_state(StagedStateCommit {
+            graph_fname: fname,
+            batch: &batch,
+            authoritative_state_msgpack: state_msgpack,
+            result_msgpack: Some(&result),
+            committed_at_ms: created_at_ms,
             // The ORIGINAL method's policy-audited answer, captured before
             // `compile_methods` erased its identity into an opaque state receipt
             // (see `redb_store::commit_mutation_batch_inner`'s doc comment).
             // `TouchNodes` is the standing durable-but-unaudited example.
-            plan.audited,
-        )
+            audited: plan.audited,
+            // The ORIGINAL method's identity for the same reason: the staged delta
+            // re-expresses its graph writes as row operations, and the durable row
+            // applier judges the same-as guard against this origin, so the approval's
+            // own `owl:sameAs` edge commits (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+            origin_method: medulla_kernel::same_as_guard::approval_origin(method),
+        })
         .await
     {
         Ok(committed) => committed,
@@ -203,6 +217,7 @@ pub(super) async fn commit_staged_with_receipt(
         CommitFinalizeOptions {
             durability_already_committed: true,
             preserve_node_indexes: row_delta.preserves_node_derived_indexes(),
+            committed_version: source_version.checked_add(1),
         },
     )
     .await
@@ -348,9 +363,9 @@ pub(super) fn prepublish_success(core: &GraphCore, method: &Method) -> Option<Re
                     return None;
                 }
             };
-            match medulla_protocol_types::result_contract::transactions::BatchUpdateReport::decode(&result)
+            match medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdateReport::decode(&result)
                 .and_then(
-                    ResultPayload::of::<medulla_protocol_types::result_contract::transactions::BatchUpdate>,
+                    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdate>,
                 ) {
                 Ok(payload) => Some(payload),
                 Err(error) => {

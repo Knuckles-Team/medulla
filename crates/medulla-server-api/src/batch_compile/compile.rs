@@ -17,10 +17,12 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 
-use super::canonical::{domain_for, lower_canonical_operation, surface_for};
 use super::digest::principal_fingerprint;
-use super::terminal_outcome::lower_terminal_outcome_extensions;
 use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
+use medulla_server_api_knob_config::batch_compile::canonical::{
+    domain_for, lower_canonical_operation, surface_for,
+};
+use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
 mod finish_helpers;
 mod graph_source_dirty;
@@ -29,8 +31,100 @@ use finish_helpers::{
     memory_snapshot_intents, trust_flag_intents,
 };
 
+/// The scope's authoritative version, read without touching the serving projection.
+///
+/// [`authoritative_graph_version`] accounts a durable commit the projection missed, which
+/// WRITES the projection: a caller that does not hold the graph lock may run it between a
+/// writer's durable commit and its publication, and a reader then sees the version of a
+/// commit with the content of the one before. A caller that only compares or reports the
+/// version, and holds no lock, reads it here.
+pub async fn read_authoritative_graph_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph_fname: &str,
+    core: &GraphCore,
+) -> Result<u64, String> {
+    let projected_version = core.version();
+    match persistence.read_mutation_graph_version(graph_fname).await? {
+        Some(version) => Ok(version),
+        None if projected_version == 0 => Ok(0),
+        None => Err(format!(
+            "authoritative graph version is missing while the serving projection is at {projected_version}"
+        )),
+    }
+}
+
+/// [`authoritative_graph_version`] for a caller that does not already hold the graph lane: a
+/// background worker stamping a write from the authoritative version. The accounting read
+/// writes the projection, so it takes the lane first and never runs between a writer's
+/// durable commit and its publication. The lane is released before this returns; the caller
+/// stamps with the value and commits through the ordinary path, which takes the lane itself.
+/// `graph` is the logical name (the lane's key); the durable read uses its sanitized file name.
+pub async fn locked_authoritative_graph_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    core: &GraphCore,
+) -> Result<u64, String> {
+    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    authoritative_graph_version(persistence, &medulla_kernel::persist::sanitize(graph), core).await
+}
+
+/// Publish a durable commit made WITHOUT a receipt (a maintenance batch whose writer returns
+/// none) at the version it made authoritative. THE CALLER HOLDS THE GRAPH LOCK and has just
+/// committed: the durable version is re-read and the serving projection is brought to exactly
+/// it, never past it. A missing durable version row publishes the next version, as before.
+pub async fn publish_committed_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph_fname: &str,
+    core: &GraphCore,
+) {
+    match persistence.read_mutation_graph_version(graph_fname).await {
+        Ok(Some(version)) => {
+            core.mark_dirty_at(version);
+        }
+        _ => core.mark_dirty(),
+    }
+}
+
+/// Commit one capacity-ledger mutation of `graph` and publish it. The commit admits a
+/// maintenance batch in the graph's scope, so it runs under the graph lane and the serving
+/// projection is brought to the version the batch made authoritative before the lane is
+/// released. Publishing at an unchanged version (a replayed or refused lease) is a no-op
+/// apart from retiring caches. A graph that is not resident has no projection to publish.
+pub async fn commit_capacity_lease_published(
+    state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    method: medulla_protocol_types::protocol::Method,
+) -> Result<Vec<u8>, String> {
+    let core = state
+        .read()
+        .await
+        .registry
+        .get(graph)
+        .map(|entry| Arc::clone(&entry.core));
+    commit_capacity_lease_publishing(persistence, graph, core.as_deref(), method).await
+}
+
+/// [`commit_capacity_lease_published`] for a caller that already holds the graph's core.
+pub async fn commit_capacity_lease_publishing(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    core: Option<&GraphCore>,
+    method: medulla_protocol_types::protocol::Method,
+) -> Result<Vec<u8>, String> {
+    let fname = medulla_kernel::persist::sanitize(graph);
+    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let receipt = persistence.commit_capacity_lease(&fname, method).await?;
+    if let Some(core) = core {
+        publish_committed_version(persistence, &fname, core).await;
+    }
+    Ok(receipt)
+}
+
 /// Resolve the current graph version without treating RAM as a substitute for a
-/// missing durable authority. Version zero is the sole implicit bootstrap state;
+/// missing durable authority. THE CALLER HOLDS THE GRAPH LOCK: accounting a durable
+/// commit writes the projection (see [`read_authoritative_graph_version`] for the read
+/// that does not). Version zero is the sole implicit bootstrap state;
 /// once RAM has advanced, the durable version row must exist. A durable version
 /// ahead of RAM is accounted into the serving projection; RAM ahead of the
 /// durable version is refused.
@@ -50,7 +144,8 @@ pub async fn authoritative_graph_version(
             Ok(version)
         }
         Some(version) => Err(format!(
-            "authoritative graph version {version} does not match the serving projection {projected_version}"
+            "{}: authoritative graph version {version} does not match the serving projection {projected_version}",
+            medulla_types_contract::contract::ServerErrorCode::ServingProjectionAhead.as_str()
         )),
         None if projected_version == 0 => Ok(0),
         None => Err(format!(
@@ -112,7 +207,7 @@ pub struct CompileBatch<'a> {
     /// `mutation_replay_nonces` rows be the SINGLE anti-replay authority for a
     /// mutation, instead of the per-node `RedbReplayLedger` deciding the same
     /// question a second time.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// The verified caller. Never written to a durable row raw: it is
     /// fingerprinted into the outbox `actor` header and into the envelope's
     /// `authority.actor`, which is what the stable replay identity compares.
@@ -165,17 +260,31 @@ pub fn compile_methods_with_source_dirty(
 ) -> Result<MutationBatch, String> {
     // MEDULLA-DECISION-ENGINE-R173.8: a caller's write of `editStatus` is refused before
     // any operation is compiled.
-    crate::mutation_batch::edit_status::refuse_direct_edit_status_all(&methods, ctx.status_writer)?;
+    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(
+        &methods,
+        ctx.status_writer,
+    )?;
     // MEDULLA-IDENTITY-R023.9: typed principal metadata is admitted, owner-stamped and
     // refused here, before any operation is compiled or committed.
-    let methods = crate::mutation_batch::identity_metadata::admit_all(
+    let methods = medulla_server_api_knob_config::mutation_batch::identity_metadata::admit_all(
         methods,
-        &crate::mutation_batch::identity_metadata::MetadataCaller {
+        &medulla_server_api_knob_config::mutation_batch::identity_metadata::MetadataCaller {
             principal: ctx.principal,
             tenant: ctx.tenant,
         },
     )
     .map_err(|refusal| refusal.to_string())?;
+    // MEDULLA-IDENTITY-R727.2: a node a verified writer creates carries the writer's tenant
+    // and owner, stamped once here for every writer.
+    let methods = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_all(
+        methods,
+        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.principal,
+            tenant: ctx.tenant,
+            owner:
+                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
     // MEDULLA-FINANCE-PRIMITIVES-R011.2.1: an alert's outbox fact is built here, from
     // the very method that commits its event node, so both share one batch.
@@ -644,6 +753,7 @@ fn finish_batch(
     )?;
     let envelope = compiled_envelope(&ctx, &identity, &actor, &principal, &operations, &outbox)?;
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: ctx.batch_id.to_string(),
         envelope,
@@ -706,7 +816,7 @@ fn compiled_envelope(
             idempotency_key: ctx.idempotency_key,
             nonce: ctx
                 .attempt_nonce
-                .unwrap_or_else(medulla_types::contract::Nonce::minted),
+                .unwrap_or_else(medulla_types_contract::contract::Nonce::minted),
             now_ms: ctx.created_at_ms,
         },
         operation,
@@ -726,18 +836,22 @@ fn compiled_envelope(
 /// `medulla_protocol_types::mutation_batch::method_schema_id`, which the computed catalog also
 /// follows, so the two cannot disagree.
 fn method_schema_digest(
-    method: &medulla_types::contract::MethodId,
-) -> Result<medulla_types::contract::Digest256, String> {
+    method: &medulla_types_contract::contract::MethodId,
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     match medulla_capabilities::method_schema(method.as_str()) {
-        Some((_, digest)) => Ok(medulla_types::contract::Digest256::from_bytes(digest)),
+        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(
+            digest,
+        )),
         None => medulla_protocol_types::mutation_batch::reserved_method_schema_digest(method),
     }
 }
 
 /// The contract catalog digest every identity minted by this engine binds.
-fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, String> {
-    medulla_types::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())
-        .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
+fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest256, String> {
+    medulla_types_contract::contract::Digest256::parse(
+        medulla_capabilities::contract_catalog_digest(),
+    )
+    .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
 }
 
 /// The digest of the policy this batch was admitted under.
@@ -747,16 +861,16 @@ fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, Strin
 /// -- so a policy change moves the identity and conflicts a reused idempotency
 /// key, which is what RF-RULING-004 means by "a changed policy conflicts".
 pub fn effective_policy_digest(
-    method: &medulla_types::contract::MethodId,
+    method: &medulla_types_contract::contract::MethodId,
     operations: &[MutationOperation],
-) -> Result<medulla_types::contract::Digest256, String> {
-    let mut folded = medulla_types::contract::Digest256::framed(
+) -> Result<medulla_types_contract::contract::Digest256, String> {
+    let mut folded = medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy-methods/v1",
         &[method.as_str().as_bytes()],
     )?;
     for operation in operations {
         let policy = medulla_capabilities::policy(&operation.method);
-        folded = medulla_types::contract::Digest256::framed(
+        folded = medulla_types_contract::contract::Digest256::framed(
             b"eg/effective-policy-method/v1",
             &[
                 folded.as_bytes(),
@@ -765,7 +879,7 @@ pub fn effective_policy_digest(
             ],
         )?;
     }
-    medulla_types::contract::Digest256::framed(
+    medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy/v1",
         &[
             policy_revision().as_bytes(),
@@ -1106,5 +1220,166 @@ mod tests {
             batch.outbox[0].headers.get("scope_sha256"),
             Some(&expected_scope)
         );
+    }
+}
+
+#[cfg(test)]
+mod interleaving_tests {
+    use super::*;
+    use medulla_protocol_types::protocol::Method;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tokio::sync::Notify;
+
+    /// A persistence stub whose maintenance commit advances the durable scope version and then
+    /// parks inside the commit until the test lets it return, so the test decides exactly what
+    /// runs between a commit's durable step and its publication.
+    struct ParkedCommit {
+        durable: AtomicU64,
+        committed: Notify,
+        proceed: Notify,
+        park: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl PersistenceBackend for ParkedCommit {
+        async fn read_mutation_graph_version(
+            &self,
+            _graph_fname: &str,
+        ) -> Result<Option<u64>, String> {
+            Ok(Some(self.durable.load(Ordering::SeqCst)))
+        }
+
+        async fn commit_capacity_lease(
+            &self,
+            _graph_fname: &str,
+            _method: Method,
+        ) -> Result<Vec<u8>, String> {
+            self.durable.fetch_add(1, Ordering::SeqCst);
+            if self.park {
+                self.committed.notify_one();
+                self.proceed.notified().await;
+            }
+            Ok(Vec::new())
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    fn fake(park: bool) -> Arc<ParkedCommit> {
+        Arc::new(ParkedCommit {
+            durable: AtomicU64::new(0),
+            committed: Notify::new(),
+            proceed: Notify::new(),
+            park,
+        })
+    }
+
+    fn remove() -> Method {
+        Method::RemoveNode {
+            node_id: "x".into(),
+        }
+    }
+
+    /// A reader that accounts the authoritative version takes the graph lane first. While a
+    /// maintenance commit is between its durable step and its publication the reader waits,
+    /// so the commit is counted once, at its own version, and never twice.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn an_accounting_reader_cannot_run_between_a_maintenance_commit_and_its_publication() {
+        let backend = fake(true);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = Arc::new(GraphCore::new());
+        let writer = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                commit_capacity_lease_publishing(&persistence, "g", Some(&*core), remove()).await
+            })
+        };
+        backend.committed.notified().await;
+        assert_eq!(backend.durable.load(Ordering::SeqCst), 1);
+        assert_eq!(core.version(), 0, "the commit is durable and unpublished");
+        let reader = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                let _lane =
+                    medulla_server_api_knob_config::routed_write_coalescer::lock_graph("g").await;
+                authoritative_graph_version(&persistence, "g", &core).await
+            })
+        };
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !reader.is_finished(),
+            "the accounting reader waits for the graph lane the commit holds"
+        );
+        backend.proceed.notify_one();
+        writer.await.unwrap().expect("the commit succeeds");
+        assert_eq!(reader.await.unwrap().expect("the read agrees"), 1);
+        assert_eq!(core.version(), 1, "counted once, at the commit's version");
+    }
+
+    /// A background worker stamps a write from the authoritative version while a writer
+    /// holds the graph lane between its durable commit and its publication. The worker's
+    /// accounting read must wait for the lane: it must not advance the serving projection
+    /// during the held commit, and the commit is counted once, at its own version, when the
+    /// writer publishes. Without the lane the read accounts the durable commit at once, the
+    /// projection moves while the writer still holds the lane, and a writer that then counts
+    /// "next" lands one version past the authority.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn a_workers_version_read_during_a_held_commit_does_not_advance_the_projection() {
+        let backend = fake(true);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = Arc::new(GraphCore::new());
+        let writer = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                commit_capacity_lease_publishing(&persistence, "g", Some(&*core), remove()).await
+            })
+        };
+        backend.committed.notified().await;
+        assert_eq!(backend.durable.load(Ordering::SeqCst), 1);
+        assert_eq!(core.version(), 0, "the commit is durable and unpublished");
+        let worker = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                locked_authoritative_graph_version(&persistence, "g", &core).await
+            })
+        };
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !worker.is_finished(),
+            "the worker's read ran while a writer held the lane"
+        );
+        assert_eq!(
+            core.version(),
+            0,
+            "the worker's read advanced the projection during the held commit"
+        );
+        backend.proceed.notify_one();
+        writer.await.unwrap().expect("the commit succeeds");
+        assert_eq!(worker.await.unwrap().expect("the read agrees"), 1);
+        assert_eq!(core.version(), 1, "counted once, at the commit's version");
+    }
+
+    /// Two maintenance commits one after the other publish versions 1 and 2, each at its own
+    /// version; a commit whose durable version the projection already holds changes nothing.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn consecutive_maintenance_commits_publish_each_at_its_version() {
+        let backend = fake(false);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = GraphCore::new();
+        for expected in 1..=2u64 {
+            commit_capacity_lease_publishing(&persistence, "g", Some(&core), remove())
+                .await
+                .expect("the commit succeeds");
+            assert_eq!(core.version(), expected);
+        }
+        publish_committed_version(&persistence, "g", &core).await;
+        assert_eq!(core.version(), 2, "a second publication of 2 stays at 2");
     }
 }

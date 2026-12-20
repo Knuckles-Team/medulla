@@ -427,7 +427,8 @@ class TestDeltaReadParity:
     def test_deltalake_version_reflects_both_commits(self, lake_fixture):
         dt = DeltaTable(lake_fixture["location"])
         assert dt.version() == 1, "CREATE=version 0, APPEND=version 1"
-        assert len(dt.history()) == 2
+        # `history()` is a list in older readers and an iterator in newer ones.
+        assert len(list(dt.history())) == 2
 
     @_SKIP_DELTALAKE
     def test_deltalake_reads_all_rows_across_both_commits(self, lake_fixture):

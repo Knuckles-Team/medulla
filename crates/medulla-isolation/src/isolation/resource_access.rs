@@ -6,7 +6,7 @@
 //! roles), the resource, the protocol and the operation means no access.
 
 use super::*;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_identity_core_types::acl::ResourceAccessDecision,
     medulla_identity_core_types::acl::ResourceGrantSubject,

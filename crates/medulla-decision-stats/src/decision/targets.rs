@@ -60,7 +60,7 @@ mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::dataset::LabelSource;
     use medulla_decision_statistical_types::decision::UnitRationalWire;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn rational(n: u64, d: u64) -> UnitRationalWire {
         UnitRationalWire::new(n, d).expect("test rational")

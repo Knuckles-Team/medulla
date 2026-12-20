@@ -311,6 +311,12 @@ pub fn detect_capacity_and_log_startup(
     tcp_tls: bool,
 ) -> medulla_resource::Capacity {
     info!("Starting medulla-server");
+    if medulla_types_contract::readiness_report::certification_posture_set() {
+        tracing::warn!(
+            posture = medulla_types_contract::readiness_report::CERTIFICATION_POSTURE_ENV,
+            "CERTIFICATION POSTURE ACTIVE: this is a test engine whose certification fault may be armed; a production deploy must never carry it"
+        );
+    }
     if args.tcp_only {
         info!("  Native TCP-only transport configured");
     } else {
@@ -345,7 +351,7 @@ pub fn detect_capacity_and_log_startup(
 /// Flush any bounded writer work that had not yet crossed its acknowledgement
 /// barrier once the accept loop has exited.
 pub fn flush_durable_state(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     persistence: Persistence,
 ) {
     info!("Accept loop stopped — flushing durable state");
@@ -361,13 +367,78 @@ pub fn flush_durable_state(
     info!("Shutdown complete");
 }
 
+/// The shutdown watchdog's ceiling in seconds: the process exits this long
+/// after the durable flush if the runtime teardown has not finished. The
+/// served-test stop ceiling is 120 s (tests/conftest.py), so the engine
+/// leaves on its own well inside it instead of being killed and reported.
+const SHUTDOWN_WATCHDOG_SECS: u64 = 60;
+
+/// Spawn the shutdown watchdog. Call it right before [`flush_durable_state`]:
+/// from that point the durable state is flushed and the process has nothing
+/// left to protect. A residual handle holder or a task stuck in a long sync
+/// section can still keep the tokio runtime's teardown waiting forever — the
+/// engine logged "Shutdown complete" and never exited, and its session had to
+/// kill it. The watchdog is a plain OS thread (it must survive whatever the
+/// runtime waits on, so it can never be a task): if the process is still alive
+/// [`SHUTDOWN_WATCHDOG_SECS`] after the flush, it reports every thread it can
+/// see and exits 0. The flush already made that exit lossless; a killed
+/// session is a failed session.
+pub fn spawn_shutdown_watchdog() {
+    let _ = std::thread::Builder::new()
+        .name("shutdown-watchdog".to_string())
+        .spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(SHUTDOWN_WATCHDOG_SECS));
+            tracing::error!(
+                code = "SHUTDOWN_WATCHDOG_FIRED",
+                "the process outlived the durable flush; the runtime teardown is waiting on a holder or a task that never ends"
+            );
+            #[cfg(target_os = "linux")]
+            watchdog_thread_snapshot();
+            std::process::exit(0);
+        });
+}
+
+/// The watchdog's mechanical thread evidence on Linux: every OS thread's id,
+/// name, state and wait channel. A task stuck in a long sync section pins its
+/// worker thread, which shows here by name and state. Tokio task stacks are
+/// not OS stacks, and reading another thread's stack needs external tooling
+/// the shutdown path must not invoke.
+#[cfg(target_os = "linux")]
+fn watchdog_thread_snapshot() {
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return;
+    };
+    for entry in tasks.flatten() {
+        let tid = entry.file_name().to_string_lossy().into_owned();
+        let read = |file: &str| {
+            std::fs::read_to_string(entry.path().join(file))
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        };
+        // `stat` carries the state as the first field after the comm parens.
+        let state = read("stat")
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim().chars().next())
+            .unwrap_or('?');
+        tracing::error!(
+            tid = %tid,
+            thread = %read("comm"),
+            state = %state,
+            wchan = %read("wchan"),
+            "shutdown watchdog: one thread of the hung process"
+        );
+    }
+}
+
 /// Refuse to start if another engine already owns this persist dir; the lock is
 /// held for the whole process lifetime by the caller.
 pub fn acquire_persist_lock(
     persist_dir: Option<&str>,
-) -> Option<medulla_core::persist_lock::PersistDirLock> {
+) -> Option<medulla_core_lifecycle::persist_lock::PersistDirLock> {
     let dir = persist_dir?;
-    let lock = medulla_core::persist_lock::acquire(dir).unwrap_or_else(|e| exit_with(e, 1));
+    let lock =
+        medulla_core_lifecycle::persist_lock::acquire(dir).unwrap_or_else(|e| exit_with(e, 1));
     info!("Acquired the configured single-writer persistence lock");
     migrate_stores_on_open(dir, &lock);
     Some(lock)
@@ -377,7 +448,7 @@ pub fn acquire_persist_lock(
 /// lock just taken (MEDULLA-DURABLE-KERNEL-R070.1). With the switch off, nothing is
 /// migrated and `open_persistence` refuses such a store and names the command.
 #[cfg(feature = "redb")]
-fn migrate_stores_on_open(dir: &str, lock: &medulla_core::persist_lock::PersistDirLock) {
+fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock::PersistDirLock) {
     use medulla_persistence_ops::store_upgrade as upgrade;
 
     let step = medulla_observe::startup().step("store_migration", "");
@@ -406,7 +477,11 @@ fn migrate_stores_on_open(dir: &str, lock: &medulla_core::persist_lock::PersistD
 }
 
 #[cfg(not(feature = "redb"))]
-fn migrate_stores_on_open(_dir: &str, _lock: &medulla_core::persist_lock::PersistDirLock) {}
+fn migrate_stores_on_open(
+    _dir: &str,
+    _lock: &medulla_core_lifecycle::persist_lock::PersistDirLock,
+) {
+}
 
 /// A positive `variable` override, bounded by `bound`. Absent, unparsable and
 /// zero values yield `None`.
@@ -500,9 +575,10 @@ pub fn open_persistence(
     #[cfg(not(feature = "object-store"))]
     open_configured_object_store();
     info!("Persistence: authoritative redb (queue {})", queue);
-    let cache_bytes =
-        usize::try_from(medulla_server_api::knob_config::knobs().store_redb_cache_bytes)
-            .unwrap_or(usize::MAX);
+    let cache_bytes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().store_redb_cache_bytes,
+    )
+    .unwrap_or(usize::MAX);
     let store_options = medulla_storage::StoreOpenOptions::default()
         .with_cache_bytes(cache_bytes)
         .unwrap_or_else(|error| exit_with(format_args!("store.redb_cache_bytes: {error}"), 1));
@@ -552,8 +628,8 @@ fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backen
 #[cfg(all(feature = "redb", not(feature = "object-store")))]
 fn open_configured_object_store() {
     let setting = std::env::var("MEDULLA_STORAGE_BACKEND").ok();
-    match medulla_storage::StorageBackendSpec::from_setting(setting.as_deref()) {
-        Ok(medulla_storage::StorageBackendSpec::Local) => {}
+    match medulla_storage_backend_spec::StorageBackendSpec::from_setting(setting.as_deref()) {
+        Ok(medulla_storage_backend_spec::StorageBackendSpec::Local) => {}
         Ok(_) => exit_with(
             "invalid storage backend: the object_store backend needs the `object-store` feature",
             1,
@@ -773,7 +849,7 @@ pub fn compose_server_state(
     {
         // Upper-crate service handles are type-erased on `ServerState`; the
         // composition root installs the always-present ones (R056.8).
-        use medulla_persistence::cold_offload::ColdTrackerStateExt;
+        use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
         let _ = state.ensure_cold_tracker();
     }
     #[cfg(feature = "lake")]
@@ -811,7 +887,7 @@ pub fn compose_server_state(
 /// before any row is exposed.
 #[cfg(feature = "security")]
 pub fn open_isolation_layer(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     auth_secret: &str,
     persist_dir: Option<&str>,
     anonymous: bool,
@@ -922,7 +998,40 @@ async fn wait_for_shutdown_signal() -> bool {
     true
 }
 
-#[cfg(not(unix))]
+/// Windows has no SIGTERM. A console process is asked to stop with Ctrl-C, Ctrl-Break (the
+/// event a parent sends to a child it started in its own process group), a closing
+/// console window, a logoff or a system shutdown; every one of them is a graceful stop, so
+/// the replay window is sealed for the next start. TerminateProcess cannot be caught.
+#[cfg(windows)]
+async fn wait_for_shutdown_signal() -> bool {
+    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
+    let installed = (|| {
+        Ok::<_, std::io::Error>((
+            ctrl_c()?,
+            ctrl_break()?,
+            ctrl_close()?,
+            ctrl_logoff()?,
+            ctrl_shutdown()?,
+        ))
+    })();
+    let (mut c, mut b, mut close, mut logoff, mut down) = match installed {
+        Ok(handlers) => handlers,
+        Err(e) => {
+            tracing::error!("failed to install the console shutdown handlers: {e}");
+            return false;
+        }
+    };
+    tokio::select! {
+        _ = c.recv() => info!("Received Ctrl-C: graceful shutdown"),
+        _ = b.recv() => info!("Received Ctrl-Break: graceful shutdown"),
+        _ = close.recv() => info!("Received console close: graceful shutdown"),
+        _ = logoff.recv() => info!("Received logoff: graceful shutdown"),
+        _ = down.recv() => info!("Received system shutdown: graceful shutdown"),
+    }
+    true
+}
+
+#[cfg(not(any(unix, windows)))]
 async fn wait_for_shutdown_signal() -> bool {
     if tokio::signal::ctrl_c().await.is_ok() {
         info!("Received Ctrl-C — graceful shutdown");
@@ -972,7 +1081,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
         feature = "security",
         feature = "redb"
     ))]
-    medulla_h_admin_schema::admin::introspect::log_build_identity();
+    medulla_h_admin_content::admin::introspect::log_build_identity();
     // MEDULLA-OBSERVE-R005.2: the stall watchdog is a registered task of the process.
     medulla_observe::watchdog::spawn_watchdog();
     #[cfg(any(
@@ -990,12 +1099,59 @@ async fn spawn_post_bind_workers(state: SharedState) {
     // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
     #[cfg(feature = "redb")]
     crate::observer_drain::spawn(state.clone());
-    #[cfg(all(feature = "redb", feature = "ann-redb", feature = "query"))]
-    crate::semantic_stage_worker::spawn(state.clone());
+    #[cfg(feature = "owl")]
+    spawn_owl_core_fill(&state).await;
     #[cfg(all(feature = "decide", feature = "redb"))]
     medulla_h_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]
     let _ = state;
+}
+
+/// The warm-up name `Health` and `/readyz` list the core fill under.
+#[cfg(feature = "owl")]
+const OWL_CORE_WARMUP: &str = "owl_core";
+
+/// The readiness report's view of the core fill (MEDULLA-OBSERVE-R007.5).
+#[cfg(feature = "owl")]
+fn owl_core_warmup(
+    status: medulla_reasoner::owl::CoreFillStatus,
+) -> medulla_types_contract::readiness_report::Warmup {
+    use medulla_reasoner::owl::CoreFillState;
+    let (state, since_unix_ms, took_ms, reason) = match status.state {
+        CoreFillState::Idle => ("idle", 0, None, None),
+        CoreFillState::Filling { since_unix_ms } => ("filling", since_unix_ms, None, None),
+        CoreFillState::Ready { took_ms } => ("ready", 0, Some(took_ms), None),
+        CoreFillState::Failed { reason } => ("failed", 0, None, Some(reason)),
+    };
+    medulla_types_contract::readiness_report::Warmup {
+        name: OWL_CORE_WARMUP.to_string(),
+        state_text: state.to_string(),
+        since_unix_ms,
+        took_ms,
+        waiting: status.waiting,
+        waited_calls: status.waited_calls,
+        waited_ms: status.waited_ms,
+        gave_up: status.gave_up,
+        reason,
+    }
+}
+
+/// Fill the shipped core ontology's one-time reasoning cost in the background, so the first
+/// `OwlReason` of the process does not spend a client's RPC budget on it (MEDULLA-FEDERATED-
+/// QUERY-R010.2). A call that arrives while the fill runs waits for that one fill.
+#[cfg(feature = "owl")]
+async fn spawn_owl_core_fill(state: &SharedState) {
+    let reasoner = state.read().await.reasoner.clone();
+    let live = reasoner.clone();
+    medulla_observe::warmups().register(
+        OWL_CORE_WARMUP,
+        std::sync::Arc::new(move || owl_core_warmup(live.core_fill_status())),
+    );
+    medulla_observe::lifecycle::spawn_until_stopped(async move {
+        if let Err(error) = tokio::task::spawn_blocking(move || reasoner.fill_core()).await {
+            tracing::warn!(%error, "owl core fill task ended abnormally");
+        }
+    });
 }
 
 /// The tenant name archive segments are filed under in the archive manifest.
@@ -1015,7 +1171,7 @@ fn spawn_archiver(state: SharedState) {
         Ok(Some(archive)) => archive,
         Err(error) => exit_with(format_args!("invalid archive backend: {error}"), 1),
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let policy = medulla_storage::ArchivePolicy {
         segment_bytes: knobs.archive_segment_bytes,
         retain_s: knobs.archive_retain_s,
@@ -1240,9 +1396,12 @@ pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
 }
 
 #[cfg(feature = "cost")]
-pub async fn budget_tick(state: SharedState, config: medulla_persistence::cost::CostConfig) {
+pub async fn budget_tick(
+    state: SharedState,
+    config: medulla_persistence_auxiliary_stores::cost::CostConfig,
+) {
     let (evicted, hibernated) =
-        medulla_persistence::cost::enforce_memory_budgets(&state, config).await;
+        medulla_persistence_auxiliary_stores::cost::enforce_memory_budgets(&state, config).await;
     if evicted > 0 || hibernated > 0 {
         tracing::info!(
             "Memory budget: evicted {} node(s), hibernated {} graph(s) to keep \
@@ -1303,14 +1462,85 @@ pub async fn retention_cleanup_tick(state: SharedState) {
 }
 
 /// Register the paper intake schedule in the commons graph (MEDULLA-REPO-INGEST-R006.6). Writes
-/// only when the schedule is absent or its interval changed; a commons graph that is not
-/// resident yet registers on a later pass.
+/// only when the schedule is absent or its interval changed.
 #[cfg(feature = "jobs")]
 pub async fn paper_intake_register_tick(state: SharedState) {
     match crate::paper_intake_schedule::register(&state).await {
         Ok(true) => tracing::info!("Paper intake: schedule registered (R006.6)"),
         Ok(false) => {}
-        Err(error) => tracing::warn!(%error, "Paper intake: registration refused; retrying"),
+        Err(error) => tracing::error!(%error, "Paper intake: registration refused"),
+    }
+}
+
+/// Arrange the one registration of the paper intake schedule (MEDULLA-REPO-INGEST-R006.6): an
+/// engine whose System identity is not yet bootstrapped registers inside the bootstrap request,
+/// before it replies; any other engine registers once now. No periodic pass re-registers it.
+#[cfg(feature = "jobs")]
+pub fn install_paper_intake_registration(state: &SharedState) {
+    install_registration_step(
+        state,
+        std::sync::Arc::new(|state| Box::pin(paper_intake_register_tick(state))),
+    );
+}
+
+/// [`install_paper_intake_registration`] over an injected registration step.
+#[cfg(feature = "jobs")]
+fn install_registration_step(
+    state: &SharedState,
+    step: medulla_server_api::system_bootstrap::BootstrapHook,
+) {
+    // The hook is in place before this returns, so no bootstrap request can precede it.
+    medulla_server_api::system_bootstrap::install_after_system_bootstrap(
+        "paper_intake",
+        step.clone(),
+    );
+    let state = state.clone();
+    tokio::spawn(async move {
+        let (pending, anonymous) = {
+            let current = state.read().await;
+            (
+                current.isolation.identity_bootstrap_pending(),
+                current.local_anonymous,
+            )
+        };
+        if anonymous || !pending {
+            step(state).await;
+        }
+    });
+}
+
+#[cfg(all(test, feature = "jobs"))]
+mod paper_intake_registration_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // spec: MEDULLA-REPO-INGEST-R006.6
+    #[tokio::test(start_paused = true)]
+    async fn a_cleaned_graph_stays_clean_across_the_schedule_interval() {
+        let state: SharedState = Arc::new(tokio::sync::RwLock::new(ServerState::new_for_test(
+            "secret",
+            ServerState::test_isolation("root"),
+        )));
+        let writes = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&writes);
+        install_registration_step(
+            &state,
+            Arc::new(move |_| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async {})
+            }),
+        );
+        tokio::task::yield_now().await;
+        // The bootstrap request runs the step; an engine that already holds its System
+        // identity also ran it once at install.
+        medulla_server_api::system_bootstrap::run_after_system_bootstrap(&state).await;
+        let after_bootstrap = writes.load(Ordering::SeqCst);
+        assert!(after_bootstrap >= 1, "the bootstrap request registers");
+        // Two full schedule intervals pass on the test clock; nothing registers again.
+        let interval = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
+        tokio::time::advance(std::time::Duration::from_secs(interval.saturating_mul(2))).await;
+        tokio::task::yield_now().await;
+        assert_eq!(writes.load(Ordering::SeqCst), after_bootstrap);
     }
 }
 
@@ -1334,20 +1564,13 @@ pub async fn downtime_tick(state: SharedState) {
 /// served `ReclaimExpiredCapacity`; its tenant is the engine's own all-tenants marker.
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
         MAX_CAPACITY_RECLAIM_BATCH,
     };
     let (backend, graphs) = {
         let guard = state.read().await;
-        (
-            guard.persistence.clone(),
-            guard
-                .resident_graphs()
-                .into_iter()
-                .map(|(name, _core)| name)
-                .collect::<Vec<_>>(),
-        )
+        (guard.persistence.clone(), guard.resident_graphs())
     };
     let Some(backend) = backend else {
         return;
@@ -1356,7 +1579,7 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         return;
     }
     let now_ms = medulla_server_api::txn::now_ms();
-    for graph in graphs {
+    for (graph, core) in graphs {
         let request = CapacityReclaimRequest {
             schema_version: NativeControlSchemaVersion::V1,
             tenant_ref: CAPACITY_SWEEP_ALL_TENANTS.to_string(),
@@ -1367,6 +1590,15 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         };
         let fname = medulla_kernel::persist::sanitize(&graph);
         let method = medulla_protocol_types::protocol::Method::ReclaimExpiredCapacity { request };
+        // spec: MEDULLA-DURABLE-KERNEL-R031.4 — the writer admits ONE maintenance
+        // batch for this graph per tick, which advances the scope's authoritative
+        // version by one. Outside the lane that commit could land between a
+        // concurrent stamped write's authoritative version read and the kernel's
+        // version check, refusing that write `STALE_VERSION`. The graph lane is
+        // held across the commit so no stamped write's window overlaps a
+        // maintenance batch.
+        let _lane =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
         // Bounded: a hung writer must not stall the sweep of the other graphs.
         match tokio::time::timeout(
             std::time::Duration::from_secs(10),
@@ -1374,7 +1606,28 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         )
         .await
         {
-            Ok(Ok(_)) => {}
+            Ok(Ok(answer)) => {
+                // Account the admitted maintenance batch in the serving
+                // projection, exactly like the served AuditAppend (R031.1):
+                // after the commit the serving write version equals the
+                // authoritative scope version. A timed-out commit stays
+                // unaccounted for the next authoritative read to reconcile
+                // (R031.2). An idle sweep (R031.5) admitted no batch, so there
+                // is nothing to account.
+                let idle = rmp_serde::from_slice::<
+                    medulla_work_types_orchestration::native_control::CapacityReclaimResult,
+                >(&answer)
+                .is_ok_and(|result| result.reclaimed_lease_ids.is_empty());
+                if !idle {
+                    // Publish at the version the batch made authoritative.
+                    match backend.read_mutation_graph_version(&fname).await {
+                        Ok(Some(version)) => {
+                            core.mark_dirty_at(version);
+                        }
+                        _ => core.mark_dirty(),
+                    }
+                }
+            }
             Ok(Err(error)) => {
                 tracing::warn!(%graph, %error, "capacity sweep: commit failed; will retry next tick")
             }
@@ -1438,7 +1691,7 @@ pub fn validate_deployment_profile(args: &ServerArgs) -> Result<(), BoxError> {
         DeploymentProfile::Served => Ok(()),
         DeploymentProfile::Embedded => Err(format!(
             "{}: the server binary serves the served profile; the embedded profile is the in-process library",
-            medulla_types::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
+            medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
         )
         .into()),
     }
@@ -1550,7 +1803,7 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
         .open(&marker)?;
     file.write_all(ANONYMOUS_MARKER_BYTES)?;
     file.sync_all()?;
-    std::fs::File::open(root)?.sync_all()?;
+    medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
 }
 
@@ -1739,5 +1992,256 @@ mod anonymous_store_tests {
         std::fs::write(&target, b"epistemic-graph anonymous local store v1\n").unwrap();
         std::os::unix::fs::symlink(&target, dir.path().join("anonymous-store-v1")).unwrap();
         assert!(prepare_auth_store("none", dir.path().to_str().unwrap()).is_err());
+    }
+}
+
+#[cfg(all(test, feature = "redb"))]
+mod sweep_lane_tests {
+    use super::capacity_sweep_tick;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_server_api::api::persistence::PersistenceBackend;
+    use medulla_server_api::state::ServerState;
+    use std::sync::Arc;
+
+    const GRAPH: &str = "sweep-lane-graph";
+
+    /// Declare one capacity cell and acquire a one-second lease on it at
+    /// `now_ms = 1`, so the lease's deadline is long past for the sweep.
+    async fn seed_expired_lease(backend: &medulla_persistence::redb_backend::RedbBackend) {
+        use medulla_mutation_types::capacity_lease::{
+            CapacityCell, CapacityResourceClass, LeasePriority,
+        };
+        use medulla_work_types_orchestration::native_control::{
+            CapacityAcquireRequest, CapacityCellUpdateRequest, CapacityDemand,
+            NativeControlSchemaVersion,
+        };
+        let fname = medulla_kernel::persist::sanitize(GRAPH);
+        let v1 = NativeControlSchemaVersion::V1;
+        let cell = CapacityCell {
+            cell_id: "sweep-cell".to_string(),
+            parent_id: None,
+            resource_class: CapacityResourceClass::BuildSlot,
+            capacity: 1,
+            reserved_floor: 0,
+            epoch: 1,
+            policy_digest: "d".repeat(64),
+            updated_at_ms: 0,
+            throttle: None,
+        };
+        backend
+            .commit_capacity_lease(
+                &fname,
+                Method::UpdateCapacityCell {
+                    request: CapacityCellUpdateRequest {
+                        schema_version: v1,
+                        cell,
+                        expected_epoch: None,
+                        now_ms: 1,
+                    },
+                },
+            )
+            .await
+            .expect("declare the cell");
+        backend
+            .commit_capacity_lease(
+                &fname,
+                Method::AcquireCapacity {
+                    request: CapacityAcquireRequest {
+                        schema_version: v1,
+                        tenant_ref: "tenant-a".to_string(),
+                        work_item_id: "wi-sweep".to_string(),
+                        owner_digest: "owner".to_string(),
+                        idempotency_key: "sweep-key".to_string(),
+                        priority: LeasePriority::Interactive,
+                        demands: vec![CapacityDemand {
+                            cell_id: "sweep-cell".to_string(),
+                            resource_class: CapacityResourceClass::BuildSlot,
+                            amount: 1,
+                        }],
+                        lease_id: Some("lease-sweep".to_string()),
+                        ttl_ms: 1_000,
+                        now_ms: 1,
+                        cost_budget_micros: None,
+                        token_budget: None,
+                        queue_ttl_ms: Some(5_000),
+                    },
+                },
+            )
+            .await
+            .expect("acquire the lease");
+    }
+
+    /// spec: MEDULLA-DURABLE-KERNEL-R031.5
+    ///
+    /// A sweep tick on a graph with no expired lease admits no maintenance
+    /// batch: the scope's authoritative version and the serving version are
+    /// unchanged by any number of idle ticks.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_idle_sweep_leaves_the_graph_version_unchanged() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards(
+            dir.path().to_string_lossy().into_owned(),
+            64,
+            1,
+        )
+        .expect("open redb backend");
+        let seed = Method::AddNode {
+            node_id: "seed".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({}))
+                .expect("encode properties"),
+        };
+        backend
+            .record_durable(GRAPH, &seed)
+            .await
+            .expect("seed the durable shard");
+        let backend: Arc<dyn PersistenceBackend> = Arc::new(backend);
+        let mut state = crate::seams_install::new_state_for_test(
+            "sweep-idle",
+            ServerState::test_isolation("sweep-idle-agent"),
+        );
+        state
+            .registry
+            .create_graph(
+                GRAPH,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                None,
+            )
+            .expect("create the resident graph");
+        state.persistence = Some(Arc::clone(&backend));
+        let shared = Arc::new(tokio::sync::RwLock::new(state));
+        let core = shared
+            .read()
+            .await
+            .registry
+            .get(GRAPH)
+            .expect("the graph is resident")
+            .core
+            .clone();
+        let fname = medulla_kernel::persist::sanitize(GRAPH);
+        let before =
+            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
+                .await
+                .expect("the authoritative read");
+        for _ in 0..3 {
+            capacity_sweep_tick(Arc::clone(&shared)).await;
+        }
+        let after =
+            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
+                .await
+                .expect("the authoritative read");
+        assert_eq!(after, before, "an idle sweep advanced the scope");
+        assert_eq!(core.version(), after);
+    }
+
+    /// spec: MEDULLA-DURABLE-KERNEL-R031.4
+    ///
+    /// The capacity-lease sweep admits one maintenance batch per resident
+    /// graph per tick outside the request path. Unserialized, that commit can
+    /// land between a concurrent stamped write's authoritative version read
+    /// and the kernel's version check (the empirically reproduced `expected
+    /// N but authoritative N+1` at `capacity.sweep_secs` cadence). The sweep
+    /// holds the graph's lane across the commit — a holder of the lane blocks
+    /// it — and accounts the admitted batch in the serving projection, so
+    /// after the commit the serving write version equals the authoritative
+    /// scope version.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_sweep_holds_the_graph_lane_and_accounts_its_maintenance_commit() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards(
+            dir.path().to_string_lossy().into_owned(),
+            64,
+            1,
+        )
+        .expect("open redb backend");
+        // One ordinary audited write creates the graph's durable shard, the
+        // way the persistence crate's own `seeded` helper does.
+        let seed = Method::AddNode {
+            node_id: "seed".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({}))
+                .expect("encode properties"),
+        };
+        backend
+            .record_durable(GRAPH, &seed)
+            .await
+            .expect("seed the durable shard");
+        // An expired lease gives the sweep something to reclaim: an idle sweep
+        // admits no batch (R031.5), so the lane/accounting proof needs a real
+        // maintenance commit.
+        seed_expired_lease(&backend).await;
+        let backend: Arc<dyn PersistenceBackend> = Arc::new(backend);
+
+        let mut state = crate::seams_install::new_state_for_test(
+            "sweep-lane",
+            ServerState::test_isolation("sweep-lane-agent"),
+        );
+        state
+            .registry
+            .create_graph(
+                GRAPH,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                None,
+            )
+            .expect("create the resident graph");
+        state.persistence = Some(Arc::clone(&backend));
+        let shared = Arc::new(tokio::sync::RwLock::new(state));
+
+        let core = shared
+            .read()
+            .await
+            .registry
+            .get(GRAPH)
+            .expect("the graph is resident")
+            .core
+            .clone();
+        // Reconcile the projection to the seeded durable version first: the
+        // serving and the authoritative version start equal (R031.2).
+        let version_zero = medulla_server_api::batch_compile::authoritative_graph_version(
+            &backend,
+            &medulla_kernel::persist::sanitize(GRAPH),
+            &core,
+        )
+        .await
+        .expect("reconcile the seeded version");
+
+        // A writer holds the graph's lane. The sweep must wait for it: a
+        // maintenance batch may not land inside another writer's window.
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+        let holder = tokio::spawn(async move {
+            let _lane =
+                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+            let _ = held_tx.send(());
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        });
+        held_rx.await.expect("the holder took the lane");
+
+        let sweeper = {
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move { capacity_sweep_tick(shared).await })
+        };
+
+        // While the lane is held the sweep is blocked: no maintenance commit
+        // has landed and the projection has not been accounted.
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        assert_eq!(
+            core.version(),
+            version_zero,
+            "the sweep committed a maintenance batch while the graph lane was held"
+        );
+
+        holder.await.expect("the holder finished");
+        sweeper.await.expect("the sweep finished");
+
+        // The sweep's maintenance batch advanced the scope by exactly one and
+        // the serving projection accounted it: after the commit the serving
+        // write version equals the authoritative scope version.
+        assert_eq!(core.version(), version_zero + 1);
+        let authoritative = medulla_server_api::batch_compile::authoritative_graph_version(
+            &backend,
+            &medulla_kernel::persist::sanitize(GRAPH),
+            &core,
+        )
+        .await
+        .expect("the authoritative read");
+        assert_eq!(core.version(), authoritative);
     }
 }

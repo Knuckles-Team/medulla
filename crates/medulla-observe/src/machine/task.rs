@@ -6,7 +6,7 @@
 //! `TRANSITION_REFUSED`. `Failed` carries a typed [`TaskFailure`] in the task's record.
 //! The edges T01 to T17 are in `specs/engine-observability/data-model.md`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

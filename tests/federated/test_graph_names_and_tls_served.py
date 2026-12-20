@@ -61,10 +61,18 @@ def _openssl(*args: str, cwd: Path) -> None:
 
 
 def _issue_certificates(directory: Path) -> None:
-    """A CA, a server certificate for SERVER_NAME and a client certificate, all new."""
+    """A CA, a server certificate for SERVER_NAME and a client certificate, all new.
+
+    The CA carries ``basicConstraints`` and ``keyUsage``: a current OpenSSL refuses
+    a trust anchor that signs a chain without the certificate-sign key usage, so a
+    bare self-signed CA makes the mutual-TLS handshake fail certificate verification
+    before the engine is ever reached.
+    """
     _openssl(
         *("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"),
         *("-subj", "/CN=gap-test-ca", "-keyout", "ca.key", "-out", "ca.pem"),
+        *("-addext", "basicConstraints=critical,CA:TRUE"),
+        *("-addext", "keyUsage=critical,keyCertSign,cRLSign"),
         cwd=directory,
     )
     for name, usage, subject in (

@@ -3,7 +3,7 @@
 use serde_json::{json, Map, Value};
 
 use super::{SyncAction, SyncMutation};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The `vg:SyncState` class IRI.
 pub const SYNC_STATE_CLASS: &str =

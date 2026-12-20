@@ -152,3 +152,10 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.
 - [`MEDULLA-ANN-INDEX-QUALITY`](ann-index-quality/spec.md) — vector index hot-path pooled scratch and corruption-triggered derived-index rebuild.
 - [`MEDULLA-COMPUTER-USE`](computer-use/spec.md) — computer-use session evidence: observations, actions, state ids and approvals recorded per session with provenance, queryable by session, state id and approval, append-only, and the four phase budgets of the evidence path.
+
+- [`MEDULLA-STATISTICAL-GEOMETRY`](statistical-geometry/spec.md) — statistical geometry: training-free co-occurrence coordinates, zero-drift insertion, cross-model alignment, geometry-ontology consistency and a falsification ledger.
+- [MEDULLA-ROBOTICS-MODALITIES — Robotics data modalities](robotics-modalities/spec.md)
+
+- [MEDULLA-QUANTUM-WISDOM — Quantum wisdom layer](quantum-wisdom/spec.md)
+- [MEDULLA-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
+- [MEDULLA-FORMAL-VERIFICATION — Formal verification of engine models](formal-verification/spec.md)

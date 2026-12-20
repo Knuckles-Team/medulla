@@ -1,8 +1,8 @@
 //! The served decision-log entry points, split out above the learning dispatch they call.
 
 use super::stat_log_commit::commit;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_resolve::resolve;
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -11,10 +11,10 @@ use medulla_h_decide_base::decide::SharedState;
 use medulla_h_decide_learning::decide::stat_replay::replay_view;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use std::time::Instant;
 use tracing::Instrument;
 use {
@@ -30,7 +30,7 @@ use {
     medulla_h_decide_base::decide::stat_log::evaluate,
     medulla_h_decide_base::decide::stat_log::ReadGraphs,
     medulla_h_decide_base::decide::stat_log::Served,
-    medulla_h_decide_learning::decide::stat_log_corrections::correction_labels_of,
+    medulla_h_decide_learning_stat_adapter::decide::stat_log_corrections::correction_labels_of,
 };
 use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
@@ -45,15 +45,13 @@ pub(super) fn dispatch(
     index: &medulla_decision_memory::memory::capability_index::CapabilityIndex,
     read: &ReadGraphs<'_>,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::DecisionLogAggregate,
-        result_contract::coordination::DecisionLogCommit,
-        result_contract::coordination::DecisionLogCompact,
-        result_contract::coordination::DecisionLogEvaluate,
-        result_contract::coordination::DecisionLogGet,
-        result_contract::coordination::DecisionLogResolve,
-        result_contract::coordination::DecisionLogVerify,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogAggregate;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCommit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCompact;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogEvaluate;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogGet;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogResolve;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogVerify;
     match op {
         DecisionLogOp::Commit {
             record,
@@ -88,9 +86,9 @@ pub(super) fn dispatch(
             resolution_ids,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogPromoteRule,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogPromoteRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::promote(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::promote(
                 ctx,
                 reader,
                 rule,
@@ -104,9 +102,9 @@ pub(super) fn dispatch(
             predecessor,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogProposeRule,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogProposeRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::propose(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::propose(
                 ctx,
                 rule,
                 scope,
@@ -120,9 +118,9 @@ pub(super) fn dispatch(
             source_output_digest,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogApproveRule,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogApproveRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::approve(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::approve(
                 ctx,
                 reader,
                 &rule_id,
@@ -133,9 +131,9 @@ pub(super) fn dispatch(
         DecisionLogOp::RevokeRule {
             rule_id, version, ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogRevokeRule,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogRevokeRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::revoke(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::revoke(
                 ctx, reader, &rule_id, version,
             )?,
         ),
@@ -145,9 +143,9 @@ pub(super) fn dispatch(
             receipt_digest,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogPolicyActivation,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogPolicyActivation,
         >(
-            medulla_h_decide_runlog::decide::policy_activation::activate_policy(
+            medulla_h_decide_runlog_policy_activation::decide::policy_activation::activate_policy(
                 ctx,
                 reader,
                 change,
@@ -157,14 +155,14 @@ pub(super) fn dispatch(
         ),
         DecisionLogOp::Learn { write, .. } => {
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionLogLearn,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogLearn,
             >(super::stat_learning::dispatch(ctx, reader, write, inputs)?)
         }
         DecisionLogOp::Writeback {
             tenant_id,
             computation,
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogWriteback,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogWriteback,
         >(medulla_h_decide_runlog::decide::stat_writeback::serve(
             ctx,
             reader,
@@ -172,7 +170,7 @@ pub(super) fn dispatch(
             computation,
         )?),
         DecisionLogOp::FeedbackContinuation { loop_id, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogFeedbackContinuation,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogFeedbackContinuation,
         >(
             medulla_decision_program_types::decision::checker_feedback::ContinuationRead {
                 continuation:
@@ -195,7 +193,7 @@ pub(super) fn dispatch(
             policy,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogCapabilityOutcome,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCapabilityOutcome,
         >(
             medulla_h_decide_base::decide::stat_capability_outcome::apply(
                 ctx,
@@ -215,7 +213,7 @@ pub(super) fn dispatch(
             tenant_id,
             change_set_id,
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogWritebackAudit,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogWritebackAudit,
         >(medulla_h_decide_runlog::decide::stat_writeback::audit_rows(
             ctx,
             reader,
@@ -223,32 +221,32 @@ pub(super) fn dispatch(
             &change_set_id,
         )?),
         DecisionLogOp::HarnessAdoption { write, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogHarnessAdoption,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogHarnessAdoption,
         >(
             medulla_h_decide_base::decide::stat_harness_adoption::adopt(ctx, reader, &write)?,
         ),
         DecisionLogOp::Review { review, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogReview,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogReview,
         >(
             medulla_h_decide_base::decide::stat_review::revision_review(ctx, reader, &review)?,
         ),
         DecisionLogOp::LifecycleRecord { record, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogLifecycleRecord,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogLifecycleRecord,
         >(
             medulla_h_decide_base::decide::stat_lifecycle_record::write(ctx, record)?,
         ),
         DecisionLogOp::LifecycleRecords { query, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogLifecycleRecords,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogLifecycleRecords,
         >(
             medulla_h_decide_base::decide::stat_lifecycle_record::read(ctx, &query)?,
         ),
         DecisionLogOp::HarnessLessons { query, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogHarnessLessons,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogHarnessLessons,
         >(
             medulla_h_decide_base::decide::stat_harness_adoption::lessons(ctx, &query)?,
         ),
         DecisionLogOp::Pointer { pointer_key, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogPointer,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogPointer,
         >(
             medulla_h_decide_base::decide::stat_pointer::champion_pointer(
                 ctx.store,
@@ -265,7 +263,7 @@ pub(super) fn dispatch(
             cursor,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogList,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogList,
         >(medulla_h_decide_runlog::decide::stat_decision_reads::list(
             ctx.store,
             reader,
@@ -279,7 +277,7 @@ pub(super) fn dispatch(
             },
         )?),
         DecisionLogOp::Provenance { record_id, .. } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogProvenance,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogProvenance,
         >(
             medulla_h_decide_runlog::decide::stat_decision_reads::provenance(
                 ctx.store,
@@ -294,7 +292,7 @@ pub(super) fn dispatch(
             budget_ms,
             ..
         } => ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogWhyNot,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogWhyNot,
         >(
             medulla_h_decide_runlog::decide::stat_decision_reads::why_not(
                 ctx.store,
@@ -356,7 +354,9 @@ async fn replay_triage_facts(
 /// the record's IRI as the subject, `committed` or, when the record holds no chosen option,
 /// `abstained`, and the decision id, option count and policy id as attributes. It holds no
 /// option text and no evidence.
-fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types::protocol::ObserverDraft> {
+fn commit_event(
+    op: &DecisionLogOp,
+) -> Option<medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft> {
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
     use medulla_decision_types::decision::statistical::FeatureMatrixRef;
@@ -376,10 +376,10 @@ fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types::protocol::
         DecisionPolicyRef::Pinned { component } => component.component_id.clone(),
         DecisionPolicyRef::Champion { policy_id } => policy_id.clone(),
     };
-    Some(medulla_protocol_types::protocol::ObserverDraft {
-        kind: medulla_protocol_types::protocol::ObserverKind::Decision,
+    Some(medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft {
+        kind: medulla_protocol_types_result_contract::result_contract::observer::ObserverKind::Decision,
         subject: Some(format!("urn:medulla:decision-record:{}", record.record_id)),
-        state: Some(if chosen { "committed" } else { "abstained" }.to_string()),
+        outcome: Some(if chosen { "committed" } else { "abstained" }.to_string()),
         refusal: None,
         attrs: [
             ("decision_id".to_string(), record.record_id.clone()),
@@ -393,7 +393,7 @@ fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types::protocol::
 
 /// Whether a commit answer is a replay of an earlier commit, which is not a new decision.
 fn is_replay(payload: &ResultPayload) -> bool {
-    use medulla_decision_types::decision::statistical::log::DecisionLogCommitted;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogCommitted;
     match payload {
         ResultPayload::Raw(bytes) => rmp_serde::from_slice::<DecisionLogCommitted>(bytes)
             .map(|committed| committed.replayed)
@@ -421,7 +421,7 @@ pub(super) async fn serve(
         let tenant = CarrierAuthority::from_verified(verified)?
             .tenant_scope()
             .to_string();
-        let read = medulla_h_decide_runlog::decide::stat_generation_space::serve(
+        let read = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::serve(
             state,
             &store,
             &tenant,
@@ -430,7 +430,7 @@ pub(super) async fn serve(
         )
         .await?;
         return ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::DecisionLogGenerationSpace,
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogGenerationSpace,
         >(read);
     }
     let reader = LogReader::served(state, verified).await;
@@ -467,6 +467,20 @@ pub(super) async fn serve(
         }
         _ => Vec::new(),
     };
+    // A committed `run_adjustment` answer replays over the windows and the clock it sealed
+    // (MEDULLA-DECISION-ENGINE-R158.3): nothing is re-read from the graph or the present.
+    let replay_windows = match &op {
+        DecisionLogOp::Commit { record, .. }
+            if record.question.kind
+                == medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::RunAdjustment =>
+        {
+            Some((
+                record.inputs.shortlist.now_ms,
+                record.inputs.observation_windows.as_slice().to_vec(),
+            ))
+        }
+        _ => None,
+    };
     let observer_event = commit_event(&op);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let started = Instant::now();
@@ -474,13 +488,17 @@ pub(super) async fn serve(
         let ctx = ExecutionContext {
             store: store.as_ref(),
             tenant_id: &reader.tenant_id,
-            now_ms,
+            now_ms: replay_windows
+                .as_ref()
+                .map_or(now_ms, |(sealed, _)| *sealed),
             server_secret: secret.as_bytes(),
             matched: &[],
             designation: None,
             reader: None,
             assistant_profile: None,
-            observation_windows: None,
+            observation_windows: replay_windows
+                .as_ref()
+                .map(|(_, windows)| windows.as_slice()),
             type_digest: None,
             recommend_catalog: None,
             defect_triage: replay_triage.as_ref(),

@@ -3,7 +3,7 @@
 use super::{ContextPolicy, HarnessPart};
 use medulla_decision_statistical_types::decision::numeric::UnitRationalWire;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

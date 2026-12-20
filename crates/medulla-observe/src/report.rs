@@ -4,10 +4,10 @@
 //! [`ReadinessReport`] the `Health` call and the `/readyz` probe serve. The registry is read on
 //! its own: no server state lock is taken, so the report answers while the state lock is held.
 
-use medulla_types::readiness_report::{
+use medulla_types_contract::readiness_report::{
     Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
 };
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 use crate::machine::readiness::{ReadinessEvent, ReadinessState, STATE_LOCK_BUSY};
 use crate::registry::readiness::GraphReadinessRow;
@@ -33,7 +33,7 @@ pub fn report_of(
     if let Some(holder) = lock_busy {
         blockers.push(Blocker {
             graph: String::new(),
-            state: process_blocker_state().to_string(),
+            state_text: process_blocker_state().to_string(),
             reason_code: STATE_LOCK_BUSY.to_string(),
             since_unix_ms: 0,
             task: holder,
@@ -52,7 +52,7 @@ pub fn report_of(
                 });
             blockers.push(Blocker {
                 graph: row.graph.clone(),
-                state: row.state.stored().to_string(),
+                state_text: row.state.stored().to_string(),
                 reason_code: reason_code
                     .clone()
                     .unwrap_or_else(|| row.state.stored().to_ascii_uppercase()),
@@ -62,7 +62,7 @@ pub fn report_of(
         }
         graphs.push(GraphReadiness {
             graph: row.graph,
-            state: row.state.stored().to_string(),
+            state_text: row.state.stored().to_string(),
             reason_code,
             since_unix_ms: row.since_unix_ms,
         });
@@ -71,10 +71,39 @@ pub fn report_of(
         ready: blockers.is_empty(),
         graphs,
         blockers,
+        warmups: Vec::new(),
+        certification_posture: false,
     }
 }
 
 /// The report of the process-wide readiness registry.
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
-    report_of(crate::readiness().snapshot(), lock_busy)
+    let mut report = report_of(crate::readiness().snapshot(), lock_busy);
+    report.warmups = crate::warmups().snapshot();
+    report.certification_posture =
+        medulla_types_contract::readiness_report::certification_posture_set();
+    report
+}
+
+#[cfg(test)]
+mod certification_posture_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R882
+    #[test]
+    fn a_report_names_the_certification_posture_only_when_it_is_set() {
+        let plain = report_of(Vec::new(), None);
+        assert!(!plain.certification_posture);
+        let plain_json = serde_json::to_value(&plain).expect("the report encodes");
+        assert!(
+            plain_json.get("certification_posture").is_none(),
+            "a production report carries no posture field"
+        );
+        let mut posture = plain.clone();
+        posture.certification_posture = true;
+        let json = serde_json::to_value(&posture).expect("the report encodes");
+        assert_eq!(json["certification_posture"], serde_json::json!(true));
+        let decoded: ReadinessReport = serde_json::from_value(json).expect("the report decodes");
+        assert!(decoded.certification_posture);
+    }
 }

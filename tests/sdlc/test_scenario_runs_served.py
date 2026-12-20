@@ -18,7 +18,7 @@ from medulla import decision_client as dc
 from medulla.client import MedullaClient
 
 
-def _run(phase: str, commit: str, result: str, **overrides) -> dict:
+def _run(phase: str, commit: str, result: str) -> dict:
     record = {
         "phase": phase,
         "scenario_id": "scenario:journey",
@@ -28,7 +28,6 @@ def _run(phase: str, commit: str, result: str, **overrides) -> dict:
         "requirement_ids": ["DEMO-R001.1"],
         "evidence_digests": ["sha256:" + "a" * 64],
     }
-    record.update(overrides)
     return record
 
 
@@ -62,7 +61,7 @@ async def _journey() -> dict:
                     dc.lifecycle_record_op(
                         TEST_TENANT,
                         "scenario_run",
-                        _run(phase, "commit-c", "passed", **edit),
+                        {**_run(phase, "commit-c", "passed"), **edit},
                     )
                 )
             except Exception as error:
@@ -90,7 +89,9 @@ def test_bundle_completes_when_rows_delivered_and_scenario_passed():
     assert not journey["passed"]["replayed"] and journey["repeat"]["replayed"]
     assert journey["repeat"]["record_id"] == journey["passed"]["record_id"]
     assert len(journey["refusals"]) == 2
-    assert all("SCENARIO_RUN_INCOMPLETE" in text for text in journey["refusals"])
+    assert all("SCENARIO_RUN_INCOMPLETE" in text for text in journey["refusals"]), (
+        journey["refusals"]
+    )
     runs = journey["found"]["scenario_runs"]
     assert [stored["run"]["commit"] for stored in runs] == ["commit-b", "commit-a"]
     # The latest run of the phase on main passed: the bundle rule's second half holds.

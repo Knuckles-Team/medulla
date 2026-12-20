@@ -23,6 +23,7 @@ pub mod ontology_diff_serve;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod ontology_import;
 
+#[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -30,8 +31,8 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
@@ -75,8 +76,8 @@ pub struct PackProjectionDocuments {
 pub async fn commit_pack_projection(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    connector: &medulla_types::contract::ResourceId,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackProjectionDocuments,
     idempotency_key: &str,
@@ -138,7 +139,7 @@ pub async fn commit_pack_projection(
 pub async fn resident_internal_graph(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
 ) -> Result<Arc<GraphCore>, String> {
@@ -187,10 +188,10 @@ pub async fn resident_internal_graph(
 pub async fn commit_internal_graph_write<F>(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
-    source: &medulla_types::contract::ResourceId,
+    source: &medulla_types_contract::contract::ResourceId,
     apply: F,
 ) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String>
 where
@@ -198,7 +199,8 @@ where
         &GraphCore,
     ) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String>,
 {
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let (entry, isolation, persistence, materialization_manifest, write_coalescer) = {
         let state = state.read().await;
         let entry = state
@@ -250,9 +252,9 @@ where
     };
     let response =
         medulla_server_ops::api::ingest::graph::commit_gateway(&ctx, &plan, &method, move |core| {
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>(
-                apply(core)?,
-            )
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >(apply(core)?)
         })
         .await;
     if let Some(refusal) = response.refusal_text() {
@@ -310,6 +312,9 @@ pub async fn handle_gateway(
 
     match op {
         GraphSchemaOp::Attach { .. } | GraphSchemaOp::Detach { .. } => {
+            if let Err(error) = prewarm_composition(ctx.core, op).await {
+                return Response::err(ctx.req_id, error);
+            }
             let op = op.clone();
             let graph_name = ctx.graph_name.to_string();
             medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
@@ -346,6 +351,42 @@ pub async fn handle_gateway(
     }
 }
 
+/// Compose the schema an attach or detach would install on the blocking pool,
+/// before the graph's write lane is taken (MEDULLA-TYPED-PACKS-R051.1).
+///
+/// Composition is a pure function of the sources' content identity and lands in
+/// the shared compiled cache, so the authoritative check inside the commit is a
+/// cache hit and the lane is held only for the commit itself. A refusal here is
+/// the refusal the commit would give for the same sources; when the graph's
+/// sources change in between, the commit recomputes, so correctness never
+/// depends on this warm-up.
+async fn prewarm_composition(
+    core: &Arc<GraphCore>,
+    op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
+) -> Result<(), String> {
+    use medulla_catalog_types::graph_schema::GraphSchemaOp;
+    op.validate()?;
+    let mut sources = (*core.schema_sources()).clone();
+    match op {
+        GraphSchemaOp::Attach { source_id, .. } => {
+            sources.attach_dynamic(source_id.clone(), admin_source(op)?)?;
+        }
+        GraphSchemaOp::Detach { source_id, .. } => {
+            sources.detach_dynamic(source_id);
+        }
+        _ => return Ok(()),
+    }
+    let entering = matches!(op, GraphSchemaOp::Attach { .. });
+    medulla_server_api::api::dispatch_support::blocking_task("schema composition", move || {
+        if entering {
+            medulla_server_api::schema_compose::validate_entering_schema(&sources).map(drop)
+        } else {
+            medulla_server_api::schema_compose::validate_and_compose(&sources).map(drop)
+        }
+    })
+    .await
+}
+
 /// R804.3: serve `DiffOntology`. It reads the staged graph and returns the
 /// diff and impact; it installs and writes nothing.
 async fn handle_diff_gateway(
@@ -355,15 +396,16 @@ async fn handle_diff_gateway(
     method: &Method,
     op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
 ) -> Response {
-    let op = op.clone();
-    let tenant = tenant_id.to_string();
-    let graph_name = ctx.graph_name.to_string();
-    medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
-        ontology_diff_serve::diff_ontology(core, &graph_name, &tenant, &op).and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+    // A diff writes nothing, so it reads the live graph and never takes the
+    // graph's write lane (MEDULLA-TYPED-PACKS-R051.1).
+    let _ = (plan, method);
+    medulla_server_ops::api::ingest::graph::read_gateway(ctx.req_id, ctx.core, |core| {
+        ontology_diff_serve::diff_ontology(core, ctx.graph_name, tenant_id, op).and_then(
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
-    .await
 }
 
 /// R103.3: route `ImportOntology` / `WithdrawOntology` through the gateway with
@@ -407,7 +449,9 @@ async fn handle_ontology_gateway(
             _ => ontology_import::import_ontology(core, &graph_name, &op, &authority),
         };
         committed.and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
     .await
@@ -419,7 +463,7 @@ async fn handle_attach_pack_gateway(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,
     method: &Method,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     expected_digest: Option<&str>,
 ) -> Response {
     #[cfg(feature = "raft")]
@@ -453,7 +497,9 @@ async fn handle_attach_pack_gateway(
             expected_digest.as_deref(),
         )
         .and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
     .await
@@ -481,7 +527,7 @@ pub fn apply_pack_source(
     core: &GraphCore,
     graph_name: &str,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackSourceDocuments,
     if_composed_digest: Option<&str>,
@@ -546,7 +592,7 @@ pub fn apply_pack_source(
 pub async fn prevalidate_pack_projection(
     core: &Arc<GraphCore>,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: &PackProjectionDocuments,
 ) -> Result<(), String> {
@@ -576,15 +622,15 @@ pub async fn prevalidate_pack_projection(
 /// [`commit_pack_projection`], so both validate byte-identical sources under one
 /// `composed_digest`.
 pub fn pack_candidate_sources(
-    current: &medulla_graph_core::graph::GraphSchemaSources,
+    current: &medulla_graph_schema_sources::GraphSchemaSources,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackSourceDocuments,
     if_composed_digest: Option<&str>,
 ) -> Result<
     (
-        medulla_graph_core::graph::GraphSchemaSources,
+        medulla_graph_schema_sources::GraphSchemaSources,
         bool,
         Vec<medulla_catalog_types::domain_pack::VocabularyCrosswalk>,
     ),
@@ -601,7 +647,7 @@ pub fn pack_candidate_sources(
         return Err("ATTACH_PACK_SCHEMA_INVALID: pack record id is empty".to_string());
     }
     if let Some(expected) = if_composed_digest {
-        medulla_types::contract::Digest256::parse(expected)
+        medulla_types_contract::contract::Digest256::parse(expected)
             .map_err(|error| format!("invalid if_composed_digest: {error}"))?;
     }
     let mut sources = current.clone();
@@ -623,8 +669,8 @@ pub fn pack_candidate_sources(
     )?;
     let ontology_ttl = compose_pack_documents("ONTOLOGY", ontologies)?;
     let records = parse_pack_crosswalks(&crosswalks)?;
-    let source = medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+    let source = medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: connector.as_str().to_string(),
             record_id: record_id.to_string(),
             tenant: Some(tenant.to_string()),
@@ -676,7 +722,7 @@ fn with_object_model_shapes(
 /// pins them; the body never supplies a pin. A refusal returns its `EXTERNAL_*` code
 /// as the first token.
 fn pack_external_coverage(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     record_id: &str,
     documents: &[PackSchemaDocument],
 ) -> Result<Vec<medulla_catalog_source_types::external_schema::ExternalOntologyCoverage>, String> {
@@ -684,7 +730,7 @@ fn pack_external_coverage(
         return Ok(Vec::new());
     }
     let schema_revision = sources.composed_digest().to_hex();
-    let platform_revision = medulla_graph_core::graph::GraphSchemaSources::default()
+    let platform_revision = medulla_graph_schema_sources::GraphSchemaSources::default()
         .composed_digest()
         .to_hex();
     let mut coverage = Vec::with_capacity(documents.len());
@@ -692,7 +738,7 @@ fn pack_external_coverage(
         let value: serde_json::Value = serde_json::from_str(&document.body).map_err(|error| {
             format!(
                 "{}: external schema member '{}': {error}",
-                medulla_types::contract::ServerErrorCode::MalformedBody.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::MalformedBody.as_str(),
                 document.uri
             )
         })?;
@@ -752,7 +798,7 @@ fn parse_pack_crosswalks(
 /// Re-validate the head's crosswalks against the composed schema before they
 /// become active, with the same rules the import applied.
 fn revalidate_pack_crosswalks(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     records: &[medulla_catalog_types::domain_pack::VocabularyCrosswalk],
 ) -> Result<Option<medulla_catalog_types::domain_pack::CrosswalkCoverage>, String> {
     use crate::admin::connector_pack::import::{crosswalk, vocabulary};
@@ -761,7 +807,7 @@ fn revalidate_pack_crosswalks(
         return Ok(None);
     }
     let pinned = vocabulary::pin_composed(
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
         sources,
     )?;
     crosswalk::coverage_of_set(records, &pinned)
@@ -803,7 +849,8 @@ pub fn compose_pack_documents(
                 medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             ));
         }
-        let scope = medulla_types::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
+        let scope =
+            medulla_types_contract::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
         let triples = medulla_rdf::mapping::parse_turtle_for_composition(&document.body).map_err(
             |error| {
                 format!(
@@ -885,23 +932,23 @@ pub fn apply(
         core.install_schema_sources(Arc::new(sources));
     }
     let edit_head = edits::after_attach(core, op, before, changed)?;
-    ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>(
-        GraphSchemaCommitted {
-            schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
-            graph: graph_name.to_string(),
-            composed_digest,
-            graph_version: core.version().saturating_add(u64::from(changed)),
-            changed,
-            edit_head,
-            ontology_diff: None,
-            revision: None,
-        },
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+    >(GraphSchemaCommitted {
+        schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
+        graph: graph_name.to_string(),
+        composed_digest,
+        graph_version: core.version().saturating_add(u64::from(changed)),
+        changed,
+        edit_head,
+        ontology_diff: None,
+        revision: None,
+    })
 }
 
 /// The compare-and-set fence: the composed digest the caller last saw.
 fn check_expected_digest(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     expected: Option<&str>,
 ) -> Result<(), String> {
     let Some(expected) = expected else {
@@ -946,7 +993,7 @@ mod authority {
             return Ok(());
         }
         let shapes =
-            medulla_shacl::graph_from_turtle(medulla_graph_core::graph::VIRTUAL_GRAPH_SHAPES)
+            medulla_shacl::graph_from_turtle(medulla_graph_schema_sources::VIRTUAL_GRAPH_SHAPES)
                 .map_err(|error| {
                     format!("{invalid}: the virtual-graph shapes do not parse: {error}")
                 })?;
@@ -983,7 +1030,7 @@ mod authority {
 
 fn admin_source(
     op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-) -> Result<medulla_graph_core::graph::GraphSchemaSource, String> {
+) -> Result<medulla_graph_schema_sources::GraphSchemaSource, String> {
     let medulla_catalog_types::graph_schema::GraphSchemaOp::Attach {
         source_id,
         shapes_ttl,
@@ -993,8 +1040,8 @@ fn admin_source(
     else {
         return Err("admin schema source needs a generic attach".to_string());
     };
-    medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+    medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
             name: source_id
                 .strip_prefix("admin:")
                 .expect("validated generic schema ids use the admin namespace")

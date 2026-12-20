@@ -58,29 +58,37 @@ def _vector(seed: int) -> list[float]:
 
 
 async def _write_documents(client: Any, graph: str, phase: int, token: str) -> None:
-    """``WINDOW`` documents carrying ``token``, each with its embedding."""
+    """``WINDOW`` documents carrying ``token``, each with its embedding.
+
+    A node and its embedding commit in one batch: a commit per embedding re-reads the
+    graph each time, which made the window cost minutes."""
     for start in range(0, WINDOW, CHUNK):
-        operations = [
-            op(
-                ordinal,
-                "AddNode",
-                {
-                    "node_id": f"doc-{phase}-{start + ordinal}",
-                    "properties_msgpack": msgpack.packb(
-                        {"type": "Document", "text": f"{token} {phase}"}
-                    ),
-                },
+        operations = []
+        for ordinal in range(CHUNK):
+            node_id = f"doc-{phase}-{start + ordinal}"
+            operations.append(
+                op(
+                    2 * ordinal,
+                    "AddNode",
+                    {
+                        "node_id": node_id,
+                        "properties_msgpack": msgpack.packb(
+                            {"type": "Document", "text": f"{token} {phase}"}
+                        ),
+                    },
+                )
             )
-            for ordinal in range(CHUNK)
-        ]
+            operations.append(
+                op(
+                    2 * ordinal + 1,
+                    "AddEmbedding",
+                    {"node_id": node_id, "embedding": _vector(start + ordinal)},
+                )
+            )
         key = f"r174-8-6:{graph}:{phase}:{start}"
         envelope = draft_envelope(graph, key, key, 1, operations)
         results = await client.changes.apply_batch([envelope])
         assert [r["result"] for r in results] == ["applied"], results
-        for ordinal in range(CHUNK):
-            await client.graph.add_embedding(
-                f"doc-{phase}-{start + ordinal}", _vector(start + ordinal)
-            )
 
 
 async def _update_cell(client: Any, cell: str) -> None:

@@ -3,7 +3,7 @@
 //! re-parse.
 //!
 //! Budget (spec): p99 at most 30 ms per edit and resident growth at most 32 MiB. Each measured op is the engine's own pre-accept
-//! path, `medulla_h_ingest::source_symbol_edit::prepare`: projection of the edit to file bytes,
+//! path, `medulla_h_ingest_served::source_symbol_edit::prepare`: projection of the edit to file bytes,
 //! the round-trip re-parse of the base and the projected file, and the changeset request build.
 //! The accept path itself is the `SubmitChangeset` bench's subject.
 //!
@@ -16,8 +16,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use medulla_compute::ast::parser::{parse_file, SourceLanguage};
-use medulla_h_ingest::source_changeset::BlobIo;
-use medulla_h_ingest::source_symbol_edit::prepare;
+use medulla_h_ingest_served::source_changeset::BlobIo;
+use medulla_h_ingest_served::source_symbol_edit::prepare;
 use medulla_source_types::lifecycle::sha256_hex;
 use medulla_source_types::source_changeset::SubmittedBlobRef;
 use medulla_source_types::source_symbol_edit::{SymbolEdit, SymbolEditKind, SymbolEditOp};

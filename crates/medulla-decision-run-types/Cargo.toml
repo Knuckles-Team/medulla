@@ -1,0 +1,44 @@
+[package]
+name = "medulla-decision-run-types"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: decision run contracts (admin jobs, knob families, replay records, context bundles, statistical outcomes) and decision fixtures, split from medulla-decision-types"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_decision_run_types"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
+medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-types = { path = "../medulla-types" }
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-query-types = { path = "../medulla-query-types" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+rmp-serde = "1.3"
+schemars = { version = "1.2.3", optional = true }
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["dep:schemars", "medulla-decision-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-agent-graph-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-types/contract-schema", "medulla-types-contract/contract-schema", "medulla-query-types/contract-schema", "medulla-work-types/contract-schema", "medulla-work-types-orchestration/contract-schema"]
+test-support = ["medulla-types-contract/test-support", "medulla-agent-graph-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-types/test-support"]
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-types-contract = { path = "../medulla-types-contract", features = ["test-support"] }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types", features = ["test-support"] }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }

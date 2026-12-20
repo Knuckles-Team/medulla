@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from typing import Any
 
 from _decision_resident_fixture import publication
@@ -47,13 +48,17 @@ def policy_body() -> dict[str, Any]:
 
 def pin_policy(client: Any) -> tuple[dict[str, Any], str]:
     body = policy_body()
-    request = publication("memory-policy", "decision_policy", {})
+    # The Agent Library head is a tenant-level CAS keyed by component id: a
+    # second publish of the same id refuses STALE_AGENT_LIBRARY_REVISION
+    # against expected_revision 0. Each caller pins its own component.
+    component_id = f"memory-policy-{uuid.uuid4().hex[:8]}"
+    request = publication(component_id, "decision_policy", {})
     component = request["op"]["request"]["component"]
     component["content_digest"] = policy_digest(body)
     component["attributes"] = {"decision.policy": json.dumps(body)}
     entry = client._send("AgentComponent", request)["component"]
     pinned = {
-        "component_id": "memory-policy",
+        "component_id": component_id,
         "kind": "decision_policy",
         "definition_digest": entry["definition_digest"],
     }
@@ -63,7 +68,11 @@ def pin_policy(client: Any) -> tuple[dict[str, Any], str]:
 
 
 def sync(
-    client: Any, request_id: str, expected: int | None, content: str
+    client: Any,
+    request_id: str,
+    expected: int | None,
+    content: str,
+    receipts: list[str] | None = None,
 ) -> dict[str, Any]:
     return client._send(
         "SyncMemorySnapshot",
@@ -71,6 +80,7 @@ def sync(
             "request": {
                 "request_id": request_id,
                 "doc_id": DOC,
+                "admit_receipt_digests": list(receipts or []),
                 "action": {
                     "action": "submit",
                     "expected_revision": expected,

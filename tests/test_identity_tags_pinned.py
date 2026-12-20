@@ -91,7 +91,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla.lake_schema.v1",
     ),
     (
-        "crates/medulla-persistence-records/src/decision_record.rs",
+        "crates/medulla-persistence-catalog-ledgers/src/decision_record.rs",
         "eg-decision:",
         "medulla-decision:",
     ),
@@ -106,7 +106,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-encryption-canary",
     ),
     (
-        "crates/medulla-persistence/src/shard_migrate/readiness.rs",
+        "crates/medulla-persistence-shardops/src/shard_migrate/readiness.rs",
         "eg-shard-migration-v2",
         "medulla-shard-migration-v2",
     ),
@@ -192,7 +192,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla.graph-prepare.v1\\0",
     ),
     (
-        "crates/medulla-raft/src/raft/command/native/sealed.rs",
+        "crates/medulla-raft-command/src/command/native/sealed.rs",
         "epistemic-graph-native-raft-v1\\0",
         "medulla-native-raft-v1\\0",
     ),
@@ -207,7 +207,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-engine/raft-transport-key/v1\\0",
     ),
     (
-        "crates/medulla-raft/src/raft/membership_shrink.rs",
+        "crates/medulla-raft-membership/src/raft/membership_shrink.rs",
         "epistemic-graph/membership-shrink/v1\\0",
         "medulla/membership-shrink/v1\\0",
     ),
@@ -232,7 +232,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla/partition-move-lock/v1\\0",
     ),
     (
-        "crates/medulla-server-api/src/api/persistence.rs",
+        "crates/medulla-server-api-knob-config/src/lib.rs",
         "epistemic-graph-raft-control-plane",
         "medulla-raft-control-plane",
     ),
@@ -377,27 +377,27 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-incarnation-v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/embedding_binding.rs",
+        "crates/medulla-table-catalog/src/embedding_binding.rs",
         "epistemic-graph/embedding-model-digest\\0",
         "medulla/embedding-model-digest\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/catalog.rs",
+        "crates/medulla-table-catalog/src/property_graph/catalog.rs",
         "epistemic-graph/sql-pgq/catalog-record/v2\\0",
         "medulla/sql-pgq/catalog-record/v2\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/catalog.rs",
+        "crates/medulla-table-catalog/src/property_graph/catalog.rs",
         "epistemic-graph/sql-pgq/dependencies/v1\\0",
         "medulla/sql-pgq/dependencies/v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/model.rs",
+        "crates/medulla-table-catalog/src/property_graph/model.rs",
         "epistemic-graph/sql-pgq/property-graph/v1\\0",
         "medulla/sql-pgq/property-graph/v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/validate.rs",
+        "crates/medulla-table-catalog/src/property_graph/validate.rs",
         "epistemic-graph/sql-pgq/statement/v1\\0",
         "medulla/sql-pgq/statement/v1\\0",
     ),

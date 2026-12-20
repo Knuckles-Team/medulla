@@ -9,7 +9,7 @@ use super::budget::{
 };
 use super::{OUTBOX_FIXED_BUDGET, OUTBOX_HEADER_FIXED_BUDGET, PROVENANCE_FIXED_BUDGET};
 use crate::outbox::{OutboxHeader, OutboxIntent, MAX_OUTBOX_HEADERS};
-use medulla_types::{
+use medulla_types_contract::{
     contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::RecordBytes,
     contract::ResourceId, contract::TenantId,
 };

@@ -150,7 +150,7 @@ def test_graph_ops_domain_router_order_is_pinned() -> None:
         module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs")
     )
     gateway_order = (
-        "gateway_graph::try_handle",
+        "gateway_graph_routes::try_handle",
         "gateway_broker::try_handle",
         "gateway_mining_ml::try_handle",
         "mining_gateway_try_handle",
@@ -227,15 +227,16 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
 
 
 def test_decode_json_object_has_one_owner_and_every_consumer_calls_it() -> None:
-    """One JSON-object decoder exists, in the gateway's graph module.
+    """One JSON-object decoder exists, in the graph-ops crate's graph module.
 
-    The gateway's route module is that module's child and calls it bare; every
-    other consumer, in the gateway crate or the graph crate, names the owner by
-    path, so no second decoder can appear beside it.
+    The crate split moved the owner to medulla-h-graph-ops; the gateway's route
+    module now sits in another crate, so it names the owner by path like every
+    consumer outside the owner's own module, and no second decoder can appear
+    beside it.
     """
     module = _gate_module()
-    owner = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs"
-    child = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
+    owner = "crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs"
+    routes = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
     root = Path(__file__).resolve().parents[1]
     definitions = []
     consumers = {}
@@ -251,12 +252,11 @@ def test_decode_json_object_has_one_owner_and_every_consumer_calls_it() -> None:
     assert definitions == [owner]
     owner_code = module._rust_code_mask(module.read(owner))
     assert "pub fn decode_json_object(" in owner_code
-    assert re.search(r"\bmod\s+gateway_graph_routes\s*;", owner_code)
-    assert child in consumers
-    assert "crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs" in consumers
+    assert routes in consumers
+    assert "crates/medulla-h-graph-ops/src/graph_ops/semantic.rs" in consumers
     assert any(name.startswith("crates/medulla-h-graph/") for name in consumers)
     for consumer, code in consumers.items():
-        if consumer in (owner, child):
+        if consumer == owner:
             continue
         bare = re.findall(r"(?<![:\w])decode_json_object\s*\(", code)
         assert not bare, consumer
@@ -537,7 +537,7 @@ def test_durable_classifier_reads_family_variants_from_code_only() -> None:
 def test_native_command_catalog_rejects_drift_and_comment_spoofs() -> None:
     module = _gate_module()
     source = module.read_compiler_family(
-        "crates/medulla-raft/src/raft/mod.rs"
+        "crates/medulla-raft-command/src/lib.rs"
     ).production
     entry = "            record DecaySweep => GraphState,\n"
     assert entry in source

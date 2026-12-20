@@ -1,7 +1,8 @@
 //! `WireApi` implementation: SQL wire behaviour that crates below the wire crate reach
 //! through the seam registry (MEDULLA-CONTRACT-R056.8).
 
-use medulla_table_store::{tables::TableStore, tables::TableTxn};
+use medulla_table_catalog::TableTxn;
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::TableSchema;
 
 /// Wire behaviour installed on the seam registry's `wire` slot.
@@ -22,7 +23,7 @@ impl medulla_server_ops::api::query_txn::WireApi for WireSeam {
     fn committed_sql_replay_receipt(
         &self,
         store: &TableStore,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         batch: &medulla_protocol_types::mutation_batch::MutationBatch,
     ) -> Result<Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>, String> {
         super::committed_sql_replay_receipt(store, authority, batch)

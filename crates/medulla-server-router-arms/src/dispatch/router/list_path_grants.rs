@@ -12,14 +12,14 @@ use super::*;
 
 /// The wire field of `Method::ListPathGrants`.
 pub struct ListPathGrantsFields {
-    pub request: Box<medulla_source_types::source_path_grant::ListPathGrantsRequest>,
+    pub request: Box<medulla_source_types_machine::source_path_grant::ListPathGrantsRequest>,
 }
 
 #[cfg(feature = "redb")]
 mod served {
     use super::*;
-    use medulla_persistence::branch_registry_store::shared_branch_registry;
-    use medulla_source_types::source_path_grant::{PathGrantList, PathGrantRefusal};
+    use medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry;
+    use medulla_source_types_machine::source_path_grant::{PathGrantList, PathGrantRefusal};
 
     /// Whether `verified` may read the grants of `principal`: its own always, anyone
     /// else's only with the grant administration authority `SetPathGrant` needs.
@@ -28,9 +28,10 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, list: PathGrantList) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ListPathGrants>(
-            list,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::ListPathGrants,
+        >(list)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }

@@ -9,17 +9,18 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::test_support::decode_raw_response as ok;
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
-use medulla_source_types::meeting_transcript::{
+use medulla_source_types_machine::meeting_transcript::{
     MeetingSummaryCommitReceipt, MeetingSummaryCommitRequest, MeetingSummaryContext,
     MeetingSummaryContextRequest, MeetingSummaryLimitPolicy, MeetingTranscriptRevision,
     MeetingTranscriptRevisionReceipt, SummaryAdmissionRef, SummaryCitation, SummaryClaim,
     SummaryReceipt, SummarySegmentText, TranscriptRevisionOp,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Synthetic HMAC fixture for `ServerState::new_for_test`; never a live credential.
 const SECRET: &str = "meeting-transcript-served-fixture-secret"; // sanitizer:ignore
@@ -53,7 +54,7 @@ fn state(dir: &std::path::Path) -> Arc<RwLock<medulla_server_api::state::ServerS
         .registry
         .create_graph(
             TENANT,
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .expect("create the tenant graph");
@@ -517,7 +518,7 @@ async fn properties_of(
 // spec: MEDULLA-MEDIA-VOCAB-R001.101.6
 #[tokio::test]
 async fn transcript_finalize_context_commit_round_trip() {
-    let codes: Vec<&str> = medulla_source_types::meeting_transcript::REFUSALS
+    let codes: Vec<&str> = medulla_source_types_machine::meeting_transcript::REFUSALS
         .iter()
         .map(|(code, _)| code.as_str())
         .collect();

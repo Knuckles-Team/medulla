@@ -28,7 +28,7 @@ from medulla.client import MedullaClient, SyncMedullaClient
 from medulla.generated import coordination, reasoning, security
 
 # The governed kind of a source-authority change (`SOURCE_AUTHORITY_KIND`,
-# crates/medulla-mutation-types/src/governed_change.rs).
+# crates/medulla-mutation-types-harness-metrics/src/governed_change.rs).
 SOURCE_AUTHORITY_KIND = "governed.source-authority"
 
 # The exact governance scopes the proposer and the approver hold (the governed ledger reads

@@ -48,7 +48,7 @@ pub(super) fn replayed_receipt(
     mutations: &MutationKernel,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     replay: ReplayResolution,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
     context: &AgentLibraryMutationContext,
     expected: ExpectedAgentLibraryMutation<'_>,
 ) -> Result<Option<(AgentLibraryWriteResult, MutationReceipt)>, String> {
@@ -78,7 +78,7 @@ pub(super) fn replayed_receipt(
 
 fn validate_replay_receipt_identity(
     receipt: &MutationReceipt,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 ) -> Result<(), String> {
     receipt.validate()?;
     let operation_digest = operation.digest()?;
@@ -132,7 +132,8 @@ fn build_replay_effect(
     kind: AgentLibraryMutationKind,
 ) -> Result<ReplayEffect, String> {
     let event = AgentLibraryOutboxEvent::new(kind, stable_result.entry.clone(), context)?;
-    let event_bytes = medulla_storage::encode_bounded(&event, "agent library replay event")?;
+    let event_bytes =
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent library replay event")?;
     let expected_key = format!(
         "{}:{}:{}",
         stable_result.entry.tenant_id,
@@ -170,7 +171,7 @@ fn validate_replay_effect_digest(
 fn validate_replay_evidence(
     mutations: &MutationKernel,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
     context: &AgentLibraryMutationContext,
     claimed: &ClaimedReplay<'_>,
 ) -> Result<(), String> {
@@ -203,7 +204,7 @@ fn validate_replay_evidence(
 
 fn validate_replay_batch(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-    class: medulla_storage::MutationClass,
+    class: medulla_storage_recovery::tables::MutationClass,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     context: &AgentLibraryMutationContext,
     stable_result: &AgentLibraryCommittedResult,
@@ -223,12 +224,12 @@ fn validate_replay_batch(
 
 fn replay_batch_identity_matches(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-    class: medulla_storage::MutationClass,
+    class: medulla_storage_recovery::tables::MutationClass,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     stable_result: &AgentLibraryCommittedResult,
 ) -> bool {
     record.status == MutationBatchStatus::Committed
-        && class == medulla_storage::MutationClass::Operation
+        && class == medulla_storage_recovery::tables::MutationClass::Operation
         && record.identity == *txn.scope()
         && record.batch.identity == *txn.scope()
         && record.batch.batch_id == stable_result.batch_id
@@ -251,7 +252,7 @@ fn replay_batch_context_matches(
 fn validate_replay_operation(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     receipt: &MutationReceipt,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
     stable_result: &AgentLibraryCommittedResult,
     kind: AgentLibraryMutationKind,
 ) -> Result<(), String> {
@@ -261,20 +262,24 @@ fn validate_replay_operation(
         .ok_or_else(|| {
             "CORRUPT_MUTATION_LEDGER: Agent Library replay operation is missing".to_string()
         })?;
-    let actual_operation_bytes = medulla_storage::encode_bounded(
+    let actual_operation_bytes = medulla_storage_recovery::codec::encode_bounded(
         &record.batch.operations[0],
         "Agent Library replay operation",
     )?;
-    let expected_operation_bytes =
-        medulla_storage::encode_bounded(&expected_operation, "Agent Library expected operation")?;
+    let expected_operation_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &expected_operation,
+        "Agent Library expected operation",
+    )?;
     if actual_operation_bytes != expected_operation_bytes {
         return Err(
             "CORRUPT_MUTATION_LEDGER: Agent Library replay operation differs from its receipt"
                 .to_string(),
         );
     }
-    let receipt_result_bytes =
-        medulla_storage::encode_bounded(&receipt.result, "mutation receipt result")?;
+    let receipt_result_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &receipt.result,
+        "mutation receipt result",
+    )?;
     if record.result_msgpack.as_deref() != Some(receipt_result_bytes.as_slice()) {
         return Err(
             "CORRUPT_MUTATION_LEDGER: Agent Library replay result bytes differ from its receipt"
@@ -287,7 +292,7 @@ fn validate_replay_operation(
 fn validate_replay_operation_identity(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     receipt: &MutationReceipt,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 ) -> Result<(), String> {
     let physical_envelope = record.batch.envelope.operation().ok_or_else(|| {
         "CORRUPT_MUTATION_LEDGER: Agent Library replay batch is not an operation".to_string()

@@ -27,6 +27,7 @@ medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 ndarray = { version = "0.17", optional = true }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-types = { path = "../medulla-types" }
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-core = { path = "../medulla-core" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-ann = { path = "../medulla-ann", optional = true }
@@ -55,20 +56,23 @@ futures-util = { version = "0.3", optional = true, default-features = false, fea
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-sql-udfs = { path = "../medulla-sql-udfs" }
+medulla-sql-system-catalog = { path = "../medulla-sql-system-catalog" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-finance-market = { path = "../medulla-finance-market" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 finance = ["sql", "medulla-sql-udfs/finance", "medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-result-types/finance", "medulla-types/finance"]
 metastore-federation = ["dep:medulla-lake", "medulla-lake/metastore"]
 iceberg-federation = ["dep:iceberg", "dep:iceberg-catalog-rest", "dep:iceberg-storage-opendal", "dep:rustls"]
 numeric = ["sql", "dep:medulla-numeric", "dep:ndarray", "dep:medulla-tsdb", "medulla-sql-udfs/numeric"]
-sql = ["medulla-sql-lang/sql", "iceberg-federation", "metastore-federation", "dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:petgraph", "dep:tracing", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-table-store/sql", "medulla-sql-udfs/sql"]
+sql = ["medulla-sql-lang/sql", "iceberg-federation", "metastore-federation", "dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:petgraph", "dep:tracing", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "medulla-sql-udfs/sql", "medulla-sql-system-catalog/sql"]
 
 [dev-dependencies]
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }

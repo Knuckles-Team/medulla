@@ -16,7 +16,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
 
@@ -59,10 +59,21 @@ async def _client(graph: str) -> MedullaClient:
     return client
 
 
+async def _create_branch(client: MedullaClient, graph: str) -> str:
+    """A changeset chain is a branch commit chain (MEDULLA-BRANCH-MERGE-R002);
+    the trunk ``main`` is not a branch row and refuses writes."""
+    branch = f"feature/sdlc-defect-{uuid.uuid4().hex[:8]}"
+    await client._send(
+        "CreateBranch",
+        {"tenant": TEST_TENANT, "graph": graph, "name": branch},
+    )
+    return branch
+
+
 async def _submit(
-    client: MedullaClient, graph: str, base_head, tag: str
+    client: MedullaClient, graph: str, branch: str, base_head, tag: str
 ) -> tuple[str, str, str]:
-    """One changeset on main: its id, the branch head and the tree digest."""
+    """One changeset on the branch: its id, the branch head and the tree digest."""
     data = f"defect {tag} {uuid.uuid4().hex[:8]}".encode()
     digest = await client.blob.store(data)
     receipt = await client._send(
@@ -70,7 +81,7 @@ async def _submit(
         {
             "request": {
                 "repo": graph,
-                "branch": "main",
+                "branch": branch,
                 "base_head": base_head,
                 "message": f"{tag}\n\nSpec: MEDULLA-SDLC-R003.3",
                 "paths": [
@@ -93,7 +104,7 @@ async def _submit(
         {
             "request": {
                 "repo": graph,
-                "branch": "main",
+                "branch": branch,
                 "rev": receipt["branch_head"],
                 "prefix": "",
                 "depth": 0,
@@ -107,13 +118,15 @@ async def _submit(
     )
 
 
-async def _fail_gate(client, graph, changeset, input_digest, gate="test") -> dict:
+async def _fail_gate(
+    client, graph, branch, changeset, input_digest, gate="test"
+) -> dict:
     return _body(
         await client._send(
             "RecordGateVerdict",
             {
                 "changeset": changeset,
-                "branch": "main",
+                "branch": branch,
                 "gate_id": gate,
                 "input_digest": input_digest,
                 "verdict": "fail",
@@ -136,8 +149,9 @@ async def _defect(client, graph: str, defect_id: str) -> dict:
 async def _gate_scenario(graph: str) -> None:
     client = await _client(graph)
     try:
-        first, head, first_digest = await _submit(client, graph, None, "one")
-        verdict = await _fail_gate(client, graph, first, first_digest)
+        branch = await _create_branch(client, graph)
+        first, head, first_digest = await _submit(client, graph, branch, None, "one")
+        verdict = await _fail_gate(client, graph, branch, first, first_digest)
         defect = await _defect(client, graph, "def-0001")
         assert defect["type"] == "Defect" and defect["status"] == "new"
         assert defect["intake"] == "gate_failure" and defect["symptom_count"] == 1
@@ -148,10 +162,10 @@ async def _gate_scenario(graph: str) -> None:
         # A replayed verdict files nothing; the same failure on the next changeset
         # lands on
         # the same defect.
-        await _fail_gate(client, graph, first, first_digest)
+        await _fail_gate(client, graph, branch, first, first_digest)
         assert (await _defect(client, graph, "def-0001"))["symptom_count"] == 1
-        second, _, second_digest = await _submit(client, graph, head, "two")
-        await _fail_gate(client, graph, second, second_digest)
+        second, _, second_digest = await _submit(client, graph, branch, head, "two")
+        await _fail_gate(client, graph, branch, second, second_digest)
         assert (await _defect(client, graph, "def-0001"))["symptom_count"] == 2
         await client.tenants.delete(graph)
     finally:
@@ -191,7 +205,9 @@ async def _dedupe_scenario(graph: str) -> None:
         found = await client._send(
             "Uql", {"text": "MATCH (:Defect)", "params": {}}, graph=graph
         )
-        assert len(found["rows"]) == signatures
+        # The served Uql answer is the externally tagged wire enum; the rows
+        # ride the "Rows" variant (the shape test_uql_budget_client pins).
+        assert len(found["Rows"]["rows"]) == signatures
         await client.tenants.delete(graph)
     finally:
         await client.close()
@@ -231,7 +247,7 @@ async def _run_trace_scenario(graph: str) -> None:
         absent = await client._send(
             "Uql", {"text": "MATCH (:Defect)", "params": {}}, graph=graph
         )
-        assert absent["rows"] == []
+        assert absent["Rows"]["rows"] == []
         await _add_node(
             client, graph, "run:a", {**failed, "terminationReason": "step_budget"}
         )
@@ -330,6 +346,7 @@ async def _transition(client: MedullaClient, graph: str, to: str, **extra) -> di
 async def _transition_scenario(graph: str) -> None:
     client = await _client(graph)
     try:
+        branch = await _create_branch(client, graph)
         await _file_direct(client, graph, "panic in transition probe")
         # A move that skips a state refuses and writes nothing.
         with pytest.raises(Exception, match="DEFECT_TRANSITION_ILLEGAL"):
@@ -340,7 +357,7 @@ async def _transition_scenario(graph: str) -> None:
         # The fix reference is a guard of the move to fixed.
         with pytest.raises(Exception, match="DEFECT_TRANSITION_ILLEGAL"):
             await _transition(client, graph, "fixed")
-        fix, _, fix_digest = await _submit(client, graph, None, "fix")
+        fix, _, fix_digest = await _submit(client, graph, branch, None, "fix")
         await _transition(client, graph, "fixed", fix_changeset=fix)
         # No verdict of the bound test yet: the move to verified is unverified.
         with pytest.raises(Exception, match="DEFECT_UNVERIFIED"):
@@ -350,7 +367,7 @@ async def _transition_scenario(graph: str) -> None:
                 "RecordGateVerdict",
                 {
                     "changeset": fix,
-                    "branch": "main",
+                    "branch": branch,
                     "gate_id": "bound-test",
                     "input_digest": fix_digest,
                     "verdict": "fail",
@@ -378,8 +395,9 @@ def test_illegal_transitions_refuse():
 async def _verified_scenario(graph: str) -> None:
     client = await _client(graph)
     try:
+        branch = await _create_branch(client, graph)
         await _file_direct(client, graph, "panic in verified probe")
-        fix, _, fix_digest = await _submit(client, graph, None, "fix")
+        fix, _, fix_digest = await _submit(client, graph, branch, None, "fix")
         for to, extra in (
             ("triaged", {}),
             ("fixing", {}),
@@ -390,7 +408,7 @@ async def _verified_scenario(graph: str) -> None:
             "RecordGateVerdict",
             {
                 "changeset": fix,
-                "branch": "main",
+                "branch": branch,
                 "gate_id": "bound-test",
                 "input_digest": fix_digest,
                 "verdict": "pass",

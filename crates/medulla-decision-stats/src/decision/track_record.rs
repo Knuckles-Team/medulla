@@ -12,11 +12,11 @@ use super::features::FeatureMatrix;
 use super::head_eval::{read_head, HeadReading};
 use medulla_decision_stats_records::decision::refusal::RefusalResult;
 use medulla_numeric::detkernel::StatResult;
-use medulla_numeric::risk::SampleGate;
 use medulla_numeric::{
     calibration::binary_proper_scores, calibration::BinCount, calibration::ProbabilityFloor,
     calibration::ProperScores,
 };
+use medulla_numeric_risk::SampleGate;
 
 /// The head's probability for `executed` over `matrix`, re-read from the record's own
 /// inputs; `None` when the head scores without probabilities (a weighted-features head),

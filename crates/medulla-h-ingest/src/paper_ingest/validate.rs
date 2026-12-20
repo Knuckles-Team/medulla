@@ -1,10 +1,10 @@
 //! Identity and receipt checks of one paper record (MEDULLA-MEDIA-VOCAB-R002.5.1).
 
-use medulla_types::contract::Digest256;
-use medulla_types::paper_ingest::{
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::paper_ingest::{
     PAPER_ARTIFACT_UNAVAILABLE, PAPER_IDENTITY_INVALID, PAPER_RECEIPT_MISMATCH,
 };
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde_json::Value;
 
 fn blank(value: Option<&Value>) -> bool {
@@ -16,8 +16,10 @@ fn blank(value: Option<&Value>) -> bool {
 /// `id` is the lowercase hex SHA-256 of the compact JSON `[canonical_id, revision]`, `null` for an
 /// absent revision, non-ASCII text unescaped.
 fn identity_digest(canonical_id: &str, revision: Option<&str>) -> Result<String, RefusalCode> {
-    let text = serde_json::to_string(&serde_json::json!([canonical_id, revision]))
-        .map_err(|_| PAPER_IDENTITY_INVALID)?;
+    let text = medulla_types_contract::contract::canonical_json(&serde_json::json!([
+        canonical_id,
+        revision
+    ]));
     Ok(Digest256::sha256(text.as_bytes()).to_hex())
 }
 
@@ -63,7 +65,7 @@ fn check_receipt(payload: &Value, receipt: &Value, tenant: &str) -> Result<(), R
         Some(Value::String(revision)) => Some(Some(revision.clone())),
         Some(_) => None,
     };
-    let matches = text("tenant") == Some(tenant)
+    let matches = text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == Some(tenant)
         && text("paper_id") == payload.get("canonical_id").and_then(Value::as_str)
         && revision(receipt.get("revision")).is_some()
         && revision(receipt.get("revision")) == revision(payload.get("revision"))

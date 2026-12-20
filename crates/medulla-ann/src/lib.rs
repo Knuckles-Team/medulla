@@ -71,8 +71,8 @@ pub use hnsw::compact::{
 };
 pub use hnsw::HnswIndex;
 pub use ivfpq::{
-    merge_topk, merge_topk_stable, IvfPq, IvfPqParams, SearchParams, SearchResult, TrainHooks,
-    PQ_KSUB,
+    merge_topk, merge_topk_stable, IvfPq, IvfPqParams, RowLookup, SearchParams, SearchResult,
+    TrainHooks, PQ_KSUB,
 };
 pub use persist::compact;
 pub use recall::{
@@ -219,6 +219,67 @@ mod tests {
         idx.add(&[(99999, novel.clone())]);
         let res = idx.search(&novel, 5, SearchParams::default());
         assert_eq!(res[0].id, 99999, "incrementally-added vector must be top-1");
+    }
+
+    // spec: MEDULLA-CLUSTER-R009.3
+    #[test]
+    fn an_insert_and_a_tombstone_read_no_stored_rows() {
+        // The work of a batch is counted, not timed: the passes the index makes over
+        // all of its rows to answer an overwrite and a tombstone check. A batch into
+        // 1,000 stored rows and a batch into 6,000 stored rows make the same number.
+        let dim = 64;
+        let mut after_first_use = Vec::new();
+        for &stored in &[1000usize, 6000] {
+            let data = clustered_vecs(stored, dim, 20, 21);
+            let mut idx = build(&data, dim, 32);
+            assert_eq!(idx.lookup_passes(), 0, "a fresh index derives nothing");
+            // The first tombstone and the first ratio each derive their view once.
+            assert_eq!(idx.delete(0), 1);
+            assert_eq!(idx.tombstone_ratio(), 1.0 / stored as f32);
+            let derived = idx.lookup_passes();
+            assert_eq!(derived, 2, "one pass per derived view, at most");
+            for i in 0..500u64 {
+                idx.add(&[(1_000_000 + i, data[i as usize].clone())]);
+                assert_eq!(idx.delete(1 + i), 1);
+                let _ = idx.tombstone_ratio();
+            }
+            after_first_use.push(idx.lookup_passes() - derived);
+            // The kept values equal a fresh count of the rows.
+            let dead = idx.deleted.iter().filter(|&&d| d == 1).count();
+            assert_eq!(dead, 501);
+            assert_eq!(idx.live_len(), idx.ids.len() - dead);
+            assert_eq!(idx.tombstone_ratio(), dead as f32 / idx.ids.len() as f32);
+            // A row added after the directory exists is found by `delete`, and an id
+            // stored twice has both live rows tombstoned.
+            idx.add(&[(1_000_000, data[7].clone())]);
+            assert_eq!(idx.delete(1_000_000), 2);
+            assert_eq!(idx.delete(1_000_000), 0);
+            assert_eq!(idx.lookup_passes(), derived);
+        }
+        assert_eq!(
+            after_first_use,
+            vec![0, 0],
+            "a batch makes no pass over the rows"
+        );
+    }
+
+    // spec: MEDULLA-CLUSTER-R009.3
+    #[test]
+    fn a_compacted_index_derives_its_views_again() {
+        let dim = 64;
+        let data = clustered_vecs(1500, dim, 20, 22);
+        let mut idx = build(&data, dim, 32);
+        for id in 0..300u64 {
+            idx.delete(id);
+        }
+        let compacted = compact(&idx);
+        assert_eq!(compacted.lookup_passes(), 0);
+        assert_eq!(compacted.tombstone_ratio(), 0.0);
+        assert_eq!(compacted.live_len(), 1200);
+        let mut compacted = compacted;
+        assert_eq!(compacted.delete(500), 1);
+        assert_eq!(compacted.delete(100), 0, "a compacted-away id has no row");
+        assert_eq!(compacted.live_len(), 1199);
     }
 
     #[test]

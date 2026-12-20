@@ -14,7 +14,9 @@ use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-use medulla_protocol_types::protocol::{ObserverDraft, ObserverKind};
+use medulla_protocol_types_result_contract::result_contract::observer::{
+    ObserverDraft, ObserverKind,
+};
 
 /// The events the feed holds before it drops the newest.
 pub const OBSERVER_QUEUE_CAPACITY: usize = 4096;
@@ -94,7 +96,7 @@ impl ObserverFeed {
 /// The retention a configured `observer_retention_events` resolves to: absent or unparsable is
 /// the default, and a value below the minimum is the minimum.
 pub fn retention_from_env() -> usize {
-    use medulla_protocol_types::result_contract::observer::{
+    use medulla_protocol_types_result_contract::result_contract::observer::{
         OBSERVER_RETENTION_DEFAULT_EVENTS, OBSERVER_RETENTION_MIN_EVENTS,
     };
     std::env::var("MEDULLA_OBSERVER_RETENTION_EVENTS")
@@ -115,10 +117,10 @@ pub use durable::*;
 
 #[cfg(feature = "redb")]
 mod durable {
-    use medulla_protocol_types::protocol::{
+    use medulla_protocol_types_result_contract::result_contract::observer::OBSERVER_LIST_MAX_LIMIT;
+    use medulla_protocol_types_result_contract::result_contract::observer::{
         ObserverDraft, ObserverEvent, ObserverKind, ObserverPage,
     };
-    use medulla_protocol_types::result_contract::observer::OBSERVER_LIST_MAX_LIMIT;
     use redb::TableDefinition;
 
     use super::kind_kept;
@@ -131,12 +133,12 @@ mod durable {
 
     /// The scope that holds one tenant's observer log: the durable key of the logical name
     /// `observer-log:<tenant>`. Graph creation refuses the
-    /// [`medulla_types::contract::OBSERVER_LOG_PREFIX`] prefix, so no graph's durable key is this
+    /// [`medulla_types_contract::contract::OBSERVER_LOG_PREFIX`] prefix, so no graph's durable key is this
     /// one.
     pub fn observer_scope(tenant: &str) -> String {
         crate::redb_store::sanitize(&format!(
             "{}{tenant}",
-            medulla_types::contract::OBSERVER_LOG_PREFIX
+            medulla_types_contract::contract::OBSERVER_LOG_PREFIX
         ))
     }
 
@@ -225,7 +227,7 @@ mod durable {
             kind: draft.kind,
             at_ms,
             subject: draft.subject.clone(),
-            state: draft.state.clone(),
+            outcome: draft.outcome.clone(),
             refusal: draft.refusal.clone(),
             attrs: draft.attrs.clone(),
         };

@@ -10,12 +10,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_outcome_types::decision::load_set::{merge_load_set, LoadComponent};
-use medulla_decision_types::decision::load_set_knobs::LoadSetKnobs;
-use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
+use medulla_decision_run_types::decision::load_set_knobs::LoadSetKnobs;
+use medulla_decision_run_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::{BoundedVec, TenantId};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, TenantId};
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
     medulla_decision_policy_types::decision::capability_designation::DesignatedCapability,
@@ -90,7 +90,7 @@ fn tenant_of(request: &DecideRequest) -> Result<TenantId, String> {
         .map_err(|detail| invalid_parameter(format!("tenant: {detail}")))
 }
 
-fn abstained(code: medulla_types::refusal_code::RefusalCode, detail: String) -> Executed {
+fn abstained(code: medulla_types_contract::refusal_code::RefusalCode, detail: String) -> Executed {
     executed(
         StatisticalOutcome::Abstained {
             reasons: BoundedVec::new(vec![AbstainReason::Family {
@@ -170,6 +170,30 @@ fn components_of(
             }
         })
         .collect()
+}
+
+/// The job-text tokens the load set matches a tool against (MEDULLA-CQ-ORCH-
+/// R009.5/R009.6): lowercased runs of two or more alphanumerics.
+fn job_text_tokens(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|token| token.chars().count() >= 2)
+        .map(|token| token.to_lowercase())
+        .collect()
+}
+
+/// How many job-text tokens the component's own text -- its id and its
+/// capabilities -- holds, exactly.
+fn job_text_relevance(job_tokens: &[String], component: &LoadComponent) -> usize {
+    let mut tokens: BTreeSet<String> = BTreeSet::new();
+    for text in std::iter::once(component.id.as_str())
+        .chain(component.capabilities.iter().map(String::as_str))
+    {
+        tokens.extend(job_text_tokens(text));
+    }
+    job_tokens
+        .iter()
+        .filter(|token| tokens.contains(*token))
+        .count()
 }
 
 /// A chosen component that comes from a pack revision older than the newest
@@ -349,7 +373,7 @@ fn tiered_skills(
         subject: "load_set".to_string(),
         fact: format!(
             "{PREMISE_ALWAYS_ON}{always_on}/{}",
-            medulla_server_api::knob_config::knobs().skills_always_on_max
+            medulla_server_api_knob_config::knob_config::knobs().skills_always_on_max
         ),
         class: PremiseClass::Observation,
         provenance: observation(),
@@ -452,7 +476,30 @@ pub(crate) fn load_set_outcome(
     )?;
     let overall = match designate(ctx, runtime, &ask, question_id, policy)? {
         Designated::Answer(answer) => {
-            components_of(runtime, &tenant, &answer.designations, &mut packs)
+            let mut components = components_of(runtime, &tenant, &answer.designations, &mut packs);
+            // MEDULLA-CQ-ORCH-R009.5/R009.6: the load set answers the job text,
+            // not the embedding alone. When the job text names a tool's own text
+            // (its id or a capability it provides), tools that hold no job-text
+            // token drop out of the overall fill -- an unrelated mail tool does
+            // not answer "list docker containers", and the matching container
+            // tool leads. At least one tool must match for the fill to narrow;
+            // a job text no tool names leaves the ranking untouched. Required
+            // capabilities and non-tool components are untouched: a named
+            // requirement is answered by its designation, and the merge ranks
+            // what stays.
+            let job_tokens = job_text_tokens(question.job_text.trim());
+            if !job_tokens.is_empty() {
+                let job_tool = |component: &LoadComponent| {
+                    component.kind == EntityKind::Tool
+                        && job_text_relevance(&job_tokens, component) > 0
+                };
+                if components.iter().any(&job_tool) {
+                    components.retain(|component| {
+                        component.kind != EntityKind::Tool || job_tool(component)
+                    });
+                }
+            }
+            components
         }
         Designated::Abstain(_, detail) => {
             if required.is_empty() {
@@ -501,6 +548,20 @@ pub(crate) fn load_set_outcome(
                     value: Q32_ONE,
                 },
                 probability: None,
+            });
+            // R176.5: the sealed record carries one component premise per entry
+            // of the answer's tools list, so the always-on capabilities (R715.1)
+            // carry one too. They come from no pack, so -- like a component with
+            // no pack origin -- their premise is an Observation of the graph
+            // revision.
+            premises.push(PremiseRef {
+                subject: capability.to_string(),
+                fact: format!("load_set:component={capability}/{capability}/{Q32_ONE}"),
+                class: PremiseClass::Observation,
+                provenance: PremiseProvenance::Observation {
+                    evaluation_id: format!("graph@{}", read.graph_revision),
+                },
+                trust_tier: None,
             });
         }
     }

@@ -9,8 +9,8 @@ use medulla_decision_policy_types::solve::SolveErrorCode;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
-use medulla_work_types::orchestration::HarnessVocabularyErrorCode;
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
+use medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode;
 
 use crate::MethodDescriptor;
 
@@ -32,7 +32,9 @@ const SHARED_ENGINE_ERRORS: &[&str] = &[
     "AUTH_POLICY_VERSION_MISMATCH",
     "AUTH_EXPIRED",
     "AUTH_BAD_SIGNATURE",
+    "AUTH_REPLAY_WINDOW_UNSEALED",
     "AUTH_UNKNOWN_PRINCIPAL",
+    "AUTH_MODE_NOT_NONE",
     "NODE_MISMATCH",
     "CAPACITY_DENIED",
     "ENGINE_UNAVAILABLE",
@@ -51,6 +53,15 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "TIMEOUT",
     "STALE_ROUTE",
     "STALE_OUTBOX_LEASE",
+    // Any durable commit stamps its version from the authoritative read and refuses a serving
+    // projection that is ahead of it (MEDULLA-DURABLE-KERNEL-R031.2.1).
+    "SERVING_PROJECTION_AHEAD",
+    // Any write can name a governance record and meet the one refusal for a writer that is not the
+    // System identity (MEDULLA-IDENTITY-R760.8).
+    "POLICY_DENIED",
+    // A retry of a saga-coordinated write can meet its own saga still Prepared
+    // (MEDULLA-DURABLE-KERNEL-R068.1).
+    "SAGA_PREPARED_REQUIRES_RESOLUTION",
     // Any durable commit can lose the object-store root's `HEAD` fence (MEDULLA-OBJECT-STORAGE-BACKEND-R003).
     "OBJECT_PUBLISH_STALE",
     // So can a write over a graph with no catalog row to publish under.
@@ -140,6 +151,9 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
             "SEED_",
             "SOURCE_APPROVAL_",
             "SOURCE_BINDING_",
+            // MEDULLA-TYPED-PACKS-R002.1: import staging refuses a body whose
+            // bytes do not match their verified SHA-256 address with its code.
+            "BODY_DIGEST_MISMATCH",
         ],
     ),
     (
@@ -159,7 +173,17 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
         "Decision",
         &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"],
     ),
-    ("Decide", &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"]),
+    (
+        "Decide",
+        &[
+            "DECISION_",
+            "COMPONENT_",
+            "CORRUPT_DECISION_",
+            // MEDULLA-REPO-INGEST-R002.1.3: the TaskPlan skill-binding staleness
+            // refusal reaches the caller with its own code.
+            "SKILL_BINDING_STALE",
+        ],
+    ),
     // MEDULLA-DECISION-ENGINE-R652.4: the claim surface's refusal codes.
     ("Claims", &["ARTIFACT_", "CLAIM_", "EVIDENCE_", "PROOF_"]),
     // MEDULLA-DECISION-ENGINE-R653.4: the loop surface's refusal codes.
@@ -232,7 +256,17 @@ const NUMERIC_KERNEL_ERRORS: &[&str] = &[
 const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R706.3: a SPARQL read whose projection a mask policy covers is
     // refused, because SPARQL 1.1 cannot mask a projected value inline.
-    ("Sparql", &["POLICY_SPARQL_MASK_UNSUPPORTED"]),
+    // MEDULLA-FEDERATED-QUERY-R706.12: the shape policies judge the SPARQL rows through the
+    // one `judge_rows` evaluation, so its `refuse` refusal reaches the caller with its own
+    // code instead of being masked as INTERNAL (as `UnifiedQuery` and `Uql` already declare).
+    (
+        "Sparql",
+        &[
+            "POLICY_SPARQL_MASK_UNSUPPORTED",
+            "POLICY_SHAPE_INVALID",
+            "POLICY_VIOLATION",
+        ],
+    ),
     // MEDULLA-DURABLE-KERNEL-R871: a Batch over the operation cap is refused whole.
     ("Batch", &["BATCH_TOO_LARGE", "INVALID_ARGUMENT"]),
     // MEDULLA-FINANCE-PRIMITIVES-R002.9/R002.10: a state-space definition, and the
@@ -296,6 +330,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SPARQL_DATASET_LIMIT_EXCEEDED",
             // MEDULLA-FEDERATED-QUERY-R746.2: the dataset graphs kept committing; retry.
             "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
+            // MEDULLA-UNIFIED-DATA-PLANE-R764.4: a `cat:relevance` search text over
+            // the knob or blank ends the query with its own code, even with no
+            // solution to evaluate.
+            "CATALOG_QUERY_TOO_LONG",
+            "CATALOG_QUERY_EMPTY",
+            // MEDULLA-TYPED-PACKS-R041.1: a served read that meets a stored
+            // connector-pack row which no longer decodes refuses with its typed
+            // code, never an unclassified INTERNAL.
+            "PACK_RECORD_UNDECODABLE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R740.1: the graph write of one RDF body refuses by media type,
@@ -310,6 +353,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
             "IDEMPOTENCY_KEY_INVALID",
             "IDEMPOTENCY_KEY_REUSED",
+            // MEDULLA-DURABLE-KERNEL-R043.101: an identical envelope (a re-sent
+            // attempt nonce) is refused REPLAY_NONCE_CONSUMED before admission,
+            // as on the lifecycle methods.
+            "REPLAY_NONCE_CONSUMED",
             // MEDULLA-DURABLE-KERNEL-R879.1, R879.4: a staged bulk commit over its knob, in a
             // clustered deployment, or on a shard that publishes its commits.
             "STAGED_COMMIT_TOO_LARGE",
@@ -317,10 +364,18 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // MEDULLA-FEDERATED-QUERY-R707.4: a `LOAD` the shared outbound guard refuses;
+            // the guard's own text rides as the refusal's detail.
+            "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
+            // A write whose attempt nonce an earlier envelope consumed (replay protection).
+            "REPLAY_NONCE_CONSUMED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
-    ("ShaclValidate", &["RDF_BODY_TOO_LARGE"]),
+    (
+        "ShaclValidate",
+        &["RDF_BODY_TOO_LARGE", "CONTRACT_SHACL_VIOLATION"],
+    ),
     // MEDULLA-FEDERATED-QUERY-R747.2: the staged bulk write refuses by stage, order, size,
     // parse, digest and the staged commit of R879.
     (
@@ -355,6 +410,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RetrievalFeedbackRecord",
         &["FEEDBACK_TARGET_HIDDEN", "FEEDBACK_RATE_LIMIT"],
     ),
+    // MEDULLA-CONTRACT-R072.1: the fenced recompute's own refusal reaches the caller with
+    // its code (the served boundary was masking STALE_RECOMPUTE_FENCE as INTERNAL for this
+    // method; the cf527ed3df pattern declares each handler's code for its method).
+    ("RecomputeMaterialization", &["STALE_RECOMPUTE_FENCE"]),
     // MEDULLA-TYPED-PACKS-R807: the conformance read or revoke finds no current evidence.
     ("ConnectorPack", &["CONFORMANCE_EVIDENCE_ABSENT"]),
     // MEDULLA-DECISION-ENGINE-R160.4: skill package publication refusals.
@@ -374,7 +433,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "UnifiedQuery",
         &[
             // MEDULLA-FEDERATED-QUERY-R706.4: a policy names a tag with no registered marking.
+            // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
+            "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
+            // MEDULLA-FEDERATED-QUERY-R706.10: a policy record that cannot be read
+            // (a missing field, an `effect` outside filter and refuse) refuses
+            // before the read runs.
+            "POLICY_RECORD_INVALID",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
             "POLICY_SHAPE_INVALID",
@@ -382,14 +447,27 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SNAPSHOT_UNAVAILABLE",
             "CODE_MAP_STALE",
             "CODE_MAP_INVALID",
+            // MEDULLA-SDLC-R014.13: the spec-intelligence report body reads only —
+            // a plan or another alternative body alongside it refuses, and an
+            // out-of-range query refuses before anything is read.
+            "REPORT_READ_ONLY",
+            "SPEC_REPORT_INVALID",
             "SOURCE_UNREACHABLE",
             // MEDULLA-UNIFIED-DATA-PLANE-R038.5.4: a search argument outside
             // what the remote source's tool declares.
             "UNSUPPORTED_SEARCH_ARGUMENT",
             "EMBEDDING_SPACE_INVALID",
+            // MEDULLA-FEDERATED-QUERY-R039.1.6: an input no registered encoder knows
+            // refuses before ranking.
+            "EMBEDDING_UNAVAILABLE",
             // MEDULLA-FEDERATED-QUERY-R040.1.7: the served retrieval request refusals.
             "EMBEDDING_SPACE_INCOMPATIBLE",
             "QUERY_ENCODER_UNAVAILABLE",
+            // MEDULLA-FEDERATED-QUERY-R040.1.7: a query token no encoder of the pair knows.
+            "EMBEDDING_UNAVAILABLE",
+            // MEDULLA-SDLC-R014.13: a spec report that carries a plan or fails validation.
+            "REPORT_READ_ONLY",
+            "SPEC_REPORT_INVALID",
             "CONSTRAINT_INVALID",
             "GRAPH_REVISION_STALE",
             "CONSTRAINT_UNEVALUABLE",
@@ -414,6 +492,18 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "UNMAPPED_RELATIONSHIP",
         ],
     ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.2.1: a registration whose source catalog cannot be read
+    // is refused before anything is recorded, and the durable contract write that fails refuses
+    // with its own code (the row's second refusal).
+    (
+        "RegisterForeignSource",
+        &["DISCOVERY_UNREACHABLE", "DISCOVERY_CONTRACT_WRITE_FAILED"],
+    ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.2: an acceleration policy that declares a hot-subset
+    // predicate for a source without the copy capability is refused before discovery.
+    ("RegisterForeignSource", &["COPY_CAPABILITY_MISSING"]),
+    // MEDULLA-ENGINE-PARITY-R014.2: a feed key naming a plan view that is not defined.
+    ("CdcRead", &["MATVIEW_UNKNOWN"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.5.1: an out-of-range search capability.
     ("RegisterForeignSource", &["SEARCH_CAPABILITY_INVALID"]),
     // MEDULLA-DURABLE-KERNEL-R876.4: the bounded neighborhood read's bound, cursor and visibility refusals.
@@ -469,6 +559,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R077.6.4: a pinned read of `information_schema.vector_advice`.
+    // MEDULLA-FEDERATED-QUERY-R706.12: the shape policies judge the SQL rows through the
+    // one `judge_rows` evaluation, so its `refuse` refusal reaches the caller with its own
+    // code instead of being masked as INTERNAL (as `UnifiedQuery` and `Uql` already declare).
     (
         "Sql",
         &[
@@ -478,7 +571,17 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "COLUMN_NOT_BOUND",
             "SEARCH_PROBE_MODEL_MISMATCH",
             "QUERY_ENCODER_UNAVAILABLE",
+            "POLICY_SHAPE_INVALID",
+            "POLICY_VIOLATION",
         ],
+    ),
+    // MEDULLA-FEDERATED-QUERY-R039.1.7: the served space declaration refuses an
+    // invalid space and a space the store already declares differently; both
+    // codes are declared so the boundary keeps them typed instead of masking
+    // them as INTERNAL.
+    (
+        "DeclareEmbeddingSpace",
+        &["EMBEDDING_SPACE_INVALID", "EMBEDDING_SPACE_INCOMPATIBLE"],
     ),
     // MEDULLA-TYPED-PACKS-R809: an unparsable or oversized Turtle payload.
     ("OntologyCanonicalHash", &["TURTLE_INVALID"]),
@@ -517,6 +620,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
+            // MEDULLA-PLACEMENT-R001.12, MEDULLA-ORCH-VOCAB-R800.3, R800.4 and
+            // MEDULLA-DECISION-ENGINE-R036: an empty or co-named template_key, a prompt slot
+            // outside the assembled agents, or unusable definition or template inputs.
+            "ASSEMBLY_INPUTS_INVALID",
+            // MEDULLA-DECISION-ENGINE-R065: the tenant candidate scope holds more
+            // components than one assembly record may, so the candidate scan
+            // refuses before a record exists.
+            "CANDIDATE_SCOPE_TOO_LARGE",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
@@ -535,6 +646,21 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SCHEDULE_NOT_FOUND",
             "SCHEDULE_NOT_OWNER",
         ],
+    ),
+    // MEDULLA-PLACEMENT-R004.4: a submit whose required capability no host
+    // declares refuses by name, and placement facts that do not compose
+    // refuse with their own code.
+    (
+        "AnalyticsJob",
+        &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"],
+    ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R761.4: a profile submit outside the caller's
+    // tenant or row-security scope, or on a source with neither aggregate
+    // support nor sampling, refuses at submit with its own code, before a job
+    // exists.
+    (
+        "AnalyticsJob",
+        &["PROFILE_FORBIDDEN", "PROFILE_UNSUPPORTED"],
     ),
     // MEDULLA-DECISION-ENGINE-R652.3: a stale write and a malformed op.
     ("Claims", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
@@ -725,6 +851,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SKILL_PATCH_OVERLAP",
             "SKILL_SOURCE_STALE",
             "SKILL_SPAN_UNKNOWN",
+            // MEDULLA-TYPED-PACKS-R094.3: a stale blueprint base is the agent
+            // library's own code; the import has no stale-base code of its own.
+            "STALE_AGENT_LIBRARY_REVISION",
             "WITHDRAWN_NOT_ALLOWED",
         ],
     ),
@@ -806,7 +935,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-CQ-XSRC-R011.
     (
         "SupplyChainImpact",
-        &["CQ_CLASS_UNKNOWN", "CQ_XSRC_ITEM_WITHOUT_SOURCE"],
+        &[
+            "CQ_CLASS_UNKNOWN",
+            "CQ_XSRC_ITEM_WITHOUT_SOURCE",
+            // MEDULLA-SUPPLY-VOCAB-R005.9: a contract id that names no node the
+            // caller may read is one answer for a missing and a denied node.
+            "PARAMETER_INVALID",
+        ],
     ),
     // MEDULLA-REPO-INGEST-R002.100.
     (
@@ -865,6 +1000,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "KNOB_OUT_OF_BOUNDS",
             "PROJECTION_RULE_UNKNOWN_TAXONOMY",
             "TAXONOMY_EMPTY",
+            // MEDULLA-DECISION-ENGINE-R614.2.5: a topic with too few examples to fit.
+            "TOPIC_EXAMPLES_TOO_FEW",
             "VECTOR_DIMENSION_MISMATCH",
         ],
     ),
@@ -995,12 +1132,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R141.104: a consolidation is gated by an admit receipt.
+    // MEDULLA-DECISION-ENGINE-R651.7: a promotion group below the support threshold is
+    // refused after the gate.
     (
         "Consolidate",
         &[
             "MEMORY_RECEIPT_NOT_ADMIT",
             "MEMORY_RECEIPT_REQUIRED",
             "MEMORY_RECEIPT_STALE",
+            "MEMORY_SUPPORT_BELOW_THRESHOLD",
         ],
     ),
     // MEDULLA-INGEST-WORKER-R002.15: the modelling refusals, all before any write.
@@ -1375,11 +1515,26 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-MEDIA-VOCAB-R650.3: the media derivation feature refusals.
             "MEDIA_DERIVATION_EMPTY",
             "MEDIA_DERIVATION_KIND_INVALID",
+            // MEDULLA-INGEST-WORKER-R606.4: a record whose provenance.connector
+            // is not the batch's refuses the whole batch before any mapping.
+            "MATERIALIZE_NO_PROVENANCE",
             // MEDULLA-INGEST-WORKER-R002.9: the instance profile refusals.
             "PROFILE_DANGLING_CLASS",
             "PROFILE_TOO_LARGE",
             // MEDULLA-INGEST-WORKER-R002.7.
             "PROPOSAL_NOT_ADMITTED",
+            // MEDULLA-INGEST-WORKER-R904.4: the container tree refusals, and the governance,
+            // row-version and sweep refusals of `IngestRefusal` that a batch meets.
+            "ATOM_PROVENANCE_MISSING",
+            "ROW_VERSION_INVALID",
+            "SOURCE_CONTAINER_CYCLE",
+            "SOURCE_CONTAINER_TOO_DEEP",
+            "SOURCE_GOVERNANCE_CONFLICT",
+            "SOURCE_GOVERNANCE_INVALID",
+            "SOURCE_GROUP_TOO_LARGE",
+            "SOURCE_MASS_DELETE_GUARD",
+            "SOURCE_RECORD_UNKNOWN",
+            "SOURCE_RETENTION_MISSING",
             // MEDULLA-INGEST-WORKER-R921.5, R002.14: the Ontology batch and staging refusals.
             "EXTRACTION_PROVENANCE_MISSING",
             "ONTOLOGY_NOT_ADMITTED",
@@ -1394,11 +1549,27 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-TYPED-PACKS-R715: a delivery that breaks an approved contract under
             // the quarantine policy parks and is refused.
             "SCHEMA_DRIFT_QUARANTINED",
+            // MEDULLA-REPO-INGEST-R002.1.4: the skill-plan compile refusals, each
+            // mapped from a `SkillPlanRefusal` by the admission handler.
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_SPAN_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_TYPE_UNSUPPORTED",
             "TRANSCRIPT_DUPLICATE_MESSAGE_CONFLICT",
             "TRANSCRIPT_FOREIGN_CONCEPT",
             "TRANSCRIPT_INVALID",
             "TRANSCRIPT_MISSING_EVENT_TIME",
             "TRANSCRIPT_UNKNOWN_FORMAT",
+            // MEDULLA-UNIFIED-DATA-PLANE-R762.8: a QualityScore record names a rule
+            // that must exist and a threshold inside 0 to 1; both refuse here.
+            "QUALITY_RULE_UNKNOWN",
+            "QUALITY_THRESHOLD_INVALID",
+            // MEDULLA-MEDIA-VOCAB-R001.100.2: the media tag feature refusals.
+            "TAG_MEDIA_REVISION_STALE",
+            "TAG_PROVENANCE_MISSING",
             "WRITE_CONFLICT",
         ],
     ),
@@ -1460,9 +1631,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BRANCH_PAYLOAD_UNREPLAYABLE",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
+            // MEDULLA-SCM-R008: a required gate with no, a failed or a stale verdict.
+            "LANDING_GATE_BLOCKED",
             "MERGE_ACTOR_UNKNOWN",
             "MERGE_ADOPTION_INVALID",
+            // MEDULLA-BRANCH-MERGE-R007: a merge into `main` that `main` also moved for.
+            "MERGE_BLOB_UNREADABLE",
             "MERGE_TARGET_STALE",
+            "REQUIREMENT_EDIT_CONFLICT",
+            "SOURCE_CONFLICT",
         ],
     ),
     // MEDULLA-BRANCH-MERGE-R002: the branch-scoped write refusals, all before any graph change.
@@ -1506,16 +1683,34 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SOURCE_CONFLICT",
         ],
     ),
-    // MEDULLA-SCM-R009: the revert refusals, all before the chain changes.
+    // MEDULLA-SCM-R009.1: the revert refusals, all before the chain changes, plus
+    // the accept path's own refusals — MEDULLA-SCM-R009.1: "Write grants, blob
+    // checks and the re-index are the ones of `SubmitChangeset`". The three codes
+    // that stay out are structurally unreachable on a revert: MERGE_BLOB_UNREADABLE
+    // (a revert never merges) and AGENT_RUN_TRACE_MISSING / RUN_TRACE_UNKNOWN (the
+    // planned submission always carries `run_trace_id: None`).
     (
         "RevertChangeset",
         &[
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
             "BRANCH_DELETED",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
+            "CHANGESET_EMPTY",
             "CHANGESET_INVALID",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
             "REVERT_HAS_DEPENDENTS",
             "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
         ],
     ),
     // MEDULLA-SCM-R002: the changeset refusals, all before the chain changes.
@@ -2011,6 +2206,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "REVISION_CONFLICT",
             // MEDULLA-UNIFIED-DATA-PLANE-R766: a kind outside the closed registry.
             "WORK_ITEM_KIND_UNKNOWN",
+            // MEDULLA-ORCH-VOCAB-R812.2: the open-turn and conversation checks decode the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
             "WORK_QUEUE_FULL",
             // MEDULLA-TYPED-PACKS-R108.6: the workflow a work item names is read from the
             // workflow registry before the row is written.
@@ -2030,7 +2227,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-IDENTITY-R742: a reclaim of an item whose agent-run delegation has lapsed.
     (
         "ClaimWorkItem",
-        &["DELEGATION_INVALID", "REPLAY_NONCE_CONSUMED"],
+        &[
+            "DELEGATION_INVALID",
+            "REPLAY_NONCE_CONSUMED",
+            // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
+        ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.
     (
@@ -2079,6 +2281,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "TRACE_INCOMPLETE_ANCESTRY",
             "TRACE_CYCLE",
             "TRACE_MISSING_DIGEST",
+            // MEDULLA-ORCH-VOCAB-R812.2: the commit edge decodes the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R133.7.3: the typed refusals of the authorized trace critique read.
@@ -2125,7 +2329,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "Uql",
         &[
             // MEDULLA-FEDERATED-QUERY-R706.4: a policy names a tag with no registered marking.
+            // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
+            "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
+            // MEDULLA-FEDERATED-QUERY-R706.10: a policy record that cannot be read
+            // (a missing field, an `effect` outside filter and refuse) refuses
+            // before the read runs.
+            "POLICY_RECORD_INVALID",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
             "POLICY_SHAPE_INVALID",
@@ -2158,7 +2368,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "OUTBOX_SCOPE_MISMATCH",
         ],
     ),
-    ("AgentLibrary", &["STALE_AGENT_LIBRARY_REVISION"]),
+    // MEDULLA-TYPED-PACKS-R011.1 / R011.2: a listing outside its bounds and kind `suggestion`
+    // refuse PARAMETER_INVALID.
+    (
+        "AgentLibrary",
+        &["PARAMETER_INVALID", "STALE_AGENT_LIBRARY_REVISION"],
+    ),
     // MEDULLA-DURABLE-KERNEL-R094.7 / R094.7.1: concept ids and lineage edges.
     (
         "ConceptLineage",
@@ -2258,7 +2473,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "IncidentRelatedClaims",
         &["TENANT_SCOPE_REQUIRED", "INCIDENT_NOT_FOUND"],
     ),
-    // MEDULLA-DECISION-ENGINE-R801.4/R801.8: the usage ledger's refusals.
+    // MEDULLA-DECISION-ENGINE-R801.4/R801.7/R801.8: the usage ledger's refusals.
+    // R801.7's served read refuses a forged cross-tenant cursor with
+    // USAGE_BAD_CURSOR before any read; the contract must declare it or the
+    // method boundary masks the refusal as INTERNAL.
     (
         "Usage",
         &[
@@ -2267,6 +2485,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CACHED_EXCEEDS_INPUT",
             "USAGE_BATCH_TOO_LARGE",
             "USAGE_BAD_DIGEST",
+            "USAGE_BAD_CURSOR",
             "USAGE_STORE_FAILED",
             "PRICE_WINDOW_OVERLAP",
             "PARAMETER_INVALID",
@@ -2688,6 +2907,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RegisterIdentity",
         &["IDENTITY_STORE_MANAGED", "IDENTITY_STORE_NAMESPACE"],
     ),
+    // MEDULLA-DECISION-ENGINE-R036.103: a checked policy or identity save derived from an
+    // authority revision that is no longer current.
+    ("RegisterIdentity", &["RBAC_STALE_REVISION"]),
+    // An identity registration the signer is not trusted for answers one declared code, never a
+    // reason that would let a caller tell the signer ids apart (NE-065).
+    ("RegisterIdentity", &["SIGNER_TRUST_DENIED"]),
+    ("RbacAdmin", &["RBAC_STALE_REVISION"]),
+    ("Identity", &["RBAC_STALE_REVISION"]),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a
     // store-managed principal in a plan meets the managed fence, and the three ownership
     // refusals are its own.
@@ -2715,6 +2942,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CURSOR_INVALID",
             "USAGE_CURSOR_STALE",
             "USAGE_QUERY_INVALID",
+            // MEDULLA-ORCH-VOCAB-R004.6.3: the descendant gap query's taxonomy and cursor
+            // refusals.
+            "GAP_CURSOR_INVALID",
+            "GAP_TAXONOMY_STALE",
+            // MEDULLA-ORCH-VOCAB-R009.101.1: the session search's stale cursor.
+            "SESSION_CURSOR_STALE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R733: the GROUP stage refusals.
@@ -2739,11 +2972,35 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("Uql", &["INDEXLESS_BUDGET_EXHAUSTED"]),
     // MEDULLA-FEDERATED-QUERY-R032.100: the `PROPAGATE ... RISK HISTORY` refusals.
     ("Uql", &["HISTORY_DATASET_UNAVAILABLE", "HISTORY_MALFORMED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 / MEDULLA-FEDERATED-QUERY-R073.3: a foreign branch
+    // whose source cannot be reached refuses a UQL statement as it does a unified query.
+    ("Uql", &["SOURCE_UNREACHABLE"]),
+    // MEDULLA-ORCH-VOCAB-R800.1: a publish whose base revision is not the head's, and the
+    // engine body store refusing to hold a component body.
+    (
+        "AgentComponent",
+        &["COMPONENT_BODY_UNAVAILABLE", "STALE_AGENT_LIBRARY_REVISION"],
+    ),
+    // MEDULLA-FEDERATED-QUERY-R039.1.7: a declared space the store refuses to take.
+    ("DeclareEmbeddingSpace", &["EMBEDDING_SPACE_INVALID"]),
+    // MEDULLA-DECISION-ENGINE-R617.9: a claim write naming a participant the caller cannot see.
+    ("Claims", &["PARTICIPANT_NOT_VISIBLE"]),
+    // MEDULLA-DECISION-ENGINE-R651.9: `resolve_scope_ref` serves every memory read that names a
+    // scope, so a recall narrowed by a scope meets its three refusals.
+    (
+        "MemoryRecall",
+        &[
+            "SCOPE_NOT_FOUND",
+            "SCOPE_NOT_VISIBLE",
+            "SCOPE_SESSION_LIMIT",
+        ],
+    ),
     (
         "AuditAppend",
         &[
             "AUDIT_CLASS_REQUIRED",
             "AUDIT_CLASS_UNKNOWN",
+            "AUDIT_FIELDS_INVALID",
             "AUDIT_IDEMPOTENCY_CONFLICT",
             "AUDIT_RESERVATION_MISMATCH",
             "AUDIT_RESERVATION_REQUIRED",
@@ -2846,12 +3103,26 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     if matches!(id, "AddTriples" | "AgentComponent") {
         codes.extend(["ASSET_CLASS_ORPHAN", "FIELD_MARKED"]);
     }
+    // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the SHACL integrity guard refuses a
+    // guarded RDF write on every route that runs it; the guard's own text is
+    // the SHACL_VIOLATION detail, never an unclassified internal error.
+    if matches!(id, "AddTriples" | "RemoveTriples" | "DropNamedGraph") {
+        codes.insert("SHACL_VIOLATION");
+    }
+    // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
+    // and ntriples routes, so an unreadable one refuses with the parse code and the parser's text.
+    if id == "RemoveTriples" {
+        codes.insert("RDF_PARSE_FAILED");
+    }
     // MEDULLA-TYPED-PACKS-R106.4, R108.13: the catalog shape codes, the batch bound and the
     // article version rule on the RDF write route.
     if id == "AddTriples" {
         codes.extend([
             // MEDULLA-FEDERATED-QUERY-R740.1: an oversized body refuses before it is parsed.
             "RDF_BODY_TOO_LARGE",
+            // A body no parser of its media type reads (a scheme-less IRI, a bad token)
+            // refuses with its own code and the parser's text, never an unclassified INTERNAL.
+            "RDF_PARSE_FAILED",
             "UNRESOLVED_REFERENCE",
             "RESOURCE_UNOWNED",
             "LINEAGE_EDGE_UNPAIRED",
@@ -3031,11 +3302,16 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .map(|code| code.as_str()),
         );
-        codes.insert(medulla_decision_types::decision::program::EVAL_SET_NOT_INDEPENDENT.as_str());
+        codes.insert(
+            medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT.as_str(),
+        );
     }
     if matches!(
         id,
         "Uql" | "NlQuery" | "NlQueryExplain" | "NlQueryPlan" | "KnowledgeStream"
+            // MEDULLA-FEDERATED-QUERY-R708.2: a stored query runs its UQL text, so the
+            // parser's typed codes (a score channel this build lacks) reach its caller.
+            | "StoredQueryCall"
     ) {
         codes.extend(typed_codes(UqlCode::ALL, UqlCode::as_str));
     }
@@ -3105,6 +3381,27 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .copied(),
         );
+        // MEDULLA-TYPED-PACKS-R001.8 / R002.9 / R002.13 / R094.6: the render,
+        // receipt and proposal refusals the payload table does not hold.
+        codes.extend(
+            medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS
+                .iter()
+                .copied(),
+        );
+    }
+    if id == "AgentAssemble" {
+        // MEDULLA-ORCH-VOCAB-R800.4: a prompt that renders a template with a fault.
+        codes.extend(typed_codes(
+            medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL,
+            medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::as_str,
+        ));
+    }
+    if id == "RetrievalRound" {
+        // MEDULLA-FEDERATED-QUERY-R736.4: the evidence forest's closed refusal codes.
+        codes.extend(typed_codes(
+            medulla_result_types::evidence_forest::ForestErrorCode::ALL,
+            medulla_result_types::evidence_forest::ForestErrorCode::as_str,
+        ));
     }
     if id == "Solve" {
         codes.extend(typed_codes(SolveErrorCode::ALL, SolveErrorCode::as_str));
@@ -3112,7 +3409,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if id == "FrictionReport" {
         // MEDULLA-DECISION-ENGINE-R710.4: the friction refusal table.
         codes.extend(
-            medulla_decision_program_types::friction::REFUSALS
+            medulla_decision_friction::friction::REFUSALS
                 .iter()
                 .map(|code| code.as_str()),
         );
@@ -3136,7 +3433,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if id == "KnowledgeFlag" {
         // MEDULLA-DECISION-ENGINE-R708.4: the flag refusal table.
         codes.extend(
-            medulla_decision_statistical_types::knowledge_flag::REFUSALS
+            medulla_decision_knowledge_flag::knowledge_flag::REFUSALS
                 .iter()
                 .map(|code| code.as_str()),
         );
@@ -3278,7 +3575,7 @@ mod tests {
         }
         assert_eq!(
             super::TRANSITION_REFUSED,
-            medulla_types::transition_refused::TRANSITION_REFUSED
+            medulla_types_contract::transition_refused::TRANSITION_REFUSED
         );
     }
 
@@ -3289,7 +3586,9 @@ mod tests {
         let mut undeclared = std::collections::BTreeSet::new();
         for descriptor in crate::method_descriptors() {
             for code in super::method_error_set(&descriptor) {
-                if !medulla_protocol_types::error_registry::declared_error_code(code) {
+                if !medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                    code,
+                ) {
                     undeclared.insert(code);
                 }
             }
@@ -3346,6 +3645,43 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R761.4, MEDULLA-UNIFIED-DATA-PLANE-R762.8, MEDULLA-UNIFIED-DATA-PLANE-R764.4
+    #[test]
+    fn profile_quality_and_catalog_refusals_are_declared_for_their_served_methods() {
+        // R761.4: the profile submit refusals ride the served AnalyticsJob submit.
+        #[cfg(feature = "jobs")]
+        for code in ["PROFILE_FORBIDDEN", "PROFILE_UNSUPPORTED"] {
+            assert!(method_allows_error("AnalyticsJob", code));
+        }
+        // R762.8: an outside QualityScore record refuses on the SourceIngest route.
+        for code in ["QUALITY_RULE_UNKNOWN", "QUALITY_THRESHOLD_INVALID"] {
+            assert!(method_allows_error("SourceIngest", code));
+            assert!(!method_allows_error("Sparql", code));
+        }
+        // R764.4: the catalog search text refusals end a served SPARQL query.
+        for code in ["CATALOG_QUERY_TOO_LONG", "CATALOG_QUERY_EMPTY"] {
+            assert!(method_allows_error("Sparql", code));
+            assert!(!method_allows_error("SourceIngest", code));
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R002.1
+    #[test]
+    fn undecodable_row_and_body_digest_refusals_are_declared_for_their_served_methods() {
+        // R041.1: every served connector-pack row read refuses with its typed
+        // code, never an unclassified INTERNAL — the served SPARQL catalog
+        // reads included.
+        assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "PACK_RECORD_UNDECODABLE"
+        ));
+        // R002.1: import staging refuses a body whose bytes do not match their
+        // verified SHA-256 address with its code.
+        assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
+        assert!(!method_allows_error("CreateGraph", "BODY_DIGEST_MISMATCH"));
+    }
+
     // spec: MEDULLA-TYPED-PACKS-R041
     #[test]
     fn reserved_component_id_refusal_is_declared_for_component_writes() {
@@ -3358,10 +3694,106 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R094.3, MEDULLA-TYPED-PACKS-R001.8,
+    // MEDULLA-TYPED-PACKS-R002.10, MEDULLA-TYPED-PACKS-R002.13,
+    // MEDULLA-TYPED-PACKS-R094.6
+    #[test]
+    fn prompt_family_refusals_are_declared_for_component_ops() {
+        for code in [
+            "STALE_AGENT_LIBRARY_REVISION",
+            "PROMPT_VARIABLE_MISSING",
+            "PROMPT_VARIABLE_UNKNOWN",
+            "PROMPT_PIN_UNRESOLVED",
+            "PROMPT_RECEIPT_INVALID",
+            "PROPOSAL_SELF_APPROVED",
+        ] {
+            assert!(method_allows_error("AgentComponent", code), "{code}");
+        }
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "PROMPT_RECEIPT_INVALID"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "PROPOSAL_SELF_APPROVED"),
+                "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-REPO-INGEST-R002.1.3, MEDULLA-REPO-INGEST-R002.1.4
+    #[test]
+    fn skill_plan_refusals_are_declared_for_their_served_methods() {
+        for code in [
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_TYPE_UNSUPPORTED",
+            "SKILL_SPAN_MISSING",
+        ] {
+            assert!(method_allows_error("SourceIngest", code), "{code}");
+        }
+        assert!(method_allows_error("Decide", "SKILL_BINDING_STALE"));
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "SKILL_BINDING_STALE"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "SKILL_STEP_ID_MISSING"),
+                "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-SCM-R009.1
+    #[test]
+    fn revert_refusals_are_declared_for_their_served_method() {
+        for code in [
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
+            "CHANGESET_EMPTY",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
+            "REVERT_HAS_DEPENDENTS",
+            "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
+        ] {
+            assert!(method_allows_error("RevertChangeset", code), "{code}");
+        }
+        for other in ["CreateGraph", "SubmitChangeset"] {
+            assert!(
+                !method_allows_error(other, "REVERT_HAS_DEPENDENTS"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "REVISION_NOT_ON_CHAIN"),
+                "{other}"
+            );
+        }
+        // The codes a revert structurally cannot answer with stay undeclared:
+        // it never merges, and its planned submission carries no run trace.
+        for unreachable in ["MERGE_BLOB_UNREADABLE", "RUN_TRACE_UNKNOWN"] {
+            assert!(
+                !method_allows_error("RevertChangeset", unreachable),
+                "{unreachable}"
+            );
+        }
+    }
+
     // spec: MEDULLA-CONTRACT-R014
     #[test]
     fn governed_refusals_are_only_routed_to_governed_changes() {
-        for code in medulla_types::contract::ServerErrorCode::ALL
+        for code in medulla_types_contract::contract::ServerErrorCode::ALL
             .iter()
             .map(|code| code.as_str())
             .filter(|code| code.starts_with("GOVERNED_"))
@@ -3391,6 +3823,15 @@ mod tests {
             assert!(method_allows_error("GraphSchema", code), "{code}");
         }
         assert!(!method_allows_error("GraphSchemaList", "IMPORTER_MISMATCH"));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R740.1
+    #[test]
+    fn the_rdf_write_routes_that_parse_a_body_answer_the_parse_refusal() {
+        for method in ["AddTriples", "RemoveTriples"] {
+            assert!(method_allows_error(method, "RDF_PARSE_FAILED"), "{method}");
+        }
+        assert!(!method_allows_error("DropNamedGraph", "RDF_PARSE_FAILED"));
     }
 
     #[test]
@@ -3451,6 +3892,23 @@ mod tests {
             "PublishRunCheckpoint",
             "UNSUPPORTED_COALITION"
         ));
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R812.2
+    #[test]
+    fn an_unrecognized_stored_work_item_status_is_declared_where_it_is_decoded() {
+        assert!(
+            medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                "WORK_ITEM_STATUS_UNKNOWN"
+            )
+        );
+        for method in ["SubmitWorkItem", "ClaimWorkItem", "CommitWorkItemResult"] {
+            assert!(
+                method_allows_error(method, "WORK_ITEM_STATUS_UNKNOWN"),
+                "{method}"
+            );
+        }
+        assert!(!method_allows_error("GetNodes", "WORK_ITEM_STATUS_UNKNOWN"));
     }
 
     #[test]

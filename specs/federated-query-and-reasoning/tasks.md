@@ -300,7 +300,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T279 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.1 Model of Reranking and calibrated scores
 - [ ] T280 [US2] MEDULLA-FEDERATED-QUERY-R652.2 Behavior: lexical scoring and calibration of Reranking and calibrated scores
 - [ ] T281 [US2] MEDULLA-FEDERATED-QUERY-R652.3 Wiring of Reranking and calibrated scores
-- [ ] T282 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.4 Retired: delete the producer-less `RerankKExceeded` and `RerankScorerVersionMismatch` variants from `crates/medulla-types/src/contract/server_error_code.rs`
+- [ ] T282 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.4 Retired: delete the producer-less `RerankKExceeded` and `RerankScorerVersionMismatch` variants from `crates/medulla-types-contract/src/contract/server_error_code.rs`
 - [ ] T283 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.5 Evidence of Reranking and calibrated scores
 - [ ] T284 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.6 Hot-path proof of Reranking and calibrated scores
 - [ ] T285 [P] [US2] MEDULLA-FEDERATED-QUERY-R653.1 Model of Corpus grep, entity neighbourhood, session history and answer lineage
@@ -489,7 +489,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T474 [US1] MEDULLA-FEDERATED-QUERY-R740.2 Behavior: graph reads serialize in the requested media type.
 - [ ] T475 [US1] MEDULLA-FEDERATED-QUERY-R740.3 Wiring: one write path for the HTTP route and the served event.
 - [ ] T476 [US1] MEDULLA-FEDERATED-QUERY-R740.4 Hot-path proof: each media type round-trips through the served entry.
-- [ ] T544 [US1] MEDULLA-FEDERATED-QUERY-R740.5 Behavior: an optional `graph` names the target of a served graph write, graph delete and graph read.
+- [x] T544 [US1] MEDULLA-FEDERATED-QUERY-R740.5 Behavior: an optional `graph` names the target of a served graph write, graph delete and graph read.
 - [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R740.6 Behavior: graph-store HTTP GET and HEAD read the named graph for an authorised bearer and refuse otherwise.
 - [ ] T477 [US5] MEDULLA-FEDERATED-QUERY-R741 Discover accepts caller seeds and per-hop restrictions (rollup).
 - [ ] T478 [US1] MEDULLA-FEDERATED-QUERY-R741.1 Model and behavior: seeds and hop filter.
@@ -690,3 +690,18 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Out of scope: a native embedding provider through the model-serving method, which is a follow-up owned by the model-serving spec when it lands; changing the chunking; a second remote protocol; query-time embedding of `RANK BY` text, which keeps its single-text call through `resolve`.
   - Docs: `docs/deployment.md` (the embedder configuration paragraph), `docs/capabilities.md`.
   - Accept: `cargo test -p medulla-server-ops --features federation-search --lib embed_pipeline` and `cargo test -p medulla-server-ops --lib embedder` and `cargo bench --features full --bench embed_throughput`.
+- [ ] T563 [US5] MEDULLA-FEDERATED-QUERY-R708.12 Read, list and retire a stored query name.
+- [ ] T565 [US1] MEDULLA-FEDERATED-QUERY-R757.1 model the subsystem in the planned model file, prove `fq/rewrite_rules_are_sound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_rewrite_soundness.py::test_rewrites_preserve_answer_sets` (planned).
+- [ ] T566 [US1] MEDULLA-FEDERATED-QUERY-R757.2 model the subsystem in the planned model file, prove `fq/translation_equivalence` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_translation_equivalence.py::test_translated_queries_agree` (planned).
+- [ ] T567 [US1] MEDULLA-FEDERATED-QUERY-R757.3 model the subsystem in the planned model file, prove `fq/rules_are_sound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_rule_soundness.py::test_derived_facts_are_consequences` (planned).
+- [ ] T568 [US1] MEDULLA-FEDERATED-QUERY-R757.4 model the subsystem in the planned model file, prove `fq/stratified_programs_have_unique_models` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_stratification.py::test_stratified_programs_have_unique_models` (planned).
+- [ ] T569 [US1] MEDULLA-FEDERATED-QUERY-R757.5 model the subsystem in the planned model file, prove `fq/fixpoint_computation_terminates` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_fixpoint_termination.py::test_fixpoint_computation_terminates` (planned).
+- [ ] T570 [US1] MEDULLA-FEDERATED-QUERY-R757.6 model the subsystem in the planned model file, prove `fq/shacl_shex_validation_semantics` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_shape_validation.py::test_validators_report_exactly_the_declared_violations` (planned).
+- [ ] T571 [US1] MEDULLA-FEDERATED-QUERY-R757.7 model the subsystem in the planned model file, prove `fq/reasoning_matches_reference_semantics` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_reasoning_equivalence.py::test_answers_match_the_reference_semantics` (planned).
+- [ ] T572 [US1] MEDULLA-FEDERATED-QUERY-R758.1 add the `LEFT JOIN` head, `JoinKind` on `PlanNode` and the `present_<name>` columns of `unmatched_join`. Bound test: `crates/medulla-exec/src/dag_exec.rs::tests::a_left_join_keeps_every_row_and_marks_each_side`. Size: M, 1 PR, 4 hours.
+- [ ] T573 [US1] MEDULLA-FEDERATED-QUERY-R758.2 add the `ANTI JOIN` head and the `missing` column of `unmatched_join`. Bound test: `crates/medulla-exec/src/dag_exec.rs::tests::an_anti_join_keeps_the_rows_a_side_lacks_and_names_the_side`. Size: M, 1 PR, 2 hours.
+- [ ] T574 [US1] MEDULLA-FEDERATED-QUERY-R758.3 add the `RETURN binding.column AS name` item, the lexer `Dot` token, `CellAlias` and the source-qualified cells of the foreign read. Bound test: `crates/medulla-plan-uql/src/uql/tests/program.rs::a_return_alias_names_the_cell_one_join_input_supplied`. Size: M, 1 PR, 5 hours.
+- [ ] T575 [US3] MEDULLA-FEDERATED-QUERY-R608.7 Served OwlReason names its own cost: a start line and a finish line in `handle_owl_reason`
+- [ ] T576 [US1] MEDULLA-FEDERATED-QUERY-R731.1 An analytical job records the version it read: `ReproducibilityManifest.read_snapshot_version`
+- [ ] T577 [US1] MEDULLA-FEDERATED-QUERY-R731.2 Planned: an as-of read for analytical jobs
+- [ ] T578 [US1] MEDULLA-FEDERATED-QUERY-R731.3 Planned: bounded batch publication of a job result

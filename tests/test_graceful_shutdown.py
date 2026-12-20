@@ -43,6 +43,14 @@ from medulla.client import SyncMedullaClient
 RUST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 AUTH_SECRET = "test-graceful-shutdown-secret"
 
+# These tests are self-contained: each launches its OWN server on a private
+# socket + persist dir (MEDULLA-CONTRACT-R083.4: "a test that truly needs a
+# fresh process keeps one"). Without the marker conftest pulls the shared
+# session engine into every selection of this file, and on a loaded host the
+# engine's store opens (tens of seconds per shard) race both the session
+# fixture's own startup budget and the tests' server-launch budgets.
+pytestmark = pytest.mark.no_engine
+
 
 def _build_full() -> str | None:
     # Prefer the shared `MEDULLA_TEST_BINARY` (see conftest.py's
@@ -116,6 +124,7 @@ def _bootstrap(socket_path: str) -> None:
         client.close()
 
 
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.6")
 @pytest.mark.concept("CONCEPT:MEDULLA-KG.backend.tiny-shared")
 def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
     binary = _build_full()
@@ -133,15 +142,32 @@ def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
         persist_dir,
         {"MEDULLA_IDLE_SHUTDOWN_SECS": "1"},
     )
-    _bootstrap(socket_path)
+    # MEDULLA-DURABLE-KERNEL-R006.6 regression: the idle watcher used to count
+    # "zero active connections" from spawn — which precedes the listener bind —
+    # so an engine whose first client arrived after a slow startup under load
+    # self-terminated before it ever served, and the next client met a closed
+    # connection. The spawn-measured window (~2x the grace) is long past: the
+    # engine must still be alive and listening before its first client.
+    time.sleep(3.0)
+    assert proc.poll() is None, "idle-shutdown engine died before its first client"
+    assert os.path.exists(socket_path), "idle-shutdown engine unbound its socket"
     try:
-        # Connect, write an acked durable node, then disconnect.
+        # The write connection opens FIRST and stays live across the bootstrap
+        # hop. The idle watcher fires only once the active-connection count has
+        # been 0 for the whole grace window, and on a loaded host the bootstrap
+        # connect/disconnect alone can spend that window: the grace expires in
+        # the gap, the server self-terminates, and the next request meets a
+        # closed connection. A live connection holds the watcher's timer
+        # cancelled for the whole sequence, so the grace is only ever measured
+        # from this test's own final disconnect.
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
             graph_name="idle:test",
             auth_secret=AUTH_SECRET,
             verified_context=request_context(),
         )
+        _bootstrap(socket_path)
+        # Write an acked durable node, then disconnect.
         client.tenants.create("idle:test")
         client.nodes.add("survivor", {"type": "Node"})
         client.close()
@@ -246,3 +272,54 @@ def test_sigterm_is_graceful(tmp_path):
             proc2.wait()
     if os.path.exists(socket_path):
         os.remove(socket_path)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.7")
+def test_sigterm_with_the_background_sweeps_running_stops_them_before_the_flush(
+    tmp_path,
+):
+    """Verifies MEDULLA-DURABLE-KERNEL-R006.7: with the background sweeps running,
+    SIGTERM exits within the bound and no sweep reaches a closed writer."""
+    binary = _build_full()
+    if binary is None:
+        pytest.skip("cargo build --features full failed in this environment")
+    assert binary is not None
+
+    socket_path = str(tmp_path / "sweeps.sock")
+    persist_dir = str(tmp_path / "persist")
+    os.makedirs(persist_dir, exist_ok=True)
+    proc = _launch(binary, socket_path, persist_dir, {})
+    _bootstrap(socket_path)
+    try:
+        client = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            graph_name="sweeps:test",
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(),
+        )
+        client.tenants.create("sweeps:test")
+        for index in range(20):
+            client.nodes.add(f"n{index}", {"type": "Node"})
+        client.close()
+        # The sweeps tick every second or less: let several turns run.
+        time.sleep(3.0)
+        assert proc.poll() is None, "the engine exited before the SIGTERM"
+
+        proc.send_signal(signal.SIGTERM)
+        try:
+            output, error = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pytest.fail("the engine did not shut down within 10s of SIGTERM")
+        assert proc.returncode == 0, f"SIGTERM shutdown exited {proc.returncode}"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    log = (output + error).decode(errors="replace")
+    _, _, after_signal = log.partition("Received SIGTERM")
+    assert after_signal, "the engine logged no SIGTERM"
+    for closed in ("redb writer thread is gone", "Database already open"):
+        assert closed not in after_signal, (
+            f"a background loop reached the closed writer ({closed}):\n"
+            + after_signal[:2000]
+        )

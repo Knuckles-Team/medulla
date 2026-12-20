@@ -6,28 +6,31 @@
 //! queue only. The owner check runs before any write or any validation of the
 //! new body: a foreign principal is refused with `SCHEDULE_NOT_OWNER`.
 
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+
 use medulla_jobs::schedule::{
     ScheduleError, ScheduleRecord, ScheduleSpec, INVALID_SCHEDULE, SCHEDULE_EXISTS,
     SCHEDULE_NOT_FOUND,
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::result_contract::coordination::{
+use medulla_protocol_types_result_contract::result_contract::coordination::{
     JobScheduleCalendar, JobScheduleCreate, JobScheduleDelete, JobScheduleGet, JobScheduleList,
     JobSchedulePause, JobScheduleResume, JobScheduleTicks, JobScheduleUpdate, ScheduleCalendar,
     ScheduleCalendarEntry, ScheduleCalendarLog, ScheduleRemoved, ScheduleTickList,
     ScheduleTickView, ScheduleView, ScheduleViewList,
 };
-use medulla_protocol_types::result_contract::MethodResult;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_types::schedule_machine::{ScheduleEvent, ScheduleState};
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
 use serde_json::{json, Map, Value};
 
-use super::prelude_server::*;
-use super::prelude_std::*;
 use super::submit::resolve_submit_graph_core;
 use super::unix_ms;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 const NODE_TYPE: &str = "Schedule";
 const BODY: &str = "schedule_body";
@@ -81,7 +84,7 @@ pub(super) struct PolicyInput {
 impl PolicyInput {
     /// The budget: a given limit, else the record's current one, else the knob default.
     fn budget(&self, current: Option<ScheduleBudget>) -> ScheduleBudget {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         ScheduleBudget {
             max_run_s: self.max_run_s.unwrap_or_else(|| {
                 current.map_or(knobs.jobs_schedule_budget_run_s, |b| b.max_run_s)
@@ -172,7 +175,29 @@ async fn core_of(
         .map_err(|response| response.refusal_text().unwrap_or_default())
 }
 
-pub(super) async fn create(
+/// The resolvable originator a schedule's fired jobs record (MEDULLA-IDENTITY-R761.1.3): the
+/// writer's verified agent id, when the owner scope is that agent's own persistence id. The
+/// tick submits the originator, and the served Submit derives the fired job's owner scope
+/// from it, so the two must agree. A writer acting under a delegation whose agent is not the
+/// owning principal records none, and its fired jobs fail rather than run as someone else.
+fn schedule_originator(authority: &CarrierAuthority) -> String {
+    let agent = authority.agent_id();
+    if medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
+        agent,
+    ) == authority.actor_scope()
+    {
+        agent.to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// Create one schedule. The name is domain-specific on purpose: the served
+/// tree's lexical, name-keyed call graph (the pinned-reference gate's reach,
+/// MEDULLA-CONTRACT-R036) would otherwise read a bare `create` as every
+/// other layer's entry construction, and the template admission anchor would
+/// borrow this module's commit through a same-named function elsewhere.
+pub(super) async fn create_schedule(
     call: ScheduleCall<'_>,
     graph: String,
     name: String,
@@ -193,6 +218,7 @@ pub(super) async fn create(
             name,
             // The owner's hashed principal scope: the key its fired jobs are owned by.
             owner: call.authority.actor_scope().to_string(),
+            originator: schedule_originator(call.authority),
             tenant,
             spec: parse_spec(spec)?,
             task_kind,
@@ -239,6 +265,9 @@ pub(super) async fn update(
             budget: policy.budget(Some(existing.budget)),
             exclusion_group: policy.exclusion_group.or(existing.exclusion_group.clone()),
             min_spacing_s: policy.min_spacing_s.unwrap_or(existing.min_spacing_s),
+            // The owner's update re-binds the originator (a schedule stored before the field
+            // gains one the moment its owner updates it).
+            originator: schedule_originator(call.authority),
             ..existing
         };
         record.validate().map_err(refuse)?;
@@ -369,7 +398,10 @@ pub(super) async fn ticks(
                 continue;
             };
             let ours = fields.get("schedule").and_then(Value::as_str) == Some(name.as_str())
-                && fields.get("tenant").and_then(Value::as_str) == Some(tenant.as_str());
+                && fields
+                    .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                    .and_then(Value::as_str)
+                    == Some(tenant.as_str());
             if let Some(tick) = ours.then(|| tick_view(&fields)).flatten() {
                 found.push(tick);
             }
@@ -446,7 +478,10 @@ pub(super) async fn calendar(
                 };
                 let ours = fields.get("schedule").and_then(Value::as_str)
                     == Some(record.name.as_str())
-                    && fields.get("tenant").and_then(Value::as_str) == Some(tenant.as_str());
+                    && fields
+                        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                        .and_then(Value::as_str)
+                        == Some(tenant.as_str());
                 let Some(tick) = ours.then(|| tick_view(&fields)).flatten() else {
                     continue;
                 };

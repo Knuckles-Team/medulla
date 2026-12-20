@@ -3,7 +3,7 @@
 //! Each code is the `"CODE: detail"` prefix of an error response, so a caller
 //! branches on the code and reads the detail, rather than matching prose.
 
-use medulla_types::closed_error_codes;
+use medulla_types_contract::closed_error_codes;
 
 closed_error_codes! {
     /// Every typed refusal the assembly, commit and statistical decision
@@ -57,6 +57,9 @@ closed_error_codes! {
         RbacReserved => "RBAC_RESERVED",
         /// MEDULLA-DECISION-ENGINE-R036.103: the reserve call named a revision that is no longer current.
         RbacRevisionStale => "RBAC_REVISION_STALE",
+        /// MEDULLA-DECISION-ENGINE-R036.103: a policy or identity save was derived from an
+        /// authority revision that is no longer current.
+        RbacStaleRevision => "RBAC_STALE_REVISION",
         /// MEDULLA-DECISION-ENGINE-R036.103: a release named a transaction that holds no reservation.
         RbacReservationUnknown => "RBAC_RESERVATION_UNKNOWN",
         /// MEDULLA-DECISION-ENGINE-R036.106: the RBAC file is a predecessor layout.

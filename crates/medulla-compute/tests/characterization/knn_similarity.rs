@@ -9,9 +9,9 @@
 //! the final descending-score / ascending-id sort order.
 
 use medulla_graph_algos::{
-    graph_algos::knn_similarity, graph_algos::AdjacencyGraph, graph_algos::Direction,
-    graph_algos::Metric,
+    graph_algos::knn_similarity, graph_algos::Direction, graph_algos::Metric,
 };
+use medulla_graph_community::graph::AdjacencyGraph;
 
 #[test]
 fn cosine_metric_ranks_by_cosine_score_not_jaccard() {

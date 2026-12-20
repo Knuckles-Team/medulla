@@ -366,7 +366,10 @@ pub(super) fn match_triple_pattern_literals(
 /// JSON array at an ordinary key, as a record ingest stores `machineKey`) contributes
 /// one cell per element under the same key; element order is not significant, and an
 /// element that is itself a list yields no cell. `type`/`node_type` (the `rdf:type`
-/// synthesis / engine bookkeeping) are not literal triples. Reading only the ordinary
+/// synthesis / engine bookkeeping) are not literal triples, and neither are the
+/// write-time identity stamps (the tenant placement key and the RLS owner keys,
+/// MEDULLA-IDENTITY-R727.1): engine bookkeeping that materialises as literal triples
+/// is never query-visible. Reading only the ordinary
 /// keys would bind just the first value of a multi-valued property.
 pub(super) fn literal_cells(
     obj: &serde_json::Map<String, serde_json::Value>,
@@ -382,8 +385,10 @@ pub(super) fn literal_cells(
         });
     obj.iter()
         .filter(|(k, _)| {
-            let reserved = k.as_str() == medulla_graph_core::inference_keys::INFERRED_LINKS_KEY;
-            !reserved && !matches!(k.as_str(), "type" | "node_type" | RDF_MULTI_VALUE_KEY)
+            let key = k.as_str();
+            let reserved = key == medulla_graph_core::inference_keys::INFERRED_LINKS_KEY;
+            let stamp = crate::mapping::is_identity_stamp_key(key);
+            !reserved && !stamp && !matches!(key, "type" | "node_type" | RDF_MULTI_VALUE_KEY)
         })
         .flat_map(|(k, cell)| {
             let elements = match cell {

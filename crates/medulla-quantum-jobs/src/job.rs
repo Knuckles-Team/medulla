@@ -450,6 +450,7 @@ fn reproducibility_for(job: &AnalyticsJob) -> ReproducibilityManifest {
         input_dataset_ref: job.input_snapshot.dataset_ref.clone(),
         input_content_digest: job.input_snapshot.content_digest.clone(),
         input_snapshot_version: job.input_snapshot.version,
+        read_snapshot_version: None,
         algorithm_ref: format!("{}:{}", job.algo.family, job.algo.algorithm),
         params_digest: job.algo.params_digest.clone(),
         implementation_version: job.algo.code_version.clone(),
@@ -574,7 +575,9 @@ pub fn join_quantum_result_rows(
     if !matches!(&job.state, JobState::Succeeded { .. }) {
         return Err(QuantumJobError::Job(JobError::InvalidTransition {
             job_id: job_id.to_string(),
-            state: medulla_types::transition_refused::MachineState::stored(job.state.stage()),
+            state: medulla_types_contract::transition_refused::MachineState::stored(
+                job.state.stage(),
+            ),
             reason: "join requires a Succeeded job",
         }));
     };

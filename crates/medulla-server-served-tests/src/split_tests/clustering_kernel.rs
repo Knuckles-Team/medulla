@@ -1,6 +1,7 @@
 //! Served proofs of the clustering kernel (MEDULLA-CLUSTER).
 
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::medulla_wire_wire_tests::wired_catalog_tests::create_test_graph;
 use super::medulla_wire_wire_tests::wired_catalog_tests::request;
@@ -24,7 +25,7 @@ async fn ds_kmeans(
     id: u64,
     data: Vec<Vec<f64>>,
     k: usize,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(
         state,
         request(
@@ -40,7 +41,7 @@ async fn ds_kmeans(
     .await
 }
 
-fn labels_of(resp: &medulla_protocol_types::protocol::Response) -> Vec<usize> {
+fn labels_of(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<usize> {
     assert!(resp.error.is_none(), "dispatch error: {:?}", resp.error);
     match &resp.result {
         Some(ResultPayload::Json(v)) => serde_json::from_value(v["labels"].clone()).unwrap(),
@@ -76,7 +77,7 @@ mod activation {
     use medulla_decision_statistical_types::decision::DecisionPolicy;
     use medulla_numeric::cluster::{Progress, ProgressSink};
     use medulla_server_graph::semantic_activation::{
-        activate_one, cancel_all_builds, cluster_config, sweep_resident_graphs_with,
+        activate_one, cluster_config, graph_build_running, sweep_resident_graphs_with,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -256,13 +257,18 @@ mod activation {
             reached: AtomicBool::new(false),
             release: AtomicBool::new(false),
         });
-        let began = Instant::now();
         let spawned = sweep_resident_graphs_with(&state, Some(hold.clone())).await;
         assert_eq!(spawned, 1, "the sweep found the graph that needs an index");
+        // The sweep returned while the build is still held: it did not wait for it. This is
+        // structural, not a clock: the hold releases only below, so a sweep that awaited the
+        // build could not have returned with the index still unbuilt and the hold unreleased.
         assert!(
-            began.elapsed() < Duration::from_secs(2),
-            "the sweep waited {:?} for the build",
-            began.elapsed()
+            !hold.release.load(Ordering::SeqCst),
+            "the build was released before the sweep returned"
+        );
+        assert!(
+            !core.semantic_store.read().is_ready(),
+            "the sweep returned only after the index was built"
         );
         let deadline = Instant::now() + Duration::from_secs(60);
         while !hold.reached.load(Ordering::SeqCst) {
@@ -282,13 +288,14 @@ mod activation {
         let hits = core.semantic_store.read().semantic_search(&probe, 3);
         assert_eq!(hits.first().map(|h| h.0.as_str()), Some("late"));
 
-        // Release the build; it ends and installs the index, and shutdown has nothing left.
+        // Release the build; it ends and installs the index, and this graph's build is no longer
+        // registered. The proof reads this graph's build only: the registry of running builds is
+        // process-wide, and the other served tests of this binary build indexes of their own.
         hold.release.store(true, Ordering::SeqCst);
         let deadline = Instant::now() + Duration::from_secs(120);
-        while !core.semantic_store.read().is_ready() {
+        while !core.semantic_store.read().is_ready() || graph_build_running("boot") {
             assert!(Instant::now() < deadline, "the build never finished");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        assert_eq!(cancel_all_builds(), 0);
     }
 }

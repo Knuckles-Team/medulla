@@ -12,11 +12,13 @@ name = "medulla_nlq"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -34,6 +36,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 [features]
 nl-query = ["medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "dep:rustls", "dep:webpki-root-certs", "dep:base64"]
 epistemic = ["medulla-exec/epistemic", "medulla-uql/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]

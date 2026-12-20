@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -24,7 +25,23 @@ pub type SharedState = Arc<RwLock<ServerState>>;
 /// need to retry an in-process reopen after shutdown.
 #[cfg(feature = "redb")]
 pub fn open_redb_backend(dir: String) -> Result<SharedPersistence, String> {
-    Ok(Arc::new(RedbBackend::open(dir, 8192)?))
+    Ok(Arc::new(RedbBackend::open_with_crypto(
+        dir,
+        8192,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )?))
+}
+
+/// [`open_redb_backend`] with an explicit shard count: the test passes the count it wants
+/// instead of setting a shard-count variable in the process environment.
+#[cfg(feature = "redb")]
+pub fn open_redb_backend_sharded(dir: String, shards: usize) -> Result<SharedPersistence, String> {
+    Ok(Arc::new(RedbBackend::open_with_shards_and_crypto(
+        dir,
+        8192,
+        shards,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )?))
 }
 
 /// Reopen a durable redb directory IN-PROCESS after proving this process holds
@@ -106,13 +123,6 @@ where
     unreachable!("bounded retry loop must return or panic")
 }
 
-/// Provision the process-wide data-at-rest key once before a redb backend opens.
-///
-/// Integration-test crates compile this module independently, so the key remains
-/// scoped to the one test process that owns its tempdir-backed stores. Keeping the
-/// `Once` here gives both the durable-wire fixtures and lifecycle fixtures the same
-/// GOC-70-safe environment discipline without making a caller-specific state helper.
-#[cfg(feature = "redb")]
 /// Installs the process-wide rustls crypto provider the `reqwest` test client needs (the
 /// workspace builds it with `rustls-no-provider`, so no provider is bundled). Another installer
 /// winning the race is fine: any installed provider serves.
@@ -121,24 +131,12 @@ pub fn install_tls_provider_once() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-pub fn provision_encryption_key_once(encryption_key: &str) {
-    static ENCRYPTION_KEY: std::sync::Once = std::sync::Once::new();
-    ENCRYPTION_KEY.call_once(|| {
-        std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, encryption_key);
-    });
-}
-
-pub fn durable_persistence(encryption_key: &str) -> Option<SharedPersistence> {
-    #[cfg(feature = "redb")]
-    {
-        provision_encryption_key_once(encryption_key);
-        super::common::tempdir_persistence().1
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let _ = encryption_key;
-        None
-    }
+/// A tempdir-backed durable store keyed through `medulla_kernel::crypto::test_at_rest_config()`
+/// (the transaction-recovery seal fails closed without a key). `label` names the fixture; the
+/// key is injected into the store, never placed in the process environment.
+pub fn durable_persistence(label: &str) -> Option<SharedPersistence> {
+    let _ = label;
+    super::common::tempdir_persistence().1
 }
 
 pub async fn ephemeral_listener_addr() -> String {
@@ -295,6 +293,7 @@ pub fn state_with(
 
 /// A fresh redb backend at `persist_dir` and a server state serving from it:
 /// the opening move of every durable restart test.
+#[cfg(feature = "redb")]
 pub fn redb_state_at(
     auth_secret: &str,
     isolation: IsolationLayer,
@@ -310,9 +309,52 @@ pub fn redb_state_at(
     (backend, state)
 }
 
+/// [`redb_state_at`] over a store of exactly `shards` shards.
+#[cfg(feature = "redb")]
+pub fn redb_state_at_sharded(
+    auth_secret: &str,
+    isolation: IsolationLayer,
+    persist_dir: &str,
+    shards: usize,
+) -> (SharedPersistence, SharedState) {
+    let backend = open_redb_backend_sharded(persist_dir.to_string(), shards).unwrap();
+    let state = state_with(
+        auth_secret,
+        isolation,
+        Some(persist_dir.to_string()),
+        Some(backend.clone()),
+    );
+    (backend, state)
+}
+
 pub fn durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
     let (persist_dir, persistence) = super::common::tempdir_persistence();
     state_with(auth_secret, isolation, persist_dir, persistence)
+}
+
+/// A durable state over a store opened WITHOUT an encryption key — the posture the
+/// fail-closed transaction seal pins: a backend that carries no key has no
+/// transaction-recovery cipher, so the durable commit refuses. [`durable_state`]
+/// is keyed through `test_at_rest_config()` (R076.1: the key is injected, never
+/// placed in the environment), so its store always carries the cipher; a test that
+/// pins the keyless refusal builds its state here instead. The store is created
+/// empty and never reopened under a key, so no encryption canary is crossed.
+#[cfg(feature = "redb")]
+pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
+    let dir = fresh_dir("medulla-unkeyed-durable");
+    let dir_s = dir.to_string_lossy().into_owned();
+    let backend: SharedPersistence = std::sync::Arc::new(
+        medulla_persistence::redb_backend::RedbBackend::open(dir_s.clone(), 4096)
+            .expect("open unkeyed redb backend"),
+    );
+    state_with(auth_secret, isolation, Some(dir_s), Some(backend))
+}
+
+/// The `redb`-off fallback: no durable gateway exists, so the state carries no
+/// persistence at all — the same keyless posture [`durable_state`] yields there.
+#[cfg(not(feature = "redb"))]
+pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
+    state_with(auth_secret, isolation, None, None)
 }
 
 /// A restarted engine on `persist_dir` in read-through mode
@@ -362,7 +404,9 @@ pub async fn durable_state_read_through_only(
         .await
         .expect("recover the durable catalog");
     let factory = Arc::new(
-        medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     state
         .write()
@@ -378,11 +422,13 @@ pub async fn durable_state_read_through_only(
 #[cfg(feature = "redb")]
 pub async fn install_read_through(state: &SharedState, backend: SharedPersistence) {
     let factory = Arc::new(
-        medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     let mut guard = state.write().await;
     guard.registry.set_materializer(Arc::new(
-        medulla_persistence::read_through::BackendGraphMaterializer::new(backend),
+        medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(backend),
     ));
     guard.registry.set_read_through_factory(factory);
 }
@@ -512,7 +558,7 @@ pub fn seeded_wire_state(
     persist_dir: Option<String>,
     persistence: Option<SharedPersistence>,
 ) -> SharedState {
-    let mut state = make_state(
+    let state = make_state(
         auth_secret,
         wire_isolation(&[user]),
         persist_dir,
@@ -520,9 +566,11 @@ pub fn seeded_wire_state(
     );
     seed_wire_nodes(&state.registry, user);
     #[cfg(feature = "tsdb")]
-    {
+    let state = {
+        let mut state = state;
         state.tsdb_store = Some(temporary_series("wire"));
-    }
+        state
+    };
     Arc::new(RwLock::new(state))
 }
 
@@ -545,12 +593,14 @@ pub fn seeded_wire_state_with_admin(
         teams: Vec::new(),
         roles: vec!["commons-user".to_string()],
     });
-    let mut state = make_state(auth_secret, isolation, persist_dir, persistence);
+    let state = make_state(auth_secret, isolation, persist_dir, persistence);
     seed_wire_nodes(&state.registry, user);
     #[cfg(feature = "tsdb")]
-    {
+    let state = {
+        let mut state = state;
         state.tsdb_store = Some(temporary_series("wire"));
-    }
+        state
+    };
     Arc::new(RwLock::new(state))
 }
 
@@ -605,7 +655,7 @@ pub fn seed_wire_nodes(registry: &GraphRegistry, user: &str) {
 pub async fn dispatch(
     state: &SharedState,
     request: Request,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
     ))
@@ -667,12 +717,13 @@ pub fn uql(text: &str) -> Method {
     }
 }
 
+#[cfg(feature = "query")]
 pub async fn unified_query(
     state: &SharedState,
     auth_secret: &str,
     id: u64,
     plan: medulla_query_types::wire::Plan,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch(
         state,
         commons_request(
@@ -749,7 +800,7 @@ pub fn json_bytes(value: serde_json::Value) -> Vec<u8> {
 }
 
 pub fn raw_rows(
-    response: &medulla_protocol_types::protocol::Response,
+    response: &medulla_protocol_types_result_contract::support_04::Response,
 ) -> Vec<(String, Option<f32>)> {
     assert!(
         response.error.is_none(),
@@ -759,7 +810,7 @@ pub fn raw_rows(
     match &response.result {
         // A row is `[id, score]`, or `[id, score, {texts, values}]` when its source attached
         // field values: decode the row type and keep the id and score.
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(bytes)
                 .expect("row decode")
                 .into_iter()
@@ -817,7 +868,7 @@ pub async fn durable_graph_state(
     isolation: IsolationLayer,
     graph: &str,
 ) -> (std::path::PathBuf, SharedPersistence, SharedState) {
-    provision_encryption_key_once(encryption_key);
+    let _ = encryption_key;
     let dir = fresh_dir(prefix);
     let dir_s = dir.to_string_lossy().to_string();
     let (backend, state) = redb_state_at(auth_secret, isolation, &dir_s);
@@ -828,7 +879,7 @@ pub async fn durable_graph_state(
         graph,
         Method::CreateGraph {
             graph_name: graph.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
     )
     .await;

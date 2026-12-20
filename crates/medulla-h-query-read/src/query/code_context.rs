@@ -23,7 +23,7 @@ use medulla_plan::code_context::{
 use medulla_protocol_types::result_contract::query::{
     CodeContext, CodeHealthSweep, CodeNavigation, Diagnose,
 };
-use medulla_types::code_context::{
+use medulla_types_contract::code_context::{
     CodeContextRequest, CodeLocation, CodeNavAction, CodeNavigationAnswer, CodeNavigationRequest,
     DiagnoseRequest,
 };
@@ -195,11 +195,14 @@ fn code_sites(core: &GraphCore) -> (Vec<CodeSite>, Vec<(String, String)>) {
 }
 
 /// Whether `name` names `symbol`: the whole qualified name, or a suffix that starts at a
-/// qualifier boundary.
+/// qualifier boundary — either the qualified name carries a qualifier right before the
+/// suffix, or the suffix itself opens with one (`::main` of `repo/a.rs::main`).
 fn names_symbol(symbol: &str, name: &str) -> bool {
     match symbol.strip_suffix(name) {
         Some("") => true,
-        Some(head) => head.ends_with([':', '.', '/', '#']),
+        Some(head) => {
+            head.ends_with([':', '.', '/', '#']) || name.starts_with([':', '.', '/', '#'])
+        }
         None => false,
     }
 }
@@ -259,7 +262,7 @@ pub async fn handle_code_navigation(
     request: CodeNavigationRequest,
 ) -> Response {
     let req_id = ctx.req_id;
-    let cap = medulla_server_api::knob_config::knobs().code_max_nodes;
+    let cap = medulla_server_api_knob_config::knob_config::knobs().code_max_nodes;
     let limit = match request.limit {
         Some(limit) if limit == 0 || u64::from(limit) > cap => {
             return Response::err(
@@ -363,7 +366,7 @@ pub async fn handle_code_context(
     mut request: CodeContextRequest,
 ) -> Response {
     let req_id = ctx.req_id;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     request.depth = request
         .depth
         .or_else(|| u32::try_from(knobs.code_context_depth).ok());
@@ -396,7 +399,7 @@ pub async fn handle_code_health_sweep(
     request: CodeHealthSweepRequest,
 ) -> Response {
     let req_id = ctx.req_id;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let budget = match request.step_budget {
         Some(budget) if !(10_000..=1_000_000_000).contains(&budget) => {
             return Response::err(

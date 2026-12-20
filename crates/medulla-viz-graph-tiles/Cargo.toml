@@ -19,7 +19,6 @@ name = "medulla_viz_graph_tiles"
 # clustering to land. The real implementation plugs in later purely as a second
 # `GraphSource` impl -- the wire format does not change.
 [dependencies]
-medulla-viz-core = { path = "../medulla-viz-core" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -32,4 +31,4 @@ default = []
 # No-op marker mirroring the sibling viz crates' own `viz` feature -- the facade's
 # `viz-graph-tiles` feature is the actual on/off switch for whether this crate
 # links into a given medulla-engine build.
-viz = ["medulla-viz-core/viz"]
+viz = []

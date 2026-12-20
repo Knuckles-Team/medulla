@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{
@@ -90,11 +90,20 @@ where
         CommitFinalizeOptions {
             durability_already_committed: true,
             preserve_node_indexes: indexes_maintained,
+            // The receipt of this commit names the version it made authoritative.
+            committed_version: match committed.record.committed_version {
+                medulla_mutation_types::mutation_scope::CommittedVersion::Graph {
+                    target, ..
+                } => Some(target),
+                _ => None,
+            },
         },
     )
     .await
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn commit_prepublish_durable_batch(
     ctx: &MutationCtx<'_>,
     method: &Method,
@@ -137,7 +146,7 @@ async fn commit_prepublish_durable_batch(
         .map_err(|error| {
             Response::err(
                 ctx.req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INTERNAL",
                     "MutationBatch durable commit failed: ",
                     &error,
@@ -212,6 +221,8 @@ where
 /// the authoritative base image, apply the mutation against an isolated staged
 /// core, enforce the native-write integrity policy, and diff staged-vs-base into a
 /// row delta + its serialized/size-checked state blob.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_mutation_body_stage_and_diff<F>(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -254,6 +265,28 @@ where
             format!("mutation rejected by integrity policy: {rejection}"),
         ));
     }
+    // MEDULLA-IDENTITY-R760.6, staged residual: the writes that land here without a
+    // compilable create method (the native staged writes and any handler-applied node)
+    // are stamped before the image is diffed, with the same writer the compile
+    // chokepoint attributes the batch to. The created set is `staged − base`: a base
+    // node is never retro-stamped, and a create naming a foreign owner or tenant is
+    // refused here, where the method guards never meet it.
+    let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
+        .nodes
+        .iter()
+        .map(|(node_id, _)| node_id.clone())
+        .collect();
+    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+        &staged,
+        &base_ids,
+        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.caller,
+            tenant: ctx.tenant_scope,
+            owner:
+                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    )
+    .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();
     let (row_delta, state_msgpack) =
         diff_and_serialize_staged_mutation(ctx, &base_snapshot_for_delta, &staged_snapshot)
@@ -271,6 +304,8 @@ where
 /// projection's snapshot at its authoritative version. Shared by
 /// [`commit_mutation_body_stage_and_diff`] and
 /// [`super::conditional::commit_conditional_stage_and_diff`].
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_authoritative_base_snapshot(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,

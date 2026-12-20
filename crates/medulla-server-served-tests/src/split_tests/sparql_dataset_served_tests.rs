@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{
-    GraphType, Method, Request, Response, ResultPayload, SparqlResult,
-};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_01::SparqlResult;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const SECRET: &str = "sparql-dataset-secret"; // sanitizer:ignore
@@ -97,6 +97,7 @@ impl Served {
                 graph_media_type: None,
                 default_graph_uris: default_graph_uris.iter().map(|s| s.to_string()).collect(),
                 named_graph_uris: named_graph_uris.iter().map(|s| s.to_string()).collect(),
+                graph: None,
             },
             trace_id: None,
         };

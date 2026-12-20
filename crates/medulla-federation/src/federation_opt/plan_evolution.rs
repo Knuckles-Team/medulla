@@ -25,13 +25,13 @@ use sha2::{Digest, Sha256};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use super::cache::FragmentCacheScope;
-use super::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_engine::federation_opt::cache::FragmentCacheScope;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
 
 pub use super::run::replay_fragment;
 
 use super::remote::RemoteFetch;
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 
 /// A query with its literals removed, identified by the digest of its template.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -370,11 +370,13 @@ pub enum PlanEvolutionRefusal {
 
 impl PlanEvolutionRefusal {
     /// The registered refusal code.
-    pub fn code(self) -> medulla_types::contract::ServerErrorCode {
+    pub fn code(self) -> medulla_types_contract::contract::ServerErrorCode {
         match self {
-            Self::ResultMismatch => medulla_types::contract::ServerErrorCode::PlanResultMismatch,
+            Self::ResultMismatch => {
+                medulla_types_contract::contract::ServerErrorCode::PlanResultMismatch
+            }
             Self::AuthorityExpired => {
-                medulla_types::contract::ServerErrorCode::PlanAuthorityExpired
+                medulla_types_contract::contract::ServerErrorCode::PlanAuthorityExpired
             }
         }
     }
@@ -1121,7 +1123,7 @@ mod tests {
                 .map(|name| {
                     (
                         name.to_string(),
-                        super::super::cache::SourceWatermark {
+                        medulla_federation_engine::federation_opt::cache::SourceWatermark {
                             watermark: "w1".into(),
                             valid_through_ms: u64::MAX,
                             entry_ttl_ms: None,

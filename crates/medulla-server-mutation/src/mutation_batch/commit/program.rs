@@ -1,8 +1,8 @@
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 #[cfg(feature = "program-optimization")]
 use medulla_modality::OpaqueRef;
@@ -140,7 +140,10 @@ pub async fn commit_program_promotion(
                 request_id,
                 principal,
             },
-            graph,
+            super::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph,
+            },
             batch_id,
             methods,
             result,

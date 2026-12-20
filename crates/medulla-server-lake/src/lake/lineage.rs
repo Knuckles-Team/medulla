@@ -214,7 +214,15 @@ pub fn build_run_event(
 /// caller) — lineage export must never fail or block a materialization run.
 #[cfg(feature = "lake")]
 pub fn maybe_push_http(event: &Value) {
-    let Ok(endpoint) = std::env::var(OPENLINEAGE_URL_ENV) else {
+    push_http_to(std::env::var(OPENLINEAGE_URL_ENV).ok().as_deref(), event);
+}
+
+/// [`maybe_push_http`] to an already-resolved endpoint (`None` or blank = unconfigured, a
+/// silent no-op), so a transport composed once from configuration never re-reads the
+/// process environment per event.
+#[cfg(feature = "lake")]
+pub fn push_http_to(endpoint: Option<&str>, event: &Value) {
+    let Some(endpoint) = endpoint else {
         return;
     };
     if endpoint.trim().is_empty() {
@@ -291,7 +299,7 @@ pub async fn submit_events(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     events: &[Value],
 ) -> Result<(), String> {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     if events.is_empty() {
         return Ok(());
     }
@@ -304,20 +312,6 @@ pub async fn submit_events(
         let state = state.read().await;
         (state.local_anonymous, state.context.clone())
     };
-    #[cfg(feature = "security")]
-    if !anonymous {
-        medulla_server_api::service_grant::ServiceGraphGrant {
-            actor: LINEAGE_ACTOR,
-            role_prefix: LINEAGE_SERVICE,
-            unbootstrapped: "LINEAGE_POLICY_UNBOOTSTRAPPED",
-        }
-        .ensure(
-            &mut medulla_server_api::state::timed_write(state)
-                .await
-                .isolation,
-            LINEAGE_GRAPH,
-        )?;
-    }
     let session = format!("{LINEAGE_SERVICE}:{LINEAGE_GRAPH}");
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(session))
@@ -330,7 +324,7 @@ pub async fn submit_events(
         VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             session,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         )
     };
     debug_assert_eq!(LINEAGE_ACTOR, format!("service:{LINEAGE_SERVICE}"));

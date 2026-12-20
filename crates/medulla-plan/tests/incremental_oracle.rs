@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_exec::incremental::Circuit;
+use medulla_exec_incremental::incremental::Circuit;
 use medulla_query_types::wire::{Op, Plan, Pred, TimeAxis};
 use medulla_types::delta::{Delta, ZRow};
 use proptest::prelude::*;

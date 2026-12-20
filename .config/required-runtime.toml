@@ -12,8 +12,8 @@ filter = "raft::"
 features = ["raft"]
 
 [[entry]]
-crate = "medulla-transaction"
-filter = "tests::backup_replay::"
+crate = "medulla-transaction-tests"
+filter = "backup_replay::"
 features = []
 
 [[entry]]

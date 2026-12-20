@@ -13,7 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Largest embedding width a scorer may declare.
 pub const MAX_SCORER_WIDTH: usize = 16;

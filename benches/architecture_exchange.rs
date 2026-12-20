@@ -12,8 +12,8 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_core::architecture_exchange::write::write_exchange;
-use medulla_core::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
+use medulla_core_exchange::architecture_exchange::write::write_exchange;
+use medulla_core_exchange::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
 use medulla_graph_core::graph::GraphCore;
 
 const ELEMENTS: usize = 5_000;

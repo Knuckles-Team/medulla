@@ -9,7 +9,7 @@ Component: Query
 Part: eg.query — Query and Reasoning
 Depends-on: MEDULLA-ENGINE-PARITY-R014.1, MEDULLA-ENGINE-PARITY-R014.2, MEDULLA-ENGINE-PARITY-R015.1, MEDULLA-ENGINE-PARITY-R015.2
 References: [MEDULLA-ENGINE-PARITY](../engine-parity/spec.md), [MEDULLA-FEDERATED-QUERY](../federated-query-and-reasoning/spec.md), [MEDULLA-DURABLE-KERNEL](../durable-graph-kernel/spec.md)
-Code: ../../crates/medulla-exec/src/incremental/circuit.rs ../../crates/medulla-server-cdc/src/matview/manager.rs ../../crates/medulla-h-txn/src/dist_compute.rs ../../crates/medulla-plan/tests/incremental_execute_oracle.rs
+Code: ../../crates/medulla-exec-incremental/src/incremental/circuit.rs ../../crates/medulla-server-cdc/src/matview/manager.rs ../../crates/medulla-h-txn/src/dist_compute.rs ../../crates/medulla-plan/tests/incremental_execute_oracle.rs
 
 ## User Scenarios & Testing
 

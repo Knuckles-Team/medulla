@@ -3,23 +3,23 @@
 //! to a `Discover` or `SemanticSearch` query vector, and a rollback serves the
 //! base query again.
 
-use medulla_decision_types::decision::statistical::retrieval::{
+use super::*;
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitted, AdapterScope,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_server_ops::api::admin::served_adapter::{adapted_query, resolve_served, salt};
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::embedded_graph,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::fit_request,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::judged_runs,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::pointer_state,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::top,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::GRAPH,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::embedded_graph,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::fit_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::judged_runs,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::top,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::GRAPH,
 };
 
 // spec: MEDULLA-DECISION-ENGINE-R174.7.3.1
@@ -30,7 +30,7 @@ async fn discover_applies_the_resolved_adapter() {
     // same route `Discover` and `SemanticSearch` take in the graph operations.
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -50,10 +50,11 @@ async fn discover_applies_the_resolved_adapter() {
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
 
-    let tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
-        .unwrap()
-        .tenant_scope()
-        .to_string();
+    let tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
+            .unwrap()
+            .tenant_scope()
+            .to_string();
     let query = vec![1.0_f32, 0.9, 0.0];
     let served_query = || {
         adapted_query(
@@ -120,9 +121,9 @@ async fn discover_applies_the_resolved_adapter() {
 
 // --- scoped fit, activation, rollback, monitor and refusals ---------------
 
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::retrieval::QueryVector;
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_run_types::decision::jobs::RecordWindow;
+use medulla_decision_run_types::decision::statistical::retrieval::QueryVector;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterSide, AdapterVerdict, OutcomeSource,
 };
 use medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer;
@@ -132,16 +133,16 @@ use {
     medulla_h_decide_base::decide::stat_pointer::Qualified,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::q16,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::space_of,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::q16,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::outcome,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::template,
 };
 
 /// The corpus class the template plan anchors on.
@@ -204,7 +205,7 @@ async fn fit_scoped_adapter(
 }
 
 fn served_tenant() -> String {
-    medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string()
@@ -315,7 +316,8 @@ async fn monitor_rolls_back_a_degrading_adapter_through_the_pointer() {
     .unwrap();
     async fn monitor(
         h: &Harness,
-    ) -> medulla_decision_types::decision::statistical::retrieval_adapter::AdapterMonitored {
+    ) -> medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterMonitored
+    {
         let request = AdapterMonitorRequest {
             graph: GRAPH.to_string(),
             scope: corpus(),
@@ -408,9 +410,11 @@ async fn scoped_adapter_refusals() {
     let wide_space = space_of("1", 1400);
     let wide_rows = vec![(
         "w".to_string(),
-        medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::axis(1400, 0, 1.0),
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::axis(
+            1400, 0, 1.0,
+        ),
     )];
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         &h, "kg-wide", "1", 1400, wide_rows,
     )
     .await;
@@ -467,7 +471,7 @@ async fn scoped_adapter_refusals() {
 
 // --- index-side adapters materialized by the generation cycle -------------
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
+use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationCycleRequest, GenerationCycleState, GenerationEvalItem, GenerationEvalRequest,
     IndexAdapterRef, ModelRef,
@@ -476,13 +480,13 @@ use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_generation::Generations;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
-use medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use {
-    medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder,
 };
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::generation_cycle_tests::with_ledger_class,
@@ -729,9 +733,10 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
 
 // --- evidence: fit receipt, rollback receipt and the Discover verdict field ---
 
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterMonitored;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterMonitored;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Serve `Discover` through the graph operations and return the verdict's adapter digest.
 async fn verdict_adapter(h: &Harness, core: &Arc<medulla_graph_core::graph::GraphCore>) -> String {
@@ -755,7 +760,7 @@ async fn discovered_for(
 ) -> (String, Vec<String>) {
     let authority = {
         let state = h.state.read().await;
-        medulla_server_api::carrier::GraphReadAuthority::from_verified(
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
             &verified(),
             &state.isolation,
         )
@@ -810,7 +815,7 @@ async fn fit_and_rollback_receipts_and_verdict_field() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -923,7 +928,7 @@ async fn outcome_adapter_lifts_and_reverts() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -995,7 +1000,7 @@ async fn capability_outcome_adapter_lifts_and_reverts() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();

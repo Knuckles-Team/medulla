@@ -10,8 +10,8 @@ use super::*;
 use medulla_finance_types::finance_wallet_trust::{
     current_record, WalletKeyTrust, WALLET_KEY_TRUST_LABEL,
 };
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
-use medulla_types::contract::ServerErrorCode;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// Page size of the label scan; every page is read.
 const PAGE: usize = 1024;
@@ -75,7 +75,7 @@ pub(super) fn get(
         Some(record) => Response::ok(
             ctx.req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::graph::WalletKeyTrustGet,
+                medulla_protocol_types_result_contract::result_contract::graph::WalletKeyTrustGet,
             >(record),
         ),
         None => not_found(ctx.req_id),

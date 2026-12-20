@@ -37,9 +37,9 @@ use medulla_mutation_types::{
     mutation_scope::MutationOutboxRecord, mutation_scope::MutationScopeIdentity,
 };
 use medulla_storage::{
-    decode_outbox_record, ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain,
-    ScopedRead,
+    ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedRead,
 };
+use medulla_storage_recovery::codec::decode_outbox_record;
 
 /// A control key in the claim-cursor table reserved for index migration.
 /// Consumer names reject control characters, so public delivery operations can
@@ -676,10 +676,10 @@ fn backfill_in<D: OwnerDomain>(
 
 /// One backfill call indexes at most a fast-class page and retains one decoded
 /// outbox row at a time, so a cutover does not allocate the whole legacy queue.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const MAX_BACKFILL_ROWS: usize = crate::outbox::rows::MAX_CLAIM_SCAN_ROWS;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const MAX_BACKFILL_ROWS: usize = 2;
 
 fn sequence_for_backfill(record: &MutationOutboxRecord) -> Result<u64, String> {

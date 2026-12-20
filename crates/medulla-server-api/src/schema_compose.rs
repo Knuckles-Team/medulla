@@ -8,9 +8,9 @@ use std::sync::{Arc, OnceLock};
 
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
 
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const SH_NODE_SHAPE: &str = "http://www.w3.org/ns/shacl#NodeShape";
@@ -45,6 +45,8 @@ pub struct ComposedSchema {
     pub ontology: Vec<Triple>,
     /// Whether the full-ABox tableau already accepted `ontology`.
     pub(crate) abox_consistent: parking_lot::Mutex<bool>,
+    /// How far a write reaches under these shapes, decided once per compiled entry.
+    pub(crate) focus_radius: OnceLock<medulla_shacl::radius::RadiusReport>,
 }
 
 impl ComposedSchema {
@@ -52,6 +54,27 @@ impl ComposedSchema {
     /// the next entering-schema check of the same sources is a memo hit.
     pub fn abox_verified(&self) -> bool {
         *self.abox_consistent.lock()
+    }
+
+    /// The focus radius of the composed shapes (MEDULLA-TYPED-PACKS-R051.2), computed on
+    /// first use and kept with the compiled entry, so a write never recomputes it.
+    pub fn focus_radius(&self) -> medulla_shacl::radius::FocusRadius {
+        self.focus_radius_noting(|_| {})
+    }
+
+    /// [`Self::focus_radius`], calling `on_fill` with the evidence the one time the radius is
+    /// computed for this compiled entry.
+    pub fn focus_radius_noting(
+        &self,
+        on_fill: impl FnOnce(&medulla_shacl::radius::RadiusReport),
+    ) -> medulla_shacl::radius::FocusRadius {
+        self.focus_radius
+            .get_or_init(|| {
+                let report = medulla_shacl::radius::focus_radius_report(&self.shapes);
+                on_fill(&report);
+                report
+            })
+            .radius
     }
 }
 
@@ -136,6 +159,7 @@ pub(super) fn compose_validated_sources(
         shapes: shape_graph,
         ontology,
         abox_consistent: parking_lot::Mutex::new(false),
+        focus_radius: OnceLock::new(),
     })
 }
 
@@ -149,7 +173,7 @@ fn compose_documents<'a>(
     for (source_id, document) in documents {
         reject_base_directive(source_id, document, shapes)?;
         let document_digest =
-            medulla_types::contract::Digest256::sha256(document.as_bytes()).to_hex();
+            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
         if !seen_documents.insert(document_digest) {
             continue;
         }
@@ -164,11 +188,11 @@ fn compose_documents<'a>(
                     }
                 )
             })?;
-        if parsed.len() > medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES {
+        if parsed.len() > medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES {
             return Err(format!(
                 "SCHEMA_SOURCES_TOO_LARGE: source '{source_id}' has {} triples; maximum is {}",
                 parsed.len(),
-                medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES
+                medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES
             ));
         }
         validate_imports(source_id, &parsed, shapes)?;
@@ -176,7 +200,7 @@ fn compose_documents<'a>(
             reject_remote_sparql_service(source_id, &parsed)?;
         }
         let scope = hex::encode(
-            medulla_types::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
+            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
         );
         for triple in parsed {
             let triple = scope_blank_nodes(triple, &scope[..16])?;
@@ -217,7 +241,7 @@ fn validate_imports(source_id: &str, triples: &[Triple], shapes: bool) -> Result
     // import the engine foundation. Dynamic documents may only name their own
     // declared document IRI; imports are identity assertions and are never
     // dereferenced by composition.
-    if source_id.starts_with(medulla_graph_core::graph::CORE_SOURCE_PREFIX) {
+    if source_id.starts_with(medulla_graph_schema_sources::CORE_SOURCE_PREFIX) {
         return Ok(());
     }
     let document_iris: BTreeSet<&str> = triples
@@ -444,8 +468,8 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     fn admin(name: &str, shapes: Option<&str>, ontology: Option<&str>) -> GraphSchemaSource {
         GraphSchemaSource::new(

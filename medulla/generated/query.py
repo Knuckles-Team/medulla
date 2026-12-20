@@ -1950,7 +1950,7 @@ send_argument_map_evaluate = contract_sender(
     "ArgumentMapEvaluate", "MethodArgumentMapEvaluateParams"
 )
 decode_argument_map_evaluate = contract_decoder(
-    "ArgumentMapEvaluate", "PreferredExtensions"
+    "ArgumentMapEvaluate", "ExtensionResult"
 )
 send_argument_map_get = contract_sender("ArgumentMapGet", "MethodArgumentMapGetParams")
 decode_argument_map_get = contract_decoder("ArgumentMapGet", "ArgumentMap")
@@ -2048,3 +2048,21 @@ send_design_skill_sequence_read = contract_sender(
 send_design_artifact_read = contract_sender(
     "DesignArtifactRead", "MethodDesignArtifactReadParams"
 )
+send_code_context = contract_sender("CodeContext", "MethodCodeContextParams")
+send_code_health_sweep = contract_sender(
+    "CodeHealthSweep", "MethodCodeHealthSweepParams"
+)
+send_diagnose = contract_sender("Diagnose", "MethodDiagnoseParams")
+send_icv_violations = contract_sender("IcvViolations", "MethodIcvViolationsParams")
+send_mine_topology = contract_sender("MineTopology", "MethodMineTopologyParams")
+send_participant_read = contract_sender(
+    "ParticipantRead", "MethodParticipantReadParams"
+)
+send_process_conformance = contract_sender(
+    "ProcessConformance", "MethodProcessConformanceParams"
+)
+send_read_tree = contract_sender("ReadTree", "MethodReadTreeParams")
+send_retrieval_context_search = contract_sender(
+    "RetrievalContextSearch", "MethodRetrievalContextSearchParams"
+)
+send_spec_question = contract_sender("SpecQuestion", "MethodSpecQuestionParams")

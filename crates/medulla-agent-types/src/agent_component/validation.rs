@@ -168,7 +168,7 @@ fn validate_playbook_steps(id: &str, steps: Option<&str>) -> Result<(), String> 
 }
 
 fn validate_draft_identity(draft: &AgentComponentDraft) -> Result<(), String> {
-    crate::agent_template::validate_definition_texts!(draft, component_id, super::validate_text)?;
+    crate::validate_definition_texts!(draft, component_id, super::validate_text)?;
     super::validate_text("source_revision", &draft.source_revision)?;
     for (field, value) in [
         ("content_digest", draft.content_digest.as_str()),

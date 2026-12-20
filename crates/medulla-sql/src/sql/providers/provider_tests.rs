@@ -3,6 +3,10 @@ use medulla_graph_core::graph::GraphCore;
 use serde_json::json;
 
 fn provider() -> NodesTableProvider {
+    provider_with(medulla_graph_core::graph::IndexPolicy::default())
+}
+
+fn provider_with(policy: medulla_graph_core::graph::IndexPolicy) -> NodesTableProvider {
     let core = GraphCore::new();
     for (id, team, rank) in [
         ("a", "blue", 1),
@@ -17,7 +21,7 @@ fn provider() -> NodesTableProvider {
     }
     let snap = core.analysis_snapshot();
     let (schema, batch) = infer_nodes(&snap).unwrap();
-    NodesTableProvider::new(schema, batch)
+    NodesTableProvider::with_index_policy(schema, batch, policy)
 }
 
 /// The index lookup returns exactly the row positions whose column value matches
@@ -103,16 +107,16 @@ fn user_table_pushdown_uses_index() {
 /// returns `None` (caller serves the full batch — still correct via `Inexact`).
 #[test]
 fn bounded_cap_overflows_to_none() {
-    std::env::set_var("MEDULLA_MAX_INDEXED_PROPERTIES", "1");
-    std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
-    let p = provider();
+    let p = provider_with(medulla_graph_core::graph::IndexPolicy {
+        max_properties: 1,
+        ..Default::default()
+    });
     let reg = &p.registry;
     assert!(reg.lookup("team", &"blue".to_string()).is_some());
     assert!(
         reg.lookup("rank", &"2".to_string()).is_none(),
         "cap=1 must refuse a second column"
     );
-    std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
 }
 
 /// Regression: a node whose OWN JSON properties carry a key literally named
@@ -189,4 +193,52 @@ fn count_and_select_id_succeed_with_colliding_id_property() {
     )
     .expect("SELECT id query must not fail with a duplicate-field schema error");
     assert_eq!(sel.rows.len(), 1);
+}
+
+/// MEDULLA-FEDERATED-QUERY-R021: a predicate on a property no node holds plans and keeps
+/// no rows; the null column does not hide a property that is present.
+#[test]
+fn an_absent_property_is_a_null_column_and_keeps_no_rows() {
+    let core = GraphCore::new();
+    for (id, team) in [("a", "blue"), ("b", "red")] {
+        core.add_node(
+            id.into(),
+            rmp_serde::to_vec_named(&json!({"team": team})).unwrap(),
+        );
+    }
+    let snap = core.analysis_snapshot();
+    let absent = ["source_stream".to_string(), "team".to_string()];
+    let run = |sql: &str| {
+        crate::sql::exec_sql_with_absent_properties(
+            &snap,
+            sql,
+            &crate::sql::CancellationToken::new(),
+            &absent,
+        )
+        .expect("a query over an absent property plans")
+    };
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" = 'x'")
+            .rows
+            .len(),
+        0
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" > 3")
+            .rows
+            .len(),
+        0
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" IS NULL")
+            .rows
+            .len(),
+        2
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"team\" = 'blue'")
+            .rows
+            .len(),
+        1
+    );
 }

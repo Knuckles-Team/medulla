@@ -9,13 +9,13 @@ use medulla_sql_lang::{
     sql::pgq::parse_graph_table_sql, sql::pgq::parse_property_graph_ddl,
     sql::pgq::parse_property_graph_privilege,
 };
-use medulla_table_store::tables::decode_property_graph;
-use medulla_table_store::tables::AlterPropertyGraphAction;
-use medulla_table_store::tables::DropBehavior;
-use medulla_table_store::tables::PropertyGraphDefinition;
-use medulla_table_store::tables::PropertyGraphPrivilegeOperation;
-use medulla_table_store::tables::PropertyGraphStatement;
-use medulla_table_store::tables::PropertySet;
+use medulla_table_catalog::decode_property_graph;
+use medulla_table_catalog::AlterPropertyGraphAction;
+use medulla_table_catalog::DropBehavior;
+use medulla_table_catalog::PropertyGraphDefinition;
+use medulla_table_catalog::PropertyGraphPrivilegeOperation;
+use medulla_table_catalog::PropertyGraphStatement;
+use medulla_table_catalog::PropertySet;
 use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;

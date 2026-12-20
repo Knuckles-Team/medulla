@@ -16,6 +16,7 @@
 //! prior `Live` generation's recall for the same stage and modality as the
 //! baseline.
 
+use crate::semantic_ann_codes::RefusalCause;
 use std::collections::BTreeMap;
 
 use super::batch::{semantic_digest, MetadataMutation};
@@ -53,6 +54,7 @@ pub const PROMOTION_BLOCKED: &str = "PROMOTION_BLOCKED";
 /// A failed verdict: the activation is refused and the verdict is stored.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PromotionBlocked {
+    /// The failed verdict, as stored.
     pub verdict: PromotionVerdict,
 }
 
@@ -73,7 +75,10 @@ impl PromotionApproval for VerdictApproval<'_> {
 }
 
 fn blocked(detail: &str) -> SemanticCodeError {
-    SemanticCodeError::Refused(format!("{PROMOTION_BLOCKED}: {detail}"))
+    SemanticCodeError::refusal(
+        RefusalCause::PromotionBlocked,
+        format!("{PROMOTION_BLOCKED}: {detail}"),
+    )
 }
 
 fn record_error(error: String) -> SemanticCodeError {
@@ -509,6 +514,30 @@ impl SemanticCodeStore {
     }
 }
 
-#[cfg(test)]
-#[path = "promotion_tests.rs"]
-mod tests;
+/// Test seams for `super::test_access`: the verdict write and the check
+/// readback are private to this module, so the white-box promotion tests reach
+/// them only through these, which exist only under `cfg(test)` or the
+/// `test-support` feature.
+#[cfg(any(test, feature = "test-support"))]
+impl SemanticCodeStore {
+    /// Write one promotion verdict row inside an admitted write, as activation does.
+    pub(super) fn write_verdict_for_test(
+        &self,
+        rows: &AdmittedOwnerWrite<'_, SemanticIndexOwner>,
+        verdict: &PromotionVerdict,
+        bytes: &[u8],
+    ) -> Result<(), SemanticCodeError> {
+        self.write_verdict(rows, verdict, bytes)
+    }
+
+    /// Read one stored modality check record from a serving snapshot.
+    pub(super) fn read_check_in_for_test(
+        &self,
+        read: &ScopedRead<'_, SemanticIndexOwner>,
+        model_version: u64,
+        model_id: &str,
+        modality: PromotionModality,
+    ) -> Result<Option<ModalityCheckRecord>, SemanticCodeError> {
+        self.read_check_in(read, model_version, model_id, modality)
+    }
+}

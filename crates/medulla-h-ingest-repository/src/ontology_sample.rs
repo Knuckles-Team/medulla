@@ -13,7 +13,7 @@ use medulla_ingestion_types::knowledge_atom::{ATOM_NODE_TYPE, ATOM_OF};
 use medulla_ingestion_types::ontology_sample::{
     sample_node_id, OntologySample, OntologySampleRequest, SampleStratum, SampleUnit,
 };
-use medulla_types::contract::{Digest256, EngineErrorCode};
+use medulla_types_contract::contract::{Digest256, EngineErrorCode};
 
 /// The wire code of a scope that resolves to no document.
 pub const SAMPLE_SCOPE_EMPTY: &str = "SAMPLE_SCOPE_EMPTY";
@@ -214,7 +214,7 @@ pub fn sample_node(
         sample_node_id(&sample.sample_id),
         serde_json::json!({
             "type": "OntologySample",
-            "tenant": tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
             "sample_id": sample.sample_id,
             "request": request,
             "atom_ids": sample.units.iter().map(|unit| unit.atom_id.clone()).collect::<Vec<_>>(),

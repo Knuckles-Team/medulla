@@ -469,13 +469,13 @@ async def test_three_connector_records_resolve_to_one_machine_with_its_state() -
 def _observation_batch(
     connector: str, machine_id: str, observations: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """One append batch of pressure observations, each pointing at the machine."""
+    """One delta batch of pressure observations, each pointing at the machine."""
     stamp = "2026-11-27T12:00:00Z"
     ids = [f"urn:observation:{index}" for index in range(len(observations))]
     return {
         "connector": connector,
         "kind": "records",
-        "mode": "append",
+        "mode": "delta",
         "strict_schema": False,
         "records": [
             {
@@ -503,7 +503,6 @@ def _observation_batch(
             for record_id in ids
         ],
         "withdrawals": [],
-        "authoritative_live_ids": [],
         "provider_checkpoint": {
             "stream": OBSERVATION_STREAM,
             "position": {"page": 1},

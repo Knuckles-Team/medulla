@@ -8,13 +8,13 @@ use std::path::Path;
 use medulla_h_retrieve::semantic_index_runtime::*;
 use std::sync::Arc;
 
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+use medulla_semantic_index_service::SemanticIndexService;
 #[cfg(feature = "query")]
-use medulla_ann_codes::semantic_index_service::{
+use medulla_semantic_index_service::{
     sql_source_revision_for_epoch, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
     SemanticSqlSourceValue,
 };
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_auth::{
     sql_catalog_acl::open_authorized_table, sql_catalog_acl::SemanticTextSnapshot,
@@ -23,16 +23,17 @@ use medulla_server_auth::{
 use medulla_transaction::OutboxClaimBudget;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::batch_compile::compile_opaque_method;
 use medulla_server_api::batch_compile::CompileBatch;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;
 use medulla_server_auth::sql_catalog_acl::grant;
 use medulla_server_auth::sql_catalog_acl::revoke;
 use medulla_server_auth::sql_catalog_acl::with_source_authority_write;
 use medulla_server_auth::sql_tables::tenant_table_store;
 use medulla_server_auth::sql_tables::test_persist_dir;
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 // `CmpOp` exists in BOTH medulla_query and medulla_types and they are distinct types.
 // `TxnOp::Update`'s selector is an `medulla_types::RowPredicate`, so this is the
@@ -55,7 +56,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_result_types::row_predicate::CmpOp;
 use medulla_result_types::row_predicate::RowPredicate;
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 

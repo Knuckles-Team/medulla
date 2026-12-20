@@ -6,9 +6,11 @@
 //! when its budget is spent and hands it back at a step boundary while foreground load asks
 //! for the machine.
 
-use super::prelude_jobs::*;
-use super::prelude_std::*;
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::{JobStore, TenantJobQuota, WorkerClaim};
+
 use super::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use medulla_jobs::downtime::preempt_requested;
 use medulla_server_api::downtime::{
     downtime_body, DowntimeStep, DowntimeStepInput, FOREGROUND_ACTIVITY,
@@ -23,7 +25,7 @@ fn monotonic_ms() -> u64 {
 
 /// Whether foreground load asks downtime work to yield now.
 fn foreground_preempts() -> bool {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let reading = FOREGROUND_ACTIVITY.reading(unix_ms().max(0) as u64);
     preempt_requested(reading.peak_rps, knobs.downtime_idle_max_rps)
 }
@@ -47,7 +49,7 @@ pub(super) async fn downtime_worker_loop(
             tokio::time::sleep(Duration::from_millis(timing.poll_ms)).await;
             continue;
         }
-        match store.claim_next(
+        match store.claim_next_declared(
             &worker_ref,
             &capabilities,
             unix_ms(),
@@ -57,8 +59,9 @@ pub(super) async fn downtime_worker_loop(
             Ok(Some(claim)) => {
                 let job_id = claim.job.job_id.clone();
                 let lease = claim.lease.clone();
-                let step_deadline_ms =
-                    medulla_server_api::knob_config::knobs().downtime_preempt_deadline_ms / 2;
+                let step_deadline_ms = medulla_server_api_knob_config::knob_config::knobs()
+                    .downtime_preempt_deadline_ms
+                    / 2;
                 if run_downtime_claim(
                     &store,
                     claim,
@@ -201,7 +204,10 @@ pub(super) async fn run_downtime_claim(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_jobs::model::JobPlacement;
+    use medulla_jobs::model::{
+        AlgoVersion, InputSnapshotHandle, JobPlacement, JobPolicy, JobState,
+    };
+    use medulla_jobs::store::SubmitSpec;
     use medulla_server_api::downtime::{install_downtime_body, DowntimeBody};
     use std::sync::atomic::AtomicUsize;
 
@@ -227,7 +233,7 @@ mod tests {
             let after = before + 1;
             self.done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if after >= self.total {
-                let result = super::super::downtime_complete::downtime_output_result(
+                let result = medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
                     input.job,
                     &serde_json::json!({ "steps": after }),
                 )?;
@@ -281,7 +287,7 @@ mod tests {
 
     fn claim(store: &JobStore) -> WorkerClaim {
         store
-            .claim_next(
+            .claim_next_declared(
                 "downtime-worker-ref",
                 &[opaque_worker_capability(DOWNTIME_CAPABILITY)],
                 unix_ms(),

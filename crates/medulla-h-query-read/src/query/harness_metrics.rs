@@ -1,5 +1,5 @@
 //! MEDULLA-ORCH-VOCAB-R010.1 to R010.5 and R010.101: the harness metric
-//! statements of `medulla_mutation_types::harness_metrics::HARNESS_QUERIES`, served by
+//! statements of `medulla_mutation_types_harness_metrics::harness_metrics::HARNESS_QUERIES`, served by
 //! `Method::Uql`. The statement reads the `RunTrace` nodes of the caller's
 //! RLS-filtered snapshot, aggregates per group and returns rows; it writes
 //! nothing. `run_trace_usage` also reads the pinned `PriceTable` node of the
@@ -7,19 +7,19 @@
 
 use super::*;
 
-use medulla_mutation_types::evolution_metrics::{
+use medulla_mutation_types_harness_metrics::evolution_metrics::{
     evolution_trace_metrics, EvolutionTraceQuery, EVOLUTION_TRACE_METRICS,
 };
-use medulla_mutation_types::harness_metrics::{
+use medulla_mutation_types_harness_metrics::harness_metrics::{
     capability_gaps_by_task_class, harness_config_evidence, price_table_from_node,
     run_harness_query, run_trace_usage, task_class_closure, CapabilityGapQuery,
     ConfigEvidenceQuery, HarnessQuery, RunTraceUsageQuery, TraceSufficiency,
     CAPABILITY_GAPS_BY_TASK_CLASS, HARNESS_CONFIG_EVIDENCE, RUN_TRACE_USAGE, SUB_TASK_CLASS_OF,
 };
-use medulla_mutation_types::harness_session_search::{
+use medulla_mutation_types_harness_metrics::harness_session_search::{
     harness_session_search, SessionSearchQuery, HARNESS_SESSION_SEARCH,
 };
-use medulla_mutation_types::tool_call_page::{
+use medulla_mutation_types_harness_metrics::tool_call_page::{
     tool_call_page, ToolCallPageQuery, ToolCallSource, TOOL_CALL_PAGE,
 };
 
@@ -129,7 +129,8 @@ fn handle_run_trace_usage(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let usage = match RunTraceUsageQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),
@@ -362,7 +363,8 @@ fn handle_capability_gaps(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let request = match CapabilityGapQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),
@@ -413,10 +415,10 @@ fn handle_capability_gaps(
         return Response::err(ctx.req_id, refusal);
     }
     let closure = match request.match_mode {
-        medulla_mutation_types::harness_metrics::GapMatchMode::Exact => {
+        medulla_mutation_types_harness_metrics::harness_metrics::GapMatchMode::Exact => {
             std::collections::BTreeSet::from([request.task_class.clone()])
         }
-        medulla_mutation_types::harness_metrics::GapMatchMode::Descendant => {
+        medulla_mutation_types_harness_metrics::harness_metrics::GapMatchMode::Descendant => {
             task_class_closure(&request.task_class, &parent_edges)
         }
     };
@@ -427,7 +429,9 @@ fn handle_capability_gaps(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.node_id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: [
@@ -474,7 +478,8 @@ fn handle_harness_session_search(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let request = match SessionSearchQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),
@@ -509,7 +514,9 @@ fn handle_harness_session_search(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: row
@@ -605,7 +612,9 @@ fn handle_tool_call_page(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: row

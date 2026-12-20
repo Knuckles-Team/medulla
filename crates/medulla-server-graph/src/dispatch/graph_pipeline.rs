@@ -3,16 +3,10 @@ use super::change_envelope::decode_multi_graph_batches;
 use super::change_envelope::route_change_envelope_ops;
 #[cfg(feature = "redb")]
 use super::change_envelope::work_item_capability_authority_epoch;
-#[cfg(test)]
-use super::request_boundary::preflight::preflight_request_msgpack;
-#[cfg(all(test, feature = "ast"))]
-use super::request_boundary::preflight::{decode_ast_files, decode_ast_sources, AstInputLimits};
-#[cfg(test)]
-use super::request_boundary::screen::decode_screen_observation;
-#[cfg(feature = "redb")]
-use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
 use medulla_server_api::request_scope::hop;
+#[cfg(feature = "redb")]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 mod data_prep;
 mod dispatch_helpers;
 mod document_ops;
@@ -196,7 +190,7 @@ pub async fn dispatch_served_modality(
     req_id: u64,
     caller: Option<&str>,
     verified_context: &VerifiedRequestContext,
-    op: medulla_types::ServedModalityOp,
+    op: medulla_types_contract::modality::ServedModalityOp,
     authority: medulla_h_ingest_repository::modality::ModalityAuthority,
 ) -> Response {
     dispatch_graph_op_inner(
@@ -278,9 +272,9 @@ mod modality_replay_receipt_tests {
 
     #[test]
     fn replay_decoder_accepts_single_receipt() {
-        let payload = medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
-            medulla_raft::raft::SanitizedModalityMutation::Ingest,
+        let payload = medulla_raft_command::modality::decode_sanitized_modality_result(
+            medulla_types_contract::modality::ServedModalityKind::Document,
+            medulla_raft_command::modality::SanitizedModalityMutation::Ingest,
             &single_wire(),
         )
         .unwrap();
@@ -294,9 +288,9 @@ mod modality_replay_receipt_tests {
 
     #[test]
     fn replay_decoder_accepts_bounded_stream_receipt() {
-        let payload = medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
-            medulla_raft::raft::SanitizedModalityMutation::IngestStream,
+        let payload = medulla_raft_command::modality::decode_sanitized_modality_result(
+            medulla_types_contract::modality::ServedModalityKind::Document,
+            medulla_raft_command::modality::SanitizedModalityMutation::IngestStream,
             &stream_wire(),
         )
         .unwrap();
@@ -314,21 +308,25 @@ mod modality_replay_receipt_tests {
     #[test]
     fn replay_decoder_rejects_wrong_shape_and_oversized_receipts() {
         let wrong_payload = rmp_serde::to_vec_named(&ResultPayload::Bool(true)).unwrap();
-        assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
-            medulla_raft::raft::SanitizedModalityMutation::Ingest,
-            &wrong_payload,
-        )
-        .is_err());
+        assert!(
+            medulla_raft_command::modality::decode_sanitized_modality_result(
+                medulla_types_contract::modality::ServedModalityKind::Document,
+                medulla_raft_command::modality::SanitizedModalityMutation::Ingest,
+                &wrong_payload,
+            )
+            .is_err()
+        );
 
         // A stream operation requires the typed stream result; a single outcome
         // must not be silently reinterpreted as a one-item stream.
-        assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
-            medulla_raft::raft::SanitizedModalityMutation::IngestStream,
-            &single_wire(),
-        )
-        .is_err());
+        assert!(
+            medulla_raft_command::modality::decode_sanitized_modality_result(
+                medulla_types_contract::modality::ServedModalityKind::Document,
+                medulla_raft_command::modality::SanitizedModalityMutation::IngestStream,
+                &single_wire(),
+            )
+            .is_err()
+        );
 
         let outcome = medulla_modality::ApplyOutcome {
             disposition: medulla_modality::ApplyDisposition::Applied,
@@ -337,12 +335,14 @@ mod modality_replay_receipt_tests {
         };
         let oversized = vec![outcome; 65];
         let oversized_wire = encode_modality_replay_wire(&oversized);
-        assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
-            medulla_raft::raft::SanitizedModalityMutation::IngestStream,
-            &oversized_wire,
-        )
-        .is_err());
+        assert!(
+            medulla_raft_command::modality::decode_sanitized_modality_result(
+                medulla_types_contract::modality::ServedModalityKind::Document,
+                medulla_raft_command::modality::SanitizedModalityMutation::IngestStream,
+                &oversized_wire,
+            )
+            .is_err()
+        );
     }
 }
 
@@ -353,153 +353,9 @@ mod modality_replay_receipt_tests {
 // op reaches its medulla-core primitive and returns the expected payload — the served
 // surface, not the library unit. Runs on a bare `--features server` build (the
 // state builder gates every optional field behind its own feature).
-#[cfg(all(test, feature = "ast"))]
-mod ast_input_hardening_tests {
-    use super::*;
-
-    fn limits() -> AstInputLimits {
-        AstInputLimits {
-            max_files: 2,
-            max_source_bytes: 8,
-            max_total_bytes: 12,
-        }
-    }
-
-    fn pack(files: Vec<(String, serde_bytes::ByteBuf)>) -> Vec<u8> {
-        rmp_serde::to_vec(&files).expect("encode AST source fixture")
-    }
-
-    #[test]
-    fn accepts_canonical_bounded_relative_sources() {
-        let encoded = pack(vec![(
-            "src/lib.rs".to_string(),
-            serde_bytes::ByteBuf::from(b"fn x(){}".to_vec()),
-        )]);
-        let decoded = decode_ast_files(&encoded, limits()).expect("valid source collection");
-        assert_eq!(
-            decoded,
-            vec![("src/lib.rs".to_string(), b"fn x(){}".to_vec())]
-        );
-    }
-
-    #[test]
-    fn rejects_host_paths_traversal_duplicates_and_declared_bombs() {
-        for name in [
-            "/private/source.rs",
-            "../source.rs",
-            "C:\\source.rs",
-            "a/./b.rs",
-        ] {
-            let encoded = pack(vec![(
-                name.to_string(),
-                serde_bytes::ByteBuf::from(vec![1]),
-            )]);
-            assert!(
-                decode_ast_files(&encoded, limits()).is_err(),
-                "accepted {name}"
-            );
-        }
-
-        let duplicate = pack(vec![
-            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![1])),
-            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![2])),
-        ]);
-        assert!(decode_ast_files(&duplicate, limits()).is_err());
-        // Content-keyed (scoped) decoding keeps both entries in order.
-        let sources = decode_ast_sources(&duplicate, limits()).expect("content-keyed sources");
-        assert_eq!(
-            sources,
-            vec![("a.rs".to_string(), vec![1]), ("a.rs".to_string(), vec![2])]
-        );
-
-        // array32 with a huge declared count and no entries: rejection happens
-        // before allocation or element decoding.
-        let declared_bomb = [0xdd, 0xff, 0xff, 0xff, 0xff];
-        assert!(decode_ast_files(&declared_bomb, limits()).is_err());
-    }
-
-    #[test]
-    fn rejects_per_source_and_aggregate_overflow() {
-        let one_too_large = pack(vec![(
-            "a.rs".to_string(),
-            serde_bytes::ByteBuf::from(vec![0; 9]),
-        )]);
-        assert!(decode_ast_files(&one_too_large, limits()).is_err());
-
-        let aggregate = pack(vec![
-            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![0; 7])),
-            ("b.rs".to_string(), serde_bytes::ByteBuf::from(vec![0; 7])),
-        ]);
-        assert!(decode_ast_files(&aggregate, limits()).is_err());
-    }
-}
-
 #[cfg(test)]
 mod nested_payload_security_tests {
     use super::*;
-    use serde::Serialize;
-
-    #[derive(Serialize)]
-    struct Element<'a> {
-        role: &'a str,
-        name: &'a str,
-        x: i64,
-        y: i64,
-        w: i64,
-        h: i64,
-    }
-
-    #[derive(Serialize)]
-    struct ScreenWire<'a> {
-        session_id: &'a str,
-        frame_seq: u64,
-        prev_frame_id: &'a str,
-        prev_hash: u64,
-        png: serde_bytes::ByteBuf,
-        elements: Vec<Element<'a>>,
-    }
-
-    fn png(width: u32, height: u32) -> Vec<u8> {
-        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-        bytes.extend_from_slice(&13u32.to_be_bytes());
-        bytes.extend_from_slice(b"IHDR");
-        bytes.extend_from_slice(&width.to_be_bytes());
-        bytes.extend_from_slice(&height.to_be_bytes());
-        bytes.extend_from_slice(&[8, 2, 0, 0, 0]);
-        bytes
-    }
-
-    fn screen_blob(session: &str, frame_seq: u64, previous: &str, width: u32) -> Vec<u8> {
-        rmp_serde::to_vec_named(&ScreenWire {
-            session_id: session,
-            frame_seq,
-            prev_frame_id: previous,
-            prev_hash: 0,
-            png: serde_bytes::ByteBuf::from(png(width, 1080)),
-            elements: vec![Element {
-                role: "button",
-                name: "Save",
-                x: 1,
-                y: 2,
-                w: 10,
-                h: 10,
-            }],
-        })
-        .unwrap()
-    }
-
-    #[test]
-    fn screen_observation_is_bounded_and_session_local() {
-        let valid = screen_blob("session-1", 2, "screenobservation:session-1:1", 1920);
-        assert!(decode_screen_observation(&valid).is_ok());
-
-        let cross_session = screen_blob("session-1", 2, "screenobservation:session-2:1", 1920);
-        assert!(decode_screen_observation(&cross_session).is_err());
-
-        let oversized_dimensions = screen_blob("session-1", 0, "", 40_000);
-        assert!(decode_screen_observation(&oversized_dimensions).is_err());
-        assert!(decode_screen_observation(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
-    }
 
     #[test]
     fn multi_graph_batch_rejects_duplicate_graphs_and_inner_bombs() {
@@ -520,21 +376,6 @@ mod nested_payload_security_tests {
         )])
         .unwrap();
         assert!(decode_multi_graph_batches(&inner_bomb).is_err());
-    }
-
-    #[test]
-    fn request_preflight_scans_binary_fields_but_not_opaque_payloads() {
-        let bomb = vec![0xdd, 0xff, 0xff, 0xff, 0xff];
-        assert!(preflight_request_msgpack(&Method::AddNode {
-            node_id: "node".to_string(),
-            properties_msgpack: bomb,
-        })
-        .is_err());
-        assert!(preflight_request_msgpack(&Method::Sql {
-            query: "SELECT 1".to_string(),
-            params_msgpack: Vec::new(),
-        })
-        .is_ok());
     }
 }
 
@@ -660,7 +501,7 @@ mod eg318_dispatch_tests {
         for (graph, agent_id) in [("acme:private", "alice"), ("other:private", "bob")] {
             let _ = state.registry.create_graph(
                 graph,
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 Some(agent_id.into()),
             );
         }
@@ -1248,7 +1089,7 @@ mod eg318_dispatch_tests {
             });
             let _ = s.registry.create_graph(
                 "acme:private",
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 Some("owner".into()),
             );
         }

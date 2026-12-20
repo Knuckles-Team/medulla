@@ -7,8 +7,8 @@ use crate::mutation::{MutationReceipt, MutationRequestEnvelope};
 use crate::outbox_delivery_machine::{
     OutboxDeliveryEvent, OutboxDeliveryFacts, OUTBOX_DELIVERY_MACHINE,
 };
-use medulla_identity_core_types::authority::AuthorityScope;
-use medulla_types::{
+use medulla_identity_core_types_relations::authority::AuthorityScope;
+use medulla_types_contract::{
     contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::RecordBytes,
     contract::ResourceId, contract::TenantId, contract::UtcUnixNanos,
 };
@@ -470,8 +470,8 @@ impl OutboxProjectionCursor {
 mod tests {
     use super::*;
     use crate::mutation::{MutationReceipt, MutationResult};
-    use medulla_types::contract::ScopeKind;
-    use medulla_types::{
+    use medulla_types_contract::contract::ScopeKind;
+    use medulla_types_contract::{
         contract::MutationDisposition, contract::TenantId, contract::MAX_SCOPE_COMPONENTS,
     };
 

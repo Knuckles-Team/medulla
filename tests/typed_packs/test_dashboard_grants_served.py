@@ -24,11 +24,23 @@ GROUP = "group:sales"
 DASH = "orders-grants"
 
 
-def _connect(graph: str | None, agent_id: str, roles: list[str] | None = None) -> Any:
+def _connect(
+    graph: str | None, agent_id: str | None = None, roles: list[str] | None = None
+) -> Any:
+    # No agent id speaks as the suite's System identity: the provisioned
+    # identity policy admits a registered or System caller to every graph, so
+    # the lifecycle client creates and deletes the graph it binds to (the
+    # stewardship fixture's pattern). An unregistered agent may create a graph
+    # but is denied every later write and the teardown.
+    context = (
+        request_context(agent_id=agent_id, roles=roles)
+        if agent_id
+        else request_context(roles=roles)
+    )
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         graph_name=graph,
-        verified_context=request_context(agent_id=agent_id, roles=roles),
+        verified_context=context,
     )
 
 
@@ -54,7 +66,9 @@ def _node(client: Any, graph: str, node_id: str) -> dict[str, Any]:
 @pytest.fixture
 def served() -> Iterator[tuple[str, Any, Any, Any]]:
     graph = f"medulla-r109-grants-{uuid.uuid4().hex}"
-    admin = _connect(None, "test-system")
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph)
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")

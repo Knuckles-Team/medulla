@@ -1,0 +1,25 @@
+[package]
+name = "medulla-storage-backend-spec"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the typed durable-store backend specification (local redb or S3-compatible object storage by secret reference) and its pure admission against the owner-store lineage."
+license = "MIT"
+publish = false
+autotests = false
+
+[lib]
+name = "medulla_storage_backend_spec"
+path = "src/lib.rs"
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[dependencies]
+medulla-storage = { path = "../medulla-storage" }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { workspace = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

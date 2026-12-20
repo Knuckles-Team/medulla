@@ -2,8 +2,19 @@
 
 use medulla_compute::ast::parser::{parse_file, SourceLanguage};
 use medulla_compute_assemble::ast::symbol::ParseResult;
+use medulla_compute_assemble::source_symbol_edit::{ResolvedSymbol, SymbolResolver};
 use medulla_enrich::symbol_edit_verify::{verify_roundtrip, RoundtripRefusal};
 use medulla_source_types::source_symbol_edit::{SymbolEdit, SymbolEditKind, SymbolEditOp};
+
+/// These ops name the base parse's own symbol ids; no code-graph resolution
+/// exists behind them.
+struct ParseIds;
+
+impl SymbolResolver for ParseIds {
+    fn resolve(&self, _base_rev: &str, _symbol_id: &str) -> Option<ResolvedSymbol> {
+        None
+    }
+}
 
 const PATH: &str = "src/lib.rs";
 const BASE: &str = "fn alpha() -> u32 {\n    1\n}\n\nfn beta() -> u32 {\n    2\n}\n\nfn gamma() -> u32 {\n    3\n}\n";
@@ -63,6 +74,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
             &edit(kind, beta.clone(), replaced),
             old_files,
             &project(&old, "beta", replaced),
+            &ParseIds,
         )
         .unwrap();
         assert_eq!(verdicts.len(), 1);
@@ -77,6 +89,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
             &edit(kind, beta.clone(), "fn delta() -> u32 {\n    4\n}\n\n"),
             old_files,
             &project(&old, "beta", inserted),
+            &ParseIds,
         )
         .unwrap();
     }
@@ -86,6 +99,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
         &edit(SymbolEditKind::Delete, beta.clone(), ""),
         old_files,
         &project(&old, "beta", ""),
+        &ParseIds,
     )
     .unwrap();
 
@@ -95,7 +109,8 @@ fn reparse_confirms_edit_and_untouched_symbols() {
         verify_roundtrip(
             &edit(SymbolEditKind::ReplaceSymbol, beta.clone(), "x"),
             old_files,
-            &broken
+            &broken,
+            &ParseIds
         ),
         Err(RoundtripRefusal::Unparseable { path: PATH.into() })
     );
@@ -107,6 +122,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
             &edit(SymbolEditKind::ReplaceSymbol, beta.clone(), renamed),
             old_files,
             &project(&old, "beta", renamed),
+            &ParseIds
         ),
         Err(RoundtripRefusal::Mismatch { .. })
     ));
@@ -115,6 +131,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
             &edit(SymbolEditKind::Delete, beta.clone(), ""),
             old_files,
             &project(&old, "beta", "fn beta() -> u32 {\n    2\n}"),
+            &ParseIds
         ),
         Err(RoundtripRefusal::Mismatch { .. })
     ));
@@ -129,6 +146,7 @@ fn reparse_confirms_edit_and_untouched_symbols() {
         &edit(SymbolEditKind::ReplaceSymbol, beta, replaced),
         old_files,
         &tampered,
+        &ParseIds,
     ) {
         Err(RoundtripRefusal::Mismatch { path, symbol }) => {
             assert_eq!(path, PATH);

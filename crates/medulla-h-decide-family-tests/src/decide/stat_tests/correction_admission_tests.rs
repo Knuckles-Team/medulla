@@ -2,13 +2,13 @@
 //! R161.4): a failed run's trace, its fix and its regression test are admitted
 //! only when the receipts show the test failed before the fix and passed after.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::trace_fix_binding::{
     CorrectionBinding, FailedRunTrace, GeneratedFix, RegressionTest, RevisionOutcome,
     RevisionReceipt, REFUSALS,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::{Digest256, OpaqueId};
+use medulla_types_contract::contract::{Digest256, OpaqueId};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_types::decision::record::ResolutionKind,

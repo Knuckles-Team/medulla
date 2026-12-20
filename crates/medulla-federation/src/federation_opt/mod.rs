@@ -19,12 +19,6 @@
 //! ever NARROW what is fetched from sources the caller's own registry resolved.
 //! `MEDULLA_FEDERATION_OPT=0` restores the naive full-fetch path (the equivalence
 //! oracle).
-
-mod accel;
-mod budget;
-mod cache;
-pub mod capability;
-mod columns;
 pub mod engine;
 pub mod gateway;
 mod http;
@@ -32,19 +26,14 @@ mod limiter;
 pub mod mcp;
 #[cfg(feature = "federation-sql")]
 mod obda_snapshot;
-pub(crate) mod oq2;
 pub mod plan_evolution;
 mod raw;
 pub mod remote;
 mod run;
 mod search;
-mod session;
-mod snapshot;
 mod sql;
-mod stats;
 mod strategy;
 mod stream;
-mod trace;
 pub mod web;
 
 #[cfg(test)]
@@ -52,45 +41,34 @@ mod bounds_tests;
 #[cfg(test)]
 mod tests;
 
-pub use accel::CopyKnobs;
-pub use budget::{
-    BUDGET_EXCEEDED, EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, REPLICA_LAG_EXCEEDED,
-    REQUIRES_KEYS, RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED,
-    SOURCE_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
-};
-pub use cache::{FragmentCacheScope, SourceWatermark};
-pub use capability::{
-    connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
-    ForeignSourceCapability, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
-    ProtocolPushdownRow, ProtocolTransfer, PushdownKind, RemoteRequest, SearchPush,
-    SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
-    PUSHDOWN_NOT_IN_MATRIX,
-};
-#[cfg(feature = "federation-sql")]
-pub(crate) use columns::render_sql_columns;
-pub use columns::{
-    sql_filter_support, ColumnPlan, ColumnPredicate, Comparison, ForeignRow, ForeignRows,
-    PushdownSupport,
-};
+// accel stayed a private module of the moved partition; the stay modules name
+// CopyKnobs from the engine crate's federation_opt root through this module's
+// private import (MEDULLA-SDLC-R021.8: no re-export second path).
+// columns stayed a private module of the moved partition like accel; the stay
+// modules resolve the federation_opt root's columns items through this private
+// import (MEDULLA-SDLC-R021.8).
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
+// snapshot, stats and trace moved down into medulla-federation-engine; the stay
+// modules resolve them through these private imports and external callers name
+// the engine crate directly (MEDULLA-SDLC-R021.8).
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::budget::BUDGET_EXCEEDED;
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::session::FederationSession;
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::trace::EstimateProvenance;
 #[cfg(feature = "federation-sql")]
 pub use obda_snapshot::ObdaSnapshotReader;
-pub use oq2::{target_capabilities as oq2_target_capabilities, Oq2ReadMode, Oq2TargetCapabilities};
 pub use search::{
     fetch_top_k, pushed_k, query_digest, SearchHit, SearchOutcome, SearchRemote, Shortfall,
-};
-pub use session::FederationSession;
-pub use snapshot::{Consistency, SnapshotBound, SnapshotConn, SnapshotHandle};
-pub use stats::{stats_snapshot, SourceStats};
-pub use trace::{
-    render_trace, EstimateProvenance, FetchStrategy, FragmentTrace, RawScanReceipt, SearchReceipt,
 };
 pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
 
 mod federated;
 pub use federated::FederatedExec;
 
-use crate::federation::ForeignSourceRegistry;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 /// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
@@ -113,17 +91,18 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
         }
         _ => return None,
     };
-    Some(trace::redacted_label(&identity.label))
+    Some(medulla_federation_engine::federation_opt::trace::redacted_label(&identity.label))
 }
 
 /// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source
 /// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
 /// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
-/// attached); every self-describing spec resolves via [`crate::federation::source_for`].
+/// attached); every self-describing spec resolves via
+/// [`medulla_federation_engine::federation::source_for`].
 pub fn foreign_source_rows(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     match spec {
         ForeignSourceSpec::Named { name } => {
@@ -136,7 +115,7 @@ pub fn foreign_source_rows(
             })?;
             registry.resolve(name)
         }
-        other => crate::federation::source_for(other, allow).fetch(),
+        other => medulla_federation_engine::federation::source_for(other, allow).fetch(),
     }
 }
 

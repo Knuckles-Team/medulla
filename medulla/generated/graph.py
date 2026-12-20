@@ -2413,7 +2413,6 @@ async def send_get_subgraph(
     models().MethodGetSubgraphParams.model_validate(params or {})
     payload = await client._send(
         "GetSubgraph",
-        "GetNeighborhood",
         params,
         graph,
         idempotency_key=idempotency_key,

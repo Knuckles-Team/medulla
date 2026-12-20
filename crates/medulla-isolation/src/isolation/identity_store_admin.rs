@@ -18,18 +18,18 @@ use {
     medulla_identity_core_types::acl::RollbackOwnership,
 };
 use {
-    medulla_identity_core_types::identity::ApplyContext,
     medulla_identity_core_types::identity::AuditRecord,
     medulla_identity_core_types::identity::ConfigOp,
-    medulla_identity_core_types::identity::DenialSample,
     medulla_identity_core_types::identity::IdentityEvent,
     medulla_identity_core_types::identity::IdentityOp,
     medulla_identity_core_types::identity::IdentityRefusal,
     medulla_identity_core_types::identity::IdentityReply,
     medulla_identity_core_types::identity::IdentityStamp,
-    medulla_identity_core_types::identity::IdentityStore,
     medulla_identity_core_types::identity::ScopeClassifier,
     medulla_identity_core_types::identity::RBAC_ROLE_PREFIX,
+    medulla_identity_core_types_relations::denials::DenialSample,
+    medulla_identity_core_types_store::store::ApplyContext,
+    medulla_identity_core_types_store::store::IdentityStore,
 };
 
 use super::IsolationLayer;

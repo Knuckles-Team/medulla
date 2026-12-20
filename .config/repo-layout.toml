@@ -46,13 +46,13 @@ tests = "the Rust integration test suite (adopt_*, characterization_*, advanced_
 conformance = "recorded replay fixtures (conformance/fixtures/*.jsonl) the attached-source replay-versus-snapshot conformance test (tests/attached_conformance.rs) reads with include_str!"
 vendor = "exact-hash-pinned upstream Rust source snapshots used for the security-compatible dependency backports; see .config/third-party-sources.toml"
 ".cargo" = "cargo config (cargo discovers config.toml only under .cargo/): the opt-in x86-64-v3/AVX2 target-cpu flag (MEDULLA-014/MEDULLA-015/MEDULLA-016) and the isolated target-dir default this repo's worktree-per-lane convention depends on"
-".config" = "explicit-path tool configuration: pre-commit (pre-commit -c), bump2version (--config-file), cargo-deny deny.toml (--config) + cargo-audit-allow.txt ledger, import-linter (--config), arch-lint (--config), KISS thresholds (--config), the dupehound-distinct register, nextest, codespell ignore words, the security-gate contract + harnesses, env.example, MkDocs theme overrides (custom_dir), and this manifest"
+".config" = "explicit-path tool configuration: pre-commit (pre-commit -c), cargo-deny deny.toml (--config) + cargo-audit-allow.txt ledger, import-linter (--config), arch-lint (--config), KISS thresholds (--config), the dupehound-distinct register, nextest, codespell ignore words, the security-gate contract + harnesses, env.example, MkDocs theme overrides (custom_dir), and this manifest"
 ".github" = "GitHub Actions workflow definitions (GitHub discovers only .github/)"
 ".claude" = "Claude Code project settings and the SessionStart hook that bootstraps cloud sessions (Claude Code discovers only .claude/)"
 
 [files]
 "AGENTS.md" = "agent-facing repo guide"
-"CHANGELOG.md" = "release changelog, updated by the bump2version release flow"
+"CHANGELOG.md" = "release changelog, updated by the autoversioner release flow"
 "CLAUDE.md" = "Claude Code project instructions"
 "CONTRIBUTING.md" = "contributor guide"
 "LICENSE" = "license text"
@@ -63,7 +63,7 @@ vendor = "exact-hash-pinned upstream Rust source snapshots used for the security
 "Cargo.lock" = "workspace-wide dependency lockfile (cargo reads it beside the workspace Cargo.toml)"
 "Cargo.toml" = "workspace manifest: the 48 [workspace].members plus the root package's own dependencies/features"
 "pyproject.toml" = "maturin/package metadata plus tool config (including [tool.pytest.ini_options]); version is sourced dynamically from Cargo.toml [package].version so the wheel always matches the release tag"
-"rust-toolchain.toml" = "pinned rustc channel (1.96.0) and components (clippy, rustfmt) for reproducible builds; rustup discovers it only in the working directory or a parent (RUSTUP_TOOLCHAIN cannot carry the component list)"
+"rust-toolchain.toml" = "pinned rustc channel (the exact stable the tracked build surfaces review against) and components (clippy, rustfmt) for reproducible builds; rustup discovers it only in the working directory or a parent (RUSTUP_TOOLCHAIN cannot carry the component list)"
 "mkdocs.yml" = "mkdocs site config; mkdocs and the shared pages_pipeline read it only at the root, and its INHERIT/docs_dir paths are root-relative"
 "uv.lock" = "uv lockfile (uv reads it only beside pyproject.toml)"
 

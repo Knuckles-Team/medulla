@@ -1,6 +1,6 @@
 use super::*;
 
-use super::gateway::commit_gateway_coalescable;
+use medulla_h_graph_ops::graph_ops::commit_gateway_coalescable;
 use medulla_server_ops::api::ingest::graph::commit_gateway;
 
 #[derive(Clone, Copy)]
@@ -384,61 +384,67 @@ async fn try_handle_admin(
         Route::Policy => try_handle_policy(state, tenant_id, ctx, plan, method).await,
         Route::Analytics => try_handle_analytics(ctx, plan, method).await,
         Route::FinanceRecords => {
-            super::super::finance_records::handle_record(state, ctx, tenant_id, method).await
+            super::finance_records::handle_record(state, ctx, tenant_id, method).await
         }
         Route::WorkflowRegistry => {
-            super::super::workflow_registry::handle_workflow_register(ctx, tenant_id, method).await
+            super::workflow_registry::handle_workflow_register(ctx, tenant_id, method).await
         }
-        Route::ArgumentMap => super::super::argument_map::handle_put(ctx, tenant_id, method).await,
+        Route::ArgumentMap => {
+            medulla_h_graph_ops::graph_ops::argument_map::handle_put(ctx, tenant_id, method).await
+        }
         Route::RetrievalFeedback => {
-            super::super::retrieval_feedback::handle_record(ctx, tenant_id, method).await
-        }
-        Route::ProcessCompile => {
-            super::super::process_compile::handle_process_compile(ctx, tenant_id, method).await
-        }
-        Route::ProcessModelImport => {
-            super::super::process_compile::handle_process_model_import(ctx, tenant_id, method).await
-        }
-        Route::ProcessDocumentImport => {
-            super::super::process_document::handle_process_document_import(ctx, tenant_id, method)
-                .await
-        }
-        Route::ProcessModelDeploy => {
-            super::super::process_document::handle_process_model_deploy(ctx, tenant_id, method)
-                .await
-        }
-        Route::IndexHarnessSessionBatch => {
-            super::super::harness_session::handle_index_harness_session_batch(
+            medulla_h_graph_ops::graph_ops::retrieval_feedback::handle_record(
                 ctx, tenant_id, method,
             )
             .await
         }
-        Route::HarnessEdit => {
-            super::super::harness_edit::handle_mutation(ctx, tenant_id, method).await
+        Route::ProcessCompile => {
+            medulla_h_graph_ops::graph_ops::process_compile::handle_process_compile(
+                ctx, tenant_id, method,
+            )
+            .await
         }
+        Route::ProcessModelImport => {
+            medulla_h_graph_ops::graph_ops::process_compile::handle_process_model_import(
+                ctx, tenant_id, method,
+            )
+            .await
+        }
+        Route::ProcessDocumentImport => {
+            super::process_document::handle_process_document_import(ctx, tenant_id, method).await
+        }
+        Route::ProcessModelDeploy => {
+            super::process_document::handle_process_model_deploy(ctx, tenant_id, method).await
+        }
+        Route::IndexHarnessSessionBatch => {
+            medulla_h_graph_ops::graph_ops::harness_session::handle_index_harness_session_batch(
+                ctx, tenant_id, method,
+            )
+            .await
+        }
+        Route::HarnessEdit => super::harness_edit::handle_mutation(ctx, tenant_id, method).await,
         Route::ObservationState => {
-            super::super::observation_state::handle_put(ctx, tenant_id, method).await
+            super::observation_state::handle_put(ctx, tenant_id, method).await
         }
         Route::MemorySurface => {
-            super::super::memory_surface::handle_remember(ctx, tenant_id, method, known_digests)
-                .await
+            super::memory_surface::handle_remember(ctx, tenant_id, method, known_digests).await
         }
         Route::AssistantProfile => {
-            super::super::assistant_profile::handle_put(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::assistant_profile::handle_put(ctx, tenant_id, method)
+                .await
         }
-        Route::NlCorrection => {
-            super::super::nl_correction::handle_correct(ctx, tenant_id, method).await
-        }
-        Route::Participant => {
-            super::super::participant_surface::handle(ctx, tenant_id, method).await
-        }
+        Route::NlCorrection => super::nl_correction::handle_correct(ctx, tenant_id, method).await,
+        Route::Participant => super::participant_surface::handle(ctx, tenant_id, method).await,
         Route::ArchitectureExchange => {
-            super::super::architecture_exchange::handle_import(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::architecture_exchange::handle_import(
+                ctx, tenant_id, method,
+            )
+            .await
         }
-        Route::SchemaProjections => {
-            super::super::schema_boundary::handle_boundary_put(ctx, method).await
+        Route::SchemaProjections => super::schema_boundary::handle_boundary_put(ctx, method).await,
+        Route::DomainPack => {
+            medulla_h_graph_ops::graph_ops::domain_pack::handle_run(ctx, method).await
         }
-        Route::DomainPack => super::super::domain_pack::handle_run(ctx, method).await,
         _ => None,
     }
 }
@@ -479,12 +485,11 @@ async fn try_handle_node_state(
         } => {
             // MEDULLA-FINANCE-PRIMITIVES-R011.4, R011.5: a receipt is admitted in its initial
             // state with the tenant scope stamped; the stamped write is what is logged.
-            let stamped =
-                match super::super::finance_receipts::admit_create(ctx.tenant_scope, method) {
-                    Some(Err(refusal)) => return Some(Response::err(ctx.req_id, refusal)),
-                    Some(Ok(write)) => Some(write),
-                    None => None,
-                };
+            let stamped = match super::finance_receipts::admit_create(ctx.tenant_scope, method) {
+                Some(Err(refusal)) => return Some(Response::err(ctx.req_id, refusal)),
+                Some(Ok(write)) => Some(write),
+                None => None,
+            };
             let (method, node_id, properties_msgpack) = match &stamped {
                 Some(Method::CreateNodeIfAbsent {
                     node_id,
@@ -511,7 +516,9 @@ async fn try_handle_node_state(
             let (level, child_ids, props_msgpack) =
                 (*level, child_ids.clone(), props_msgpack.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                let props = decode_json_object(&props_msgpack);
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &props_msgpack,
+                );
                 let id = core.create_summary_node(level, &child_ids, props);
                 Ok(ResultPayload::String(id))
             })
@@ -528,12 +535,16 @@ async fn try_handle_node_state(
             // threshold is refused before the commit writes anything.
             if let Some(refusal) = super::memory_surface::promotion_support_refusal(
                 &episodic_ids,
-                &decode_json_object(&semantic_props_msgpack),
+                &medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &semantic_props_msgpack,
+                ),
             ) {
                 return Some(Response::err(ctx.req_id, refusal));
             }
             commit_gateway(ctx, plan, method, move |core| {
-                let props = decode_json_object(&semantic_props_msgpack);
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &semantic_props_msgpack,
+                );
                 let id = core.consolidate(&episodic_ids, props);
                 Ok(ResultPayload::String(id))
             })
@@ -557,15 +568,20 @@ async fn try_handle_node_state(
         } => {
             let (label, updates_msgpack) = (label.clone(), updates_msgpack.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                apply_claim_next(core, &label, &updates_msgpack)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_claim_next(
+                    core,
+                    &label,
+                    &updates_msgpack,
+                )
             })
             .await
         }
         Method::Batch { operations } => {
             // MEDULLA-DURABLE-KERNEL-R871: refused whole before any operation runs.
-            let max_operations =
-                usize::try_from(medulla_server_api::knob_config::knobs().batch_max_operations)
-                    .unwrap_or(usize::MAX);
+            let max_operations = usize::try_from(
+                medulla_server_api_knob_config::knob_config::knobs().batch_max_operations,
+            )
+            .unwrap_or(usize::MAX);
             if let Err(refusal) =
                 medulla_core::batch_apply::validate_batch(operations, max_operations)
             {
@@ -573,7 +589,7 @@ async fn try_handle_node_state(
             }
             let operations = operations.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                apply_batch(core, &operations)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_batch(core, &operations)
             })
             .await
         }
@@ -645,7 +661,9 @@ async fn try_handle_memory(
             let (ids, threshold, delete) = (ids.clone(), *threshold, *delete);
             commit_gateway(ctx, plan, method, move |core| {
                 let out = core.evict_below(&ids, threshold, delete);
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::EvictBelow>(out)
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::graph::EvictBelow,
+                >(out)
             })
             .await
         }
@@ -665,7 +683,9 @@ async fn try_handle_memory(
             );
             commit_gateway(ctx, plan, method, move |core| {
                 let out = core.maintain(&ids, now_ms, half_life_ms, evict_threshold, delete);
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::Maintain>(out)
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::graph::Maintain,
+                >(out)
             })
             .await
         }
@@ -686,7 +706,11 @@ async fn try_handle_scene(
         } => {
             let (pose_msgpack, parent) = (pose_msgpack.clone(), parent.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                apply_add_scene_object(core, &pose_msgpack, parent.as_deref())
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_add_scene_object(
+                    core,
+                    &pose_msgpack,
+                    parent.as_deref(),
+                )
             })
             .await
         }
@@ -696,7 +720,11 @@ async fn try_handle_scene(
         } => {
             let (node_id, pose_msgpack) = (node_id.clone(), pose_msgpack.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                apply_set_pose(core, &node_id, &pose_msgpack)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_set_pose(
+                    core,
+                    &node_id,
+                    &pose_msgpack,
+                )
             })
             .await
         }
@@ -714,7 +742,9 @@ async fn try_handle_scene(
         Method::StartTrajectory { props_msgpack } => {
             let props_msgpack = props_msgpack.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                let props = decode_json_object(&props_msgpack);
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &props_msgpack,
+                );
                 let id = core.start_trajectory(props);
                 Ok(ResultPayload::String(id))
             })
@@ -758,15 +788,15 @@ async fn try_handle_trajectory(
                     next_state_ref.as_deref(),
                     t,
                 );
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::AppendStep>(
-                    step_id,
-                )
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::graph::AppendStep,
+                >(step_id)
             })
             .await
         }
         Method::AddEmbedding { node_id, embedding } => {
             let (node_id, embedding) = (node_id.clone(), embedding.clone());
-            let scope = super::gateway_graph::EmbeddingWriteScope {
+            let scope = medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
                 tenant: ctx.tenant_scope.to_string(),
                 graph: ctx.graph_name.to_string(),
                 shard: ctx.persistence.map_or(0, |p| {
@@ -774,14 +804,18 @@ async fn try_handle_trajectory(
                 }) as u32,
             };
             commit_gateway(ctx, plan, method, move |core| {
-                super::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_add_embedding(
+                    core, node_id, embedding, &scope,
+                )
             })
             .await
         }
         Method::DeclareEmbeddingSpace { .. } => {
             let declared = method.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                super::gateway_graph::apply_declare_embedding_space(core, &declared)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_declare_embedding_space(
+                    core, &declared,
+                )
             })
             .await
         }
@@ -833,7 +867,7 @@ async fn try_handle_edges(
             valid_at,
             tx_now,
         } => {
-            let input = SupersedeEdgeInput {
+            let input = medulla_h_graph_ops::graph_ops::gateway_graph::SupersedeEdgeInput {
                 source_id: source_id.clone(),
                 target_id: target_id.clone(),
                 properties_msgpack: properties_msgpack.clone(),
@@ -844,7 +878,7 @@ async fn try_handle_edges(
                 tx_now: *tx_now,
             };
             commit_gateway(ctx, plan, method, move |core| {
-                apply_supersede_edge(core, input)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_supersede_edge(core, input)
             })
             .await
         }
@@ -878,9 +912,9 @@ async fn try_handle_lifecycle(
                     .unwrap_or_default()
                     .as_secs();
                 let stats = core.decay_sweep(now, half_life_secs, floor, prune);
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::DecaySweep>(
-                    stats,
-                )
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::graph::DecaySweep,
+                >(stats)
             })
             .await
         }
@@ -934,7 +968,9 @@ async fn try_handle_import(
         } => {
             let (event_type, query) = (event_type.clone(), query.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                apply_apply_mutation(core, event_type, query)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_apply_mutation(
+                    core, event_type, query,
+                )
             })
             .await
         }
@@ -983,7 +1019,7 @@ async fn try_handle_policy(
                     .graph_schema_gateway(state, tenant_id, ctx, plan, method, op)
                     .await
             }
-            None => medulla_protocol_types::protocol::Response::err(
+            None => medulla_protocol_types_result_contract::support_04::Response::err(
                 ctx.req_id,
                 "GraphSchema handler is not installed".to_string(),
             ),
@@ -1014,7 +1050,7 @@ async fn try_handle_reasoning_policy(
             range_rules,
             property_chains,
         } => {
-            let input = DatalogReasoningInput {
+            let input = medulla_h_graph_ops::graph_ops::gateway_graph::DatalogReasoningInput {
                 schema_digests: Vec::new(),
                 subclass_relations: subclass_relations.clone(),
                 subproperty_relations: subproperty_relations.clone(),
@@ -1029,7 +1065,9 @@ async fn try_handle_reasoning_policy(
                     .collect(),
             };
             commit_gateway(ctx, plan, method, move |core| {
-                apply_run_datalog_reasoning(core, input)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_datalog_reasoning(
+                    core, input,
+                )
             })
             .await
         }
@@ -1050,7 +1088,11 @@ async fn try_handle_reasoning_policy(
             )
             .is_ok();
             commit_gateway(ctx, plan, method, move |core| {
-                apply_run_temporal_rules(core, &text, may_write_derived)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_temporal_rules(
+                    core,
+                    &text,
+                    may_write_derived,
+                )
             })
             .await
         }
@@ -1072,14 +1114,17 @@ async fn try_handle_analytics(
             let (max_age_secs, min_score) = (*max_age_secs, *min_score);
             commit_gateway(ctx, plan, method, move |core| {
                 let stats = medulla_graph_algos::algorithms::prune_by_lifecycle(core, max_age_secs, min_score);
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::PruneByLifecycle>(stats)
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::PruneByLifecycle>(stats)
             })
             .await
         }
         Method::BatchUpdate { operations_msgpack } => {
             let operations_msgpack = operations_msgpack.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                apply_batch_update(core, &operations_msgpack)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_batch_update(
+                    core,
+                    &operations_msgpack,
+                )
             })
             .await
         }
@@ -1111,7 +1156,7 @@ async fn try_handle_analytics(
             commit_gateway(ctx, plan, method, move |core| {
                 let removed = core.compact_nodes_by_type(&node_type, threshold);
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::graph::CompactNodesByType,
+                    medulla_protocol_types_result_contract::result_contract::graph::CompactNodesByType,
                 >(medulla_types::types::CompactNodesResult {
                     removed_nodes: removed,
                 })

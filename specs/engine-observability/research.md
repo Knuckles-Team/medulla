@@ -76,18 +76,18 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ## Grounding
 
-- Refusal code: `crates/medulla-types/src/contract/server_error_code.rs:29` declares `PARTIAL_MATERIALIZATION`; `:31` declares `NO_PROGRESS` (MEDULLA-OBSERVE-R001.1, MEDULLA-OBSERVE-R005.1).
-- Uncoded refusal path: `crates/medulla-protocol-types/src/protocol/support_04.rs:278` (`Response::err`) adds the cause reference (MEDULLA-OBSERVE-R001.2).
+- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs` declares `PARTIAL_MATERIALIZATION`; `:31` declares `NO_PROGRESS` (MEDULLA-OBSERVE-R001.1, MEDULLA-OBSERVE-R005.1).
+- Uncoded refusal path: `crates/medulla-protocol-types-result-contract/src/support_04.rs` (`Response::err`) adds the cause reference (MEDULLA-OBSERVE-R001.2).
 - Trace context: `crates/medulla-protocol-types/src/protocol.rs:139` holds `Request.trace_id`; `crates/medulla-server-router/src/dispatch/request_boundary.rs:95` (`dispatch_with_context`) bounds it and opens the request span.
 - Task registry: `crates/medulla-observe/src/registry/tasks.rs:167` (`TaskRegistry`), `crates/medulla-observe/src/lib.rs:35` (`global`), `crates/medulla-observe/src/spawn.rs:145` (`spawn`).
 - Stall watchdog: `crates/medulla-observe/src/watchdog.rs:87` (`spawn_watchdog`) degrades a stalled `Materialization` task's graph (MEDULLA-OBSERVE-R005.3).
-- Lazy paging: `crates/medulla-persistence/src/cold_offload.rs:570` (`page_in_remaining`) reports the keyset cursor and reads the chaos hook at `:625`.
-- Introspection: `crates/medulla-h-admin-schema/src/admin.rs:89` routes `Method::Introspect` to `crates/medulla-h-admin-schema/src/admin/introspect.rs:24` (`handle`).
+- Lazy paging: `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs` (`page_in_remaining`) reports the keyset cursor and reads the chaos hook at `:625`.
+- Introspection: `crates/medulla-h-admin-schema/src/admin.rs:89` routes `Method::Introspect` to `crates/medulla-h-admin-content/src/admin/introspect.rs` (`handle`).
 - Scopes: `crates/medulla-capabilities/src/scopes.rs:243` declares `observe:profile` and `:244` declares `observe:read`, both class admin.
 - Health deadline: `crates/medulla-server-router-arms/src/dispatch/router/service_control.rs:90` (`health_response`) bounds the state read by `observe.health_deadline_ms`.
 - Build identity: `crates/medulla-version/src/build_info.rs:26` (`BUILD_INFO`); `crates/medulla-server/src/server_startup.rs:975` logs it.
 - Profiling: `crates/medulla-observe/src/profile.rs:105` (`stacks`) and `:162` (`task_dump`).
-- Knobs: `crates/medulla-server-api/src/knob_config.rs:180` (`KNOB_TABLE`); `:553` declares `observe.profile_max_seconds` as `Fixed`.
+- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`KNOB_TABLE`); `:553` declares `observe.profile_max_seconds` as `Fixed`.
 - Cross-repo rows: `ARBORA-HOST-R008.1007` sends the trace id; `ARBORA-CAPACITY-R753` reads the `knobs` section.
 
 ## Assumptions
@@ -118,7 +118,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - ecosystem-boundaries: none found. Medulla owns the engine state, the wire and its Python client. Arbora only consumes the trace field and the knob read.
 - C-1: R003.1 said a duplicate live name gets its own task id, but the live list is keyed by name (`crates/medulla-observe/src/registry/tasks.rs:228`). Resolution: decided D-14; the row keeps the rule and states the name key as open work.
 - C-2: R002.2 said a bad trace id never refuses, but `dispatch_with_context` refuses an empty or over-long value with `INVALID_PARAMS` (`crates/medulla-server-router/src/dispatch/request_boundary.rs:102`). Resolution: decided D-9; the row and `contracts/trace-correlation.md` now name the refusal.
-- C-3: R005.3 said a failed `Materialization` task degrades with `NO_PROGRESS`, but a failed page-in degrades with `PARTIAL_MATERIALIZATION` (`crates/medulla-persistence/src/cold_offload.rs:683`). Resolution: decided D-9; the row now names both reasons.
+- C-3: R005.3 said a failed `Materialization` task degrades with `NO_PROGRESS`, but a failed page-in degrades with `PARTIAL_MATERIALIZATION` (`crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`). Resolution: decided D-9; the row now names both reasons.
 - C-4: R006.4 says every production write of the state goes through `timed_write`, but direct writes remain, for example `crates/medulla-server/src/planner_promotion.rs:385`. Resolution: decided D-10.
 - C-5: R010.2 says a frame never holds a raw address alone. A frame outside every module holds the raw address as its offset (`crates/medulla-observe/src/profile.rs:462`). Resolution: decided D-11.
 - C-6: R003.5, R003.6 and R008.1 named a `store-upgrade` task, a registered replica loop and a `catalog_recovery` step that no code delivers. Resolution: decided D-12.

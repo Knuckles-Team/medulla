@@ -42,7 +42,7 @@
 //! ONLY ever driven by a live, already-authenticated session for the
 //! matching owner, so there is nothing identity-bearing to persist.
 //!
-//! `medulla_table_store::tables::TxnOp` is not `Serialize` (durable persistence has never lived
+//! `medulla_table_catalog::TxnOp` is not `Serialize` (durable persistence has never lived
 //! in that crate), so the table-side replay recipe is recorded as the
 //! ORIGINAL literal input (SQL text, or a decoded `COPY` batch) rather than
 //! the parsed op — replayed through the ordinary buffering dispatch on
@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 const TXN_INTENT_DIR: &str = "txn-intent";
 const INTENT_SCHEMA_VERSION: u16 = 1;
@@ -204,10 +204,7 @@ fn intent_path(dir: &Path, operation_id: uuid::Uuid) -> PathBuf {
 }
 
 fn sync_owner_dir(dir: &Path) -> Result<(), String> {
-    let dir_handle = std::fs::File::open(dir)
-        .map_err(|_| "commit-intent directory could not be opened for sync".to_string())?;
-    dir_handle
-        .sync_all()
+    medulla_direct_state::durable_directory::sync_directory(dir)
         .map_err(|_| "commit-intent directory could not be durably synced".to_string())
 }
 
@@ -402,7 +399,7 @@ mod tests {
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "intent-test-agent",
                 "intent-test-tenant",
             ),

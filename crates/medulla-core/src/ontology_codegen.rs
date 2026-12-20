@@ -181,7 +181,7 @@ pub fn refuse_modules_importing_core<'a>(
             return Err(format!(
                 "{}: module '{module}' declares owl:imports of {CORE_DOCUMENT_IRI}; \
                  a module extends core classes through rdfs:subClassOf",
-                medulla_types::contract::ServerErrorCode::OntologyPackImportsCore.as_str()
+                medulla_types_contract::contract::ServerErrorCode::OntologyPackImportsCore.as_str()
             ));
         }
     }

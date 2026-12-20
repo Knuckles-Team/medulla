@@ -3,13 +3,13 @@
   "rollup": "MEDULLA-CQ-CONN-R013",
   "vocabulary_module": "infrastructure-v1.ttl",
   "terms": [
-    ":ContainerImage"
+    "ContainerImage"
   ],
   "questions": [
     {
       "id": "container-manager.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'container-manager-mcp'; LET s1 = FOREIGN SCAN 'dockerhub-api'; LET s2 = FOREIGN SCAN 'portainer-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'container-manager-mcp'; LET s1 = FOREIGN SCAN 'dockerhub-api'; LET s2 = FOREIGN SCAN 'portainer-agent'; JOIN s0, s1, s2 |> RETURN s0.repository AS repository, s0.deployedTag AS deployedTag, s1.newerTag AS newerTag |> LIMIT 100000",
       "question": "Which running images have a newer tag on Docker Hub than the one deployed?",
       "sources": [
         "container-manager-mcp",

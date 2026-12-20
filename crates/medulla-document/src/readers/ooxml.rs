@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use quick_xml::events::Event;
 use zip::ZipArchive;
 
@@ -15,10 +15,8 @@ use super::package::{
     zip_error,
 };
 use super::{is_compound_file, ReaderLimits, READER_ENCRYPTED};
-use crate::fragment::{
-    visual_unit_id, BlockKind, CaptionTarget, Fragment, ReadDocument, Reader, ReaderError,
-    VisualKind, VisualUnit,
-};
+use crate::fragment::{BlockKind, CaptionTarget, Fragment, ReadDocument, Reader, ReaderError};
+use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind, VisualUnit};
 
 const WORD_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PRESENTATION_TYPE: &str =

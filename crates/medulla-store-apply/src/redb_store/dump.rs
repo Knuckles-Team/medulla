@@ -20,7 +20,7 @@ use medulla_store::redb_store::store_read::*;
 use redb::ReadableTable;
 
 use super::*;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
 /// One graph's rows in a table whose key is `(graph, key)`.
@@ -388,7 +388,7 @@ pub struct GraphDumpPage {
     /// convention so a paged replay attaches the semantic store exactly once.
     pub semantic: Vec<u8>,
     /// Authoritative graph-control state, populated on the first page only.
-    pub schema_sources: Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     pub nodes_exhausted: bool,
     pub edges_exhausted: bool,
     /// Effective durable keyset positions after this page. They preserve the
@@ -631,12 +631,13 @@ mod keyset_page_tests {
 
     #[test]
     fn graph_metadata_requires_the_current_version_and_complete_identity() {
-        let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+        let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
         let encoded = encode_meta_record(
             "graph",
             GraphType::Global,
             "incarnation:test:current",
             &sources,
+            None,
             None,
         )
         .unwrap();
@@ -703,7 +704,7 @@ mod keyset_page_tests {
                 incarnation_id: "incarnation:test:keyset".to_string(),
                 source_snapshot_version: 7,
                 schema_sources: std::sync::Arc::new(
-                    medulla_graph_core::graph::GraphSchemaSources::default(),
+                    medulla_graph_schema_sources::GraphSchemaSources::default(),
                 ),
                 nodes: nodes.clone(),
                 edges: edges.clone(),
@@ -798,6 +799,9 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
     Ok(dumps)
 }
 
+/// One graph-catalog row of [`read_all_graph_meta`], in the order that function documents.
+pub type GraphMetaRow = (String, String, GraphType, String, Option<String>);
+
 /// Cheap CATALOG-ONLY scan: every graph's identity row `(fname, name, graph_type)`
 /// (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog, DIST-P2-3) — NO node/edge/ledger/semantic table is
 /// touched, and no graph scope is bound. Booting with millions of persisted graphs costs
@@ -805,12 +809,22 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
 /// `read_all_dumps`'s full per-graph rehydrate. Each returned graph materializes its
 /// `GraphCore` lazily on first access via the registry's `GraphMaterializer` seam (which
 /// reuses [`read_graph_dump`] to fetch the SAME durable rows this scan skipped).
-pub fn read_all_graph_meta(
-    shard: &Shard,
-) -> Result<Vec<(String, String, GraphType, String)>, String> {
+///
+/// The fifth element is the recorded owning tenant of a tenant graph
+/// (MEDULLA-IDENTITY-R765.1): the catalog load registers it into the registry
+/// entry, so a restart never re-derives an owner from a graph name.
+pub fn read_all_graph_meta(shard: &Shard) -> Result<Vec<GraphMetaRow>, String> {
     Ok(read_graph_catalog(shard)?
         .into_iter()
-        .map(|(fname, record)| (fname, record.name, record.graph_type, record.incarnation_id))
+        .map(|(fname, record)| {
+            (
+                fname,
+                record.name,
+                record.graph_type,
+                record.incarnation_id,
+                record.owner,
+            )
+        })
         .collect())
 }
 
@@ -843,6 +857,7 @@ pub fn set_graph_importing(
         &record.incarnation_id,
         record.schema_sources.as_ref(),
         importing,
+        record.owner.as_deref(),
     )?;
     commit_catalog_rows(
         shard,
@@ -943,6 +958,7 @@ pub fn upgrade_legacy_graph_meta(shard: &Shard) -> Result<usize, String> {
                 &record.incarnation_id,
                 record.schema_sources.as_ref(),
                 record.importing.as_deref(),
+                record.owner.as_deref(),
             )?;
             stale.push((key, encoded));
         }
@@ -995,7 +1011,7 @@ mod graph_meta_migration_tests {
             name: name.to_string(),
             graph_type: gtype,
             incarnation_id: incarnation_id.to_string(),
-            integrity_policy: Some(medulla_graph_core::graph::LegacyIntegrityPolicy {
+            integrity_policy: Some(medulla_graph_schema_sources::LegacyIntegrityPolicy {
                 shapes_ttl: "@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string(),
             }),
         })
@@ -1003,7 +1019,7 @@ mod graph_meta_migration_tests {
     }
 
     fn prior_core_blob(name: &str, gtype: GraphType, incarnation_id: &str) -> Vec<u8> {
-        let mut sources = medulla_graph_core::graph::GraphSchemaSources::default();
+        let mut sources = medulla_graph_schema_sources::GraphSchemaSources::default();
         sources.core.pop_first();
         rmp_serde::to_vec_named(&GraphMetaRecordCurrent {
             schema_version: GRAPH_META_SCHEMA_VERSION,
@@ -1012,6 +1028,7 @@ mod graph_meta_migration_tests {
             incarnation_id: incarnation_id.to_string(),
             schema_sources: std::sync::Arc::new(sources),
             importing: None,
+            owner: None,
         })
         .unwrap()
     }
@@ -1077,7 +1094,7 @@ mod graph_meta_migration_tests {
             name: "g".to_string(),
             graph_type: GraphType::Global,
             incarnation_id: "inc-v2".to_string(),
-            integrity_policy: Some(medulla_graph_core::graph::LegacyIntegrityPolicy {
+            integrity_policy: Some(medulla_graph_schema_sources::LegacyIntegrityPolicy {
                 shapes_ttl: "@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string(),
             }),
         };
@@ -1088,7 +1105,7 @@ mod graph_meta_migration_tests {
         assert!(record
             .schema_sources
             .dynamic
-            .contains_key(medulla_graph_core::graph::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
         assert_eq!(record.incarnation_id, "inc-v2");
     }
 
@@ -1166,7 +1183,7 @@ mod graph_meta_migration_tests {
         assert!(migrated
             .schema_sources
             .dynamic
-            .contains_key(medulla_graph_core::graph::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
         let raw = catalog.get("graph-prior-core").unwrap().unwrap();
         let migrated: GraphMetaRecord = decode_durable(raw.value()).unwrap();
         migrated.schema_sources.validate().unwrap();
@@ -1194,7 +1211,7 @@ mod graph_meta_migration_tests {
         }
         let rows = read_all_graph_meta(&shard).unwrap();
         assert_eq!(rows.len(), 3);
-        let mut names: Vec<_> = rows.into_iter().map(|(_, n, _, _)| n).collect();
+        let mut names: Vec<_> = rows.into_iter().map(|(_, n, _, _, _)| n).collect();
         names.sort();
         assert_eq!(names, vec!["alpha", "beta", "gamma"]);
     }

@@ -65,6 +65,7 @@ macro_rules! persistence_mutations {
                     // No authoritative_state -> audit is gated per-operation from the
                     // (identity-preserving) method itself downstream; this flag is inert.
                     audited: true,
+                    origin_method: None,
                     pre_bound: false,
                 }),
                 done,
@@ -82,13 +83,17 @@ macro_rules! persistence_mutations {
 
         async fn commit_mutation_batch_state(
             &self,
-            graph_fname: &str,
-            batch: &MutationBatch,
-            authoritative_state_msgpack: Vec<u8>,
-            result_msgpack: Option<&[u8]>,
-            committed_at_ms: u64,
-            audited: bool,
+            commit: medulla_server_api::api::persistence::StagedStateCommit<'_>,
         ) -> Result<MutationBatchCommit, String> {
+            let medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname,
+                batch,
+                authoritative_state_msgpack,
+                result_msgpack,
+                committed_at_ms,
+                audited,
+                origin_method,
+            } = commit;
             let (done, rx) = oneshot::channel();
             let cmd = Cmd::MutationBatchCommit {
                 payload: Box::new(MutationBatchPayload {
@@ -100,6 +105,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    origin_method,
                     pre_bound: false,
                 }),
                 done,
@@ -135,6 +141,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    origin_method: None,
                     pre_bound: false,
                 }),
                 done,

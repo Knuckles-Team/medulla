@@ -80,7 +80,7 @@ fn prepare_shards(
 type Sidecars = (
     AdminMutationStore,
     Arc<super::super::node_info_store::NodeInfoStore>,
-    Arc<super::super::cluster_hierarchy_store::ClusterHierarchyStore>,
+    Arc<medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore>,
 );
 
 /// Remove only sidecar paths absent before this attempt, after all handles
@@ -122,8 +122,11 @@ fn open_sidecars(
     let node_info = Arc::new(super::super::node_info_store::NodeInfoStore::open(
         persist_dir,
     )?);
-    let hierarchy =
-        Arc::new(super::super::cluster_hierarchy_store::ClusterHierarchyStore::open(persist_dir)?);
+    let hierarchy = Arc::new(
+        medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore::open(
+            persist_dir,
+        )?,
+    );
     tracing::info!("redb: sidecar stores open in {:?}", started.elapsed());
     Ok((admin, node_info, hierarchy))
 }
@@ -213,7 +216,7 @@ impl RedbBackend {
         if !flag && !catalog_exists {
             return self; // DEFAULT: pure MEDULLA-026, no catalog, no behavior change.
         }
-        match crate::tenant_catalog::TenantCatalog::open(persist_dir) {
+        match medulla_persistence_shardops::tenant_catalog::TenantCatalog::open(persist_dir) {
             Ok(cat) => {
                 if cat.is_empty() {
                     tracing::info!(
@@ -299,10 +302,10 @@ impl RedbBackend {
         // opens. Lock the existing directory inode, avoiding both a new sidecar
         // and recursive acquisition of the engine lifetime's engine.lock.
         // Standalone owner APIs still require their caller's lifetime guard.
-        let startup_lock = std::fs::File::open(&persist_dir).map_err(|error| error.to_string())?;
-        startup_lock
-            .try_lock()
-            .map_err(|error| format!("redb backend startup directory is locked: {error}"))?;
+        let _startup_lock = medulla_direct_state::durable_directory::lock_directory_exclusive(
+            std::path::Path::new(&persist_dir),
+        )
+        .map_err(|error| format!("redb backend startup directory is locked: {error}"))?;
         // Recovery of staged commits: a spill left by a process that died mid-commit belongs
         // to no commit (the one owner transaction never happened), so it is removed
         // (MEDULLA-DURABLE-KERNEL-R879.3).

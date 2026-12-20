@@ -38,6 +38,7 @@ mod decimal;
 
 pub mod icv;
 pub mod policy;
+pub mod radius;
 pub mod report;
 pub mod shapes;
 mod sparql;

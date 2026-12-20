@@ -124,19 +124,36 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 
 **Why.** The row asks for a view inside the query engine over existing provenance. A plan source composes with `LIMIT`, `WHERE` and fusion, reuses the served read chokepoint (tenant from the verified carrier, graph view narrowed before any answer) and needs no second store. The digest is computed from what the caller sent, so the log never holds a result row. A plan that reads the usage log is never result-cached, since the log changes without a graph write. Wire change: `Op::UsageScan` and `UsageView` (hand-edited Python model; wire-vector refresh needed, see WIRE-REGEN).
 
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R051 cited `crates/medulla-h-admin/src/graph_schema.rs`, now a test-module root; the handlers live in `medulla-h-admin-schema`. Closed by: MEDULLA-TYPED-PACKS-R051
+- R-2: R051 line cites for the gateway route, `attach_dynamic`, `GraphSchemaSource` and `composed_digest` were stale. Closed by: MEDULLA-TYPED-PACKS-R051
+- R-3: R097.2.3 cited `apply_pack_source` in the moved file and stale lines for the import chain. Closed by: MEDULLA-TYPED-PACKS-R097.2.3
+- R-4: R097.2.5 cited itself for upgrade but stated no upgrade; the stored coverage now has only the bound form. Closed by: MEDULLA-TYPED-PACKS-R097.2.5
+- R-5: R002.1 cited `run_import` at line 66 and `read_engine_body` at 205; they are at 99 and 211. Closed by: MEDULLA-TYPED-PACKS-R002.1
+- R-6: R002.2 cited `commit.rs:58` and `planning.rs:317`; the functions are at 81 and 427. Closed by: MEDULLA-TYPED-PACKS-R002.2
+- R-7: R002.3 cited `resolve_component` at `planning.rs:260`; it is at line 370. Closed by: MEDULLA-TYPED-PACKS-R002.3
+- R-8: R002.4 cited `withdraw_absent` at `planning.rs:353`; it is at line 463. Closed by: MEDULLA-TYPED-PACKS-R002.4
+- R-9: R002.6 cited `handle_component_content` at line 16; it is at line 17. Closed by: MEDULLA-TYPED-PACKS-R002.6
+- R-10: R062 cited the record table at `catalog.rs:33`; the `GraphSchema` record is at line 34. Closed by: MEDULLA-TYPED-PACKS-R062
+- R-11: R090.1 cited `to_turtle` at line 45 and the fixture constant at 110; they are at 80 and 216. Closed by: MEDULLA-TYPED-PACKS-R090.1
+- R-12: R108.3 said three arms call `commit_asset`; `data_product.rs` calls it too. Closed by: MEDULLA-TYPED-PACKS-R108.3
+- R-13: five added Outcome sentences ran past 20 words. Closed by: MEDULLA-TYPED-PACKS-R110.6
 ## Grounding
 
 - Caller: the served `ConnectorPack` method reaches `handle_connector_pack` (`crates/medulla-h-admin/src/admin/connector_pack.rs:44`), which routes every `ConnectorPackOp` variant.
 - Entry point: `serve_import` (`crates/medulla-h-admin/src/admin/connector_pack.rs:163`) runs `bind_import_context` (`:299`), `preflight_import` (`:329`) and `validate_and_commit` (`crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:78`).
 - Index validation: `validate_index` (`crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs:34`).
 - Tenant binding: `validate_import_identity` refuses `ACCESS_DENIED` when the request tenant differs from the verified tenant (`crates/medulla-h-admin/src/admin/connector_pack.rs:364`).
-- Pack key: `pack_tenant_key` returns the verified request tenant (`crates/medulla-persistence-records/src/connector_pack.rs:28`).
+- Pack key: `pack_tenant_key` returns the verified request tenant (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`).
 - Importer authority: `authorize_importer` (`crates/medulla-h-admin/src/admin/connector_pack.rs:532`) refuses `IMPORTER_MISMATCH`; `bootstrap_importer` (`:548`) reads the environment bootstrap value.
 - Action map: `ConnectorPackOp::authz_action` (`crates/medulla-catalog-types/src/connector_pack/ops.rs:241`) maps import to `agent:pack-control` and the admin operations to `admin:connector-pack`.
 - Glossary model: `GlossaryTerm` and `GlossaryOp` live in `crates/medulla-catalog-source-types/src/glossary.rs:31` and `:189`; the served wiring is `dispatch_glossary` (`crates/medulla-server-graph/src/dispatch/glossary.rs`, `MEDULLA-TYPED-PACKS-R801.3`); `MEDULLA-TYPED-PACKS-R801.8` adds the `ReadGlossary` read and the `source_ontology` field, and `PIPE-PAGES-R072` (pipelines) is the published-page consumer behind `contracts/ontology-glossary-read.md`.
 - Capability row: `crates/medulla-capabilities/src/domains/storage.rs:28` declares `ConnectorPack` with `DurabilityDomain::ControlRedb`.
-- Data store: the pack head and member tables of `AgentLibraryStore`, read by `connector_pack_importer` (`crates/medulla-persistence-records/src/connector_pack.rs:489`).
-- Projection: `prepare_connector_pack_projection` (`crates/medulla-persistence-records/src/connector_pack/projection.rs:96`) plans one head and `commit_connector_pack_projection` (`:223`) commits it.
+- Data store: the pack head and member tables of `AgentLibraryStore`, read by `connector_pack_importer` (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`).
+- Projection: `prepare_connector_pack_projection` (`crates/medulla-persistence-catalog-ledgers/src/connector_pack/projection.rs`) plans one head and `commit_connector_pack_projection` (`:223`) commits it.
 - Projection graph: `pack_projection_graph_name` (`crates/medulla-catalog-types/src/connector_pack/ids.rs:27`) derives the graph name from the tenant and the connector.
 - Projection actor: `originator_context` (`crates/medulla-h-admin/src/connector_pack_projection.rs:657`) commits as the importer under `CONNECTOR_PACK_PROJECTION_SCOPES` (`crates/medulla-jobs/src/actor_authority.rs:55`).
 - System tenant: `RESERVED_SYSTEM_TENANT` (`crates/medulla-mutation-types/src/mutation_scope/identity.rs:13`).
@@ -151,7 +168,7 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 - A-2: Import authority today is a per-connector importer binding. Status: resolved-by-fact `crates/medulla-h-admin/src/admin/connector_pack.rs:532`. Decision: D-1 replaces the binding with a pack-administration role grant.
 - A-3: The background projection commits as the importer named on the import record. Status: resolved-by-fact `crates/medulla-h-admin/src/connector_pack_projection.rs:657`. Decision: D-1 adds the role check on that originator.
 - A-4: Row status markers stay as written. Status: decided D-3. Decision: status is computed from evidence, so this pass changes no `(planned)` marker.
-- A-5: The core catalog size in rows follows the code assertion. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:1932`. Decision: MEDULLA-TYPED-PACKS-R105.10.4 states 74 sources.
+- A-5: The core catalog size in rows follows the code assertion. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:2024` (the assertion that `sources.core.len()` is 79). Decision: MEDULLA-TYPED-PACKS-R105.10.4 states 79 sources.
 
 ## Gap sweep
 
@@ -171,7 +188,7 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 - cross-repo-index: none found; MEDULLA-PLACEMENT-R790.3 names the same originator rule that the projection follows, and no other repository owns a `MEDULLA-TYPED-PACKS-` row
 - constitution: none found; every row routes through the one dispatch chokepoint and keeps refusals typed
 - ecosystem-boundaries: none found; medulla owns records, storage and ontology, and the pack client rows stay in this repository's Python package
-- C-1: Pack heads, members and projection graphs are keyed to the verified request tenant (`crates/medulla-persistence-records/src/connector_pack.rs:28`, `crates/medulla-catalog-types/src/connector_pack/ids.rs:27`). Rows MEDULLA-TYPED-PACKS-R101.9, MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R106.6, MEDULLA-TYPED-PACKS-R107.6 and spec.md User Story 2 assume per-tenant packs. Owner decision D3 puts connector pack graphs in the engine's system tenant, read by every tenant. Resolution: decided D-1; owner decision D3 sets the target.
+- C-1: Pack heads, members and projection graphs are keyed to the verified request tenant (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`, `crates/medulla-catalog-types/src/connector_pack/ids.rs:27`). Rows MEDULLA-TYPED-PACKS-R101.9, MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R106.6, MEDULLA-TYPED-PACKS-R107.6 and spec.md User Story 2 assume per-tenant packs. Owner decision D3 puts connector pack graphs in the engine's system tenant, read by every tenant. Resolution: decided D-1; owner decision D3 sets the target.
 - C-2: Rows MEDULLA-TYPED-PACKS-R015, MEDULLA-TYPED-PACKS-R020 and MEDULLA-TYPED-PACKS-R038 and `authorize_importer` (`crates/medulla-h-admin/src/admin/connector_pack.rs:532`) take import authority from a per-connector importer binding with an environment bootstrap. Owner decision D3 takes it from a pack-administration role grant. Resolution: decided D-1; owner decision D3 sets the target.
 - C-3: The projection job commits as the importer under the scopes `kg:read` and `kg:write` (`crates/medulla-jobs/src/actor_authority.rs:55`), with no role check. It refuses a missing importer with `CONNECTOR_PACK_NO_ORIGINATOR`. Owner decision D3 requires the originator to hold the pack-administration role, else `ACCESS_DENIED`. Resolution: decided D-1; owner decision D3 sets the target.
 - C-4: MEDULLA-TYPED-PACKS-R105 refuses a pack `owl:imports` of the core with `ONTOLOGY_PACK_IMPORTS_CORE`. The runtime accepts that import (`crates/medulla-rdf/src/pack.rs:77`) and composition keeps it (`crates/medulla-server-api/src/schema_compose.rs:249`). Only the build check `refuse_modules_importing_core` (`crates/medulla-core/src/ontology_codegen.rs:176`) refuses it. Resolution: decided D-2; the row keeps its specified refusal.

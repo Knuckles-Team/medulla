@@ -77,30 +77,30 @@ crates/medulla-observe/src/profile.rs                       new (R010.1, R010.2)
 crates/medulla-observe/src/chaos.rs                         new (R012)
 crates/medulla-observe/tests/*.rs                           new (unit and integration proofs)
 crates/medulla-observe/benches/registry.rs                  new (budgets)
-crates/medulla-types/src/introspect.rs                      new (R006.1)
-crates/medulla-types/src/contract/server_error_code.rs      existing, new codes
+crates/medulla-types-contract/src/introspect.rs                      new (R006.1)
+crates/medulla-types-contract/src/contract/server_error_code.rs      existing, new codes
 crates/medulla-protocol-types/src/protocol.rs               existing (R002.2)
-crates/medulla-protocol-types/src/protocol/support_04.rs    existing (R001.2)
+crates/medulla-protocol-types-result-contract/src/support_04.rs    existing (R001.2)
 crates/medulla-protocol-types/src/protocol/method/method_11.rs existing (R006.1, R010.1)
-crates/medulla-protocol-types/src/result_contract/cluster/lifecycle.rs existing (R007.2)
+crates/medulla-protocol-types-result-contract/src/result_contract/cluster/lifecycle.rs existing (R007.2)
 crates/medulla-capabilities/src/domains/security.rs         existing (R006.1)
 crates/medulla-capabilities/src/scopes.rs                   existing (R006.1, R010.1)
 crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs existing (R001.1)
 crates/medulla-server-router/src/dispatch/request_boundary.rs existing (R002.3, R006.2)
 crates/medulla-server-router/src/dispatch/router/service_control.rs existing (R007.2, R007.3)
-crates/medulla-h-admin-schema/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
-crates/medulla-h-admin-schema/src/admin/profile.rs                 new (R010.1, R010.3)
-crates/medulla-h-admin-schema/src/namespace_migration.rs           existing (R003.5, R008.3)
+crates/medulla-h-admin-content/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
+crates/medulla-h-admin-content/src/admin/profile.rs                 new (R010.1, R010.3)
+crates/medulla-h-admin-content/src/namespace_migration.rs           existing (R003.5, R008.3)
 crates/medulla-h-admin/src/boot_maintenance.rs              existing (R003.6)
-crates/medulla-persistence/src/cold_offload.rs              existing (R003.3, MEDULLA-DURABLE-KERNEL-R873.1)
+crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs              existing (R003.3, MEDULLA-DURABLE-KERNEL-R873.1)
 crates/medulla-store-apply/src/redb_store/dump.rs           existing (MEDULLA-DURABLE-KERNEL-R873.2)
 crates/medulla-kernel/src/otel.rs                           existing (R002.1)
 crates/medulla-server-obs/src/obs/http/mod.rs               existing (R007.4)
-crates/medulla-server-api/src/knob_config.rs                existing (R011)
+crates/medulla-server-api-knob-config/src/knob_config.rs                existing (R011)
 crates/medulla-version/src/build_info.rs                    new (R009.1)
 crates/medulla-pyengine/src/errors.rs                       existing (R001.4)
 crates/medulla-core/ontology/state-machines-v1.ttl          existing (R004.5)
-crates/medulla-server-served-tests/src/split_tests/observability.rs new (served proofs)
+crates/medulla-server-served-observability-tests/src/split_tests/observability.rs new (served proofs)
 scripts/split_release_symbols.sh                            new (MEDULLA-CONTRACT-R060.1)
 scripts/symbolize.sh                                        new (MEDULLA-CONTRACT-R060.3)
 .github/workflows/release.yml                               existing (MEDULLA-CONTRACT-R060.2)
@@ -125,7 +125,7 @@ Six unknowns were resolved in [research.md](research.md): where the registry liv
 
 ### State machines
 
-Three machines (R004) use `medulla_types::transition_refused::transition`. Edge tables are in [data-model.md](data-model.md). Each transition becomes a `TransitionEvent` in a bounded ring and a log line (R004.4). The machines are described in `state-machines-v1.ttl` (R004.5). A source scan proves no writer sets state outside `apply` (R004.6).
+Three machines (R004) use `medulla_types_contract::transition_refused::transition`. Edge tables are in [data-model.md](data-model.md). Each transition becomes a `TransitionEvent` in a bounded ring and a log line (R004.4). The machines are described in `state-machines-v1.ttl` (R004.5). A source scan proves no writer sets state outside `apply` (R004.6).
 
 ### Task registry
 
@@ -217,13 +217,15 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 ## Production caller chain
 
 - Request: transport frame reader (`crates/medulla-server/src/transport.rs:548`) → `dispatch_reserved_request` (`transport.rs:570`) → `dispatch_verified_request` → `dispatch_with_context` (`crates/medulla-server-router/src/dispatch/request_boundary.rs:43`) → request span and `RequestRegistry::enter` (R002.3, R006.2).
-- Refusal: any handler → `Response::err` (`crates/medulla-protocol-types/src/protocol/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
-- Lazy paging: `lazy_open` (`crates/medulla-persistence/src/cold_offload.rs:476`) → `observe::spawn` (`cold_offload.rs:526`) → `page_in_remaining` (`cold_offload.rs:541`) → `materialize_page` (`crates/medulla-core/src/registry.rs:401`) → `read_graph_dump_page_blocking` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:174`) → `read_graph_dump_page_nodes` (`crates/medulla-store-apply/src/redb_store/dump.rs:454`).
+- Refusal: any handler → `Response::err` (`crates/medulla-protocol-types-result-contract/src/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
+- Lazy paging: `lazy_open` (`crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs:476`) → `observe::spawn` (`cold_offload.rs:526`) → `page_in_remaining` (`cold_offload.rs:541`) → `materialize_page` (`crates/medulla-core/src/registry.rs:401`) → `read_graph_dump_page_blocking` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:174`) → `read_graph_dump_page_nodes` (`crates/medulla-store-apply/src/redb_store/dump.rs:454`).
 - Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-h-admin/src/boot_maintenance.rs:35`) → `namespace_migration::spawn` (`namespace_migration.rs:259`).
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
+- Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-content/src/admin.rs:67`) → `introspect::handle`.
+- Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs`) → `LockSite::acquire`.
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-schema/src/admin.rs:67`) → `introspect::handle`.
-- Locks: `lock_graph` (`crates/medulla-server-api/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
+- Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
 - Logs: `medulla_kernel::otel::init` (`crates/medulla-kernel/src/otel.rs:52`, `:107`).
 - Release: `.github/workflows/release.yml` job `server-binary` (line 149) → `scripts/split_release_symbols.sh` → release assets.
 

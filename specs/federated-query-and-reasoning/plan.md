@@ -65,6 +65,7 @@ benches/graphalytics_six.rs                             new (R950)
 benches/semantic_delta.rs                               new (R951)
 benches/dist_compute.rs                                 new (R952)
 benches/embed_throughput.rs                             new (R953)
+crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs existing (R707.2)
 ```
 
 ## Phase 0: Research
@@ -123,12 +124,12 @@ The [architecture](plan.md) defines interfaces and ownership. The [test specific
 
 | Layer | Existing owner and path | Required extension |
 |---|---|---|
-| UQL syntax and semantic lowering | `crates/medulla-plan/src/uql/{grammar,lexer,parser,serve,print}.rs` | Add syntax at the grammar table, parser, canonical printer and execution map together. Retain one text method. |
+| UQL syntax and semantic lowering | `crates/medulla-plan-uql/src/uql/{grammar,lexer,parser,serve,print}.rs` | Add syntax at the grammar table, parser, canonical printer and execution map together. Retain one text method. |
 | Query execution and optimizer | `crates/medulla-plan/src/{exec,optimizer,federation}.rs`, `federation_opt/` | Build one remote-fragment planner and exact residual, not one optimizer per wire. |
-| Foreign security | `crates/medulla-federation/src/federation_ssrf.rs`, server owner-scoped foreign catalog | Resolve the registered grant before planning; DNS-pin and validate every outbound request. |
+| Foreign security | `crates/medulla-federation-engine/src/federation_ssrf.rs`, server owner-scoped foreign catalog | Resolve the registered grant before planning; DNS-pin and validate every outbound request. |
 | SQL and Iceberg | `crates/medulla-query/src/sql/{mod,iceberg_federation}.rs` | Use DataFusion provider pushdown and shared SQL renderer; do not construct an independent SQL authority. |
 | RDF/OBDA | `crates/medulla-rdf/src/{sparql,obda,owl}.rs`, `src/server/handlers/rdf/` | Lower approved virtual graphs and `SERVICE` through the same grants, budgets and trace. |
-| Search and indexes | `crates/medulla-query/src/tables/{ann_authority,index}.rs`, `crates/medulla-core/src/compute/semantic_ann_*` | Keep generation authority, fences and maintenance under existing index lifecycle. |
+| Search and indexes | `crates/medulla-query/src/tables/{ann_authority,index}.rs`, `crates/medulla-core-lifecycle/src/compute/semantic_ann_*` | Keep generation authority, fences and maintenance under existing index lifecycle. |
 | Numerical kernels | `crates/medulla-numeric/`, `crates/medulla-tsdb/`, `crates/medulla-compute/` | Reuse deterministic statistical kernels from every query surface. |
 | Public wire | `src/server/handlers/query/`, `medulla/generated/query.py` | Generate contracts from Rust ownership; add served conformance, no hand-edited generated client. |
 
@@ -162,7 +163,7 @@ Time-series operators preserve `series@timestamp` identity and f64 channel value
 
 ##### MEDULLA-FEDERATED-QUERY-R045 / MEDULLA-FEDERATED-QUERY-R052 implementation seam
 
-Extend `crates/medulla-federation/src/federation.rs`, `federation_opt/` and the existing `ForeignSource` capability/result contract. Make `ForeignRows` carry columns through planning and execution. Keep exact residual evaluation in the shared optimizer. Project requested columns after residual, ordering and proof requirements are satisfied. Use the registered `RemoteEngineSource::fetch_uql` path and `Method::Uql` contract for pushed fragments. Resolve signed context and the owner grant in the server foreign catalog first. Do not create a second remote client, parser or source registry. Generate Python and wire shapes only from Rust contract sources.
+Extend `crates/medulla-federation-engine/src/federation.rs`, `federation_opt/` and the existing `ForeignSource` capability/result contract. Make `ForeignRows` carry columns through planning and execution. Keep exact residual evaluation in the shared optimizer. Project requested columns after residual, ordering and proof requirements are satisfied. Use the registered `RemoteEngineSource::fetch_uql` path and `Method::Uql` contract for pushed fragments. Resolve signed context and the owner grant in the server foreign catalog first. Do not create a second remote client, parser or source registry. Generate Python and wire shapes only from Rust contract sources.
 
 The local `unified-data-plane` spec supplies `AttachedSourceIdentity`, owner grants, dialect capability evidence, source watermark, and approved named virtual-graph mapping. This spec consumes those values via the existing foreign catalog and planner. Mapping proposal approval, catalog extraction, change capture, dialect certification and native/accelerated route policy stay there. Query tests must cover an attached-source implementation without depending on a private deployment.
 
@@ -180,7 +181,7 @@ Decision: opt-in binding per column. Rejected: embedding every text column, whic
 ### MEDULLA-FEDERATED-QUERY-R078 tenant predicate inside the plan
 
 Data flow: served UQL statement → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `inject_scope` → scan nodes → scoped rows.
-Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-store/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
+Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-scope/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
 Attach point: after planning, before execution, so no scan runs unscoped. Production caller is `dispatch_query_family`.
 Failure: an unverified caller gets `PLAN_SCOPE_UNVERIFIED` and no read runs.
 Reuses the scope check pattern in `crates/medulla-h-retrieve/src/semantic_index_runtime.rs:145`. New: the plan-level predicate.
@@ -215,7 +216,7 @@ Data flow: graph write → graph version → projection materialization (`crates
 Types: `ProjectionAccess{ReadOnly, Authoritative}` on every `TableEntry` (`crates/medulla-lake/src/catalog.rs:27`).
 Attach point: the listener dispatch in `crates/medulla-server-lake/src/lake/rest/mod.rs`, before `commit_table` and `drop_table`. No production caller refuses a projection write today.
 Failure: a projected write returns `PROJECTION_READ_ONLY` and the graph is unchanged.
-Existing code: `crates/medulla-lake/src/catalog.rs:27`; `crates/medulla-query-cache/src/projection_catalog.rs:75`; `crates/medulla-federation/src/federation.rs:933`; `crates/medulla-server-lake/src/lake/rest/catalog.rs:318`, `:349`. Reachable today: SQL write refusal yes; projection write refusal no.
+Existing code: `crates/medulla-lake/src/catalog.rs:27`; `crates/medulla-query-cache/src/projection_catalog.rs:75`; `crates/medulla-federation-engine/src/federation.rs:933`; `crates/medulla-server-lake/src/lake/rest/catalog.rs:318`, `:349`. Reachable today: SQL write refusal yes; projection write refusal no.
 Reuses the shared read-only SQL check pattern. New: the typed access value and the route refusal.
 Decision: one refusal at the listener. Rejected: per-route checks, which a new route may skip.
 Cross-repository: R079 may write engine-owned manifest artifacts from committed graph state. External source effects retain the Graft SDK-governed boundary described above.
@@ -249,7 +250,7 @@ Failure: A round outside the table retains `ROUND_NOT_CALIBRATED`. It may contin
 Consumers: MERISTEM-HARNESS-CYCLE (R079)
 Moves from Meristem: adaptive_stopping.py:151 (stop rule), adaptive_stopping.py:80 (calibration table)
 Existing code: `crates/medulla-exec/src/exec.rs:536`; `crates/medulla-finance-market/src/market/confidence.rs:113` (calibrated confidence with abstention, a separate finance rule). Reachable today: no.
-Existing-code search: no stop rule exists in the engine. Search terms: `calibrat`, `confidence_margin`, `stop_reason`, `StopReason`, `round_limit`. The only `stop_reason` hit is the job lease cycle in `crates/medulla-h-jobs/src/jobs/executor_claim.rs:82`, which is unrelated.
+Existing-code search: no stop rule exists in the engine. Search terms: `calibrat`, `confidence_margin`, `stop_reason`, `StopReason`, `round_limit`. The only `stop_reason` hit is the job lease cycle in `crates/medulla-h-jobs-executor-quality/src/jobs/executor_claim.rs:82`, which is unrelated.
 Reuses: the round history sent by the caller. New: the table, the rule, the verdict.
 Decision: One fixed rule over a calibration table with no learned part. Rejected alternative: a learned stopping classifier, because it needs labelled data and drifts without notice.
 Cross-repository: `MERISTEM-HARNESS-CYCLE-R079` consumes the verdict and ends the loop. `MEDULLA-FEDERATED-QUERY-R081` supplies the round limit.
@@ -316,8 +317,8 @@ Harness evaluation uses the engine decision port of `MERISTEM-HARNESS-CYCLE-R079
 Hosting uses [host-composition-boundary](https://github.com/Knuckles-Team/graph-os/tree/main/specs/host-composition-boundary).
 These are dependencies, not delivery claims against those owners.
 
-Common served path: `Method::UnifiedQuery` → `crates/medulla-h-query/src/query/dispatch.rs:133` → `crates/medulla-h-query-read/src/query/sql_read.rs:305` → `crates/medulla-h-query-read/src/query/planning.rs:854`.
-Binding continues through `crates/medulla-h-query-read/src/query/planning.rs:424` → `crates/medulla-h-query-read/src/query/planning.rs:411` → `crates/medulla-exec/src/exec.rs:536`.
+Common served path: `Method::UnifiedQuery` → `crates/medulla-h-query/src/query/dispatch.rs:133` → `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:305` → `crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:854`.
+Binding continues through `crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:424` → `crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:411` → `crates/medulla-exec/src/exec.rs:536`.
 The GraphQL caller at `crates/medulla-graphql/src/crossmodal.rs:429` must consume equivalent typed policies when enabled.
 New typed operators below are proposed additions to the structured plan contract.
 They require generated contract and client updates during implementation.
@@ -333,8 +334,8 @@ New ranking components cannot reinterpret uncalibrated continuation, progress te
 
 Existing code: `crates/medulla-index-types/src/embedding.rs:47` defines EmbeddingSpaceRef.
 `crates/medulla-exec/src/exec.rs:278` defines the text-only TextEmbedder.
-`crates/medulla-h-query-read/src/query/planning.rs:11` currently binds only an optional deterministic hash embedder.
-`crates/medulla-exec/src/exec/vector_rank.rs:65` and `crates/medulla-exec/src/exec/vector_rank.rs:97` rank authorized candidate vectors.
+`crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:11` currently binds only an optional deterministic hash embedder.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:65` and `crates/medulla-exec-incremental/src/exec/vector_rank.rs:97` rank authorized candidate vectors.
 Reachable today: no, for the complete four-modality contract.
 The generic rank path is reachable; the hash embedder proves no semantic or cross-modal quality.
 
@@ -358,9 +359,9 @@ Acceptance must cover four same-modality and twelve cross-modality pairs with re
 
 #### R040.1 and R039.3: declared hard constraints
 
-Existing code: `crates/medulla-query-types/src/wire_query_core.rs:27` defines Pred; `crates/medulla-exec/src/algebra.rs:21` re-exports it.
+Existing code: `crates/medulla-query-types/src/wire_query_core.rs:27` defines Pred; `crates/medulla-exec-incremental/src/algebra.rs:21` re-exports it.
 `crates/medulla-exec/src/exec.rs:536` invokes optimization and execution.
-`crates/medulla-exec/src/exec/vector_rank.rs:97` accepts a constrained candidate set.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:97` accepts a constrained candidate set.
 Reachable today: no, for compilation of the declared entity/relationship contract.
 Generic predicates and filtered ranking exist.
 
@@ -415,10 +416,10 @@ Record bounded selection premises; do not request hidden reasoning traces.
 #### R039.2 and R040.3: document encoding policy
 
 Existing code: EmbeddingSpaceRef at `crates/medulla-index-types/src/embedding.rs:47` pins vector identity.
-EmbeddingBinding at `crates/medulla-table-store/src/tables/embedding_binding.rs:398` owns column bindings.
+EmbeddingBinding at `crates/medulla-table-catalog/src/embedding_binding.rs:398` owns column bindings.
 `crates/medulla-h-retrieve/src/semantic_index/dispatch.rs:14` dispatches governed ingestion stages.
 `crates/medulla-h-retrieve/src/semantic_index/worker.rs:175` completes a generation stage.
-`crates/medulla-h-query-read/src/query/planning.rs:611` binds query encoding.
+`crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:611` binds query encoding.
 Reachable today: no, for complete independent chunk encoding and aggregate validation.
 
 DocumentEncodingPolicy must pin tokenizer digest, model revision, chunk size, overlap, position mode and aggregation revision.
@@ -446,9 +447,9 @@ The paper supports this mechanism; its benchmark gains are not acceptance eviden
 
 #### R077.6: workload-based column advice
 
-Existing code: `crates/medulla-table-store/src/tables/embedding_binding.rs:398` defines EmbeddingBinding.
-`crates/medulla-h-query-read/src/query/sql_read.rs:100` handles SQL reads.
-Its catalog response at `crates/medulla-h-query-read/src/query/sql_read.rs:379` invokes the authorized table store and typed SQL executor.
+Existing code: `crates/medulla-table-catalog/src/embedding_binding.rs:398` defines EmbeddingBinding.
+`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:100` handles SQL reads.
+Its catalog response at `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:379` invokes the authorized table store and typed SQL executor.
 `crates/medulla-sql/src/sql/ann.rs:116` supplies ANN ranking, not a recommendation service.
 Reachable today: no, for workload-based recommendation and recommendation-specific refusal.
 Search terms included ColumnVector, recommendation, workload and column statistics.
@@ -483,7 +484,7 @@ Reject a second binding registry and recommendations based only on global query 
 
 Existing code: `crates/medulla-exec/src/exec.rs:84` defines PlanCtx.
 `crates/medulla-exec/src/exec.rs:848` implements fuse_rrf over ranked branches.
-`crates/medulla-exec/src/exec/vector_rank.rs:65` performs vector scoring.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:65` performs vector scoring.
 EmbeddingSpaceRef at `crates/medulla-index-types/src/embedding.rs:47` already defines coordinate identity.
 Reachable today: no, for topic-backend ranking fusion.
 Search terms included topic backend, topic centroid and aggregate embedding.
@@ -641,10 +642,10 @@ Source inspected at Medulla `560b391592cd405f999fbc72ba8ee8ff64782bd4`:
 
 - [Foreign-query handler](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-h-sparql/src/foreign_source_handlers.rs#L21) uses `OwnerScopedCall`. Its `query_columns:66` validates read authority and resolves the owner-scoped catalog. The new methods attach beside it.
 - [Dispatch attachment](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs#L333) reaches that handler under the existing federation feature.
-- [Control-lease contract](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-work-types/src/control_lease.rs#L1) already defines immutable grants, expiry and one-way CAS transitions. `crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:58` and `:130` are existing issuance and read seams. Reserved-kind producer wiring is new.
-- [SQL validation](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation.rs#L933) rejects non-query statements, locking reads and SELECT INTO. Destination validation and database read-only transactions already exist. Complete effect checks and typed parameterized approval remain obligations.
-- [Column rendering](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation_opt/columns.rs#L215) reuses `sql_text` helpers. Current literal rendering does not establish native parameter binding.
-- [Existing result fetch](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation.rs#L1255) returns a vector. `handlers/federation.rs:112` collects output. `handlers/knowledge_stream/families.rs:93` also adapts a materialized SQL result. Bounded output batches do not prove flat producer memory.
+- [Control-lease contract](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-work-types-orchestration/src/control_lease.rs#L1) already defines immutable grants, expiry and one-way CAS transitions. `crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:58` and `:130` are existing issuance and read seams. Reserved-kind producer wiring is new.
+- [SQL validation](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation-engine/src/federation.rs#L933) rejects non-query statements, locking reads and SELECT INTO. Destination validation and database read-only transactions already exist. Complete effect checks and typed parameterized approval remain obligations.
+- [Column rendering](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation-engine/src/federation_opt/columns.rs#L215) reuses `sql_text` helpers. Current literal rendering does not establish native parameter binding.
+- [Existing result fetch](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation-engine/src/federation.rs#L1255) returns a vector. `handlers/federation.rs:112` collects output. `handlers/knowledge_stream/families.rs:93` also adapts a materialized SQL result. Bounded output batches do not prove flat producer memory.
 
 #### Graft SDK handoff and evidence
 
@@ -739,7 +740,7 @@ The following rows either state a closed contract at an existing owner path or n
 
 #### `MEDULLA-FEDERATED-QUERY-R006.1`
 
-**Closed definition — temporal derivation is a reasoning write.** The producer is landed in `crates/medulla-plan/src/rules/temporal.rs`: rule form `temporal-rules-v1`, closed-open intervals, a non-empty overlap join, fact identity and the refusal set. The served route is `RunTemporalRules`, a `reasoning:write` method beside `RunDatalogReasoning`. `Uql` is `mutates: false`, so a rule inside `Uql` would let a read-scope caller write. Premises are live bitemporal edges; derived facts are `DerivedFact` nodes committed through the state-backed `MutationBatch` of `commit_gateway`. The record-domain `MutationPayload` has no served consumer, so `derive_facts_mutation` is deleted. The reply carries the derivation trace. Query proof premises are not a fact producer.
+**Closed definition — temporal derivation is a reasoning write.** The producer is landed in `crates/medulla-plan-uql/src/rules/temporal.rs`: rule form `temporal-rules-v1`, closed-open intervals, a non-empty overlap join, fact identity and the refusal set. The served route is `RunTemporalRules`, a `reasoning:write` method beside `RunDatalogReasoning`. `Uql` is `mutates: false`, so a rule inside `Uql` would let a read-scope caller write. Premises are live bitemporal edges; derived facts are `DerivedFact` nodes committed through the state-backed `MutationBatch` of `commit_gateway`. The record-domain `MutationPayload` has no served consumer, so `derive_facts_mutation` is deleted. The reply carries the derivation trace. Query proof premises are not a fact producer.
 
 Preserve `MEDULLA-FEDERATED-QUERY-R001, MEDULLA-FEDERATED-QUERY-R011, MEDULLA-DECISION-ENGINE-R003, MEDULLA-FEDERATED-QUERY-R006`. Source record `EG:11` SHA256 `2c2ffcf18d947730bc60a935fed942e1f82e9e8547f4509fe2941a34672fb8f3`.
 
@@ -751,13 +752,13 @@ Preserve `MEDULLA-FEDERATED-QUERY-R007, MEDULLA-FEDERATED-QUERY-R040, MEDULLA-FE
 
 #### `MEDULLA-FEDERATED-QUERY-R081.10`
 
-**Clock basis and bounded second pass on the `RetrievalRound` wire.** R081.8.1-.6 own follow-up query expansion. Policy (on main, `crates/medulla-plan/src/retrieval_clock.rs`): precedence `event_time`, `narrative_time`, `storage_time`; policy revision `clock-precedence`; sufficiency = filled slots over requested slots; second pass below `retrieval.second_pass_threshold` (0.5) with at most `retrieval.second_pass_queries` (3) queries. Wiring: the clocks are read per returned row from the evidence node's `storage_time`/`event_time`/`narrative_time` properties and their `_source`/`_provenance` companions (the transcript ingest writes them); they are never request fields. Requested slots arrive as `RoundRequest.second_pass.slots` (`name`, `label`, `query`); a slot is filled when a returned node carries `label`. The result returns `RoundRow.clock` and `RoundResult.second_pass` (`sufficiency`, `queries`, `unmet_slots`, `budget_exceeded`). Build order: (1) move the clock wire types to `crates/medulla-result-types/src/retrieval_clock.rs`; (2) add `SecondPassPart`, `SlotRequest`, `SecondPassResult`, `RoundRow.clock`, `RoundResult.second_pass`; (3) `row_clocks` and the two `RoundKnobs` fields; (4) the calls in `run_round_with_state`; (5) the served test. Do not duplicate R019.8 follow-up behavior.
+**Clock basis and bounded second pass on the `RetrievalRound` wire.** R081.8.1-.6 own follow-up query expansion. Policy (on main, `crates/medulla-plan-uql/src/retrieval_clock.rs`): precedence `event_time`, `narrative_time`, `storage_time`; policy revision `clock-precedence`; sufficiency = filled slots over requested slots; second pass below `retrieval.second_pass_threshold` (0.5) with at most `retrieval.second_pass_queries` (3) queries. Wiring: the clocks are read per returned row from the evidence node's `storage_time`/`event_time`/`narrative_time` properties and their `_source`/`_provenance` companions (the transcript ingest writes them); they are never request fields. Requested slots arrive as `RoundRequest.second_pass.slots` (`name`, `label`, `query`); a slot is filled when a returned node carries `label`. The result returns `RoundRow.clock` and `RoundResult.second_pass` (`sufficiency`, `queries`, `unmet_slots`, `budget_exceeded`). Build order: (1) move the clock wire types to `crates/medulla-result-types/src/retrieval_clock.rs`; (2) add `SecondPassPart`, `SlotRequest`, `SecondPassResult`, `RoundRow.clock`, `RoundResult.second_pass`; (3) `row_clocks` and the two `RoundKnobs` fields; (4) the calls in `run_round_with_state`; (5) the served test. Do not duplicate R019.8 follow-up behavior.
 
 Preserve `MEDULLA-FEDERATED-QUERY-R081.1-.4, R081.8.1-.6`. Source record `EG:25` SHA256 `fb8d54d8554b8158da64f7c9e8bf02ea846e5b411768a0381c2682b2e6302dac`.
 
 #### `MEDULLA-FEDERATED-QUERY-R028.1`
 
-**Typed KnowledgeSet row contract.** Reuse the existing `KnowledgeSet`/`KnowledgeRow` producer in `crates/medulla-retrieval/src/knowledge.rs`, the `UqlKnowledge` wire carrier in `crates/medulla-query-types/src/wire_query_core.rs`. And the existing `WITH KNOWLEDGE` attachment in `crates/medulla-plan/src/uql/serve/annotate.rs`. Do not substitute `ForeignRows`. Each row carries its own provenance-frame state and policy-frame state alongside the existing row id, `source_refs`, `evidence_refs` and `policy_labels`. `Resolved` means row provenance and policy came from the same pinned graph snapshot. `None`/unresolved must not be treated as empty success. The KnowledgeSet remains a superset of a plain row set: id/score and requested projection preserve existing values. Structured and UQL surfaces must serialize the same carrier. If either per-row frame is absent, malformed, or from a different snapshot, return typed `KNOWLEDGE_FRAME_MISSING`/`KNOWLEDGE_FRAME_STALE` and no partially annotated result. This is a contract clarification only. The source explicitly withholds UQL implementation authorization.
+**Typed KnowledgeSet row contract.** Reuse the existing `KnowledgeSet`/`KnowledgeRow` producer in `crates/medulla-retrieval/src/knowledge.rs`, the `UqlKnowledge` wire carrier in `crates/medulla-query-types/src/wire_query_core.rs`. And the existing `WITH KNOWLEDGE` attachment in `crates/medulla-plan-uql/src/uql/serve/annotate.rs`. Do not substitute `ForeignRows`. Each row carries its own provenance-frame state and policy-frame state alongside the existing row id, `source_refs`, `evidence_refs` and `policy_labels`. `Resolved` means row provenance and policy came from the same pinned graph snapshot. `None`/unresolved must not be treated as empty success. The KnowledgeSet remains a superset of a plain row set: id/score and requested projection preserve existing values. Structured and UQL surfaces must serialize the same carrier. If either per-row frame is absent, malformed, or from a different snapshot, return typed `KNOWLEDGE_FRAME_MISSING`/`KNOWLEDGE_FRAME_STALE` and no partially annotated result. This is a contract clarification only. The source explicitly withholds UQL implementation authorization.
 
 Preserve `MEDULLA-FEDERATED-QUERY-R028, MEDULLA-FEDERATED-QUERY-R045`. Source record `EG:29` SHA256 `2eb8aadb1b6ccc2d5de77a4d1964fc04a4e944bccf9bcc1793e262f146af7583`. Status remains SPECIFIED until implementation and independently read-back evidence exist.
 
@@ -840,7 +841,7 @@ Replaces: `QueryMixin.uql` in `agent_utilities/knowledge_graph/orchestration/eng
 
 Meristem acceptance cases: `tests/unit/mcp/test_graph_query_uql.py`, `tests/unit/test_engine_tools_uql_embed.py` and `tests/unit/knowledge_graph/orchestration/test_engine_query_surface_rls_fail_closed.py`.
 
-Call path: served `Uql` -> `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) -> `medulla_plan::uql` -> fused executor -> `row_visibility` (`crates/medulla-isolation/src/isolation.rs:157`) -> summary resolver.
+Call path: served `Uql` -> `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) -> `medulla_plan_uql::uql` -> fused executor -> `row_visibility` (`crates/medulla-isolation/src/isolation.rs:157`) -> summary resolver.
 
 Crates: `medulla-plan` for execution, `medulla-core` for visibility, `medulla-epistemic` for summaries.
 
@@ -863,7 +864,7 @@ Replaces: the quality gate in `agent_utilities/knowledge_graph/retrieval/hybrid_
 
 Meristem acceptance cases: `tests/retrieval/test_acl_context_compiler_crowd_out.py` and `tests/unit/knowledge_graph/test_hybrid_retriever_acl_before_internal_trim.py`.
 
-Call path: served `Discover` -> `try_handle_semantic_compute` -> `discover` (`crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs:88`) -> verdict -> response.
+Call path: served `Discover` -> `try_handle_semantic_compute` -> `discover` (`crates/medulla-h-graph-ops/src/graph_ops/semantic.rs:88`) -> verdict -> response.
 
 Crates: `medulla-core` for the semantic store counters, `medulla-types` for the verdict.
 
@@ -886,7 +887,7 @@ Replaces: `agent_utilities/knowledge_graph/retrieval/hybrid_retriever.py` (`_res
 
 Meristem acceptance case: `tests/integration/knowledge_graph/test_engine_helpers.py`.
 
-Call path: served `Discover` -> `discover` (`crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs:88`) -> planner port -> embedding endpoint -> HNSW arms -> fusion -> recency decay -> batched hop expansion.
+Call path: served `Discover` -> `discover` (`crates/medulla-h-graph-ops/src/graph_ops/semantic.rs:88`) -> planner port -> embedding endpoint -> HNSW arms -> fusion -> recency decay -> batched hop expansion.
 
 Crates: `medulla-ann` for the arms, `medulla-plan` for the planner port, `medulla-core` for adjacency.
 
@@ -979,7 +980,7 @@ R709 adds the GeoSPARQL function set over `crates/medulla-geo`.
 
 ### One plan and one RowSet algebra (R720, R721)
 
-`crates/medulla-exec/src/rowset.rs` defines `RowSet`, the one currency between plan operators. `crates/medulla-modality/src/rowset.rs` defines `RowSetShape` for each modality. The UQL grammar already holds the `CONFIDENCE`, `BELIEF AS OF`, `CONTRADICTS` and `EVIDENCE FOR` stages. R720 adds the `DECAY` and `CLUSTER BY EMBEDDING` stages and the epistemic row fields. `CLUSTER BY EMBEDDING` reuses `crates/medulla-mining/src/mining/cluster.rs`. R721 binds every modality to the contract, the planner and the redb store registry.
+`crates/medulla-exec-incremental/src/rowset.rs` defines `RowSet`, the one currency between plan operators. `crates/medulla-modality/src/rowset.rs` defines `RowSetShape` for each modality. The UQL grammar already holds the `CONFIDENCE`, `BELIEF AS OF`, `CONTRADICTS` and `EVIDENCE FOR` stages. R720 adds the `DECAY` and `CLUSTER BY EMBEDDING` stages and the epistemic row fields. `CLUSTER BY EMBEDDING` reuses `crates/medulla-mining/src/mining/cluster.rs`. R721 binds every modality to the contract, the planner and the redb store registry.
 
 ### MEDULLA-FEDERATED-QUERY-R040.5 — low-storage ANN integration plan
 
@@ -1111,7 +1112,7 @@ this internal seam:
    becomes an empty result or falls back to an ungoverned network call.
 
 The owner/file matrix is deliberately narrow. EG owns the registry and both
-resolution paths (`crates/medulla-federation/src/federation.rs` and
+resolution paths (`crates/medulla-federation-engine/src/federation.rs` and
 `crates/medulla-federation/src/federation_opt/remote.rs`). EG also owns the owner-scoped
 seam at `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`. Arbora owns the executor and gateway
 call (`arbora/fleet/source_executor.py`). SDK owns the generated receiver and
@@ -1223,7 +1224,7 @@ The seven design answers that bind every row of this feature:
 
 #### Selection and hierarchy parts of the served round (R081.7.3 to R081.9.7.5)
 
-`RoundRequest` gains the `selection` and `hierarchy` parts and `RoundResult` gains `selection`, `hierarchy_selected`, `inference` and `premises`. `run_round` runs hierarchy, then sufficiency over the plan rows joined with the hierarchy's selected ids, then selection. The `Reranker` port sits beside `TextEmbedder` in `medulla-exec` and is bound from `retrieval.reranker_model`. `GraphHierarchySource` and `GraphSectionTopology` live in `crates/medulla-plan/src/hierarchy_source.rs` and read the caller's narrowed snapshot, so tenant isolation needs no second filter. Each step appends one premise (`retrieval.selection`, `retrieval.hierarchy`, `retrieval.sections`) that carries its receipt and measured counters. Decisions are in research.md.
+`RoundRequest` gains the `selection` and `hierarchy` parts and `RoundResult` gains `selection`, `hierarchy_selected`, `inference` and `premises`. `run_round` runs hierarchy, then sufficiency over the plan rows joined with the hierarchy's selected ids, then selection. The `Reranker` port sits beside `TextEmbedder` in `medulla-exec` and is bound from `retrieval.reranker_model`. `GraphHierarchySource` and `GraphSectionTopology` live in `crates/medulla-plan-uql/src/hierarchy_source.rs` and read the caller's narrowed snapshot, so tenant isolation needs no second filter. Each step appends one premise (`retrieval.selection`, `retrieval.hierarchy`, `retrieval.sections`) that carries its receipt and measured counters. Decisions are in research.md.
 
 #### Model scorer of the rerank stage (R652.7)
 
@@ -1234,9 +1235,9 @@ The seven design answers that bind every row of this feature:
 
 `RoundRequest.stop` carries `StopRequest`; `run_round` builds the `StopContext` with `StopRequest::context` (knobs from `RoundKnobs`), measures progress with `round_progress`, calls `decide_stop` and sets `RoundResult.stop`. A terminal verdict sets the sufficiency repair to `Stop`; `handle_retrieval_round` answers an exhausted dimension with `RETRIEVAL_BUDGET_EXCEEDED` carrying the verdict. `dispatch` in `crates/medulla-plan/src/corpus_retrieval.rs` refuses an unreadable entity or session (`CORPUS_SCOPE_DENIED`), a too-deep lineage walk (`CORPUS_LINEAGE_TOO_DEEP`) and fills `CorpusEvidence`; `handle_corpus_retrieve` names the visibility filter.
 
-Chunk encoding (R039.2.2 to R039.2.4): `crates/medulla-core/src/compute/chunk_windows.rs` holds `split_windows`, `ChunkEncoder`/`encode_chunks` and `aggregate_mean_chunks` as pure functions; the window knobs are registry knobs in `knob_config.rs` and the refusal codes are `ServerErrorCode` variants routed to `SemanticIndex` (decision recorded in research.md).
+Chunk encoding (R039.2.2 to R039.2.4): `crates/medulla-core-lifecycle/src/compute/chunk_windows.rs` holds `split_windows`, `ChunkEncoder`/`encode_chunks` and `aggregate_mean_chunks` as pure functions; the window knobs are registry knobs in `knob_config.rs` and the refusal codes are `ServerErrorCode` variants routed to `SemanticIndex` (decision recorded in research.md).
 
-Chunk encoding served (R039.2.5 to R039.2.7): `crates/medulla-h-query-read/src/query/document_encoding.rs` serves `EncodeDocument` (durable write, staged gateway) and `EncodedDocumentSearch` (read). `encode` runs `split_windows`, `encode_chunks` and `aggregate_mean_chunks`, builds the `EncodingReceipt` (`crates/medulla-types/src/retrieval.rs`) and writes one `EncodedDocument` node and one per-policy `EncodedIndexHead` node. `retrieval.encode_budget_chunks` is a registry knob; `ENCODE_BUDGET_EXHAUSTED` and `ENCODE_POLICY_STALE` are `ServerErrorCode` variants routed to `SemanticIndex`. The served tests are `tests/retrieval/test_chunk_encoding_served.py`.
+Chunk encoding served (R039.2.5 to R039.2.7): `crates/medulla-h-query-read-explain-handlers/src/query/document_encoding.rs` serves `EncodeDocument` (durable write, staged gateway) and `EncodedDocumentSearch` (read). `encode` runs `split_windows`, `encode_chunks` and `aggregate_mean_chunks`, builds the `EncodingReceipt` (`crates/medulla-types/src/retrieval.rs`) and writes one `EncodedDocument` node and one per-policy `EncodedIndexHead` node. `retrieval.encode_budget_chunks` is a registry knob; `ENCODE_BUDGET_EXHAUSTED` and `ENCODE_POLICY_STALE` are `ServerErrorCode` variants routed to `SemanticIndex`. The served tests are `tests/retrieval/test_chunk_encoding_served.py`.
 
 #### Low-storage ANN layering
 
@@ -1248,7 +1249,7 @@ Chunk encoding served (R039.2.5 to R039.2.7): `crates/medulla-h-query-read/src/q
 
 1. Add the `provenance` text map to `UqlRow` in `crates/medulla-query-types/src/wire_query_core.rs` and fill it from `RowSet::texts()` where `run_statement` builds rows.
 2. Make `fetch_columns` in `crates/medulla-server-ops/src/api/query_txn/foreign_read.rs` return its provenance cells as text channels on the scanned `RowSet`.
-3. Count `Op::ForeignScan` source names in `query_assets` (`crates/medulla-h-query-read/src/query/asset_usage.rs`).
+3. Count `Op::ForeignScan` source names in `query_assets` (`crates/medulla-h-query-read-explain-handlers/src/query/asset_usage.rs`).
 4. Write `tests/federated/test_pack_source_served.py` on the journey helpers of `tests/connector_competency/test_contract_kinds_served.py`, with the store audit (`SELECT ?s WHERE { ?s ?p ?o }` unchanged).
 
 #### Expansion port wiring (R651.3)
@@ -1314,11 +1315,11 @@ Code shapes: new logic goes into the new files listed in Project Structure. No f
 
 ## Production caller chain
 
-- Query text: served `Uql` → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `run_statement` (`crates/medulla-plan/src/uql/serve.rs:50`) → `Op` dispatch (`crates/medulla-exec/src/exec/dispatch.rs`).
-- Foreign read: `Op` `FOREIGN` → `foreign_scan` dispatch (`crates/medulla-exec/src/exec/dispatch.rs:364`) → `ForeignExec::foreign_scan` (`crates/medulla-exec/src/exec/foreign.rs:33`) → source adapters of `crates/medulla-federation`.
+- Query text: served `Uql` → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `run_statement` (`crates/medulla-plan-uql/src/uql/serve.rs:50`) → `Op` dispatch (`crates/medulla-exec/src/exec/dispatch.rs`).
+- Foreign read: `Op` `FOREIGN` → `foreign_scan` dispatch (`crates/medulla-exec/src/exec/dispatch.rs:364`) → `ForeignExec::foreign_scan` (`crates/medulla-exec-incremental/src/exec/foreign.rs:33`) → source adapters of `crates/medulla-federation`.
 - Retrieval round: `Method::RetrievalRound` → `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) → `handle_retrieval_round` (new) → `run_round` (new, `crates/medulla-plan/src/retrieval_round.rs`).
 - New served methods (`ArgumentMap*`, `LiveArtifact*`, `SynthesizeSearchTask`, `ContextCompile`): `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:194`) → `dispatch_query_family` → new arm → handler in `crates/medulla-h-query/src/query/`.
-- SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.
+- SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.
 - Obsolete paths to delete: the legacy query-text method retired by `MEDULLA-FEDERATED-QUERY-R020`, and every `src/server/...` path that predates the crate split.
 - Graph procedure: served `Cypher` → `registry` (`crates/medulla-cypher/src/cypher/proc.rs`) → `gds_procedures` and `gds_library_procedures` → kernel in `crates/medulla-graph-algos/src/graph_algos` over a compressed-sparse-row projection (R946, R947, R949).
 - Graph write mode: `Method::GraphAlgoRun` → `try_handle_algorithms` (`crates/medulla-h-graph/src/graph_ops/algorithms.rs`) → `run_mode` → one `MutationBatch` commit (R948).
@@ -1343,14 +1344,23 @@ Pre-untangled design, one line per answer.
 
 Order: R733, then R734 and R735 in parallel.
 
-## Cross-repo seams
+### Amendments
 
-- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
-- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
-- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
-- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
+### 2026-12-14
 
-## Amendments
+- `MEDULLA-FEDERATED-QUERY-R720.2` is amended: `CONFIDENCE`'s threshold judges the row's OWN stored confidence (`BeliefGraph::priors`, 1.0 when the row carries no stored prior), while the score column stays the propagated posterior. Reason: the served R009 fixture selects claims at `CONFIDENCE 0.8` whose stored confidence is 0.99, but each selected claim carries two `SUPPORTS` edges and (in the decay program) a `CONTRADICTS` edge; propagating first and thresholding by the propagated posterior puts the posterior below the fixture's threshold for every evidenced claim, so the fixture is unsatisfiable under propagated-threshold semantics and the selection empties. The propagated posterior stays the score column (the R720.1/E2 contract and `confidence_op_ranks_by_propagated_belief` are unchanged); the L2 `confidence_asof_decay` fixture carries no edges, so stored equals propagated there and its thresholds pass either way.
+- `MEDULLA-FEDERATED-QUERY-R737` is amended: a query with no `RETURN` answers through the one typed channel — the served rows carry the numeric columns the stages wrote, the shape the `GROUP` answer already takes, on both the linear and the DAG run paths. Reason: `CLUSTER BY EMBEDDING` writes `cluster_id` and `centroid_distance` into the RowSet's value channels (R720.3), but the no-`RETURN` run paths answered with an empty column list and an empty channel table, so the served row carried `{}` where the fixture asserts both channels. A plan whose stages wrote no numeric column still answers with no channels.
+
+### 2026-12-13
+
+- `MEDULLA-FEDERATED-QUERY-R706.7` is corrected at its served test and at its loader argument. Reason: `MEDULLA-IDENTITY-R727` (owner decision 2026-11-21) holds one deployment to the one `MEDULLA_TENANT` tenant and refuses every foreign-tenant context `AUTH_TENANT_MISMATCH` at the door, so the served proof cannot carry two verified tenants against one engine; `test_cross_tenant_policy_not_applied` now proves the served isolation the deployment gives — the loader reads the queried graph's own snapshot, so a policy binds only that graph's reads, and a foreign-tenant context is refused before any read. The row's outcome (the loader never reads another tenant's records) stands at the kernel level: `belongs_to` still compares the owner property, and the read chokepoint still hides other tenants' rows. The loader call sites additionally resolve the tenant as the verified carrier's scope — the spelling every gateway-written record carries (`MEDULLA-FEDERATED-QUERY-R078.3`) — instead of the graph name, without which no stored policy record ever matched and no mask applied to a served read.
+
+### 2026-12-14
+
+- `MEDULLA-FEDERATED-QUERY-R706.7` is completed at its third served call site. The carrier-tenant resolution of 2026-12-13 reached `handle_uql` and `try_handle_sparql`, but `sql_read.rs::handle_sql_read` still passed the graph name to `load_policy_set`: `belongs_to` refused every gateway-written record, the policy set loaded empty, and the served SQL read answered the raw column — the R706.3/R706.4 proof `test_masked_column_over_sql_returns_masked_value` read `[REDACTED]` never. The SQL call site now resolves the tenant exactly the two others do.
+- `MEDULLA-FEDERATED-QUERY-R706.10`'s `POLICY_RECORD_INVALID` is declared on the query methods that load the policy set (`Uql`, `UnifiedQuery`). The code has been in `ServerErrorCode` since the row landed, but the method contracts did not list it, so the response boundary masked the refusal as INTERNAL.
+- `MEDULLA-FEDERATED-QUERY-R039.1.6`'s `EMBEDDING_UNAVAILABLE` is declared on `UnifiedQuery`: the pinned encoder's unknown-token refusal is typed at its source, but the method contract did not list the code and the boundary masked it.
+- `MEDULLA-FEDERATED-QUERY-R039.1.7`: the declaration's different-space and width-mismatch refusals now carry the registered code `EMBEDDING_SPACE_INCOMPATIBLE`, and `DeclareEmbeddingSpace`'s method contract declares it beside `EMBEDDING_SPACE_INVALID` (the row's invalid-space code, typed since `EmbeddingSpaceRef::validate`). The row's refusal list gains `EMBEDDING_SPACE_INCOMPATIBLE`; its outcome is unchanged — the refusal names both digests and replaces nothing.
 
 ### 2026-11-20
 
@@ -1363,13 +1373,13 @@ Order: R733, then R734 and R735 in parallel.
 - `MEDULLA-FEDERATED-QUERY-R077.6.5` is specified to main. Reason: `rank_columns` returns rows, so the receipt is a field of each row and reaches the response as relation columns.
 - `MEDULLA-FEDERATED-QUERY-R085.2`, `R085.3`, `R085.5` and `R085.6` are specified to main. Reason: issue needs the native durable write and verify is an owner-scoped read, so issue rides the native work-item route through an admission handler that holds `ServerState`, and verify rides the foreign-source handler; both methods carry the source-approval receipt that `verify_registered_for` needs. The lease grant holds identity and digests, not SQL or parameter values, because lease reads serve grants to `lease:read` holders. `R085.1`, `R085.7` and `R085.8` caller chains follow, and `R085.7` gains its wire codes.
 
-## Graph media types, guided retrieval, shape policies and builtins (R740, R741, R706.8 to R706.12, R742)
+### Graph media types, guided retrieval, shape policies and builtins (R740, R741, R706.8 to R706.12, R742)
 
 Call paths. Each row names its entry point, the functions on the path and the attach point.
 
 - R740 write: `handle_graph_store` (`crates/medulla-server-blob/src/sparql_http/graph_store.rs:17`) → `graph_write` (`:99`) → `parse_rdf_body` (`:187`). The served event `RDF_GRAPH_WRITE_EVENT` reaches the same parse function through a router arm beside `router.rs:117` and `coordinated_rdf_graph_write` beside `sparql_update.rs:806`. One parse function serves both entries.
 - R740 read: `Method::Sparql` gains `graph_media_type`. The result holds `graph_body` from `serialize_graph` (`negotiation.rs:35`). The six media types are the list `GRAPH_FORMS` of `negotiation.rs:17`.
-- R741: `discover` (`crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs:222`) → `plan_discover` (`discover_plan.rs:100`) → `expand_seeds` (`discover_plan.rs:27`) → `expand_hops` (`crates/medulla-graph-core/src/graph/core_expand.rs:79`). Row-level security already limits the core that the walk reads. The filter only narrows it.
+- R741: `discover` (`crates/medulla-h-graph-ops/src/graph_ops/semantic.rs:222`) → `plan_discover` (`discover_plan.rs:100`) → `expand_seeds` (`discover_plan.rs:27`) → `expand_hops` (`crates/medulla-graph-core/src/graph/core_expand.rs:79`). Row-level security already limits the core that the walk reads. The filter only narrows it.
 - R706.8 to R706.12: `execute` (`crates/medulla-exec/src/exec.rs:910`) → `apply_policies` (`policy_mask.rs:228`) → new `apply_shape_policies` → `medulla_shacl::validate` (`crates/medulla-shacl/src/validate.rs:40`). The audit record uses `audit_append` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:30`).
 - R742: `Method::Sparql` → evaluator → `expression.rs`. The row adds tests and one stated error rule, not a second evaluator.
 - R742.3: `Binding` in `crates/medulla-rdf/src/sparql.rs` becomes the typed RDF term. The parser output (`spargebra` literals), the graph read (`graph_match.rs`), the evaluator, the builtins, the aggregates, the `SERVICE` client, the OBDA rows and the result serializers move to it in one cutover, layer by layer; the wire `SparqlResult.rows` carries `SparqlTerm`, mirrored in `medulla/generated/models.py`, and the result-cache key carries the result shape revision.
@@ -1378,7 +1388,7 @@ Reuse inventory. R740 reuses `medulla_rdf::mapping` parsers and serializers, `js
 
 Decisions. A graph store write that holds quads must name the target graph or the default graph, because one request writes one graph. A shape policy has two effects, `filter` and `refuse`, because a hidden row and a refused request are different answers for a caller.
 
-## Graph visualization reads (R743, R744)
+### Graph visualization reads (R743, R744)
 
 Call paths. Each row names its entry point, the functions on the path and the attach point.
 
@@ -1391,3 +1401,14 @@ Call paths. Each row names its entry point, the functions on the path and the at
 Reuse inventory. R743 reuses `MAX_BATCH_IDS`, the row-visible projection and `topology_snapshot`; no second visibility check, kernel or request type exists. R744 reuses the existing result types.
 
 Decisions. `node_ids` absent means the whole visible graph and `Some([])` means nothing, because an empty list that silently widened to everything would turn a filtered view into a full read. The scope reports `requested` and `in_scope` only, because the pair is the same for a hidden id and an unknown id.
+
+### 2026-12-13: the injected outbound allow reaches inline (operation-bound) sources
+
+- `MEDULLA-FEDERATED-QUERY-R043` is clarified: the shared outbound guard sees the operator-injected `MEDULLA_FEDERATION_ALLOW` on EVERY dial path. The allow is injected once at server-state composition (`federation_allow_from_env` → `ForeignSourceCatalog::with_allow`) and the catalog's owner-scoped registries carry it. A plan whose foreign ops are all INLINE (operation-bound specs) resolves no registry at all (`plan_needs_foreign` is false), and `FederatedExec::outbound_allow()` falls back to deny-all when no registry is bound — so a served inline search or raw-source POST dialed under a guard that could never see the injection (the served search pushdown of MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 refused its loopback gateway). The served foreign leg now binds the caller's catalog registry even for an inline-only plan (`plan_has_foreign_op`), so the injected allow rides the leg; named-source resolution and owner scoping (R013) are unchanged, and a plan with no foreign op still binds nothing.
+
+## Cross-repo seams
+
+- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
+- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
+- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
+- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).

@@ -204,9 +204,10 @@ async def _fast_forward_scenario(graph: str) -> None:
         }
 
         # Before: the target reads none of the source's data or history.
-        assert not await client._send(
-            "HasNode", {"node_id": node}, graph=graph_of_target
-        )
+        # The target's data graph is created by the merge that fills it, so before the
+        # merge it does not exist: reading it refuses as an unknown graph.
+        with pytest.raises(Exception, match="not found"):
+            await client._send("HasNode", {"node_id": node}, graph=graph_of_target)
         try:
             before = await client._send("ReadPathHistory", history)
         except Exception:
@@ -223,7 +224,9 @@ async def _fast_forward_scenario(graph: str) -> None:
         found = await client._send(
             "Uql", {"text": "MATCH (:Doc)", "params": {}}, graph=graph_of_target
         )
-        assert node in [row["id"] for row in found["rows"]]
+        # The served Uql answer is the externally tagged wire enum; the rows
+        # ride the "Rows" variant (the shape test_uql_budget_client pins).
+        assert node in [row["id"] for row in found["Rows"]["rows"]]
         after = await client._send("ReadPathHistory", history)
         assert [entry["commit"] for entry in after["entries"]] == [
             submitted["branch_head"]

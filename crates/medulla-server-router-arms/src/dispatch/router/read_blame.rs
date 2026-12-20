@@ -17,16 +17,17 @@ mod served {
     use super::super::read_path_history::RegistryHistory;
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_history::read_blame;
+    use medulla_h_ingest_served::source_history::read_blame;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_source_types::source_changeset::ReadBlameReceipt;
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     fn receipt_response(req_id: u64, receipt: ReadBlameReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ReadBlame>(
-            receipt,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::ReadBlame,
+        >(receipt)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }

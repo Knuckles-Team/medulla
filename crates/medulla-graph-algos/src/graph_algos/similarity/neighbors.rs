@@ -1,5 +1,5 @@
-use super::super::graph::AdjacencyGraph;
 use super::types::Direction;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;

@@ -16,6 +16,16 @@ So this hook scopes to the DIFF, and its rule is:
     * a function that exists in HEAD and got WORSE on either metric  -> FAIL
     * a function that exists in HEAD, is over a cap, and is unchanged -> pass
 
+"Exists in HEAD" is path-honest. A move or a split stages content under its
+NEW path, and HEAD holds no blob there: a same-path-only comparison would
+judge every function in the moved file NEW, failing over-cap functions the
+move did not touch -- against the third rule's own promise. So when git
+paired the staged path with a HEAD path as a rename, the HEAD blob at the
+SOURCE path is the before side, and the same unchanged/worse judgment
+applies to it. A move too heavy for git to pair is not followed and is
+judged as new code -- the fail-closed direction. Stated in
+docs/quality-gate-terms.md; proofs in tests/test_check_complexity_staged.py.
+
 That is deliberately NOT a baseline (CX MR-11 / the workspace no-ratchet rule).
 Nothing is written to disk, no count is frozen, no finding is marked "accepted",
 and the REAL absolute numbers for every touched file are printed on every run.
@@ -316,6 +326,44 @@ def staged_files(root: str, contract: ScannerContract | None = None) -> list[str
         preserve_index=True,
     )
     return _select_staged_files(_staged_output(r), root, contract)
+
+
+def _rename_sources(root: str) -> dict[str, str]:
+    """{staged path: HEAD path} for every path git paired as a rename.
+
+    A move or a split stages content under its NEW path; HEAD holds no blob
+    there, and the same-path comparison in ``check_file`` would then judge
+    every function in the file NEW -- including over-cap functions the move
+    did not touch. Git's own rename detection recovers the pair from the
+    staged diff, and the HEAD blob at the SOURCE path is the honest before
+    side: the unchanged/worse judgment applies to it exactly as it applies
+    to a same-path file. Pairing is git's default detection (``-M`` at its
+    default threshold), recomputed from the staged diff on every run: a
+    move too heavy to be paired is NOT followed, and every function in it
+    is judged as new code -- the fail-closed direction.
+    """
+    result = _git(
+        "diff",
+        "--cached",
+        "-M",
+        "--name-status",
+        "-z",
+        "--diff-filter=R",
+        cwd=root,
+        preserve_index=True,
+    )
+    if result.returncode != 0:
+        _fail_env(f"git diff --cached -M failed: {(result.stderr or '').strip()[:300]}")
+    if not isinstance(result.stdout, str):
+        _fail_env("git diff --cached -M returned no text output")
+    # NUL framing: status, old path, new path, repeated (R<score> records).
+    fields = [field for field in result.stdout.split("\x00") if field]
+    sources: dict[str, str] = {}
+    for index in range(0, len(fields) - 2, 3):
+        status, old, new = fields[index], fields[index + 1], fields[index + 2]
+        if status.startswith("R"):
+            sources[new] = old
+    return sources
 
 
 def _head_path_exists(root: str, rel: str) -> bool:
@@ -756,11 +804,13 @@ def judge(
 ) -> list[tuple[str, str, tuple[int, int], tuple[int, int]]]:
     """Findings as (kind, function, before, after). Empty means clean.
 
-    NEW = absent from HEAD and over a cap. WORSE = present in HEAD and up on
-    either metric. A pre-existing over-cap function left alone yields nothing --
-    the module docstring explains why that is scope, not a baseline. A function
-    the exhaustive-dispatch rule accepts is judged on cognitive complexity
-    alone; it is still counted and printed by `_report_file`.
+    NEW = absent from HEAD -- under this path or, for a file git paired as a
+    rename, under its pre-move path -- and over a cap. WORSE = present in
+    HEAD and up on either metric. A pre-existing over-cap function left
+    alone yields nothing -- the module docstring explains why that is scope,
+    not a baseline. A function the exhaustive-dispatch rule accepts is
+    judged on cognitive complexity alone; it is still counted and printed by
+    `_report_file`.
     """
     findings: list = []
     for name, rows in sorted(after.items()):
@@ -828,7 +878,14 @@ def _print_findings(rel: str, findings: list, max_cyc: int, max_cog: int) -> Non
             )
 
 
-def check_file(root: str, rel: str, tmp: str, max_cyc: int, max_cog: int) -> list:
+def check_file(
+    root: str,
+    rel: str,
+    tmp: str,
+    max_cyc: int,
+    max_cog: int,
+    rename_sources: dict[str, str] | None = None,
+) -> list:
     """Findings for one staged file."""
     suffix = Path(rel).suffix
     after_path = _blob(root, f":{rel}", suffix, tmp)
@@ -837,6 +894,21 @@ def check_file(root: str, rel: str, tmp: str, max_cyc: int, max_cog: int) -> lis
     after = measure(after_path, max_cyc, max_cog)
     _report_file(rel, after, max_cyc, max_cog)
     before_path = _blob(root, f"HEAD:{rel}", suffix, tmp, allow_missing=True)
+    if before_path is None:
+        # No HEAD blob at this path: a move/split staged the file under its
+        # new path. Follow git's rename pairing to the honest before side
+        # instead of judging the whole file NEW (see _rename_sources).
+        if rename_sources is None:
+            rename_sources = _rename_sources(root)
+        moved_from = rename_sources.get(rel)
+        if moved_from is not None:
+            before_path = _blob(
+                root, f"HEAD:{moved_from}", suffix, tmp, allow_missing=True
+            )
+            if before_path is not None:
+                print(
+                    f"  {rel}: moved from {moved_from}; judged against that HEAD path"
+                )
     before = measure(before_path, max_cyc, max_cog) if before_path else {}
     findings = judge(before, after, max_cyc, max_cog)
     _print_findings(rel, findings, max_cyc, max_cog)
@@ -844,6 +916,13 @@ def check_file(root: str, rel: str, tmp: str, max_cyc: int, max_cog: int) -> lis
 
 
 ADVICE = """
+If the flagged file was MOVED (a split or rename staged it under a new
+path), the gate already compared it against the HEAD blob at its pre-move
+path whenever git paired them: a NEW finding there is code that exists
+under neither path -- new in the moved file, not relocated debt. A move too
+heavy for git to pair reads in full as NEW; that is the fail-closed
+direction, not a pairing bug.
+
 If the finding is a cyclomatic-only one on a flat `match`, check it against the
 terms of acceptance in scripts/rust_exhaustive_match.py FIRST: a genuinely
 exhaustive match (no `_ =>`, no bare binding arm, cognitive within cap, and
@@ -896,6 +975,7 @@ def main() -> int:
     )
     findings: list = []
     with tempfile.TemporaryDirectory(prefix="cx-staged-") as tmp:
+        rename_sources = _rename_sources(root)
         for rel in files:
             findings.extend(
                 check_file(
@@ -904,6 +984,7 @@ def main() -> int:
                     tmp,
                     DEFAULT_MAX_CYCLOMATIC,
                     DEFAULT_MAX_COGNITIVE,
+                    rename_sources,
                 )
             )
 

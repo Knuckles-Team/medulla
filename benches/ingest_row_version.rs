@@ -11,12 +11,12 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
-    medulla_h_ingest_repository::source_ingestion::row_version::admit_row_version,
-    medulla_h_ingest_repository::source_ingestion::row_version::HeldRowVersion,
-    medulla_h_ingest_repository::source_ingestion::row_version::RowVersionIds,
-    medulla_h_ingest_repository::source_ingestion::row_version::RowVersionMember,
+    medulla_h_ingest_source::source_ingestion::row_version::admit_row_version,
+    medulla_h_ingest_source::source_ingestion::row_version::HeldRowVersion,
+    medulla_h_ingest_source::source_ingestion::row_version::RowVersionIds,
+    medulla_h_ingest_source::source_ingestion::row_version::RowVersionMember,
 };
 
 const BATCHES: usize = 10;

@@ -7,7 +7,8 @@
 //! method writes nothing and caches nothing.
 
 use super::*;
-use medulla_exec::exec::{LexicalOverlapReranker, Reranker, LEXICAL_OVERLAP_RERANKER};
+use medulla_exec::exec::{LexicalOverlapReranker, LEXICAL_OVERLAP_RERANKER};
+use medulla_exec_incremental::exec::Reranker;
 use medulla_plan::doc_state::{segment_policy, HashSegmentsEncoder, StateSource};
 use medulla_plan::retrieval_round::{run_round_with_state, RoundError, RoundKnobs, StateRuntime};
 use medulla_protocol_types::result_contract::query::RetrievalRound;
@@ -16,13 +17,13 @@ use medulla_result_types::retrieval_round::{ArbitrationAbstention, RoundRequest,
 use medulla_result_types::retrieval_verdict::RETRIEVAL_BUDGET_EXCEEDED;
 use medulla_types::retrieval_round::DocumentState;
 use {
-    medulla_h_query_read::query::planning::run_unified_off_lock_with,
-    medulla_h_query_read::query::planning::UnifiedRead,
+    medulla_h_query_read_explain_handlers::query::planning::run_unified_off_lock_with,
+    medulla_h_query_read_explain_handlers::query::planning::UnifiedRead,
 };
 
 /// The registered knobs one round reads.
 fn round_knobs() -> RoundKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let size = |value: u64| usize::try_from(value).unwrap_or(usize::MAX);
     RoundKnobs {
         min_evidence: knobs.retrieval_min_evidence,
@@ -63,21 +64,30 @@ pub(super) enum RerankerBinding {
     Unavailable,
 }
 
-pub(super) fn reranker_binding() -> &'static RerankerBinding {
-    use std::sync::OnceLock;
-    static RERANKER: OnceLock<RerankerBinding> = OnceLock::new();
+static RERANKER: std::sync::OnceLock<RerankerBinding> = std::sync::OnceLock::new();
+
+fn reranker_binding_from(lookup: &dyn Fn(&str) -> Option<String>) -> RerankerBinding {
+    match lookup("MEDULLA_RETRIEVAL_RERANKER_MODEL").as_deref() {
+        None | Some("") => RerankerBinding::Unset,
+        Some(LEXICAL_OVERLAP_RERANKER) => RerankerBinding::Bound(Box::new(LexicalOverlapReranker)),
+        Some(_) => RerankerBinding::Unavailable,
+    }
+}
+
+/// Bind the process-wide reranker from `lookup` (`MEDULLA_RETRIEVAL_RERANKER_MODEL`), before the
+/// first retrieval resolves it lazily from the process environment. One-shot: returns whether
+/// this call bound it.
+pub fn bind_reranker_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
     RERANKER.get_or_init(|| {
-        match std::env::var("MEDULLA_RETRIEVAL_RERANKER_MODEL")
-            .ok()
-            .as_deref()
-        {
-            None | Some("") => RerankerBinding::Unset,
-            Some(LEXICAL_OVERLAP_RERANKER) => {
-                RerankerBinding::Bound(Box::new(LexicalOverlapReranker))
-            }
-            Some(_) => RerankerBinding::Unavailable,
-        }
-    })
+        bound = true;
+        reranker_binding_from(lookup)
+    });
+    bound
+}
+
+pub(super) fn reranker_binding() -> &'static RerankerBinding {
+    RERANKER.get_or_init(|| reranker_binding_from(&|name| std::env::var(name).ok()))
 }
 
 /// The process-wide reranker named by the server config key
@@ -139,7 +149,7 @@ pub(crate) async fn handle_retrieval_round(
     let knobs = round_knobs();
     // The state part reads the shared store with the bound encoder; a build is never run here.
     let state_source = if request.state.is_some()
-        && medulla_server_api::knob_config::knobs().retrieval_state_builtin_encoder
+        && medulla_server_api_knob_config::knob_config::knobs().retrieval_state_builtin_encoder
     {
         let guard = ctx.state.read().await;
         medulla_persistence::doc_state_store::shared_doc_state_store(&guard)
@@ -149,8 +159,10 @@ pub(crate) async fn handle_retrieval_round(
         None
     };
     let policy_revision = segment_policy(
-        usize::try_from(medulla_server_api::knob_config::knobs().retrieval_state_segment_bytes)
-            .unwrap_or(usize::MAX),
+        usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes,
+        )
+        .unwrap_or(usize::MAX),
     );
     let read = UnifiedRead {
         snap,

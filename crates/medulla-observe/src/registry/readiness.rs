@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefused};
 use parking_lot::Mutex;
 
 use crate::machine::readiness::{DegradeReason, ReadinessEvent, ReadinessState, READINESS_MACHINE};
@@ -74,14 +74,15 @@ impl ReadinessRegistry {
         reason: Option<DegradeReason>,
     ) -> Result<ReadinessState, TransitionRefused> {
         let mut graphs = self.graphs.lock();
-        let row = graphs
-            .entry(graph.to_string())
-            .or_insert_with(|| GraphReadinessRow {
-                graph: graph.to_string(),
-                state: ReadinessState::initial(),
-                reason: None,
-                since_unix_ms: now_ms(),
-            });
+        let row: &mut GraphReadinessRow =
+            graphs
+                .entry(graph.to_string())
+                .or_insert_with(|| GraphReadinessRow {
+                    graph: graph.to_string(),
+                    state: ReadinessState::initial(),
+                    reason: None,
+                    since_unix_ms: now_ms(),
+                });
         let from = row.state;
         let next = match from.apply(event) {
             Ok(next) => next,

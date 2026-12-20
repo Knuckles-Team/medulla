@@ -116,12 +116,24 @@ def test_usage_read_is_tenant_scoped(clean_graph):
     base = 4_000_000_000_000 + (uuid.uuid4().int % 1_000_000) * 10_000
     service = ["usage:write"]
     human = ["usage:read", "kg:write"]
-    records = [
-        dc.usage_record(TEST_TENANT, child, OPERATION, f"{child}-run-{i}", base + i)
-        for i in range(1001)
-    ]
-    appended = asyncio.run(_usage(dc.usage_append_op(records), scopes=service))
-    assert appended["appended"] == 1001
+    # The append batch bound is the `usage.max_batch` knob (default 1000):
+    # an oversized batch refuses USAGE_BATCH_TOO_LARGE (R801.8). The 1001
+    # records go in as chunks, as the L3 proof appends them.
+    appended = 0
+    for chunk_start in range(0, 1001, 100):
+        records = [
+            dc.usage_record(
+                TEST_TENANT,
+                child,
+                OPERATION,
+                f"{child}-run-{i}",
+                base + i,
+            )
+            for i in range(chunk_start, min(chunk_start + 100, 1001))
+        ]
+        result = asyncio.run(_usage(dc.usage_append_op(records), scopes=service))
+        appended += result["appended"]
+    assert appended == 1001
 
     # A human principal with `usage:read` pages the records with a cursor.
     first = asyncio.run(

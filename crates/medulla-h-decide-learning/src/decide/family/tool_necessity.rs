@@ -17,7 +17,7 @@ use medulla_decision_statistical_types::decision::record::outcome::refusal::Deci
 use medulla_decision_statistical_types::decision::run_governance::RunTraceRecord;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_program_types::decision::tool_necessity::compare_tool_decision,
     medulla_decision_program_types::decision::tool_necessity::measure_tool_necessity,

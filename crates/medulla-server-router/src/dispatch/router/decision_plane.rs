@@ -188,9 +188,9 @@ async fn queue_outbound(
     class: &str,
     response: Response,
 ) -> Response {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::graph::SourceSync;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+    use medulla_protocol_types_result_contract::result_contract::graph::SourceSync;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_source_types::source_sync::SyncReport;
     use {
         medulla_decision_program_types::decision::statistical::writeback::ProposalInput,
@@ -228,7 +228,7 @@ async fn queue_outbound(
         framed.extend_from_slice(part.as_bytes());
         framed.push(0);
     }
-    let queue_id = medulla_types::contract::Digest256::sha256(&framed).to_hex();
+    let queue_id = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
     let prefix = &queue_id[..16];
     let as_of_ms = i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
         .unwrap_or(i64::MAX);
@@ -354,7 +354,7 @@ async fn dispatch_decision_methods(
         }
         Method::DecisionCommit { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::commit::handle_decision_commit(
+                medulla_h_decide_commit::decide::commit::handle_decision_commit(
                     state,
                     req.id,
                     verified_context,
@@ -403,7 +403,7 @@ async fn dispatch_decision_methods(
                 match *op {
                     // The suite report is a graph node: the job plans it and the router commits it
                     // (MEDULLA-DECISION-ENGINE-R711.3).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::SkillEval {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEval {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval(
@@ -421,7 +421,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A case is a graph node too (MEDULLA-DECISION-ENGINE-R711.7).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval_case_add(
@@ -438,7 +438,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A critique is recorded on the proposal's node (MEDULLA-DECISION-ENGINE-R038.6).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::HeldItemCritique {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::HeldItemCritique {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_held_item_critique(
@@ -481,7 +481,7 @@ async fn dispatch_decision_methods(
         }
         Method::CorrectionRecord { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide_learning::decide::correction::handle_correction_record(
+                match medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record(
                     state,
                     verified_context,
                     &req.graph,
@@ -527,7 +527,7 @@ async fn dispatch_decision_methods(
         }
         Method::KnowledgeCuration { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide::decide::knowledge_curation::handle_knowledge_curation(
+                match medulla_h_decide_commit::decide::knowledge_curation::handle_knowledge_curation(
                     state,
                     verified_context,
                     *op,
@@ -616,7 +616,7 @@ async fn dispatch_decision_methods(
         // MEDULLA-DECISION-ENGINE-R655.2: a question reads the claim store, which only the decide
         // handler holds; every other participant read is a graph read and continues.
         Method::ParticipantRead { op } => match *op {
-            medulla_decision_types::participant_memory::ParticipantReadOp::Ask { question } => {
+            medulla_decision_run_types::participant_memory::ParticipantReadOp::Ask { question } => {
                 dispatch_boxed(async {
                     medulla_h_decide::decide::participant_ask::handle_participant_ask(
                         state,
@@ -630,12 +630,12 @@ async fn dispatch_decision_methods(
                 .await
             }
             // MEDULLA-DECISION-ENGINE-R655.4: a card is filtered through the claim store.
-            medulla_decision_types::participant_memory::ParticipantReadOp::Card {
+            medulla_decision_run_types::participant_memory::ParticipantReadOp::Card {
                 subject,
                 observer,
             } => {
                 dispatch_boxed(async {
-                    medulla_h_decide::decide::participant_card::handle_participant_card(
+                    medulla_h_decide_commit::decide::participant_card::handle_participant_card(
                         state,
                         req.id,
                         &req.graph,
@@ -661,7 +661,7 @@ async fn dispatch_decision_methods(
                 claims_written,
             } => {
                 if let Err(error) =
-                    medulla_h_decide::decide::participant_derivation::check_derivation_count(
+                    medulla_h_decide_commit::decide::participant_derivation::check_derivation_count(
                         state,
                         &req.graph,
                         verified_context,
@@ -689,7 +689,7 @@ async fn dispatch_decision_methods(
         },
         Method::Loops { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::loops::handle_loops(state, req.id, verified_context, *op)
+                medulla_h_decide_commit::decide::loops::handle_loops(state, req.id, verified_context, *op)
                     .await
             })
             .await
@@ -751,7 +751,7 @@ async fn dispatch_catalog_admin_methods(
         // nothing; `Run` continues to the mutation gateway (`Route::DomainPack`).
         Method::DomainPack { op } if !op.is_mutation() => {
             dispatch_boxed(async {
-                medulla_h_graph_gateway::graph_ops::domain_pack::handle_domain_pack(
+                medulla_h_graph_ops::graph_ops::domain_pack::handle_domain_pack(
                     state,
                     req.id,
                     &req.graph,
@@ -765,13 +765,13 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-DECISION-ENGINE-R166.3: `Read` is a graph read served here and
         // holds no write; `Register` continues to the mutation gateway.
         Method::WorkflowRegistry { op } if !op.is_mutation() => {
-            let medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
+            let medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
                 *op
             else {
                 unreachable!("only Register mutates");
             };
             dispatch_boxed(async {
-                medulla_h_admin_schema::admin::handle_workflow_registry_read(
+                medulla_h_admin_content::admin::handle_workflow_registry_read(
                     state,
                     req.id,
                     &req.graph,
@@ -786,10 +786,10 @@ async fn dispatch_catalog_admin_methods(
         // the registered definition is cataloged by the one emitter.
         Method::WorkflowRegistry { op } => {
             let registration = match op.as_ref() {
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Register {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Register {
                     registration,
                 } => Some(registration.clone()),
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read {
                     ..
                 } => None,
             };
@@ -884,7 +884,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-TYPED-PACKS-R801.3: the glossary ops commit through the graph gateway.
         Method::Glossary { op } => {
             dispatch_boxed(async {
-                medulla_server_graph::dispatch::glossary::dispatch_glossary(
+                medulla_server_graph_served_methods::dispatch::glossary::dispatch_glossary(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -913,7 +913,7 @@ async fn dispatch_catalog_admin_methods(
                     } => Some(request_id.clone()),
                     _ => None,
                 };
-                let response = medulla_server_graph::dispatch::stewardship::dispatch_stewardship(
+                let response = medulla_server_graph_served_methods::dispatch::stewardship::dispatch_stewardship(
                     state, target, *op,
                 )
                 .await;
@@ -938,7 +938,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-IDENTITY-R753: the credential receipt commits through the graph gateway.
         Method::CredentialReceipt { op } => {
             dispatch_boxed(
-                medulla_server_graph::dispatch::credential_receipt::dispatch_credential_receipt(
+                medulla_server_graph_served_methods::dispatch::credential_receipt::dispatch_credential_receipt(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -954,7 +954,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-TYPED-PACKS-R109.3: the dashboard ops commit through the graph gateway.
         Method::DashboardAsset { op } => {
             dispatch_boxed(async {
-                medulla_server_graph::dispatch::dashboard::dispatch_dashboard(
+                medulla_server_graph_served_methods::dispatch::dashboard::dispatch_dashboard(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -1007,7 +1007,7 @@ async fn dispatch_catalog_admin_methods(
         }
         Method::PublishSkillPackage { request } => {
             dispatch_boxed(async {
-                medulla_h_admin_schema::admin::handle_publish_skill_package(
+                medulla_h_admin_content::admin::handle_publish_skill_package(
                     state,
                     req.id,
                     verified_context,
@@ -1019,7 +1019,7 @@ async fn dispatch_catalog_admin_methods(
         }
         Method::MutationOutbox { op } => {
             dispatch_boxed(async {
-                medulla_h_jobs::mutation_outbox::handle_mutation_outbox(
+                medulla_h_jobs_executor_quality::mutation_outbox::handle_mutation_outbox(
                     state,
                     req.id,
                     verified_context,
@@ -1058,11 +1058,11 @@ async fn dispatch_catalog_admin_methods(
 /// or `None` when every one is registered (MEDULLA-TYPED-PACKS-R108.6).
 async fn unregistered_workflow(
     ctx: DispatchCtx<'_>,
-    identities: Vec<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    identities: Vec<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 ) -> Option<Response> {
     for identity in identities {
         let response = dispatch_boxed(async {
-            medulla_h_admin_schema::admin::handle_workflow_registry_read(
+            medulla_h_admin_content::admin::handle_workflow_registry_read(
                 ctx.state,
                 ctx.req.id,
                 &ctx.req.graph,
@@ -1095,14 +1095,15 @@ async fn activate_held_pack_release(
         caller: req.agent_id.as_deref(),
         verified,
     };
-    let (subject, digest) = match medulla_server_graph::dispatch::stewardship::request_subject(
-        state, &target, request_id,
-    )
-    .await
-    {
-        Ok(subject) => subject,
-        Err(refusal) => return Response::err(req.id, refusal),
-    };
+    let (subject, digest) =
+        match medulla_server_graph_served_methods::dispatch::stewardship::request_subject(
+            state, &target, request_id,
+        )
+        .await
+        {
+            Ok(subject) => subject,
+            Err(refusal) => return Response::err(req.id, refusal),
+        };
     match medulla_h_admin::admin::activate_held_release(state, req.id, verified, &subject, &digest)
         .await
     {
@@ -1138,7 +1139,7 @@ async fn triage_defect(
     request: medulla_decision_statistical_types::decision::defect_triage::TriageDefectRequest,
 ) -> Response {
     use medulla_decision_statistical_types::decision::defect_triage::TriageDefectReceipt;
-    use medulla_protocol_types::result_contract::ingestion::TriageDefect as TriageDefectResult;
+    use medulla_protocol_types_result_contract::result_contract::ingestion::TriageDefect as TriageDefectResult;
     let graph = request.graph.clone();
     let result = async {
         let outcome = medulla_h_decide::decide::triage::handle_triage_defect(
@@ -1189,5 +1190,7 @@ async fn triage_defect(
         })
     }
     .await;
-    medulla_server_graph::dispatch::shared::typed_response::<TriageDefectResult>(req_id, result)
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<TriageDefectResult>(
+        req_id, result,
+    )
 }

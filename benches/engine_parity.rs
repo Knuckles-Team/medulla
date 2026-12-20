@@ -79,11 +79,12 @@ use std::time::{Duration, Instant};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_table_catalog::{TableTxn, TxnOp};
 use medulla_table_store::tables::store::OccLog;
-use medulla_table_store::tables::{TableStore, TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
-use medulla_transaction::occ::{KeyRange, TxnFootprint};
-use medulla_types::contract::Digest256;
+use medulla_transaction_occ::occ::{KeyRange, TxnFootprint};
+use medulla_types_contract::contract::Digest256;
 use medulla_wire_core::sql_wire_auth::{
     resolve_wire_login, CachedWireLogins, WireLoginSource, WireProof,
 };
@@ -590,8 +591,9 @@ impl WireLoginSource for BenchLogins {
 /// `connect_pgwire` of `tests/common/test_support.rs`).
 async fn pgwire_listener_and_client() -> tokio_postgres::Client {
     // The text embedder binds once per process, before any listener exists.
-    static TEXT_EMBEDDER_ENV: std::sync::Once = std::sync::Once::new();
-    TEXT_EMBEDDER_ENV.call_once(|| std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash"));
+    medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&|name| {
+        (name == "MEDULLA_UQL_TEXT_EMBEDDER").then(|| "hash".to_string())
+    });
     let persistence = test_support::durable_persistence("engine-parity-bench-recovery-key");
     let state = test_support::seeded_wire_state(
         "bench",
@@ -675,8 +677,8 @@ fn pgwire_prepared_read(rt: &tokio::runtime::Runtime) -> Record {
 /// replayed by a grantee over loopback; one replay is the total of the 40 statements, at most
 /// 200 ms. The grantee holds `SqlPrivilege::Select` on one of two tables of another principal.
 fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     const QUERIES: &str = include_str!("../tests/fixtures/pg_introspection/queries.sql");
@@ -685,8 +687,9 @@ fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
     let statements: Vec<&str> = QUERIES.lines().collect();
     assert_eq!(statements.len(), 40, "the fixture holds 40 statements");
     rt.block_on(async {
-        static TEXT_EMBEDDER_ENV: std::sync::Once = std::sync::Once::new();
-        TEXT_EMBEDDER_ENV.call_once(|| std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash"));
+        medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&|name| {
+            (name == "MEDULLA_UQL_TEXT_EMBEDDER").then(|| "hash".to_string())
+        });
         let principals = ["intro-owner", "intro-reader"];
         let persist_dir = test_support::sql_test_persist_dir("pgwire-introspection-bench");
         let state = test_support::state_with_registry(
@@ -907,7 +910,7 @@ fn create_partial_index(store: &TableStore, sql: &str) {
     };
     let mut txn = TableTxn::new();
     txn.push(TxnOp::IndexCatalog(
-        medulla_table_store::tables::IndexCatalogTxnOp::PutSecondaryIndex { plan },
+        medulla_table_catalog::IndexCatalogTxnOp::PutSecondaryIndex { plan },
     ));
     store.commit_txn(&txn).expect("create index");
 }
@@ -1012,7 +1015,7 @@ fn sequence_nextval() -> Record {
 /// MEDULLA-ENGINE-PARITY-R014.3: refresh a materialized view of 1,000,000 rows through the
 /// one refresh transaction of the table store, then sample point reads of its result table.
 fn matview_refresh() -> Record {
-    use medulla_table_store::tables::{refresh_matview_txn, MatViewSpec};
+    use medulla_table_catalog::{refresh_matview_txn, MatViewSpec};
     let store = open_table_store("matview_refresh");
     let name = "bench_mv";
     let schema = TableSchema::new(
@@ -1080,9 +1083,10 @@ fn matview_refresh() -> Record {
 /// restore the bundle to sequence `PITR_TARGET`, and prove no sequence is lost and a
 /// second replay is a no-op. The record's `p50_us` and `p99_us` are the restore time.
 fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_persistence::backup::restore_bundle;
     use medulla_persistence::backup_replay::replay_archive;
-    use medulla_storage::{ledger_scope_key, ArchivePolicy, ReplayTarget};
+    use medulla_persistence_shardops::backup::restore_bundle;
+    use medulla_storage::{ledger_scope_key, ArchivePolicy};
+    use medulla_storage_recovery::recovery::archive::ReplayTarget;
 
     let dir = temp_dir("pitr");
     let source_dir = dir.join("source");
@@ -1171,11 +1175,11 @@ fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
 /// filter column `k` selects exactly 100 rows, through the registered `Sql` source and the
 /// UQL `FOREIGN SCAN ... JOIN` path, p99 <= 400 ms. Every sample checks the 100 joined ids.
 fn external_join(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_exec::exec::PlanCtx;
-    use medulla_federation::federation::ForeignSourceRegistry;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_federation::federation_opt::FederatedExec;
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_plan::uql::serve::run_statement;
+    use medulla_plan_uql::uql::serve::run_statement;
     use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
     use medulla_semantic_index::semantic::SemanticStore;
     use medulla_uql::{parse_statement, Params};

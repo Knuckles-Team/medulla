@@ -5,7 +5,7 @@
 // connecting all of them (possibly through extra, non-terminal "Steiner
 // points") over the graph's UNDIRECTED symmetrisation (Steiner tree is a
 // classical undirected-graph problem, matching the convention
-// [`super::louvain::louvain`]/[`super::leiden::leiden`] already use for
+// [`medulla_graph_community::louvain::louvain`]/[`medulla_graph_community::leiden::leiden`] already use for
 // structural algorithms in this crate).
 //
 // **The Kou–Markowsky–Berman (KMB) algorithm, exactly as implemented here:**
@@ -36,9 +36,9 @@
 // per pair" and "cheapest overall" is exactly why this is a 2-approximation
 // and not an exact algorithm.
 
-use super::components::UnionFind;
-use super::graph::AdjacencyGraph;
 use super::shortest_path::MinHeapItem;
+use medulla_graph_community::components::UnionFind;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, BinaryHeap, HashMap, VecDeque};
 use std::hash::Hash;

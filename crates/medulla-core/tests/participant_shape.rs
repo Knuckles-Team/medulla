@@ -2,7 +2,7 @@
 //! `:Person` and `:Agent` share, and its shape requires a person or an agent to carry
 //! `:represents`.
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
 

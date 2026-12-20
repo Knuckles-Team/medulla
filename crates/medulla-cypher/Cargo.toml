@@ -28,7 +28,6 @@ arrow = { version = "58.4", optional = true }
 datafusion = { version = "54", default-features = false, optional = true, features = ["nested_expressions", "sql"] }
 medulla-types = { path = "../medulla-types" }
 medulla-core = { path = "../medulla-core" }
-medulla-compute = { path = "../medulla-compute" }
 medulla-text = { path = "../medulla-text", optional = true }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -40,13 +39,14 @@ tracing = { version = "0.1", optional = true }
 sha2 = { version = "0.10", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
-medulla-table-store = { path = "../medulla-table-store" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-mining = { path = "../medulla-mining", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 cypher = ["dep:petgraph"]
@@ -54,11 +54,9 @@ cypher-graphlearn = ["cypher", "medulla-graph-algos/graphlearn"]
 cypher-mining = ["cypher", "dep:medulla-mining", "medulla-mining/mining"]
 cypher-plan = ["cypher", "dep:tracing"]
 result-cache = ["cypher", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-query-cache/result-cache"]
-sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-table-store/sql"]
+sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
-medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
-medulla-table-store = { path = "../medulla-table-store", features = ["dev-scope-grant"] }
 medulla-virtual-graph = { path = "../medulla-virtual-graph", features = ["sparql"] }

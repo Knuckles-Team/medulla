@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, Criterion};
 use medulla_catalog_source_types::glossary::GlossaryTerm;
-use medulla_core::glossary::{label_matches, GlossaryLabelIndex};
+use medulla_core_vocabulary::glossary::{label_matches, GlossaryLabelIndex};
 use medulla_types::glossary_term_machine::GlossaryTermStatus;
 use serde_json::json;
 

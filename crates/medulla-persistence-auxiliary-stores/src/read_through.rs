@@ -1,0 +1,229 @@
+//! Facade adapter wiring the durable [`PersistenceBackend`] to medulla-core's
+//! read-through seam (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised).
+//!
+//! medulla-core defines `ReadThrough` / `ReadThroughFactory` but must not know about
+//! `PersistenceBackend` (that would invert the crate DAG). This module — in the
+//! FACADE, ABOVE medulla-core — implements those medulla-core traits over a backend trait
+//! object, so the dependency points the correct way (facade → medulla-core, facade →
+//! backend) and no facade type leaks down into medulla-core.
+//!
+//! Installed once at startup via
+//! `GraphRegistry::set_read_through_factory`. On a RAM miss, `GraphCore` calls
+//! `ReadThrough::read_node_blob`, which routes to the backend's SYNC point-read.
+
+use std::sync::Arc;
+
+use medulla_graph_durable_tier::read_through::NodeReadOutcome;
+use medulla_graph_durable_tier::read_through::ReadThrough;
+use medulla_graph_durable_tier::read_through::ReadThroughFactory;
+
+use medulla_kernel::persist::sanitize;
+use medulla_server_api::api::persistence::PersistenceBackend;
+
+/// A per-graph read-through bound to one graph's sanitized durable key.
+struct BackendReadThrough {
+    backend: Arc<dyn PersistenceBackend>,
+    /// Sanitized graph file name — the key the redb backend stores rows under.
+    graph_fname: String,
+}
+
+// `medulla_core::ReadThrough` requires `Debug`, but the backend trait object is not
+// Debug; print only the graph key (the backend pointer carries no useful debug).
+impl std::fmt::Debug for BackendReadThrough {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackendReadThrough")
+            .field("graph_fname", &self.graph_fname)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ReadThrough for BackendReadThrough {
+    fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome {
+        // A durable read error (writer gone, etc.) is `Unavailable`, never
+        // "not found" (MEDULLA-DURABLE-KERNEL-R086.1).
+        match self.backend.read_node_blocking(&self.graph_fname, node_id) {
+            Ok(Some(blob)) => NodeReadOutcome::Present(blob),
+            Ok(None) => NodeReadOutcome::Absent,
+            Err(e) => NodeReadOutcome::Unavailable(format!("graph '{}': {}", self.graph_fname, e)),
+        }
+    }
+}
+
+/// Builds per-graph read-throughs over a shared backend. The factory sanitizes the
+/// logical graph name to the durable key, so medulla-core stays unaware of the
+/// filename-sanitization rule.
+pub struct BackendReadThroughFactory {
+    backend: Arc<dyn PersistenceBackend>,
+}
+
+impl BackendReadThroughFactory {
+    pub fn new(backend: Arc<dyn PersistenceBackend>) -> Self {
+        Self { backend }
+    }
+}
+
+impl ReadThroughFactory for BackendReadThroughFactory {
+    fn for_graph(&self, graph_name: &str) -> Arc<dyn ReadThrough> {
+        Arc::new(BackendReadThrough {
+            backend: self.backend.clone(),
+            graph_fname: sanitize(graph_name),
+        })
+    }
+}
+
+/// A [`medulla_core::registry::GraphMaterializer`] over a [`PersistenceBackend`]
+/// (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog, DIST-P2-3): fetches ONE graph's durable material
+/// (nodes/edges/semantic store) on lazy first-open by calling
+/// [`PersistenceBackend::read_graph_material_blocking`]. Installed once at
+/// startup when lazy startup is enabled, mirroring
+/// [`BackendReadThroughFactory`] above.
+pub struct BackendGraphMaterializer {
+    backend: Arc<dyn PersistenceBackend>,
+}
+
+impl BackendGraphMaterializer {
+    pub fn new(backend: Arc<dyn PersistenceBackend>) -> Self {
+        Self { backend }
+    }
+}
+
+impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
+    fn materialize(&self, graph_name: &str) -> Option<medulla_core::registry::GraphMaterial> {
+        let fname = sanitize(graph_name);
+        match self.backend.read_graph_material_blocking(&fname) {
+            Ok(material) => material,
+            Err(e) => {
+                tracing::warn!(
+                    "lazy-open materialize failed for graph '{}': {}",
+                    graph_name,
+                    e
+                );
+                None
+            }
+        }
+    }
+
+    /// Bounded-page override (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, L38 "paged adjacency") — routes to
+    /// [`PersistenceBackend::read_graph_material_page_blocking`] instead of
+    /// inheriting the trait's own default (which would call [`materialize`](Self::materialize)
+    /// above and slice in memory). Only the redb backend gives this a genuinely
+    /// bounded SOURCE fetch today; any other backend still gets a correct — just
+    /// not SOURCE-bounded — page via that method's own default fallback.
+    fn materialize_page(
+        &self,
+        graph_name: &str,
+        cursor: Option<medulla_core::registry::MaterializeCursor>,
+        page_size: usize,
+    ) -> Option<medulla_core::registry::MaterialPage> {
+        let fname = sanitize(graph_name);
+        match self
+            .backend
+            .read_graph_material_page_blocking(&fname, cursor, page_size)
+        {
+            Ok(page) => page,
+            Err(e) => {
+                tracing::warn!(
+                    "paged lazy-open materialize_page failed for graph '{}': {}",
+                    graph_name,
+                    e
+                );
+                None
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::sync::Mutex;
+
+    struct ProbeBackend {
+        reply: Result<Option<Vec<u8>>, String>,
+        calls: Mutex<Vec<(String, String)>>,
+    }
+
+    #[async_trait::async_trait]
+    impl PersistenceBackend for ProbeBackend {
+        fn read_node_blocking(
+            &self,
+            graph_fname: &str,
+            node_id: &str,
+        ) -> Result<Option<Vec<u8>>, String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((graph_fname.to_owned(), node_id.to_owned()));
+            self.reply.clone()
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    #[derive(Clone, Default)]
+    struct CapturedWarnings(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for CapturedWarnings {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.7
+    #[test]
+    fn backend_failure_is_not_absence_evidence() {
+        let committed_bytes = vec![0, 255, 7, 0];
+        // MEDULLA-DURABLE-KERNEL-R086.1 replaced the warn-and-`None` branch:
+        // a backend error is the typed `Unavailable` arm, never `Absent`.
+        for (reply, expected) in [
+            (
+                Err("durable read unavailable".to_owned()),
+                NodeReadOutcome::Unavailable(format!(
+                    "graph '{}': durable read unavailable",
+                    sanitize("scope/alpha")
+                )),
+            ),
+            (Ok(None), NodeReadOutcome::Absent),
+            (
+                Ok(Some(committed_bytes.clone())),
+                NodeReadOutcome::Present(committed_bytes.clone()),
+            ),
+        ] {
+            let backend = Arc::new(ProbeBackend {
+                reply,
+                calls: Mutex::new(Vec::new()),
+            });
+            let factory = BackendReadThroughFactory::new(backend.clone());
+            let logical_graph = "scope/alpha";
+            let node_id = "node-a";
+            let adapter = factory.for_graph(logical_graph);
+            let captured = CapturedWarnings::default();
+            let writer = captured.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .with_ansi(false)
+                .without_time()
+                .with_max_level(tracing::Level::WARN)
+                .with_writer(move || writer.clone())
+                .finish();
+
+            let observed =
+                tracing::subscriber::with_default(subscriber, || adapter.read_node_blob(node_id));
+            assert_eq!(observed, expected);
+            assert_eq!(
+                *backend.calls.lock().unwrap(),
+                vec![(sanitize(logical_graph), node_id.to_owned())]
+            );
+            let log = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+            assert!(
+                log.is_empty(),
+                "the typed outcome replaces the warning: {log}"
+            );
+        }
+    }
+}

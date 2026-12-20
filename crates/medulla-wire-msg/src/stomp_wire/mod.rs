@@ -769,13 +769,10 @@ impl Frame {
             if line.is_empty() {
                 continue;
             }
-            if let Some(colon) = line.iter().position(|&b| b == b':') {
-                let k = decode_header(&line[..colon])?;
-                let v = decode_header(&line[colon + 1..])?;
-                headers.push((k, v));
-            } else {
-                return None;
-            }
+            let colon = line.iter().position(|&b| b == b':')?;
+            let k = decode_header(&line[..colon])?;
+            let v = decode_header(&line[colon + 1..])?;
+            headers.push((k, v));
         }
         Some((
             Frame {
@@ -1041,7 +1038,7 @@ mod tests {
     async fn eg282_listener_connect_subscribe_send_message_roundtrip() {
         // Held for the whole test: `spawn_listener`/`test_state` opens a `RedbBackend`
         // for the `__commons__` graph on the request-dispatch path this listener
-        // drives; a concurrent `crypto::tests::EnvGuard`-protected test transiently
+        // drives; a concurrent environment-mutating test transiently
         // mutating the shared `MEDULLA_ENCRYPTION_KEY`/`_TXN_RECOVERY_KEY` env
         // vars elsewhere in the crate can otherwise land mid-flight of this test's
         // message round trip. See `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the

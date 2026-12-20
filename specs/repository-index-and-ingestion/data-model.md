@@ -14,7 +14,7 @@ This spec adds typed entities for ingestion. Each entity is serde-stable and ten
 | `HydrationRunClaim` | `crates/medulla-ingestion-types/src/ingest_readback.rs` | skill-compilation node id | `workflow_revision`, `plan_digest` |
 | `RepositoryFileFingerprint` node | `crates/medulla-h-ingest-repository/src/repository_index/enrich/fingerprint.rs` | `Digest256::framed(b"eg/repository-fingerprint/v1", &[repository_id, file_path])` | `content_hash`, `structure_hash` |
 | `CodeHealthSweepRequest` and `CodeHealthReport` | `crates/medulla-ingestion-types/src/code_health.rs` | request only; nothing stored | `repo`, `entry_points`, `step_budget`, `findings` |
-| `SectionNode`, `ProcessedDocument` (stored as `DocumentSection` and `ProcessedDocument` nodes) | `crates/medulla-document/src/processing.rs`; lowered by `crates/medulla-h-ingest/src/web_ingest.rs` | `section:{document_id}:{digest_hex[..16]}:{section_id}` and `processed-document:{document_id}:{digest_hex[..32]}` | `span_start`, `span_end`, `depth`, `coverage_milli`, `tree_check` |
+| `SectionNode`, `ProcessedDocument` (stored as `DocumentSection` and `ProcessedDocument` nodes) | `crates/medulla-document/src/processing.rs`; lowered by `crates/medulla-h-ingest-served/src/web_ingest.rs` | `section:{document_id}:{digest_hex[..16]}:{section_id}` and `processed-document:{document_id}:{digest_hex[..32]}` | `span_start`, `span_end`, `depth`, `coverage_milli`, `tree_check` |
 
 ## Relationships
 

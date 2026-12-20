@@ -11,19 +11,22 @@ use std::time::Duration;
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use super::capability::{
+use super::remote::{Identity, RemoteFetch};
+use super::run::Fragment;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation_opt::budget::{BUDGET_EXCEEDED, REQUIRES_KEYS};
+use medulla_federation_engine::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, KeyLookup, LimitPushdown, PushdownKind, RemoteRequest,
     SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
 };
-use super::remote::{Identity, RemoteFetch};
-use super::run::Fragment;
-use super::stats::fingerprint;
-use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
-use crate::federation_ssrf::OutboundAllow;
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::stats::fingerprint;
+use medulla_federation_engine::federation_opt::trace::FetchStrategy;
+use medulla_federation_engine::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -490,7 +493,8 @@ fn failing_key_lookups_fall_back_to_the_naive_fetch() {
         "(E) the naive rows"
     );
     let learned =
-        super::stats::lookup(&source.identity.fingerprint).expect("the failure is remembered");
+        medulla_federation_engine::federation_opt::stats::lookup(&source.identity.fingerprint)
+            .expect("the failure is remembered");
     assert_eq!(learned.key_lookup_failures, 1);
     assert_eq!(learned.full_samples, 1);
 }
@@ -631,7 +635,10 @@ fn a_failed_parallel_round_counts_every_request_and_row_it_made() {
 #[test]
 fn a_small_learned_source_is_fetched_whole_next_time() {
     let source = Scripted::new("learned-small-test", catalog(20), 1000);
-    super::stats::observe_full_fetch(&source.identity.fingerprint, 20);
+    medulla_federation_engine::federation_opt::stats::observe_full_fetch(
+        &source.identity.fingerprint,
+        20,
+    );
     let session = FederationSession::from_env();
     let read = Fragment::new(&source, &session).join(&local(300)).unwrap();
     assert_eq!(
@@ -679,20 +686,27 @@ mod snapshot_reads {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use medulla_exec::rowset::RowSet;
+    use medulla_exec_incremental::rowset::RowSet;
     use medulla_query_types::wire::ForeignSourceSpec;
     use medulla_query_types::wire::Op;
 
-    use super::super::capability::{RemoteRequest, SourceCapabilities};
     use super::super::remote::{Identity, RemoteFetch};
     use super::super::run::Fragment;
-    use super::super::snapshot::{Consistency, SnapshotBound, SnapshotConn};
-    use super::super::stats::fingerprint;
-    use super::super::{
-        render_trace, FederationSession, FetchStrategy, FragmentTrace, REPLICA_LAG_EXCEEDED,
-        SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
-    };
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+    use medulla_federation_engine::federation_opt::budget::{
+        REPLICA_LAG_EXCEEDED, SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
+    };
+    use medulla_federation_engine::federation_opt::capability::{
+        RemoteRequest, SourceCapabilities,
+    };
+    use medulla_federation_engine::federation_opt::session::FederationSession;
+    use medulla_federation_engine::federation_opt::snapshot::{
+        Consistency, SnapshotBound, SnapshotConn,
+    };
+    use medulla_federation_engine::federation_opt::stats::fingerprint;
+    use medulla_federation_engine::federation_opt::trace::{
+        render_trace, FetchStrategy, FragmentTrace,
+    };
     use {
         medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
         medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
@@ -840,8 +854,8 @@ mod snapshot_reads {
         assert!(!SourceCapabilities::fetch_only().snapshot_reads);
         assert!(
             !SourceCapabilities::single_full_fetch(
-                super::super::capability::KeyLookup::Unsupported,
-                super::super::capability::LimitPushdown::Unsupported
+                medulla_federation_engine::federation_opt::capability::KeyLookup::Unsupported,
+                medulla_federation_engine::federation_opt::capability::LimitPushdown::Unsupported
             )
             .snapshot_reads
         );
@@ -900,7 +914,7 @@ mod snapshot_reads {
         // A write statement is refused before any connection is used.
         #[cfg(feature = "federation-sql")]
         {
-            use medulla_exec::sql_text::SqlDialect;
+            use medulla_exec_incremental::sql_text::SqlDialect;
             let error = super::super::sql::ensure_select("DELETE FROM t", SqlDialect::Postgres)
                 .unwrap_err();
             assert!(error.starts_with(SOURCE_WRITE_FORBIDDEN), "{error}");
@@ -1071,9 +1085,8 @@ fn mcp_remote_delegates_to_connector_row_source() {
 
 mod search_pushdown {
     use super::*;
-    use crate::federation_opt::{
-        fetch_top_k, query_digest, SearchHit, SearchPush, SearchRemote, Shortfall,
-    };
+    use crate::federation_opt::{fetch_top_k, query_digest, SearchHit, SearchRemote, Shortfall};
+    use medulla_federation_engine::federation_opt::capability::SearchPush;
     use medulla_query_types::search_source::{ScoreKind, SearchIndexCapability};
 
     /// A ten-document index that records every request it receives.
@@ -1256,7 +1269,7 @@ mod search_pushdown {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.5.4
     #[test]
     fn search_refusals() {
-        use crate::federation_opt::{
+        use medulla_federation_engine::federation_opt::budget::{
             EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE,
         };
         let session = || FederationSession::new(FederationBudget::default());
@@ -1421,7 +1434,7 @@ mod search_fusion {
                 source: Box::new(search_spec()),
                 join: false,
             }]),
-            crate::federation_ssrf::deny_all(),
+            medulla_federation_engine::federation_ssrf::deny_all(),
         );
         assert!(alone.unwrap_err().contains("UNSUPPORTED_SEARCH_ARGUMENT"));
         let branch = Op::ForeignScan {
@@ -1439,8 +1452,13 @@ mod search_fusion {
             k: 0.0,
         }]);
         session.prepare(&scan_plan.ops);
-        let rows = execute_federated(&fx, &session, scan_plan, crate::federation_ssrf::deny_all())
-            .unwrap();
+        let rows = execute_federated(
+            &fx,
+            &session,
+            scan_plan,
+            medulla_federation_engine::federation_ssrf::deny_all(),
+        )
+        .unwrap();
         assert_eq!(rows.ids(), ["r-a", "r-b", "d4"], "score desc, ties by id");
     }
 }
@@ -1452,11 +1470,12 @@ pub(super) static PORT_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 
 mod web_metasearch {
     use super::*;
-    use crate::federation::ForeignSourceRegistry;
     use crate::federation_opt::web::{resolve_web, resolve_web_with, web_scan_at, WebQuery};
-    use crate::federation_opt::{web_candidates, FragmentCacheScope, SourceWatermark};
+    use crate::federation_opt::web_candidates;
     use medulla_catalog_source_types::web_source::WebSearchCapability;
-    use medulla_exec::rowset::{TextChannels, ValueChannels};
+    use medulla_exec_incremental::rowset::{TextChannels, ValueChannels};
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
+    use medulla_federation_engine::federation_opt::cache::{FragmentCacheScope, SourceWatermark};
     use std::collections::{BTreeMap, HashMap};
     use std::sync::atomic::AtomicBool;
 
@@ -1715,7 +1734,12 @@ mod web_metasearch {
         // Another owner never shares an entry.
         run("b", &session("owner-b-served", 60_000));
         assert_eq!(port.count(), 2, "the owner salt keeps tenants apart");
-        assert!(resolve_web(&spec(), None, crate::federation_ssrf::deny_all()).is_some());
+        assert!(resolve_web(
+            &spec(),
+            None,
+            medulla_federation_engine::federation_ssrf::deny_all()
+        )
+        .is_some());
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.7.4
@@ -1846,8 +1870,8 @@ mod web_metasearch {
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3
 #[test]
 fn registered_policy_reaches_the_resolved_remote() {
-    use crate::federation::ForeignSourceRegistry;
     use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
 
     let spec = ForeignSourceSpec::Api {
         operation: "list_objects".into(),
@@ -1869,4 +1893,175 @@ fn registered_policy_reaches_the_resolved_remote() {
     let live = super::remote::resolve_named("without-policy", &registry)
         .expect("a registered source resolves");
     assert_eq!(live.acceleration(), None);
+}
+
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): moved up from
+// medulla-federation-engine — the compose-oracle harnesses the origin-side
+// FederatedExec, which cannot move down (it drives the stayed run/remote/
+// plan_evolution dispatch).
+mod symmetric_scan_oracle {
+    //! Compose-oracle (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan): a `ForeignScan` leaf
+    //! composes through the executor's `Driver` seam EXACTLY like an internal `Scan` leaf.
+    //! Proof: register a foreign source returning EXACTLY the rows an internal
+    //! `Scan("Doc")` seeds, then run TWO plans that differ ONLY in the leaf op
+    //! (`Scan` vs `ForeignScan{join:false}`) under the SAME downstream
+    //! `Filter -> Rank -> Limit`. The two results MUST be byte-identical — the seam does
+    //! not distinguish a locally-scanned source from a foreign one.
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
+    use medulla_exec_incremental::rowset::Row;
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
+    use medulla_query_types::wire::Op;
+    use medulla_query_types::wire::Plan;
+    use medulla_query_types::wire::{ForeignSourceSpec, Pred};
+
+    /// The identical downstream applied to BOTH the internal and foreign leaf.
+    fn downstream() -> Vec<Op> {
+        vec![
+            Op::Filter {
+                preds: vec![Pred::GtNum {
+                    prop: "year".into(),
+                    n: 2023.0,
+                }],
+            },
+            Op::Rank {
+                query: medulla_exec::fixture::query_vec(),
+            },
+            Op::Limit { k: 10 },
+        ]
+    }
+
+    fn as_pairs(rows: &[Row]) -> Vec<(String, Option<f32>)> {
+        rows.iter().map(|r| (r.id.clone(), r.score)).collect()
+    }
+
+    #[test]
+    fn foreign_scan_composes_exactly_like_internal_scan() {
+        let fx = medulla_exec::fixture::build();
+
+        // Capture the EXACT RowSet an internal `Scan("Doc")` leaf seeds.
+        let ctx_plain = PlanCtx::new(&fx.view, &fx.semantic);
+        let scanned = execute(
+            &Plan::new(vec![Op::Scan {
+                label: "Doc".into(),
+            }]),
+            &ctx_plain,
+        )
+        .unwrap();
+        let scanned_rows = as_pairs(scanned.rows());
+
+        // A foreign source that returns EXACTLY those rows — the symmetric mirror of Scan.
+        let mut registry = ForeignSourceRegistry::new();
+        registry.register_table("mirror-doc", scanned_rows);
+
+        // Two plans, identical but for the leaf op.
+        let mut internal_ops = vec![Op::Scan {
+            label: "Doc".into(),
+        }];
+        internal_ops.extend(downstream());
+        let mut foreign_ops = vec![Op::ForeignScan {
+            source: Box::new(ForeignSourceSpec::Named {
+                name: "mirror-doc".into(),
+            }),
+            join: false,
+        }];
+        foreign_ops.extend(downstream());
+
+        let federated = crate::federation_opt::FederatedExec::with_registry(&registry);
+        let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
+        let internal = execute(&Plan::new(internal_ops), &ctx).unwrap();
+        let foreign = execute(&Plan::new(foreign_ops), &ctx).unwrap();
+
+        assert_eq!(
+            as_pairs(foreign.rows()),
+            as_pairs(internal.rows()),
+            "a ForeignScan leaf composes byte-identically to an internal Scan leaf"
+        );
+        // And the composition actually did something (guards a vacuous pass).
+        assert!(!internal.ids().is_empty(), "downstream produced rows");
+    }
+}
+
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): the OQ-2 proofs moved up
+// from medulla-federation-engine's oq2 — they pin the optimizer path against
+// the origin-side remote::resolve.
+mod oq2_tests {
+    use medulla_federation_engine::federation_opt::{kind, target_capabilities, Oq2ReadMode};
+    use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
+
+    fn sources() -> Vec<(ForeignSourceSpec, &'static str)> {
+        let trino = ForeignSourceSpec::Trino {
+            endpoint: "https://trino.example.invalid".into(),
+            catalog: "lake".into(),
+            schema: "public".into(),
+            query: "SELECT id FROM objects".into(),
+            id_field: "id".into(),
+            score_field: None,
+        };
+        let cypher = |backend| ForeignSourceSpec::Cypher {
+            backend,
+            endpoint: "localhost:7687".into(),
+            graph: "objects".into(),
+            query: "MATCH (n) RETURN n.id AS id".into(),
+            id_field: "id".into(),
+            score_field: None,
+        };
+        vec![
+            (trino, "trino"),
+            (cypher(ForeignCypherBackend::Age), "age"),
+            (
+                ForeignSourceSpec::SparkBatch {
+                    artifact_ref: "sealed:fixture:1".into(),
+                    id_field: "id".into(),
+                    score_field: None,
+                },
+                "spark-batch",
+            ),
+        ]
+    }
+
+    #[test]
+    fn oq2_kind_rows_are_explicit_and_wire_round_trip() {
+        for (spec, label) in sources() {
+            let wire = rmp_serde::to_vec_named(&spec).unwrap();
+            let round_trip: ForeignSourceSpec = rmp_serde::from_slice(&wire).unwrap();
+            assert_eq!(round_trip, spec);
+            assert_eq!(kind(&spec), Some(label));
+            let row = target_capabilities(&spec).unwrap();
+            if label == "spark-batch" {
+                assert_eq!(row.read_mode, Oq2ReadMode::CompletedBatchOnly);
+                assert!(!row.batched_key_lookup);
+                assert!(!row.limit_offset);
+            } else {
+                assert_eq!(row.read_mode, Oq2ReadMode::Interactive);
+                assert!(row.projection && row.exact_filters && row.batched_key_lookup);
+            }
+        }
+    }
+
+    #[test]
+    fn unbound_oq2_kinds_fail_closed_in_both_execution_paths() {
+        use crate::federation_opt::remote;
+        for (spec, label) in sources() {
+            let naive_error = medulla_federation_engine::federation::source_for(
+                &spec,
+                &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
+            )
+            .fetch()
+            .unwrap_err();
+            assert!(naive_error.contains(label), "{naive_error}");
+            let deny = medulla_federation_engine::federation_ssrf::OutboundAllow::default();
+            let optimized = remote::resolve(&spec, None, &deny).unwrap();
+            let caps = optimized.capabilities();
+            assert_eq!(
+                caps,
+                medulla_federation_engine::federation_opt::SourceCapabilities::fetch_only()
+            );
+            let optimized_error = optimized
+                .fetch(&medulla_federation_engine::federation_opt::RemoteRequest::full())
+                .unwrap_err();
+            assert!(optimized_error.contains(label), "{optimized_error}");
+            assert!(!naive_error.contains("example.invalid"));
+        }
+    }
 }

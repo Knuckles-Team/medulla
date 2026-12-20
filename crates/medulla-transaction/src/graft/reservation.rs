@@ -352,6 +352,7 @@ fn reservation_batch<D: OwnerDomain>(
 ) -> Result<MutationBatch, String> {
     let batch_id = reservation_batch_id(source_digest, destination_digest);
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: MutationEnvelope::maintenance_for_scope(

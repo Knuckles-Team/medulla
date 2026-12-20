@@ -5,12 +5,12 @@
 //! result or a typed refusal rendered `"CODE: detail"`.
 
 use medulla_finance_quant::signal_models::{bayes_fuse, insider_equilibrium};
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::compute_result::signal_models::FinanceSignalModelsOp;
 
 use super::market::answer;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 pub fn handle(req_id: u64, op: FinanceSignalModelsOp) -> Response {
     match op {

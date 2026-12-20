@@ -6,11 +6,11 @@
 //! chain count and the newest digest, which makes an append O(1).
 
 use medulla_catalog_types::graph_schema::GraphSchemaOp;
-use medulla_core::ontology::edits::{
+use medulla_core_lifecycle::ontology::edits::{
     edit_digest, revert, verify_chain, verify_head, EditDraft, EditRefusal,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 use {
     medulla_catalog_source_types::ontology_edit::EditKind,
@@ -46,7 +46,14 @@ fn read(core: &GraphCore, node_id: &str) -> Option<Value> {
 }
 
 fn decode_edit(mut value: Value) -> Option<OntologyEdit> {
-    value.as_object_mut()?.remove("label");
+    let map = value.as_object_mut()?;
+    map.remove("label");
+    // The write chokepoint stamps the tenant (and, under `security`, the
+    // owner) on every node a verified writer creates
+    // (MEDULLA-IDENTITY-R727.1). OntologyEdit refuses unknown fields
+    // (MEDULLA-TYPED-PACKS-R651.1), so the stored row decodes only with the
+    // writer's stamps stripped, as every other typed record reader does.
+    medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(map);
     serde_json::from_value(value).ok()
 }
 
@@ -191,8 +198,8 @@ pub fn after_attach(
 pub fn lint(ontology_ttl: &str, mode: NamingMode) -> Result<Vec<NamingFinding>, String> {
     let (classes, _) = medulla_rdf::pack::declared_classes_and_ontologies(ontology_ttl);
     let properties = medulla_rdf::pack::declared_properties(ontology_ttl);
-    let findings = medulla_core::ontology::edits::lint_names(&classes, &properties, mode);
-    medulla_core::ontology::edits::refuse_naming_errors(&findings).map_err(refusal)?;
+    let findings = medulla_core_lifecycle::ontology::edits::lint_names(&classes, &properties, mode);
+    medulla_core_lifecycle::ontology::edits::refuse_naming_errors(&findings).map_err(refusal)?;
     Ok(findings)
 }
 
@@ -212,5 +219,5 @@ pub fn store_findings(core: &GraphCore, findings: &[NamingFinding]) -> Result<()
 
 /// The naming mode the `ontology.naming_mode` knob selects.
 pub fn naming_mode() -> NamingMode {
-    NamingMode::from_knob(medulla_server_api::knob_config::knobs().ontology_naming_mode)
+    NamingMode::from_knob(medulla_server_api_knob_config::knob_config::knobs().ontology_naming_mode)
 }

@@ -23,6 +23,9 @@ from xml.sax.saxutils import escape
 
 import pytest
 from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    bootstrap_context,
     find_server_binary,
     request_context,
     spawn_server,
@@ -37,6 +40,10 @@ BUCKET = "medulla-test"
 ENDPOINT_VARIABLE = "MEDULLA_TEST_OBJECT_ENDPOINT"
 BUCKET_VARIABLE = "MEDULLA_TEST_OBJECT_BUCKET"
 ROOT_VARIABLE = "MEDULLA_TEST_OBJECT_ROOT"
+# The one test auth secret: the engine env carries it (strict_server_env) and
+# the client connects with it (SyncMedullaClient has no environment fallback
+# for a `no_engine` test, where the session fixture never exports it).
+AUTH_SECRET = "test-medulla-secret"
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
@@ -145,7 +152,12 @@ class LoopbackObjectStore:
                 bucket, key = self._key()
                 query = parse_qs(urlsplit(self.path).query)
                 if not key and query.get("list-type"):
-                    return self._list(bucket, query.get("prefix", [""])[0], head)
+                    return self._list(
+                        bucket,
+                        query.get("prefix", [""])[0],
+                        query.get("delimiter", [""])[0],
+                        head,
+                    )
                 with store._lock:
                     body = store._objects.get(key)
                     etag = store._etags.get(key, "")
@@ -166,26 +178,50 @@ class LoopbackObjectStore:
                 }
                 self._reply(200, body, headers, head=head)
 
-            def _list(self, bucket: str, prefix: str, head: bool) -> None:
+            def _list(
+                self, bucket: str, prefix: str, delimiter: str, head: bool
+            ) -> None:
                 with store._lock:
                     entries = [
                         (key, len(store._objects[key]), store._etags[key])
                         for key in sorted(store._objects)
                         if key.startswith(prefix)
                     ]
-                contents = "".join(
-                    f"<Contents><Key>{escape(key)}</Key>"
-                    f"<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
-                    f"<ETag>{escape(etag)}</ETag><Size>{size}</Size>"
-                    f"<StorageClass>STANDARD</StorageClass></Contents>"
-                    for key, size, etag in entries
+                # S3 grouping: a key whose path after the prefix still carries
+                # the delimiter folds into one CommonPrefixes entry per group
+                # and is not listed as a key. Without a delimiter every match
+                # stays a key. The archive scope enumeration of the served
+                # restore (MEDULLA-ENGINE-PARITY-R016.2) lists the scope
+                # directories under `{root}/archive/{tenant}/` with
+                # `list_with_delimiter`, so the grouping is load-bearing.
+                contents: list[str] = []
+                common_prefixes: list[str] = []
+                for key, size, etag in entries:
+                    rest = key[len(prefix) :]
+                    if delimiter and delimiter in rest:
+                        grouped = (
+                            prefix + rest[: rest.index(delimiter) + len(delimiter)]
+                        )
+                        if grouped not in common_prefixes:
+                            common_prefixes.append(grouped)
+                        continue
+                    contents.append(
+                        f"<Contents><Key>{escape(key)}</Key>"
+                        f"<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
+                        f"<ETag>{escape(etag)}</ETag><Size>{size}</Size>"
+                        f"<StorageClass>STANDARD</StorageClass></Contents>"
+                    )
+                prefixes = "".join(
+                    f"<CommonPrefixes><Prefix>{escape(p)}</Prefix></CommonPrefixes>"
+                    for p in common_prefixes
                 )
                 body = (
                     '<?xml version="1.0" encoding="UTF-8"?>'
                     "<ListBucketResult>"
                     f"<Name>{escape(bucket)}</Name><Prefix>{escape(prefix)}</Prefix>"
-                    f"<KeyCount>{len(entries)}</KeyCount><MaxKeys>1000</MaxKeys>"
-                    f"<IsTruncated>false</IsTruncated>{contents}</ListBucketResult>"
+                    f"<KeyCount>{len(contents)}</KeyCount><MaxKeys>1000</MaxKeys>"
+                    f"<IsTruncated>false</IsTruncated>{''.join(contents)}{prefixes}"
+                    "</ListBucketResult>"
                 ).encode()
                 self._reply(200, body, {"Content-Type": "application/xml"}, head=head)
 
@@ -247,23 +283,31 @@ class LoopbackObjectStore:
         self._server.server_close()
         self._thread.join(timeout=5)
 
+    def __enter__(self) -> LoopbackObjectStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.stop()
+
 
 @pytest.fixture
 def loopback_object_store() -> Iterator[LoopbackObjectStore]:
-    store = LoopbackObjectStore()
-    try:
+    with LoopbackObjectStore() as store:
         yield store
-    finally:
-        store.stop()
 
 
 def _server_command(*arguments: str) -> list[str]:
     binary = find_server_binary()
     if binary is not None:
         return [binary, *arguments]
+    # The fallback build carries `object-store` on top of `full`: an engine
+    # without the backend feature refuses the storage-backend setting at
+    # startup, so these tests never reach the store. `dataframe` rides along so
+    # the fallback binary is the suite binary (MEDULLA-CONTRACT-R066.4).
     return [
-        "cargo", "run", "--features", "full", "--bin", "medulla-server", "--",
-        *arguments,
+        "cargo", "run", "--features", "full,object-store,graph-copy,dataframe",
+        "--bin", "medulla-server",
+        "--", *arguments,
     ]  # fmt: skip
 
 
@@ -302,11 +346,14 @@ def spawn_object_store_engine(
     root: str,
     *,
     expect_exit: bool = False,
+    reopened: bool = False,
 ) -> Iterator[SyncMedullaClient | tuple[int, str]]:
     """Start an engine whose durable store is the object-store root `root`.
 
     Yields a client, or with `expect_exit=True` waits for the process to exit and yields
-    `(returncode, log_text)`.
+    `(returncode, log_text)`. `reopened=True` starts the engine over a persist
+    directory a previous engine already bootstrapped: its system identity exists, so
+    the launcher does not bootstrap it again (the gate admits only the first one).
     """
 
     runtime_dir = Path(runtime_dir)
@@ -317,7 +364,7 @@ def spawn_object_store_engine(
     log_path = runtime_dir / "engine.log"
     env = strict_server_env(
         str(runtime_dir / "security"),
-        auth_secret="test-medulla-secret",
+        auth_secret=AUTH_SECRET,
         persist_dir=str(persist_dir),
     )
     env.setdefault("MEDULLA_ENCRYPTION_KEY", "test-medulla-encryption-key")
@@ -359,8 +406,29 @@ def spawn_object_store_engine(
         wait_for_server(
             process, socket_path, name="object-store engine", log_path=log_path
         )
+        # A served engine refuses its first write with "ACCESS_DENIED: a
+        # provisioned identity/RBAC policy is required" until the system
+        # identity exists; the session fixture bootstraps it the same way
+        # right after its own wait_for_server, and these `no_engine` tests
+        # never run that fixture, so the launcher does it per engine.
+        if not reopened:
+            bootstrap = SyncMedullaClient.connect(
+                socket_path=socket_path,
+                auth_secret=AUTH_SECRET,
+                verified_context=bootstrap_context(),
+            )
+            try:
+                bootstrap.consensus.bootstrap_system_identity(
+                    agent_id=TEST_AGENT_ID,
+                    signer_id=TEST_AGENT_ID,
+                    signer_key=TEST_SIGNER_KEY,
+                )
+            finally:
+                bootstrap.close()
         client = SyncMedullaClient.connect(
-            socket_path=socket_path, verified_context=request_context()
+            socket_path=socket_path,
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(),
         )
         yield client
     finally:

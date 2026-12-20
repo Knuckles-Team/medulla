@@ -4,7 +4,7 @@
 //! which facts (pinned by node, graph version and digest) and rules it used, and
 //! which approval it carried. Tenant identity is not a field; the server derives it.
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use serde::{Deserialize, Serialize};
 
 /// Most facts one action record may cite.

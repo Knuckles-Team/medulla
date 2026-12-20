@@ -26,25 +26,26 @@ use std::sync::Arc;
 use medulla_core::stewardship::TargetScopes;
 use medulla_decision_statistical_types::decision::knob_families::classification as classification_knobs;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_identity_types::classification::{
     claim_id as derive_claim_id, ClaimRecord, ClaimState, ClassificationClaim,
     ClassificationClaimOp, ClassificationClaimResult,
 };
 use medulla_isolation::isolation::marking_propagation::{legal_move, propagate, LineageEdges};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_protocol_types::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_graph::dispatch::graph_client::GraphTarget;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_graph::dispatch::graph_client::{write_attempt_purpose, GraphTarget};
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph::dispatch::shared::typed_response;
-use medulla_server_graph::dispatch::stewardship::holds_review_role;
-use medulla_types::contract::ServerErrorCode;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
+use medulla_server_graph_served_methods::dispatch::stewardship::holds_review_role;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.
-pub const MARKINGS_PROPERTY: &str = medulla_server_api::read_scope::MARKINGS_KEY;
+pub const MARKINGS_PROPERTY: &str = medulla_server_api_knob_config::read_scope::MARKINGS_KEY;
 /// The node id prefix of a registered marking.
 pub const MARKING_NODE_PREFIX: &str = "marking:";
 /// Edges fetched per page while building the lineage map.
@@ -98,7 +99,7 @@ fn unknown_marking(name: &str) -> String {
 
 /// The lineage hop bound: `classification.propagation_depth_max` from the server's resolved
 /// knob snapshot, the pinned decision policy, or the knob default when none is pinned
-/// (`medulla_decision_types::decision::knob_families::classification`).
+/// (`medulla_decision_run_types::decision::knob_families::classification`).
 async fn propagation_depth_max(state: &Arc<RwLock<ServerState>>) -> u32 {
     let guard = state.read().await;
     let spec = &classification_knobs::KNOBS[classification_knobs::PROPAGATION_DEPTH_MAX];
@@ -195,12 +196,19 @@ async fn write(
     target: &ClassificationTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
+    // MEDULLA-TYPED-PACKS-R822: promotion moves the claim node and then
+    // stamps the asset — every engine-issued write of the one call carries
+    // its own derived attempt identity, so the ledger's one-nonce rule
+    // refuses no follow-up write.
+    let derived = target
+        .verified
+        .with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,
         target.req_id,
         target.caller,
-        target.verified,
+        &derived,
         method,
     )
     .await;

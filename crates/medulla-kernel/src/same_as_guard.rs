@@ -28,6 +28,45 @@ fn is_same_as(properties_msgpack: &[u8]) -> bool {
         == Some(SAME_AS)
 }
 
+/// The served method whose staged commit rows ARE the approval's own `owl:sameAs` edge
+/// (MEDULLA-UNIFIED-DATA-PLANE-R030.3/R030.4): `handle_approve` writes through
+/// `GraphCore::add_edge`, and the staged commit path re-expresses that write as row
+/// operations on the way to the durable store. Those rows are the approval's own write
+/// and not a generic writer's, so the commit channel names this origin method to the
+/// durable row applier, which judges every other origin exactly as a direct write is.
+pub const APPROVAL_ORIGIN_METHOD: &str = "ApproveEntityLink";
+
+/// The static origin a published commit's stored origin name stands for. The guard reads an
+/// origin only to compare it with [`APPROVAL_ORIGIN_METHOD`], so a replayed commit keeps its
+/// approval origin and every other name means what it meant live: not the approval.
+pub fn stored_approval_origin(name: Option<&str>) -> Option<&'static str> {
+    (name == Some(APPROVAL_ORIGIN_METHOD)).then_some(APPROVAL_ORIGIN_METHOD)
+}
+
+/// The origin method of a staged commit when the commit is the approval's own: `Some`
+/// only for `Method::ApproveEntityLink`. Every other method, and a commit whose origin
+/// is unknown, carries `None`.
+pub fn approval_origin(method: &Method) -> Option<&'static str> {
+    if matches!(method, Method::ApproveEntityLink { .. }) {
+        Some(APPROVAL_ORIGIN_METHOD)
+    } else {
+        None
+    }
+}
+
+/// Refuse a generic `owl:sameAs` write among the row operations of a staged commit
+/// whose origin method is known. The rows of an `ApproveEntityLink` commit are the
+/// approval's own edge; every other origin is judged exactly as a direct write is.
+pub fn refuse_unapproved_same_as_write_from(
+    method: &Method,
+    origin: Option<&str>,
+) -> Result<(), String> {
+    if origin == Some(APPROVAL_ORIGIN_METHOD) {
+        return Ok(());
+    }
+    refuse_unapproved_same_as_write(method)
+}
+
 /// Refuse a generic edge write that carries an `owl:sameAs` edge: `AddEdge`, `TxnAddEdge`
 /// and every `AddEdge` of a `BatchUpdate`. Every other method and edge passes.
 pub fn refuse_unapproved_same_as_write(method: &Method) -> Result<(), String> {
@@ -77,6 +116,28 @@ mod tests {
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.4
     #[test]
+    fn a_replayed_commit_keeps_only_the_approval_origin() {
+        let stored = String::from(APPROVAL_ORIGIN_METHOD);
+        assert_eq!(
+            stored_approval_origin(Some(&stored)),
+            Some(APPROVAL_ORIGIN_METHOD)
+        );
+        assert_eq!(stored_approval_origin(Some("CypherQuery")), None);
+        assert_eq!(stored_approval_origin(None), None);
+        let edge = add_edge("owl:sameAs");
+        assert!(
+            refuse_unapproved_same_as_write_from(&edge, stored_approval_origin(Some(&stored)))
+                .is_ok()
+        );
+        assert!(refuse_unapproved_same_as_write_from(
+            &edge,
+            stored_approval_origin(Some("CypherQuery"))
+        )
+        .is_err());
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.4
+    #[test]
     fn owl_same_as_edges_are_refused_on_every_generic_edge_writer() {
         let refused = [
             add_edge("owl:sameAs"),
@@ -116,5 +177,44 @@ mod tests {
                 "{method:?}"
             );
         }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.4
+    #[test]
+    fn the_staged_rows_of_an_approval_are_the_approvers_own_edge() {
+        use medulla_catalog_source_types::entity_link_proposal::AttachedApplication;
+        use medulla_catalog_source_types::entity_link_proposal::EntityRef;
+
+        let approval = Method::ApproveEntityLink {
+            left: EntityRef {
+                application: AttachedApplication::new("gramps").unwrap(),
+                entity_id: "p1".into(),
+            },
+            right: EntityRef {
+                application: AttachedApplication::new("gramps").unwrap(),
+                entity_id: "p2".into(),
+            },
+        };
+        assert_eq!(
+            approval_origin(&approval),
+            Some(APPROVAL_ORIGIN_METHOD),
+            "{approval:?}"
+        );
+        assert!(approval_origin(&Method::NodeCount).is_none());
+
+        // The approval's own staged edge row is not judged as a generic write...
+        let edge = add_edge("owl:sameAs");
+        assert_eq!(
+            refuse_unapproved_same_as_write_from(&edge, Some(APPROVAL_ORIGIN_METHOD)),
+            Ok(())
+        );
+        // ...but every other origin, and an unknown one, is judged exactly as a
+        // direct write is.
+        assert!(refuse_unapproved_same_as_write_from(&edge, Some("AddTriples")).is_err());
+        assert!(refuse_unapproved_same_as_write_from(&edge, None).is_err());
+        assert_eq!(
+            refuse_unapproved_same_as_write_from(&add_edge("knows"), None),
+            Ok(())
+        );
     }
 }

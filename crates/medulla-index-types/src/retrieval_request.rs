@@ -8,7 +8,7 @@
 
 use crate::embedding::{EmbeddingSpaceRef, Modality};
 use medulla_query_types::wire::RetrievalConstraints;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde::{Deserialize, Serialize};
 
 /// The retrieval options one served `UnifiedQuery` carries. Every part is optional;
@@ -125,7 +125,7 @@ mod tests {
     use super::*;
     use crate::embedding::ModalityBinding;
     use medulla_query_types::wire::{EntityPredicate, PredLiteral};
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn space() -> EmbeddingSpaceRef {
         EmbeddingSpaceRef::pinned("model", "1", "hash", "pre", 8, true)

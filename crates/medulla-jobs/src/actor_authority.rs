@@ -13,9 +13,10 @@
 //! ends the job failed at the runner's re-check (MEDULLA-IDENTITY-R761.1).
 
 /// The scopes the schedule tick's fired job needs (MEDULLA-PLACEMENT-R790.3, the
-/// Schedule-tick row): the tick submits and writes the window's nodes as the
+/// Schedule-tick row): the tick submits the fired window's `AnalyticsJob` Submit —
+/// whose ledger row requires `jobs:write` — and writes the window's nodes as the
 /// schedule owner, the `_owner` of the `Schedule` node the table names.
-pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "analytics:submit", "node:write"];
+pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "jobs:write", "node:write"];
 
 /// The scopes the paper intake registration needs (the Paper-intake row): read
 /// and write on the commons graph, and nothing else.
@@ -50,9 +51,21 @@ pub const IMPACT_WATCH_SCOPES: &[&str] = &["mining:write"];
 /// write and read on the capture graph, and nothing else.
 pub const ATTACHED_POLL_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
 
+/// The scopes the repository enrich index follow-on needs (the Repository
+/// enrich index follow-on row): the three scopes its envelope apply needs, and
+/// nothing else. The originator is the principal that ran the `IndexRepository`
+/// whose follow-on work item the consumer claims; the work item names it.
+pub const REPOSITORY_ENRICH_SCOPES: &[&str] =
+    &["graph:write", "ingest:write", "repository:enrich:commit"];
+
 /// The scopes the connector-pack projection needs (the Connector-pack row):
 /// read and write on the `pack__<connector>` graph the pack projects to.
 pub const CONNECTOR_PACK_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
+
+/// The scopes the native-component projection needs: it writes the tenant's `component__<digest>`
+/// graph through the same gateway commit as the connector-pack projection, so it holds the same
+/// read and write set, as the principal that published the component revision.
+pub const NATIVE_COMPONENT_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
 
 /// The scopes the Agent Library projection needs (the Agent Library row):
 /// ingest write and read, and nothing else.
@@ -78,35 +91,91 @@ pub const SEALED_RETENTION_SCOPES: &[&str] = &["record:retire"];
 /// named by the delivery record's mandate.
 pub const DELIVERY_RECOVERY_SCOPES: &[&str] = &["node:write", "lane:read"];
 
-/// Capture the authority record of one actor for `originator` in `tenant`, with
-/// exactly the row's scope set. The stored set is the sorted, de-duplicated row
-/// set; a record the originator cannot hold is refused ([`crate::JobAuthority::capture`]).
+/// The authority record of one actor for `originator` in `tenant`, naming exactly the
+/// row's `needed` scope set, sorted and de-duplicated (MEDULLA-PLACEMENT-R790.1.1).
+///
+/// The record makes no hold claim: at enqueue a background actor holds no verified context of
+/// its originator, so there is nothing to compare the needed set with. The hold is decided
+/// when the job runs, by the runner's re-check of what the originator holds then
+/// ([`crate::JobAuthority::recheck`], MEDULLA-IDENTITY-R761.1). An empty originator or tenant
+/// is still refused.
 pub fn actor_authority(
     originator: &str,
     tenant: &str,
-    scopes: &[&str],
+    needed: &[&str],
 ) -> Result<crate::JobAuthority, crate::JobAuthorityRefusal> {
-    let held: Vec<String> = scopes.iter().map(|scope| (*scope).to_string()).collect();
-    crate::JobAuthority::capture(originator, tenant, &held, &held, Vec::new())
+    if originator.is_empty() || tenant.is_empty() {
+        return Err(crate::JobAuthorityRefusal::NoOriginator);
+    }
+    let mut scopes: Vec<String> = needed.iter().map(|scope| (*scope).to_string()).collect();
+    scopes.sort();
+    scopes.dedup();
+    Ok(crate::JobAuthority {
+        originator: originator.to_string(),
+        tenant: tenant.to_string(),
+        scopes,
+        delegation: Vec::new(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // spec: MEDULLA-PLACEMENT-R790.1.1
+    #[test]
+    fn an_actor_record_runs_only_while_its_originator_holds_every_needed_scope() {
+        use crate::JobAuthorityVerdict;
+        let record = actor_authority("agent:owner", "tenant-a", DELIVERY_RECOVERY_SCOPES).unwrap();
+        assert_eq!(record.scopes, ["lane:read", "node:write"]);
+        let held = |scopes: &[&str]| -> Vec<String> {
+            scopes.iter().map(|scope| (*scope).to_string()).collect()
+        };
+        // The record is only the needed set: what the originator holds is decided at run time.
+        assert_eq!(
+            record.recheck(true, &held(&["lane:read", "node:write"])),
+            JobAuthorityVerdict::Mint
+        );
+        assert_eq!(
+            record.recheck(true, &held(&["node:write"])),
+            JobAuthorityVerdict::Narrowed
+        );
+        assert_eq!(
+            record.recheck(true, &held(&[])),
+            JobAuthorityVerdict::Revoked
+        );
+        assert_eq!(
+            record.recheck(false, &held(&["lane:read", "node:write"])),
+            JobAuthorityVerdict::Revoked
+        );
+        assert_eq!(
+            actor_authority("", "tenant-a", DELIVERY_RECOVERY_SCOPES),
+            Err(crate::JobAuthorityRefusal::NoOriginator)
+        );
+        assert_eq!(
+            actor_authority("agent:owner", "", DELIVERY_RECOVERY_SCOPES),
+            Err(crate::JobAuthorityRefusal::NoOriginator)
+        );
+    }
+
     // spec: MEDULLA-PLACEMENT-R790.3
     #[test]
     fn the_actor_scope_sets_are_the_classification_tables_and_nothing_else() {
         assert_eq!(
             SCHEDULE_TICK_SCOPES,
-            &["work:submit", "analytics:submit", "node:write"]
+            &["work:submit", "jobs:write", "node:write"]
         );
         assert_eq!(PAPER_INTAKE_SCOPES, &["node:read", "node:write"]);
         assert_eq!(PLANNER_PROMOTION_SCOPES.len(), 6);
         assert_eq!(BUNDLE_IMPORT_RECOVERY_SCOPES, &["kg:write", "graph:admin"]);
         assert_eq!(IMPACT_WATCH_SCOPES, &["mining:write"]);
         assert_eq!(ATTACHED_POLL_SCOPES, &["ingest:write", "ingest:read"]);
+        assert_eq!(
+            REPOSITORY_ENRICH_SCOPES,
+            &["graph:write", "ingest:write", "repository:enrich:commit"]
+        );
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
+        assert_eq!(NATIVE_COMPONENT_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
         assert_eq!(
             AGENT_LIBRARY_PROJECTION_SCOPES,
             &["ingest:write", "ingest:read"]

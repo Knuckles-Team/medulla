@@ -27,21 +27,66 @@ ROLE_SEED = """\
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsrole: <https://knuckles-team.github.io/ontology/source-record/role-seed#> .
 
-xsrole:erpnext a vg:SourceConnection ; rdfs:label "erpnext-mcp" ;
-    vg:sourceRole "live_truth" .
-xsrole:github a vg:SourceConnection ; rdfs:label "github-mcp" ;
-    vg:sourceRole "inspiration" .
+xsrole:erpnext a vg:SourceConnection ;
+    rdfs:label "erpnext-mcp" ;
+    vg:sourceRole "live_truth" ;
+    vg:sourceKind "mcp" ;
+    vg:endpointRef xsrole:ep-erpnext .
+xsrole:ep-erpnext vg:url "https://erpnext.example.invalid/mcp" .
+xsrole:github a vg:SourceConnection ;
+    rdfs:label "github-mcp" ;
+    vg:sourceRole "inspiration" ;
+    vg:sourceKind "mcp" ;
+    vg:endpointRef xsrole:ep-github .
+xsrole:ep-github vg:url "https://github.example.invalid/mcp" .
 
+xsrole:erpnext-contract a vg:MetadataContract ;
+    vg:contractSource xsrole:erpnext ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000001" ;
+    vg:discoveredEntity "supplier" ;
+    vg:discoveredField "supplier.name", "supplier.title" .
+xsrole:github-contract a vg:MetadataContract ;
+    vg:contractSource xsrole:github ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000002" ;
+    vg:discoveredEntity "component" ;
+    vg:discoveredField "component.name", "component.title" .
+
+xsrole:supplier-erpnext-map a vg:VirtualMapping ;
+    vg:mapsContract xsrole:erpnext-contract ;
+    vg:mapsOntologyClass :Supplier ;
+    vg:mapsEntity "supplier" ;
+    vg:keyField "supplier.name" ;
+    vg:approved true ;
+    vg:hasPredicateFieldPair xsrole:supplier-erpnext-pair .
+xsrole:supplier-erpnext-pair a vg:PredicateFieldPair ;
+    vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
 xsrole:supplier-erpnext a vg:SourceAuthority ;
     vg:authoritativeSource xsrole:erpnext ;
     vg:authorityFor :Supplier ;
-    vg:authorityRank 1 .
-
+    vg:authorityMapping xsrole:supplier-erpnext-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsrole:software-component-github-map a vg:VirtualMapping ;
+    vg:mapsContract xsrole:github-contract ;
+    vg:mapsOntologyClass :SoftwareComponent ;
+    vg:mapsEntity "component" ;
+    vg:keyField "component.name" ;
+    vg:approved true ;
+    vg:hasPredicateFieldPair xsrole:software-component-github-pair .
+xsrole:software-component-github-pair a vg:PredicateFieldPair ;
+    vg:predicate rdfs:label ;
+    vg:field "component.name" .
 xsrole:software-component-github a vg:SourceAuthority ;
     vg:authoritativeSource xsrole:github ;
     vg:authorityFor :SoftwareComponent ;
-    vg:authorityRank 1 .
-"""
+    vg:authorityMapping xsrole:software-component-github-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" ."""
 
 
 # The join scenario: the procurement system serves suppliers, the architecture
@@ -52,21 +97,66 @@ JOIN_SEED = """\
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsjoin: <https://knuckles-team.github.io/ontology/source-record/join-seed#> .
 
-xsjoin:erpnext a vg:SourceConnection ; rdfs:label "erpnext-mcp" ;
-    vg:sourceRole "live_truth" .
-xsjoin:leanix a vg:SourceConnection ; rdfs:label "leanix-mcp" ;
-    vg:sourceRole "live_truth" .
+xsjoin:erpnext a vg:SourceConnection ;
+    rdfs:label "erpnext-mcp" ;
+    vg:sourceRole "live_truth" ;
+    vg:sourceKind "mcp" ;
+    vg:endpointRef xsjoin:ep-erpnext .
+xsjoin:ep-erpnext vg:url "https://erpnext.example.invalid/mcp" .
+xsjoin:leanix a vg:SourceConnection ;
+    rdfs:label "leanix-mcp" ;
+    vg:sourceRole "live_truth" ;
+    vg:sourceKind "mcp" ;
+    vg:endpointRef xsjoin:ep-leanix .
+xsjoin:ep-leanix vg:url "https://leanix.example.invalid/mcp" .
 
+xsjoin:erpnext-contract a vg:MetadataContract ;
+    vg:contractSource xsjoin:erpnext ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000001" ;
+    vg:discoveredEntity "supplier" ;
+    vg:discoveredField "supplier.name", "supplier.title" .
+xsjoin:leanix-contract a vg:MetadataContract ;
+    vg:contractSource xsjoin:leanix ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000002" ;
+    vg:discoveredEntity "provider" ;
+    vg:discoveredField "provider.id", "provider.title" .
+
+xsjoin:supplier-erpnext-map a vg:VirtualMapping ;
+    vg:mapsContract xsjoin:erpnext-contract ;
+    vg:mapsOntologyClass :Supplier ;
+    vg:mapsEntity "supplier" ;
+    vg:keyField "supplier.name" ;
+    vg:approved true ;
+    vg:hasPredicateFieldPair xsjoin:supplier-erpnext-pair .
+xsjoin:supplier-erpnext-pair a vg:PredicateFieldPair ;
+    vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
 xsjoin:supplier-erpnext a vg:SourceAuthority ;
     vg:authoritativeSource xsjoin:erpnext ;
     vg:authorityFor :Supplier ;
-    vg:authorityRank 1 .
-
+    vg:authorityMapping xsjoin:supplier-erpnext-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsjoin:software-component-leanix-map a vg:VirtualMapping ;
+    vg:mapsContract xsjoin:leanix-contract ;
+    vg:mapsOntologyClass :SoftwareComponent ;
+    vg:mapsEntity "provider" ;
+    vg:keyField "provider.id" ;
+    vg:approved true ;
+    vg:hasPredicateFieldPair xsjoin:software-component-leanix-pair .
+xsjoin:software-component-leanix-pair a vg:PredicateFieldPair ;
+    vg:predicate rdfs:label ;
+    vg:field "provider.id" .
 xsjoin:software-component-leanix a vg:SourceAuthority ;
     vg:authoritativeSource xsjoin:leanix ;
     vg:authorityFor :SoftwareComponent ;
-    vg:authorityRank 1 .
-"""
+    vg:authorityMapping xsjoin:software-component-leanix-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" ."""
 
 READ_AT_MS = 1_764_000_000_123
 
@@ -130,26 +220,10 @@ def test_unreadable_source_is_excluded_and_named_in_coverage(
             graph,
             idempotency_key=f"attach-{uuid.uuid4().hex}",
         )
-        _add_node(system, graph, "svc-checkout", {"type": "Service"})
-        _add_node(
-            system,
-            graph,
-            "ver-from-github",
-            {"type": "ComponentVersion", "source": "github-mcp"},
-        )
-        _add_node(
-            system,
-            graph,
-            "ver-from-erpnext",
-            {"type": "ComponentVersion", "source": "erpnext-mcp"},
-        )
-        _add_node(system, graph, "cmp-nginx", {"type": "SoftwareComponent"})
-        _add_node(system, graph, "sup-acme", {"type": "Supplier"})
-        for version in ("ver-from-github", "ver-from-erpnext"):
-            _add_edge(system, graph, "svc-checkout", "usesComponent", version)
-            _add_edge(system, graph, version, "supplyChainVersionOf", "cmp-nginx")
-        _add_edge(system, graph, "cmp-nginx", "publishedBy", "sup-acme")
-
+        # The caller writes the rows it reads. A System write stays
+        # ownerless and System-only to read (OwnerStamp::Never,
+        # MEDULLA-IDENTITY-R760.6 / BUG-193), so System-seeded rows would be
+        # invisible to this agent and the report would traverse no chain.
         register_commons_agents(agent, graph=graph)
         from medulla.client import SyncMedullaClient
 
@@ -157,11 +231,31 @@ def test_unreadable_source_is_excluded_and_named_in_coverage(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=request_context(agent_id=agent),
         )
+        _add_node(caller, graph, "svc-checkout", {"type": "Service"})
+        _add_node(
+            caller,
+            graph,
+            "ver-from-github",
+            {"type": "ComponentVersion", "source": "github-mcp"},
+        )
+        _add_node(
+            caller,
+            graph,
+            "ver-from-erpnext",
+            {"type": "ComponentVersion", "source": "erpnext-mcp"},
+        )
+        _add_node(caller, graph, "cmp-nginx", {"type": "SoftwareComponent"})
+        _add_node(caller, graph, "sup-acme", {"type": "Supplier"})
+        for version in ("ver-from-github", "ver-from-erpnext"):
+            _add_edge(caller, graph, "svc-checkout", "usesComponent", version)
+            _add_edge(caller, graph, version, "supplyChainVersionOf", "cmp-nginx")
+        _add_edge(caller, graph, "cmp-nginx", "publishedBy", "sup-acme")
+
         for name in ("erpnext-mcp", "github-mcp"):
             caller._send(
                 "RegisterForeignSource",
                 {"name": name, "source": SOURCE},
-                None,
+                graph,
                 idempotency_key=f"register-{name}-{uuid.uuid4().hex}",
             )
 
@@ -240,9 +334,20 @@ def test_join_across_two_virtual_graphs_carries_provenance(
             graph,
             idempotency_key=f"attach-{uuid.uuid4().hex}",
         )
-        _add_node(system, graph, "svc-billing", {"type": "Service"})
+        # The caller writes the rows it reads. A System write stays
+        # ownerless and System-only to read (OwnerStamp::Never,
+        # MEDULLA-IDENTITY-R760.6 / BUG-193), so System-seeded rows would be
+        # invisible to this agent and the report would traverse no chain.
+        register_commons_agents(agent, graph=graph)
+        from medulla.client import SyncMedullaClient
+
+        caller = SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(agent_id=agent),
+        )
+        _add_node(caller, graph, "svc-billing", {"type": "Service"})
         _add_node(
-            system,
+            caller,
             graph,
             "ver-leanix",
             {
@@ -252,33 +357,26 @@ def test_join_across_two_virtual_graphs_carries_provenance(
                 "readAtMs": READ_AT_MS,
             },
         )
-        _add_node(system, graph, "cmp-nginx", {"type": "SoftwareComponent"})
+        _add_node(caller, graph, "cmp-nginx", {"type": "SoftwareComponent"})
         for supplier, name in (
             (erpnext_supplier, "Acme Corp"),
             (leanix_supplier, "Acme Corp"),
         ):
             _add_node(
-                system,
+                caller,
                 graph,
                 supplier,
                 {"type": "Supplier", "name": name, "host": "acme.example"},
             )
-        _add_edge(system, graph, "svc-billing", "usesComponent", "ver-leanix")
-        _add_edge(system, graph, "ver-leanix", "supplyChainVersionOf", "cmp-nginx")
-        _add_edge(system, graph, "cmp-nginx", "publishedBy", leanix_supplier)
+        _add_edge(caller, graph, "svc-billing", "usesComponent", "ver-leanix")
+        _add_edge(caller, graph, "ver-leanix", "supplyChainVersionOf", "cmp-nginx")
+        _add_edge(caller, graph, "cmp-nginx", "publishedBy", leanix_supplier)
 
-        register_commons_agents(agent, graph=graph)
-        from medulla.client import SyncMedullaClient
-
-        caller = SyncMedullaClient.connect(
-            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-            verified_context=request_context(agent_id=agent),
-        )
         for name in ("erpnext-mcp", "leanix-mcp"):
             caller._send(
                 "RegisterForeignSource",
                 {"name": name, "source": SOURCE},
-                None,
+                graph,
                 idempotency_key=f"register-{name}-{uuid.uuid4().hex}",
             )
 

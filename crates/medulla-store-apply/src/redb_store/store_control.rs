@@ -1,5 +1,6 @@
 use super::*;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::commit_publish::CommitMaterial;
 use medulla_store::redb_store::shard::DrainCommit;
 use medulla_store::redb_store::store_prelude::*;
@@ -56,7 +57,7 @@ pub struct InPlaceCoreCheckpoint {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     pub source_snapshot_version: u64,
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     pub nodes: Vec<(String, Vec<u8>)>,
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub ledger: Vec<String>,
@@ -75,7 +76,7 @@ pub struct GraphDump {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     pub source_snapshot_version: u64,
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     pub nodes: Vec<(String, Vec<u8>)>,
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub ledger: Vec<String>,

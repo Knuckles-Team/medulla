@@ -2,7 +2,7 @@
 
 use super::*;
 
-use medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
+use medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
 
 pub fn work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, String> {
     use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ pub fn work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, S
 
 pub fn admit_owner(
     graph: &str,
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     actor: Option<&str>,
 ) -> Result<Option<serde_json::Value>, String> {
     let Some(run_id) = request.run_id.as_deref() else {
@@ -33,7 +33,7 @@ pub fn admit_owner(
         .filter(|actor| !actor.is_empty())
         .ok_or("ACCESS_DENIED: run admission requires verified caller attribution")?;
     Ok(Some(
-        serde_json::json!({"graph": graph, "tenant": request.context.tenant_id,
+        serde_json::json!({"graph": graph, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: request.context.tenant_id,
         "run_id": run_id, "work_item_id": work_item_id, "principal": actor}),
     ))
 }
@@ -48,9 +48,9 @@ pub fn binding_matches(
 ) -> bool {
     row.get("run_owner_binding")
         == Some(&serde_json::json!({
-            "graph": graph, "tenant": tenant, "run_id": run_id, "work_item_id": id, "principal": actor
+            "graph": graph, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant, "run_id": run_id, "work_item_id": id, "principal": actor
         }))
-        && property_string(row, "tenant") == tenant
+        && property_string(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
         && !actor.is_empty()
 }
 
@@ -74,9 +74,9 @@ pub fn read_admission(
     run_id: &str,
     actor: &str,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_work_types::work_item_read::RunWorkItemView>, String> {
-    use medulla_work_types::native_control::SubmitWorkItemRequest;
-    use medulla_work_types::{
+) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String> {
+    use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
+    use medulla_work_types_orchestration::{
         work_item_read::validate_work_item_get, work_item_read::RunWorkItemView,
         work_item_read::WorkItemView,
     };
@@ -98,7 +98,7 @@ pub fn read_admission(
     };
     let unavailable = format!(
         "{}: immutable original submission is unavailable",
-        medulla_types::contract::ServerErrorCode::RunAdmissionUnavailable
+        medulla_types_contract::contract::ServerErrorCode::RunAdmissionUnavailable
     );
     let unavailable = unavailable.as_str();
     let admission: SubmitWorkItemRequest =
@@ -136,7 +136,7 @@ pub fn validate_completion_owner(
     if !owned(row, graph, tenant, run, id, actor) || work_item_id(graph, tenant, run)? != id {
         return Err("run completion owner mismatch".into());
     }
-    let admission: medulla_work_types::native_control::SubmitWorkItemRequest =
+    let admission: medulla_work_types_orchestration::native_control::SubmitWorkItemRequest =
         serde_json::from_value(
             row.get(ADMISSION_REQUEST)
                 .cloned()
@@ -164,8 +164,8 @@ pub fn project_completion(
     digest: &str,
     receipt: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     records: &[medulla_mutation_types::mutation_scope::MutationOutboxRecord],
-) -> Result<medulla_work_types::run_completion::CommittedRunCompletion, String> {
-    use medulla_work_types::run_completion::*;
+) -> Result<medulla_work_types_orchestration::run_completion::CommittedRunCompletion, String> {
+    use medulla_work_types_orchestration::run_completion::*;
     let mut matching = records
         .iter()
         .filter(|r| r.intent.topic == RUN_COMPLETION_TOPIC);
@@ -199,7 +199,7 @@ pub fn project_completion(
 }
 
 fn validate_completion_payload(
-    payload: &medulla_work_types::run_completion::RunCompletionPayload,
+    payload: &medulla_work_types_orchestration::run_completion::RunCompletionPayload,
     tenant: &str,
     run: &str,
     id: &str,
@@ -262,11 +262,12 @@ pub fn completion_from_snapshot(
     tenant: &str,
     run_id: &str,
     id: &str,
-) -> Result<Option<medulla_work_types::run_completion::CommittedRunCompletion>, String> {
+) -> Result<Option<medulla_work_types_orchestration::run_completion::CommittedRunCompletion>, String>
+{
     Ok(
         match (
-            row.get(medulla_work_types::run_completion::RUN_COMPLETION_BATCH),
-            row.get(medulla_work_types::run_completion::RUN_COMPLETION_DIGEST),
+            row.get(medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH),
+            row.get(medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST),
         ) {
             (None, None) => None,
             (Some(batch), Some(digest)) => {

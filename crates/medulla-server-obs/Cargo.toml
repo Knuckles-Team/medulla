@@ -12,11 +12,13 @@ name = "medulla_server_obs"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-sql = { path = "../medulla-sql" }
 arrow = { version = "58.4", optional = true }
 dashmap = "6.2"
 hex = "0.4"
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-server-api = { path = "../medulla-server-api" }
@@ -53,7 +55,6 @@ async-trait = { version = "0.1", optional = true }
 
 sha1 = { version = "0.10", optional = true }
 
-argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 
 redb = { workspace = true, optional = true }
 
@@ -67,6 +68,7 @@ medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 blob = ["server", "redb", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob"]
 federation = ["dep:medulla-plan", "medulla-plan/federation", "query", "server", "medulla-graphql?/federation", "medulla-server-api/federation", "medulla-types/federation", "medulla-query-types/federation"]
@@ -85,7 +87,7 @@ query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "dep:
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "server", "medulla-kernel/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]
 redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-blob/redb"]
 s3-api = ["blob", "kv", "server"]
-security = ["dep:sha1", "dep:argon2", "redb", "oidc", "medulla-isolation/security", "medulla-kernel/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-types/security"]
+security = ["dep:sha1", "redb", "oidc", "medulla-isolation/security", "medulla-kernel/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-types/security"]
 server = ["dep:async-trait", "medulla-kernel/server", "medulla-server-api/server"]
 shacl = ["rdf", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "medulla-server-cdc/shacl", "sparql"]
 sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "rdf", "medulla-kernel/sparql", "medulla-server-api/sparql", "medulla-types/sparql"]

@@ -3,7 +3,7 @@
  "orphan_verified": [
   {
    "row": "MEDULLA-FEDERATED-QUERY-R007",
-   "module": "crates/medulla-core/src/compute/semantic_index_service/reconciliation_regression.rs"
+   "module": "crates/medulla-core-lifecycle/src/compute/semantic_index_service/reconciliation_regression.rs"
   },
   {
    "row": "MEDULLA-FEDERATED-QUERY-R019",
@@ -11,7 +11,7 @@
   },
   {
    "row": "MEDULLA-FEDERATED-QUERY-R034",
-   "module": "crates/medulla-numeric/src/series/motif_tests.rs"
+   "module": "crates/medulla-numeric/tests/motif_search.rs"
   },
   {
    "row": "MEDULLA-FEDERATED-QUERY-R035",

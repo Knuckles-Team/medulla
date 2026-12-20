@@ -31,7 +31,7 @@ pub const SERVICE_ACTOR: &str = "engine:memory-snapshot";
 /// Start the consumer loop where the blob substrate and the durable outbox exist.
 pub fn spawn(state: Arc<RwLock<ServerState>>) {
     #[cfg(all(feature = "redb", feature = "blob"))]
-    tokio::spawn(worker::run(state));
+    medulla_observe::lifecycle::spawn_until_stopped(worker::run(state));
     #[cfg(not(all(feature = "redb", feature = "blob")))]
     drop(state);
 }
@@ -41,7 +41,7 @@ mod worker {
     use super::*;
     use medulla_graph_core::memory_snapshot as store;
     use medulla_mutation_types::memory_sync::{DocId, SyncRequest};
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::{ChunkStore, HolderChange, HolderId};
     use medulla_server_blob::blob::BlobStateExt;
     use std::time::Duration;
@@ -147,7 +147,7 @@ mod worker {
     /// The service context the consumer reads and holds under.
     fn service_context(
         anonymous: bool,
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         key: String,
     ) -> Result<VerifiedRequestContext, String> {
         if anonymous {
@@ -161,7 +161,7 @@ mod worker {
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             key,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         ))
     }
 
@@ -214,28 +214,34 @@ mod worker {
         key: &str,
         hold_retained: bool,
     ) -> Result<(), String> {
-        let (core, blob, anonymous, server) = {
+        let (core, blob, anonymous, server, config) = {
             let s = state.read().await;
             let core = s.registry.get(graph).map(|entry| entry.core.clone());
             let blob = s.blob_cursors().map(|cursors| Arc::clone(&cursors.store));
-            (core, blob, s.local_anonymous, s.context.clone())
+            (
+                core,
+                blob,
+                s.local_anonymous,
+                s.context.clone(),
+                s.memory_sync,
+            )
         };
         let (Some(core), Some(blob)) = (core, blob) else {
             return Err("CONFLICT: memory snapshot graph or CAS is unavailable".into());
         };
         let context =
             service_context(anonymous, &server, format!("memory-snapshot:{graph}:{key}"))?;
-        let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(&context)?;
+        let authority =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)?;
         // The holder is registered under the document owner's scope, the row the
         // router registered, never under the service actor's own scope.
-        let owner_scope = medulla_server_api::carrier::memory_snapshot_owner_scope(
+        let owner_scope = medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(
             context.tenant(),
             doc.as_str(),
         );
         // A revision releases past its retention deadline or beyond the newest
         // `max_revisions_per_doc`, oldest first; a resolved candidate releases
         // past its deadline; an unresolved conflict candidate never releases.
-        let config = medulla_server_api::knob_config::memory_sync_config();
         let plan = store::retention_plan(
             &core,
             doc,
@@ -265,7 +271,7 @@ mod worker {
     /// One set-like holder change, retried on an engine-owned scope-version conflict.
     fn hold_one(
         blob: &dyn ChunkStore,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         holder: &HolderChange,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<(), String> {

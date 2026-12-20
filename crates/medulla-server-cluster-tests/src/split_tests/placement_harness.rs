@@ -22,12 +22,12 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_direct_state::direct_state::GroupId;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::placement::split_tenant_key;
 use medulla_raft::raft::reshard::TenantManager;
-use medulla_raft::raft::RaftRequest;
+use medulla_raft_command::request::RaftRequest;
 use medulla_raft_xshard::harness::cluster::fixture;
 
 const GROUP_A: GroupId = 300;
@@ -50,7 +50,6 @@ fn current_request(id: u64, method: Method) -> medulla_protocol_types::protocol:
             agent_id: TEST_AGENT,
             nonce: "placement",
             idempotency: "placement-request",
-            security_state: "medulla-unit-auth",
         },
     )
 }
@@ -92,14 +91,14 @@ async fn write_via_owner(multi: &Arc<MultiRaft>, graph: &str, node_id: &str) -> 
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-placement-harness",
             graph,
             node_id,
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"id": node_id}))
@@ -116,14 +115,16 @@ fn epoch_cas_request(
     nonce: u8,
     method: Method,
 ) -> Result<RaftRequest, String> {
-    let mut mutation = medulla_server_api::api::persistence::RaftMutationContext::internal(
+    let mut mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
         "raft-placement-contention",
         medulla_raft::raft::placement::PLACEMENT_GRAPH,
         coordinator_id,
         0,
         0,
     );
-    mutation.attempt_nonce = Some(medulla_types::contract::Nonce::from_bytes([nonce; 32]));
+    mutation.attempt_nonce = Some(medulla_types_contract::contract::Nonce::from_bytes(
+        [nonce; 32],
+    ));
     let mut request = RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(
             medulla_raft::raft::placement::PLACEMENT_GRAPH,
@@ -132,7 +133,7 @@ fn epoch_cas_request(
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
         mutation,
-        command: medulla_raft::raft::ReplicatedMutation::caller_graph(method, SECRET)?,
+        command: medulla_raft_command::command::ReplicatedMutation::caller_graph(method, SECRET)?,
     };
     // A caller nonce makes this caller authority, not engine-internal authority:
     // the state machine accepts its graph command only when it is sealed and bound
@@ -151,7 +152,9 @@ fn bool_response(response: Result<medulla_raft::raft::RaftResponse, String>) -> 
         response.native_error
     );
     match response.native_result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Bool(value)) => value,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value)) => {
+            value
+        }
         other => panic!("placement CAS returned an unexpected result: {other:?}"),
     }
 }
@@ -724,7 +727,7 @@ async fn wire_placement_route_resolves_through_dispatch() {
     // this whole body. READ guard: it excludes only a key MUTATOR, never another
     // opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     let dir = fixture::fresh_dir("medulla-placement", "wire-route");
     let backend = fixture::open_backend(&dir).expect("open redb");
@@ -739,20 +742,21 @@ async fn wire_placement_route_resolves_through_dispatch() {
     drop(guard);
 
     let req = current_request;
-    let route_json = |resp: medulla_protocol_types::protocol::Response| -> serde_json::Value {
-        assert!(resp.error.is_none(), "dispatch error: {:?}", resp.error);
-        match resp.result {
-            // A-W1.2-2: the served route payload is the ADR-1 wire superset
-            // (extra `endpoints` key); the canonical deny_unknown_fields DTO
-            // rejects it, so the wire type is the only correct reader.
-            Some(ResultPayload::Raw(bytes)) => {
-                let route: medulla_protocol_types::result_contract::cluster::PlacementRouteWire =
+    let route_json =
+        |resp: medulla_protocol_types_result_contract::support_04::Response| -> serde_json::Value {
+            assert!(resp.error.is_none(), "dispatch error: {:?}", resp.error);
+            match resp.result {
+                // A-W1.2-2: the served route payload is the ADR-1 wire superset
+                // (extra `endpoints` key); the canonical deny_unknown_fields DTO
+                // rejects it, so the wire type is the only correct reader.
+                Some(ResultPayload::Raw(bytes)) => {
+                    let route: medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire =
                     rmp_serde::from_slice(&bytes).expect("typed PlacementRouteWire");
-                serde_json::to_value(route).expect("PlacementRouteWire JSON projection")
+                    serde_json::to_value(route).expect("PlacementRouteWire JSON projection")
+                }
+                other => panic!("expected a typed route result, got {other:?}"),
             }
-            other => panic!("expected a typed route result, got {other:?}"),
-        }
-    };
+        };
 
     // Before any assignment the wire still returns the engine's complete route.
     let val = route_json(

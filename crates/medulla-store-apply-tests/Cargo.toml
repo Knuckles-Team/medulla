@@ -12,9 +12,11 @@ name = "medulla_store_apply_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 hex = "0.4"
@@ -32,6 +34,7 @@ sha2 = "0.10"
 tracing = "0.1"
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-resource-store = { path = "../medulla-resource-store", features = ["server"] }
 medulla-work-store = { path = "../medulla-work-store" }
@@ -39,6 +42,7 @@ medulla-lane-store = { path = "../medulla-lane-store", features = ["server"] }
 
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 default = ["security"]

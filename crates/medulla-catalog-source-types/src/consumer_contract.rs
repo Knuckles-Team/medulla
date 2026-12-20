@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use serde::{Deserialize, Serialize};
 
 /// Most fields one consumer contract may declare.

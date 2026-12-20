@@ -13,9 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::transition_refused::{
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -87,7 +87,7 @@ impl RunRefusal {
             Self::Invalid(_) => CONNECTOR_RUN_INVALID,
             Self::ConnectionNotFound(_) => CONNECTION_NOT_FOUND,
             Self::RunNotFound(_) => CONNECTOR_RUN_NOT_FOUND,
-            Self::Transition(_) => medulla_types::transition_refused::TRANSITION_REFUSED,
+            Self::Transition(_) => medulla_types_contract::transition_refused::TRANSITION_REFUSED,
         }
     }
 
@@ -414,7 +414,7 @@ pub fn handle_connector_run_record(
             replayed: true,
         });
     }
-    let mut run = held.clone();
+    let mut run: ConnectorRun = held.clone();
     match input.state.ending_event() {
         // The same state again with fresh counters: only a running run reports progress.
         None if held.state == RunState::Running => {}

@@ -129,7 +129,9 @@ _FILES = [
 
 
 def _rows(client: Any, label: str) -> list[dict[str, Any]]:
-    return client.query.uql(f"MATCH (n:{label}) RETURN n")["rows"]
+    """The nodes of one label, as ``{"id": ...}`` rows (the keyset label scan; UQL
+    has no ``(n:Label)`` variable form)."""
+    return [{"id": node_id} for node_id, _ in client.nodes.list_by_label(label, 0)]
 
 
 @pytest.mark.spec("MEDULLA-SDLC-R014.8")
@@ -209,7 +211,7 @@ async def test_artifacts_ingest_and_answer_next_task(start_medulla_server) -> No
     )
     try:
         await client.tenants.create(graph, "Global")
-        files = fixture.repository_files()
+        files = fixture.repository_files(graph)
         await client.graph.index_repository(
             files, scope=fixture.scope_of(graph, files), graph=graph
         )
@@ -219,7 +221,7 @@ async def test_artifacts_ingest_and_answer_next_task(start_medulla_server) -> No
         before = await _file_digests(client, graph)
 
         # One file changes: the first task is ticked; every other file is kept.
-        edited = fixture.repository_files(ticked=1)
+        edited = fixture.repository_files(graph, ticked=1)
         await client.graph.index_repository(
             edited, scope=fixture.scope_of(graph, edited), graph=graph
         )

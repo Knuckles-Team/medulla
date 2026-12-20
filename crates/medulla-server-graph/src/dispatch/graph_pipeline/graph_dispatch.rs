@@ -1,9 +1,9 @@
 use super::*;
-use crate::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
-use medulla_persistence::cold_offload::ColdTrackerStateExt;
+use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
 #[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 struct GraphDispatchCapture<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     graph_name: &'a str,
@@ -23,17 +23,18 @@ struct GraphDispatchCapture<'a> {
     #[cfg(feature = "streaming")]
     cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     routed_write_coalescer:
-        Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     #[cfg(feature = "raft")]
     placement_authority: medulla_server_api::state::PlacementAuthorityKind,
     #[cfg(feature = "raft")]
     multi_raft: Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "raft")]
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     #[cfg(feature = "redb")]
     graph_incarnation_id: String,
     #[cfg(feature = "redb")]
-    cold_tracker: Option<Arc<medulla_persistence::cold_offload::ColdTenantTracker>>,
+    cold_tracker:
+        Option<Arc<medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker>>,
     #[cfg(feature = "security")]
     rls: std::sync::Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]
@@ -44,7 +45,7 @@ async fn capture_graph_dispatch<'a>(
     state: &'a Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'a>,
     method: &Method,
-) -> Result<GraphDispatchCapture<'a>, Response> {
+) -> Result<GraphDispatchCapture<'a>, Box<Response>> {
     let GraphOpContext {
         graph_name,
         req_id,
@@ -52,8 +53,10 @@ async fn capture_graph_dispatch<'a>(
         verified_context,
     } = ctx;
     #[cfg(feature = "cypher")]
-    if let Err(error) = medulla_h_query_read::query::validate_cypher_mode(method) {
-        return Err(Response::err(req_id, error));
+    if let Err(error) =
+        medulla_h_query_read_explain_handlers::query::base::validate_cypher_mode(method)
+    {
+        return Err(Box::new(Response::err(req_id, error)));
     }
     #[cfg(feature = "redb")]
     let mut s = timed_read(state).await;
@@ -131,9 +134,12 @@ async fn capture_graph_dispatch<'a>(
 
 /// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
-    medulla_server_api::client_session::admit_node_write(method, capture.verified_context)
-        .err()
-        .map(|code| Response::err(capture.req_id, code.as_str()))
+    medulla_server_api_knob_config::client_session::admit_node_write(
+        method,
+        capture.verified_context,
+    )
+    .err()
+    .map(|code| Response::err(capture.req_id, code.as_str()))
 }
 
 pub async fn dispatch_graph_op_inner(
@@ -149,7 +155,7 @@ pub async fn dispatch_graph_op_inner(
 ) -> Response {
     let capture = match capture_graph_dispatch(state, ctx, &method).await {
         Ok(capture) => capture,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     #[cfg(feature = "raft")]
     if let Some(error) = capture.placement_authority.missing_error() {
@@ -168,7 +174,7 @@ pub async fn dispatch_graph_op_inner(
     .await
     {
         Ok(routed_raft) => routed_raft,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     if let Some(refusal) = refuse_client_session(&capture, &method) {
         return refusal;
@@ -208,7 +214,7 @@ pub async fn dispatch_graph_op_inner(
     };
     let method = match hop(|| route_graph_op_method(routing, method)).await {
         Ok(response) => return response,
-        Err(method) => method,
+        Err(method) => *method,
     };
 
     medulla_kernel::metrics::process().graph_op(capture.graph_name);
@@ -223,6 +229,7 @@ pub async fn dispatch_graph_op_inner(
             read_authority: capture.read_authority.clone(),
             verified_actor: &capture.verified_actor,
             tenant_id: capture.verified_context.tenant().to_string(),
+            #[cfg(feature = "federation")]
             verified_context: capture.verified_context,
             tenant_scope: capture.tenant_scope.clone(),
             gateway_authz_ctx: capture.gateway_authz_ctx.clone(),
@@ -279,7 +286,7 @@ pub struct GraphOpRouting<'a> {
     #[cfg(feature = "raft")]
     pub routed_raft: &'a Option<medulla_raft::raft::multi::RoutedRaftHandle>,
     #[cfg(feature = "raft")]
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     #[cfg(feature = "raft")]
     pub multi_raft: &'a Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "redb")]

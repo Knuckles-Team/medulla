@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::{Digest256, ResourceId};
-use medulla_types::transition_refused::{
+use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

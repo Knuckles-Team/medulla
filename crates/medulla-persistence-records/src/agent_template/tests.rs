@@ -267,7 +267,7 @@ fn template_status_rejects_an_unwrapped_result() {
         0,
         template("tenant-a", "template:invalid"),
     );
-    let raw_result = medulla_storage::encode_bounded(
+    let raw_result = medulla_storage_recovery::codec::encode_bounded(
         &published.result,
         "unwrapped agent template status result",
     )

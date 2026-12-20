@@ -91,7 +91,7 @@ pub fn claim_reclaim_expired_lease(
     let facts = super::machine::row_facts(props, now_s, false);
     let next = super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::LeaseExpire,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::LeaseExpire,
         &facts,
     )?;
     if next.is_terminal() {
@@ -112,7 +112,7 @@ pub fn claim_candidate_is_excluded(
     now_s: f64,
 ) -> bool {
     super::machine::stored_status(props).ok()
-        != Some(medulla_work_types::work_item_machine::WorkItemStatus::Ready)
+        != Some(medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready)
         || request
             .queue_ref
             .as_deref()
@@ -130,9 +130,9 @@ pub fn claim_candidate_is_excluded(
                 property_string(props, "fairness_group") != fairness_group
             })
         || property_f64(props, "next_retry_at") > now_s
-        || medulla_work_types::work_item_machine::WorkItemStatus::Ready
+        || medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
             .apply(
-                medulla_work_types::work_item_machine::WorkItemEvent::Claim,
+                medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
                 &super::machine::row_facts(props, now_s, false),
             )
             .is_err()
@@ -169,7 +169,9 @@ pub fn classify_claim_row(
     if property_string(&props, "node_type") != "WorkItem" {
         return Ok(ClaimRowOutcome::Skip);
     }
-    if property_string(&props, "tenant") != request.tenant_ref.as_str() {
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != request.tenant_ref.as_str()
+    {
         return Ok(ClaimRowOutcome::Skip);
     }
     let status = property_string(&props, "status").to_string();
@@ -243,9 +245,9 @@ pub fn claim_not_claimed_payload(
     reason: ClaimWorkItemResultReason,
     inflight: u32,
     changed_work_item_ids: Vec<String>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::ClaimWorkItem,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::ClaimWorkItem,
     >(ClaimWorkItemResult {
         schema_version: ClaimWorkItemResultSchemaVersion::V1,
         claimed: false,
@@ -302,7 +304,7 @@ pub fn claim_grant_lease(
     let facts = super::machine::row_facts(props, now_s, false);
     super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::Claim,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
         &facts,
     )?;
     // A claim of a `Started` item continues the same attempt.
@@ -376,7 +378,7 @@ fn select_claim_candidate(mut candidates: Vec<ClaimCandidateRow>) -> Option<Clai
 
 fn apply_claimed_work_item(
     input: ClaimWorkItemApply<'_, '_, '_>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let ClaimWorkItemApply {
         graph,
         request,
@@ -419,8 +421,8 @@ fn apply_claimed_work_item(
         crypto,
     )?;
     changed_work_item_ids.push(node_id.clone());
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::ClaimWorkItem,
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::ClaimWorkItem,
     >(ClaimWorkItemResult {
         schema_version: ClaimWorkItemResultSchemaVersion::V1,
         claimed: true,
@@ -453,7 +455,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
     native_work_items: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     crypto: DurableCrypto<'crypto>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let tenant = &request.tenant_ref;
     let worker_id = &request.worker_ref;
     let now_ms = request.now_ms;

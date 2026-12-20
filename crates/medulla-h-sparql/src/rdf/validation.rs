@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "shacl")]
 use tokio::sync::RwLock;
 
@@ -71,7 +71,7 @@ pub(super) struct ShaclSourceFlags {
 #[cfg(feature = "shacl")]
 pub(super) async fn resolve_stored_graph(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     name: &str,
 ) -> Result<StoredGraph, String> {
     let core = {
@@ -110,7 +110,7 @@ fn stored_graph_to_rdf(
     if triples.len() > max_triples {
         return Err(format!(
             "{}: ShaclValidate: a stored graph holds more than {max_triples} triples",
-            medulla_types::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
+            medulla_types_contract::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
         ));
     }
     let mut graph = medulla_rdf::oxrdf::Graph::new();
@@ -122,7 +122,7 @@ fn stored_graph_to_rdf(
 
 #[cfg(feature = "shacl")]
 fn stored_graph_max_triples() -> usize {
-    medulla_server_api::knob_config::knobs().shacl_stored_graph_max_triples as usize
+    medulla_server_api_knob_config::knob_config::knobs().shacl_stored_graph_max_triples as usize
 }
 
 /// Validate the request graph (or an inline `data_graph` Turtle document, or typed
@@ -164,9 +164,13 @@ pub(super) async fn handle_shacl_validate(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::ShaclValidate>(
-            shacl_report_wire(report, shapes.schema_digests, shapes.composed_digest),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::reasoning::ShaclValidate,
+        >(shacl_report_wire(
+            report,
+            shapes.schema_digests,
+            shapes.composed_digest,
+        )),
     )
 }
 
@@ -187,7 +191,7 @@ impl<'a> ServedShapes<'a> {
 }
 
 #[cfg(all(feature = "shacl", feature = "owl-plan"))]
-impl medulla_exec::exec::ShapeSource for ServedShapes<'_> {
+impl medulla_exec_incremental::exec::ShapeSource for ServedShapes<'_> {
     fn shapes(&self) -> Result<medulla_rdf::oxrdf::Graph, String> {
         load_shacl_shapes(self.core, None).map(|loaded| loaded.graph)
     }
@@ -248,11 +252,13 @@ fn load_shacl_data(
     }
     if let Some(triples) = data.triples {
         return super::typed_triples::graph_from_typed_triples(triples)
-            .map_err(|error| format!("ShaclValidate: bad data_triples: {error}"));
+            .map_err(|error| format!("ShaclValidate: bad data_triples: {error}"))
+            .and_then(stamp_authored_surface);
     }
     if has_turtle {
         return medulla_shacl::graph_from_turtle(data.turtle)
-            .map_err(|error| format!("ShaclValidate: bad data graph: {error}"));
+            .map_err(|error| format!("ShaclValidate: bad data graph: {error}"))
+            .and_then(stamp_authored_surface);
     }
     let triples = medulla_rdf::mapping::export_triples(core, graph_name)
         .map_err(|error| format!("ShaclValidate: export live graph: {error}"))?;
@@ -261,6 +267,28 @@ fn load_shacl_data(
         graph.insert(triple);
     }
     Ok(graph)
+}
+
+/// An inline data graph with the engine's connector-surface stamps added
+/// (MEDULLA-TYPED-PACKS-R102.8): the shapes ask for the stamped identity of a
+/// tool, and an author never writes it, so the data is checked in the form the
+/// projection would store. A graph that authors a stamped property is refused.
+/// A graph with no connector-surface node is returned as it came.
+#[cfg(feature = "shacl")]
+fn stamp_authored_surface(
+    graph: medulla_rdf::oxrdf::Graph,
+) -> Result<medulla_rdf::oxrdf::Graph, String> {
+    let authored: Vec<_> = graph.iter().map(|triple| triple.into_owned()).collect();
+    let stamped =
+        medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::stamp_authored(
+            authored,
+        )
+        .map_err(|refusal| format!("{refusal} (ShaclValidate)"))?;
+    let mut out = medulla_rdf::oxrdf::Graph::new();
+    for triple in &stamped {
+        out.insert(triple);
+    }
+    Ok(out)
 }
 
 /// The `ShaclValidate` wire body of an engine SHACL report.
@@ -357,9 +385,9 @@ pub(super) async fn handle_shex_validate(
     let report = medulla_shex::validate(&schema, &data, &map);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::ShexValidate>(
-            shex_report_wire(report),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::reasoning::ShexValidate,
+        >(shex_report_wire(report)),
     )
 }
 
@@ -502,8 +530,8 @@ mod graph_schema_shapes_tests {
     use std::sync::Arc;
 
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     #[test]
     fn omitted_and_empty_shapes_use_the_same_composed_graph_schema() {
@@ -593,8 +621,8 @@ mod served_shapes_tests {
     use medulla_query_types::wire::{Op, Plan, ShapeKeep};
 
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     const SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
                           @prefix ex: <http://example/> .\n\
@@ -640,7 +668,8 @@ mod served_shapes_tests {
         let view = core.analysis_snapshot();
         let semantic = medulla_semantic_index::semantic::SemanticStore::new();
         let shapes = ServedShapes::new(&core);
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic).with_shape_source(&shapes);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic)
+            .with_shape_source(&shapes);
         let plan = Plan::new(vec![
             Op::SparqlBgp {
                 query: "SELECT ?p WHERE { ?p a <http://example/Person> }".into(),

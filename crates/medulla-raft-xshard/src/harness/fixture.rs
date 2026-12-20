@@ -18,9 +18,13 @@ pub type Backend = Arc<dyn PersistenceBackend>;
 
 /// Open the authoritative test backend used by the Raft harnesses.
 pub fn open_backend(dir: &str) -> Result<Backend, String> {
-    RedbBackend::open(dir.to_string(), 4096)
-        .map(|backend| Arc::new(backend) as Backend)
-        .map_err(|error| format!("open redb {dir}: {error}"))
+    RedbBackend::open_with_crypto(
+        dir.to_string(),
+        4096,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .map(|backend| Arc::new(backend) as Backend)
+    .map_err(|error| format!("open redb {dir}: {error}"))
 }
 
 /// Create a fresh authoritative backend for a named harness scenario.
@@ -86,9 +90,14 @@ pub fn open_backend_with_shards(
     max_nodes: usize,
     shards: usize,
 ) -> Result<Backend, String> {
-    RedbBackend::open_with_shards(dir.to_string(), max_nodes, shards)
-        .map(|backend| Arc::new(backend) as Backend)
-        .map_err(|error| format!("open redb {dir}: {error}"))
+    RedbBackend::open_with_shards_and_crypto(
+        dir.to_string(),
+        max_nodes,
+        shards,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .map(|backend| Arc::new(backend) as Backend)
+    .map_err(|error| format!("open redb {dir}: {error}"))
 }
 
 /// Create a unique, empty temporary directory for a harness scenario.
@@ -112,7 +121,7 @@ pub fn add_node_slice(
     crate::cross_shard_txn::GraphSlice {
         graph_name: graph.to_string(),
         graph_fname: medulla_kernel::persist::sanitize(graph),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         methods: vec![medulla_protocol_types::protocol::Method::AddNode {
             node_id: node.to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": node}))
@@ -124,6 +133,11 @@ pub fn add_node_slice(
 }
 
 /// Wait for an asynchronous harness condition with an explicit polling cadence.
+// Harness-contract allow: `wait_until` is a public fixture; its sole caller is a
+// `cfg(test)` site that maps the unit `Err` to a String. A `bool` return would
+// ripple the public fixture signature, and a dedicated error type would
+// over-engineer harness code — so the unit error stays, allow-scoped here.
+#[allow(clippy::result_unit_err)]
 pub async fn wait_until<F, Fut>(timeout: Duration, mut predicate: F) -> Result<(), ()>
 where
     F: FnMut() -> Fut,

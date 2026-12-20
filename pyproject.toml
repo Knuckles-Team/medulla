@@ -71,6 +71,11 @@ test = [
     # MEDULLA-ENGINE-PARITY-R019.3: seeds the outside PostgreSQL table of the federated
     # join pushdown test (`tests/test_external_source_boundary.py`).
     "psycopg[binary]>=3.2",
+    # MEDULLA-UNIFIED-DATA-PLANE-R038.3.6, MEDULLA-CQ-CONN-R067.5: the `pg_source` and
+    # `outside_postgres_dsn` fixtures run a PostgreSQL 16 server from this wheel under
+    # their own temp dir (`tests/_postgres_server.py`); the build hosts have no container
+    # runtime.
+    "pixeltable-pgserver>=0.7.2",
 ]
 owl = [
     "pyoxigraph>=0.5.11",
@@ -244,6 +249,9 @@ include = [
     # in-tree PEP 517 backend and the helper it imports (scripts/inject_numeric_kernel.py).
     { path = "build_backend.py", format = "sdist" },
     { path = "scripts/configure_rust_path_remap.py", format = "sdist" },
+    # normalize_wheel_build_paths reads the prebuilt-library pin through this helper.
+    { path = "scripts/fetch_duckdb_lib.py", format = "sdist" },
+    { path = "scripts/duckdb-pin.toml", format = "sdist" },
     { path = "scripts/inject_numeric_kernel.py", format = "sdist" },
     { path = "scripts/inject_ontology.py", format = "sdist" },
     { path = "scripts/normalize_wheel_build_paths.py", format = "sdist" },
@@ -277,30 +285,44 @@ guard_files = [".mergequeue.yaml", ".config/pre-commit.yaml"]
 name = "contract"
 units = [
   "medulla-agent-types",
+  "medulla-agent-graph-types",
   "medulla-capabilities",
   "medulla-catalog-source-types",
   "medulla-catalog-types",
   "medulla-decision-outcome-types",
   "medulla-decision-policy-types",
   "medulla-decision-program-types",
+  "medulla-decision-friction",
   "medulla-decision-statistical-types",
+  "medulla-decision-knowledge-flag",
   "medulla-decision-types",
+  "medulla-decision-run-types",
   "medulla-finance-types",
   "medulla-identity-core-types",
+  "medulla-identity-core-types-relations",
+  "medulla-identity-core-types-store",
   "medulla-identity-types",
   "medulla-index-types",
   "medulla-ingestion-types",
   "medulla-method-codec",
   "medulla-modality",
   "medulla-mutation-types",
+  "medulla-mutation-types-harness-metrics",
   "medulla-protocol-types",
+  "medulla-protocol-types-result-contract",
+  "medulla-protocol-types-debezium-bridge",
+  "medulla-protocol-types-tests",
   "medulla-query-types",
   "medulla-result-types",
+  "medulla-result-freshness",
   "medulla-source-types",
+  "medulla-source-types-machine",
   "medulla-types",
+  "medulla-types-contract",
   "medulla-version",
   "medulla-vocab",
   "medulla-work-types",
+  "medulla-work-types-orchestration",
   "medulla-workspace-hack",
 ]
 
@@ -323,6 +345,7 @@ units = [
   "medulla-decision-records",
   "medulla-decision-stats",
   "medulla-decision-stats-records",
+  "medulla-decision-adapter",
   "medulla-document",
   "medulla-finance",
   "medulla-finance-market",
@@ -331,6 +354,8 @@ units = [
   "medulla-ingest",
   "medulla-lake",
   "medulla-numeric",
+  "medulla-numeric-business",
+  "medulla-numeric-risk",
   "medulla-observe",
   "medulla-packs",
   "medulla-parity",
@@ -362,15 +387,23 @@ units = [
 name = "storage"
 units = [
   "medulla-ann-codes",
+  "medulla-ann-codes-tests",
+  "medulla-semantic-index-service",
   "medulla-direct-state",
   "medulla-durable",
   "medulla-kvcache",
   "medulla-query-cache",
   "medulla-statechart",
   "medulla-storage",
+  "medulla-storage-backend-spec",
   "medulla-storage-owner",
+  "medulla-storage-recovery",
+  "medulla-storage-schema",
+  "medulla-storage-tests",
   "medulla-tables",
   "medulla-transaction",
+  "medulla-transaction-occ",
+  "medulla-transaction-tests",
 ]
 
 # The graph data model over storage, its isolation layer and the core engine facade.
@@ -378,7 +411,14 @@ units = [
 name = "graph-core"
 units = [
   "medulla-core",
+  "medulla-core-vocabulary",
+  "medulla-core-lifecycle",
+  "medulla-core-exchange",
   "medulla-graph-core",
+  "medulla-graph-core-tests",
+  "medulla-graph-neighborhood",
+  "medulla-graph-schema-sources",
+  "medulla-graph-durable-tier",
   "medulla-isolation",
 ]
 
@@ -389,11 +429,15 @@ units = [
   "medulla-compute",
   "medulla-compute-assemble",
   "medulla-cypher",
+  "medulla-edge-index",
   "medulla-epistemic",
   "medulla-exec",
+  "medulla-exec-incremental",
   "medulla-federation",
+  "medulla-federation-engine",
   "medulla-finance-quant",
   "medulla-graph-algos",
+  "medulla-graph-community",
   "medulla-graphql",
   "medulla-jobs",
   "medulla-kernel",
@@ -402,20 +446,29 @@ units = [
   "medulla-enrich",
   "medulla-nlq",
   "medulla-plan",
+  "medulla-plan-uql",
+  "medulla-prover",
   "medulla-quantum-jobs",
   "medulla-quantum-workloads",
   "medulla-rdf",
+  "medulla-rdf-geosparql",
   "medulla-reasoner",
+  "medulla-reasoner-datalog",
   "medulla-resource-store",
   "medulla-retrieval",
   "medulla-shacl",
   "medulla-shex",
   "medulla-sql",
   "medulla-sql-lang",
+  "medulla-sql-system-catalog",
   "medulla-sql-udfs",
   "medulla-store",
   "medulla-store-apply",
   "medulla-table-store",
+  "medulla-table-scope",
+  "medulla-table-catalog",
+  "medulla-table-constraints",
+  "medulla-table-store-tests",
   "medulla-tensor",
   "medulla-tsdb",
   "medulla-uql",
@@ -428,11 +481,17 @@ units = [
 name = "service"
 units = [
   "medulla-persistence",
+  "medulla-persistence-auxiliary-stores",
+  "medulla-persistence-shardops",
+  "medulla-persistence-catalog-ledgers",
   "medulla-persistence-ops",
   "medulla-persistence-records",
   "medulla-raft",
+  "medulla-raft-command",
+  "medulla-raft-membership",
   "medulla-raft-xshard",
   "medulla-server-api",
+  "medulla-server-api-knob-config",
   "medulla-server-auth",
   "medulla-server-blob",
   "medulla-server-cdc",
@@ -447,24 +506,39 @@ units = [
 name = "handlers"
 units = [
   "medulla-h-admin",
+  "medulla-h-admin-content",
   "medulla-h-admin-schema",
+  "medulla-h-admin-tests",
   "medulla-h-compute",
   "medulla-h-decide",
+  "medulla-h-decide-commit",
   "medulla-h-decide-base",
+  "medulla-h-decide-families",
   "medulla-h-decide-family-tests",
+  "medulla-h-decide-family-served-tests",
   "medulla-h-decide-learning",
+  "medulla-h-decide-learning-stat-adapter",
   "medulla-h-decide-runlog",
+  "medulla-h-decide-runlog-policy-activation",
   "medulla-h-decide-served-tests",
+  "medulla-h-decide-served-stat-tests",
   "medulla-h-decide-stat-tests",
+  "medulla-h-decide-execution-answer-tests",
   "medulla-h-graph",
   "medulla-h-graph-gateway",
+  "medulla-h-graph-ops",
   "medulla-h-ingest",
+  "medulla-h-ingest-transcript",
   "medulla-h-ingest-repository",
+  "medulla-h-ingest-source",
+  "medulla-h-ingest-served",
   "medulla-h-jobs",
+  "medulla-h-jobs-executor-quality",
   "medulla-h-mining",
   "medulla-h-packs",
   "medulla-h-query",
   "medulla-h-query-read",
+  "medulla-h-query-read-explain-handlers",
   "medulla-h-retrieve",
   "medulla-h-sparql",
   "medulla-h-txn",
@@ -480,9 +554,12 @@ units = [
   "medulla-server",
   "medulla-server-consensus",
   "medulla-server-graph",
+  "medulla-server-graph-request-boundary",
+  "medulla-server-graph-served-methods",
   "medulla-server-identity",
   "medulla-server-router",
   "medulla-server-router-arms",
+  "medulla-server-router-arms-request-boundary",
 ]
 
 # Outer adapters: the facade package, the Python engine, the cross-crate test harnesses and the repository tooling (`cargo xtask`), which no crate depends on.
@@ -495,10 +572,13 @@ units = [
   "medulla-server-cluster-tests",
   "medulla-server-served-handler-tests",
   "medulla-server-served-tests",
+  "medulla-server-served-observability-tests",
+  "medulla-server-semantic-stage-tests",
   "medulla-served-test-harness",
   "medulla-server-store-tests",
   "medulla-sql-tests",
   "medulla-store-apply-tests",
+  "medulla-store-apply-development-lane-tests",
   "medulla-test-ambient-auth",
   "medulla-xtask",
 ]
@@ -518,6 +598,4 @@ paths = ["crates", "medulla", "tools"]
 languages = ["rust", "python"]
 # The generated Python mirror of the Rust types: each type in it has a Rust twin that the census reads.
 exclude = ["medulla/generated/**"]
-# Report mode: the full census prints on every run and the hook exits 0.
-# MEDULLA-CONTRACT-R063 clears the census and switches this to "blocking".
-mode = "staged"
+mode = "blocking"

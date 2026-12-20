@@ -42,6 +42,11 @@ pub mod ontology_slice;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod fact_explanation;
 
+/// The commit-time entailment maintainer of ontology-admitted batches
+/// (MEDULLA-INGEST-WORKER-R921.6).
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub mod entailment_maintainer;
+
 /// Competency checks of a proposed ontology (MEDULLA-INGEST-WORKER-R002.13).
 #[cfg(feature = "blob")]
 pub mod competency_check;
@@ -74,10 +79,6 @@ pub mod harness_session;
 /// Defect intake: a symptom lands on the defect of its signature (MEDULLA-SDLC-R003.3).
 pub mod defect_intake;
 pub mod gate_verdict;
-
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod source_ingestion;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]

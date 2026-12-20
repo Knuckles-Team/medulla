@@ -10,11 +10,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::graph::{
-    lift_v2_integrity_policy, GraphCore, GraphSchemaSources, GraphSnapshot, GraphTxn,
-    LegacyIntegrityPolicy,
-};
+use crate::graph::{GraphCore, GraphSnapshot, GraphTxn};
 use crate::protocol::Method;
+use medulla_graph_schema_sources::{
+    lift_v2_integrity_policy, GraphSchemaSources, LegacyIntegrityPolicy,
+};
 use medulla_semantic_index::semantic::SemanticStore;
 
 /// The algorithm tag for row deltas that carry schema-source updates.
@@ -652,9 +652,9 @@ mod tests {
         let mut sources = (*core.schema_sources()).clone();
         sources
             .attach_dynamic(
-                crate::graph::OPERATOR_SOURCE_ID.to_string(),
-                crate::graph::GraphSchemaSource::new(
-                    crate::graph::SchemaSourceOrigin::Operator,
+                medulla_graph_schema_sources::OPERATOR_SOURCE_ID.to_string(),
+                medulla_graph_schema_sources::GraphSchemaSource::new(
+                    medulla_graph_schema_sources::SchemaSourceOrigin::Operator,
                     Some(std::sync::Arc::from(shapes)),
                     None,
                     0,
@@ -818,7 +818,7 @@ mod tests {
         let before_snapshot = before.snapshot();
         let mut after_snapshot = before_snapshot.clone();
         after_snapshot.schema_sources =
-            std::sync::Arc::new(crate::graph::GraphSchemaSources::default());
+            std::sync::Arc::new(medulla_graph_schema_sources::GraphSchemaSources::default());
         let delta = GraphRowDelta::between(&before_snapshot, &after_snapshot).unwrap();
         let replay = GraphCore::from_snapshot(before_snapshot, 0).unwrap();
         delta.apply_to(&replay).unwrap();
@@ -845,7 +845,7 @@ mod tests {
             .schema_sources_update()
             .unwrap()
             .dynamic
-            .contains_key(crate::graph::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
 
         let unchanged = LegacyGraphRowDelta {
             schema_version: 2,

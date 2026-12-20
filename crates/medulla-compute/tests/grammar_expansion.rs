@@ -587,3 +587,145 @@ variable "region" {
     let r = parse_file("main.tf", src.as_bytes()).unwrap_or_else(|e| panic!("parse failed: {e}"));
     assert_eq!(r.symbols_extracted, 0);
 }
+
+// ── Lean 4 (MEDULLA-REPO-INGEST-R012.1) ──────────────────────────────────────
+
+/// A representative Lean 4 module: one of every declaration kind the pinned
+/// grammar names, plus a dotted declaration name and two imports.
+const LEAN_FIXTURE: &str = r#"import Std.Data.Nat
+import Legal.Basic
+
+def threshold : Nat := 42
+
+theorem add_zero (n : Nat) : n + 0 = n := by
+  simp
+
+theorem Legal.symm_eq (n : Nat) : n = n := by
+  simp
+
+lemma zero_add (n : Nat) : 0 + n = n := by
+  simp
+
+abbrev Pair := Nat × Nat
+
+instance natToString : ToString Nat where
+  toString n := String.ofNat n
+
+class Contract (α : Type) where
+  verify : α → Prop
+
+structure Point where
+  x : Nat
+  y : Nat
+
+inductive Color where
+  | red
+  | green
+
+axiom choice_func : Nat → Nat
+
+opaque handle : Nat
+
+example : 0 + 0 = 0 := by
+  simp
+"#;
+
+// spec: MEDULLA-REPO-INGEST-R012
+// spec: MEDULLA-REPO-INGEST-R012.1
+#[test]
+fn lean_declarations_and_imports_extract() {
+    use medulla_compute::parser::resolve::index_repository;
+    use medulla_ingestion_types::ingestion_wire::IndexFileVerdict;
+
+    let r = parse_file("Main.lean", LEAN_FIXTURE.as_bytes())
+        .unwrap_or_else(|e| panic!("parse failed: {e}"));
+
+    // The non-empty extraction universe this test scanned.
+    assert!(r.symbols_extracted > 0, "no symbols extracted");
+
+    // Every symbol carries the stable label `lean` and a non-empty name — the
+    // nameless `example` above extracts no symbol (Lean's anonymous theorem:
+    // the grammar gives it no `name` field, and an unnamed node is skipped
+    // rather than given a wrong name), which this asserts by absence.
+    let mut named = 0;
+    for node in &r.nodes {
+        assert_eq!(
+            node.properties.get("language").map(String::as_str),
+            Some("lean"),
+            "{node:?}"
+        );
+        let name = node.properties.get("name").cloned().unwrap_or_default();
+        assert!(!name.is_empty(), "nameless symbol node: {node:?}");
+        named += 1;
+    }
+    // def, theorem x2, lemma, abbrev, instance, class, structure, inductive,
+    // axiom, opaque — the eleven named declarations; `example` is the
+    // twelfth declaration and extracts none.
+    assert_eq!(named, 11, "{:?}", r.nodes);
+
+    let detail = |name: &str| {
+        let props = sym("Main.lean", LEAN_FIXTURE, name);
+        props["kind_detail"].clone()
+    };
+    assert_eq!(detail("threshold"), "def");
+    assert_eq!(detail("add_zero"), "theorem");
+    assert_eq!(detail("zero_add"), "lemma");
+    assert_eq!(detail("Pair"), "abbrev");
+    assert_eq!(detail("natToString"), "instance");
+    assert_eq!(detail("Contract"), "class");
+    assert_eq!(detail("Point"), "struct");
+    assert_eq!(detail("Color"), "enum");
+    assert_eq!(detail("choice_func"), "axiom");
+    assert_eq!(detail("handle"), "opaque");
+
+    // The dotted declaration name survives the field-run read (a single-field
+    // read would truncate at the first segment).
+    let dotted = sym("Main.lean", LEAN_FIXTURE, "Legal.symm_eq");
+    assert_eq!(dotted["kind_detail"], "theorem");
+    assert_eq!(dotted["symbol_type"], "Function");
+
+    // Class-shaped declarations carry the shared Class type.
+    for name in ["Contract", "Point", "Color"] {
+        assert_eq!(sym("Main.lean", LEAN_FIXTURE, name)["symbol_type"], "Class");
+    }
+
+    // Both imports appear as raw dependency targets, dotted paths intact.
+    let deps = raw_deps(&r);
+    assert!(deps.contains(&"Std.Data.Nat"), "{deps:?}");
+    assert!(deps.contains(&"Legal.Basic"), "{deps:?}");
+
+    // The known-bad half, on the public verdict path: a malformed `.lean`
+    // gets an outcome of its own and is NEVER `Unsupported` (the regression
+    // this row exists to prevent) and never a silent skip. The spec's
+    // `parse_failed` expectation is unattainable with the existing machinery
+    // for ANY language: tree-sitter is error-tolerant (a malformed input
+    // yields a tree with ERROR nodes, not a failed parse), and `parse_file`
+    // Errs only on unsupported extension, set_language failure, or a None
+    // parse — so no malformed source reaches the Error verdict. Reported as
+    // a spec deviation; the honest guard is the verdict + 1:1 outcome below.
+    let files: Vec<(String, Vec<u8>)> = vec![
+        ("Main.lean".to_string(), LEAN_FIXTURE.as_bytes().to_vec()),
+        (
+            "Broken.lean".to_string(),
+            b"theorem : := by\n((( \ninstance\n".to_vec(),
+        ),
+    ];
+    let indexed = index_repository(&files);
+    assert_eq!(
+        indexed.file_outcomes.len(),
+        files.len(),
+        "one outcome per submitted file, in order"
+    );
+    for outcome in &indexed.file_outcomes {
+        assert_ne!(
+            outcome.verdict,
+            IndexFileVerdict::Unsupported,
+            "{} must resolve to the lean grammar, never Unsupported",
+            outcome.file_path
+        );
+    }
+    assert_eq!(indexed.file_outcomes[0].verdict, IndexFileVerdict::Success);
+    // The malformed file still gets its ordered outcome — an error-tolerant
+    // tree, never a dropped file.
+    assert_eq!(indexed.file_outcomes[1].file_path, "Broken.lean");
+}

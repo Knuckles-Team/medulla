@@ -40,6 +40,7 @@ use spargebra::{Query, SparqlParser};
 mod expression;
 mod path;
 mod pattern;
+pub mod reach;
 mod terms;
 
 /// One SELECT solution: variable name (no `?`/`$` sigil) → bound term.
@@ -101,7 +102,10 @@ pub fn eval_select(
     pattern::eval_pattern(&ctx, &pattern, &init)
 }
 
-fn parse_prefixed(query_text: &str, prefixes: &[(String, String)]) -> Result<Query, String> {
+pub(super) fn parse_prefixed(
+    query_text: &str,
+    prefixes: &[(String, String)],
+) -> Result<Query, String> {
     let mut text = String::new();
     for (p, ns) in prefixes {
         text.push_str("PREFIX ");

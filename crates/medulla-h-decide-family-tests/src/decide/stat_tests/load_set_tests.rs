@@ -4,11 +4,11 @@
 //! for the asking tenant only, every refusal is typed and names what is
 //! missing, and every chosen component carries its own premise.
 
+use super::*;
 use medulla_decision_outcome_types::decision::load_set::AgentCandidate;
-use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
+use medulla_decision_run_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use medulla_h_decide_base::decide::stat_load_set::LoadSetRead;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,

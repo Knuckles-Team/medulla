@@ -13,7 +13,7 @@
 //! the identical apply-time write with the identical field values), so every
 //! node's LOCAL copy of this store converges to hold every OTHER node's row too —
 //! replication via re-execution, not byte-shipping. This is the exact mechanism
-//! [`super::tenant_catalog::TenantCatalog`] already uses for M3 placements; this
+//! [`medulla_persistence_shardops::tenant_catalog::TenantCatalog`] already uses for M3 placements; this
 //! store mirrors its shape closely.
 //!
 //! Deliberately NOT graph nodes (placement's O(N) full-catalog-scan lesson,
@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 
 use medulla_kernel::lock_recovery::{LockRecovery, WriteRecovery};
+use medulla_persistence_shardops::durable_stores::NODE_INFO_PHYSICAL_STORE;
 use redb::{ReadableTable, ReadableTableMetadata, TableDefinition};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,7 +44,6 @@ const MAX_NODE_INFO_ENTRIES: usize = 4_096;
 const MAX_NODE_INFO_FIELD_BYTES: usize = 4 * 1024;
 const MAX_CERTIFICATE_ID_BYTES: usize = 512;
 
-pub(crate) const NODE_INFO_PHYSICAL_STORE: &str = "epistemic-graph:node-info";
 const NODE_INFO_SCOPE_RESOURCE: &str = "node-info";
 const NODE_INFO_SCOPE_INCARNATION: &str = "node-info:v1";
 
@@ -307,7 +307,7 @@ fn load_node_info_metadata(
 ///
 /// Thread-safe (an internal `RwLock`): `all`/`get` read the in-memory cache while
 /// `upsert` writes through to the durable table when backed. Mirrors
-/// [`super::tenant_catalog::TenantCatalog`]'s in-memory-cache-over-an-own-file
+/// [`medulla_persistence_shardops::tenant_catalog::TenantCatalog`]'s in-memory-cache-over-an-own-file
 /// shape — infrequent, small, cluster-wide admin state, not the K-way sharded
 /// group-commit writer's hot path.
 pub struct NodeInfoStore {

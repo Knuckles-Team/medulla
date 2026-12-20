@@ -4,6 +4,7 @@ use medulla_decision_outcome_types::{
     current_plan::CurrentPlanPublished, current_plan::CurrentPlanSnapshot,
     current_plan::PublishCurrentPlanRequest,
 };
+use medulla_types_contract::contract::canonical_json_bytes;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 pub const CURRENT_PLANS: redb::TableDefinition<(&str, &str), &[u8]> =
@@ -21,9 +22,9 @@ struct StoredPlan {
 }
 
 pub fn live(row: &Row, worker: &str, epoch: u64, token: u64, now_ms: u64) -> bool {
-    medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(property_string(
-        row, "status",
-    )) && row.get("lease_epoch").and_then(serde_json::Value::as_u64) == Some(epoch)
+    medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
+        property_string(row, "status"),
+    ) && row.get("lease_epoch").and_then(serde_json::Value::as_u64) == Some(epoch)
         && row.get("fencing_token").and_then(serde_json::Value::as_u64) == Some(token)
         && property_string(row, "lease_owner") == worker
         && !worker.is_empty()
@@ -73,9 +74,12 @@ pub fn publish(
             .as_ref()
             .and_then(|old| old.snapshot.task_plan.clone());
     }
-    let digest = hex::encode(Sha256::digest(
-        serde_json::to_vec(&resolved).map_err(|e| e.to_string())?,
-    ));
+    // A plan call's `arguments` is a `serde_json::Value` that keeps its writer's key order under
+    // `preserve_order`; the canonical form sorts every depth so the receipt digest follows
+    // the content.
+    let digest = hex::encode(Sha256::digest(canonical_json_bytes(
+        &serde_json::to_value(&resolved).map_err(|e| e.to_string())?,
+    )));
     let stored = StoredPlan {
         snapshot: resolved.snapshot,
         worker_id: request.worker_id.clone(),

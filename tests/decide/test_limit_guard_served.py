@@ -16,11 +16,11 @@ import uuid
 from typing import Any
 
 import pytest
-from _decision_resident_fixture import publication, publish
+from _decision_resident_fixture import publication
 from conftest import TEST_TENANT, request_context
+from test_ranked_decide_served import _options, _publish_head
 
 from medulla import decision_client as dc
-from medulla import decision_stat as ds
 from medulla.client import MedullaClient
 from medulla.decision import policy_digest
 
@@ -83,7 +83,10 @@ def _action(observed: int, requested: int | None = None) -> dict[str, Any]:
 
 
 async def _decide(
-    schema: dict[str, Any], policy: dict[str, Any], action: dict[str, Any] | None
+    schema: dict[str, Any],
+    head: dict[str, Any],
+    policy: dict[str, Any],
+    action: dict[str, Any] | None,
 ) -> dict[str, Any]:
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
@@ -102,12 +105,14 @@ async def _decide(
         )
         request = dc.decide_request(
             TEST_TENANT,
-            ("limit.guard", "path_preference", "ordinary"),
-            dc.declared([dc.DeclaredOption("option-a", numbers={"score": 0})]),
+            ("limit.guard", "rank", "ordinary"),
+            _options({"opt-a": 0, "opt-b": 0, "opt-c": 0}),
             schema,
+            head=head,
             policy=policy,
             params=params,
         )
+        request["belief_as_of"] = []
         payload = await dc.DecisionClient(client=client).decide(request)
     finally:
         await client.close()
@@ -117,37 +122,37 @@ async def _decide(
 def _code(record: dict[str, Any]) -> str:
     outcome = record["outcome"]
     assert outcome["outcome"] == "abstained", outcome
-    return outcome["reasons"][0]["code"]
+    # An abstain reason is tagged by its snake_case variant (`limit_breach`).
+    return outcome["reasons"][0]["reason"].upper()
 
 
 # spec: MEDULLA-DECISION-ENGINE-R131.3
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R131.3")
 def test_breach_refuses(clean_graph):
     suffix = uuid.uuid4().hex[:8]
-    schema = publish(
-        clean_graph,
-        f"r131-3-schema-{suffix}",
-        "feature_schema",
-        ds.feature_schema_body([ds.feature("score", ds.number("score"))]),
-    )
+    # A ranked question over a fitted head answers advisory on its own, so the
+    # limit stage is the only thing that can withhold it.
+    schema, head = _publish_head(clean_graph)
     policy = {
         "policy": "pinned",
         "component": _publish_policy(clean_graph, f"r131-3-policy-{suffix}"),
     }
 
-    inside = asyncio.run(_decide(schema, policy, _action(10_000)))
+    inside = asyncio.run(_decide(schema, head, policy, _action(10_000)))
     assert inside["outcome"]["outcome"] == "advisory", inside["outcome"]
 
-    breach = asyncio.run(_decide(schema, policy, _action(10_001)))
+    breach = asyncio.run(_decide(schema, head, policy, _action(10_001)))
     assert _code(breach) == "LIMIT_BREACH"
     assert any(p["subject"] == f"limit:{RULE}" for p in breach["premises"])
 
     # A request bound tightens the policy bound; it cannot loosen it.
-    tight = asyncio.run(_decide(schema, policy, _action(6_000, requested=5_000)))
+    tight = asyncio.run(_decide(schema, head, policy, _action(6_000, requested=5_000)))
     assert _code(tight) == "LIMIT_BREACH"
-    loose = asyncio.run(_decide(schema, policy, _action(12_000, requested=50_000)))
+    loose = asyncio.run(
+        _decide(schema, head, policy, _action(12_000, requested=50_000))
+    )
     assert _code(loose) == "LIMIT_BREACH"
 
     # No action param: the policy's limits check nothing.
-    none = asyncio.run(_decide(schema, policy, None))
+    none = asyncio.run(_decide(schema, head, policy, None))
     assert none["outcome"]["outcome"] == "advisory", none["outcome"]

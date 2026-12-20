@@ -15,6 +15,13 @@
       "joinKey": "repo-2",
       "id": "github-cross_gitlab_api-2",
       "label": "lib"
+    },
+    {
+      "pullRequestUrl": "https://example.invalid/app/pull/9",
+      "closesTicket": "PROJ-9",
+      "joinKey": "repo-1",
+      "id": "github-cross_gitlab_api-3",
+      "label": "https://example.invalid/app/pull/9"
     }
   ]
 }

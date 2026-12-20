@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use medulla_finance_types::wire_finance::{FinanceRecord, FinanceRecordKind};
 use medulla_protocol_types::protocol::Method;
-use medulla_types::finance_accounting::FinancePerformanceCard;
+use medulla_types_contract::finance_accounting::FinancePerformanceCard;
 
 use medulla_served_test_harness::connector_pack_harness::{ok, Served, GRAPH, TENANT};
 

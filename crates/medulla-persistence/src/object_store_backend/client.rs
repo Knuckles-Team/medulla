@@ -1,7 +1,7 @@
 //! The object-store client, built from the spec's secret references
 //! (MEDULLA-OBJECT-STORAGE-BACKEND-R002.2).
 //!
-//! Each [`SecretRef`](medulla_storage::SecretRef) of an `object_store` spec
+//! Each [`SecretRef`](medulla_storage_backend_spec::SecretRef) of an `object_store` spec
 //! names one environment variable of the engine process; its value is the
 //! secret. The endpoint, bucket and root resolve first, the endpoint scheme is
 //! checked, and only then is the client built, so every refusal happens before
@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use medulla_storage::{SecretRef, StorageBackendSpec};
+use medulla_storage_backend_spec::{SecretRef, StorageBackendSpec};
 use object_store::aws::{AmazonS3Builder, S3ConditionalPut};
 use object_store::ObjectStore;
 

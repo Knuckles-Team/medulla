@@ -35,7 +35,11 @@ pub(super) fn open_import(
         let _configured_root = configured_root;
         let _name = name;
         let _max_bytes = max_bytes;
-        Err("SQLite file import requires descriptor containment support".to_string())
+        Err(format!(
+            "{}: SQLite file import requires descriptor containment support",
+            medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable
+                .as_str()
+        ))
     }
 }
 
@@ -113,7 +117,10 @@ fn open_root_path_after_check(
     _configured: &Path,
     _after_check: impl FnOnce(),
 ) -> Result<PinnedRoot, String> {
-    Err("SQLite file transfer requires descriptor containment support".to_string())
+    Err(format!(
+        "{}: SQLite file transfer requires descriptor containment support",
+        medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable.as_str()
+    ))
 }
 
 fn logical_filename(value: &str) -> Result<&str, String> {
@@ -190,7 +197,10 @@ fn pinned_file_len(file: &std::fs::File) -> Result<u64, String> {
 
 #[cfg(not(target_os = "linux"))]
 fn pinned_file_len(_: &std::fs::File) -> Result<u64, String> {
-    Err("SQLite file export requires descriptor containment support".to_string())
+    Err(format!(
+        "{}: SQLite file export requires descriptor containment support",
+        medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable.as_str()
+    ))
 }
 
 struct ExportTempGuard {
@@ -205,7 +215,11 @@ impl ExportTempGuard {
             std::os::fd::AsRawFd::as_raw_fd(&self.file)
         )));
         #[cfg(not(target_os = "linux"))]
-        Err("SQLite file export requires descriptor containment support".to_string())
+        Err(format!(
+            "{}: SQLite file export requires descriptor containment support",
+            medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable
+                .as_str()
+        ))
     }
 }
 
@@ -223,7 +237,10 @@ fn create_private_export_temp(root: &PinnedRoot) -> Result<ExportTempGuard, Stri
         Ok(ExportTempGuard { file })
     }
     #[cfg(not(target_os = "linux"))]
-    Err("SQLite file export requires descriptor containment support".to_string())
+    Err(format!(
+        "{}: SQLite file export requires descriptor containment support",
+        medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable.as_str()
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -266,7 +283,10 @@ fn install_export_after_sidecar_check(
 
 #[cfg(not(target_os = "linux"))]
 fn install_export(_: &ExportTempGuard, _: &ExportDestination) -> Result<(), String> {
-    Err("SQLite file export requires descriptor containment support".to_string())
+    Err(format!(
+        "{}: SQLite file export requires descriptor containment support",
+        medulla_types_contract::contract::ServerErrorCode::SqliteFileTransferUnavailable.as_str()
+    ))
 }
 
 #[cfg(target_os = "linux")]

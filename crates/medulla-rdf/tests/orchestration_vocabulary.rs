@@ -111,7 +111,7 @@ fn contradictory_parent_mutations_are_detected() {
 mod run_trace {
     use super::*;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_graph_core::graph::GraphSchemaSources;
+    use medulla_graph_schema_sources::GraphSchemaSources;
     use medulla_rdf::mapping::{load_triples, IriStore};
     use medulla_rdf::sparql::{execute, Dataset, Projection, QueryOutcome};
 
@@ -535,7 +535,7 @@ mod vocabulary {
         );
         // The import closure has no cycle: orchestration imports nothing back.
         assert!(imports(ORCHESTRATION).is_empty());
-        medulla_graph_core::graph::GraphSchemaSources::default()
+        medulla_graph_schema_sources::GraphSchemaSources::default()
             .validate()
             .unwrap();
         consistent_with(FIXTURE);

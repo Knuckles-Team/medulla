@@ -29,19 +29,23 @@ from medulla import decision_stat as ds
 from medulla.client import MedullaClient
 
 SIGNATURE = "summarize-report"
+WEEKLY_SIGNATURE = "summarize-weekly"
+WEEKLY_PHRASING = "summarize the weekly report"
 
 
-def _trace(run_id: str, outcome: str, steps: int) -> dict[str, Any]:
+def _trace(
+    run_id: str, outcome: str, steps: int, signature: str = SIGNATURE
+) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "run_id": run_id,
-        "task_signature": SIGNATURE,
+        "task_signature": signature,
         "model_id": "model-1",
         "steps": [
             {
                 "index": index,
                 "kind": "tool_call",
-                "action_ref": f"tool:t{index}",
+                "action_ref": f"billing/t{index}",
                 "outcome": "ok",
                 "arguments": [
                     {"name": "title", "value": "weekly"},
@@ -203,6 +207,15 @@ def _phrased_record_op(
     return body
 
 
+def _fixed_phrasing_record_op(
+    trace: dict[str, Any], graph: str, node_id: str
+) -> dict[str, Any]:
+    body = _run_record_op(trace, graph, node_id)
+    body["record"]["phrasings"] = [{"text": WEEKLY_PHRASING}]
+    body["record"]["match_threshold_micros"] = 500_000
+    return body
+
+
 def _text_lookup(
     schema: dict[str, Any], graph: str, signature: str, text: str | None
 ) -> dict[str, Any]:
@@ -253,11 +266,19 @@ async def _paraphrase_journey(schema: dict[str, Any], graph: str) -> dict[str, A
                 _trace("run-p", "succeeded", 3), graph, "trace:run-p", 500_000
             )
         )
+        # A phrasing with no placeholder: the engine's embedder is the hash
+        # embedder, which scores equal text 1000000 (R135.16.6), so a request
+        # that states this phrasing exactly is the semantic hit.
+        await decision.log(
+            _fixed_phrasing_record_op(
+                _trace("run-w", "succeeded", 3, WEEKLY_SIGNATURE),
+                graph,
+                "trace:run-w",
+            )
+        )
         return {
             "semantic": await decision.decide(
-                _text_lookup(
-                    schema, graph, "another-task", "summarize the weekly report"
-                )
+                _text_lookup(schema, graph, "another-task", WEEKLY_PHRASING)
             ),
             "exact": await decision.decide(
                 _text_lookup(schema, graph, SIGNATURE, "summarize the monthly report")
@@ -276,6 +297,12 @@ def test_paraphrase_reuses_program(clean_graph):
     _write_trace_node(
         clean_graph, "r135-16-6:trace", "trace:run-p", _trace("run-p", "succeeded", 3)
     )
+    _write_trace_node(
+        clean_graph,
+        "r135-16-6:trace-w",
+        "trace:run-w",
+        _trace("run-w", "succeeded", 3, WEEKLY_SIGNATURE),
+    )
     schema = publish(
         clean_graph,
         "r135-16-6-schema",
@@ -286,9 +313,9 @@ def test_paraphrase_reuses_program(clean_graph):
 
     semantic = _match_from(result["semantic"])
     assert semantic["match_kind"] == "semantic"
-    assert semantic["task_signature"] == SIGNATURE
+    assert semantic["task_signature"] == WEEKLY_SIGNATURE
     assert len(semantic["steps"]) == 3
-    assert semantic["score_micros"] >= 500_000
+    assert semantic["score_micros"] == 1_000_000
 
     exact = _match_from(result["exact"])
     assert exact["match_kind"] == "exact"

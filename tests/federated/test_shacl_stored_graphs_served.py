@@ -16,6 +16,7 @@ import pytest
 from conftest import request_context, tenant_request_context
 
 from medulla.client import EngineResponseError, MedullaClient
+from medulla.generated.rdf_report import ShaclValidationReport
 
 SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix ex: <http://example/> .
@@ -47,6 +48,26 @@ async def _stored(admin: MedullaClient, tag: str, turtle: str) -> str:
     return graph
 
 
+def _verdicts(report: ShaclValidationReport) -> ShaclValidationReport:
+    """The report with each blank-node ``source_shape`` label read as one placeholder.
+
+    Every parsed document gets fresh blank-node identities, so the label of an
+    anonymous source shape differs per document; the report equality of R753.2 is
+    over the verdicts (the engine's own equality proof normalizes the label the
+    same way).
+    """
+    return report.model_copy(
+        update={
+            "results": [
+                result.model_copy(update={"source_shape": "_:anonymous"})
+                if result.source_shape.startswith("_:")
+                else result
+                for result in report.results
+            ]
+        }
+    )
+
+
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R753")
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R753.2")
 def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
@@ -70,8 +91,8 @@ def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
             )
             assert inline.conforms is False
             assert len(inline.results) == 1
-            assert by_name == inline
-            assert mixed == inline
+            assert _verdicts(by_name) == _verdicts(inline)
+            assert _verdicts(mixed) == _verdicts(inline)
 
             with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
                 await caller.rdf.validate_shacl(SHAPES, DATA, data_graph_name=data)

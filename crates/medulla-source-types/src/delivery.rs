@@ -6,8 +6,8 @@
 //! value never decodes; [`decode_delivery`] maps that to the stable refusal
 //! `DELIVERY_RECORD_INVALID`. Every record carries `schema_version`.
 
-use medulla_types::refusal_code::RefusalCode;
-use medulla_types::transition_refused::{
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -728,7 +728,7 @@ pub struct DeliveryFeedbackReceipt {
 #[serde(deny_unknown_fields)]
 pub struct DeliveryAnswer {
     pub delivery: Delivery,
-    pub stage: String,
+    pub stage: DeliveryStage,
 }
 
 /// `DeliveryStatus` and `DeliveryStop` name one delivery.
@@ -775,7 +775,7 @@ pub struct DeliveryListEntry {
     pub id: String,
     pub repo: String,
     pub slice_root: String,
-    pub stage: String,
+    pub stage: DeliveryStage,
     pub ended: Option<DeliveryOutcome>,
 }
 

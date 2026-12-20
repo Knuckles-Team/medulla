@@ -29,7 +29,7 @@ pub enum LaneDecision {
 /// (MEDULLA-ORCH-VOCAB-R813); terminality is derived from it, never stored beside it.
 #[derive(Debug, Clone)]
 pub struct LaneWorkItem {
-    pub status: medulla_work_types::work_item_machine::WorkItemStatus,
+    pub status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus,
     pub lease_expires_at_ms: u64,
     pub host_ref: String,
     pub resource_reservation_id: String,

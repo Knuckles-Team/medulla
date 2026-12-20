@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::PolicyRefusal;
-use medulla_types::{contract::Digest256, contract::OpaqueId, contract::ResourceId};
+use medulla_types_contract::{contract::Digest256, contract::OpaqueId, contract::ResourceId};
 
 /// How the elements of a referenced array are encoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

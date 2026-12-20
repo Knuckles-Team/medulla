@@ -75,7 +75,7 @@ fn receipt(canonical_id: &str, tenant: &str, sha: &str) -> Value {
 }
 
 fn refusals(
-    receipt: &medulla_source_types::source_ingestion::SourceIngestionReceipt,
+    receipt: &medulla_source_types_machine::source_ingestion::SourceIngestionReceipt,
 ) -> Vec<(String, String)> {
     receipt
         .papers

@@ -1,7 +1,7 @@
 //! medulla-decision-statistical-types: Decision ladder vocabulary: ResolutionKind, evidence classes, decision requests, answers and revision records.
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: decision-engine (new or changed types).
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: decision-engine (new or changed types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -27,8 +27,6 @@ pub mod decision_fixtures;
 // MEDULLA-DECISION-ENGINE-R701.1 — failure records, patterns and gap topics.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod failure_patterns;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod knowledge_flag;
 /// Memory events and the topic table (MEDULLA-DECISION-ENGINE-R073.6).
 pub mod memory_events;
 #[allow(missing_docs)] // docs pending: reached across the crate split

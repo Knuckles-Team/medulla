@@ -5,7 +5,9 @@
 //! move strictly `open -> acknowledged -> resolved -> closed`. Served operations
 //! and durable storage are MEDULLA-DURABLE-KERNEL-R852.3 and later children.
 
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason, TransitionRefused};
+use medulla_types_contract::transition_refused::{
+    MachineState, TransitionRefusalReason, TransitionRefused,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -245,6 +247,25 @@ mod tests {
             after_resolve, other,
             "a resolved incident takes no anomalies"
         );
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R815.5
+    #[test]
+    fn open_acknowledge_moves_an_incident_to_acknowledged() {
+        let mut book = IncidentBook::default();
+        let id = book.ingest(&anomaly("svc:a", 0)).unwrap();
+        book.set_status(id, IncidentStatus::Acknowledged).unwrap();
+        assert_eq!(book.get(id).unwrap().status, IncidentStatus::Acknowledged);
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R815.5
+    #[test]
+    fn acknowledged_resolve_moves_an_incident_to_resolved() {
+        let mut book = IncidentBook::default();
+        let id = book.ingest(&anomaly("svc:a", 0)).unwrap();
+        book.set_status(id, IncidentStatus::Acknowledged).unwrap();
+        book.set_status(id, IncidentStatus::Resolved).unwrap();
+        assert_eq!(book.get(id).unwrap().status, IncidentStatus::Resolved);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R852.4

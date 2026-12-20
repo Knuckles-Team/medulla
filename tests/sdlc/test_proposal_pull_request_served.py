@@ -55,8 +55,9 @@ async def _open_proposal(client: Any, suffix: str) -> tuple[str, str]:
         },
         GRAPH,
     )
+    stored = await _node(client, record)
     compact = json.dumps(
-        properties, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        stored, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
     digest = framed_sha256(b"eg/ingest-readback/node/v1", [compact.encode()])
     proposal = {
@@ -142,7 +143,7 @@ async def test_accept_commits_and_a_failed_pull_request_is_a_typed_error(
         assert receipt["pull_request_error"]["code"] == "CONNECTOR_PORT_UNAVAILABLE"
         stored = await _node(client, third)
         assert stored["status"] == "approved"
-        assert stored["pull_request"] is None
+        assert "pull_request" not in stored
         assert stored["pull_request_error_code"] == "CONNECTOR_PORT_UNAVAILABLE"
 
         # A rejection opens no pull request and records none.

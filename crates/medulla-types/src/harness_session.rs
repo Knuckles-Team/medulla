@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The one manifest revision the engine reads.
 pub const HARNESS_SESSION_MANIFEST_REVISION: u32 = 1;
@@ -23,37 +23,11 @@ pub const SESSION_TRACE_UNKNOWN: &str = "SESSION_TRACE_UNKNOWN";
 pub const SESSION_CURSOR_STALE: &str = "SESSION_CURSOR_STALE";
 
 /// The properties a run trace digest leaves out: its class, tenant stamp and revision.
-const DIGEST_EXCLUDED: [&str; 3] = ["node_type", "tenant", "run_revision"];
-
-fn canonical_json(value: &Value, out: &mut String) {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            out.push('{');
-            for (index, key) in keys.into_iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                out.push_str(&Value::String(key.clone()).to_string());
-                out.push(':');
-                canonical_json(&map[key], out);
-            }
-            out.push('}');
-        }
-        Value::Array(items) => {
-            out.push('[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                canonical_json(item, out);
-            }
-            out.push(']');
-        }
-        other => out.push_str(&other.to_string()),
-    }
-}
+const DIGEST_EXCLUDED: [&str; 3] = [
+    "node_type",
+    crate::tenant_identity::NODE_TENANT_PROPERTY,
+    "run_revision",
+];
 
 /// The digest of a stored run trace: the lowercase hex SHA-256 of the canonical JSON (object
 /// keys sorted at every depth, no whitespace) of the node's property map with `node_type`,
@@ -65,8 +39,7 @@ pub fn run_trace_digest(properties: &Map<String, Value>) -> String {
         .filter(|(key, _)| !DIGEST_EXCLUDED.contains(&key.as_str()))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
-    let mut text = String::new();
-    canonical_json(&Value::Object(kept), &mut text);
+    let text = medulla_types_contract::contract::canonical_json(&Value::Object(kept));
     hex::encode(Sha256::digest(text.as_bytes()))
 }
 

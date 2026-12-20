@@ -12,7 +12,7 @@ use super::KernelMetrics;
 impl KernelMetrics {
     /// Bring the series up to the counts the refusal path holds.
     pub(super) fn sync_unclassified_refusals(&self) {
-        let current = medulla_protocol_types::protocol::unclassified_by_module();
+        let current = medulla_protocol_types_result_contract::support_04::unclassified_by_module();
         let mut synced = self.refusal_unclassified_synced.lock();
         for (module, total) in current {
             let seen = synced.entry(module.clone()).or_insert(0);

@@ -13,14 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use medulla_catalog_types::connector_pack::{pack_component_id, PackEntryKind};
+use medulla_decision_run_types::decision::jobs::RecordWindow;
+use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_decision_stats::decision::usage_guidance::ToolRate;
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_program_types::decision::usage_guidance::DEFAULT_USAGE_GUIDANCE_GRAPH,
     medulla_decision_program_types::decision::usage_guidance::USAGE_GUIDANCE_CONNECTOR_PARAM,
@@ -31,6 +31,7 @@ use {
 use super::stat_designation::{shared_capability_index, DesignationRuntime};
 use super::stat_support::invalid_parameter;
 use super::SharedState;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use {super::stat_log::aggregate_log, super::stat_log_reader::LogReader};
 
 const CP: &str = medulla_types::ontology_iri!("connector-pack#");

@@ -9,7 +9,7 @@
 //! description is `ClusterRunMachine` in `state-machines-v1.ttl`.
 
 use super::refusal::ClusterRefusal;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -230,7 +230,7 @@ impl State {
 /// One progress report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
-    pub state: &'static str,
+    pub state: State,
     pub step: u32,
     pub max_steps: u32,
     pub shift: f64,
@@ -320,7 +320,7 @@ impl<'a> ClusterRun<'a> {
         }
         self.last_report = Some(Instant::now());
         self.sink.report(&Progress {
-            state: self.state.name(),
+            state: self.state,
             step,
             max_steps: self.max_steps,
             shift,
@@ -461,7 +461,7 @@ mod tests {
 
     #[test]
     fn every_illegal_pair_is_refused_with_transition_refused() {
-        use medulla_types::transition_refused::TransitionRefusalReason;
+        use medulla_types_contract::transition_refused::TransitionRefusalReason;
         let mut refused_pairs = 0;
         for s in STATES {
             for e in EVENTS {
@@ -519,7 +519,7 @@ mod tests {
     impl ProgressSink for Rec {
         fn report(&self, p: &Progress) {
             if let Ok(mut v) = self.0.lock() {
-                v.push(p.state);
+                v.push(p.state.stored());
             }
         }
     }

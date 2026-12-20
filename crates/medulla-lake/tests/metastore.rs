@@ -20,7 +20,7 @@ use medulla_lake::metastore::{
     FileStats, LakeFileFormat, MetastoreCatalogSpec, MetastoreClient, MetastoreColumn,
     MetastoreError, MetastoreTable, PartitionInfo, TablePage,
 };
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 fn file(path: &str) -> FileStats {
     FileStats {

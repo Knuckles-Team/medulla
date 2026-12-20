@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from conftest import TEST_TENANT, request_context
 
-from medulla.client import MedullaClient
+from medulla.client import EngineResponseError, MedullaClient
 
 pytestmark = [
     pytest.mark.spec("MEDULLA-INGEST-WORKER-R001.4"),
@@ -48,26 +48,32 @@ async def _client() -> MedullaClient:
     )
 
 
-_REGISTERED: set[str] = set()
-
-
 async def _ensure_worker(client: MedullaClient, worker: str) -> None:
-    """A claim is admitted only for a worker the registry holds live (R604.3)."""
-    if worker in _REGISTERED:
-        return
-    await client._send(
-        "WorkerRegister",
-        {
-            "registration": {
-                "worker_id": worker,
-                "host_iri": "host:alpha",
-                "cores": 8,
-                "memory_bytes": 8 * 1024**3,
-                "lanes_supported": ["general"],
-            }
-        },
-    )
-    _REGISTERED.add(worker)
+    """A claim is admitted only for a worker the registry holds live (R604.3).
+
+    The registry (R074.2) is in-memory and leases are per worker: a live
+    identity cannot be overwritten (WORKER_ALREADY_REGISTERED) and an expired
+    one registers anew. The engine's lease, not this process's memory, is the
+    source of truth — the shared engine outlives this module and a single
+    heartbeat does not keep a lease alive across tests — so register
+    tolerantly and heartbeat on every call.
+    """
+    try:
+        await client._send(
+            "WorkerRegister",
+            {
+                "registration": {
+                    "worker_id": worker,
+                    "host_iri": "host:alpha",
+                    "cores": 8,
+                    "memory_bytes": 8 * 1024**3,
+                    "lanes_supported": ["general"],
+                }
+            },
+        )
+    except EngineResponseError as error:
+        if "WORKER_ALREADY_REGISTERED" not in str(error):
+            raise
     # Keep the lease alive for the rest of the module's tests.
     await client._send("WorkerHeartbeat", {"worker_id": worker})
 
@@ -97,11 +103,24 @@ async def test_duplicate_enqueue_is_one_task() -> None:
         assert again["queue"] == first["queue"]
         assert again["partition"] == first["partition"]
 
-        # Exactly one claimable task carries the receipt's id (the queue is shared with
-        # other tests of the tenant, so drain it and count the matches).
+        # Exactly one claimable task carries the receipt's id. Drain the shared
+        # queue with a second worker and ack every claim: a claim by the worker
+        # that holds a live lease returns that lease again (claim-response-loss
+        # recovery in claim_next_family), so draining with the lease-holding
+        # worker would renew one task forever instead of emptying the queue.
+        drain = f"ingest-worker-drain-{uuid.uuid4().hex[:6]}"
         claimed_ids: list[str] = []
-        while (claimed := await _claim(client, "ingest-worker-1")) is not None:
+        while (claimed := await _claim(client, drain)) is not None:
             claimed_ids.append(claimed["task_id"])
+            await client._send(
+                "TaskQueueAck",
+                {
+                    "task_id": claimed["task_id"],
+                    "worker_id": drain,
+                    "outcome": "Succeeded",
+                    "detail": "",
+                },
+            )
         assert claimed_ids.count(first["task_id"]) == 1
     finally:
         await client.close()
@@ -313,13 +332,19 @@ async def test_renewed_lease_is_not_redelivered() -> None:
                 "TaskQueueRenew",
                 {"task_id": task_id, "worker_id": worker, "lease_ms": 1_000},
             )
-        while (extra := await _claim(client, worker)) is not None:
+        # The lease-holding worker's next claim renews its own live lease
+        # (claim-response-loss recovery in claim_next_family), so the drain
+        # runs under a second worker: the target is Running under a live
+        # lease, hence not in the ready index, and every other claim is
+        # acked as the module's drains do.
+        drain = f"ingest-worker-drain-{uuid.uuid4().hex[:6]}"
+        while (extra := await _claim(client, drain)) is not None:
             assert extra["task_id"] != task_id
             await client._send(
                 "TaskQueueAck",
                 {
                     "task_id": extra["task_id"],
-                    "worker_id": worker,
+                    "worker_id": drain,
                     "outcome": "Succeeded",
                     "detail": "",
                 },

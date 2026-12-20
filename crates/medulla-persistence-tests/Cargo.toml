@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
+medulla-persistence-shardops = { path = "../medulla-persistence-shardops", features = ["test-support"] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -59,6 +60,9 @@ medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
 
 [features]
 cold-tier = ["medulla-persistence/cold-tier", "medulla-core/cold-tier", "medulla-graph-core/cold-tier"]

@@ -12,6 +12,7 @@ name = "medulla_served_test_harness"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
@@ -34,15 +35,19 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-server-router = { path = "../medulla-server-router" }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
-medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-h-retrieve = { path = "../medulla-h-retrieve" }
 tempfile = "3"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["test-support"] }
 
 [features]
 numeric = ["query", "medulla-server/numeric"]
@@ -50,7 +55,7 @@ obs = ["medulla-server-router/obs", "tsdb"]
 promql = ["medulla-server-router/promql", "obs"]
 modality-serving = ["medulla-server/modality-serving"]
 ann = ["medulla-server-router/ann", "medulla-server/ann"]
-ann-redb = ["medulla-ann-codes/ann-redb", "medulla-h-retrieve/ann-redb", "medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
+ann-redb = ["medulla-semantic-index-service/ann-redb", "medulla-h-retrieve/ann-redb", "medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
 blob = ["medulla-server-router/blob", "medulla-server/blob", "redb", "server", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "medulla-server-blob/blob"]
 cypher = ["medulla-server/cypher", "medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher"]
 datascience = ["medulla-server/datascience", "server"]

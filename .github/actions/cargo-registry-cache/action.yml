@@ -1,0 +1,40 @@
+name: Warm cargo registry and git caches
+description: >-
+  Restore the cargo registry and git caches keyed on the lockfile; on a miss, fetch every locked
+  crate at once and save the cache immediately, so the cache is written by the first job that
+  resolves a lockfile whether or not that job later passes. A job that fails its tests still
+  leaves a warm registry for every later job; no job waits out a stalled download.
+runs:
+  using: composite
+  steps:
+    - name: Restore the cargo registry and git caches
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: |
+          cargo-registry-${{ runner.os }}-
+    - name: Fetch every locked crate
+      id: fetch
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash -e {0}
+      run: |
+        if command -v cargo >/dev/null 2>&1; then
+          cargo fetch --locked
+          echo "fetched=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "cargo is not installed yet; the cache is restored only"
+        fi
+    - name: Save the warmed cargo registry and git caches
+      if: steps.fetch.outputs.fetched == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}

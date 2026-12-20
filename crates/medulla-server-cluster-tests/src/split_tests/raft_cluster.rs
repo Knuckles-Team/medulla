@@ -29,11 +29,13 @@ use openraft::BasicNode;
 use tokio::sync::RwLock;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::node::{self, StartedNode};
-use medulla_raft::raft::{NodeId, RaftRequest};
+use medulla_raft::raft::NodeId;
+use medulla_raft_command::request::RaftRequest;
 use medulla_raft_xshard::harness::cluster::fixture;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
@@ -214,7 +216,12 @@ fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<ServerState>>,
     request: medulla_protocol_types::protocol::Request,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = medulla_protocol_types::protocol::Response> + Send + 'a>,
+    Box<
+        dyn std::future::Future<
+                Output = medulla_protocol_types_result_contract::support_04::Response,
+            > + Send
+            + 'a,
+    >,
 > {
     let dispatched = medulla_server_router::dispatch::request_boundary::dispatch(state, request);
     Box::pin(dispatched)
@@ -266,14 +273,14 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-test",
                 graph,
                 &format!("cluster-write-{k}"),
                 k,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{k}"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"k": k}))
@@ -325,14 +332,14 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
         graph_name: graph.to_string(),
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-test",
             graph,
             "after-failover",
             n_writes,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: "after-failover".to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"post": true}))
@@ -391,7 +398,8 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use medulla_protocol_types::protocol::{Request, ResultPayload};
+    use medulla_protocol_types::protocol::Request;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::compute_verified_envelope_token;
     use medulla_server_auth::auth::VerifiedEnvelopeParams;
     use {
@@ -403,11 +411,6 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     const TEST_AGENT: &str = "cluster-members-wire-test-agent";
     const SECRET: &str = "raft-test"; // matches make_state's ServerState.auth_secret
     static NONCE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
-
-    let _auth_env = medulla_raft_xshard::harness::test_env::configure_auth_test_environment(
-        "tenant-shared",
-        "cluster-members-wire-auth",
-    );
 
     fn signed_request(id: u64, scopes: Vec<String>, method: Method) -> Request {
         let context = RequestContextClaims {
@@ -890,7 +893,7 @@ async fn default_startup_stays_single_group_unchanged() {
 
 mod placement_admin_wire_rpc {
     use super::*;
-    use medulla_protocol_types::protocol::{Response, ResultPayload};
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -1079,11 +1082,6 @@ mod placement_admin_wire_rpc {
     async fn placement_admin_wire_rpcs_move_data_across_a_real_three_node_cluster_body() {
         use medulla_direct_state::direct_state::DEFAULT_GROUP;
         const TARGET_GROUP: medulla_direct_state::direct_state::GroupId = 1;
-
-        let _auth_env = medulla_raft_xshard::harness::test_env::configure_auth_test_environment(
-            "tenant-shared",
-            "placement-wire-auth",
-        );
 
         let tmp = std::env::temp_dir().join(format!(
             "medulla-placement-wire-test-{}",
@@ -1288,7 +1286,7 @@ mod placement_admin_wire_rpc {
         // A-W1.2-2: the route response is the ADR-1 wire superset (extra
         // `endpoints` key); the canonical deny_unknown_fields DTO rejects it,
         // so the wire type is the ONLY correct reader for a route response.
-        let route: medulla_protocol_types::result_contract::cluster::PlacementRouteWire =
+        let route: medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire =
             match route_resp.result {
                 Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
                 other => panic!("expected a typed PlacementRouteWire, got {other:?}"),
@@ -1397,14 +1395,14 @@ fn make_log_entry(index: u64, term: u64, node_id: &str) -> EntryOf<medulla_raft:
             graph_name: "__commons__".to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-log-test",
                 "__commons__",
                 &format!("{term}:{index}:{node_id}"),
                 index,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: node_id.to_string(),
                     properties_msgpack: rmp_serde::to_vec_named(
@@ -1687,14 +1685,14 @@ async fn two_groups_one_node_commit_independently() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-group-test",
                 graph,
                 "first-write",
                 gid,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("{graph}-n1"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"g": graph}))
@@ -2423,14 +2421,14 @@ async fn multi_node_group_join_then_leader_rebalance() {
             graph_name: "graph7".to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-membership-test",
                 "graph7",
                 "joined-write",
                 gid,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: "joined-write".to_string(),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"ok": true}))
@@ -2697,7 +2695,7 @@ async fn wire_raft_add_learner_and_change_membership_resolve_through_dispatch() 
     // this whole body. READ guard: it excludes only a key MUTATOR, never another
     // opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -2716,7 +2714,6 @@ async fn wire_raft_add_learner_and_change_membership_resolve_through_dispatch() 
                 agent_id: TEST_AGENT,
                 nonce: "raft-admin",
                 idempotency: "raft-admin-request",
-                security_state: "medulla-raft-admin-wire-auth",
             },
         )
     }
@@ -2999,10 +2996,11 @@ async fn member_add_follows_the_current_leader_after_a_leader_change() {
 #[cfg(feature = "compute-dist")]
 mod dist_compute {
     use super::*;
-    use medulla_protocol_types::protocol::{DistAlgo, GraphType};
+    use medulla_protocol_types_result_contract::support_01::DistAlgo;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_raft_xshard::pregel;
     use medulla_result_types::compute_result::distributed::DistResult;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -3092,7 +3090,7 @@ mod dist_compute {
 
     async fn read_authority(state: &Arc<RwLock<ServerState>>) -> GraphReadAuthority {
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "pregel-test-authority",
             );
         let state = state.read().await;
@@ -3285,7 +3283,7 @@ mod dist_compute {
 #[cfg(feature = "compute-dist")]
 mod matview {
     use super::*;
-    use medulla_protocol_types::protocol::DistAlgo;
+    use medulla_protocol_types_result_contract::support_01::DistAlgo;
     use medulla_result_types::compute_result::distributed::DistResult;
     use medulla_server_api::api::persistence::MatView;
 
@@ -3345,7 +3343,7 @@ mod matview {
 /// against the sanitized storage hash.
 #[test]
 fn group_of_equals_durable_shard_index_under_production_ring() {
-    use medulla_persistence::redb_backend::shard_index;
+    use medulla_persistence_shardops::shard_layout::shard_index;
     use medulla_raft::raft::multi::GroupRouter;
 
     let mut names: Vec<String> = vec![
@@ -3395,7 +3393,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "w12-scale",
             graph,
             node_id,
@@ -3405,7 +3403,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         // The native command is AEAD-sealed with the node's server secret and unsealed at
         // apply; this MUST match `make_state_with_backend`'s `auth_secret` ("raft-test")
         // or apply fails "native Raft command authentication failed".
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(

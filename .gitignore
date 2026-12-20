@@ -180,3 +180,7 @@ specs/*/status.json
 /clients/js/medulla_method_codec.wasm
 /clients/go/method_body_vectors.json
 /clients/js/method_body_vectors.json
+
+# MEDULLA-CONTRACT-R083.1: the validation cycle's results store, captures and
+# nextest archives live here, keyed by tree SHA; they are a cache, never committed.
+.validate/

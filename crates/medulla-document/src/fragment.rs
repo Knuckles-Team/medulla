@@ -9,9 +9,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_modality::artifact::{EvidenceAddress, ModalityKind};
-pub use medulla_source_types::source_document::VisualUnit;
-pub use medulla_source_types::source_document::{visual_unit_id, VisualKind, VisualRegion};
-use medulla_types::contract::Digest256;
+use medulla_source_types_machine::source_document::VisualUnit;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 use crate::processing::ChunkSpan;
@@ -330,7 +329,8 @@ impl ReaderRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_ingestion::batch_kind::{
+    use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind};
+    use medulla_source_types_machine::source_ingestion::batch_kind::{
         Derivation, DerivedFragment, DerivedFragmentBatch, ModelProvenance,
     };
 

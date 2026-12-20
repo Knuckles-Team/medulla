@@ -15,7 +15,7 @@ pub const STORED_ALTERNATIVE: &str = "use stored graph names";
 /// The most bytes one inline RDF body may hold: the bytes of one stage chunk
 /// (knob `rdf_stage_chunk_max_bytes`).
 pub fn inline_body_limit_bytes() -> u64 {
-    crate::knob_config::knobs().rdf_stage_chunk_max_bytes
+    medulla_server_api_knob_config::knob_config::knobs().rdf_stage_chunk_max_bytes
 }
 
 /// The refusal of `kind`'s body of `bytes` bytes: the one builder the four entries share.
@@ -23,7 +23,7 @@ pub fn oversized_body_refusal(kind: &str, bytes: usize, limit: u64, alternative:
     format!(
         "{}: the {kind} body holds {bytes} bytes and the limit is {limit} bytes \
          (knob rdf_stage_chunk_max_bytes); {alternative}",
-        medulla_types::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
+        medulla_types_contract::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
     )
 }
 

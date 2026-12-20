@@ -36,10 +36,10 @@ use medulla_statechart::{Context, EventInput, StatechartDef, StatechartError, St
 use medulla_work_types::statechart::StatechartOp;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Bounded decode limits for a submitted `StatechartDef` MessagePack blob — the same
 /// belt-and-braces shape `jobs.rs` applies to `ProgramOptimize` request payloads.
@@ -99,11 +99,11 @@ pub async fn handle(
 
     let result = match op {
         StatechartOp::Define { def_msgpack } => op_define(&store, &def_msgpack)
-            .and_then(declared::<medulla_protocol_types::result_contract::coordination::StatechartDefine>),
+            .and_then(declared::<medulla_protocol_types_result_contract::result_contract::coordination::StatechartDefine>),
         StatechartOp::Instantiate { def_id, context } => op_instantiate(
             &store, req_id, authority, &def_id, context,
         )
-        .and_then(declared::<medulla_protocol_types::result_contract::coordination::StatechartInstantiate>),
+        .and_then(declared::<medulla_protocol_types_result_contract::result_contract::coordination::StatechartInstantiate>),
         StatechartOp::SendEvent {
             instance_id,
             event,
@@ -118,11 +118,11 @@ pub async fn handle(
             payload,
             expected_version,
         )
-        .and_then(declared::<medulla_protocol_types::result_contract::coordination::StatechartSendEvent>),
+        .and_then(declared::<medulla_protocol_types_result_contract::result_contract::coordination::StatechartSendEvent>),
         StatechartOp::GetState { instance_id } => op_get_state(&store, tenant, actor, &instance_id)
-            .and_then(declared::<medulla_protocol_types::result_contract::coordination::StatechartGetState>),
+            .and_then(declared::<medulla_protocol_types_result_contract::result_contract::coordination::StatechartGetState>),
         StatechartOp::List { def_id } => op_list(&store, tenant, actor, def_id.as_deref())
-            .and_then(declared::<medulla_protocol_types::result_contract::coordination::StatechartList>),
+            .and_then(declared::<medulla_protocol_types_result_contract::result_contract::coordination::StatechartList>),
     };
 
     match result {
@@ -135,7 +135,7 @@ pub async fn handle(
 /// so an engine answer that drifts from the declared projection is refused.
 fn declared<M>(value: serde_json::Value) -> Result<ResultPayload, String>
 where
-    M: medulla_protocol_types::result_contract::MethodResult,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult,
     M::Body: serde::de::DeserializeOwned,
 {
     let body = serde_json::from_value::<M::Body>(value).map_err(|error| {
@@ -206,7 +206,8 @@ fn op_instantiate(
         .map_err(|error| match error {
             StatechartError::NotFound(_) => format!(
                 "{}: statechart definition '{def_id}' is not registered",
-                medulla_types::contract::ServerErrorCode::InstanceDefinitionUnregistered.as_str()
+                medulla_types_contract::contract::ServerErrorCode::InstanceDefinitionUnregistered
+                    .as_str()
             ),
             other => other.to_string(),
         })?;
@@ -248,7 +249,7 @@ fn op_send_event(
                     .join(", ");
                 format!(
                     "{}: instance '{instance_id}' in state '{state}' has no transition on event '{event_name}'",
-                    medulla_types::contract::ServerErrorCode::StatechartNoTransition.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::StatechartNoTransition.as_str()
                 )
             }
             other => other.to_string(),
@@ -336,7 +337,7 @@ mod tests {
     /// `sql_tables.rs`'s own test helper of the same shape.
     fn authority(actor: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 actor, tenant,
             ),
         )

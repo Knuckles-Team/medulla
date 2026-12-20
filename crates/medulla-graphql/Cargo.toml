@@ -40,7 +40,7 @@ name = "medulla_graphql"
 # excludes `graphql` entirely, so `sha2` never enters the Pi tree). `hardening` pulls
 # `sha2` for the APQ sha256 digest. Build a hardening-free surface with `--no-default-features`.
 default = ["federation", "hardening", "crossmodal"]
-federation = ["medulla-exec/federation", "medulla-plan?/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-uql?/federation"]
+federation = ["medulla-exec/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-uql?/federation"]
 hardening = ["dep:sha2"]
 # MEDULLA-379/380/381 — the GraphQL CROSS-MODAL transaction seam. Default-ON so it rides into
 # the facade's `graphql`/`node`/`full` tiers via the facade's default-features pull
@@ -51,12 +51,12 @@ hardening = ["dep:sha2"]
 # Build a cross-modal-free surface with `--no-default-features`. The facade enables
 # `crossmodal-tsdb` from its tsdb-bearing GraphQL tier and owns the sole authoritative
 # `commitTransaction` path (see crossmodal.rs module docs).
-crossmodal = ["dep:medulla-uql", "medulla-uql/query", "dep:medulla-plan", "medulla-plan/query", "medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql"]
+crossmodal = ["dep:medulla-uql", "medulla-uql/query", "medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql"]
 # MEDULLA-381 — the tsdb leg of the cross-modal seam: `addMeasurement` staging + the in-txn
 # `medulla_plan::StagedSeries` read-your-own-writes overlay (CONCEPT:MEDULLA-374 parity). Pulls
 # `medulla-plan/timeseries` (→ medulla-tsdb). Default-OFF (parity with the facade's `tsdb`-gated
 # measurement staging); enabled by the facade's tsdb tier.
-crossmodal-tsdb = ["crossmodal", "medulla-plan/timeseries", "medulla-exec/timeseries"]
+crossmodal-tsdb = ["crossmodal", "medulla-exec/timeseries"]
 
 [dependencies]
 medulla-uql = { path = "../medulla-uql", optional = true }
@@ -67,7 +67,6 @@ medulla-core = { path = "../medulla-core" }
 # `PlanCtx`, `StagedSeries`) — the SAME machinery `run_unified` wraps. Optional + gated by
 # `crossmodal` (which enables `medulla-plan/query`, where the unified executor lives);
 # `crossmodal-tsdb` adds `medulla-plan/timeseries` for the in-txn `StagedSeries` overlay.
-medulla-plan = { path = "../medulla-plan", optional = true }
 # MEDULLA-379: SPARQL CONSTRUCT evaluation (`execute`) + `INSERT DATA` lowering
 # (`insert_data_triples`) + the RDF term model (`oxrdf`, `mapping::literal_to_cell`).
 # Optional + gated by `crossmodal` (pulls `medulla-rdf/sparql`).
@@ -87,6 +86,7 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-cypher = { path = "../medulla-cypher", features = ["cypher"] }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]

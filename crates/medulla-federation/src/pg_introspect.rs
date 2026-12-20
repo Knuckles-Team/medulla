@@ -1,7 +1,7 @@
 //! Raw catalog read of a live PostgreSQL server (MEDULLA-UNIFIED-DATA-PLANE-R013.1).
 //!
 //! One pool of at most `pool_size` connections reads the version and the tables, columns, primary
-//! and unique keys and view definitions (`pg_views`) of the allowed schemas. Every value comes
+//! and unique keys, foreign keys and view definitions (`pg_views`) of the allowed schemas. Every value comes
 //! back as plain text; the catalog assembly is `medulla_plan::postgres_catalog`. Errors carry no
 //! DSN.
 
@@ -43,6 +43,25 @@ pub struct PgKeyColumn {
     pub column: String,
 }
 
+/// One column of a foreign key, in key order, with the referenced column it points at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PgForeignKeyColumn {
+    /// The schema of the referencing table.
+    pub schema: String,
+    /// The referencing table.
+    pub table: String,
+    /// The constraint name.
+    pub constraint: String,
+    /// The referencing column.
+    pub column: String,
+    /// The schema of the referenced table.
+    pub referenced_schema: String,
+    /// The referenced table.
+    pub referenced_table: String,
+    /// The referenced column.
+    pub referenced_column: String,
+}
+
 /// One view and its definition SQL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PgView {
@@ -65,6 +84,8 @@ pub struct PgCatalogRows {
     pub columns: Vec<PgColumn>,
     /// The `keys` value.
     pub keys: Vec<PgKeyColumn>,
+    /// Every column of every foreign key, in key order.
+    pub foreign_keys: Vec<PgForeignKeyColumn>,
     /// The `views` value.
     pub views: Vec<PgView>,
 }
@@ -182,6 +203,38 @@ async fn read_with(pool: &PgPool, schemas: &[String]) -> Result<PgCatalogRows, S
             constraint: text(&row, 2)?,
             primary: text(&row, 3)? == "PRIMARY KEY",
             column: text(&row, 4)?,
+        });
+    }
+    for row in rows(
+        pool,
+        &format!(
+            "SELECT ns.nspname::text, cl.relname::text, c.conname::text, a.attname::text, \
+             fns.nspname::text, fcl.relname::text, fa.attname::text \
+             FROM pg_constraint c \
+             JOIN pg_class cl ON cl.oid = c.conrelid \
+             JOIN pg_namespace ns ON ns.oid = cl.relnamespace \
+             JOIN pg_class fcl ON fcl.oid = c.confrelid \
+             JOIN pg_namespace fns ON fns.oid = fcl.relnamespace \
+             CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY \
+               AS k(attnum, fattnum, ord) \
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum \
+             JOIN pg_attribute fa ON fa.attrelid = c.confrelid AND fa.attnum = k.fattnum \
+             WHERE c.contype = 'f' AND {} \
+             ORDER BY ns.nspname, cl.relname, c.conname, k.ord",
+            scope("ns.nspname::text")
+        ),
+        schemas,
+    )
+    .await?
+    {
+        out.foreign_keys.push(PgForeignKeyColumn {
+            schema: text(&row, 0)?,
+            table: text(&row, 1)?,
+            constraint: text(&row, 2)?,
+            column: text(&row, 3)?,
+            referenced_schema: text(&row, 4)?,
+            referenced_table: text(&row, 5)?,
+            referenced_column: text(&row, 6)?,
         });
     }
     for row in rows(

@@ -20,8 +20,8 @@ use super::{
     SecondaryIndexLookup, SqlWrite, MATVIEWS, MAX_SECONDARY_INDEX_CANDIDATES, ROWS,
     SECONDARY_INDEX_ENTRIES,
 };
-use crate::tables::matview::MatViewSpec;
-use crate::tables::matview_incremental::{
+use medulla_table_catalog::matview::MatViewSpec;
+use medulla_table_catalog::matview_incremental::{
     group_key_text, merged_row, row_key_text, GroupState, IncrementalViewProgram, Row, ViewOutput,
     ViewRowChanges, MV_KEY,
 };
@@ -43,7 +43,7 @@ fn decode_image(bytes: &[u8]) -> Result<Row, String> {
 }
 
 fn pk_names(schema: &TableSchema) -> Vec<String> {
-    crate::tables::matview::pk_columns(schema)
+    medulla_table_catalog::matview::pk_columns(schema)
 }
 
 /// One weighted source row of a view's table.
@@ -111,7 +111,7 @@ fn existing_rows(
 /// The visible columns of a stored result row (the hidden `__mv_*` columns removed).
 fn visible(row: &Row) -> Row {
     row.iter()
-        .filter(|(name, _)| !crate::tables::matview_incremental::is_hidden_column(name))
+        .filter(|(name, _)| !medulla_table_catalog::matview_incremental::is_hidden_column(name))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
 }
@@ -136,7 +136,7 @@ fn write_result(
         .map(|(key, row)| {
             (
                 key,
-                row.map(|row| crate::tables::matview::fit_to_schema(row, schema)),
+                row.map(|row| medulla_table_catalog::matview::fit_to_schema(row, schema)),
             )
         })
         .filter(|(key, new)| before.get(key) != new.as_ref())
@@ -541,7 +541,7 @@ fn recompute_group_extreme(
     program: &IncrementalViewProgram,
     group_key: &str,
     group: &mut GroupState,
-    aggs: &[(String, crate::tables::matview_incremental::ExactAgg)],
+    aggs: &[(String, medulla_table_catalog::matview_incremental::ExactAgg)],
     source: &mut Option<Vec<Row>>,
 ) -> Result<(), String> {
     if source.is_none() {

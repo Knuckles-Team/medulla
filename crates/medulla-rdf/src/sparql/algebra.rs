@@ -11,6 +11,98 @@ pub(super) fn collect_vars(p: &GraphPattern) -> Vec<String> {
     vs
 }
 
+/// The first coded refusal of a literal `cat:relevance` / `cat:rankComponents` search
+/// text (MEDULLA-UNIFIED-DATA-PLANE-R764.4): a coded refusal ends the query even when
+/// the query has no solution, and the per-solution check of `eval_catalog_function`
+/// never runs then. A text that is not a literal stays with the per-solution check.
+pub(super) fn catalog_text_refusal(p: &GraphPattern) -> Option<String> {
+    fn expression_refusal(e: &Expression) -> Option<String> {
+        use medulla_catalog_source_types::catalog_relevance as cr;
+        match e {
+            Expression::FunctionCall(f, args) => {
+                let mut refusal = None;
+                if let Function::Custom(iri) = f {
+                    if iri.as_str() == cr::CAT_RELEVANCE_IRI
+                        || iri.as_str() == cr::CAT_RANK_COMPONENTS_IRI
+                    {
+                        if let Some(Expression::Literal(text)) = args.get(1) {
+                            refusal = cr::validate_query(text.value()).err();
+                        }
+                    }
+                }
+                refusal.or_else(|| args.iter().find_map(expression_refusal))
+            }
+            Expression::Or(a, b)
+            | Expression::And(a, b)
+            | Expression::Equal(a, b)
+            | Expression::SameTerm(a, b)
+            | Expression::Greater(a, b)
+            | Expression::GreaterOrEqual(a, b)
+            | Expression::Less(a, b)
+            | Expression::LessOrEqual(a, b)
+            | Expression::Add(a, b)
+            | Expression::Subtract(a, b)
+            | Expression::Multiply(a, b)
+            | Expression::Divide(a, b) => expression_refusal(a).or_else(|| expression_refusal(b)),
+            Expression::In(first, rest) => std::iter::once(&**first)
+                .chain(rest.iter())
+                .find_map(expression_refusal),
+            Expression::UnaryPlus(inner)
+            | Expression::UnaryMinus(inner)
+            | Expression::Not(inner) => expression_refusal(inner),
+            Expression::If(a, b, c) => [&**a, &**b, &**c].into_iter().find_map(expression_refusal),
+            Expression::Coalesce(alternatives) => alternatives.iter().find_map(expression_refusal),
+            Expression::Exists(inner) => catalog_text_refusal(inner),
+            Expression::NamedNode(_)
+            | Expression::Literal(_)
+            | Expression::Variable(_)
+            | Expression::Bound(_) => None,
+        }
+    }
+    match p {
+        GraphPattern::Bgp { .. } | GraphPattern::Path { .. } | GraphPattern::Values { .. } => None,
+        GraphPattern::Filter { expr, inner } => {
+            expression_refusal(expr).or_else(|| catalog_text_refusal(inner))
+        }
+        GraphPattern::Join { left, right }
+        | GraphPattern::Union { left, right }
+        | GraphPattern::Minus { left, right } => {
+            catalog_text_refusal(left).or_else(|| catalog_text_refusal(right))
+        }
+        GraphPattern::LeftJoin {
+            left,
+            right,
+            expression,
+        } => catalog_text_refusal(left)
+            .or_else(|| catalog_text_refusal(right))
+            .or_else(|| expression.as_ref().and_then(expression_refusal)),
+        GraphPattern::Extend {
+            inner, expression, ..
+        } => catalog_text_refusal(inner).or_else(|| expression_refusal(expression)),
+        GraphPattern::OrderBy { inner, expression } => catalog_text_refusal(inner).or_else(|| {
+            expression.iter().find_map(|ordered| match ordered {
+                OrderExpression::Asc(e) | OrderExpression::Desc(e) => expression_refusal(e),
+            })
+        }),
+        GraphPattern::Group {
+            inner, aggregates, ..
+        } => catalog_text_refusal(inner).or_else(|| {
+            aggregates
+                .iter()
+                .find_map(|(_, aggregate)| match aggregate {
+                    AggregateExpression::FunctionCall { expr, .. } => expression_refusal(expr),
+                    AggregateExpression::CountSolutions { .. } => None,
+                })
+        }),
+        GraphPattern::Project { inner, .. }
+        | GraphPattern::Graph { inner, .. }
+        | GraphPattern::Distinct { inner }
+        | GraphPattern::Reduced { inner }
+        | GraphPattern::Slice { inner, .. }
+        | GraphPattern::Service { inner, .. } => catalog_text_refusal(inner),
+    }
+}
+
 /// The algebra walker.
 pub(super) fn eval_pattern(ctx: &Ctx, p: &GraphPattern) -> Result<Vec<Solution>, String> {
     // Each arm below delegates to a same-named `eval_pattern_*` helper that owns that

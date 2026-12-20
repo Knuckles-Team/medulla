@@ -261,6 +261,8 @@ def served_dispatch_source() -> str:
             "crates/medulla-server-router/src/dispatch.rs",
             "crates/medulla-server-router-arms/src/dispatch.rs",
             "crates/medulla-server-graph/src/dispatch.rs",
+            "crates/medulla-server-graph-request-boundary/src/dispatch.rs",
+            "crates/medulla-server-graph-served-methods/src/dispatch.rs",
         )
     )
 
@@ -270,24 +272,39 @@ def main() -> None:
     policies = capability_inventory()
     methods, reads = require_protocol_inventory(protocol, policies)
 
+    # carrier.rs and authority_context.rs moved to medulla-server-api-knob-config
+    # in the crate split; the carrier family is read from where the compiler
+    # declares it.
     access = read_module_tree(
-        "crates/medulla-server-api/src/carrier.rs", root_dir=ROOT, include_tests=True
+        "crates/medulla-server-api-knob-config/src/carrier.rs",
+        root_dir=ROOT,
+        include_tests=True,
     )
     isolation, can_see_row = isolation_source()
     dispatch = served_dispatch_source()
-    # The graph_ops family is split: the gateway crate holds the mutation
-    # gateway, the graph crate holds the terminal primitive handlers.
+    # The graph_ops family is split across three compiler trees: the gateway
+    # crate holds the mutation gateway routes, the graph-ops crate holds the
+    # moved gateway handlers (the semantic/discover surfaces included), and the
+    # graph crate holds the terminal primitive handlers.
     graph_ops = "\n".join(
         read_module_tree(path, root_dir=ROOT)
         for path in (
             "crates/medulla-h-graph-gateway/src/graph_ops.rs",
+            "crates/medulla-h-graph-ops/src/graph_ops.rs",
             "crates/medulla-h-graph/src/graph_ops.rs",
         )
     )
     knowledge = knowledge_stream_handler_source()
+    # The query-read split moved the explain-handler query modules (sql_catalog
+    # among them) to medulla-h-query-read-explain-handlers; the compiler-owned
+    # query family is the union of both trees.
     query = "\n".join(
         (
             read_module_tree("crates/medulla-h-query-read/src/query.rs", root_dir=ROOT),
+            read_module_tree(
+                "crates/medulla-h-query-read-explain-handlers/src/query.rs",
+                root_dir=ROOT,
+            ),
             read("crates/medulla-server-ops/src/api/query_txn/query_support.rs"),
         )
     )
@@ -302,7 +319,7 @@ def main() -> None:
     auth = "\n".join(
         (
             read("crates/medulla-server-auth/src/auth.rs"),
-            read("crates/medulla-server-api/src/authority_context.rs"),
+            read("crates/medulla-server-api-knob-config/src/authority_context.rs"),
         )
     )
     jobs = read_module_tree("crates/medulla-h-jobs/src/jobs.rs", root_dir=ROOT)
@@ -319,10 +336,13 @@ def main() -> None:
     channels = read("crates/medulla-kernel/src/channels.rs")
     sqlite_file = read("crates/medulla-h-txn/src/sqlite_file.rs")
     timeseries = read("crates/medulla-h-txn/src/timeseries.rs")
-    plan_exec = read("crates/medulla-exec/src/exec.rs")
+    # The exec cut (MEDULLA-CONTRACT-R076.3 row 16) moved the PlanCtx builder
+    # surface (`with_tsdb_scope`) into the incremental lower layer; the TsScan
+    # scope-binding assertion follows the code to its new owner.
+    plan_exec_incremental = read("crates/medulla-exec-incremental/src/exec.rs")
     plan_tsdb_dispatch = read("crates/medulla-exec/src/exec/dispatch.rs")
-    plan_tsdb_scan = read("crates/medulla-exec/src/exec/tsscan.rs")
-    plan_tsdb_tests = read("crates/medulla-plan/src/tsdb_scan_tests.rs")
+    plan_tsdb_scan = read("crates/medulla-exec-incremental/src/exec/tsscan.rs")
+    plan_tsdb_tests = read("crates/medulla-plan-uql/src/tsdb_scan_tests.rs")
     streaming = read("crates/medulla-h-query/src/streaming.rs")
     cep = read("crates/medulla-server-cdc/src/cep.rs")
     txn = read_module_tree("crates/medulla-h-txn/src/txn.rs", root_dir=ROOT)
@@ -751,7 +771,7 @@ def main() -> None:
                 "plan_needs_tsdb(branch)" in query,
                 'carrier.namespace("timeseries-graph", graph)' in query,
                 "with_tsdb_scope(tenant, graph)" in query,
-                "pub fn with_tsdb_scope" in plan_exec,
+                "pub fn with_tsdb_scope" in plan_exec_incremental,
                 "Op::TsScan { series, from, to } => Ok(tsdb_scan_op("
                 in plan_tsdb_dispatch,
                 "SeriesKey::new(tenant, graph, series)" in plan_tsdb_scan,

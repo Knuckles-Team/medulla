@@ -23,14 +23,14 @@ use tokio::sync::RwLock;
 
 use crate::harness::cluster::fixture;
 use medulla_direct_state::direct_state::GroupId;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::xread::{
     CompletionPolicy, CrossGraphReadErrorCode, CrossGraphReadRequest, CrossShardReader,
     ReadLegOutcome, ReadPageErrorCode,
 };
-use medulla_raft::raft::RaftRequest;
+use medulla_raft_command::request::RaftRequest;
 
 const GROUP_A: GroupId = 500;
 const GROUP_B: GroupId = 600;
@@ -84,14 +84,14 @@ async fn put_node(multi: &Arc<MultiRaft>, gid: GroupId, graph: &str, node_id: &s
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-xread-harness",
             graph,
             node_id,
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({ "n": node_id }))

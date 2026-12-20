@@ -160,6 +160,24 @@ fn imports_may_name_the_parent_catalog_and_its_modules() {
     assert!(!is_parent_ontology_iri("https://example.org/ontology/core"));
 }
 
+// spec: MEDULLA-TYPED-PACKS-R105
+#[test]
+fn imports_parent_catalog_reads_true_only_for_the_core_document() {
+    let core = medulla_types::ontology_iri!("core");
+    let module = medulla_types::ontology_iri!("supply_chain");
+    let named =
+        |iri: &str| format!("<urn:current> <http://www.w3.org/2002/07/owl#imports> <{iri}> .");
+    // The served import refuses the core document itself (R105) ...
+    assert!(imports_parent_catalog(&named(core)));
+    // ... while a module import stays inside the accepted policy (R105.1) and
+    // anything else names no parent import.
+    assert!(!imports_parent_catalog(&named(module)));
+    assert!(!imports_parent_catalog(&named("urn:other")));
+    assert!(!imports_parent_catalog("<urn:current> <urn:p> <urn:o> ."));
+    // Malformed Turtle names nothing; the bounded pre-parse refuses it first.
+    assert!(!imports_parent_catalog("not turtle at all"));
+}
+
 // spec: MEDULLA-TYPED-PACKS-R105.1
 #[test]
 fn orphan_classes_are_those_without_a_path_to_a_parent_class() {
@@ -176,9 +194,11 @@ c:Ticket a owl:Class ; rdfs:subClassOf <https://knuckles-team.github.io/ontology
 c:Widget a owl:Class .
 <https://knuckles-team.github.io/ontology/core#Event> a owl:Class .
 ";
-    assert!(ontology_orphan_classes(&[linked], &parent).is_empty());
+    assert!(ontology_orphan_classes(&[linked], &parent)
+        .expect("the documents parse")
+        .is_empty());
     assert_eq!(
-        ontology_orphan_classes(&[linked, orphan], &parent),
+        ontology_orphan_classes(&[linked, orphan], &parent).expect("the documents parse"),
         vec!["urn:connector#Widget".to_string()]
     );
     // A path that runs through another pack document still links.
@@ -186,7 +206,37 @@ c:Widget a owl:Class .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 <urn:connector#Gadget> a owl:Class ; rdfs:subClassOf <urn:connector#Ticket> .
 ";
-    assert!(ontology_orphan_classes(&[split, linked], &parent).is_empty());
+    assert!(ontology_orphan_classes(&[split, linked], &parent)
+        .expect("the documents parse")
+        .is_empty());
+}
+
+// spec: MEDULLA-TYPED-PACKS-R105.1.1
+#[test]
+fn unparseable_documents_refuse_the_orphan_computation() {
+    let parent =
+        BTreeSet::from(["https://knuckles-team.github.io/ontology/core#Event".to_string()]);
+    let good = "@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix c: <urn:connector#> .
+c:Widget a owl:Class .
+";
+    // A document that is not valid Turtle refuses the computation and names its
+    // position, wherever it sits in the slice; no orphan verdict may result,
+    // because a swallowed parse would declare no classes and no subclass edges.
+    assert_eq!(
+        ontology_orphan_classes(&[good, "not Turtle"], &parent),
+        Err(OntologyParseRefusal { document: 1 })
+    );
+    assert_eq!(
+        ontology_orphan_classes(&["not Turtle", good], &parent),
+        Err(OntologyParseRefusal { document: 0 })
+    );
+    // The refusal reason is fixed and never echoes the pack's own values.
+    let refusal = OntologyParseRefusal { document: 0 };
+    assert_eq!(
+        refusal.reason(),
+        "a pack ontology document is not valid Turtle"
+    );
 }
 
 // spec: MEDULLA-TYPED-PACKS-R101.10

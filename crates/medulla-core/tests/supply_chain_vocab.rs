@@ -435,7 +435,7 @@ fn supports_capability_declared_and_not_the_shared_supports() {
 }
 
 fn commercial_shapes() -> std::sync::Arc<str> {
-    let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+    let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
     sources
         .validate()
         .expect("the default core catalog validates");
@@ -1645,11 +1645,11 @@ fn digest_key_is_exact_name_only_key_is_a_proposal() {
     // itself the approval.
     let digest_proposal = EntityLinkProposal {
         left: EntityRef {
-            application: AttachedApplication::Immich,
+            application: AttachedApplication::new("immich").unwrap(),
             entity_id: "scoutImage".to_string(),
         },
         right: EntityRef {
-            application: AttachedApplication::Twenty,
+            application: AttachedApplication::new("twenty").unwrap(),
             entity_id: "mirrorImage".to_string(),
         },
         match_class: MatchClass::Match,
@@ -1679,11 +1679,11 @@ fn digest_key_is_exact_name_only_key_is_a_proposal() {
     );
     let name_proposal = EntityLinkProposal {
         left: EntityRef {
-            application: AttachedApplication::Firefly,
+            application: AttachedApplication::new("firefly").unwrap(),
             entity_id: "acmeRow".to_string(),
         },
         right: EntityRef {
-            application: AttachedApplication::Gramps,
+            application: AttachedApplication::new("gramps").unwrap(),
             entity_id: "acmeAltRow".to_string(),
         },
         match_class: MatchClass::Ambiguous,

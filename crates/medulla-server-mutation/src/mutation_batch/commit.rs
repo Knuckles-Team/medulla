@@ -11,11 +11,21 @@ mod program;
 pub use envelope::publish_change_envelope_projection;
 
 /// Which wire request a durable commit answers and the verified principal it is
-/// attributed to: the attribution pair every commit-request constructor takes.
+/// attributed to. The tenant a commit belongs to is its own required argument on each
+/// request that carries one; it is never inferred from the graph name.
 #[derive(Clone, Copy)]
 pub struct CommitOrigin<'a> {
     pub request_id: u64,
     pub principal: Option<&'a str>,
+}
+
+/// The tenant a durable commit belongs to and the graph it writes. The tenant is always
+/// stated by the caller (the verified tenant scope of the request, or `RESERVED_SYSTEM_TENANT`
+/// for engine work no tenant owns); it is never inferred from the graph name.
+#[derive(Clone, Copy)]
+pub struct CommitScope<'a> {
+    pub tenant: &'a str,
+    pub graph: &'a str,
 }
 
 #[cfg(any(
@@ -56,7 +66,7 @@ use medulla_server_api::batch_compile::compile::compile_methods;
 #[cfg(test)]
 use medulla_server_api::batch_compile::compile::CompileBatch;
 #[cfg(test)]
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 

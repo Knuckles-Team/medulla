@@ -14,7 +14,7 @@ use medulla_enrich::history::CommitRecord;
 use medulla_enrich::Id;
 use medulla_ingestion_types::ingestion_wire::{IndexCommit, IndexRepositoryScope, IndexResult};
 use medulla_source_types::source_changeset::{commit_node_id, COMMIT_TYPE};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::ecosystem::{node, package_node_id, packages};
 

@@ -36,8 +36,8 @@ use medulla_asr_whisper::{
 use medulla_audio::asr::AsrError;
 use medulla_query_types::asr_wire::{AsrOp, AsrTranscriptSegment, AsrTranscription};
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const DEFAULT_WINDOW_MS: u32 = 30_000;
 
@@ -76,7 +76,7 @@ pub async fn handle(req_id: u64, op: AsrOp) -> Response {
                 Ok(Ok(transcription)) => Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::ingestion::AsrTranscribeFile,
+                        medulla_protocol_types_result_contract::result_contract::ingestion::AsrTranscribeFile,
                     >(transcription),
                 ),
                 Ok(Err(err)) => Response::err(req_id, asr_error_message(&err)),

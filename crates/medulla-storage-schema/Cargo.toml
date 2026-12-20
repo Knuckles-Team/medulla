@@ -1,0 +1,15 @@
+[package]
+name = "medulla-storage-schema"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the closed per-table schema facts of the physical owner manifest (redb key and value type ids, logical codecs, capability masks) and the graph-shard table census."
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_storage_schema"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

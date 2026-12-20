@@ -12,7 +12,7 @@ use medulla_source_types::gate_verdict::{
     LandingPolicy, GATE_VERDICT_RECORD_PROPERTY, GATE_VERDICT_SEAL_PROPERTY,
 };
 use medulla_source_types::lifecycle::{ProjectMode, ProposalOrigin};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::step_verdict::VerificationVerdict;
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
@@ -26,8 +26,8 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
+use super::*;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const HEAD: &str = "sha256:head";
 const CHANGESET: &str = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0";

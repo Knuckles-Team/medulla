@@ -5,7 +5,7 @@
 //! start, no record), Active, Expired, CleanupPending and Cleaned. The table below is the
 //! only one: the spec row and `state-machines-v1.ttl` carry the same edges.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -149,7 +149,7 @@ impl HoldState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     fn edge_case(id: &str, from: HoldState, event: HoldEvent, to: HoldState) {
         let edge = LANE_HOLD_MACHINE.edges.iter().find(|e| e.id == id).unwrap();

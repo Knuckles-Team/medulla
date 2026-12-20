@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_source_types::source_sync::{
     OutboundDraft, SyncConflictEntry, SyncConflictReason, SyncReport, SyncSkippedType,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{Map, Value};
 
 use super::{
@@ -207,7 +207,10 @@ pub fn plan_sync(
                 let payload = adapter.outbound_payload(key, record);
                 report.outbound.push(OutboundDraft {
                     record_key: key.clone(),
-                    payload_digest: Digest256::sha256(payload.to_string().as_bytes()).to_hex(),
+                    payload_digest: Digest256::sha256(
+                        medulla_types_contract::contract::canonical_json(&payload).as_bytes(),
+                    )
+                    .to_hex(),
                     connector_operation: None,
                 });
                 report.proposed += 1;

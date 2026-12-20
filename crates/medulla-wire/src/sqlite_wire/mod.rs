@@ -319,7 +319,7 @@ mod tests {
             .register_graph(
                 "__commons__",
                 "__commons__",
-                medulla_protocol_types::protocol::GraphType::Commons,
+                medulla_protocol_types_result_contract::support_04::GraphType::Commons,
             )
             .await
             .expect("register SQLite durability graph");
@@ -390,7 +390,7 @@ mod tests {
 
     #[cfg(feature = "redb")]
     fn signed_req(sql: &str, id: u64, agent: &str, nonce: &str, idempotency_key: &str) -> String {
-        let context = medulla_server_api::authority_context::signed_test_claims(agent);
+        let context = medulla_server_api_knob_config::authority_context::signed_test_claims(agent);
         let mut signed = Request {
             id,
             graph: "__commons__".to_string(),

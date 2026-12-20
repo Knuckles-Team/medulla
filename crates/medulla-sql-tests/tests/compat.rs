@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_mutation_types::pg_operational_surface::{
+use medulla_mutation_types_harness_metrics::pg_operational_surface::{
     PgCompatibilityMatrix, SqlFormKind, SqlFormState,
 };
 use medulla_sql::sql::exec_sql_typed_with_tables;

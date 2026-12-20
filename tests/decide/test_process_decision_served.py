@@ -73,8 +73,8 @@ def _plan_proposal(decision_iri: str) -> dict[str, Any]:
                             "target_task_id": "x",
                             "condition": {"decision_iri": decision_iri},
                         },
-                        {"target_task_id": "y"},
                     ],
+                    # The default target is its own task, never also an arm.
                     "default_arm": "y",
                 },
             ),
@@ -100,12 +100,17 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
         verified_context=request_context(),
         graph_name=GRAPH,
     )
-    decision_iri = f"{model_iri}#gold"
-    importer: Any = client
+    # ProcessDocumentImport rides the graph operations sub-client (the same
+    # accessor the process-equivalence journeys use); MedullaClient itself has
+    # no such method.
+    importer: Any = client.graph
     try:
-        await importer.process_document_import(
+        imported = await importer.process_document_import(
             {"format": "dmn13", "document": DMN}, model_iri, 0
         )
+        # An import stores one versioned model: its element IRIs are named under
+        # the version scope `<model_iri>:v<version>`.
+        decision_iri = f"{model_iri}:v{imported['version']}#gold"
         decider = dc.DecisionClient(client=client)
 
         def ask(kind: str, body: dict[str, Any], name: str) -> dict[str, Any]:
@@ -133,21 +138,21 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
         facts = [premise["fact"] for premise in table["records"][0]["premises"]]
         assert "input:tier=gold" in facts, facts
 
-        # The exclusive branch of a committed plan cites the table.
+        # The exclusive branch of a plan cites the table. A task plan is
+        # evaluate-only (R134.111.5): it is never logged, so the branch question
+        # carries it, and the record cites its digest.
         planned = await decider.decide(
             task_plan_request(
                 TEST_TENANT, "pd.plan", _plan_proposal(decision_iri), schema
             )
         )
-        plan_record = planned["records"][0]
-        plan_digest = plan_record["answer"]["value"]["plan_digest"]
-        await decider.log(dc.commit_op(plan_record))
+        plan = planned["records"][0]["answer"]["value"]
         for tier, taken, default in (("gold", "x", "false"), ("bronze", "y", "true")):
             branch = await decider.decide(
                 ask(
                     "branch_select",
                     {
-                        "plan_digest": plan_digest,
+                        "plan": plan,
                         "branch_task_id": "fork",
                         "inputs": _tier(tier),
                     },
@@ -158,6 +163,8 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
                 f"taken:{taken}",
                 f"default:{default}",
             ]
+            facts = [p["fact"] for p in branch["records"][0]["premises"]]
+            assert f"plan_digest={plan['plan_digest']}" in facts, facts
     finally:
         await client.close()
 

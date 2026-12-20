@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -95,7 +95,7 @@ impl GapState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DECISION-ENGINE-R830.5
     #[test]
@@ -146,7 +146,7 @@ mod tests {
     fn no_writer_sets_state_outside_apply() {
         for source in [
             include_str!("../../medulla-statechart/src/loops.rs"),
-            include_str!("../../medulla-h-decide/src/decide/loops.rs"),
+            include_str!("../../medulla-h-decide-commit/src/decide/loops.rs"),
             include_str!("../../medulla-decision-policy-types/src/loops.rs"),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();

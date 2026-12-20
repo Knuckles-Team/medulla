@@ -3,8 +3,9 @@ use super::*;
 use std::collections::HashSet;
 
 /// One graph-access question, as the chokepoint receives it. `now_ms` is the
-/// clock an elevation's hard expiry is checked against; the ownership fields
-/// matter only to the non-RBAC ACL build.
+/// clock an elevation's hard expiry is checked against; `graph_owner` decides
+/// the tenant graph in the security build's tenant-role leg
+/// (MEDULLA-IDENTITY-R765.3) and the Agent owner ACL in the non-RBAC build.
 #[derive(Debug, Clone, Copy)]
 pub struct AccessQuery<'a> {
     pub agent_id: &'a str,
@@ -148,6 +149,32 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether `agent_id` is a provisioned identity holding a tenant role
+    /// (MEDULLA-IDENTITY-R763). Read from the same identity source the graph decision
+    /// above reads, so an identity the chokepoint does not know holds no role here either.
+    pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
+        let holds = |identity: &AgentIdentity| {
+            identity
+                .roles
+                .iter()
+                .any(|role| medulla_identity_core_types_store::store::is_tenant_role(role))
+        };
+        #[cfg(feature = "security")]
+        {
+            let Some(store) = self.persist.as_ref() else {
+                return false;
+            };
+            let Ok(authority) = store.authority_snapshot() else {
+                return false;
+            };
+            authority.identities().get(agent_id).is_some_and(holds)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            self.agents.get(agent_id).is_some_and(holds)
+        }
+    }
+
     #[cfg(feature = "security")]
     fn check_non_system_access(
         policy: &crate::rbac::RbacPolicy,
@@ -169,18 +196,58 @@ impl IsolationLayer {
         match policy.evaluate(&identity.roles, &context, action) {
             Some(medulla_identity_core_types::acl::GrantEffect::Allow) => AccessBasis::Standing,
             Some(medulla_identity_core_types::acl::GrantEffect::Deny) => AccessBasis::Denied,
-            None => policy
-                .elevations()
-                .permitting(
-                    query.agent_id,
-                    query.graph_name,
-                    elevation_action,
-                    query.now_ms,
-                )
-                .map_or(AccessBasis::Denied, |id| {
-                    AccessBasis::Elevation(id.to_string())
-                }),
+            None => {
+                // MEDULLA-IDENTITY-R765.3: a tenant graph is decided by the
+                // caller's role in its recorded owning tenant. The engine's
+                // tenant role is that authority, so a member of the owning
+                // tenant reads another member's graph with no per-graph
+                // grant. The explicit Deny above is absolute — no tenant
+                // role, share or elevation overrides it — and the standing
+                // Allow above carries the tenant-tree shared-link exception.
+                // A Tenant graph whose entry records no owning tenant decides
+                // nothing here: it refuses unless an explicit elevation
+                // excepts it, and never falls back to the graph name.
+                if query.graph_type == GraphType::Tenant
+                    && Self::holds_tenant_role_for_owner(identity, query.graph_owner)
+                {
+                    return AccessBasis::Standing;
+                }
+                policy
+                    .elevations()
+                    .permitting(
+                        query.agent_id,
+                        query.graph_name,
+                        elevation_action,
+                        query.now_ms,
+                    )
+                    .map_or(AccessBasis::Denied, |id| {
+                        AccessBasis::Elevation(id.to_string())
+                    })
+            }
         }
+    }
+
+    /// MEDULLA-IDENTITY-R765.3: whether `identity` holds the engine-issued
+    /// tenant role of the graph's recorded owning tenant — the role of
+    /// [`medulla_identity_core_types_store::store::tenant_role_id`] in either
+    /// naming an identity carries it in: the store role id itself, or its RBAC
+    /// projection under the identity crate's RBAC role prefix. A graph whose
+    /// entry records no owning tenant holds no tenant here: the leg never
+    /// falls back to a name.
+    #[cfg(feature = "security")]
+    fn holds_tenant_role_for_owner(identity: &AgentIdentity, owner: Option<&str>) -> bool {
+        let Some(owner) = owner.filter(|owner| !owner.trim().is_empty()) else {
+            return false;
+        };
+        let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
+        let projected = format!(
+            "{}{role_id}",
+            medulla_identity_core_types::identity::RBAC_ROLE_PREFIX
+        );
+        identity
+            .roles
+            .iter()
+            .any(|role| *role == role_id || *role == projected)
     }
 
     #[cfg(not(feature = "security"))]
@@ -192,6 +259,13 @@ impl IsolationLayer {
         let allowed = match query.graph_type {
             GraphType::Commons => true,
             GraphType::Global => query.access == AccessLevel::Read,
+            GraphType::Tenant => {
+                // MEDULLA-IDENTITY-R765.3 decides tenant graphs by the caller's
+                // role in the owning tenant, which only exists under the
+                // security feature's policy store. Without it there is no
+                // recorded role to decide on, so a tenant graph denies.
+                false
+            }
             GraphType::Agent => {
                 query.graph_owner == Some(query.agent_id)
                     || query
@@ -215,6 +289,19 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether any `_grants` entry of a row admits `agent_id`: the entry names the agent, or names
+    /// a team its registered identity lists (MEDULLA-DURABLE-KERNEL-R085.8).
+    #[cfg(feature = "security")]
+    fn grants_admit(&self, agent_id: &str, grants: &[String]) -> bool {
+        let teams = self
+            .agents
+            .get(agent_id)
+            .map_or(&[][..], |identity| identity.teams.as_slice());
+        grants
+            .iter()
+            .any(|grant| super::grant_admits(grant, agent_id, teams))
+    }
+
     fn is_manager_of(&self, agent_id: &str, subordinate_id: &str) -> bool {
         self.agents.get(agent_id).is_some_and(|identity| {
             matches!(
@@ -223,6 +310,14 @@ impl IsolationLayer {
                     if subordinates.iter().any(|id| id == subordinate_id)
             )
         })
+    }
+
+    /// Every registered agent id, sorted. The connector-pack importer migration matches stored
+    /// bindings against them (MEDULLA-TYPED-PACKS-R074.2).
+    pub fn registered_agent_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.agents.keys().cloned().collect();
+        ids.sort();
+        ids
     }
 
     /// The agent ids registered with the `System` role, sorted (MEDULLA-IDENTITY-R760.1).
@@ -266,7 +361,7 @@ impl IsolationLayer {
             || visibility.schema
             || visibility.public
             || owner == agent_id
-            || visibility.grants.iter().any(|grant| grant == agent_id)
+            || self.grants_admit(agent_id, &visibility.grants)
             || self.is_manager_of(agent_id, owner)
     }
 
@@ -324,6 +419,43 @@ impl IsolationLayer {
                     )
                 })
                 .contains(id)
+    }
+
+    /// The source access decision for one row held as a property blob (MEDULLA-IDENTITY-R706),
+    /// for a point read that has no view of the graph: `None` when the row is not a governed
+    /// source record, else the whole decision. `groups` builds the group member sets only when a
+    /// group reference has to expand.
+    #[cfg(feature = "security")]
+    pub fn source_gate_for_blob(
+        &self,
+        agent_id: &str,
+        blob: &[u8],
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+    ) -> Option<bool> {
+        use medulla_graph_core::rls;
+        let key = rls::SOURCE_ACCESS_PUBLIC_KEY.as_bytes();
+        if !blob.windows(key.len()).any(|window| window == key) {
+            return None;
+        }
+        let access = rls::source_access(blob)?;
+        if self.is_system(agent_id) {
+            return Some(true);
+        }
+        let roles: &[String] = self
+            .agents
+            .get(agent_id)
+            .map_or(&[], |identity| identity.roles.as_slice());
+        Some(
+            rls::source_access_verdict(
+                &access,
+                agent_id,
+                roles,
+                groups,
+                access_clock_ms(),
+                rls::source_acl_stale_after_s(),
+            )
+            .allows(),
+        )
     }
 
     /// The source access gate: a governed source record is visible only to a caller its
@@ -393,5 +525,211 @@ impl IsolationLayer {
         self.agents
             .get(agent_id)
             .is_some_and(|identity| identity.role == AgentRole::System)
+    }
+}
+
+#[cfg(all(test, feature = "security"))]
+mod source_gate_blob_tests {
+    use super::*;
+    use crate::isolation::{AgentIdentity, AgentRole};
+    use serde_json::json;
+
+    fn blob(value: serde_json::Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    fn no_groups() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups> {
+        std::sync::Arc::new(medulla_graph_core::rls::SourceGroups::default())
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R085.8
+    #[test]
+    fn a_team_grant_admits_every_member_of_the_team_and_no_one_else() {
+        let mut layer = IsolationLayer::new();
+        for (id, teams) in [
+            ("alpha", vec!["sync-a"]),
+            ("beta", vec!["sync-a"]),
+            ("gamma", vec!["sync-b"]),
+            ("delta", vec![]),
+        ] {
+            layer.register_agent(AgentIdentity {
+                agent_id: id.to_string(),
+                role: AgentRole::Agent,
+                teams: teams.into_iter().map(str::to_string).collect(),
+                roles: vec![],
+            });
+        }
+        // The row alpha wrote as a member of `sync-a`: owner stamp, then the group stamp.
+        let written = crate::isolation::stamp_owner_id_if_absent(
+            &blob(json!({"doc_id": "notes/a.md"})),
+            "alpha",
+        )
+        .expect("the owner is stamped");
+        let teams = ["sync-a".to_string()];
+        let grouped = crate::isolation::stamp_team_grants_if_absent(&written, &teams)
+            .expect("the group is stamped");
+        let visibility = medulla_graph_core::rls::row_visibility(&grouped);
+        // The owner and the other member of the team read it; a member of another team, a client
+        // with no team and an unregistered client read nothing.
+        assert!(layer.can_see_row("alpha", &visibility));
+        assert!(layer.can_see_row("beta", &visibility));
+        assert!(!layer.can_see_row("gamma", &visibility));
+        assert!(!layer.can_see_row("delta", &visibility));
+        assert!(!layer.can_see_row("stranger", &visibility));
+        // A writer with no team, or with several, declares no group: the row stays its own.
+        let several = ["sync-a".to_string(), "sync-b".to_string()];
+        for undeclared in [&[][..], &several[..]] {
+            let own = crate::isolation::stamp_team_grants_if_absent(&written, undeclared)
+                .expect("the row is stamped private");
+            let visibility = medulla_graph_core::rls::row_visibility(&own);
+            assert!(layer.can_see_row("alpha", &visibility));
+            for other in ["beta", "gamma", "delta", "stranger"] {
+                assert!(!layer.can_see_row(other, &visibility), "{other}");
+            }
+        }
+        // A row that already carries a scope is never regrouped.
+        assert!(crate::isolation::stamp_team_grants_if_absent(&grouped, &teams).is_none());
+    }
+
+    // spec: MEDULLA-IDENTITY-R706
+    #[test]
+    fn a_point_read_applies_the_source_gate_to_a_governed_record() {
+        let mut layer = IsolationLayer::new();
+        layer.register_agent(AgentIdentity {
+            agent_id: "reader".to_string(),
+            role: AgentRole::Agent,
+            teams: vec![],
+            roles: vec!["auditor".to_string()],
+        });
+        layer.register_agent(AgentIdentity {
+            agent_id: "plain".to_string(),
+            role: AgentRole::Agent,
+            teams: vec![],
+            roles: vec![],
+        });
+        let quarantine = blob(json!({
+            "source_access_public": false,
+            "source_access_read_roles": ["auditor"],
+        }));
+        let gate =
+            |agent: &str, bytes: &[u8]| layer.source_gate_for_blob(agent, bytes, &mut no_groups);
+        // A restricted record is refused to a caller its access properties do not admit.
+        assert_eq!(gate("plain", &quarantine), Some(false));
+        assert_eq!(gate("reader", &quarantine), Some(true));
+        // A public source record is open; a row with no source access is left to the row rules.
+        assert_eq!(
+            gate("plain", &blob(json!({"source_access_public": true}))),
+            Some(true)
+        );
+        assert_eq!(gate("plain", &blob(json!({"name": "x"}))), None);
+    }
+}
+
+/// MEDULLA-IDENTITY-R765.3: the tenant-role leg of the one access decision.
+#[cfg(all(test, feature = "security"))]
+mod tests {
+    use super::*;
+    use medulla_identity_core_types::acl::{
+        Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+
+    fn member(layer: &mut IsolationLayer, id: &str, roles: &[&str]) {
+        layer
+            .try_register_agent(AgentIdentity {
+                agent_id: id.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: roles.iter().map(|role| role.to_string()).collect(),
+            })
+            .unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.3
+    #[test]
+    fn a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins() {
+        let mut layer = IsolationLayer::new();
+        // The graph member-c created: its registry entry records the owning
+        // tenant (MEDULLA-IDENTITY-R765.1), never the creator.
+        let graph = "tenant__acme__default";
+        // member-a and member-c hold the engine tenant role of `acme`;
+        // member-b holds the tenant role of another tenant; admin-a holds an
+        // ordinary admin role beside its tenant role.
+        member(&mut layer, "member-a", &["tenant:acme"]);
+        member(&mut layer, "member-c", &["tenant:acme"]);
+        member(&mut layer, "member-b", &["tenant:bravo"]);
+        member(&mut layer, "admin-a", &["tenant:acme", "tenant-admin:acme"]);
+        layer.try_add_role(Role::new("tenant-admin:acme")).unwrap();
+
+        // A member of the owning tenant reads another member's graph with no
+        // per-graph grant: the recorded owner and the caller's tenant role
+        // decide the access.
+        assert!(
+            layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "a member of the owning tenant reads the tenant's graph"
+        );
+
+        // A member of another tenant is refused ACCESS_DENIED.
+        assert!(
+            !layer.check_access(
+                "member-b",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "another tenant's member is refused"
+        );
+
+        // A Tenant graph whose entry records no owning tenant refuses: the
+        // decision never falls back to the graph name.
+        assert!(
+            !layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                None,
+                AccessLevel::Read
+            ),
+            "a graph without a recorded owner refuses"
+        );
+
+        // An explicit RBAC Deny refuses even the owning tenant's admin: the
+        // Deny is evaluated before the tenant role decides, and no tenant
+        // role overrides it. The Deny names the admin's own role, so the
+        // ordinary member's tenant role stands.
+        layer
+            .try_add_grant(Grant {
+                role: "tenant-admin:acme".to_string(),
+                resource: ResourceSelector::Graph(graph.to_string()),
+                action: RbacAction::Read,
+                effect: GrantEffect::Deny,
+            })
+            .unwrap();
+        assert!(
+            !layer.check_access(
+                "admin-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "an explicit Deny refuses even the owning tenant's admin"
+        );
+        assert!(
+            layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "the Deny is the admin role's and leaves the ordinary member standing"
+        );
     }
 }

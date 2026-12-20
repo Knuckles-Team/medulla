@@ -32,7 +32,7 @@
     {
       "id": "emerald-exchange.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'emerald-exchange'; LET s1 = FOREIGN SCAN 'firefly-iii'; LET s2 = FOREIGN SCAN 'home-assistant'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'emerald-exchange'; LET s1 = FOREIGN SCAN 'firefly-iii'; LET s2 = FOREIGN SCAN 'home-assistant'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which exchange fills correspond to a deposit or withdrawal recorded in the Firefly III ledger?",
       "sources": [
         "emerald-exchange",

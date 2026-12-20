@@ -7,9 +7,9 @@ use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::{
     ProgressState, RevisionKeys, RevisionProposalListRequest, RevisionProposalPage, RevisionRow,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_h_decide_base::decide::stat_proposals::handle_revision_proposal_list,
     medulla_h_decide_base::decide::stat_proposals::{record_revision, record_revision_keys},
@@ -136,7 +136,8 @@ async fn new_champion_retires_the_previous_one() {
 #[tokio::test]
 async fn limit_is_held_to_the_registry_ceiling() {
     let h = Harness::new().await;
-    let ceiling = medulla_server_api::knob_config::knobs().revision_proposals_page_limit;
+    let ceiling =
+        medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
     for at in 1..=(ceiling + 1) {
         record_revision(
             &h.store,
@@ -180,7 +181,7 @@ async fn rows_carry_runs_traces_progress_and_metric_keys() {
             .registry
             .create_graph(
                 EVIDENCE_GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

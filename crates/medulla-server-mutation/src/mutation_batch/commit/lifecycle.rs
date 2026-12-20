@@ -3,9 +3,9 @@ use std::sync::Arc;
 use crate::mutation::LifecycleAttempt;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
     batch_compile::compile::compile_methods, batch_compile::compile::CompileBatch,
@@ -22,6 +22,11 @@ pub struct LifecycleCommitRequest<'a> {
     /// Verified carrier tenant scope (EH-375), set by [`Self::with_tenant_scope`].
     /// `None` fails the commit closed: a lifecycle batch id is never tenant-less.
     tenant_scope: Option<&'a str>,
+    /// The owning tenant an engine-internal create names for the new graph's
+    /// durable `graph_meta` row (MEDULLA-IDENTITY-R765.1), set by
+    /// [`Self::with_graph_owner_tenant`]. `None` leaves the row's owner to the
+    /// `GraphType::Tenant` rule of the lifecycle row writer.
+    graph_owner_tenant: Option<&'a str>,
     pub(crate) principal: Option<&'a str>,
     pub(crate) idempotency_key: &'a str,
     pub(crate) graph: &'a str,
@@ -45,6 +50,7 @@ impl<'a> LifecycleCommitRequest<'a> {
             request_id: origin.request_id,
             attempt_nonce: None,
             tenant_scope: None,
+            graph_owner_tenant: None,
             principal: origin.principal,
             idempotency_key,
             graph,
@@ -63,6 +69,16 @@ impl<'a> LifecycleCommitRequest<'a> {
         self.tenant_scope = Some(tenant_scope);
         self
     }
+
+    /// Name the owning tenant an engine-internal create records on the new
+    /// graph's durable `graph_meta` row (MEDULLA-IDENTITY-R765.1). Only an
+    /// internal create of a tenant's storage graph sets this; every other
+    /// lifecycle commit leaves the row's owner to the `GraphType::Tenant`
+    /// rule of the row writer.
+    pub fn with_graph_owner_tenant(mut self, tenant: &'a str) -> Self {
+        self.graph_owner_tenant = Some(tenant);
+        self
+    }
 }
 
 /// Commit one CreateGraph/DeleteGraph batch before the caller mutates the in-RAM
@@ -77,6 +93,7 @@ pub async fn commit_lifecycle(
         request_id,
         attempt_nonce,
         tenant_scope,
+        graph_owner_tenant,
         principal,
         idempotency_key,
         graph,
@@ -98,7 +115,7 @@ pub async fn commit_lifecycle(
         .read_mutation_graph_version(&fname)
         .await?
         .unwrap_or(0);
-    let batch = compile_methods(
+    let mut batch = compile_methods(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
@@ -119,6 +136,12 @@ pub async fn commit_lifecycle(
         },
         vec![method],
     )?;
+    // MEDULLA-IDENTITY-R765.1: an engine-internal create of a tenant's storage
+    // graph names its owning tenant on the batch; the lifecycle row writer
+    // records that tenant on the durable `graph_meta` row in the same commit.
+    if let Some(owner) = graph_owner_tenant {
+        batch.graph_owner_tenant = Some(owner.to_string());
+    }
     let encoded_result = rmp_serde::to_vec_named(result).map_err(|e| e.to_string())?;
     let committed = persistence
         .commit_mutation_batch(&fname, &batch, Some(&encoded_result), created_at_ms)

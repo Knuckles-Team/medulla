@@ -292,7 +292,7 @@ def test_cosmetic_change_skips_enrichment(clean_graph) -> None:
     properties = clean_graph.nodes.properties(second)
     assert properties is not None
     # File A is cosmetic and file B is unchanged: nothing re-enters enrichment.
-    assert str(properties["fingerprint_cosmetic"]) == "1"
-    assert str(properties["fingerprint_none"]) == "1"
-    assert str(properties["fingerprint_structural"]) == "0"
-    assert str(properties["entities"]) == "0"
+    assert str(properties["fingerprint_cosmetic"]) == "1", properties
+    assert str(properties["fingerprint_none"]) == "1", properties
+    assert str(properties["fingerprint_structural"]) == "0", properties
+    assert str(properties["entities"]) == "0", properties

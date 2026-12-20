@@ -7,7 +7,7 @@
 //! answers a [`PlannedWrite`] the router commits through the graph gateway.
 
 use medulla_decision_statistical_types::skill_telemetry::SkillTelemetryOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -48,14 +48,14 @@ mod served {
     };
     use medulla_graph_core::graph::{GraphCore, GraphView};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
         SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank,
         SkillTelemetryTraces,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::refusal_code::RefusalCode;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::refusal_code::RefusalCode;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_statistical_types::skill_telemetry::principal_pseudonym,
@@ -194,7 +194,8 @@ mod served {
                         measures: measures_of(&store, &tenant, skill_ref, rows, window)?,
                     });
                 }
-                let prior = medulla_server_api::knob_config::knobs().skill_quality_prior_runs;
+                let prior =
+                    medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
                 let mut skills = rank_skills(&inputs, prior);
                 skills.truncate(limit.map_or(DEFAULT_RANK_LIMIT, |n| n as usize));
                 Ok(read_only(
@@ -203,7 +204,7 @@ mod served {
                 ))
             }
             SkillTelemetryOp::Peers { window, .. } => {
-                let knobs = medulla_server_api::knob_config::knobs();
+                let knobs = medulla_server_api_knob_config::knob_config::knobs();
                 let caller = principal_pseudonym(
                     &tenant,
                     &verified.principal_persistence_id(),
@@ -459,10 +460,18 @@ mod served {
         ) -> Option<String> {
             self.ids_where("run_id", run_id).into_iter().find(|id| {
                 self.visible_row(id).is_some_and(|row| {
-                    let same_tenant = ["tenant", "tenant_id"]
-                        .iter()
-                        .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                        .all(|found| found == tenant);
+                    let same_tenant = [
+                        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                        "tenant_id",
+                    ]
+                    .iter()
+                    .filter_map(|key| row.get(*key).and_then(Value::as_str))
+                    // The engine stamps the tenant's scope form on every node; compare scopes,
+                    // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+                    .all(|found| {
+                        medulla_types::tenant_identity::tenant_scope_of(found)
+                            == medulla_types::tenant_identity::tenant_scope_of(tenant)
+                    });
                     let owned = owner.is_none_or(|owner| {
                         ["_owner", "_owner_id"]
                             .iter()
@@ -491,7 +500,7 @@ mod served {
             principal_pseudonym(
                 tenant,
                 &verified.principal_persistence_id(),
-                medulla_server_api::knob_config::knobs().skill_pseudonym_salt,
+                medulla_server_api_knob_config::knob_config::knobs().skill_pseudonym_salt,
             )
         });
         if events.len() > INGEST_BATCH_MAX {
@@ -507,6 +516,8 @@ mod served {
         let mut accepted: Vec<SkillInvocation> = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut repeated = 0u64;
+        // Finding a run's trace scans the graph: each run's ownership is resolved once.
+        let mut owned_runs: BTreeMap<String, bool> = BTreeMap::new();
         for event in events {
             let mut row: SkillInvocation = serde_json::from_value(event).map_err(|error| {
                 let text = error.to_string();
@@ -545,10 +556,12 @@ mod served {
                 ));
             }
             if let Some(own) = &person {
-                if index
-                    .run_trace_owned_by(tenant, &row.run_id, verified.agent_id())
-                    .is_none()
-                {
+                let owned = *owned_runs.entry(row.run_id.clone()).or_insert_with(|| {
+                    index
+                        .run_trace_owned_by(tenant, &row.run_id, verified.agent_id())
+                        .is_some()
+                });
+                if !owned {
                     return Err(refuse(
                         TELEMETRY_SESSION_UNKNOWN,
                         format!("{} is not a session of the caller", row.run_id),
@@ -585,11 +598,16 @@ mod served {
             .map_err(invalid_parameter)?
             .to_hex();
         let mut operations = Vec::new();
+        // Finding a run's trace scans the graph: resolve each run once, not once per invocation.
+        let mut traces: BTreeMap<&str, Option<String>> = BTreeMap::new();
         for row in &accepted {
             let node = super::invocation_node_id(tenant, &row.invocation_id);
             operations.push(json!({"op": "upsert_node", "id": node, "properties": to_row(row)}));
-            if let Some(trace) = index.run_trace_of(tenant, &row.run_id) {
-                operations.push(edge_operation(&node, &trace, OBSERVED_IN, &receipt));
+            let found = traces
+                .entry(row.run_id.as_str())
+                .or_insert_with(|| index.run_trace_of(tenant, &row.run_id));
+            if let Some(trace) = found.as_ref() {
+                operations.push(edge_operation(&node, trace, OBSERVED_IN, &receipt));
             }
         }
         Ok(PlannedWrite {
@@ -625,11 +643,18 @@ mod served {
         limit: usize,
         cursor: Option<&str>,
     ) -> Result<TracesAnswer, String> {
-        let mut ended: BTreeMap<String, u64> = BTreeMap::new();
+        // The latest end of every run the skill was invoked in. Many invocations share a run,
+        // and finding a run's trace scans the graph, so each run is resolved once.
+        let mut run_end: BTreeMap<String, u64> = BTreeMap::new();
         for row in index.invocations(tenant, Some(skill_ref), None, None) {
-            if let Some(trace) = index.run_trace_of(tenant, &row.run_id) {
+            let slot = run_end.entry(row.run_id.clone()).or_insert(0);
+            *slot = (*slot).max(row.ended_ms);
+        }
+        let mut ended: BTreeMap<String, u64> = BTreeMap::new();
+        for (run_id, end) in &run_end {
+            if let Some(trace) = index.run_trace_of(tenant, run_id) {
                 let slot = ended.entry(trace).or_insert(0);
-                *slot = (*slot).max(row.ended_ms);
+                *slot = (*slot).max(*end);
             }
         }
         let mut scores: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -639,6 +664,40 @@ mod served {
         for (score, trace) in edges_named(view, SCORES_RUN) {
             scores.entry(trace).or_default().push(score);
         }
+        // The filtered edge list the outcome reads: which traces the skill ended, which of
+        // them a score points at, and whether the scores' rows decode to a verdict. Ids only.
+        for (trace, end) in &ended {
+            let linked = scores.get(trace).map(Vec::len).unwrap_or(0);
+            let decoded = scores
+                .get(trace)
+                .into_iter()
+                .flatten()
+                .filter(|score| {
+                    view.node_row_object(score)
+                        .and_then(|row| score_passed(&row))
+                        .is_some()
+                })
+                .count();
+            tracing::debug!(
+                target: "medulla::skill_telemetry",
+                tenant,
+                skill_ref,
+                trace = %trace,
+                ended_ms = *end,
+                linked_scores = linked,
+                scores_with_verdict = decoded,
+                "traces_by_eval trace"
+            );
+        }
+        tracing::debug!(
+            target: "medulla::skill_telemetry",
+            tenant,
+            skill_ref,
+            ended = ended.len(),
+            score_edges = scores.values().map(Vec::len).sum::<usize>(),
+            ?wanted,
+            "traces_by_eval inputs"
+        );
         let outcome_of = |trace: &str| -> EvalOutcome {
             let verdicts: Vec<bool> = scores
                 .get(trace)

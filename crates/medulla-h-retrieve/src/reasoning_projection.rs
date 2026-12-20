@@ -701,17 +701,12 @@ fn remove_projection_snapshot(persist_dir: Option<&str>, graph_fname: &str) -> R
     drop(file);
     std::fs::remove_file(&path)
         .map_err(|_| "reasoning projection snapshot could not be retired".to_string())?;
-    #[cfg(not(windows))]
-    {
-        let parent = path
-            .parent()
-            .ok_or_else(|| "reasoning projection snapshot path is invalid".to_string())?;
-        std::fs::File::open(parent)
-            .and_then(|directory| directory.sync_all())
-            .map_err(|_| {
-                "reasoning projection snapshot directory could not be persisted".to_string()
-            })?;
-    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| "reasoning projection snapshot path is invalid".to_string())?;
+    medulla_direct_state::durable_directory::sync_directory(parent).map_err(|_| {
+        "reasoning projection snapshot directory could not be persisted".to_string()
+    })?;
     Ok(())
 }
 
@@ -1022,7 +1017,7 @@ fn write_and_publish_snapshot(
     mut file: std::fs::File,
     temporary: &Path,
     path: &Path,
-    _parent: &Path,
+    parent: &Path,
     index: &IncrementalReasoningIndex,
     max_bytes: u64,
 ) -> Result<(), String> {
@@ -1042,16 +1037,9 @@ fn write_and_publish_snapshot(
         cleanup_temporary_snapshot(temporary)?;
         return Err("reasoning projection snapshot could not be published".to_string());
     }
-    #[cfg(not(windows))]
-    {
-        let directory = std::fs::File::open(_parent)
-            .map_err(|_| "reasoning projection snapshot directory is unavailable".to_string())?;
-        directory.sync_all().map_err(|_| {
-            "reasoning projection snapshot directory could not be persisted".to_string()
-        })?;
-    }
-    // ReplaceFileW/MoveFileExW use their write-through flags below. Windows
-    // does not support opening a directory through std::fs::File for a second fsync.
+    medulla_direct_state::durable_directory::sync_directory(parent).map_err(|_| {
+        "reasoning projection snapshot directory could not be persisted".to_string()
+    })?;
     Ok(())
 }
 
@@ -1902,7 +1890,7 @@ mod tests {
         use medulla_protocol_types::mutation_batch::MutationOperation;
         use medulla_protocol_types::mutation_batch::VersionExpectation;
         use medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS;
-        use medulla_types::contract::{Digest256, MethodId, Nonce};
+        use medulla_types_contract::contract::{Digest256, MethodId, Nonce};
 
         // A CALLER identity. `shard::graph_scope_identity` builds the
         // POST-binding shard scope `(GRAPH_SHARD_TENANT, graph, incarnation)`,
@@ -1943,6 +1931,7 @@ mod tests {
         let schema_digest = Digest256::from_bytes([1_u8; 32]);
         let scope_sha256 = identity.identity_digest().to_hex();
         let mut batch = MutationBatch {
+            graph_owner_tenant: None,
             schema_version: MUTATION_BATCH_VERSION,
             batch_id: batch_id.clone(),
             envelope: MutationEnvelope::for_scope(

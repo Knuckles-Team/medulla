@@ -15,9 +15,9 @@
 //! fixture SPARQL lands with the producer rows (the `.3` acceptance children).
 
 use {
-    medulla_identity_core_types::authority_audit::AuditEntry,
-    medulla_identity_core_types::authority_audit::AuthorityAudit,
-    medulla_identity_core_types::authority_audit::NotUsedReason,
+    medulla_identity_core_types_relations::authority_audit::AuditEntry,
+    medulla_identity_core_types_relations::authority_audit::AuthorityAudit,
+    medulla_identity_core_types_relations::authority_audit::NotUsedReason,
 };
 
 fn unconnected_entry(source: &str, concept: &str) -> AuditEntry {

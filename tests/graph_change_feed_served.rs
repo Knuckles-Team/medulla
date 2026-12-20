@@ -7,7 +7,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_mutation_types::graph_change_feed::{GraphChange, GraphChangePage, GraphSnapshot};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 const SECRET: &str = "r043-100-graph-change-feed-secret";
 const GRAPH: &str = "__commons__";
@@ -233,7 +234,7 @@ async fn expired_stale_and_revoked_cursors_return_typed_results_without_leaks() 
     // A cursor ahead of the feed's head names events this feed never produced:
     // it is expired, and the refusal carries a cursor that reads again.
     let ahead = snapshot_of(&call(&state, 11, Method::OpenGraphSnapshot).await);
-    let tenant = medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT);
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT);
     let ahead_cursor = {
         let bound = medulla_mutation_types::graph_change_feed::GraphChangeCursor::decode(
             &tenant,

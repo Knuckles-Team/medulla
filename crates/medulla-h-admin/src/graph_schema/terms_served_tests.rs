@@ -9,13 +9,13 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_catalog_types::graph_schema::{GraphSchemaClassesView, GraphSchemaSourcesView};
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::build_current_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap;
@@ -296,7 +296,7 @@ async fn schema_reads_redact_provenance_below_security_admin() {
     use medulla_catalog_types::graph_schema::{
         GraphSchemaSourceDocumentsView, SchemaSourceOriginView,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     let state = state_with_two_graphs().await;
     {

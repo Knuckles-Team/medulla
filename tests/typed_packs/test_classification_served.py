@@ -14,11 +14,23 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    register_commons_agents,
+    request_context,
+)
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 STEWARD = "steward"
+#: A registered non-System agent that writes the markings, assets and claims a
+#: reviewer other than the suite's System identity must read. A System write is
+#: deliberately never owner-stamped (BUG-193), so a System-written row carries no
+#: RLS keys and row-level default-deny hides it from every other caller, where a
+#: hidden row answers as absent (MEDULLA-DURABLE-KERNEL-R086.5). A non-System
+#: create is owner-stamped (MEDULLA-IDENTITY-R760.6) and public in its graph.
+WRITER = "agent-classification-writer"
 
 
 def _connect(
@@ -86,18 +98,36 @@ def _op(client: Any, graph: str, op: dict[str, Any]) -> dict[str, Any]:
     return _decode(client._send("ClassificationClaim", {"op": op}, graph))
 
 
+def _writer(graph: str) -> Any:
+    """A client speaking as the registered non-System writer of `graph`."""
+    register_commons_agents(WRITER, graph=graph)
+    return SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=request_context(agent_id=WRITER),
+    )
+
+
 @pytest.fixture
 def served():
     """A graph with the `pii` marking registered and one asset, plus a steward."""
 
     graph = f"medulla-r652-{uuid.uuid4().hex}"
-    admin = _connect(None, roles=[STEWARD])
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph, roles=[STEWARD])
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")
         created = True
-        _node(admin, graph, "marking:pii", {"type": "Marking"})
-        _node(admin, graph, "col:orders.email", {"type": "Column"})
+        # The marking and the asset are written by the non-System writer, so a
+        # reviewer other than System reads them (the claim check reads both).
+        writer = _writer(graph)
+        try:
+            _node(writer, graph, "marking:pii", {"type": "Marking"})
+            _node(writer, graph, "col:orders.email", {"type": "Column"})
+        finally:
+            writer.close()
         # The steward check reads the stewardship store (MEDULLA-TYPED-PACKS-R802.3).
         admin._send(
             "Stewardship",
@@ -123,6 +153,7 @@ def served():
 
 
 # proves R652.3: Wiring
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.3")
 def test_methods_reach_handler_and_promotion_stamps_marking(served) -> None:
@@ -162,7 +193,15 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     graph, client = served
     asset = "col:orders.email"
     claim_id = _claim_id(asset, "pii")
-    _op(client, graph, {"op": "propose", "claim": _claim(asset, "pii")})
+    # The claim is proposed by the registered non-System writer: its create is
+    # owner-stamped (MEDULLA-IDENTITY-R760.6), so every graph member reads the
+    # claim and the reviewer below reaches the steward check instead of a
+    # hidden-row "does not exist". The System admin still decides the claim.
+    writer = _writer(graph)
+    try:
+        _op(writer, graph, {"op": "propose", "claim": _claim(asset, "pii")})
+    finally:
+        writer.close()
 
     with pytest.raises(Exception, match="CLAIM_EVIDENCE_MISSING"):
         _op(client, graph, {"op": "promote", "claim_id": claim_id, "evidence": []})
@@ -172,7 +211,31 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     with pytest.raises(Exception, match="CLAIM_UNKNOWN_MARKING"):
         _op(client, graph, {"op": "propose", "claim": _claim(asset, "unregistered")})
 
-    plain = _connect(None, roles=["test"])
+    # The steward check resolves the verified principal against the stored
+    # assignments of the asset (MEDULLA-TYPED-PACKS-R802.3): a caller the
+    # assignments do not govern is refused — and it must be a caller of its
+    # own, not the fixture's steward principal under test roles.
+    # The reviewer is a member of the graph (graph-level Read) without the steward
+    # role, so the steward check, not the graph's read gate, is what answers.
+    role = "classification-readers"
+    try:
+        client.rbac.add_role(role)
+    except EngineResponseError:
+        pass  # another case on this engine already created it
+    client.rbac.add_grant(role, {"Graph": graph}, "Read")
+    client.consensus.register_identity(
+        "plain-reviewer",
+        "Agent",
+        ["team:test"],
+        [role],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
+    plain = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=request_context(agent_id="plain-reviewer", roles=["test"]),
+    )
     try:
         with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
             _op(
@@ -191,6 +254,7 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
 
 
 # proves R652.5: Evidence
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.5")
 def test_marking_sets_and_promoter_read_back(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R652.5: the claim node records the evidence."""
@@ -220,6 +284,7 @@ def _readable_ids(client: Any, label: str) -> list[str]:
 
 
 # proves R652.6: Hot-path proof
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.6")
 def test_claim_propose_propagate_promote_and_redacted_read(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R652.6: promotion proposes claims downstream; a
@@ -233,6 +298,23 @@ def test_claim_propose_propagate_promote_and_redacted_read(served) -> None:
     asset = "col:orders.email"
     _lineage(client, graph, asset, "view:orders_v")
     _lineage(client, graph, "view:orders_v", "dash:orders_d")
+    # Stewardship resolves the verified principal against the stored assignments
+    # OF THE ASSET (R802.3): the view's own propagated claim needs the view's
+    # assignment before its promotion, exactly as the root asset has one.
+    client._send(
+        "Stewardship",
+        {
+            "op": {
+                "op": "assign",
+                "assignment": {
+                    "scope": {"kind": "asset", "id": "view:orders_v"},
+                    "role": "steward",
+                    "principal": request_context(roles=[STEWARD])["principal"],
+                },
+            }
+        },
+        graph,
+    )
 
     _op(client, graph, {"op": "propose", "claim": _claim(asset, "pii")})
     result = _op(

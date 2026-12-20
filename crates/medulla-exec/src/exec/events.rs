@@ -2,7 +2,7 @@
 //! (`gt`/`lt`/`greatest`/`least` — indicator series, [`medulla_numeric::series::Arith`])
 //! becomes a row a later `CEP` stage can pattern-match, with NO new NFA — `CEP`'s
 //! existing event-row reader (`medulla-plan/src/exec.rs::row_event`) already falls back to
-//! [`crate::rowset::parse_series_event_row_id`] for exactly this row shape.
+//! [`medulla_exec_incremental::rowset::parse_series_event_row_id`] for exactly this row shape.
 //!
 //! Every series row whose value channel `c` is non-zero becomes one event row per
 //! channel in `channels`, id `<series>#<c>@<ts>` (the key a `CEP … KEY 'c'` matches),
@@ -10,9 +10,11 @@
 //! read them. A row that is not a series row, or where `c` is absent or zero, emits
 //! nothing.
 
-use crate::rowset::{parse_series_row_id, series_event_row_id, Row, RowSet, ValueChannels};
+use medulla_exec_incremental::rowset::{
+    parse_series_row_id, series_event_row_id, Row, RowSet, ValueChannels,
+};
 
-use super::derive::read_channel;
+use medulla_exec_incremental::exec::derive::read_channel;
 
 /// Replace the input's series rows with one event row per (row, non-zero channel).
 pub(crate) fn events_op(input: RowSet, channels: &[String]) -> Result<RowSet, String> {

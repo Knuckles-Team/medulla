@@ -8,13 +8,13 @@
 //! logging support only ([`super::evaluate_bandit`]). Every promotion gate that
 //! fails is named in the receipt; the receipt passes exactly when none did.
 
-use medulla_decision_statistical_types::decision::StatisticalPolicy;
-use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::{
+use medulla_decision_run_types::{
     decision::jobs::DecisionEvalReceipt, decision::jobs::FullLabelMetrics,
     decision::jobs::LabelExclusions, decision::jobs::OpeEstimatorKind,
     decision::jobs::PromotionMetrics,
 };
+use medulla_decision_statistical_types::decision::StatisticalPolicy;
+use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_query_types::solve_scalar::digest_text;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
@@ -32,7 +32,7 @@ use super::quant::{item_rows, q32, unit_wire, value_of};
 use medulla_decision_stats_records::decision::admission::Regime;
 use medulla_numeric::detkernel::math;
 use medulla_numeric::{calibration::metrics::reliability, calibration::metrics::BinCount};
-use medulla_numeric::{risk::clopper_pearson, risk::BinomialCounts, risk::IntervalSide};
+use medulla_numeric_risk::{clopper_pearson, BinomialCounts, IntervalSide};
 use {
     medulla_decision_stats_records::decision::refusal::bounded,
     medulla_decision_stats_records::decision::refusal::RefusalResult,

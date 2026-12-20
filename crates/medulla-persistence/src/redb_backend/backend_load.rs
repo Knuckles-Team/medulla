@@ -1,5 +1,5 @@
 use super::*;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_store_apply::redb_store::dump::read_all_dumps;
 use medulla_store_apply::redb_store::dump::read_all_graph_meta;
@@ -147,15 +147,16 @@ impl RedbBackend {
                 .ok_or_else(|| "redb writer thread is gone".to_string())?;
             tasks.push(move || read_all_graph_meta(&shard));
         }
-        let rows: Vec<(String, String, GraphType, String)> = join_blocking_in_order(tasks)
-            .await?
-            .into_iter()
-            .flatten()
-            .collect();
+        let rows: Vec<(String, String, GraphType, String, Option<String>)> =
+            join_blocking_in_order(tasks)
+                .await?
+                .into_iter()
+                .flatten()
+                .collect();
 
         let count = rows.len();
-        if let Some((_, name, graph_type, incarnation_id)) =
-            rows.iter().find(|(_, name, _, _)| name == "__commons__")
+        if let Some((_, name, graph_type, incarnation_id, _)) =
+            rows.iter().find(|(_, name, _, _, _)| name == "__commons__")
         {
             let mut s = state.write().await;
             s.registry.reconcile_bootstrap_catalog_entry(
@@ -166,11 +167,14 @@ impl RedbBackend {
             );
         }
         let s = state.read().await;
-        for (_fname, name, graph_type, incarnation_id) in rows {
+        // MEDULLA-IDENTITY-R765.1: the durable row's recorded owning tenant
+        // loads into the registry entry, so a restart never re-derives an
+        // owner from a graph name.
+        for (_fname, name, graph_type, incarnation_id, owner) in rows {
             s.registry.register_catalog_only_with_incarnation(
                 &name,
                 graph_type,
-                None,
+                owner,
                 incarnation_id,
             );
         }
@@ -225,6 +229,7 @@ impl RedbBackend {
                 committed_at_ms,
                 write_count: super::backend_write_ledger::current_write_count(graph_fname),
                 audited: true,
+                origin_method: None,
                 pre_bound: true,
             }),
             done,
@@ -312,12 +317,12 @@ mod graph_schema_restart_tests {
         let before_sources = core.schema_sources();
         let before_version = core.version();
 
-        let mut sources = medulla_graph_core::graph::GraphSchemaSources::default();
+        let mut sources = medulla_graph_schema_sources::GraphSchemaSources::default();
         sources
             .attach_dynamic(
                 "admin:old-release".to_string(),
-                medulla_graph_core::graph::GraphSchemaSource::new(
-                    medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+                medulla_graph_schema_sources::GraphSchemaSource::new(
+                    medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                         name: "old-release".to_string(),
                     },
                     None,

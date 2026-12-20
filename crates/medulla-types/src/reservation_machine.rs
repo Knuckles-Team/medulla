@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -113,7 +113,7 @@ impl ReservationState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     const STATES: [ReservationState; 3] = [
         ReservationState::Reserved,
@@ -167,7 +167,7 @@ mod tests {
         for state in STATES {
             let name = format!(
                 "{}{}",
-                &state.stored()[..1].to_uppercase(),
+                state.stored()[..1].to_uppercase(),
                 &state.stored()[1..]
             );
             assert!(

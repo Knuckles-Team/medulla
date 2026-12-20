@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from _decision_resident_fixture import publication, publish, schema_body
+from _harness_envelope import graph_name
 from conftest import TEST_TENANT
 
 from decide.test_ranked_decide_served import _advisory_policy_body
@@ -71,16 +72,22 @@ def _knob_fact(record: dict[str, Any]) -> str:
     return next(f for f in facts if f.startswith(f"knob:{KNOB}="))
 
 
-def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
-    """Promote ``target`` as the champion of the knob set; the record id."""
+def _promote(client: Any, schema: dict[str, Any], target: str, baseline: str) -> str:
+    """Promote ``target`` as the champion of the knob set; the record id.
+
+    A promotion is decided against a baseline revision the evaluation scored: the gate
+    abstains ``PROMOTION_NO_BASELINE`` without one."""
     evaluation: dict[str, Any] = {
         "subject": SUBJECT,
         "revision_ref": target,
-        "champion_revision_ref": None,
-        "evaluation_set_digest": "sha256:" + "10" * 32,
-        "evaluator_digest": "sha256:" + "11" * 32,
+        "champion_revision_ref": baseline,
+        # The wire type is Digest256: exactly 64 lowercase hex characters, no
+        # scheme prefix — a prefixed value fails the typed request decode.
+        "evaluation_set_digest": "10" * 32,
+        "evaluator_digest": "11" * 32,
         "evaluator_kind": "annotation",
-        "held_out_trajectory_ids": [],
+        # The held-out split: ``promotion.min_cases`` (50) cases decide a promotion.
+        "held_out_trajectory_ids": [f"held-out-{n:03d}" for n in range(60)],
         "metrics": {
             "task_success_ppm": 900_000,
             "baseline_task_success_ppm": 850_000,
@@ -106,13 +113,15 @@ def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
         schema,
         params=[
             dc.param("mode", "text", "promote"),
+            # The graph that holds the evaluation's receipt node (R805.9).
+            dc.param("graph", "text", graph_name(client)),
             dc.param("receipt_digest", "text", receipt["record_id"]),
             dc.param("subject", "text", json.dumps(SUBJECT)),
         ],
     )
     record = client._send("Decide", {"request": asked})["records"][0]
     facts = [p["fact"] for p in record["premises"]]
-    assert "promotion.verdict=promote" in facts, facts
+    assert "promotion.verdict=promote" in facts, (record["outcome"], facts)
     committed = client._send("DecisionLog", {"op": dc.commit_op(record)})
     return committed["record_id"]
 
@@ -149,7 +158,9 @@ def test_promote_and_roll_back_a_knob(authenticated_plan_client):  # noqa: F811
         assert default_fact != f"knob:{KNOB}=0.400000"
 
         # Promote the base revision, then the challenger that carries the knob.
-        record_id = _promote(client, schema, first["content_digest"])
+        record_id = _promote(
+            client, schema, first["content_digest"], second["content_digest"]
+        )
         moved = _move(
             client,
             {
@@ -161,7 +172,9 @@ def test_promote_and_roll_back_a_knob(authenticated_plan_client):  # noqa: F811
         assert moved["recorded"] == "pointer", moved
         assert _knob_fact(_route(client, schema)) == default_fact
 
-        record_id = _promote(client, schema, second["content_digest"])
+        record_id = _promote(
+            client, schema, second["content_digest"], first["content_digest"]
+        )
         moved = _move(
             client,
             {

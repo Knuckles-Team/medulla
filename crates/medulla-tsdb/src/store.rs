@@ -385,6 +385,7 @@ fn maintenance_batch(
         },
     };
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // Compaction and retention have no caller, so they are MAINTENANCE

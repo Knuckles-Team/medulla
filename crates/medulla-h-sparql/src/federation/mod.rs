@@ -52,10 +52,10 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 
 /// Comma-separated peer engine base-URLs, e.g.
 /// `https://medulla-eu.example:7900,https://medulla-us.example:7900` (CONCEPT:MEDULLA-KG.ontology.federation-client).
@@ -233,8 +233,8 @@ impl PeerAllowlist {
     fn check_target(
         &self,
         peer_url: &str,
-    ) -> Result<medulla_federation::federation_ssrf::ValidatedHttpJsonTarget, String> {
-        use medulla_federation::{
+    ) -> Result<medulla_federation_engine::federation_ssrf::ValidatedHttpJsonTarget, String> {
+        use medulla_federation_engine::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
         validate_outbound_http_target(peer_url, &self.allow, OutboundAllowPolicy::PublicHttps)
@@ -253,7 +253,7 @@ fn fetch_one_peer(
     query: &str,
     lang: &str,
 ) -> Result<Vec<FedRow>, String> {
-    use medulla_federation::federation_ssrf::pinned_agent;
+    use medulla_federation_engine::federation_ssrf::pinned_agent;
     use std::io::Read;
     let target = allow.check_target(peer)?;
     let endpoint = format!("{peer}/federated?local=1");
@@ -356,7 +356,7 @@ async fn local_execute(
         return Err(refusal);
     }
     let bytes = match resp.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(b)) => b,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(b)) => b,
         _ => return Ok(Vec::new()),
     };
     Ok(decode_local_rows(&bytes, lang))
@@ -382,6 +382,7 @@ fn build_local_method(
             graph_media_type: None,
             default_graph_uris: Vec::new(),
             named_graph_uris: Vec::new(),
+            graph: None,
         },
         #[cfg(feature = "query")]
         "sql" => medulla_protocol_types::protocol::Method::Sql {
@@ -405,7 +406,7 @@ fn decode_local_rows(bytes: &[u8], lang: &str) -> Vec<FedRow> {
     #[cfg(feature = "sparql")]
     if lang == "sparql" {
         if let Ok(res) = medulla_types::msgpack::decode_bounded::<
-            medulla_protocol_types::protocol::SparqlResult,
+            medulla_protocol_types_result_contract::support_01::SparqlResult,
         >(
             bytes,
             medulla_types::msgpack::MsgpackLimits::new(MAX_RESPONSE_BYTES as usize, 1_000_000, 64),
@@ -440,7 +441,7 @@ fn decode_local_rows(bytes: &[u8], lang: &str) -> Vec<FedRow> {
     #[cfg(feature = "query")]
     if lang == "sql" {
         if let Ok(res) = medulla_types::msgpack::decode_bounded::<
-            medulla_protocol_types::protocol::QueryResult,
+            medulla_protocol_types_result_contract::support_01::QueryResult,
         >(
             bytes,
             medulla_types::msgpack::MsgpackLimits::new(MAX_RESPONSE_BYTES as usize, 1_000_000, 64),
@@ -600,7 +601,7 @@ async fn handle(
     // reports/issue-register.md, A18), so no `CarrierAuthority` can ever be
     // minted here today; this always denies, honestly (via the real check)
     // rather than via the old unconditional stub.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) {
         return (
             "403 Forbidden",
             "application/json",
@@ -726,11 +727,11 @@ mod tests {
     // One disallowed target through each path's guard as deployed: the served
     // SPARQL `SERVICE` fetch (ExplicitOnly) and the peer fan-out (PublicHttps)
     // both call the SAME `validate_outbound_http_target` from
-    // `medulla_federation::federation_ssrf` — no second validator in either
+    // `medulla_federation_engine::federation_ssrf` — no second validator in either
     // path — and both refuse it fail-closed.
     #[test]
     fn service_and_peer_fanout_refuse_one_disallowed_target_through_the_one_guard() {
-        use medulla_federation::federation_ssrf::{
+        use medulla_federation_engine::federation_ssrf::{
             validate_outbound_http_target, OutboundAllowPolicy,
         };
         let target = "http://100.64.0.1:7900/sparql";

@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Intelligent overload backstop for the `GetNodes` full-graph dump
 /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation). Given the graph's node `count` and the configured `cap`,
@@ -56,7 +56,7 @@ fn handle_get_node_properties_batch(
     Response::ok(
         req_id,
         ResultPayload::of_ref::<
-            medulla_protocol_types::result_contract::graph::GetNodePropertiesBatch,
+            medulla_protocol_types_result_contract::result_contract::graph::GetNodePropertiesBatch,
         >(&out),
     )
 }
@@ -78,9 +78,9 @@ fn handle_has_nodes_batch(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String
     let out: Vec<bool> = node_ids.iter().map(|id| g.has_node(id)).collect();
     Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::HasNodesBatch>(
-            &out,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::HasNodesBatch,
+        >(&out),
     )
 }
 
@@ -165,7 +165,12 @@ fn handle_get_node_properties(
         Some(props) => Some(props),
         None => match raw_core.get_node_properties_checked(node_id) {
             Ok(props) => props.filter(|props| {
-                read_authority.can_see_node(props, raw_core.is_schema_node(node_id))
+                // MEDULLA-IDENTITY-R706: a governed source record is decided by the source gate
+                // alone, as the bulk projection decides it; the point read takes the same gate.
+                match read_authority.source_gate_allows(props, raw_core) {
+                    Some(allowed) => allowed,
+                    None => read_authority.can_see_node(props, raw_core.is_schema_node(node_id)),
+                }
             }),
             Err(error) => return durable_read_unavailable(req_id, &error),
         },
@@ -173,9 +178,11 @@ fn handle_get_node_properties(
     // MEDULLA-IDENTITY-R023.4: a knowledge unit the caller may not see refuses with the
     // unit id only. The caller comes from the verified read authority.
     if let Some(blob) = props.as_ref() {
-        let caller =
-            medulla_server_api::read_scope::ReadCaller::from_authority(Some(read_authority), "");
-        if let Err(refusal) = medulla_server_api::read_scope::check_unit_read(
+        let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
+            Some(read_authority),
+            "",
+        );
+        if let Err(refusal) = medulla_server_api_knob_config::read_scope::check_unit_read(
             node_id,
             blob,
             || Arc::new(g.analysis_snapshot()),
@@ -187,7 +194,7 @@ fn handle_get_node_properties(
     Response::ok(
         req_id,
         ResultPayload::of_encoded_or_null::<
-            medulla_protocol_types::result_contract::graph::GetNodeProperties,
+            medulla_protocol_types_result_contract::result_contract::graph::GetNodeProperties,
         >(props),
     )
 }
@@ -195,7 +202,7 @@ fn handle_get_node_properties(
 /// Typed refusal for a durable read-through fault (MEDULLA-DURABLE-KERNEL-R086.3).
 fn durable_read_unavailable(
     req_id: u64,
-    error: &medulla_graph_core::read_through::ReadThroughError,
+    error: &medulla_graph_durable_tier::read_through::ReadThroughError,
 ) -> Response {
     tracing::warn!(
         node_id = %error.node_id,
@@ -204,7 +211,7 @@ fn durable_read_unavailable(
     );
     Response::err(
         req_id,
-        medulla_types::contract::ServerErrorCode::DurableReadUnavailable.as_str(),
+        medulla_types_contract::contract::ServerErrorCode::DurableReadUnavailable.as_str(),
     )
 }
 
@@ -381,9 +388,9 @@ pub(super) async fn try_handle_node_batch(
         // counts cover only nodes the caller may read.
         Method::NodeCountBySource => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::NodeCountBySource>(
-                node_count_by_source(core),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::NodeCountBySource,
+            >(node_count_by_source(core)),
         ),
         Method::NodeIds => {
             let g = core;
@@ -395,7 +402,7 @@ pub(super) async fn try_handle_node_batch(
             Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::compute::MatchOntologyTerms,
+                    medulla_protocol_types_result_contract::result_contract::compute::MatchOntologyTerms,
                 >(g.match_ontology_terms(&query)),
             )
         }
@@ -446,12 +453,12 @@ mod tests {
         #[derive(Debug)]
         struct FixedReadThrough(Vec<u8>);
 
-        impl medulla_graph_core::read_through::ReadThrough for FixedReadThrough {
+        impl medulla_graph_durable_tier::read_through::ReadThrough for FixedReadThrough {
             fn read_node_blob(
                 &self,
                 node_id: &str,
-            ) -> medulla_graph_core::read_through::NodeReadOutcome {
-                medulla_graph_core::read_through::NodeReadOutcome::from_option(
+            ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+                medulla_graph_durable_tier::read_through::NodeReadOutcome::from_option(
                     (node_id == "shared-node").then(|| self.0.clone()),
                 )
             }
@@ -477,7 +484,7 @@ mod tests {
 
         let isolation = medulla_server_auth::access::two_agent_isolation();
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();

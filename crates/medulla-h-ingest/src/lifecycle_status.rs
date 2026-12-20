@@ -1,12 +1,12 @@
 //! The graph read of a served `SpecStatus` (MEDULLA-SDLC-R005.3): the `Requirement` rows of one
 //! repository, its default-branch `Changeset` nodes with their `citesRequirement` edges, and
 //! its `boundTest` edges to test files, all through the visibility check of the caller. The
-//! derivation itself is `medulla_core::lifecycle::status::answer_spec_status`.
+//! derivation itself is `medulla_core_lifecycle::lifecycle::status::answer_spec_status`.
 
-use medulla_core::lifecycle::derive::DerivedEdge;
-use medulla_core::lifecycle::derive::TestBinding;
-use medulla_core::lifecycle::status::{SpecStatusView, StatusChangeset};
-use medulla_core::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::derive::DerivedEdge;
+use medulla_core_lifecycle::lifecycle::derive::TestBinding;
+use medulla_core_lifecycle::lifecycle::status::{SpecStatusView, StatusChangeset};
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
 use medulla_graph_core::graph::GraphCore;
 use medulla_source_types::lifecycle::{LifecycleEdgeKind, LifecycleKind};
 use serde_json::Value;

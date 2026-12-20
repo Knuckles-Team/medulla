@@ -62,7 +62,7 @@ impl ProfileUseGrant {
         &mut self,
         event: ProfileGrantEvent,
         at_ms: u64,
-    ) -> Result<(), medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<(), medulla_types_contract::transition_refused::TransitionRefused> {
         self.state = self.state.apply(event)?;
         self.state_changed_at_ms = at_ms;
         Ok(())

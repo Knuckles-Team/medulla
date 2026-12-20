@@ -120,6 +120,9 @@ config = [".config/arch-lint.toml"]
 files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_rust_arch_lint.py", "scripts/_*.py"]
 config = [".config/arch-lint.toml"]
 
+[checks.unsorted-json-digest]
+files = ["crates/**/*.rs", "scripts/check_unsorted_json_digest.py"]
+
 [checks.vulture]
 files = ["**/*.py"]
 config = ["pyproject.toml"]
@@ -128,11 +131,6 @@ tools = ["vulture --version"]
 [checks.no-version-suffixes]
 files = ["**/*.py", "tests/test_no_version_suffixes.py"]
 config = ["pyproject.toml"]
-
-[checks.check-bumpversion]
-files = ["pyproject.toml", ".config/bumpversion.cfg"]
-config = [".config/bumpversion.cfg"]
-tools = ["uvx --from bump2version==1.0.1 bump2version --version"]
 
 [checks.uv-lock]
 files = ["pyproject.toml", "uv.lock"]

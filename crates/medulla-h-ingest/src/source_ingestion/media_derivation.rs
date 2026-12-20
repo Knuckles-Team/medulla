@@ -7,12 +7,14 @@
 use medulla_modality::media_memory::{
     plan_media_write, DerivationInput, DerivationKind, MediaBlobRef, MediaRefusal,
 };
-use medulla_protocol_types::change_envelope::BlobReference;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND};
-use medulla_types::media_derivation::MediaDerivationValue;
+use medulla_protocol_types_result_contract::change_envelope::BlobReference;
+use medulla_source_types_machine::source_ingestion::{
+    SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND,
+};
+use medulla_types_contract::media_derivation::MediaDerivationValue;
 
-use super::{policy, AdmittedRecords, PrepareContext};
+use medulla_h_ingest_transcript::source_ingestion::{policy, AdmittedRecords, PrepareContext};
 
 const DERIVATION_EMPTY: &str = "MEDIA_DERIVATION_EMPTY";
 const DERIVATION_KIND_INVALID: &str = "MEDIA_DERIVATION_KIND_INVALID";
@@ -33,7 +35,7 @@ fn kind_of(value: &str) -> Option<DerivationKind> {
 /// The planned node of one feature: the id is the SHA-256 of the item's real content digest (the
 /// raw blob the blob ledger holds for the item's record), the kind and the text, so a repeated feature is the same node.
 fn plan_feature(
-    feature: &medulla_source_types::source_ingestion::SourceFeature,
+    feature: &medulla_source_types_machine::source_ingestion::SourceFeature,
     blob: &BlobReference,
 ) -> Result<medulla_modality::media_memory::PlannedDerivation, String> {
     let value: MediaDerivationValue = rmp_serde::from_slice(&feature.value_msgpack)
@@ -126,8 +128,8 @@ pub(super) fn materialize_media_derivations(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_protocol_types::change_envelope::MaterialOperation;
-    use medulla_source_types::source_ingestion::SourceFeature;
+    use medulla_protocol_types_result_contract::change_envelope::MaterialOperation;
+    use medulla_source_types_machine::source_ingestion::SourceFeature;
 
     fn blob(digest: &str) -> BlobReference {
         BlobReference {

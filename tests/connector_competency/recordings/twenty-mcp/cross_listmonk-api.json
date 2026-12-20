@@ -6,7 +6,8 @@
       "contact": "contact-1",
       "joinKey": "listmonk.q2-key-1",
       "id": "twenty-mcp-listmonk.q2-1",
-      "label": "twenty-mcp 1"
+      "label": "twenty-mcp 1",
+      "unsubscribed": false
     },
     {
       "contact": "contact-2",

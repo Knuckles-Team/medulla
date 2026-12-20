@@ -8,19 +8,19 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
 #[cfg(feature = "owl")]
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 #[cfg(feature = "owl")]
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "owl")]
 use medulla_server_auth::access::check_graph_access;
 
 /// Run a parameterised custom-rule reasoning request over the request's graph view
 /// (CONCEPT:MEDULLA-KG.ontology.medulla-runtime-swrl-datalog / MEDULLA-023). Read-only: it reasons over an off-lock snapshot (its
 /// folded TBox axioms + asserted facts) plus any inline `ontology_ttl` and the user
-/// `rules`, then returns the inferred facts as a `Raw` [`medulla_reasoner::rules::RuleReasonResponse`].
+/// `rules`, then returns the inferred facts as a `Raw` [`medulla_reasoner_datalog::rules::RuleReasonResponse`].
 /// The snapshot is RLS-filtered to the caller's visible rows BEFORE reasoning, so the
 /// inference cannot surface a forbidden fact.
 #[cfg(feature = "rdf")]
@@ -39,7 +39,7 @@ pub(super) struct RunRulesRequest<'a> {
     #[cfg(feature = "security")]
     pub(super) rls: &'a Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")]
-    pub(super) authority: Option<&'a medulla_server_api::carrier::GraphReadAuthority>,
+    pub(super) authority: Option<&'a medulla_server_api_knob_config::carrier::GraphReadAuthority>,
 }
 
 #[cfg(feature = "rdf")]
@@ -92,7 +92,15 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
     };
     #[cfg(not(feature = "security"))]
     let snap = Arc::new(core.analysis_snapshot());
-    let req = medulla_reasoner::rules::RuleReasonRequest {
+    tracing::debug!(
+        target: "medulla::rules",
+        rules = rules.len(),
+        ontology_bytes = ontology_ttl.len(),
+        max_steps = ?max_steps,
+        graph_version = core.version(),
+        "run_rules took its view and starts the fixpoint"
+    );
+    let req = medulla_reasoner_datalog::rules::RuleReasonRequest {
         ontology_ttl,
         rules,
         query_predicate,
@@ -109,19 +117,27 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
         complete = tracing::field::Empty,
     );
     match compute_off_lock(req_id, move || {
-        medulla_reasoner::rules::run_rule_reasoning_on_view(&snap, &req)
+        medulla_reasoner_datalog::rules::run_rule_reasoning_on_view(&snap, &req)
     })
     .await
     {
         Ok(Ok(response)) => {
+            tracing::debug!(
+                target: "medulla::rules",
+                steps = response.steps,
+                rules_fired = response.rules_fired,
+                complete = response.complete,
+                facts = response.facts.len(),
+                "run_rules fixpoint finished"
+            );
             span.record("steps", response.steps);
             span.record("rules_fired", response.rules_fired);
             span.record("complete", response.complete);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::RunRules>(
-                    &response,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::reasoning::RunRules,
+                >(&response),
             )
         }
         Ok(Err(msg)) => Response::err(req_id, format!("RunRules error: {msg}")),
@@ -192,6 +208,7 @@ fn now_secs() -> u64 {
 #[cfg(feature = "owl")]
 pub(super) async fn handle_owl_reason(
     req_id: u64,
+    reasoner: Arc<medulla_reasoner::owl::OwlReasoner>,
     core: &Arc<GraphCore>,
     ontology: String,
     target_class: String,
@@ -201,24 +218,38 @@ pub(super) async fn handle_owl_reason(
     let snap = core.analysis_snapshot();
     let now = now_secs();
     let hl = decay_half_life_secs();
-    let resp = match compute_off_lock(req_id, move || {
+    // The entry and exit lines bracket the off-lock compute, so a request that spends its
+    // client budget is attributable: no entry line means it never reached the handler, an
+    // entry line without an exit line means the compute is still running. Only counts and
+    // the elapsed time are logged, never the ontology text or the class names.
+    let started = std::time::Instant::now();
+    tracing::info!(nodes = snap.node_map.len(), "owl_reason started");
+    let ran = compute_off_lock(req_id, move || {
         owl_reason(
+            &reasoner,
             &[&snap],
-            &ontology,
-            &target_class,
-            &class_base,
-            now,
-            hl,
-            min_confidence,
+            OwlReasonInput {
+                ontology: &ontology,
+                target_class: &target_class,
+                class_base: &class_base,
+                now,
+                half_life: hl,
+                min_confidence,
+            },
         )
     })
-    .await
-    {
+    .await;
+    tracing::info!(
+        elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        completed = matches!(ran, Ok(Ok(_))),
+        "owl_reason finished"
+    );
+    let resp = match ran {
         Ok(Ok(result)) => Response::ok(
             req_id,
-            ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::OwlReason>(
-                &result,
-            ),
+            ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::OwlReason,
+            >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("OwlReason error: {msg}")),
         Err(resp) => resp,
@@ -276,6 +307,7 @@ pub(super) async fn handle_owl_reason_distributed(
         }
         cores
     };
+    let reasoner = state.read().await.reasoner.clone();
     let snaps: Vec<medulla_graph_core::graph::GraphView> = cores
         .iter()
         .map(|core| read_authority.project_core(core).analysis_snapshot())
@@ -285,13 +317,16 @@ pub(super) async fn handle_owl_reason_distributed(
     let resp = match compute_off_lock(req_id, move || {
         let views: Vec<&medulla_graph_core::graph::GraphView> = snaps.iter().collect();
         owl_reason(
+            &reasoner,
             &views,
-            &ontology,
-            &target_class,
-            &class_base,
-            now,
-            hl,
-            min_confidence,
+            OwlReasonInput {
+                ontology: &ontology,
+                target_class: &target_class,
+                class_base: &class_base,
+                now,
+                half_life: hl,
+                min_confidence,
+            },
         )
     })
     .await
@@ -299,7 +334,7 @@ pub(super) async fn handle_owl_reason_distributed(
         Ok(Ok(result)) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::reasoning::OwlReasonDistributed,
+                medulla_protocol_types_result_contract::result_contract::reasoning::OwlReasonDistributed,
             >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("OwlReasonDistributed error: {msg}")),
@@ -312,15 +347,29 @@ pub(super) async fn handle_owl_reason_distributed(
 /// and project the wire result. One view = the single-graph fast path; many views = the
 /// distributed cross-shard path. Both go through `medulla_reasoner::owl::reason_distributed_weighted`.
 #[cfg(feature = "owl")]
-fn owl_reason(
-    views: &[&medulla_graph_core::graph::GraphView],
-    ontology: &str,
-    target_class: &str,
-    class_base: &str,
+struct OwlReasonInput<'a> {
+    ontology: &'a str,
+    target_class: &'a str,
+    class_base: &'a str,
     now: u64,
     half_life: f64,
     min_confidence: f64,
-) -> Result<medulla_protocol_types::protocol::OwlReasonResult, String> {
+}
+
+#[cfg(feature = "owl")]
+fn owl_reason(
+    reasoner: &medulla_reasoner::owl::OwlReasoner,
+    views: &[&medulla_graph_core::graph::GraphView],
+    input: OwlReasonInput<'_>,
+) -> Result<medulla_protocol_types_result_contract::support_01::OwlReasonResult, String> {
+    let OwlReasonInput {
+        ontology,
+        target_class,
+        class_base,
+        now,
+        half_life,
+        min_confidence,
+    } = input;
     let schema_digests = validated_schema_digests(views)?;
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
@@ -361,13 +410,16 @@ fn owl_reason(
         })?
     };
     let res = medulla_reasoner::owl::reason_distributed_weighted(
-        views,
-        &extra,
-        now,
-        half_life,
-        &class_base,
-        target_class,
-        min_confidence,
+        reasoner,
+        &medulla_reasoner::owl::WeightedReasonRequest {
+            views,
+            extra_ontology_triples: &extra,
+            now,
+            half_life,
+            class_base: &class_base,
+            target_class,
+            min_confidence,
+        },
     )?;
 
     let mut subclasses = Vec::with_capacity(res.subclasses.len());
@@ -385,28 +437,32 @@ fn owl_reason(
     let property_facts = res
         .property_facts
         .into_iter()
-        .map(|fact| medulla_protocol_types::protocol::OwlPropertyFact {
-            subject: fact.subject,
-            predicate: fact.predicate,
-            object: fact.object,
-            asserted: fact.asserted,
-            rule: fact.rule,
-            axiom: fact.axiom,
-            premises: fact.premises,
-        })
+        .map(
+            |fact| medulla_protocol_types_result_contract::support_01::OwlPropertyFact {
+                subject: fact.subject,
+                predicate: fact.predicate,
+                object: fact.object,
+                asserted: fact.asserted,
+                rule: fact.rule,
+                axiom: fact.axiom,
+                premises: fact.premises,
+            },
+        )
         .collect();
 
-    Ok(medulla_protocol_types::protocol::OwlReasonResult {
-        schema_digests,
-        direct_subclasses,
-        subclasses,
-        subclass_conf,
-        instances,
-        instance_conf,
-        property_facts,
-        consistent: res.consistent,
-        unsatisfiable: res.unsatisfiable,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::OwlReasonResult {
+            schema_digests,
+            direct_subclasses,
+            subclasses,
+            subclass_conf,
+            instances,
+            instance_conf,
+            property_facts,
+            consistent: res.consistent,
+            unsatisfiable: res.unsatisfiable,
+        },
+    )
 }
 
 fn validated_schema_digests(
@@ -465,7 +521,7 @@ pub(super) async fn handle_owl_explain(
             Ok(Ok(result)) => Response::ok(
                 req_id,
                 ResultPayload::of_ref::<
-                    medulla_protocol_types::result_contract::reasoning::OwlExplain,
+                    medulla_protocol_types_result_contract::result_contract::reasoning::OwlExplain,
                 >(&result),
             ),
             Ok(Err(msg)) => Response::err(req_id, format!("OwlExplain error: {msg}")),
@@ -483,7 +539,7 @@ fn owl_explain(
     ontology: &str,
     sub: &str,
     sup: &str,
-) -> Result<medulla_protocol_types::protocol::OwlExplainResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::OwlExplainResult, String> {
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
     } else {
@@ -510,13 +566,15 @@ fn owl_explain(
     let tree = cls
         .explain(&sub, &sup)
         .map(medulla_reasoner::owl_wire::proof_node_to_wire);
-    Ok(medulla_protocol_types::protocol::OwlExplainResult {
-        schema_digests: vec![view.schema_sources.composed_digest().to_hex()],
-        found: tree.is_some(),
-        tree,
-        consistent: cls.consistent,
-        unsatisfiable: cls.unsatisfiable.into_iter().collect(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::OwlExplainResult {
+            schema_digests: vec![view.schema_sources.composed_digest().to_hex()],
+            found: tree.is_some(),
+            tree,
+            consistent: cls.consistent,
+            unsatisfiable: cls.unsatisfiable.into_iter().collect(),
+        },
+    )
 }
 
 #[cfg(all(test, feature = "owl", feature = "shacl"))]
@@ -528,14 +586,18 @@ mod graph_schema_authority_tests {
         let core = GraphCore::new();
         let view = core.analysis_snapshot();
         let expected_digest = view.schema_sources.composed_digest().to_hex();
+        let reasoner = medulla_reasoner::owl::OwlReasoner::default();
         let result = owl_reason(
+            &reasoner,
             &[&view],
-            "",
-            "",
-            "https://knuckles-team.github.io/ontology/core#",
-            0,
-            1.0,
-            0.0,
+            OwlReasonInput {
+                ontology: "",
+                target_class: "",
+                class_base: "https://knuckles-team.github.io/ontology/core#",
+                now: 0,
+                half_life: 1.0,
+                min_confidence: 0.0,
+            },
         )
         .unwrap();
 

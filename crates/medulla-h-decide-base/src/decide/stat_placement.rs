@@ -8,8 +8,8 @@
 //! facts. The policy caps come from the pinned policy's `placement.*` knobs.
 //! Evaluate-only: nothing is acquired and nothing is written.
 
-use medulla_agent_types::agent_topology::{CapacityHeadroom, CapacityScope};
-use medulla_decision_types::decision::knob_families::placement::policy_from_knobs;
+use medulla_agent_graph_types::agent_topology::{CapacityHeadroom, CapacityScope};
+use medulla_decision_run_types::decision::knob_families::placement::policy_from_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     cpu_cell, effective_cost_cap, memory_cell, place, PlacementAnswer, PlacementQuestion,
     PlacementRead, PlacementReason, PlacementRequestBody, PlacementTarget, TargetFacts,
@@ -18,8 +18,8 @@ use medulla_decision_types::decision::statistical::placement::{
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, ScoredOption, StatisticalOutcome, TypedValue,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -45,7 +45,7 @@ const RELATIVE_COST: &str = medulla_types::ontology_iri!("placement#relativeCost
 const MAX_TARGET_NODES: usize = 64;
 
 /// The typed question of a `Placement` request, or why the request is not one.
-pub(super) fn question_of(request: &DecideRequest) -> Result<&PlacementQuestion, String> {
+pub fn question_of(request: &DecideRequest) -> Result<&PlacementQuestion, String> {
     if request.question.safety != QuestionSafety::Ordinary
         || request.head.is_some()
         || !request.belief_as_of.is_empty()
@@ -231,7 +231,7 @@ fn binding_constraint(
 /// guessed target: a request that loosens a policy cap is `PolicyLoosening`, a
 /// target with no declared facts is `UnknownFact`, and every other elimination
 /// is one `Infeasible` constraint naming what bound it.
-pub(super) fn placement_outcome(
+pub fn placement_outcome(
     request: &DecideRequest,
     policy: &DecisionPolicy,
 ) -> Result<(StatisticalOutcome, Option<PlacementAnswer>), String> {
@@ -313,7 +313,7 @@ pub(super) fn placement_outcome(
 /// The recorded reads as premises: one `lease:<cell>:<class>` observation per
 /// capacity cell read (nothing is acquired), and one DEFINITION per target
 /// whose declared facts the decision used.
-pub(super) fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
+pub fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let Ok(question) = question_of(request) else {
         return Vec::new();
     };

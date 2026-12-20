@@ -19,9 +19,9 @@ fn records(count: usize) -> Vec<ResolutionRecord> {
         .map(|n| ResolutionRecord {
             entity: EntityRef {
                 application: if n % 2 == 0 {
-                    AttachedApplication::Twenty
+                    AttachedApplication::new("twenty").unwrap()
                 } else {
-                    AttachedApplication::Erpnext
+                    AttachedApplication::new("erpnext").unwrap()
                 },
                 entity_id: format!("e{n}"),
             },

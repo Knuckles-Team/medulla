@@ -541,17 +541,17 @@ impl LowStorageArtifact {
         }
         let mut sq_min = Vec::with_capacity(n);
         let mut sq_scale = Vec::with_capacity(n);
-        for pair in codes[..head].chunks_exact(8) {
+        for pair in codes[..head].as_chunks::<8>().0 {
             sq_min.push(f32::from_le_bytes(pair[..4].try_into().expect("4 bytes")));
             sq_scale.push(f32::from_le_bytes(pair[4..].try_into().expect("4 bytes")));
         }
         if tomb.len() % 8 != 0 {
             return Err(artifact_invalid("tombstone section is truncated"));
         }
-        let tombstones = tomb
-            .chunks_exact(8)
-            .map(|c| u64::from_le_bytes(c.try_into().expect("8 bytes")))
-            .collect();
+        let mut tombstones = Vec::with_capacity(tomb.len() / 8);
+        for c in tomb.as_chunks::<8>().0 {
+            tombstones.push(u64::from_le_bytes(*c));
+        }
         let artifact = Self {
             manifest,
             graph,

@@ -21,11 +21,12 @@ use medulla_mutation_types::memory_sync::{
     SearchStateEvidence, SnapshotPlan, SnapshotProvenance, SnapshotRowWrite, SyncAction,
     SyncOutcome, SyncReceipt, SyncRequest, SyncStamp, SyncStanding,
 };
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_protocol_types::result_contract::graph as results;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::graph as results;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::memory::{validate_search_state, MemoryError, SearchStateEnvelope};
 
 /// `limit` default and maximum of `ListMemorySnapshots`.
@@ -175,7 +176,7 @@ pub fn now_s() -> u64 {
 /// The caller and filter one `ListMemorySnapshots` page is bound to.
 pub struct ListScope<'a> {
     pub secret: &'a str,
-    pub authority: &'a medulla_server_api::carrier::GraphReadAuthority,
+    pub authority: &'a medulla_server_api_knob_config::carrier::GraphReadAuthority,
     pub graph_name: &'a str,
     pub now_s: u64,
 }
@@ -220,7 +221,7 @@ fn list_page(
         prefix,
         limit,
     };
-    let ttl_s = medulla_server_api::knob_config::knobs().memory_sync_cursor_ttl_s;
+    let ttl_s = medulla_server_api_knob_config::knob_config::knobs().memory_sync_cursor_ttl_s;
     let after = cursor
         .map(|token| memory_cursor::decode(scope.secret, &binding, token, scope.now_s, ttl_s))
         .transpose()?;

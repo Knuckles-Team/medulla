@@ -7,7 +7,8 @@
       "lastPushedAt": "2025-02-01T00:00:00Z",
       "joinKey": "repo-5",
       "id": "dockerhub-api-cross_container-manager-mcp-1",
-      "label": "example/app"
+      "label": "example/app",
+      "newerTag": "1.1.0"
     },
     {
       "name": "example/lib",

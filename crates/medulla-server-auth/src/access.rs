@@ -5,9 +5,9 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 #[cfg(any(test, feature = "wasm-udf", feature = "federation"))]
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(test)]
-use medulla_server_api::carrier::{unauthenticated_carrier_denied, GraphReadAuthority};
+use medulla_server_api_knob_config::carrier::{unauthenticated_carrier_denied, GraphReadAuthority};
 #[cfg(any(test, feature = "wasm-udf", feature = "federation"))]
 use std::sync::Arc;
 
@@ -46,13 +46,16 @@ impl OwnerScopedCall<'_> {
     pub fn owner(
         &self,
         method: &str,
-    ) -> Result<CarrierAuthority, Box<medulla_protocol_types::protocol::Response>> {
+    ) -> Result<CarrierAuthority, Box<medulla_protocol_types_result_contract::support_04::Response>>
+    {
         self.carrier.cloned().ok_or_else(|| {
             medulla_kernel::metrics::process().access_denied();
-            Box::new(medulla_protocol_types::protocol::Response::err(
-                self.req_id,
-                format!("ACCESS_DENIED: {method} requires a verified tenant carrier"),
-            ))
+            Box::new(
+                medulla_protocol_types_result_contract::support_04::Response::err(
+                    self.req_id,
+                    format!("ACCESS_DENIED: {method} requires a verified tenant carrier"),
+                ),
+            )
         })
     }
 }
@@ -65,6 +68,10 @@ pub mod path_grant;
 
 /// Graphs a knowledge-bundle import is still writing (MEDULLA-DURABLE-KERNEL-R877.3).
 pub mod importing;
+
+/// Tenant principals on the control graph's WorkItems (MEDULLA-IDENTITY-R763).
+mod control_work_items;
+pub use control_work_items::{admits_tenant_control_work_item, CONTROL_GRAPH};
 
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML
@@ -114,7 +121,7 @@ pub fn check_graph_access(
     isolation: &IsolationLayer,
     caller: Option<&str>,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     importing: Option<&str>,
     access: AccessLevel,
@@ -134,7 +141,7 @@ fn check_graph_access_with_policy(
     isolation: &IsolationLayer,
     caller: Option<&str>,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     importing: Option<&str>,
     access: AccessLevel,
@@ -198,7 +205,7 @@ pub fn principal_may_access(
     isolation: &IsolationLayer,
     agent_id: &str,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     access: medulla_identity_core_types::acl::AccessCheck,
 ) -> bool {
@@ -495,7 +502,7 @@ fn require_admin_capability_with_policy(
 #[cfg(test)]
 mod secure_empty_policy_tests {
     use super::*;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[cfg(feature = "security")]
     #[test]
@@ -861,7 +868,7 @@ mod universal_row_read_tests {
         let (core, isolation) = shared_graph();
         for agent_id in ["alice", "bob"] {
             let context =
-                medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+                medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                     agent_id,
                 );
             let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
@@ -890,11 +897,11 @@ mod universal_row_read_tests {
     fn alice_and_bob_same_tenant_shared_graph_cannot_observe_each_others_rows() {
         let (core, isolation) = shared_graph();
         let alice_context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let bob_context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test("bob");
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test("bob");
         let alice = GraphReadAuthority::from_verified(&alice_context, &isolation).unwrap();
         let bob = GraphReadAuthority::from_verified(&bob_context, &isolation).unwrap();
         assert_eq!(alice.verified_actor().unwrap(), "alice");
@@ -977,7 +984,7 @@ mod universal_row_read_tests {
     fn project_core_reflects_a_mutation_after_the_previous_projection_was_cached() {
         let (core, isolation) = shared_graph();
         let alice_context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let alice = GraphReadAuthority::from_verified(&alice_context, &isolation).unwrap();
@@ -1056,7 +1063,7 @@ mod universal_row_read_tests {
             roles: Vec::new(),
         });
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "grounding-service",
             );
         let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
@@ -1098,19 +1105,19 @@ mod universal_row_read_tests {
     #[test]
     fn carrier_ownership_separates_same_tenant_and_cross_tenant_callers() {
         let alice = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "alice", "tenant-a",
             ),
         )
         .unwrap();
         let bob = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "bob", "tenant-a",
             ),
         )
         .unwrap();
         let alice_other_tenant = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "alice", "tenant-b",
             ),
         )
@@ -1183,7 +1190,7 @@ mod universal_row_read_tests {
                 isolation,
                 agent,
                 "tenant-a",
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 None,
                 access,
             )
@@ -1211,7 +1218,7 @@ mod universal_row_read_tests {
     #[test]
     fn rbac_check_is_keyed_by_agent_id_not_actor_scope() {
         let alice = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "alice", "tenant-a",
             ),
         )
@@ -1242,7 +1249,7 @@ mod universal_row_read_tests {
             &isolation,
             Some(alice.agent_id()),
             "agent:alice",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("agent:alice"),
             None,
             AccessLevel::Write,
@@ -1257,7 +1264,7 @@ mod universal_row_read_tests {
             &isolation,
             Some(alice.actor_scope()),
             "agent:alice",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("agent:alice"),
             None,
             AccessLevel::Write,
@@ -1274,7 +1281,7 @@ mod universal_row_read_tests {
     #[test]
     fn a18_carrier_authority_present_allows_absent_denies() {
         let carrier = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             ),
         )
@@ -1352,7 +1359,7 @@ mod universal_row_read_tests {
             roles: Vec::new(),
         });
         let alice_context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let alice = GraphReadAuthority::from_verified(&alice_context, &isolation).unwrap();
@@ -1426,7 +1433,7 @@ mod universal_row_read_tests {
             roles: Vec::new(),
         });
         let alice_context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let alice = GraphReadAuthority::from_verified(&alice_context, &isolation).unwrap();
@@ -1555,7 +1562,7 @@ mod read_rls_coverage_tests {
         assert!(
             undocumented.is_empty(),
             "UNDOCUMENTED read methods (silently unclassified, not allowed): {undocumented:?} -- \
-             add each to RLS_ROUTED, NON_ROW_SCOPED, or NOT_YET_AUDITED in medulla_server::access"
+             add each to RLS_ROUTED, NON_ROW_SCOPED, or NOT_YET_AUDITED in medulla_server_auth::access"
         );
 
         let present_routed = all_read.intersection(&routed_set).count();
@@ -1611,13 +1618,13 @@ mod read_rls_coverage_tests {
     /// non-row resource for them to read across tenants.
     fn assert_self_routed_cross_tenant_control(method: &str, expected_reason: &'static str) {
         let owner = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "owner", "tenant-a",
             ),
         )
         .unwrap();
         let foreign = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "foreign", "tenant-b",
             ),
         )
@@ -1663,13 +1670,13 @@ mod read_rls_coverage_tests {
         assert!(!RLS_ROUTED.contains(&"Viz"));
 
         let owner = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "owner", "tenant-a",
             ),
         )
         .unwrap();
         let foreign = CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "foreign", "tenant-b",
             ),
         )

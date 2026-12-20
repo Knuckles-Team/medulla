@@ -11,9 +11,10 @@
 use std::path::{Path, PathBuf};
 
 use medulla_storage::{
-    open_read_only, rebind_copied_store, recovery_store_data_fingerprint, store_root_is_current,
+    rebind_copied_store, recovery_store_data_fingerprint, store_root_is_current,
     validate_recovery_store_read_only,
 };
+use medulla_storage_recovery::physical::read_only::open_read_only;
 
 use super::discover::{discover, StoreFile};
 use super::existing_directory;
@@ -53,7 +54,7 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let data_dir = existing_directory(data_dir)?;
     let copied_from = existing_directory(&options.copied_from)?;
     // The same single-writer lock the engine holds for its whole lifetime.
-    let _lease = medulla_core::persist_lock::acquire(&data_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let stores = discover(&data_dir)?;
 
     let mut reports = Vec::with_capacity(stores.len());
@@ -109,8 +110,9 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
 /// Run the read-only recovery validation on the source store. The copy is never
 /// validated this way before its rebind: it fails that check by design.
 fn validate_source(pair: &Pair<'_>) -> Result<(), String> {
-    let integrity = if pair.store.name == medulla_persistence::backup::ADMIN_MUTATIONS_FILE {
-        medulla_persistence::redb_backend::admin_mutations_private_integrity()
+    let integrity = if pair.store.name == medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE
+    {
+        medulla_persistence_shardops::admin_integrity::admin_mutations_private_integrity()
     } else {
         None
     };

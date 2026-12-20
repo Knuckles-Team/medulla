@@ -36,7 +36,7 @@ use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::TypedValue;
 use medulla_decision_types::decision::statistical::{CandidateSource, DecideRequest};
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::playbook::NoTrigger,
     medulla_decision_policy_types::decision::playbook::Playbook,
@@ -57,7 +57,7 @@ use {
     medulla_decision_stats_records::decision::playbook::PlaybookIndex,
 };
 
-use medulla_h_decide_base::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,
@@ -193,7 +193,7 @@ fn triage(ctx: &ExecutionContext, request: &DecideRequest) -> Result<Executed, S
     declared.sort_by(|a, b| {
         (a.event.at_ms, &a.event.event_id).cmp(&(b.event.at_ms, &b.event.event_id))
     });
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let mut correlator = Correlator::new(CorrelatorLimits {
         window_ms: knobs.playbook_window.saturating_mul(1_000),
         flap_min_events: usize::try_from(knobs.playbook_flap_min_events).unwrap_or(usize::MAX),

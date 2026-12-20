@@ -4,8 +4,9 @@
 use medulla_core::registry::GraphHandle;
 #[allow(unused_imports)]
 use medulla_graph_core::graph::GraphCore;
+use medulla_persistence::test_redb_state;
 #[allow(unused_imports)]
-use medulla_persistence::cold_offload::*;
+use medulla_persistence_auxiliary_stores::cold_offload::*;
 #[allow(unused_imports)]
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[allow(unused_imports)]
@@ -141,12 +142,12 @@ mod admission_tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_isolation::isolation::IsolationLayer;
-    use medulla_persistence::read_through::BackendGraphMaterializer;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer;
+    use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::build_current_test_request;
@@ -309,9 +310,13 @@ mod admission_tests {
     }
 
     #[cfg(feature = "security")]
-    fn raw_result(response: &medulla_protocol_types::protocol::Response) -> Vec<u8> {
+    fn raw_result(
+        response: &medulla_protocol_types_result_contract::support_04::Response,
+    ) -> Vec<u8> {
         match &response.result {
-            Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => bytes.clone(),
+            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+                bytes.clone()
+            }
             other => panic!("expected a raw result, got {other:?}"),
         }
     }
@@ -427,9 +432,12 @@ mod admission_tests {
         };
         assert_eq!(core.node_count(), 5, "all 5 nodes survived the round-trip");
         for i in 0..5 {
-            assert_eq!(
-                core.get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")})))
+            let stored = core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
 
@@ -543,14 +551,16 @@ mod admission_tests {
             "page_in eventually lands EVERY node — no data lost across the paged sequence"
         );
         for i in 0..total_nodes {
-            assert_eq!(
-                s.registry
-                    .get("paged:manual")
-                    .unwrap()
-                    .core
-                    .get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")}))),
-                "node n{i} survived the paged round-trip byte-identical to a full rehydrate"
+            let stored = s
+                .registry
+                .get("paged:manual")
+                .unwrap()
+                .core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the paged round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
         drop(s);
@@ -629,9 +639,12 @@ mod admission_tests {
             .core
             .clone();
         for i in 0..total_nodes {
-            assert_eq!(
-                core.get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")})))
+            let stored = core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
 
@@ -1048,9 +1061,11 @@ mod admission_tests {
         assert!(
             matches!(
                 bob_private.result,
-                Some(medulla_protocol_types::protocol::ResultPayload::Json(
-                    serde_json::Value::Null
-                ))
+                Some(
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+                        serde_json::Value::Null
+                    )
+                )
             ),
             "same-tenant peer must not point-read the private row: {bob_private:?}"
         );

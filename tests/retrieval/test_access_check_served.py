@@ -15,7 +15,7 @@ from typing import Any
 import msgpack
 import pytest
 from conftest import request_context
-from federation.conftest import WebGateway, web_gateway  # noqa: F401
+from federation.conftest import WebGateway, engine_env, web_gateway  # noqa: F401
 
 SOURCE = "acl-source"
 SERVER = "acl-mcp"

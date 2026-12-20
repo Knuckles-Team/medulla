@@ -3195,7 +3195,20 @@ send_publish_skill_package = contract_sender(
     "PublishSkillPackage", "MethodPublishSkillPackageParams"
 )
 send_feature_ledger = contract_sender("FeatureLedger", "MethodFeatureLedgerParams")
-decode_feature_ledger = contract_decoder("FeatureLedger", "FeatureLedgerView")
+# The Rust result contract declares one body per op, each a FeatureLedgerView;
+# the decoder names its op so a keyed result body validates per op.
+decode_feature_ledger_open = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="open"
+)
+decode_feature_ledger_plan = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="plan"
+)
+decode_feature_ledger_close = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="close"
+)
+decode_feature_ledger_get = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="get"
+)
 send_loops = contract_sender("Loops", "MethodLoopsParams")
 send_harness_edit = contract_sender("HarnessEdit", "MethodHarnessEditParams")
 send_process_compile = contract_sender("ProcessCompile", "MethodProcessCompileParams")
@@ -3225,3 +3238,54 @@ send_observation_state = contract_sender(
     "ObservationState", "MethodObservationStateParams"
 )
 send_trace_critique = contract_sender("TraceCritique", "MethodTraceCritiqueParams")
+send_delivery_feedback = contract_sender(
+    "DeliveryFeedback", "MethodDeliveryFeedbackParams"
+)
+send_delivery_list = contract_sender("DeliveryList", "MethodDeliveryListParams")
+send_delivery_open = contract_sender("DeliveryOpen", "MethodDeliveryOpenParams")
+send_delivery_report = contract_sender("DeliveryReport", "MethodDeliveryReportParams")
+send_delivery_respond = contract_sender(
+    "DeliveryRespond", "MethodDeliveryRespondParams"
+)
+send_delivery_retry = contract_sender("DeliveryRetry", "MethodDeliveryRetryParams")
+send_delivery_status = contract_sender("DeliveryStatus", "MethodDeliveryStatusParams")
+send_delivery_stop = contract_sender("DeliveryStop", "MethodDeliveryStopParams")
+send_goal_put = contract_sender("GoalPut", "MethodGoalPutParams")
+send_proposal_decide = contract_sender("ProposalDecide", "MethodProposalDecideParams")
+send_proposal_list = contract_sender("ProposalList", "MethodProposalListParams")
+send_proposal_put = contract_sender("ProposalPut", "MethodProposalPutParams")
+send_put_observation = contract_sender("PutObservation", "MethodPutObservationParams")
+send_revoke_capacity = contract_sender("RevokeCapacity", "MethodRevokeCapacityParams")
+send_set_scheduler_config = contract_sender(
+    "SetSchedulerConfig", "MethodSetSchedulerConfigParams"
+)
+send_start_capacity = contract_sender("StartCapacity", "MethodStartCapacityParams")
+send_synthesize_search_task = contract_sender(
+    "SynthesizeSearchTask", "MethodSynthesizeSearchTaskParams"
+)
+send_worker_heartbeat = contract_sender(
+    "WorkerHeartbeat", "MethodWorkerHeartbeatParams"
+)
+
+
+async def send_get_scheduler_config(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        GetSchedulerConfig
+    """
+    if params:
+        raise ValueError("Method::GetSchedulerConfig carries no request fields")
+    payload = await client._send(
+        "GetSchedulerConfig",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("GetSchedulerConfig", payload)

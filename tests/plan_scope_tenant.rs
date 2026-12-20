@@ -12,7 +12,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 
 const SECRET: &str = "plan-scope-tenant-secret";
@@ -114,7 +115,7 @@ async fn planned_statement_executes_only_with_predicate() {
     };
     let params = std::collections::BTreeMap::new();
     let statement = medulla_uql::parse_statement(text, &params).expect("parse explain");
-    let raw_binding = medulla_plan::uql::serve::binding_plan(&statement);
+    let raw_binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
     let raw_digest =
         medulla_server_ops::api::query_txn::query_support::canonical_plan_digest(&raw_binding)
             .expect("raw plan digest");
@@ -292,7 +293,7 @@ async fn only_own_rows_return() {
             .registry
             .create_graph(
                 graph,
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the tenant graph");

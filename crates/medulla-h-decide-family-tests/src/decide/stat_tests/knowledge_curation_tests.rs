@@ -3,18 +3,25 @@
 //! refusal table that leaves every flag open, the node and edges of a proposal, the closing of
 //! the addressed flags on adoption, and the closed-loop measures.
 
+use super::*;
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
-use medulla_h_decide::decide::knowledge_curation::handle_knowledge_curation;
-use medulla_h_decide::decide::loops::handle_loops;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
+use medulla_h_decide_commit::decide::knowledge_curation::handle_knowledge_curation;
+use medulla_h_decide_commit::decide::loops::handle_loops;
 use medulla_h_decide_learning::decide::knowledge_flag::handle_knowledge_flag;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_types::contract::Digest256;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
+use {
+    medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
+    medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
+};
 use {
     medulla_decision_policy_types::knowledge_curation::CurationAdmitted,
     medulla_decision_policy_types::knowledge_curation::CurationEdit,
@@ -34,13 +41,6 @@ use {
 };
 use {
     medulla_decision_policy_types::loops::LoopOp, medulla_decision_policy_types::loops::LoopView,
-};
-use {
-    medulla_decision_statistical_types::knowledge_flag::FlagKind,
-    medulla_decision_statistical_types::knowledge_flag::FlagState,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
 };
 
 const GRAPH: &str = "__commons__";
@@ -168,7 +168,7 @@ async fn raise(
     .await
     .expect("raises");
     commit(core, &write);
-    let receipt: medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt =
+    let receipt: medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt =
         reply(&write);
     receipt.flag.flag_id
 }
@@ -275,7 +275,7 @@ async fn propose_records_an_evaluated_revision() {
     .await
     .expect("admitted");
     let answer: CurationAdmitted = reply(&admitted);
-    assert_eq!(answer.stage, "evaluated");
+    assert_eq!(answer.revision_stage, "evaluated");
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let rows = store
         .decision_artifacts_with_prefix(TENANT, "revision:", 100)
@@ -482,7 +482,7 @@ async fn adoption_closes_the_addressed_flags() {
         .unwrap();
     let closing = run(&h, &who, status("p1")).await.expect("status");
     let state: CurationStatus = reply(&closing);
-    assert_eq!(state.stage, "champion");
+    assert_eq!(state.revision_stage, "champion");
     assert_eq!(state.adopted.len(), 2);
     assert!(closing.operations.iter().any(|op| {
         op["op"] == "upsert_edge"

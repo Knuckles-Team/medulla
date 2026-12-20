@@ -62,6 +62,33 @@ def _claim_own(
     raise AssertionError(f"{job_id} was not claimed within 16 claims")
 
 
+def _assert_background_paced(
+    client, slot: str, capability: str, background: dict
+) -> None:
+    """The background job is never claimed while the foreground job is queued.
+
+    A worker's claim also matches capability-free jobs an earlier test of this
+    shared engine left queued, and the pacer holds back only the background and
+    low classes: such a normal-class job is claimed legitimately. Each is
+    released, and the first claim the pacer refuses ends the proof; a claim of
+    the background job itself fails it.
+    """
+
+    for attempt in range(16):
+        worker = f"{slot}-{attempt}"
+        try:
+            claimed = client.jobs.worker_claim(worker, [capability])
+        except (EngineResponseError, RuntimeError) as error:
+            assert "CLAIM_PACED" in str(error), error
+            return
+        assert claimed is not None
+        assert claimed["job"]["job_id"] != background["job_id"], (
+            "the background job was claimed under foreground load"
+        )
+        _release(client, worker, claimed)
+    raise AssertionError("no background claim was paced within 16 claims")
+
+
 @pytest.mark.spec("MEDULLA-PLACEMENT-R750.753")
 def test_background_claims_pause_under_foreground_load(clean_graph):
     nonce = uuid.uuid4().hex
@@ -85,8 +112,9 @@ def test_background_claims_pause_under_foreground_load(clean_graph):
 
     # A foreground job is queued, so the background claim is paced and the job
     # stays queued.
-    with pytest.raises((EngineResponseError, RuntimeError), match="CLAIM_PACED"):
-        clean_graph.jobs.worker_claim(f"pacing-slot-{nonce}", [background_cap])
+    _assert_background_paced(
+        clean_graph, f"pacing-slot-{nonce}", background_cap, background
+    )
 
     # The foreground job is not throttled.
     claimed, worker = _claim_own(

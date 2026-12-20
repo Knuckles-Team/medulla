@@ -212,7 +212,7 @@ fn inspection_rejects_document_count_and_bytes_before_parsing() {
 
 #[test]
 fn inspection_stops_at_the_first_triple_over_budget() {
-    let limit = medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES;
+    let limit = medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES;
     let boundary = format!("@prefix : <x:> .\n{}", ":a :b :c .\n".repeat(limit));
     assert_eq!(inline(&[&boundary]).unwrap().triple_count, 1);
     // Stay below the byte bound and place invalid syntax after the over-limit
@@ -255,7 +255,7 @@ fn core_crosswalk(
 // spec: MEDULLA-TYPED-PACKS-R071.1.3
 #[test]
 fn inspection_returns_composed_crosswalks() {
-    use medulla_graph_core::graph::{GraphSchemaSource, SchemaSourceOrigin};
+    use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
 
     let records = vec![
         core_crosswalk("Agent", "Person"),
@@ -327,7 +327,7 @@ fn inspection_returns_composed_crosswalks() {
 #[test]
 fn inspection_reports_pack_revision_coverage() {
     use medulla_catalog_types::domain_pack::{compute_coverage_of, CrosswalkContext};
-    use medulla_graph_core::graph::{GraphSchemaSource, SchemaSourceOrigin};
+    use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
 
     let records = vec![core_crosswalk("Agent", "Person")];
     let revision = GraphSchemaSources::default().composed_digest().to_hex();

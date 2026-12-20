@@ -83,7 +83,11 @@ fn reopen_redb_with_retry(
     use medulla_persistence::redb_backend::RedbBackend;
     let mut last_err = None;
     for attempt in 0..50 {
-        match RedbBackend::open(dir.to_string(), cache) {
+        match RedbBackend::open_with_crypto(
+            dir.to_string(),
+            cache,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        ) {
             Ok(backend) => return backend,
             Err(e) => {
                 last_err = Some(e);
@@ -107,8 +111,14 @@ fn interval_backend(label: &str) -> (String, Arc<dyn PersistenceBackend>) {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().into_owned();
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 64).expect("open redb backend"));
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir_s.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .expect("open redb backend"),
+    );
     (dir_s, backend)
 }
 
@@ -792,14 +802,14 @@ fn scram_state(secret: &str) -> Arc<RwLock<ServerState>> {
     registry
         .create_graph(
             "agent:worker",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("worker".to_string()),
         )
         .unwrap();
     registry
         .create_graph(
             "agent:peer",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("peer".to_string()),
         )
         .unwrap();
@@ -1353,7 +1363,7 @@ async fn wire_txn_crossmodal_ryow_isolated_until_commit() {
     // graph modality and ranked by the query embedding (graph + vector legs). The
     // timeseries WRITE is exercised below; the in-txn tsdb-RYOW READ overlay (a `TsScan`
     // reading the txn's own staged points) is now built (MEDULLA-374) and proved by the
-    // hand-built `medulla_plan::tsdb_scan_tests::tsdb_in_txn_ryow_staged_overlay`.
+    // hand-built `medulla_plan_uql::tsdb_scan_tests::tsdb_in_txn_ryow_staged_overlay`.
     let uql = "UQL MATCH (:Widget) WHERE rank = 5 |> RANK BY ~[1.0,0.0,0.0] |> LIMIT 5";
 
     writer.simple_query("BEGIN").await.expect("BEGIN");
@@ -4296,8 +4306,8 @@ fn introspection_statements() -> Vec<&'static str> {
 /// `intro-reader`. Returns the listener address and the grantee's client
 /// (MEDULLA-ENGINE-PARITY-R008.2, R008.3).
 async fn introspection_reader() -> (String, tokio_postgres::Client) {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     let state = login_state(&["intro-owner", "intro-reader"]);
@@ -4425,8 +4435,8 @@ async fn introspection_fixture_total_latency() {
 // spec: MEDULLA-ENGINE-PARITY-R009.4
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     let persist_dir = sql_test_persist_dir();
@@ -4459,13 +4469,14 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
         simple_ids(administrator.simple_query(&read).await.expect("owner read")),
         vec!["Ada".to_string()]
     );
-    // A reader with no grant at all is refused.
+    // A reader with no grant at all is refused. `error_chain` lower-cases the
+    // whole chain, so the code is matched in its lower-cased form.
     let none = reader
         .simple_query(&read)
         .await
         .expect_err("a reader without a grant is refused");
     assert!(
-        error_chain(&none).contains("ACCESS_DENIED"),
+        error_chain(&none).contains("access_denied"),
         "{}",
         error_chain(&none)
     );
@@ -4489,7 +4500,7 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
         .await
         .expect_err("a base-relation grant without the graph grant is refused");
     assert!(
-        error_chain(&table_only).contains("ACCESS_DENIED"),
+        error_chain(&table_only).contains("access_denied"),
         "{}",
         error_chain(&table_only)
     );
@@ -4540,7 +4551,9 @@ fn stamp_before_insert_machine() -> medulla_statechart::StatechartDef {
 async fn compat_matrix_entries_replay_over_pgwire() {
     use bytes::Bytes;
     use futures_util::{SinkExt, TryStreamExt};
-    use medulla_mutation_types::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
+    use medulla_mutation_types_harness_metrics::pg_operational_surface::{
+        PgCompatibilityMatrix, SqlFormState,
+    };
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
     /// The forms of catalog-wide DDL (`kg:admin`): the replay runs them as an administrator.

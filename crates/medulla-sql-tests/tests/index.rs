@@ -7,7 +7,8 @@ use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_result_types::row_predicate::RowPredicate;
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::sql::classify::{classify, StatementKind};
-use medulla_table_store::tables::{IndexCatalogTxnOp, TableStore, TableTxn, TxnOp};
+use medulla_table_catalog::{IndexCatalogTxnOp, TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::index::{
     IndexExpr, SecondaryIndexColumn, SecondaryIndexLookup, SecondaryIndexSpec,
     SECONDARY_INDEX_SCHEMA_VERSION,

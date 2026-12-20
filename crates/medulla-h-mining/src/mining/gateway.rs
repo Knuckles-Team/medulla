@@ -4,8 +4,9 @@ use super::{
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_mutation::{mutation, mutation::MutationCtx, mutation::MutationPlan};
 
 use super::gateway_derived::{

@@ -10,7 +10,7 @@
 //! application or database. The live per-application runs against the real
 //! MariaDB-backed candidates remain later children.
 
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 use crate::application_admission_machine::AdmissionEvent;

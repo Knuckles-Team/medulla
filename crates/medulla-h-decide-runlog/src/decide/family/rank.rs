@@ -16,8 +16,8 @@ use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_epistemic::{
     rank_calibrated, CalibratedRankRules, CalibratedRanking, RankedCandidate, TieBreakPolicy,
 };
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -74,9 +74,9 @@ impl DecisionRefusal for RankRefusal {
     }
 }
 
-/// Candidate text naming the code options may tie on; the option id when absent.
+/// Candidate text naming the code options may tie on; one shared code when absent.
 const CODE_KEY: &str = "rank.code";
-/// Candidate number separating options that share a code; zero when absent.
+/// Candidate number separating options that share a code; the head's score when absent.
 const ITEM_SCORE_KEY: &str = "rank.item_score";
 /// The evidence class every ranked option carries: its score is a head reading.
 const EVIDENCE_CLASS: &str = "claim";
@@ -115,11 +115,14 @@ fn candidates(request: Option<&DecideRequest>, scores: &[ScoredOption]) -> Vec<R
                 code: option
                     .and_then(|o| o.texts.iter().find(|t| t.key == CODE_KEY))
                     .map(|t| t.text.clone())
-                    .unwrap_or_else(|| scored.option_id.clone()),
+                    // No declared code: the options share one, so a calibration plateau (equal
+                    // calibrated scores) is separated by the head's own score and never by the
+                    // order of the option ids.
+                    .unwrap_or_default(),
                 tie_break_score: option
                     .and_then(|o| o.numbers.iter().find(|n| n.key == ITEM_SCORE_KEY))
                     .map(|n| q32_to_f64(n.q32))
-                    .unwrap_or(0.0),
+                    .unwrap_or_else(|| q32_to_f64(scored.score.value)),
                 evidence_class: EVIDENCE_CLASS.to_string(),
             }
         })
@@ -131,6 +134,42 @@ fn rules() -> CalibratedRankRules {
         calibrated_first: true,
         tie_break: TieBreakPolicy::ItemScore,
     }
+}
+
+/// How many of the best-scored options a rank trace names.
+const TRACED_TOP: usize = 64;
+
+/// Debug trace of a rank decision: the pinned head's fitted weights (raw Q32 values, in
+/// feature order) and the top [`TRACED_TOP`] option scores by descending score, option id
+/// ascending on ties. Option ids and numbers only.
+fn trace_scores(pinned: &Pinned, scores: &[ScoredOption]) {
+    if !tracing::enabled!(target: "medulla::rank", tracing::Level::DEBUG) {
+        return;
+    }
+    let weights: Vec<i64> = pinned
+        .head
+        .as_ref()
+        .map(|(head, _)| head.weights.iter().map(|w| w.value).collect())
+        .unwrap_or_default();
+    let mut top: Vec<&ScoredOption> = scores.iter().collect();
+    top.sort_by(|a, b| {
+        b.score
+            .value
+            .cmp(&a.score.value)
+            .then_with(|| a.option_id.cmp(&b.option_id))
+    });
+    top.truncate(TRACED_TOP);
+    let ranked: Vec<String> = top
+        .iter()
+        .map(|s| format!("{}={}", s.option_id, s.score.value))
+        .collect();
+    tracing::debug!(
+        target: "medulla::rank",
+        options = scores.len(),
+        weights_q32 = ?weights,
+        top = ?ranked,
+        "rank scores"
+    );
 }
 
 /// The advisory scores of `outcome` with the calibrated probability of each
@@ -232,6 +271,7 @@ impl DecisionFamily for RankFamily {
         let Some(scores) = calibrated_scores(pinned, &executed) else {
             return Ok(executed);
         };
+        trace_scores(pinned, &scores);
         let ranking = rank_calibrated(&candidates(request, &scores), rules());
         executed.ladder.outcome = if ranking.ranked.is_empty() {
             let reasons = ranking

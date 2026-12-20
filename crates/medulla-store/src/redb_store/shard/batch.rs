@@ -26,7 +26,7 @@ use super::graph_scope_identity;
 /// a bounded `~h<sha256>` key), and an operation id composed from one inherits
 /// the same escapes. The canonical identifier alphabet that `IdempotencyKey`
 /// enforces deliberately excludes `~`
-/// (`medulla_types::contract::identifiers::validate_canonical_id`), so embedding
+/// (`medulla_types_contract::contract::identifiers::validate_canonical_id`), so embedding
 /// either part verbatim made the drain batch id unconstructible: `admit_drain`
 /// / `admit_maintenance` on a graph whose logical name carries punctuation
 /// failed closed with "idempotency key must use the canonical ASCII identifier
@@ -76,6 +76,7 @@ pub fn drain_batch(
     );
     let identity = owner.identity().clone();
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: MutationEnvelope::maintenance_for_scope(

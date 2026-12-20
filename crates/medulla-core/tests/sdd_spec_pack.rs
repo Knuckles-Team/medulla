@@ -6,7 +6,7 @@
 use crate::sdd_pack_support;
 
 use medulla_core::ontology_codegen::refuse_modules_importing_core;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use sdd_pack_support::{declared_and_parents, hierarchy, registered};
 
 const PACK: &str = "core:sdd_spec@1";

@@ -12,8 +12,8 @@
 //!
 //! Point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1): `--to-seq N` or
 //! `--to-time <RFC3339>` (exactly one) names a typed
-//! [`medulla_storage::ReplayTarget`] the restore must replay to; the refusals
-//! are typed ([`medulla_storage::ArchiveRefusal`]) and happen before any
+//! [`medulla_storage_recovery::recovery::archive::ReplayTarget`] the restore must replay to; the refusals
+//! are typed ([`medulla_storage_recovery::recovery::archive::ArchiveRefusal`]) and happen before any
 //! destination effect, so a refused restore writes no shard file. Without a
 //! target the restore behaves exactly as before. `--archive` names the
 //! durable-store backend spec the archive is bound to; only `directory://<bundle-dir>`
@@ -36,9 +36,9 @@ use std::path::Path;
 
 use clap::Parser;
 
-use medulla_persistence::backup;
 #[cfg(feature = "object-store")]
 use medulla_persistence::backup_replay;
+use medulla_persistence_shardops::backup;
 
 /// The tenant name the archiver files every segment under
 /// (`MEDULLA-ENGINE-PARITY-R016.1`).
@@ -117,7 +117,7 @@ fn parse_archive_spec(spec: &str) -> Option<String> {
 /// Exit with a typed, JSON refusal on stdout — the refusal is already
 /// serialized before this returns, and nothing in the caller has touched the
 /// destination (fail-closed by construction).
-fn refuse_typed(refusal: &medulla_storage::ArchiveRefusal) -> ! {
+fn refuse_typed(refusal: &medulla_storage_recovery::recovery::archive::ArchiveRefusal) -> ! {
     let body = serde_json::to_string(refusal).unwrap_or_else(|_| format!("{refusal:?}"));
     println!("restore REFUSED: {body}");
     std::process::exit(2);
@@ -128,7 +128,10 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
 
     // Exactly one target (MEDULLA-DURABLE-KERNEL-R007.1): both absent or both
     // present refuse at parse time, typed, before the destination is touched.
-    let target = match medulla_storage::parse_replay_target(args.to_seq, args.to_time) {
+    let target = match medulla_storage_recovery::recovery::archive::parse_replay_target(
+        args.to_seq,
+        args.to_time,
+    ) {
         Ok(t) => t,
         Err(refusal) => refuse_typed(&refusal),
     };
@@ -137,7 +140,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
         Some(spec) => match parse_archive_spec(spec) {
             Some(dir) => Some(dir),
             None => refuse_typed(
-                &medulla_storage::ArchiveRefusal::UnsupportedArchiveBackend {
+                &medulla_storage_recovery::recovery::archive::ArchiveRefusal::UnsupportedArchiveBackend {
                     spec: spec.to_string(),
                 },
             ),
@@ -150,7 +153,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     if let (Some(dir), bundle_path) = (&archive_dir, Path::new(&args.bundle)) {
         if Path::new(dir) != bundle_path {
             refuse_typed(
-                &medulla_storage::ArchiveRefusal::UnsupportedArchiveBackend {
+                &medulla_storage_recovery::recovery::archive::ArchiveRefusal::UnsupportedArchiveBackend {
                     spec: args.archive.clone().unwrap_or_default(),
                 },
             );
@@ -166,7 +169,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     #[cfg(feature = "object-store")]
     let mut archive_replay: Option<(
         medulla_storage::object::archive::ObjectArchive,
-        medulla_storage::ReplayTarget,
+        medulla_storage_recovery::recovery::archive::ReplayTarget,
     )> = None;
     #[cfg(feature = "object-store")]
     let target = {
@@ -185,9 +188,11 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                     Ok(bounds) => bounds,
                     Err(e) => refuse_text(&e),
                 };
-                if let Err(refusal) = medulla_storage::replay_to(&target, &bounds) {
+                if let Err(refusal) =
+                    medulla_storage_recovery::recovery::archive::replay_to(&target, &bounds)
+                {
                     refuse_typed(
-                        &medulla_storage::ArchiveRefusal::RecoveryTargetUnavailable {
+                        &medulla_storage_recovery::recovery::archive::ArchiveRefusal::RecoveryTargetUnavailable {
                             detail: format!("{refusal:?}"),
                         },
                     );

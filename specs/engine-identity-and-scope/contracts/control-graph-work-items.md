@@ -13,7 +13,7 @@ Arbora calls `ListWorkItems`, `GetWorkItem`, `CancelWorkItem`, `SubmitWorkItem` 
 
 ## Authoritative types
 
-The WorkItem methods in `crates/medulla-protocol-types/src/protocol/method/` and their result contracts in `crates/medulla-protocol-types/src/result_contract/coordination.rs`; the store reads and writes in `crates/medulla-work-store/src/redb_store/work_item/`.
+The WorkItem methods in `crates/medulla-protocol-types/src/protocol/method/` and their result contracts in `crates/medulla-protocol-types-result-contract/src/result_contract/coordination.rs`; the store reads and writes in `crates/medulla-work-store/src/redb_store/work_item/`.
 
 ## Test vectors
 

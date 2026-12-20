@@ -6,7 +6,7 @@ use medulla_observe::machine::request::{RequestEvent, RequestState, REQUEST_MACH
 use medulla_observe::machine::task::{TaskEvent, TaskState, TASK_MACHINE};
 use medulla_observe::registry::readiness::ReadinessRegistry;
 use medulla_observe::registry::tasks::{Outcome, ProgressCursor, TaskKind, TaskRegistry, TaskSpec};
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 use TaskEvent as E;
 use TaskState as S;
@@ -74,7 +74,7 @@ fn every_other_pair_of_state_and_event_is_refused() {
             assert_eq!(refused.from, from.stored());
             assert_eq!(
                 refused.event,
-                medulla_types::transition_refused::MachineEvent::name(event)
+                medulla_types_contract::transition_refused::MachineEvent::name(event)
             );
             let reason = if from.is_terminal() {
                 TransitionRefusalReason::TerminalState

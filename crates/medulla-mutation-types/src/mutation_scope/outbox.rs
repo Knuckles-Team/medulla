@@ -73,6 +73,15 @@ pub enum CommittedVersion {
 }
 
 impl CommittedVersion {
+    /// The graph scope version this commit made authoritative; the version a publication
+    /// of its rows must reach exactly. `None` for a commit with no graph version.
+    pub fn graph_target(&self) -> Option<u64> {
+        match self {
+            Self::Graph { target, .. } => Some(*target),
+            _ => None,
+        }
+    }
+
     pub fn checked_graph(source: u64) -> Result<Self, String> {
         Ok(Self::Graph {
             source,

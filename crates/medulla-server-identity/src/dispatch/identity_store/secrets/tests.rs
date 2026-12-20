@@ -34,23 +34,97 @@ fn rfc_6238_vector_and_the_one_step_window() {
     let secret = base32_decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").unwrap();
     assert_eq!(secret, b"12345678901234567890");
     assert_eq!(
-        hotp(&secret, 1),
+        hotp(&secret, 1, TotpVariant::Sha1),
         Some(287_082),
         "RFC 6238 T=59 (8-digit 94287082)"
     );
-    assert_eq!(totp_step(&secret, "287082", 59), Some(1));
+    assert_eq!(totp_step(&secret, "287082", 59, TotpVariant::Sha1), Some(1));
     assert_eq!(
-        totp_step(&secret, "287082", 59 + 30),
+        totp_step(&secret, "287082", 59 + 30, TotpVariant::Sha1),
         Some(1),
         "one step late is accepted"
     );
     assert_eq!(
-        totp_step(&secret, "287082", 59 + 90),
+        totp_step(&secret, "287082", 59 + 90, TotpVariant::Sha1),
         None,
         "three steps late is not"
     );
-    assert_eq!(totp_step(&secret, "28708", 59), None);
-    assert_eq!(totp_step(&secret, "abcdef", 59), None);
+    assert_eq!(totp_step(&secret, "28708", 59, TotpVariant::Sha1), None);
+    assert_eq!(totp_step(&secret, "abcdef", 59, TotpVariant::Sha1), None);
+}
+
+// spec: MEDULLA-IDENTITY-R707.1
+#[test]
+fn totp_verifies_the_sha1_sha256_and_sha512_variants() {
+    // The RFC 6238 Appendix B vectors at T=59 (step 1), each under the key
+    // length of its hash. The 6-digit code is the RFC's 8-digit value modulo
+    // 10^6, because 10^6 divides 10^8.
+    let sha1 = base32_decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").unwrap();
+    assert_eq!(sha1, b"12345678901234567890");
+    assert_eq!(hotp(&sha1, 1, TotpVariant::Sha1), Some(287_082));
+    let sha256 = b"12345678901234567890123456789012";
+    assert_eq!(hotp(sha256, 1, TotpVariant::Sha256), Some(119_246));
+    let sha512 = b"1234567890123456789012345678901234567890123456789012345678901234";
+    assert_eq!(hotp(sha512, 1, TotpVariant::Sha512), Some(693_936));
+
+    // Every variant verifies its own code in the ±1 step window and never
+    // the code of another variant.
+    for (secret, variant) in [
+        (sha1.as_slice(), TotpVariant::Sha1),
+        (sha256.as_slice(), TotpVariant::Sha256),
+        (sha512.as_slice(), TotpVariant::Sha512),
+    ] {
+        let code = totp_code_for_test(secret, 59, variant);
+        assert_eq!(totp_step(secret, &code, 59, variant), Some(1));
+        assert_eq!(
+            totp_step(secret, &code, 59 + 30, variant),
+            Some(1),
+            "one step late is accepted"
+        );
+        assert_eq!(
+            totp_step(secret, &code, 59 + 90, variant),
+            None,
+            "three steps late is not"
+        );
+        for other in [TotpVariant::Sha1, TotpVariant::Sha256, TotpVariant::Sha512] {
+            if other != variant {
+                let foreign = totp_code_for_test(secret, 59, other);
+                assert_eq!(
+                    totp_step(secret, &foreign, 59, variant),
+                    None,
+                    "the variants do not cross"
+                );
+            }
+        }
+    }
+
+    // The provisioning URI carries the algorithm label of the variant.
+    let uri = provisioning_uri("GEZDGNBVGY3TQOJQ", "medulla", "alice", TotpVariant::Sha512);
+    assert!(uri.contains("algorithm=SHA512"), "{uri}");
+}
+
+// spec: MEDULLA-IDENTITY-R707.1
+#[test]
+fn an_unknown_hash_variant_is_refused_and_never_verifies() {
+    // The known set is closed: another hash, a case variant, a padded name
+    // and an empty name resolve to no variant.
+    assert!(TotpVariant::from_stored("sha384").is_none());
+    assert!(TotpVariant::from_stored("SHA256").is_none());
+    assert!(TotpVariant::from_stored("sha256 ").is_none());
+    assert!(TotpVariant::from_stored("").is_none());
+    assert!(TotpVariant::from_stored("md5").is_none());
+    // The absent name is the RFC 6238 default, not a refusal.
+    assert_eq!(TotpVariant::from_stored_name(None), Some(TotpVariant::Sha1));
+    assert_eq!(
+        TotpVariant::from_stored_name(Some("sha256")),
+        Some(TotpVariant::Sha256)
+    );
+    assert!(TotpVariant::from_stored_name(Some("sha384")).is_none());
+    // The known names cover the store's known set, so verification and the
+    // enrolment refusal agree on every name the store accepts.
+    for name in medulla_identity_core_types::identity::model::TOTP_HASH_VARIANTS {
+        assert!(TotpVariant::from_stored(name).is_some(), "{name}");
+    }
 }
 
 #[test]

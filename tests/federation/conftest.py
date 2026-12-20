@@ -1,22 +1,18 @@
 """Fixtures of the served federation acceptance tests.
 
-``pg_source`` is a disposable PostgreSQL container the served engine reads as an
-external SQL source (MEDULLA-UNIFIED-DATA-PLANE-R038.3.6). The engine's outbound
-allow-list is read from the environment of the server process, which the session
-fixture starts from this process's environment, so the loopback endpoint is named
-here, at collection time.
+``pg_source`` is a disposable PostgreSQL server the served engine reads as an external
+SQL source (MEDULLA-UNIFIED-DATA-PLANE-R038.3.6). It is provisioned without a container
+runtime from the ``test`` extra's PostgreSQL wheel (`tests/_postgres_server.py`, which
+names its loopback endpoint). The loopback endpoints and knobs the engine needs are the
+environment of the engine these modules start (`engine_env`), not of this process.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import socket
-import subprocess
 import threading
 import time
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _postgres_server import PostgresServer, allowed_endpoint, provisioned_postgres
 
 
 def _free_port() -> int:
@@ -32,124 +29,39 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-PG_PORT = _free_port()
-PG_PASSWORD = "federation-test"
 GATEWAY_PORT = _free_port()
 # A port nothing listens on: the endpoint of a source whose catalog cannot be read.
 DEAD_PORT = _free_port()
 # The recorded Hive metastore the metastore-source tests stand up (hms_recorded.py).
 HMS_PORT = _free_port()
-os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(
-    part
-    for part in (
-        os.environ.get("MEDULLA_FEDERATION_ALLOW", ""),
-        f"127.0.0.1:{PG_PORT}",
-        f"127.0.0.1:{GATEWAY_PORT}",
-        f"127.0.0.1:{DEAD_PORT}",
-        f"127.0.0.1:{HMS_PORT}",
-    )
-    if part
-)
 # The served engine reaches connector tools through the fleet gateway; the tests stand a
 # loopback gateway on this port. The web cache TTL is two seconds so a test crosses it.
-os.environ["MEDULLA_CONNECTOR_GATEWAY_URL"] = f"http://127.0.0.1:{GATEWAY_PORT}/gateway"
-os.environ["MEDULLA_FEDERATION_WEB_CACHE_TTL_S"] = "2"
+# The environment belongs to the engine these modules start (`engine_env`, see
+# `dedicated_engine`), never to this process's os.environ.
+ENGINE_ENV = {
+    "MEDULLA_FEDERATION_ALLOW": ",".join(
+        f"127.0.0.1:{port}" for port in (GATEWAY_PORT, DEAD_PORT, HMS_PORT)
+    ),
+    "MEDULLA_CONNECTOR_GATEWAY_URL": f"http://127.0.0.1:{GATEWAY_PORT}/gateway",
+    "MEDULLA_FEDERATION_WEB_CACHE_TTL_S": "2",
+}
 
 
-@dataclass(frozen=True)
-class PgSource:
-    """A running PostgreSQL container and the ways a test reaches it."""
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    return _with_postgres_allow(ENGINE_ENV)
 
-    container: str
-    dsn: str
 
-    def execute(self, sql: str) -> str:
-        """Run one statement as the superuser and return its output."""
-        done = subprocess.run(
-            [
-                "docker",
-                "exec",
-                self.container,
-                "psql",
-                "-U",
-                "postgres",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-tA",
-                "-c",
-                sql,
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        return done.stdout.strip()
+def _with_postgres_allow(env: dict[str, str]) -> dict[str, str]:
+    """The engine environment with the PostgreSQL source's loopback port allowed."""
+    allow = [*env["MEDULLA_FEDERATION_ALLOW"].split(","), allowed_endpoint()]
+    return {**env, "MEDULLA_FEDERATION_ALLOW": ",".join(allow)}
 
 
 @pytest.fixture(scope="session")
-def pg_source() -> Iterator[PgSource]:
-    name = f"medulla-fed-pg-{uuid.uuid4().hex[:8]}"
-    # The source is a real PostgreSQL container: a host with no reachable
-    # container runtime cannot host it, so the test reports a skip with the
-    # reason instead of an error. Hosts that have docker (hosted CI) run it.
-    if shutil.which("docker") is None:
-        pytest.skip("docker is not installed: no PostgreSQL source container")
-    info = subprocess.run(["docker", "info"], capture_output=True)
-    if info.returncode != 0:
-        pytest.skip("the docker daemon is unreachable: no PostgreSQL source container")
-    started = subprocess.run(
-        [
-            "docker",
-            "run",
-            "-d",
-            "--rm",
-            "--name",
-            name,
-            "-e",
-            f"POSTGRES_PASSWORD={PG_PASSWORD}",
-            "-p",
-            f"127.0.0.1:{PG_PORT}:5432",
-            "postgres:16-alpine",
-        ],
-        capture_output=True,
-    )
-    if started.returncode != 0:
-        pytest.skip(
-            "the PostgreSQL source container did not start: "
-            + started.stderr.decode(errors="replace").strip()[-300:]
-        )
-    try:
-        deadline = time.monotonic() + 60
-        while True:
-            ready = subprocess.run(
-                ["docker", "exec", name, "pg_isready", "-U", "postgres"],
-                capture_output=True,
-            )
-            if ready.returncode == 0:
-                probe = subprocess.run(
-                    [
-                        "docker",
-                        "exec",
-                        name,
-                        "psql",
-                        "-U",
-                        "postgres",
-                        "-c",
-                        "SELECT 1",
-                    ],
-                    capture_output=True,
-                )
-                if probe.returncode == 0:
-                    break
-            if time.monotonic() > deadline:
-                raise RuntimeError("the PostgreSQL container did not become ready")
-            time.sleep(0.5)
-        yield PgSource(
-            container=name,
-            dsn=f"postgres://postgres:{PG_PASSWORD}@127.0.0.1:{PG_PORT}/postgres",
-        )
-    finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+def pg_source() -> Iterator[PostgresServer]:
+    with provisioned_postgres() as server:
+        yield server
 
 
 @pytest.fixture

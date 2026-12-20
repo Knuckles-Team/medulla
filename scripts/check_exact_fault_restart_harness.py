@@ -242,6 +242,10 @@ def _check_fault_seam_contract() -> list[str]:
             "BeforeCommit",
             "AfterCommitBeforeAck",
             "struct CertificationFaultSpec",
+            "struct FaultTarget",
+            "batch_kind: BatchKind",
+            "request_id: Option<u64>",
+            "ordinal: Option<u32>",
             "#[serde(deny_unknown_fields)]",
         },
         "fault seam",
@@ -249,6 +253,7 @@ def _check_fault_seam_contract() -> list[str]:
     )
 
     apply_fault = _rust_function(types, "apply_certification_fault")
+    armed_fault = _rust_function(types, "armed")
     request_match = _rust_function(types, "batch_matches_request")
     if not apply_fault:
         errors.append(
@@ -259,19 +264,39 @@ def _check_fault_seam_contract() -> list[str]:
         _require(
             apply_fault_code,
             {
-                "const ENV: &str =",
-                "std::env::var_os(ENV)",
                 "std::process::abort()",
-                "batch_matches_request(batch, spec.request_id)",
+                "batch_matches_request(batch, request_id)",
                 "operation.domain == spec.domain",
+                "batch.envelope.kind()",
+                "batch.envelope.kind() != target.batch_kind",
+                "BATCHES_SEEN.fetch_add",
             },
             "fault seam apply path",
             errors,
         )
+    if not armed_fault:
+        errors.append("fault seam arming: missing function 'armed'")
+    else:
         _require(
-            apply_fault,
-            {'const ENV: &str = "MEDULLA_CERTIFICATION_FAULT"'},
-            "fault seam apply path",
+            _rust_code_mask(armed_fault),
+            {
+                "std::env::var_os(FAULT_ENV)",
+                "std::env::var_os(POSTURE_ENV)",
+                "OnceLock",
+            },
+            "fault seam arming",
+            errors,
+        )
+        _require(
+            types,
+            {
+                'const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT"',
+                (
+                    "const POSTURE_ENV: &str = medulla_types_contract::readiness_report"
+                    "::CERTIFICATION_POSTURE_ENV;"
+                ),
+            },
+            "fault seam arming",
             errors,
         )
     if not request_match:

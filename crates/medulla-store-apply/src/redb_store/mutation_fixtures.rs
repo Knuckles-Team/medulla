@@ -73,6 +73,7 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         IncarnationId::new("incarnation:test:redb-store").unwrap(),
     );
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: fixture_operation_envelope(
@@ -109,7 +110,9 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -163,7 +166,9 @@ pub fn native_claim_batch(
         },
     }];
     claim
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("native claim fixture reseals its final body");
     claim
 }
@@ -197,16 +202,17 @@ pub fn commit_native_claim(
         None,
     )
     .unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("claim result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("claim result"),
+        )
+        .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     decode_durable(&bytes).unwrap()

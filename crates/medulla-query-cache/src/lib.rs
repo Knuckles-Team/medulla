@@ -1,7 +1,7 @@
 //! medulla-query-cache: Dependency scopes, the version-keyed query-result cache and the projection catalog.
 //!
 //! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: none yet.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

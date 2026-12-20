@@ -231,8 +231,8 @@ reason = "Older release is requested only by third-party releases (prost) that t
 
 [quick-xml]
 versions = ["0.41.0", "0.42.0"]
-pinned_by = ["calamine", "medulla-core", "medulla-document", "medulla-rdf", "object_store", "reqsign-aws-core", "reqsign-aws-v4"]
-reason = "Older release is requested by workspace crates (medulla-core, medulla-document, medulla-rdf) together with third-party crates; moving the workspace requirements is a source change outside this row, and the entry leaves the list when they move."
+pinned_by = ["calamine", "medulla-core-exchange", "medulla-document", "medulla-rdf", "object_store", "reqsign-aws-core", "reqsign-aws-v4"]
+reason = "Older release is requested by workspace crates (medulla-core-exchange, medulla-document, medulla-rdf) together with third-party crates; moving the workspace requirements is a source change outside this row, and the entry leaves the list when they move."
 
 [r-efi]
 versions = ["5.3.0", "6.0.0"]

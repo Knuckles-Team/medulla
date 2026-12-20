@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Every edge's endpoints paired with its decoded property blob (`Null` for
 /// an undecodable one). The subgraph and cluster-hierarchy wire projections
@@ -44,13 +44,16 @@ fn handle_get_subgraph(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String]) 
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::GetSubgraph>(
-            medulla_types::types::SubgraphResult { nodes, edges },
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetSubgraph,
+        >(medulla_types::types::SubgraphResult { nodes, edges }),
     )
 }
 
-fn neighborhood_refusal(code: medulla_types::contract::ServerErrorCode, detail: &str) -> String {
+fn neighborhood_refusal(
+    code: medulla_types_contract::contract::ServerErrorCode,
+    detail: &str,
+) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -72,8 +75,8 @@ fn handle_get_neighborhood(
     raw_core: &Arc<GraphCore>,
     request: NeighborhoodRequest<'_>,
 ) -> Response {
-    use medulla_graph_core::neighborhood::{self, NeighborhoodQuery};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_graph_neighborhood::neighborhood::{self, NeighborhoodQuery};
+    use medulla_types_contract::contract::ServerErrorCode;
     let graph_revision = raw_core.version();
     let skip = match request.cursor {
         None => 0,
@@ -167,9 +170,9 @@ fn handle_get_neighborhood(
     );
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::GetNeighborhood>(
-            result,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetNeighborhood,
+        >(result),
     )
 }
 
@@ -215,9 +218,10 @@ fn handle_fork(req_id: u64, core: &Arc<GraphCore>) -> Response {
 
     Response::ok(
         req_id,
-        ResultPayload::of_dynamic::<medulla_protocol_types::result_contract::graph::Fork, _>(
-            &value,
-        ),
+        ResultPayload::of_dynamic::<
+            medulla_protocol_types_result_contract::result_contract::graph::Fork,
+            _,
+        >(&value),
     )
 }
 
@@ -305,7 +309,7 @@ pub(super) async fn handle_vf2_subgraph_match(
             Ok((matches, truncated)) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::compute::Vf2SubgraphMatch,
+                    medulla_protocol_types_result_contract::result_contract::compute::Vf2SubgraphMatch,
                 >(
                     medulla_result_types::compute_result::algorithms::Vf2MatchResult {
                         matches,
@@ -368,7 +372,7 @@ mod tests {
     #[test]
     fn fork_snapshot_projects_decoded_nested_properties() {
         use medulla_graph_core::graph::GraphCore;
-        use medulla_protocol_types::protocol::ResultPayload;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
         use std::sync::Arc;
 
         let core = Arc::new(GraphCore::new());

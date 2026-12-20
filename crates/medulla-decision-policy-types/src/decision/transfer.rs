@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Format identity of a [`TransferEstimate`].
 pub const TRANSFER_SCHEMA_VERSION: u16 = 1;

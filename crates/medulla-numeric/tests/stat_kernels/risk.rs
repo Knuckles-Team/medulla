@@ -3,11 +3,11 @@
 
 use super::common::{assert_close, level, rng, uniform};
 use medulla_numeric::detkernel::math;
-use medulla_numeric::risk::beta::{beta_interval, ln_beta};
-use medulla_numeric::risk::pooling::fit_concentration;
-use medulla_numeric::risk::sample_gate::coverage_standard_deviation;
-use medulla_numeric::risk::selective::ThresholdTest;
-use medulla_numeric::risk::{
+use medulla_numeric_risk::beta::{beta_interval, ln_beta};
+use medulla_numeric_risk::pooling::fit_concentration;
+use medulla_numeric_risk::sample_gate::coverage_standard_deviation;
+use medulla_numeric_risk::selective::ThresholdTest;
+use medulla_numeric_risk::{
     beta_quantile, binomial_cdf, calibrate_selective_risk, clopper_pearson, pool_hierarchy,
     regularized_incomplete_beta, BetaDistribution, BinomialCounts, ConcentrationBounds,
     GroupCounts, IntervalSide, PoolTree, RiskTarget, SampleAssessment, SampleGate, TestOutcome,

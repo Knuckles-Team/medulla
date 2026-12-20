@@ -30,9 +30,10 @@ def test_wheel_base_is_the_extension_crate_not_the_server_bin() -> None:
     pyengine = tomllib.loads((ROOT / "crates/medulla-pyengine/Cargo.toml").read_text())
     # maturin takes the wheel version from the manifest it builds.
     assert pyengine["package"]["version"] == root["package"]["version"]
-    bump = (ROOT / ".config/bumpversion.cfg").read_text()
-    assert "[bumpversion:file:crates/medulla-pyengine/Cargo.toml]" in bump
-    assert "[bumpversion:file(medulla-pyengine):Cargo.lock]" in bump
+    lock = (ROOT / "Cargo.lock").read_text()
+    assert (
+        f'name = "medulla-pyengine"\nversion = "{root["package"]["version"]}"\n' in lock
+    )
     backend = (ROOT / "build_backend.py").read_text()
     assert "ENGINE_MANIFEST" not in backend
     assert "NUMERIC_MANIFEST" in backend
@@ -61,7 +62,7 @@ def test_maturin_builds_extension_modules_and_the_server_is_a_separate_build() -
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.8")
-def test_each_platform_publishes_on_its_own_behind_the_guard() -> None:
+def test_each_platform_builds_on_its_own_behind_the_guard() -> None:
     jobs = _yaml(RELEASE)["jobs"]
     assert "publish-pypi" not in jobs
     for name in ("build-x86", "build-sdist"):
@@ -70,28 +71,28 @@ def test_each_platform_publishes_on_its_own_behind_the_guard() -> None:
     assert jobs["build"]["needs"] == ["guard", "server-binary"]
     legs = [s.get("name", "") for s in jobs["build"]["steps"]]
     smoke = next(i for i, n in enumerate(legs) if n.startswith("Smoke test"))
-    publish = next(i for i, n in enumerate(legs) if n.startswith("Publish "))
-    assert smoke < publish
-    assert jobs["publish-x86"]["needs"] == "build-x86"
-    # The source archive publishes last, from the verifier, after every
-    # required wheel exists; build-sdist only builds and validates it.
-    assert "./.github/actions/publish-distribution" not in [
-        s.get("uses") for s in jobs["build-sdist"]["steps"]
-    ]
-    verify_uses = [s.get("uses") for s in jobs["verify-pypi"]["steps"]]
-    assert "./.github/actions/publish-distribution" in verify_uses
-    # No uploader waits on another platform; only the verifier joins them.
-    assert set(jobs["verify-pypi"]["needs"]) == {
+    upload = next(
+        i for i, n in enumerate(legs) if n.startswith("Upload wheel artifact")
+    )
+    assert smoke < upload
+    # The workflow builds only (R070.13): no job publishes, no step holds a
+    # PyPI token, and the candidate set joins every builder.
+    assert "publish-x86" not in jobs and "publish-sdist" not in jobs
+    assert "verify-pypi" not in jobs
+    for job in jobs.values():
+        assert "./.github/actions/publish-distribution" not in [
+            s.get("uses") for s in job.get("steps", [])
+        ]
+    assert set(jobs["candidate-set"]["needs"]) == {
         "build",
-        "publish-x86",
+        "build-x86",
         "build-sdist",
         "release-fixed-point",
     }
     assert "twine upload" not in "\n".join(
-        s.get("run", "") for s in jobs["verify-pypi"]["steps"]
+        s.get("run", "") for s in jobs["candidate-set"]["steps"]
     )
-    action = (ROOT / ".github/actions/publish-distribution/action.yml").read_text()
-    assert "twine upload --skip-existing" in action
+    assert not (ROOT / ".github/actions/publish-distribution").exists()
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.8")

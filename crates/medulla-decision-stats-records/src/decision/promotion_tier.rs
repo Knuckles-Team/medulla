@@ -5,7 +5,7 @@
 //! tier may be granted.
 
 use medulla_decision_statistical_types::decision::codes::PROMOTION_EVAL_TOO_SMALL;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::skill_eval::SuiteBand,
     medulla_decision_policy_types::skill_eval::SuiteReport,
@@ -66,11 +66,13 @@ pub fn tier_gate(
         return Err(TIER_REVIEW_MISSING);
     }
     let report = report.ok_or(TIER_REVIEW_MISSING)?;
-    if report.band != SuiteBand::Healthy {
-        return Err(TIER_REVIEW_MISSING);
-    }
+    // A suite under the minimum is banded `TooLow` by its size, so the size is read first:
+    // a small suite is refused as small, not as a missing review.
     if report.case_count < knobs.min_cases {
         return Err(PROMOTION_EVAL_TOO_SMALL);
+    }
+    if report.band != SuiteBand::Healthy {
+        return Err(TIER_REVIEW_MISSING);
     }
     if tier == SkillTier::AlwaysOn {
         if ctx.current < Some(SkillTier::Core) {

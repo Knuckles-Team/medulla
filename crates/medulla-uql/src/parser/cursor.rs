@@ -3,7 +3,7 @@
 use super::{Parser, MAX_DEPTH};
 use crate::diag::UqlError;
 use crate::lexer::Tok;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 impl Parser<'_> {
     pub(super) fn peek_kind(&self) -> Option<&Tok> {

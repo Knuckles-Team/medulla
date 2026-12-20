@@ -7,7 +7,7 @@
 //! share ONE totally-ordered mutation log.
 
 use super::*;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Fixed mutation-domain scope for statechart instance writes. A single native
 /// scope gives every instance transition one totally-ordered mutation log —
@@ -79,6 +79,7 @@ pub(super) fn instance_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // A firing transition HAS a caller -- the instance's own actor -- so it
@@ -118,7 +119,9 @@ pub(super) fn instance_batch(
     // they join the transition's own transaction, so they exist exactly when it committed.
     batch.outbox.extend(extra_outbox.iter().cloned());
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -148,7 +151,7 @@ fn operation_envelope(
     batch_id: &str,
     method: &str,
 ) -> Result<MutationEnvelope> {
-    let method = medulla_types::contract::MethodId::new(method).map_err(codec_err)?;
+    let method = medulla_types_contract::contract::MethodId::new(method).map_err(codec_err)?;
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity: owner.identity(),
@@ -156,15 +159,19 @@ fn operation_envelope(
             serving_principal: owner.principal(),
             request_id: 0,
             idempotency_key: batch_id,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
         },
     )
     .map_err(codec_err)
@@ -188,6 +195,7 @@ pub(super) fn definition_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See this function's own doc comment: a definition write is
@@ -215,7 +223,9 @@ pub(super) fn definition_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -264,6 +274,7 @@ pub(super) fn creation_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See `instance_batch`: creation has the instance's own actor as its
@@ -291,7 +302,9 @@ pub(super) fn creation_batch(
         created_at_ms: instance.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)

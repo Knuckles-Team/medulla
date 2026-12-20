@@ -91,7 +91,7 @@ def _poll_materialization(
             time.sleep(POLL_SECONDS)
             continue
         if (
-            status.get("status") == expected_status
+            status.get("outcome") == expected_status
             and int(status.get("source_graph_version", 0)) >= minimum_version
         ):
             return status, polls
@@ -645,7 +645,7 @@ def _reasoning_matrix(
         "repair": {
             "dependencies": len(repair_result.get("depends_on", [])),
             "fence_epoch_positive": True,
-            "fresh": repaired.get("status") == "Fresh",
+            "fresh": repaired.get("outcome") == "Fresh",
             "polls": repair["repair_polls"],
             "post_retraction_projection_polls": retraction["retraction_polls"],
             "post_retraction_projection_sha256": canonical_digest(

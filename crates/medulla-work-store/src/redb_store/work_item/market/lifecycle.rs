@@ -1,15 +1,16 @@
 //! `GapTransition`, `GapSettle` and `WorkOfferPut`: row-local writes of one
 //! Gap. Each loads the tenant's Gap, applies the pure rule from
-//! [`medulla_work_types::work_market`], and writes the row only when the rule changed it
+//! [`medulla_work_types_orchestration::work_market`], and writes the row only when the rule changed it
 //! ([`rewrite_gap`] is the one load/apply/store shape they share).
 
-use medulla_protocol_types::{
-    result_contract::coordination::GapSettle, result_contract::coordination::GapTransition,
-    result_contract::coordination::WorkOfferPut,
+use medulla_protocol_types_result_contract::result_contract::coordination::GapSettle;
+use medulla_protocol_types_result_contract::result_contract::coordination::GapTransition;
+use medulla_protocol_types_result_contract::result_contract::coordination::WorkOfferPut;
+use medulla_work_types_orchestration::work_market::lifecycle::SettledWorkItem;
+use medulla_work_types_orchestration::{
+    work_item_read::WorkItemView, work_item_read::WORK_ITEM_OUTCOME_REF,
 };
-use medulla_work_types::work_market::lifecycle::SettledWorkItem;
-use medulla_work_types::{work_item_read::WorkItemView, work_item_read::WORK_ITEM_OUTCOME_REF};
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_market::gap_row_key, work_market::GapSettleOutcome, work_market::GapSettled,
     work_market::GapTransitionOutcome, work_market::GapTransitioned, work_market::GapView,
     work_market::WorkOfferPutOutcome, work_market::WorkOfferRecorded,
@@ -37,7 +38,7 @@ struct Rewrite<R> {
 /// Apply a Gap lifecycle write; `None` for any other method.
 pub fn apply_gap_lifecycle_rows(
     mut write: GapLifecycleWrite<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let method = write.method;
     match method {
         Method::GapTransition { request } => {
@@ -177,7 +178,7 @@ fn split<R, O>(
 
 fn transitioned(
     answer: Option<Rewrite<bool>>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let (outcome, gap, changed_work_item_ids) = split(
         answer,
         GapTransitionOutcome::NotFound,
@@ -186,19 +187,21 @@ fn transitioned(
             false => GapTransitionOutcome::Conflict,
         },
     );
-    medulla_protocol_types::protocol::ResultPayload::of::<GapTransition>(GapTransitioned {
-        outcome,
-        gap,
-        changed_work_item_ids,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapTransition>(
+        GapTransitioned {
+            outcome,
+            gap,
+            changed_work_item_ids,
+        },
+    )
 }
 
 fn settled(
     answer: Option<Rewrite<GapSettleOutcome>>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let (outcome, gap, changed_work_item_ids) =
         split(answer, GapSettleOutcome::NotFound, |outcome| outcome);
-    medulla_protocol_types::protocol::ResultPayload::of::<GapSettle>(GapSettled {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapSettle>(GapSettled {
         outcome,
         gap,
         changed_work_item_ids,
@@ -207,7 +210,7 @@ fn settled(
 
 fn recorded(
     answer: Option<Rewrite<bool>>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let (outcome, gap, changed_work_item_ids) = split(
         answer,
         WorkOfferPutOutcome::NotFound,
@@ -216,9 +219,11 @@ fn recorded(
             false => WorkOfferPutOutcome::Conflict,
         },
     );
-    medulla_protocol_types::protocol::ResultPayload::of::<WorkOfferPut>(WorkOfferRecorded {
-        outcome,
-        gap,
-        changed_work_item_ids,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<WorkOfferPut>(
+        WorkOfferRecorded {
+            outcome,
+            gap,
+            changed_work_item_ids,
+        },
+    )
 }

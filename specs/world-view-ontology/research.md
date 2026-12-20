@@ -33,6 +33,19 @@ catalog is reported stale and never applied.
 
 ## What does the consumer receive?
 
+One served method, one tenant, a stable envelope: districts, buildings, rooms,
+streets, the three relations, and the active overrides. Recorded sessions can
+be replayed against the same envelope without a second registry. The method
+joins the engine's existing typed-query envelope; no second wire format is
+invented for the city.
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R002 marked `test_derived_placement_is_never_stored` planned, but it exists in `tests/test_world_view_layout.py`. Closed by: MEDULLA-WORLD-VIEW-R002
+- R-2: R003 marked `test_world_envelope_is_derived_overridden_and_read_only` planned, but it exists. Closed by: MEDULLA-WORLD-VIEW-R003
+- R-3: R001 Outcome ran past 20 words; the module, classes and `worldview` core entry were checked and hold. Closed by: MEDULLA-WORLD-VIEW-R001
 The engine gains no spatial method (MEDULLA-WORLD-VIEW-R003). A second served
 method would be a second route for one read and a wire change. The consumer
 receives a `WorldEnvelope`: districts, buildings and stale overrides. Recorded
@@ -43,8 +56,8 @@ sessions replay against equal envelopes without a second registry.
 - Vocabulary: `crates/medulla-core/ontology/worldview-v1.ttl:374` declares the module IRI, and `:482` to `:498` declare the four spatial classes under `:Place`.
 - Properties: `crates/medulla-core/ontology/worldview-v1.ttl:502` (`:hasInterior`), `:508` (`:position`), `:539` (`:serverId`) and `:545` (`:overrideReason`).
 - City presence: `crates/medulla-core/ontology/worldview-v1.ttl:551` declares `:CityPresence`; `:observedAt` and `:revision` stay declared once elsewhere.
-- Catalog entry: `crates/medulla-graph-core/src/graph/schema_sources.rs:1675` registers the `worldview` module in `core_specs`.
-- Catalog path: `crates/medulla-graph-core/src/graph/schema_sources.rs:434` (`Default`) reaches `:1008` (`current_core_catalog`), built once.
+- Catalog entry: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `worldview` module in `core_specs`.
+- Catalog path: `crates/medulla-graph-schema-sources/src/lib.rs` (`Default`) reaches `:1008` (`current_core_catalog`), built once.
 - Python serving: `medulla/ontology/__init__.py:75` (`module_files`) serves the same file.
 - Placement: `medulla/world_view.py:78` (`derive_placements`) refuses a duplicate server id at `:84`.
 - Overrides: `medulla/world_view.py:61` refuses a blank reason; `:107` (`apply_overrides`) lists stale overrides.
@@ -62,7 +75,7 @@ sessions replay against equal envelopes without a second registry.
 
 ## Assumptions
 
-- A-1: The world view is one ontology module, not a separate spatial module. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:1675`. Decision: the spatial terms live in `worldview-v1.ttl` (MEDULLA-WORLD-VIEW-R001).
+- A-1: The world view is one ontology module, not a separate spatial module. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1737`. Decision: the spatial terms live in `worldview-v1.ttl` (MEDULLA-WORLD-VIEW-R001).
 - A-2: Derived placement is never stored. Status: resolved-by-fact `medulla/world_view.py:78`. Decision: only `OverrideStore` writes, and the placement is computed on each read.
 - A-3: The tenant and principal come from the connection. Status: resolved-by-fact `medulla/world_view.py:139`. Decision: no call carries a tenant parameter.
 - A-4: The engine gains no spatial method. Status: decided D-1. Decision: the envelope is a client read over `GetNodesByLabel`.

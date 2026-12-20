@@ -9,11 +9,13 @@
 
 use medulla_decision_types::decision::request::AssemblyRequest;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The audit target every Decide-layer decision line is written under.
 #[cfg(feature = "decide")]
@@ -33,7 +35,7 @@ pub async fn handle_agent_assemble(
             audit_line("agent-assemble", &result.record, verified);
             Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::AgentAssemble,
                 >(&result),
             )
@@ -64,7 +66,7 @@ fn resolve_template_key(
         );
     }
     let reference = store.assembly_template_ref(&request.tenant_id, &key)?;
-    request.templates = medulla_types::contract::BoundedVec::new(vec![reference])
+    request.templates = medulla_types_contract::contract::BoundedVec::new(vec![reference])
         .map_err(|message| format!("ASSEMBLY_INPUTS_INVALID: template_key: {message}"))?;
     Ok(())
 }
@@ -93,9 +95,9 @@ pub async fn assemble_for(
                 "ACCESS_DENIED: assembly tenant must match the verified request tenant".to_string(),
             );
         }
-        medulla_h_decide_base::decide::family::assemble::admit_graph_size(
+        medulla_h_decide_families::decide::family::assemble::admit_graph_size(
             &request,
-            medulla_server_api::knob_config::knobs().primitive_max_edges,
+            medulla_server_api_knob_config::knob_config::knobs().primitive_max_edges,
         )?;
         medulla_decision_policy_types::decision::evidence_stream::validate(
             request.evidence_streams.as_slice(),
@@ -192,7 +194,7 @@ pub async fn assemble_for(
             .iter()
             .map(medulla_decision_stats_records::decision::candidate::CandidateView::from_component)
             .collect();
-        let kept = medulla_h_decide_base::decide::candidates::filter_by_slot_kind(
+        let kept = medulla_h_decide_families::decide::candidates::filter_by_slot_kind(
             &slots, &entries, &views,
         )
         .map_err(|refusal| refusal.to_string())?;
@@ -200,14 +202,15 @@ pub async fn assemble_for(
             .into_iter()
             .filter(|entry| kept.iter().any(|view| view.id == entry.component_id))
             .collect();
-        let candidates = medulla_persistence_records::decision_record::candidate_facts(&entries)?;
+        let candidates =
+            medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&entries)?;
         Ok::<_, String>((entries, candidates))
     })?;
     let required_media = request.requirements.required_input_media.clone();
     let coding_agent = request.coding_agent.clone();
     let receipt_age_limit_s = coding_agent
         .as_ref()
-        .map(|_| medulla_server_api::knob_config::knobs().coding_agent_max_receipt_age);
+        .map(|_| medulla_server_api_knob_config::knob_config::knobs().coding_agent_max_receipt_age);
     let topology = telemetry::stage_async(
         Stage::Entailment,
         FAMILY,
@@ -225,7 +228,9 @@ pub async fn assemble_for(
         Stage::Entailment,
         FAMILY,
         tenant,
-        super::steps_read::read(
+        // MEDULLA-CONTRACT-R076.3 (row-30 upward-ref resolution): steps_read moved down
+        // into medulla-h-decide-runlog-policy-activation.
+        medulla_h_decide_runlog_policy_activation::decide::steps_read::read(
             state,
             graph,
             verified,
@@ -285,15 +290,15 @@ pub async fn assemble_for(
                 medulla_decision_types::decision::request::ASSEMBLY_RESULT_SCHEMA_VERSION,
             record: assembly.record,
             graph: assembly.graph,
-            agents: medulla_types::contract::BoundedVec::new(assembly.agents)
+            agents: medulla_types_contract::contract::BoundedVec::new(assembly.agents)
                 .map_err(|error| error.to_string())?,
             model: assembly.model,
             model_revision,
             model_input,
             coding_agent_plan,
-            rendered_prompts: medulla_types::contract::BoundedVec::new(rendered_prompts)
+            rendered_prompts: medulla_types_contract::contract::BoundedVec::new(rendered_prompts)
                 .map_err(|error| error.to_string())?,
-            step_shields: medulla_types::contract::BoundedVec::new(shields)
+            step_shields: medulla_types_contract::contract::BoundedVec::new(shields)
                 .map_err(|error| error.to_string())?,
         })
     })?;
@@ -313,7 +318,9 @@ fn render_prompts(
     definitions: &super::definitions_read::ReadDefinitions,
     agents: usize,
 ) -> Result<Vec<medulla_decision_types::decision::request::RenderedPrompt>, String> {
-    use medulla_work_types::orchestration::definitions::{render_digest, render_template};
+    use medulla_work_types_orchestration::orchestration::definitions::{
+        render_digest, render_template,
+    };
     prompts
         .iter()
         .zip(&definitions.templates)
@@ -364,7 +371,7 @@ async fn read_profile(
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
     let s = state.read().await;
-    medulla_h_graph_gateway::graph_ops::assistant_profile::read_visible_profile(
+    medulla_h_graph_ops::graph_ops::assistant_profile::read_visible_profile(
         &core,
         &s.isolation,
         verified.tenant(),
@@ -409,7 +416,7 @@ pub(crate) fn restrict_to_allowlist(
         })
         .collect();
     let bounded = |values: Vec<String>, what: &str| {
-        medulla_types::contract::BoundedVec::new(values)
+        medulla_types_contract::contract::BoundedVec::new(values)
             .map_err(|error| format!("ASSEMBLY_INPUTS_INVALID: profile {what}: {error}"))
     };
     Ok((
@@ -602,13 +609,57 @@ async fn audit_scope_refusal(
                 status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
                 ..event.clone()
             };
+            // spec: MEDULLA-DURABLE-KERNEL-R031.4 — every audit append commits
+            // ONE maintenance batch in this graph's mutation scope, so account
+            // each successful append in the serving projection exactly like the
+            // served AuditAppend does (R031.1): after the append the serving
+            // write version equals the authoritative scope version, and the next
+            // write stamped from it never meets the +1 skew.
+            // Both appends commit batches in the graph's scope: they run under the graph
+            // lock with their publications.
+            let _held =
+                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
             redb.audit_append(&chain, reservation).await?;
+            account_append(state, graph).await;
             redb.audit_append(&chain, event).await?;
+            account_append(state, graph).await;
         }
     }
     #[cfg(not(feature = "security"))]
     let _ = (state, graph);
     Ok(())
+}
+
+/// Account one admitted maintenance batch of a graph-chain audit append in the
+/// serving projection (MEDULLA-DURABLE-KERNEL-R031.4): the served AuditAppend
+/// accounts its own append with the same call (R031.1), so after every
+/// successful append the serving write version equals the authoritative scope
+/// version. A graph that is no longer resident has no projection to account;
+/// its next authoritative read reconciles (R031.2).
+#[cfg(all(feature = "decide", feature = "security"))]
+async fn account_append(state: &SharedState, graph: &str) {
+    let (core, persistence) = {
+        let guard = state.read().await;
+        match guard.registry.get(graph) {
+            Some(entry) => (entry.core.clone(), guard.persistence.clone()),
+            None => return,
+        }
+    };
+    // Publish at the version the append made authoritative (see `dispatch_op_audit_append`).
+    let durable = match persistence.as_ref() {
+        Some(persistence) => {
+            persistence
+                .read_mutation_graph_version(&medulla_kernel::persist::sanitize(graph))
+                .await
+        }
+        None => Ok(None),
+    };
+    match durable {
+        Ok(Some(version)) => {
+            core.mark_dirty_at(version);
+        }
+        _ => core.mark_dirty(),
+    }
 }
 
 /// The policy a request decides under: the engine default, or the verified

@@ -17,13 +17,15 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         &self,
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         graph: &str,
         placement_epoch: u64,
         fencing_token: Option<u64>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         crate::timeseries::try_handle(
             state,
             req_id,
@@ -41,10 +43,12 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         super::dispatch::try_handle(state, req_id, caller, verified_context, method).await
     }
 
@@ -55,7 +59,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         caller: Option<&str>,
         coordinator_id: &str,
         txn: medulla_server_api::txn::GraphTxnState,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     ) -> Result<bool, String> {
         super::commit_modal::commit_cross_modal_txn_with_nonce(
             state,
@@ -82,7 +86,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<medulla_server_ops::api::query_txn::txn_support::GraphQlLifecycleAdmission, String>
     {
@@ -104,8 +108,8 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
     fn finish_graphql_lifecycle(
         &self,
         token: medulla_server_ops::api::query_txn::txn_support::LifecycleToken,
-        result: medulla_protocol_types::protocol::ResultPayload,
-    ) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+        result: medulla_protocol_types_result_contract::support_04::ResultPayload,
+    ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
         let receipt = token
             .0
             .downcast::<super::receipts::TxnLifecycleReceipt>()

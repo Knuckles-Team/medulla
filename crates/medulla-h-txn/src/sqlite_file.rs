@@ -29,22 +29,23 @@
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_sqlite_format::{ColumnDef as SqliteColumnDef, Reader, Value as SqliteValue, Writer};
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value as JsonValue;
 use std::path::PathBuf;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
 use medulla_protocol_types::result_contract::storage as results;
 use medulla_protocol_types::storage_wire::{
     SqliteExportDestination, SqliteExportReport, SqliteImportReport, SqliteImportSource,
     SqliteTableRows,
 };
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_types::contract::Nonce;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_types_contract::contract::Nonce;
 
 mod transfer_fs;
 
@@ -137,8 +138,9 @@ async fn tenant_persist_dir(
 
 /// Route the two SQLite-file methods. Resolves the caller's TENANT-shared
 /// user-table store, then runs the (blocking, file-I/O) import/export on the
-/// blocking pool so the reactor is never stalled. `Err(method)` for a method
-/// that isn't ours (unreachable — dispatch only routes the two variants here).
+/// blocking pool so the reactor is never stalled. `Err(Box<method>)` for a
+/// method that isn't ours (unreachable — dispatch only routes the two variants
+/// here; the box keeps the Err variant small — clippy::result_large_err).
 ///
 /// CONCEPT:NE-046 (MEDULLA-WIRE-CATALOG) — both methods are gated `require_admin`
 /// above, and `sql_catalog_acl::authorize` already treats an admin carrier as an
@@ -156,7 +158,7 @@ pub async fn try_handle(
     authority: &CarrierAuthority,
     attempt_nonce: Option<Nonce>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let admitted = admit_sqlite_file_method(authority, req_id);
     let Ok(()) = admitted else {
         return *admitted.err().unwrap();
@@ -175,7 +177,7 @@ pub async fn try_handle(
         Method::ExportSqliteFile { path, tables } => {
             Ok(handle_export_sqlite_file(state, req_id, authority, &path, &tables).await)
         }
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -184,7 +186,7 @@ pub async fn try_handle(
 fn admit_sqlite_file_method(
     authority: &CarrierAuthority,
     req_id: u64,
-) -> Result<(), Box<Result<Response, Method>>> {
+) -> Result<(), Box<Result<Response, Box<Method>>>> {
     if let Err(error) = authority.require_admin("SQLite user-table import/export") {
         return Err(Box::new(Ok(Response::err(req_id, error))));
     }
@@ -199,10 +201,10 @@ async fn resolve_transfer_context(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     req_id: u64,
     authority: &CarrierAuthority,
-) -> Result<(CarrierAuthority, TransferContext), Response> {
+) -> Result<(CarrierAuthority, TransferContext), Box<Response>> {
     let persist_dir = match tenant_persist_dir(state).await {
         Ok(dir) => dir,
-        Err(e) => return Err(Response::err(req_id, e)),
+        Err(e) => return Err(Box::new(Response::err(req_id, e))),
     };
     let owner_authority = authority.clone();
     let context = TransferContext::of(&*state.read().await, persist_dir);
@@ -220,7 +222,7 @@ async fn handle_import_sqlite_file(
     let (owner_authority, context) = match resolve_transfer_context(state, req_id, authority).await
     {
         Ok(pair) => pair,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let original_method = original_method.clone();
     // Sample replicated authoritative time on the reactor while its task-local
@@ -258,7 +260,7 @@ async fn handle_export_sqlite_file(
     let (owner_authority, context) = match resolve_transfer_context(state, req_id, authority).await
     {
         Ok(pair) => pair,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let path = path.to_string();
     let tables = tables.to_vec();
@@ -833,7 +835,7 @@ mod tests {
 
     fn authority(agent: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 agent, tenant,
             ),
         )

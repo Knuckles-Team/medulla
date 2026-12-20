@@ -2,12 +2,13 @@
 
 use super::super::row_insert::insert_rows_in;
 use super::super::{
-    fill_omitted_insert_cells, get_schema_in, resolve_targets, schema_version_in,
-    validate_column_checks_in, Cell, Column, ColumnType, RowAlloc, SqlWrite, TableSchema,
+    fill_omitted_insert_cells, get_schema_in, resolve_targets, validate_column_checks_in, Cell,
+    Column, ColumnType, RowAlloc, SqlWrite, TableSchema,
 };
 use medulla_protocol_types::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceCell, storage_wire::SqlSourceVector,
 };
+use medulla_table_catalog::migration::schema_version_in;
 
 pub(super) fn apply(
     write: &SqlWrite<'_>,
@@ -38,7 +39,7 @@ pub(super) fn apply(
         schema,
         submitted.rows.as_slice(),
         |schema, row, alloc| build_source_cells(schema, &targets, row.as_slice(), alloc),
-        |cells| medulla_storage::encode_bounded(cells, "SQL source row"),
+        |cells| medulla_storage_recovery::codec::encode_bounded(cells, "SQL source row"),
     )?;
     Ok(inserted.len())
 }
@@ -183,7 +184,7 @@ impl Expansion {
 struct Materialization {
     bytes: usize,
     items: usize,
-    collection: medulla_storage::CollectionBudget,
+    collection: medulla_storage_recovery::codec::CollectionBudget,
 }
 
 impl Materialization {

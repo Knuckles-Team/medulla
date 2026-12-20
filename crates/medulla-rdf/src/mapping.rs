@@ -12,7 +12,7 @@
 //!
 //! **The one formerly lossy edge:** a node property map is key-unique, so a
 //! subject with two different literals for the SAME predicate needs an auxiliary
-//! representation. Extras are now retained under [`RDF_MULTI_VALUE_KEY`] in the
+//! representation. Extras are now retained under [`medulla_types::msgpack::RDF_MULTI_VALUE_KEY`] in the
 //! same authoritative node blob as the query-fast first value. Consequently the
 //! full RDF dataset participates in the graph's MutationBatch transaction and has
 //! one commit authority.
@@ -38,7 +38,7 @@ pub const NAMED_GRAPH_MARKER: &str = "NamedGraph";
 /// for second-and-later literal values. The first value stays at its ordinary
 /// predicate key for property-graph query compatibility. It is defined beside the property
 /// codec so retrieval reads it without the RDF mapping.
-pub use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
+use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
@@ -217,8 +217,8 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    export_focus_triples, export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples,
-    to_trig, to_turtle,
+    expand_focus, export_focus_triples, export_triples, export_view_triples, is_identity_stamp_key,
+    is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle,
 };
 
 #[cfg(feature = "sparql")]
@@ -286,6 +286,38 @@ _:anon  ex:name "Anon" ;
         let nt = to_ntriples(&exported).expect("to nt");
         let reparsed = parse_ntriples(&nt).expect("reparse nt");
         assert_eq!(triple_set_key(&reparsed), out_key);
+    }
+
+    /// MEDULLA-IDENTITY-R727.1: the write-time identity stamps a node carries are engine
+    /// bookkeeping, not statements. The export of a stamped graph neither refuses (a stamp key
+    /// is not an IRI) nor adds a triple, so it equals the triple set that was loaded.
+    #[test]
+    fn identity_stamps_are_not_exported_as_triples() {
+        let parsed = parse_turtle(TTL).unwrap();
+        let core = GraphCore::new();
+        let mut iris = IriStore::default();
+        load_triples(&core, &mut iris, "g", parsed.clone()).unwrap();
+        for (id, _) in core.get_nodes() {
+            if !is_rdf_term(&id) {
+                continue;
+            }
+            let blob = core.get_node_properties(&id).expect("loaded node");
+            let mut props = medulla_types::msgpack::decode_property_object(&blob)
+                .expect("decode node")
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>();
+            props.insert(
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY.to_string(),
+                serde_json::json!("tenant-a"),
+            );
+            core.put_node(id, rmp_serde::to_vec_named(&props).expect("encode node"));
+        }
+        let exported = export_triples(&core, "g").expect("a stamped graph exports");
+        assert_eq!(triple_set_key(&parsed), triple_set_key(&exported));
+        assert!(is_identity_stamp_key(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY
+        ));
+        assert!(!is_identity_stamp_key("http://example.org/name"));
     }
 
     /// W1: the xsd:integer datatype and @en language tag survive the property blob.

@@ -67,7 +67,10 @@ INFRA = "https://knuckles-team.github.io/ontology/infrastructure#"
 IMAGE = f"{INFRA}ContainerImage"
 VULNERABILITY = f"{CORE}Vulnerability"
 SERVICE = f"{INFRA}Service"
-HOST = f"{INFRA}Host"
+# The seed and the ontology use kg:Machine for the deployed machine (the
+# burn-f Host->Machine vocabulary move); infra:Host has no rows and no
+# subClassOf anywhere, so querying it covers nothing.
+MACHINE = f"{CORE}Machine"
 CAPABILITY = f"{CORE}BusinessCapability"
 HEALTH = f"{INFRA}serviceStatus"
 LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
@@ -90,10 +93,22 @@ def _facets(*pairs: tuple[str, str]) -> list[dict[str, str]]:
     return [{"class": cls, "property": prop} for cls, prop in pairs]
 
 
-def _assert_unconnected(iri: str) -> None:
-    """A row naming a source absent from the connected view abstains `unconnected`."""
+def _assert_unconnected(iri: str, *, facet: str | None = None) -> None:
+    """A row naming a source absent from the connected view abstains `unconnected`.
+
+    ``facet`` requests the class's authority facet alongside the class: a class
+    whose every seeded row carries a facet has no facet-less candidate, and a
+    facet-less request then answers `uncovered` without reading any row.
+    """
     other = _client(_agent("seed-other"))
-    absent = _verdict(_coverage(other, [iri]), iri)
+    reply = (
+        _coverage(other, [iri], facets=_facets((iri, facet)))
+        if facet is not None
+        else _coverage(other, [iri])
+    )
+    absent = (
+        _facet_verdict(reply, iri, facet) if facet is not None else _verdict(reply, iri)
+    )
     assert absent["verdict"] == "abstained", absent.get("premises")
     assert absent["reason"] == "unconnected", absent.get("premises")
 
@@ -134,7 +149,10 @@ def test_service_selects() -> None:
     identity = _facet_verdict(reply, SERVICE, LABEL)
     assert (identity["verdict"], identity["source"]) == ("covered", "servicenow-mcp")
     assert health["premises"] and identity["premises"]
-    _assert_unconnected(SERVICE)
+    # Every SERVICE row in the seed carries an authority facet, so the
+    # facet-less coverage has no candidate; the unconnected proof requests
+    # the health facet whose rows name the absent sources.
+    _assert_unconnected(SERVICE, facet=HEALTH)
 
 
 @pytest.mark.spec("MEDULLA-CQ-XSRC-R003.2")
@@ -143,13 +161,13 @@ def test_workload_selects() -> None:
     _register(owner, "container-manager-mcp", "portainer-mcp", "systems-manager-mcp")
     _attach_document(_seed("workload"))
 
-    reply = _coverage(owner, [IMAGE, HOST], facets=_facets((HOST, TEMPERATURE)))
-    for iri in (IMAGE, HOST):
+    reply = _coverage(owner, [IMAGE, MACHINE], facets=_facets((MACHINE, TEMPERATURE)))
+    for iri in (IMAGE, MACHINE):
         verdict = _verdict(reply, iri)
         assert verdict["verdict"] == "covered", verdict.get("premises")
         assert verdict["source"] == "container-manager-mcp"
         assert verdict["alternates"] == ["portainer-mcp"]
-    hardware = _facet_verdict(reply, HOST, TEMPERATURE)
+    hardware = _facet_verdict(reply, MACHINE, TEMPERATURE)
     assert (hardware["verdict"], hardware["source"]) == (
         "covered",
         "systems-manager-mcp",

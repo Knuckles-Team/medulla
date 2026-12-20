@@ -7,7 +7,7 @@ use medulla_kernel::lock_recovery::WriteRecovery;
 mod resolve_core_ref_tests {
     use super::*;
     use medulla_core::registry::GraphRegistry;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     /// A unique-enough name per call so parallel `cargo test` threads sharing
     /// the ONE process-wide `opaque_graph_ref_index()` singleton never collide
@@ -113,7 +113,7 @@ mod resolve_core_ref_tests {
 #[cfg(test)]
 mod mine_associate_submission_tests {
     use super::*;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(
@@ -267,7 +267,8 @@ mod mine_associate_submission_tests {
 #[cfg(test)]
 mod colocated_executor_tests {
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
@@ -707,9 +708,18 @@ mod colocated_executor_tests {
         let limit = Duration::from_secs(60);
 
         // The status tick follows the claim's lease: a third of it, never above 5 s.
-        assert_eq!(super::super::executor_claim::status_tick_ms(60_000), 5_000);
-        assert_eq!(super::super::executor_claim::status_tick_ms(9_000), 3_000);
-        assert_eq!(super::super::executor_claim::status_tick_ms(1), 1);
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(60_000),
+            5_000
+        );
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(9_000),
+            3_000
+        );
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(1),
+            1
+        );
 
         // A cancel request stops the running kernel and the job ends `Cancelled`.
         let job_id = submit_long(
@@ -777,7 +787,7 @@ mod colocated_executor_tests {
     // spec: MEDULLA-DURABLE-KERNEL-R082.8
     #[test]
     fn kernel_failed_twice_obeys_backoff_attempt_count_and_leaks_no_payload() {
-        use super::super::executor_claim::{fail_attempt, FAILURE_CODES};
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::{fail_attempt, FAILURE_CODES};
         use medulla_jobs::model::{AlgoVersion, InputSnapshotHandle, JobPolicy};
         use medulla_jobs::store::{SubmitSpec, TenantJobQuota};
 
@@ -916,11 +926,18 @@ mod colocated_executor_tests {
     ) -> medulla_jobs::AnalyticsJob {
         let payload = rmp_serde::to_vec_named(&kind).unwrap();
         let digest = "e".repeat(64);
-        let (tenant, actor) = authority
-            .as_ref()
-            .map_or((String::new(), String::new()), |authority| {
-                (authority.tenant.clone(), authority.originator.clone())
-            });
+        // Every job carries the scheduler's tenant and actor scalars (the tenant index, the
+        // quota and fairness key on them). A housekeeping job carries no originator record:
+        // its scalars name the tenant it runs in and the maintenance principal it runs as.
+        let (tenant, actor) = authority.as_ref().map_or_else(
+            || {
+                (
+                    TENANT.to_string(),
+                    medulla_isolation::isolation::maintenance::MAINTENANCE_AGENT.to_string(),
+                )
+            },
+            |authority| (authority.tenant.clone(), authority.originator.clone()),
+        );
         store
             .submit(medulla_jobs::store::SubmitSpec {
                 input_snapshot: medulla_jobs::model::InputSnapshotHandle::new(graph_ref, 1)
@@ -996,17 +1013,20 @@ mod colocated_executor_tests {
         (dir, state, store)
     }
 
-    // spec: MEDULLA-IDENTITY-R761.1
+    // spec: MEDULLA-IDENTITY-R761.1.1
+    #[cfg(feature = "security")]
     #[tokio::test]
-    async fn the_runner_mints_a_job_whose_wire_originator_stands_its_record() {
-        use super::super::executor_claim::execute_claim;
-        use super::super::job_authority::{gate, JobAuthorityGate};
+    async fn an_unresolvable_originator_never_runs_and_fails_with_a_typed_code() {
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
+        use medulla_h_jobs_executor_quality::jobs::job_authority::{gate, JobAuthorityGate};
         use medulla_jobs::model::JobState;
         use medulla_jobs::store::TenantJobQuota;
 
         let (_dir, state, store) = harness_state_with_graph().await;
 
-        // The originator every served Submit records: the submitter's opaque persistence id.
+        // A principal persistence id names no identity whose grants can be read now: the
+        // record does not resolve, so the job never runs under it, and never as System or
+        // the maintenance principal instead.
         let originator = format!("principal:sha256:{}", "ab".repeat(32));
         let job = submitted_job(
             &store,
@@ -1017,13 +1037,13 @@ mod colocated_executor_tests {
                 algorithm: "fpgrowth".to_string(),
             },
             Some(medulla_jobs::JobAuthority {
-                originator: originator.clone(),
+                originator,
                 tenant: TENANT.to_string(),
                 scopes: vec!["work:submit".to_string()],
                 delegation: vec![],
             }),
             false,
-            &super::super::helpers::native_opaque_ref("graph", GRAPH),
+            &medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH),
             3,
         );
 
@@ -1031,34 +1051,80 @@ mod colocated_executor_tests {
             .claim_next(
                 "worker-ref",
                 &[],
-                super::super::helpers::unix_ms(),
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
                 60_000,
                 TenantJobQuota::default(),
             )
             .unwrap()
             .expect("the job is claimed");
         assert_eq!(claim.job.job_id, job.job_id);
-        // The gate admits the claim: an opaque persistence id has no standing identity to
-        // lose, so the recorded authority is the originator's whole authority.
         assert!(matches!(
             gate(&state, &claim.job).await,
-            JobAuthorityGate::Run
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
         ));
-        // The whole path then runs the job to success under the record.
         execute_claim(&state, &store, claim).await.unwrap();
         let ended = store.get(&job.job_id).unwrap();
-        assert!(
-            matches!(ended.state, JobState::Succeeded { .. }),
-            "the job succeeded under its recorded authority: {:?}",
-            ended.state
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "an unresolvable originator ends the job failed: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.4
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn an_originator_whose_hold_cannot_be_evaluated_never_runs() {
+        use medulla_h_jobs_executor_quality::jobs::job_authority::{gate, JobAuthorityGate};
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+        // A registered agent resolves, but its roles are no store role: no plane confers it a
+        // scope, so its record is not evidence of a hold and the job never runs.
+        let agent = "agent:held-by-nothing";
+        state.write().await.isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec!["not-a-store-role".to_string()],
+        });
+        submitted_job(
+            &store,
+            dispatch_kind("never-written"),
+            Some(medulla_jobs::JobAuthority {
+                originator: agent.to_string(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["node:write".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH),
+            1,
         );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert!(matches!(
+            gate(&state, &claim.job).await,
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
+        ));
     }
 
     // spec: MEDULLA-IDENTITY-R761.1
     #[cfg(feature = "security")]
     #[tokio::test]
     async fn a_revoked_originator_fails_the_job_with_a_typed_code() {
-        use super::super::executor_claim::execute_claim;
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
         use medulla_jobs::model::JobState;
         use medulla_jobs::store::TenantJobQuota;
 
@@ -1097,7 +1163,7 @@ mod colocated_executor_tests {
             .claim_next(
                 "worker-ref",
                 &[],
-                super::super::helpers::unix_ms(),
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
                 60_000,
                 TenantJobQuota::default(),
             )
@@ -1121,7 +1187,7 @@ mod colocated_executor_tests {
                 .claim_next(
                     "worker-ref",
                     &[],
-                    super::super::helpers::unix_ms() + 10_000,
+                    medulla_h_jobs_executor_quality::jobs::helpers::unix_ms() + 10_000,
                     60_000,
                     TenantJobQuota::default(),
                 )
@@ -1131,15 +1197,172 @@ mod colocated_executor_tests {
         );
     }
 
+    /// MEDULLA-IDENTITY-R765.5: a job reads its tenant's graphs with its
+    /// originator's rights and no grant of its own. The job's recorded
+    /// authority mints the run context as the originator (the executor's own
+    /// shape), and the chokepoint's tenant-role leg of MEDULLA-IDENTITY-R765.3
+    /// admits the read because the originator holds the engine's tenant role
+    /// of the graph's recorded owning tenant. No per-graph grant, service
+    /// grant or provisioning step is minted for the run — and an originator
+    /// without the tenant role is refused ACCESS_DENIED, exactly as it would
+    /// be refused in person.
+    // spec: MEDULLA-IDENTITY-R765.5
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn a_members_job_reads_its_tenants_graphs_with_no_grant() {
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_server_api::api::reentry::dispatch_verified_request;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+
+        // The tenant's graph: the harness caller holds the verified tenant, so
+        // the create records that tenant as the owning tenant
+        // (MEDULLA-IDENTITY-R765.1) and provisions no grant for anyone
+        // (MEDULLA-IDENTITY-R765.4).
+        let owner_scope = medulla_types::tenant_identity::tenant_scope_of(TENANT);
+        let tenant_graph = "tenant__job__default";
+        let created = call(
+            &state,
+            2,
+            Method::CreateGraph {
+                graph_name: tenant_graph.to_string(),
+                graph_type: GraphType::Tenant,
+            },
+        )
+        .await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+
+        // The member and the outsider: registered ordinary principals. The
+        // member holds the engine's tenant role of the graph's recorded
+        // owning tenant and nothing else; the outsider holds no role in it.
+        // Neither is granted anything on any graph.
+        let member = "agent:job-member";
+        state
+            .write()
+            .await
+            .isolation
+            .try_register_agent(AgentIdentity {
+                agent_id: member.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: vec![format!("tenant:{owner_scope}")],
+            })
+            .unwrap();
+        let outsider = "agent:job-outsider";
+        state
+            .write()
+            .await
+            .isolation
+            .try_register_agent(AgentIdentity {
+                agent_id: outsider.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            })
+            .unwrap();
+
+        // The jobs: recorded in the job store for each originator with the
+        // one scope the read needs. Nothing mints a grant for the run.
+        let graph_ref = medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref(
+            "graph",
+            tenant_graph,
+        );
+        let recorded_job = |originator: &str| {
+            submitted_job(
+                &store,
+                JobKind::Dispatch {
+                    graph: tenant_graph.to_string(),
+                    method_msgpack: rmp_serde::to_vec_named(&Method::GetNodes).unwrap(),
+                },
+                Some(medulla_jobs::JobAuthority {
+                    originator: originator.to_string(),
+                    tenant: TENANT.to_string(),
+                    scopes: vec!["node:read".to_string()],
+                    delegation: vec![],
+                }),
+                false,
+                &graph_ref,
+                1,
+            )
+        };
+        let member_job = recorded_job(member);
+        let outsider_job = recorded_job(outsider);
+
+        // The member's job: the runner mints the context from the recorded
+        // authority and dispatches the read through the real entrypoint. The
+        // read stands on the originator's tenant role alone.
+        let context = VerifiedRequestContext::acting_for_job(
+            member_job
+                .policy
+                .authority
+                .as_ref()
+                .expect("the member's job records its authority"),
+            "engine:job-runner",
+        );
+        let response = dispatch_verified_request(
+            &state,
+            medulla_protocol_types::protocol::Request {
+                id: 1,
+                graph: tenant_graph.to_string(),
+                auth_token: String::new(),
+                agent_id: Some(context.agent_id().to_string()),
+                method: Method::GetNodes,
+                trace_id: None,
+            },
+            context,
+        )
+        .await;
+        assert!(
+            response.error.is_none(),
+            "the member's job reads the tenant's graph with no grant of its own: {:?}",
+            response.error
+        );
+
+        // The same job under an originator without the tenant role: refused
+        // ACCESS_DENIED at the same chokepoint — the job never runs on a
+        // service identity or a minted grant.
+        let outsider_context = VerifiedRequestContext::acting_for_job(
+            outsider_job
+                .policy
+                .authority
+                .as_ref()
+                .expect("the outsider's job records its authority"),
+            "engine:job-runner",
+        );
+        let refused = dispatch_verified_request(
+            &state,
+            medulla_protocol_types::protocol::Request {
+                id: 2,
+                graph: tenant_graph.to_string(),
+                auth_token: String::new(),
+                agent_id: Some(outsider_context.agent_id().to_string()),
+                method: Method::GetNodes,
+                trace_id: None,
+            },
+            outsider_context,
+        )
+        .await;
+        assert!(
+            refused
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("ACCESS_DENIED")),
+            "an originator without the tenant role is refused ACCESS_DENIED: {:?}",
+            refused.error
+        );
+    }
+
     // spec: MEDULLA-PLACEMENT-R790.2
     #[tokio::test]
     async fn a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal() {
-        use super::super::executor_claim::execute_claim;
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
         use medulla_jobs::model::JobState;
         use medulla_jobs::store::TenantJobQuota;
 
         let (_dir, state, store) = harness_state_with_graph().await;
-        let graph_ref = super::super::helpers::native_opaque_ref("graph", GRAPH);
+        let graph_ref =
+            medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH);
 
         // The originator: a registered identity holding the one scope the method needs. The
         // dispatch runs under the record and nothing else.
@@ -1161,7 +1384,7 @@ mod colocated_executor_tests {
             .claim_next(
                 "worker-ref",
                 &[],
-                super::super::helpers::unix_ms(),
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
                 60_000,
                 TenantJobQuota::default(),
             )
@@ -1203,7 +1426,7 @@ mod colocated_executor_tests {
             .claim_next(
                 "worker-ref",
                 &[],
-                super::super::helpers::unix_ms(),
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
                 60_000,
                 TenantJobQuota::default(),
             )
@@ -1235,8 +1458,8 @@ mod colocated_executor_tests {
             PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
         };
         use medulla_jobs::model::InputSnapshotHandle;
-        use medulla_server_api::authority_context::VerifiedRequestContext;
-        use medulla_server_api::carrier::CarrierAuthority;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
         // ---- The Schedule-tick row ----
         //
@@ -1246,7 +1469,11 @@ mod colocated_executor_tests {
         // originator is the owner and the scope set is exactly the tick's row, with no
         // delegation. The substitution is the scheduler's alone — every other submitter's
         // record still captures the submitter's own held set.
-        let owner = format!("principal:sha256:{}", "a".repeat(64));
+        // The tick names the owner by the schedule's resolvable originator (its agent id,
+        // MEDULLA-IDENTITY-R761.1.3); the owner scope is that principal's persistence id.
+        let owner = "agent:schedule-owner".to_string();
+        let owner_scope =
+            medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(&owner);
         let scheduler_context = VerifiedRequestContext::verified_for_test(
             super::super::submit::SCHEDULER_SERVICE_ACTOR,
         );
@@ -1299,7 +1526,7 @@ mod colocated_executor_tests {
         );
         assert_eq!(
             record.tenant,
-            medulla_server_api::carrier::tenant_scope_of("tenant-tick")
+            medulla_types::tenant_identity::tenant_scope_of("tenant-tick")
         );
         let mut tick_scopes: Vec<String> = SCHEDULE_TICK_SCOPES
             .iter()
@@ -1312,8 +1539,8 @@ mod colocated_executor_tests {
         );
         assert!(record.delegation.is_empty(), "the owner is not delegated");
         assert_eq!(
-            submitted.policy.actor, owner,
-            "the owner owns the fired job"
+            submitted.policy.actor, owner_scope,
+            "the owner's scope owns the fired job"
         );
 
         // The substitution does not leak: a plain submitter naming someone else in the
@@ -1352,8 +1579,8 @@ mod colocated_executor_tests {
             .expect("the plain submitter's job records its own authority");
         assert_eq!(
             plain_record.originator,
-            plain.actor_scope(),
-            "a plain submitter never records the spec's actor"
+            plain.agent_id(),
+            "a plain submitter records its own verified agent, never the spec's actor"
         );
         let mut held = plain.scopes().to_vec();
         held.sort();
@@ -1525,6 +1752,7 @@ mod colocated_executor_tests {
 #[cfg(test)]
 mod association_result_tests {
     use super::*;
+    use medulla_h_jobs_executor_quality::jobs::results_association::typed_association_result;
     use sha2::{Digest, Sha256};
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.5

@@ -4,7 +4,7 @@ use medulla_mining::{
     mining::forecast, mining::sequence, mining::sequence::LabeledPattern, mining::subgraph,
     mining::subgraph::HostGraph, mining::text,
 };
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::{
     compute_result::mining::DocTerms, compute_result::mining::ForecastMiningResult,
     compute_result::mining::GspanMiningResult, compute_result::mining::MotifCountsRow,

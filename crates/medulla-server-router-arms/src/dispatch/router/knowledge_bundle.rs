@@ -15,7 +15,7 @@ use super::*;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 use medulla_server_auth::access::importing;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
-use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_RENEW_MS};
+use medulla_types::knowledge_bundle::{ImportEvent, ImportRecord, IMPORT_RENEW_MS};
 
 /// Serve `Method::BundleExport`.
 pub async fn serve_bundle_export(
@@ -28,7 +28,7 @@ pub async fn serve_bundle_export(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        medulla_h_admin_schema::knowledge_bundle::handle_bundle_export(
+        medulla_h_admin_content::knowledge_bundle::handle_bundle_export(
             state,
             req_id,
             verified,
@@ -67,7 +67,7 @@ pub async fn serve_bundle_import(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        let plan = match medulla_h_admin_schema::knowledge_bundle::plan_import(
+        let plan = match medulla_h_admin_content::knowledge_bundle::plan_import(
             state,
             verified,
             &bundle_ref,
@@ -98,7 +98,27 @@ pub async fn serve_bundle_import(
             targets.clone(),
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
-        let control = medulla_server_api::knob_config::default_ingest_graph();
+        let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+        // MEDULLA-DURABLE-KERNEL-R877.3: a tenant that has never ingested has no control graph
+        // to hold the import record. The import creates it under the caller's tenant; a caller
+        // without the right to create a graph is refused with that refusal's own code.
+        if !state.read().await.registry.exists(control) {
+            let created = match graph_request(req, verified, "control", control) {
+                Ok(request) => {
+                    dispatch_boxed(create_graph(
+                        state,
+                        request,
+                        control.to_string(),
+                        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+                    ))
+                    .await
+                }
+                Err(denied) => return Response::err(req.id, denied),
+            };
+            if created.refusal_text().is_some() {
+                return created;
+            }
+        }
         let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
             graph: control,
             req_id: req.id,
@@ -149,7 +169,10 @@ pub async fn serve_bundle_import(
                         }
                     }
                     match cleared {
-                        Ok(()) => write_record(record.with_state(ImportState::Ready)).await,
+                        Ok(()) => match record.apply(ImportEvent::Commit) {
+                            Ok(next) => write_record(next).await,
+                            Err(refusal) => Err(refusal.to_string()),
+                        },
                         Err(refusal) => Err(refusal),
                     }
                 }
@@ -162,7 +185,10 @@ pub async fn serve_bundle_import(
                         let _ = delete_graph(state, request, state_machine_authorized, graph).await;
                     }
                 }
-                let _ = write_record(record.with_state(ImportState::Aborted)).await;
+                let _ = match record.apply(ImportEvent::Abort) {
+                    Ok(next) => write_record(next).await,
+                    Err(refusal) => Err(refusal.to_string()),
+                };
             }
             committed
         };
@@ -176,7 +202,7 @@ pub async fn serve_bundle_import(
         match outcome {
             Ok(()) => {
                 match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::BundleImport,
+                    medulla_protocol_types_result_contract::result_contract::cluster::BundleImport,
                 >(plan.receipt())
                 {
                     Ok(payload) => Response::ok(req.id, payload),
@@ -237,7 +263,7 @@ async fn commit_plan(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified: &VerifiedRequestContext,
-    plan: &medulla_h_admin_schema::knowledge_bundle::ImportPlan,
+    plan: &medulla_h_admin_content::knowledge_bundle::ImportPlan,
     import_id: &str,
     created: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -247,31 +273,31 @@ async fn commit_plan(
             state,
             request,
             graph.target.clone(),
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
         ))
         .await;
         if let Some(refusal) = refused(&response) {
             return Err(refusal);
         }
         created.push(graph.target.clone());
+        // MEDULLA-TYPED-PACKS-R822: every internal write carries its own derived attempt
+        // identity — the caller's context under the write's content purpose — through the
+        // graph gateway's write helper. The ledger's one-nonce rule then refuses no
+        // follow-up write of one import, and a re-presented import re-derives the same
+        // identities so MEDULLA-DURABLE-KERNEL-R049's replay semantics hold.
+        let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
+            graph: &graph.target,
+            req_id: req.id,
+            caller: req.agent_id.as_deref(),
+            verified,
+        };
         if let Some(space) = &graph.space {
             let method = Method::DeclareEmbeddingSpace {
                 space: serde_json::from_value(space.clone()).map_err(|error| {
                     format!("PARAMETER_INVALID: the embedding space is malformed: {error}")
                 })?,
             };
-            let response = dispatch_boxed(dispatch_graph_op(
-                state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
-                method,
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
-                return Err(refusal);
-            }
+            medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }
         if !graph.ntriples.is_empty() {
             let method = Method::AddTriples {
@@ -280,36 +306,19 @@ async fn commit_plan(
                 nquads: String::new(),
                 trig: String::new(),
             };
-            let response = dispatch_boxed(dispatch_graph_op(
-                state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
-                method,
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
-                return Err(refusal);
-            }
+            medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }
         if !graph.operations.is_empty() {
             let operations_msgpack =
                 rmp_serde::to_vec_named(&graph.operations).map_err(|error| {
                     format!("PARAMETER_INVALID: the import batch is not encodable: {error}")
                 })?;
-            let response = dispatch_boxed(dispatch_graph_op(
+            medulla_server_graph::dispatch::graph_client::write(
                 state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
+                &target,
                 Method::BatchUpdate { operations_msgpack },
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
-                return Err(refusal);
-            }
+            )
+            .await?;
         }
     }
     Ok(())

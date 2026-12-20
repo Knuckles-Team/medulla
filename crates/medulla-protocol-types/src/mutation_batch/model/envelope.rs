@@ -35,7 +35,7 @@ use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
     MutationStateDescriptor,
 };
-use medulla_types::{
+use medulla_types_contract::{
     contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
     contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce,
     contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId,
@@ -43,10 +43,10 @@ use medulla_types::{
     contract::TenantId, contract::UtcUnixNanos,
 };
 use {
-    medulla_identity_core_types::authority::AuthorityContext,
-    medulla_identity_core_types::authority::AuthorityScope,
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::AuthorityContext,
+    medulla_identity_core_types_relations::authority::AuthorityScope,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 /// The engine has one policy generation per deployment.
@@ -57,6 +57,16 @@ use {
 /// replay into an `IDEMPOTENCY_CONFLICT`. It goes live when a durable policy
 /// store lands and can name a real generation.
 pub const POLICY_EPOCH: u64 = 0;
+
+/// The two kinds of durable batch: a caller's operation, or an owner-maintenance
+/// write that has no caller and so no request number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum BatchKind {
+    Operation,
+    Maintenance,
+}
 
 /// The admission header of one durable batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,7 +277,7 @@ pub fn authority_scope_for(identity: &MutationScopeIdentity) -> Result<Authority
             "graph",
             // A branch belongs to its base graph: a write to a branch target
             // graph carries the base graph's authority (MEDULLA-BRANCH-MERGE-R002).
-            ResourceId::new(
+            ResourceId::from_logical_graph_name(
                 medulla_mutation_types::branch::branch_base_graph(graph.as_str())
                     .unwrap_or(graph.as_str()),
             )?,
@@ -321,6 +331,15 @@ pub(crate) fn authority_scope_for_physical_graph(
         parent_scope_ids: BoundedVec::new(vec![tenant_resource])?,
         graph_incarnation: None,
     })
+}
+
+/// Test seam: the shard's physical graph authority conversion, for the white-box tests in
+/// `medulla-protocol-types-tests`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn authority_scope_for_physical_graph_for_test(
+    identity: &MutationScopeIdentity,
+) -> Result<AuthorityScope, String> {
+    authority_scope_for_physical_graph(identity)
 }
 
 fn authority_scope_for_bound_identity(
@@ -511,7 +530,13 @@ fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, Stri
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
         let normalized = identity_normalized_method(&operation.method);
-        let method = rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?;
+        // A method embeds `serde_json::Value` fields that keep insertion order under
+        // `preserve_order`; the canonical value sorts them so a retry whose client wrote
+        // nested keys in another order is a replay, not a conflict.
+        let method = rmp_serde::to_vec_named(
+            &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
+        )
+        .map_err(|e| e.to_string())?;
         let ordinal = operation.ordinal.to_be_bytes();
         folded = Digest256::framed(
             b"eg/canonical-payload-operation/v1",
@@ -637,10 +662,10 @@ impl MutationEnvelope {
         let purpose_resource = authority_scope.scope_id.clone();
         let mut authority = AuthorityContext {
             schema_version: ResourceId::new(
-                medulla_identity_core_types::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+                medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
             )?,
             protocol_id: ProtocolId::new(
-                medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
+                medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
             )?,
             catalog_digest: parts.catalog_digest,
             request_id: OpaqueId::new(parts.request_id.as_str())?,
@@ -750,6 +775,15 @@ impl MutationEnvelope {
         }
     }
 
+    /// What kind of batch this header admits, as a closed type: the certification
+    /// fault selector names a batch by this, never by a spelling.
+    pub fn kind(&self) -> BatchKind {
+        match self {
+            Self::Operation(_) => BatchKind::Operation,
+            Self::Maintenance(_) => BatchKind::Maintenance,
+        }
+    }
+
     /// Re-present a recorded operation as a fresh attempt: the stable operation
     /// identity is unchanged and only the attempt nonce (and the context digest
     /// that covers it) moves to `nonce`. A retry that re-submits a recorded
@@ -850,4 +884,49 @@ fn millis_to_nanos(millis: u64) -> Result<UtcUnixNanos, String> {
         .and_then(|millis| millis.checked_mul(1_000_000))
         .map(UtcUnixNanos::new)
         .ok_or_else(|| "authority timestamp exceeds the representable nanosecond range".to_string())
+}
+
+#[cfg(test)]
+mod operations_digest_tests {
+    use super::*;
+    use crate::protocol::Method;
+    use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
+
+    fn call(args_json: &str) -> Vec<MutationOperation> {
+        let args: std::collections::BTreeMap<String, serde_json::Value> =
+            serde_json::from_str(args_json).expect("args parse");
+        vec![MutationOperation {
+            ordinal: 0,
+            surface: MutationSurface::Query,
+            domain: DurabilityDomain::GraphRows,
+            method: Method::StoredQueryCall {
+                name: "q".to_string(),
+                version: None,
+                args,
+            },
+        }]
+    }
+
+    /// The workspace builds `serde_json` with `preserve_order`, so two clients that write the
+    /// same nested object with its keys in another order give two different `Value`s byte for
+    /// byte. They are one batch: a retry is a replay, not a conflict.
+    #[test]
+    fn batches_equal_except_for_key_order_have_one_operations_digest() {
+        let a = call(r#"{"p":{"x":1,"y":[{"b":2,"a":1}],"z":"é"},"q":3}"#);
+        let b = call(r#"{"q":3,"p":{"z":"é","y":[{"a":1,"b":2}],"x":1}}"#);
+        assert_eq!(
+            digest_operations(&a).unwrap(),
+            digest_operations(&b).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_changed_value_changes_the_operations_digest() {
+        let a = call(r#"{"p":{"x":1,"y":2}}"#);
+        let changed = call(r#"{"p":{"y":2,"x":9}}"#);
+        assert_ne!(
+            digest_operations(&a).unwrap(),
+            digest_operations(&changed).unwrap()
+        );
+    }
 }

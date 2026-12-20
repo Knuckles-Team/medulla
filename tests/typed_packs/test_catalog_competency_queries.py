@@ -45,6 +45,10 @@ ASSETS = {
     f"<{EXAMPLE}field-order-id>",
 }
 
+# R106.1: every connector-backed asset carries the pack digest its connector
+# binding names (ConnectorAssetShape: one 64-lowercase-hex digest).
+DIGEST = "ef" * 32
+
 R106_6_FIXTURE = f"""
 @prefix cat: <{CATALOG}> .
 @prefix cp: <{CONNECTOR_PACK}> .
@@ -61,14 +65,26 @@ cat:PromptAsset rdfs:subClassOf cat:Asset .
 cat:DataResource rdfs:subClassOf cat:Asset .
 cat:Field rdfs:subClassOf cat:Asset .
 
-<{EXAMPLE}tool-read> rdf:type cat:ToolAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}tool-write> rdf:type cat:ToolAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}skill-search> rdf:type cat:SkillAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}prompt-search> rdf:type cat:PromptAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}resource-customers> rdf:type cat:DataResource ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}resource-orders> rdf:type cat:DataResource ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}field-customer-id> rdf:type cat:Field ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}field-order-id> rdf:type cat:Field ; cp:ofConnector {CONNECTOR} .
+<{EXAMPLE}tool-read> rdf:type cat:ToolAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}tool-write> rdf:type cat:ToolAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}skill-search> rdf:type cat:SkillAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}prompt-search> rdf:type cat:PromptAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}resource-customers> rdf:type cat:DataResource ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}resource-orders> rdf:type cat:DataResource ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}field-customer-id> rdf:type cat:Field ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}field-order-id> rdf:type cat:Field ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+
+# R106.4: the class a resource serves is an owl:Class.
+<{EXAMPLE}Customer> rdf:type <http://www.w3.org/2002/07/owl#Class> .
+<{EXAMPLE}Order> rdf:type <http://www.w3.org/2002/07/owl#Class> .
 
 <{EXAMPLE}resource-customers> cp:servesClass <{EXAMPLE}Customer> .
 <{EXAMPLE}resource-orders> cp:servesClass <{EXAMPLE}Order> .
@@ -125,6 +141,17 @@ def _sparql_rows(client, query: str, *columns: str) -> set[tuple[str | None, ...
         tuple(row[column] for column in columns)
         for row in solution_values(client.rdf.sparql(query))
     }
+
+
+def _plain(term: str) -> str:
+    """The served SPARQL cell form of a bracketed Turtle term: a plain IRI.
+
+    The wire contract answers solution cells without angle brackets (they exist
+    only in Turtle/display form), so the expected side of a served-cell comparison
+    must drop them; query text and UQL ids keep the bracketed form (an RDF node id
+    IS a bracketed term).
+    """
+    return term.strip("<>")
 
 
 def _uql_ids(client, query: str) -> set[str]:
@@ -189,7 +216,7 @@ def test_owner_lineage_term_and_class_queries_answer_from_the_graph(catalog_grap
         "cat:principal ?principal ; cat:role ?role }"
     )
     assert _sparql_rows(client, owner_sparql, "principal", "role") == {
-        (OWNER, OWNER_ROLE)
+        (_plain(OWNER), _plain(OWNER_ROLE))
     }
     assert _uql_ids(
         client,
@@ -199,7 +226,10 @@ def test_owner_lineage_term_and_class_queries_answer_from_the_graph(catalog_grap
     ) == {TOOL}
 
     upstream_sparql = prefix + (f"SELECT ?up WHERE {{ ?up cat:lineageTo+ {TOOL} }}")
-    assert _sparql_rows(client, upstream_sparql, "up") == {(CONNECTOR,), (SERVER,)}
+    assert _sparql_rows(client, upstream_sparql, "up") == {
+        (_plain(CONNECTOR),),
+        (_plain(SERVER),),
+    }
     assert _uql_ids(
         client,
         f"MATCH () WHERE id = '{TOOL}' |> TRAVERSE <-[:"
@@ -211,8 +241,8 @@ def test_owner_lineage_term_and_class_queries_answer_from_the_graph(catalog_grap
         f"?e cat:from {TOOL} ; cat:to ?down ; cat:hop ?hop }}"
     )
     assert _sparql_rows(client, downstream_sparql, "down", "hop") == {
-        (RESOURCE, "resource"),
-        (FIELD, "field"),
+        (_plain(RESOURCE), "resource"),
+        (_plain(FIELD), "field"),
     }
     assert _uql_ids(
         client,
@@ -225,7 +255,7 @@ def test_owner_lineage_term_and_class_queries_answer_from_the_graph(catalog_grap
         "skos:prefLabel ?label }"
     )
     assert _sparql_rows(client, glossary_sparql, "term", "label") == {
-        (f"<{EXAMPLE}term-customer-reader>", "Read customer records")
+        (f"{EXAMPLE}term-customer-reader", "Read customer records")
     }
     assert _uql_ids(
         client,
@@ -238,7 +268,9 @@ def test_owner_lineage_term_and_class_queries_answer_from_the_graph(catalog_grap
         f"SELECT ?asset WHERE {{ ?asset a/rdfs:subClassOf* cat:Asset ; "
         f"cp:ofConnector {CONNECTOR} }}"
     )
-    assert {row[0] for row in _sparql_rows(client, parent_sparql, "asset")} == ASSETS
+    assert {row[0] for row in _sparql_rows(client, parent_sparql, "asset")} == {
+        _plain(asset) for asset in ASSETS
+    }
     assert (
         _uql_ids(
             client,

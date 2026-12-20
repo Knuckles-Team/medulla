@@ -14,7 +14,8 @@ use crate::test_support;
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 const SECRET: &str = "nl-query-grounding-secret";
 const GRAPH: &str = "__commons__";
@@ -187,8 +188,8 @@ async fn cep_identifiers() {
 #[cfg(feature = "wasm-udf")]
 #[tokio::test]
 async fn udf_identifiers() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
     const IDENTITY_WAT: &str = r#"(module
         (memory (export "memory") 1)
@@ -244,7 +245,7 @@ async fn udf_identifiers() {
 #[cfg(all(feature = "owl-plan", feature = "shacl"))]
 #[tokio::test]
 async fn rdf_identifiers() {
-    let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+    let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
     let vocabulary = medulla_h_sparql::rdf::composed_vocabulary(&sources)
         .expect("the core catalog composes a vocabulary");
     let known = vocabulary.terms.iter().next().expect("a core term").clone();

@@ -11,17 +11,17 @@ use tokio::sync::RwLock;
 use medulla_compute::parser::enrichment_reactivation::plan_reactivation;
 use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::api::persistence::RaftMutationContext;
-use medulla_server_api::api::persistence::RaftMutationTiming;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::RaftMutationContext;
+use medulla_server_api_knob_config::RaftMutationTiming;
 use medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision;
 use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 
 pub struct PreparedTopUp {
     transition: EnrichmentTopUpTransition,
     routed: medulla_raft::raft::multi::RoutedRaftHandle,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     committed_at_ms: u64,
 }
 
@@ -71,7 +71,7 @@ async fn bind_retained_top_up_identity(
     verified: &VerifiedRequestContext,
     retained: &RepositoryEnrichmentPolicyRevision,
     proposal: &BudgetRevisionProposal,
-    replacement: &medulla_work_types::native_control::EnrichmentBudgetCheckpoint,
+    replacement: &medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint,
 ) -> Result<RepositoryEnrichmentPolicyRevision, String> {
     let current = state.read().await;
     let entry = current
@@ -96,7 +96,7 @@ pub async fn prepare(
     verified: &VerifiedRequestContext,
     proposal: &BudgetRevisionProposal,
 ) -> Result<PreparedTopUp, String> {
-    if !verified.allows_action(medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION) {
+    if !verified.allows_action(medulla_compute_assemble::parser::TOP_UP_ACTION) {
         return Err("ACCESS_DENIED: repository enrichment top-up scope is absent".into());
     }
     let graph = proposal.graph.as_str();
@@ -347,7 +347,8 @@ pub async fn propose_top_up(
     let attempt_nonce = verified
         .attempt_nonce()
         .ok_or("ACCESS_DENIED: repository enrichment top-up needs transport nonce")?;
-    let access = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+    let access =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let mutation = RaftMutationContext::from_verified_request(
         prepared.transition.replacement_batch.batch_id.clone(),
         request_id,
@@ -362,7 +363,7 @@ pub async fn propose_top_up(
         },
     )?;
     let graph = proposal.graph.as_str();
-    let command = medulla_raft::raft::ReplicatedMutation::enrichment_top_up(
+    let command = medulla_raft_command::command::ReplicatedMutation::enrichment_top_up(
         &prepared.transition,
         graph,
         prepared.committed_at_ms,
@@ -372,7 +373,7 @@ pub async fn propose_top_up(
     let response = prepared
         .routed
         .handle
-        .client_write(medulla_raft::raft::RaftRequest {
+        .client_write(medulla_raft_command::request::RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(graph),
             graph_name: graph.to_string(),
             graph_type: prepared.graph_type,

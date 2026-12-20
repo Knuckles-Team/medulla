@@ -6,10 +6,9 @@
 //! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
 //! absent node does, so existence does not leak.
 
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_isolation::isolation::row_write::WriteShape;
-use medulla_isolation::isolation::steward_rows::{
-    stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL,
-};
+use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
 use medulla_protocol_types::protocol::Method;
@@ -20,6 +19,12 @@ const ASSIGNMENT_PAGE: usize = 100_000;
 
 /// Refuse a generic node write that forges authority or changes a node the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
+    // MEDULLA-IDENTITY-R760.8: a governance record is written by a System identity only. The
+    // admin capability does not stand for it, so this runs before the privileged shortcut,
+    // and a write with no verified caller is not a System write: it fails closed.
+    let system = writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    medulla_kernel::governance_guard::refuse_governance_write(method, ctx.core.as_ref(), system)?;
+    medulla_kernel::governance_guard::refuse_governance_clear(method, ctx.core.as_ref(), system)?;
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
@@ -47,13 +52,12 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             Some(_) => WriteShape::Fields(&names),
             None => WriteShape::Whole,
         };
-        // The closure is borrowed by `steward_may_change` (used after this loop)
-        // and re-called per iteration, so it cannot move into the `impl FnOnce`
-        // parameter — the borrow is the only shape that compiles.
-        #[allow(clippy::needless_borrows_for_generic_args)]
+        // The supplier captures only the shared core reference, so it is Copy:
+        // passing it by value copies it, and the steward rule's capture plus
+        // the next iteration still see `assignments`.
         let sees = ctx
             .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
             // rows are refused ACCESS_DENIED, not as hidden nodes: housekeeping never
@@ -66,6 +70,14 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
     }
+    // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
+    medulla_kernel::authority_guard::refuse_forged_stamps(
+        method,
+        core as &dyn StoredNodeRows,
+        caller,
+        ctx.tenant_scope,
+        privileged,
+    )?;
     // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
     refuse_authority_forgery(
         method,
@@ -94,9 +106,45 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
     if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
         return true;
     }
-    let reach = medulla_server_api::read_scope::tenant_reach(
+    let reach = medulla_server_api_knob_config::read_scope::tenant_reach(
         &ctx.core.analysis_snapshot(),
         ctx.tenant_scope,
     );
-    medulla_server_api::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+    medulla_server_api_knob_config::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+}
+
+/// Refuse a staged row delta that creates, changes or removes a governance record unless a
+/// System identity commits it (MEDULLA-IDENTITY-R760.8).
+///
+/// Every write that is not a routed row method (a query or SPARQL update, an RDF load, an
+/// ingest, a graph import, a handler-applied node) commits as the row delta between the
+/// base and the staged image, so judging the delta judges what is written, whatever syntax
+/// produced it. A replicated apply was authorised on the leader and is not judged again; a
+/// write with no verified caller is judged as a writer that is not System.
+pub(super) fn refuse_staged_governance_writes(
+    ctx: &MutationCtx<'_>,
+    base: &medulla_graph_core::graph::GraphSnapshot,
+    operations: &[Method],
+) -> Result<(), String> {
+    if super::consensus_apply_is_authorized() {
+        return Ok(());
+    }
+    medulla_kernel::governance_guard::refuse_governance_delta(
+        base,
+        operations,
+        writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous),
+    )
+}
+
+/// Whether the writer is the process itself: a registered System identity, or the one owner
+/// of an explicit anonymous local store (the server-set origin, never a caller-supplied key).
+/// A write with no verified caller is neither, so it is judged as any other writer is.
+///
+/// The one place every governance judgement asks this question.
+pub fn writer_is_system(
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+    caller: Option<&str>,
+    anonymous: bool,
+) -> bool {
+    anonymous || caller.is_some_and(|caller| isolation.is_system(caller))
 }

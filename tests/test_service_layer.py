@@ -208,6 +208,9 @@ def test_service_create_if_absent_has_one_winner(service, client_factory):
         assert results.count(True) == 1
         winner = results.index(True)
         props = await client.nodes.properties("create-once:shared")
+        # The engine stamps the winner's tenant on the node it creates (R760.6).
+        stamp = props.pop("tenant", None)
+        assert stamp, props
         assert props == {"type": "Work", "writer": winner}
 
     asyncio.run(_test())

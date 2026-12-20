@@ -16,7 +16,7 @@ use super::stat_run_credit::stored_receipt;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
-use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 /// Validate and stage one note. Every refusal is decided before anything is
 /// staged, so a refused note writes nothing.

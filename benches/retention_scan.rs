@@ -18,7 +18,8 @@ use std::time::Instant;
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::retention_policy::{HoldCheck, RetentionPolicy};
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_mutation::mutation_batch::{
     commit_internal_graph_methods, CommitOrigin, InternalGraphCommitRequest,
@@ -77,7 +78,10 @@ async fn commit(
             request_id: 0,
             principal: Some("bench:retention-scan"),
         },
-        GRAPH,
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: GRAPH,
+        },
         batch_id,
         vec![method],
         &ResultPayload::Bool(true),

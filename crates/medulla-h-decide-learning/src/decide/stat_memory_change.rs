@@ -10,14 +10,14 @@
 
 use std::sync::Arc;
 
+use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::memory_rewrite::evaluate_rewrite;
-use medulla_decision_types::decision::jobs::DecisionJobOutput;
 use medulla_mutation_types::memory_sync::DocId;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkKnobs,
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkVerdictKind,
@@ -230,16 +230,20 @@ pub async fn consolidate_candidate(
         Some(id) => id.to_string(),
         None => medulla_graph_core::graph::GraphTxn::derive_semantic_id(&cluster),
     };
-    // `serde_json::Map` keeps keys sorted, so the compact form is canonical.
+    // `serde_json::Map` keeps insertion order (`preserve_order`), so the sorted compact form is
+    // made explicitly: the form a client reproduces with sorted keys (MEDULLA-DECISION-ENGINE-R141.104).
     let canonical = serde_json::json!({"episodic_ids": cluster, "semantic_props": props});
-    let bytes = serde_json::to_vec(&canonical).map_err(|error| error.to_string())?;
+    let bytes = medulla_types_contract::contract::canonical_json_bytes(&canonical);
     let candidate_digest = format!("sha256:{}", hex::encode(Sha256::digest(bytes)));
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
+    // A semantic node a consolidation created is revision 1 even though no snapshot
+    // head names it, so a receipt taken before the node existed (revision 0) is stale.
+    let created = core.get_node_properties(&record_id).is_some();
     let head_revision = DocId::new(record_id.clone())
         .ok()
         .and_then(|doc| medulla_graph_core::memory_snapshot::load_head(&core, &doc))
-        .map_or(0, |head| head.revision);
+        .map_or(u64::from(created), |head| head.revision);
     Ok(MemoryChangeCandidate {
         record_id,
         candidate_digest,

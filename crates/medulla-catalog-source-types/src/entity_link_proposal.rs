@@ -9,43 +9,72 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The attached application an entity reference names. Closed per
-/// R030's defined application set; R004.3 adds the supplier-resolution
-/// sources (ERPNext, LeanIX and DockerHub) and R004.4 the service-resolution
-/// sources (uptime, container-manager and the ServiceNow CMDB).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum AttachedApplication {
-    Gramps,
-    Immich,
-    Twenty,
-    Firefly,
-    Erpnext,
-    Leanix,
-    Dockerhub,
-    Uptime,
-    ContainerManager,
-    /// Named `servicenow` on the wire, matching `as_str` and the node ids.
-    #[serde(rename = "servicenow")]
-    ServiceNow,
+/// The longest application name accepted.
+pub const APPLICATION_NAME_MAX_LEN: usize = 64;
+
+/// The attached application an entity reference names: an open, validated
+/// name rather than a closed set, because the connector competency rows
+/// (MEDULLA-CQ-CONN-R001.2) link records of any connector in the fleet.
+/// A name starts with a lowercase ASCII letter and continues with lowercase
+/// ASCII letters, digits, `-` or `_`, 1..=64 characters. `_` is admitted only
+/// so the existing wire value `container_manager` keeps decoding. The wire
+/// form is the plain string, identical to the former closed enum's values.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(
+    feature = "contract-schema",
+    derive(schemars::JsonSchema),
+    schemars(with = "String")
+)]
+pub struct AttachedApplication(String);
+
+/// An application name broke the name rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvalidApplicationName(pub String);
+
+impl std::fmt::Display for InvalidApplicationName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "INVALID_ARGUMENT: application name {:?} must be 1..={APPLICATION_NAME_MAX_LEN} characters, start with a lowercase ASCII letter and use only lowercase letters, digits, '-' or '_'",
+            self.0
+        )
+    }
 }
 
+impl std::error::Error for InvalidApplicationName {}
+
 impl AttachedApplication {
-    /// The stable name used in node ids and on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Gramps => "gramps",
-            Self::Immich => "immich",
-            Self::Twenty => "twenty",
-            Self::Firefly => "firefly",
-            Self::Erpnext => "erpnext",
-            Self::Leanix => "leanix",
-            Self::Dockerhub => "dockerhub",
-            Self::Uptime => "uptime",
-            Self::ContainerManager => "container_manager",
-            Self::ServiceNow => "servicenow",
+    /// Validate and wrap an application name.
+    pub fn new(name: impl Into<String>) -> Result<Self, InvalidApplicationName> {
+        let name = name.into();
+        let mut chars = name.chars();
+        let valid = name.len() <= APPLICATION_NAME_MAX_LEN
+            && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        if valid {
+            Ok(Self(name))
+        } else {
+            Err(InvalidApplicationName(name))
         }
+    }
+
+    /// The stable name used in node ids and on the wire.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for AttachedApplication {
+    type Error = InvalidApplicationName;
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        Self::new(name)
+    }
+}
+
+impl From<AttachedApplication> for String {
+    fn from(app: AttachedApplication) -> String {
+        app.0
     }
 }
 
@@ -61,6 +90,87 @@ impl EntityRef {
     /// The graph node id of the attached record: `<application>:<entity id>`.
     pub fn node_id(&self) -> String {
         format!("{}:{}", self.application.as_str(), self.entity_id)
+    }
+}
+
+/// The relationship name of an approved link edge.
+pub const SAME_AS_RELATIONSHIP: &str = "owl:sameAs";
+
+/// Whether the property object of an edge is an APPROVED `owl:sameAs` link: the
+/// relationship is `owl:sameAs` and a non-blank approver is recorded. A proposal is
+/// never stored as an edge, and an edge without an approver is not a link.
+pub fn is_approved_same_as(props: &serde_json::Map<String, serde_json::Value>) -> bool {
+    props.get("relationship").and_then(|v| v.as_str()) == Some(SAME_AS_RELATIONSHIP)
+        && props
+            .get("approved_by")
+            .and_then(|v| v.as_str())
+            .is_some_and(|approver| !approver.trim().is_empty())
+}
+
+/// Resolves the approved `owl:sameAs` components around a set of seed node ids.
+pub type SameAsResolver = std::sync::Arc<dyn Fn(&[String]) -> SameAsComponents + Send + Sync>;
+
+/// The connected components of the approved `owl:sameAs` edges, read once from one
+/// graph snapshot (MEDULLA-CQ-XSRC-R004.5). The canonical id of a node is the smallest
+/// node id of its component; a node in no component is its own canonical id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SameAsComponents {
+    canonical: std::collections::HashMap<String, String>,
+}
+
+impl SameAsComponents {
+    /// Build the components from the endpoints of the approved edges.
+    pub fn from_edges<'a>(edges: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut index: std::collections::HashMap<&'a str, usize> = Default::default();
+        let mut names: Vec<&'a str> = Vec::new();
+        let mut parent: Vec<usize> = Vec::new();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        for (a, b) in edges {
+            let mut slot = |name: &'a str| {
+                *index.entry(name).or_insert_with(|| {
+                    names.push(name);
+                    parent.push(parent.len());
+                    parent.len() - 1
+                })
+            };
+            let (ia, ib) = (slot(a), slot(b));
+            let (ra, rb) = (find(&mut parent, ia), find(&mut parent, ib));
+            if ra != rb {
+                parent[ra] = rb;
+            }
+        }
+        let mut smallest: std::collections::HashMap<usize, &'a str> = Default::default();
+        for (i, &name) in names.iter().enumerate() {
+            let root = find(&mut parent, i);
+            let slot = smallest.entry(root).or_insert(name);
+            if name < *slot {
+                *slot = name;
+            }
+        }
+        let canonical = (0..names.len())
+            .map(|i| {
+                let root = find(&mut parent, i);
+                (names[i].to_string(), smallest[&root].to_string())
+            })
+            .collect();
+        Self { canonical }
+    }
+
+    /// The canonical node id of `node_id`.
+    pub fn canonical<'a>(&'a self, node_id: &'a str) -> &'a str {
+        self.canonical.get(node_id).map_or(node_id, String::as_str)
+    }
+
+    /// The canonical id of the record `row_id` of the source `source`: the component of
+    /// its node `<source>:<row id>`.
+    pub fn canonical_row_id(&self, source: &str, row_id: &str) -> String {
+        self.canonical(&format!("{source}:{row_id}")).to_string()
     }
 }
 
@@ -168,17 +278,21 @@ impl EntityLinkProposal {
 mod tests {
     use super::*;
 
-    fn entity(app: AttachedApplication, id: &str) -> EntityRef {
+    fn app(name: &str) -> AttachedApplication {
+        AttachedApplication::new(name).expect("valid application name")
+    }
+
+    fn entity(app: &str, id: &str) -> EntityRef {
         EntityRef {
-            application: app,
+            application: self::app(app),
             entity_id: id.to_string(),
         }
     }
 
     fn proposal(class: MatchClass, approved: Option<&str>) -> EntityLinkProposal {
         EntityLinkProposal {
-            left: entity(AttachedApplication::Gramps, "p1"),
-            right: entity(AttachedApplication::Immich, "person-7"),
+            left: entity("gramps", "p1"),
+            right: entity("immich", "person-7"),
             match_class: class,
             match_score_milli: 900,
             approved_by: approved.map(str::to_string),
@@ -246,8 +360,8 @@ mod tests {
     #[test]
     fn true_supplier_match_is_not_asserted_before_approval() {
         let mut proposal = EntityLinkProposal {
-            left: entity(AttachedApplication::Erpnext, "sup-42"),
-            right: entity(AttachedApplication::Dockerhub, "publisher/acme-cloud"),
+            left: entity("erpnext", "sup-42"),
+            right: entity("dockerhub", "publisher/acme-cloud"),
             match_class: MatchClass::Match,
             match_score_milli: 940,
             approved_by: None,
@@ -265,8 +379,8 @@ mod tests {
         // False match: a leanix fact sheet and a dockerhub publisher for
         // different companies — refused even with a recorded approval.
         let false_match = EntityLinkProposal {
-            left: entity(AttachedApplication::Leanix, "provider-7"),
-            right: entity(AttachedApplication::Dockerhub, "publisher/acme-cloud"),
+            left: entity("leanix", "provider-7"),
+            right: entity("dockerhub", "publisher/acme-cloud"),
             match_class: MatchClass::NonMatch,
             match_score_milli: 120,
             approved_by: Some("ops@local".to_string()),
@@ -275,8 +389,8 @@ mod tests {
         // Ambiguous: erpnext and leanix agree on the blocking key, but the
         // classifier is not certain — an approval cannot override it.
         let ambiguous = EntityLinkProposal {
-            left: entity(AttachedApplication::Erpnext, "sup-42"),
-            right: entity(AttachedApplication::Leanix, "provider-7"),
+            left: entity("erpnext", "sup-42"),
+            right: entity("leanix", "provider-7"),
             match_class: MatchClass::Ambiguous,
             match_score_milli: 550,
             approved_by: Some("ops@local".to_string()),
@@ -287,7 +401,8 @@ mod tests {
     // spec: MEDULLA-CQ-XSRC-R004.4
     #[test]
     fn service_kinds_refuse_unapproved() {
-        use AttachedApplication::{ContainerManager, ServiceNow, Uptime};
+        let (uptime_app, container_manager, service_now) =
+            ("uptime", "container_manager", "servicenow");
         // The three records of one service block together on name and host.
         let uptime = service_blocking_key("Grafana ", "Grafana.example.com");
         let workload = service_blocking_key("grafana", "grafana.EXAMPLE.com");
@@ -295,16 +410,16 @@ mod tests {
         assert_eq!(uptime, workload);
         assert_eq!(workload, cmdb);
         assert_ne!(uptime, service_blocking_key("loki", "loki.example.com"));
-        assert_eq!(ServiceNow.as_str(), "servicenow");
+        assert_eq!(app(service_now).as_str(), "servicenow");
         assert_eq!(
-            entity(ContainerManager, "g-1").node_id(),
+            entity(container_manager, "g-1").node_id(),
             "container_manager:g-1"
         );
         // No link asserts before an approver is recorded, for any pair.
         for (left, right) in [
-            (Uptime, ContainerManager),
-            (ContainerManager, ServiceNow),
-            (Uptime, ServiceNow),
+            (uptime_app, container_manager),
+            (container_manager, service_now),
+            (uptime_app, service_now),
         ] {
             let mut proposal = EntityLinkProposal {
                 left: entity(left, "a"),
@@ -319,5 +434,88 @@ mod tests {
             proposal.approved_by = Some("ops@local".to_string());
             assert!(proposal.assert_same_as().is_ok());
         }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.1
+    #[test]
+    fn application_name_rule_accepts_and_refuses() {
+        for ok in [
+            "gramps",
+            "ansible-tower",
+            "container_manager",
+            "a",
+            "s3-2",
+            &"a".repeat(64),
+        ] {
+            assert_eq!(AttachedApplication::new(ok).unwrap().as_str(), ok);
+        }
+        for bad in [
+            "",
+            "Gramps",
+            "1password",
+            "-x",
+            "_x",
+            "a b",
+            "a:b",
+            "caf\u{e9}",
+            &"a".repeat(65),
+        ] {
+            let err = AttachedApplication::new(bad).unwrap_err();
+            assert!(err.to_string().starts_with("INVALID_ARGUMENT"), "{err}");
+        }
+        // The wire form is the plain string, and a bad name refuses on decode.
+        let json = serde_json::to_string(&app("servicenow")).unwrap();
+        assert_eq!(json, "\"servicenow\"");
+        let back: AttachedApplication = serde_json::from_str("\"container_manager\"").unwrap();
+        assert_eq!(back, app("container_manager"));
+        assert!(serde_json::from_str::<AttachedApplication>("\"Bad Name\"").is_err());
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn approved_links_canonicalize_row_ids_to_the_smallest_node() {
+        let edges = [
+            ("caddy:c1", "dns:d1"),
+            ("dns:d1", "uptime:u1"),
+            ("a:x", "b:y"),
+        ];
+        let components = SameAsComponents::from_edges(edges);
+        // A linked pair joins on one id.
+        assert_eq!(components.canonical_row_id("a", "x"), "a:x");
+        assert_eq!(components.canonical_row_id("b", "y"), "a:x");
+        // A three-way component, whatever the edge order, shares its smallest id.
+        for (source, id) in [("caddy", "c1"), ("dns", "d1"), ("uptime", "u1")] {
+            assert_eq!(components.canonical_row_id(source, id), "caddy:c1");
+        }
+        let reversed = SameAsComponents::from_edges(edges.iter().rev().map(|(a, b)| (*b, *a)));
+        assert_eq!(reversed, components);
+        // An unlinked row keeps its own node id and joins nothing else.
+        assert_eq!(components.canonical_row_id("caddy", "c2"), "caddy:c2");
+        assert_ne!(
+            components.canonical_row_id("caddy", "c2"),
+            components.canonical_row_id("dns", "d2")
+        );
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn only_an_approved_same_as_edge_is_a_link() {
+        let props = |value: serde_json::Value| value.as_object().cloned().unwrap();
+        assert!(is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs", "approved_by": "ops@local"
+        }))));
+        // A proposal (no approver, or a blank one) is not a link.
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs"
+        }))));
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs", "approved_by": "  "
+        }))));
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "knows", "approved_by": "ops@local"
+        }))));
+        // With no approved edge every id is its own canonical id.
+        let none = SameAsComponents::from_edges(std::iter::empty());
+        assert_eq!(none.canonical_row_id("a", "x"), "a:x");
     }
 }

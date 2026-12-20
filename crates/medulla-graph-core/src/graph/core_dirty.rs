@@ -44,7 +44,10 @@ impl GraphCore {
     /// so a node evicted from RAM is still
     /// served from redb on a RAM miss. A `GraphCore` with no read-through behaves
     /// exactly as before — a miss is a genuine absence.
-    pub fn set_read_through(&self, rt: Arc<dyn crate::read_through::ReadThrough>) {
+    pub fn set_read_through(
+        &self,
+        rt: Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough>,
+    ) {
         *self.read_through.write() = Some(rt);
     }
 
@@ -63,26 +66,76 @@ impl GraphCore {
         self.mark_dirty_inner(false);
     }
 
+    /// Publish the commit that made the authoritative scope version `version`: the
+    /// counter becomes exactly `version`, never above it, and a second publication of the
+    /// same commit (or an earlier accounting of it) leaves it there. A write with no
+    /// durable version (a purely in-memory graph) uses [`Self::mark_dirty`], which counts
+    /// the next version instead. Returns whether the counter moved.
+    pub fn mark_dirty_at(&self, version: u64) -> bool {
+        self.advance_to(version, true)
+    }
+
+    /// As [`Self::mark_dirty_at`] for a commit whose node-derived caches were maintained
+    /// incrementally (see [`Self::mark_dirty_preserving_indexes`]).
+    #[doc(hidden)]
+    pub fn mark_dirty_at_preserving_indexes(&self, version: u64) -> bool {
+        self.advance_to(version, false)
+    }
+
     /// Raise the serving write version to `durable`, the mutation scope's
     /// authoritative version, when a durable commit in the scope advanced it
-    /// without passing through this projection. The caches retire once, as for
-    /// any write, and the version then equals the authority. Returns whether
-    /// the version moved. A durable version at or below the serving one is
-    /// left alone: a projection ahead of its authority is a divergence the
-    /// caller reports, not one this call hides.
+    /// without passing through this projection. The caches retire, and the version
+    /// then equals the authority. Returns whether the version moved. A durable
+    /// version below the serving one is left alone: a projection ahead of its
+    /// authority is a divergence the caller reports, not one this call hides.
+    ///
+    /// The counter is raised with one compare-and-swap loop, so two callers accounting
+    /// the same commit end at `durable` and never above it.
     pub fn account_durable_version(&self, durable: u64) -> bool {
-        if self.version() >= durable {
-            return false;
+        self.advance_to(durable, true)
+    }
+
+    /// The one place the write version reaches an exact target. The loop never writes
+    /// above `target`; the caller that wins the swap stamps the history and the commit
+    /// clock for `target` once. A caller that finds the counter already at `target`
+    /// retires the caches again: the data of that commit may be applied only now, and a
+    /// cache built in between holds the version with the content of the one before.
+    fn advance_to(&self, target: u64, invalidate_node_indexes: bool) -> bool {
+        use std::sync::atomic::Ordering;
+        let mut seen = self.version.load(Ordering::Acquire);
+        loop {
+            if seen > target {
+                return false;
+            }
+            if seen == target {
+                self.retire_caches_at(target);
+                return false;
+            }
+            match self.version.compare_exchange_weak(
+                seen,
+                target,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => {
+                    self.dirty.store(true, Ordering::Relaxed);
+                    self.after_version_bump(target, invalidate_node_indexes);
+                    return true;
+                }
+                Err(current) => seen = current,
+            }
         }
-        // Lift the counter to just below the authority first, so the bump below lands
-        // exactly on it and the history stamps its writes with the authoritative
-        // version.
-        self.version
-            .fetch_max(durable - 1, std::sync::atomic::Ordering::AcqRel);
-        self.mark_dirty();
-        self.version
-            .fetch_max(durable, std::sync::atomic::Ordering::AcqRel);
-        true
+    }
+
+    /// Retire every cache without moving the counter (see [`Self::advance_to`]).
+    fn retire_caches_at(&self, version: u64) {
+        self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.invalidate_indexes();
+        self.invalidate_edge_key_index();
+        #[cfg(feature = "result-cache")]
+        self.dep_clock.note_version_bump(version);
+        #[cfg(not(feature = "result-cache"))]
+        let _ = version;
     }
 
     pub(super) fn mark_dirty_inner(&self, invalidate_node_indexes: bool) {
@@ -97,6 +150,12 @@ impl GraphCore {
             .version
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
             + 1;
+        self.after_version_bump(new_version, invalidate_node_indexes);
+    }
+
+    /// The effects of the counter reaching `new_version`, shared by the counted bump and
+    /// the exact one.
+    fn after_version_bump(&self, new_version: u64, invalidate_node_indexes: bool) {
         // The node images the writes since the last bump replaced become the history
         // of this version (MEDULLA-DECISION-ENGINE-R121.2).
         self.node_history.stamp(new_version);

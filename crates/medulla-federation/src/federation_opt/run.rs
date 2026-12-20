@@ -6,27 +6,28 @@ use std::time::{Duration, Instant};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use super::budget::{
-    quota_refusal, unavailable, BUDGET_EXCEEDED, REPLICA_LAG_EXCEEDED, REQUIRES_KEYS,
-    RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED, SOURCE_WRITE_FORBIDDEN,
-};
-use super::capability::{
-    in_matrix, require_in_matrix, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
-    PushdownKind, RemoteRequest, SourceCapabilities, SourceRate,
-};
+use super::fuse_foreign;
 use super::http::PAGE_SIZE;
 use super::limiter;
 use super::plan_evolution::{self, KeptPlan, ReplayInput, ReplayMeasure};
 use super::remote::RemoteFetch;
-use super::session::FederationSession;
-use super::snapshot::{Consistency, SnapshotHandle};
 use super::strategy::{choose_join, BatchSizer, JoinInputs, JoinStrategy};
-use super::trace::{FetchStrategy, FragmentTrace};
-use super::{fuse_foreign, stats};
-use crate::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::budget::{
+    quota_refusal, unavailable, BUDGET_EXCEEDED, REPLICA_LAG_EXCEEDED, REQUIRES_KEYS,
+    RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED, SOURCE_WRITE_FORBIDDEN,
+};
+use medulla_federation_engine::federation_opt::capability::{
+    in_matrix, require_in_matrix, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
+    PushdownKind, RemoteRequest, SourceCapabilities, SourceRate,
+};
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::snapshot::{Consistency, SnapshotHandle};
+use medulla_federation_engine::federation_opt::stats;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
 use medulla_query_types::wire::Op;
 
 /// `Op::ForeignScan { source, join }`: a source read (`join == false`, or an empty input) or
@@ -38,7 +39,7 @@ pub(crate) fn foreign_scan(
     join: bool,
     registry: Option<&ForeignSourceRegistry>,
     session: Option<&FederationSession>,
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     if let Some(raw) = super::enabled()
         .then(|| super::raw::resolve_raw(source, registry, allow))
@@ -331,7 +332,7 @@ impl<'r, 's> Fragment<'r, 's> {
             FragmentTrace::new(self.remote.label(), strategy, FragmentExecutionMode::Live);
         trace.snapshot = self.snapshot.clone();
         trace.consistency = self.consistency;
-        trace.read_at_ms = super::cache::now_ms();
+        trace.read_at_ms = medulla_federation_engine::federation_opt::cache::now_ms();
         trace
     }
 
@@ -695,21 +696,27 @@ fn fetch_one(
         let replica =
             scope
                 .get(name, &fingerprint, request)
-                .filter(|rows| match remote.acceleration() {
-                    None => true,
-                    Some(policy) => match super::accel::copy_route(
-                        policy,
-                        super::cache::now_ms(),
-                        rows.len(),
-                        session.copy_knobs(),
-                    ) {
-                        Ok(()) => true,
-                        Err(super::accel::LiveReason::Policy) => false,
-                        Err(super::accel::LiveReason::Refused(text)) => {
-                            copy_refusal = Some(text);
-                            false
-                        }
-                    },
+                .filter(|rows| {
+                    match remote.acceleration() {
+                None => true,
+                Some(policy) => match medulla_federation_engine::federation_opt::accel::copy_route(
+                    policy,
+                    medulla_federation_engine::federation_opt::cache::now_ms(),
+                    rows.len(),
+                    session.copy_knobs(),
+                ) {
+                    Ok(()) => true,
+                    Err(medulla_federation_engine::federation_opt::accel::LiveReason::Policy) => {
+                        false
+                    }
+                    Err(medulla_federation_engine::federation_opt::accel::LiveReason::Refused(
+                        text,
+                    )) => {
+                        copy_refusal = Some(text);
+                        false
+                    }
+                },
+            }
                 });
         if let Some(rows) = replica {
             let charged = session
@@ -831,8 +838,10 @@ mod cache_tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::federation_opt::cache::{now_ms, FragmentCacheScope, SourceWatermark};
     use crate::federation_opt::remote::Identity;
+    use medulla_federation_engine::federation_opt::cache::{
+        now_ms, FragmentCacheScope, SourceWatermark,
+    };
 
     struct Counted {
         identity: Identity,
@@ -878,7 +887,8 @@ mod cache_tests {
                 )]),
             ))
         };
-        let session = FederationSession::new(medulla_exec::budget::FederationBudget::default());
+        let session =
+            FederationSession::new(medulla_exec_incremental::budget::FederationBudget::default());
         session.set_cache_scope(Some(scope("owner-one", "lsn-1", now_ms() + 30_000)));
         let request = RemoteRequest::keys(vec!["needle".into()]);
         let caps = remote.capabilities();
@@ -906,8 +916,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
-    use crate::federation_opt::capability::KeyLookup;
     use crate::federation_opt::remote::Identity;
+    use medulla_federation_engine::federation_opt::capability::KeyLookup;
 
     /// A source over a fixed catalog that answers key lookups and full reads and counts them.
     struct Keyed {
@@ -1041,7 +1051,7 @@ mod tests {
     /// A [`Keyed`] source that speaks `protocol`.
     struct OnProtocol<'a> {
         inner: &'a Keyed,
-        protocol: crate::federation_opt::capability::ConnectionProtocol,
+        protocol: medulla_federation_engine::federation_opt::capability::ConnectionProtocol,
     }
 
     impl RemoteFetch for OnProtocol<'_> {
@@ -1051,7 +1061,10 @@ mod tests {
         fn identity(&self) -> &Identity {
             self.inner.identity()
         }
-        fn protocol(&self) -> Option<crate::federation_opt::capability::ConnectionProtocol> {
+        fn protocol(
+            &self,
+        ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol>
+        {
             Some(self.protocol)
         }
         fn key_expressible(&self, key: &str) -> bool {
@@ -1065,7 +1078,9 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R073.2
     #[test]
     fn the_protocol_row_bounds_the_bind_join() {
-        use crate::federation_opt::capability::{ConnectionProtocol, PUSHDOWN_NOT_IN_MATRIX};
+        use medulla_federation_engine::federation_opt::capability::{
+            ConnectionProtocol, PUSHDOWN_NOT_IN_MATRIX,
+        };
         let session = FederationSession::from_env();
         let caps = SourceCapabilities::single_full_fetch(
             KeyLookup::Batched { max_keys: 100 },

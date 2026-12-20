@@ -13,7 +13,7 @@ The shortest served proof opens a graph from an object root after the local data
 Run the backend-spec unit proof of `MEDULLA-OBJECT-STORAGE-BACKEND-R001`:
 
 ```text
-cargo test -p medulla-storage backend_spec
+cargo test -p medulla-storage-backend-spec
 ```
 
 Run the cold-open proof of `MEDULLA-OBJECT-STORAGE-BACKEND-R002.1` (planned):

@@ -1,8 +1,19 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_isolation::isolation::AccessLevel;
+use medulla_jobs::model::{AlgoVersion, InputSnapshotHandle, JobPolicy};
+use medulla_jobs::store::{JobStore, SubmitSpec};
+#[cfg(feature = "program-optimization")]
+use medulla_modality::{Classification, OpaqueRef, PolicyEnvelope};
+#[cfg(feature = "program-optimization")]
+use medulla_program::OptimizationRequest;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api::state::ServerState;
+use medulla_server_auth::access::check_graph_access;
+use medulla_types_contract::contract::Nonce;
+use medulla_work_types::jobs::{JobKind, JobOp, SubmitJobSpec};
+
 use super::*;
 
 /// Maximum distinct items supported by the rule-enumeration mask width.
@@ -88,7 +99,10 @@ fn captured_authority(
     tenant: &str,
     spec: &SubmitJobSpec,
 ) -> Option<medulla_jobs::JobAuthority> {
-    if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
+    if authority.agent_id() == SCHEDULER_SERVICE_ACTOR {
+        // The schedule's originator (MEDULLA-IDENTITY-R761.1.3). A schedule with none records
+        // no authority, so its fired job fails at the runner's gate, never runs as the
+        // scheduler.
         return medulla_jobs::actor_authority::actor_authority(
             &spec.actor,
             tenant,
@@ -96,13 +110,23 @@ fn captured_authority(
         )
         .ok();
     }
+    submitter_authority(authority, tenant)
+}
+
+/// The record of a submitter acting for itself (MEDULLA-IDENTITY-R761.1.2): the originator is
+/// the verified agent id, the identity the runner's re-check resolves, never the opaque
+/// persistence id, which no re-check can resolve (MEDULLA-IDENTITY-R761.1.1). The delegation
+/// chain names the same agent, then the acting host.
+fn submitter_authority(
+    authority: &CarrierAuthority,
+    tenant: &str,
+) -> Option<medulla_jobs::JobAuthority> {
     let held = authority.scopes();
     let delegation = authority
         .acting_host_scope()
-        .map(|host| vec![authority.actor_scope().to_string(), host.to_string()])
+        .map(|host| vec![authority.agent_id().to_string(), host.to_string()])
         .unwrap_or_default();
-    medulla_jobs::JobAuthority::capture(authority.actor_scope(), tenant, held, held, delegation)
-        .ok()
+    medulla_jobs::JobAuthority::capture(authority.agent_id(), tenant, held, held, delegation).ok()
 }
 
 /// The verified actor of the engine's own scheduler service.
@@ -115,9 +139,13 @@ pub(super) const SCHEDULER_SERVICE_ACTOR: &str = "service:scheduler";
 /// cancel the work. Any other caller's `tenant` and `actor` are ignored.
 fn job_owner(authority: &CarrierAuthority, spec: &SubmitJobSpec) -> (String, String) {
     if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
+        // The tick names the owner by its originator agent id; the owner scope is that
+        // principal's persistence id (MEDULLA-IDENTITY-R761.1.3).
         return (
-            medulla_server_api::carrier::tenant_scope_of(&spec.tenant),
-            spec.actor.clone(),
+            medulla_types::tenant_identity::tenant_scope_of(&spec.tenant),
+            medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
+                &spec.actor,
+            ),
         );
     }
     (
@@ -236,7 +264,7 @@ pub(super) fn handle_cancel_op(
     }
     match outcome {
         Ok((job, _)) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobCancel,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobCancel,
         >(req_id, &job),
         Err(e) => Response::err(req_id, job_refusal(&e)),
     }
@@ -272,6 +300,8 @@ pub(super) async fn handle_resume_op(
 /// is running. Clustered mode disables automatic per-replica workers: every
 /// scheduler transition there must arrive as an authenticated Worker*
 /// command and cross Raft.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_job_store(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -300,6 +330,8 @@ pub(super) async fn resolve_job_store(
 }
 /// Resolve the target graph's `GraphCore` for a `Submit`, checking Read
 /// access (the RLS boundary for anything the job might later read).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_submit_graph_core(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -491,7 +523,8 @@ pub(super) fn submit_job_profile(
             "INVALID_ARGUMENT: the dataset must be a plain name of 1 to 256 characters",
         )));
     }
-    let max_columns = medulla_server_api::knob_config::knobs().profile_max_columns as usize;
+    let max_columns =
+        medulla_server_api_knob_config::knob_config::knobs().profile_max_columns as usize;
     if columns.len() > max_columns || !columns.iter().all(|column| plain_identifier(column)) {
         return Err(Box::new(Response::err(
             req_id,
@@ -579,20 +612,6 @@ pub(super) fn submit_job_analytical(
     ))
 }
 
-/// Bounded-decode one program optimization request.
-#[cfg(feature = "program-optimization")]
-pub(super) fn decode_optimization_request(request_msgpack: &[u8]) -> Option<OptimizationRequest> {
-    medulla_types::msgpack::decode_bounded(
-        request_msgpack,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_JOB_INPUT_BYTES,
-            MAX_JOB_INPUT_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
-    )
-    .ok()
-}
-
 /// MEDULLA-DECISION-ENGINE-R813.2/R813.3: when the request names a score source,
 /// its corpus is built from the score rows the server read for the caller, through
 /// `corpus_from_scores`. The client carries the corpus header only (reference
@@ -615,7 +634,7 @@ fn fill_corpus_from_scores(
             "INVALID_ARGUMENT: a request that names a score source carries no examples".to_string(),
         );
     }
-    let rows = super::score_source::corpus_rows(set, envelope)
+    let rows = medulla_h_jobs_executor_quality::jobs::score_source::corpus_rows(set, envelope)
         .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
     let built = medulla_program::corpus::corpus_from_scores(
         &rows,
@@ -683,7 +702,11 @@ pub(super) fn submit_job_program_optimize(
     if let Err(error) = check_program_optimizer_name(&request_msgpack) {
         return Err(Box::new(Response::err(req_id, error)));
     }
-    let Some(mut request) = decode_optimization_request(&request_msgpack) else {
+    let Some(mut request) =
+        medulla_h_jobs_executor_quality::jobs::score_source::decode_optimization_request(
+            &request_msgpack,
+        )
+    else {
         return Err(Box::new(Response::err(
             req_id,
             "program optimization request failed bounded decoding",
@@ -765,6 +788,25 @@ pub(super) fn ensure_program_optimization_capability(
 #[cfg(test)]
 mod tests {
     use super::MAX_ASSOCIATION_DISTINCT_ITEMS;
+
+    // spec: MEDULLA-IDENTITY-R761.1.2
+    #[test]
+    fn a_served_submit_records_the_verified_agent_as_the_originator() {
+        let context =
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+                "agent:submitter",
+                "tenant-shared",
+                &["work:submit"],
+            );
+        let carrier = super::CarrierAuthority::from_verified(&context).unwrap();
+        let record = super::submitter_authority(&carrier, "tenant-shared")
+            .expect("a verified submitter records its authority");
+        assert_eq!(record.originator, "agent:submitter");
+        assert_ne!(record.originator, carrier.actor_scope());
+        assert!(!record.originator.starts_with("principal:sha256:"));
+        assert_eq!(record.tenant, "tenant-shared");
+        assert_eq!(record.scopes, carrier.scopes());
+    }
 
     // spec: MEDULLA-PLACEMENT-R003.1
     #[test]

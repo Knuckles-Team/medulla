@@ -45,14 +45,19 @@ def _stage_pending(client: SyncMedullaClient, binding_id: str) -> dict[str, int]
     `SemanticIndex` `StageStatus` op (`standing.pending` is per consumer)."""
     pending: dict[str, int] = {}
     for queue_class in QUEUE_CLASSES:
+        # The wire contract nests the op: the params carry one field, `op`,
+        # and the op is the internally tagged enum — a flat op object decodes
+        # as the string tag where the enum is expected.
         status = client._send(
             "SemanticIndex",
             {
-                "op": "stage_status",
-                "tenant_id": TEST_TENANT,
-                "binding_id": binding_id,
-                "consumer": "document-delete-proof",
-                "queue_class": queue_class,
+                "op": {
+                    "op": "stage_status",
+                    "tenant_id": TEST_TENANT,
+                    "binding_id": binding_id,
+                    "consumer": "document-delete-proof",
+                    "queue_class": queue_class,
+                }
             },
         )
         pending[queue_class] = status["standing"]["pending"]

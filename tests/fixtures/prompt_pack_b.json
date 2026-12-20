@@ -8,7 +8,7 @@
       "media_type": "application/json",
       "annotations": {
         "provides": [
-          "eg:capability/invoice-matching"
+          "eg:capability/analysis/compare"
         ],
         "prompt_role": "system"
       },
@@ -29,7 +29,7 @@
       "media_type": "application/json",
       "annotations": {
         "provides": [
-          "eg:capability/invoice-matching"
+          "eg:capability/analysis/compare"
         ],
         "read_only_hint": true
       },

@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::Digest256;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
@@ -367,7 +367,9 @@ pub fn decide_adjustment(
         before_budget_tokens: current.budget_tokens,
         after_budget_tokens: current.budget_tokens,
         rationale,
-        rationale_digest: Digest256::sha256(basis.to_string().as_bytes()),
+        rationale_digest: Digest256::sha256(
+            medulla_types_contract::contract::canonical_json(&basis).as_bytes(),
+        ),
     })
 }
 

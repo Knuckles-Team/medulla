@@ -1,7 +1,7 @@
 //! Layer 1 of the agent hierarchy: the COMPONENTS an agent is assembled from
 //! (RF-ADR-008).
 //!
-//! [`crate::agent_library`] records what one agent IS; [`crate::agent_graph`]
+//! [`crate::agent_library`] records what one agent IS; `agent_graph`
 //! records how several are composed. Both of those reference their parts by
 //! opaque string plus digest, which is enough to prove a part has not changed
 //! and not enough to say what it *is*. This module makes the parts themselves
@@ -38,7 +38,7 @@
 //! [`ComponentDependency`] pins each requirement by `(id, kind, digest)`, so
 //! components compose into a directed graph exactly as agent graphs do — and
 //! it is acyclic for the same structural reason (see
-//! [`crate::agent_graph`]'s composition notes): a dependency can only pin a
+//! `agent_graph`'s composition notes): a dependency can only pin a
 //! digest that already exists, and a new revision's digest cannot be known to
 //! anything published before it.
 
@@ -160,7 +160,7 @@ const DIGEST_PREFIX: &str = "sha256:";
 /// Closed on purpose. Every kind is either referenced from an agent slot —
 /// [`crate::agent_library::AgentLibraryEntry`],
 /// [`crate::agent_library::AgentRuntimeContract`] or
-/// [`crate::agent_graph`] — or is catalog content an agent is VALIDATED or
+/// `agent_graph` — or is catalog content an agent is VALIDATED or
 /// DECIDED against. Both belong to the same closed set for the same reason: a
 /// part nothing can name is a part nothing can reason about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -1854,6 +1854,22 @@ pub struct PromptRenderResult {
 /// verified scope (MEDULLA-TYPED-PACKS-R002.13).
 pub const PROMPT_RECEIPT_INVALID: &str = "PROMPT_RECEIPT_INVALID";
 
+/// The served prompt-family refusal codes the payload table (`facts::PROMPT_REFUSALS`,
+/// R001.7) does not hold: the render refusals of R001.8 and R002.9, the receipt
+/// refusal of R002.10 and R002.13, and the proposal refusal of R094.6.
+/// `error_registry::declared_error_code` and the `AgentComponent` method error
+/// set consume it, so a served refusal reaches the caller with its own code
+/// instead of an unclassified INTERNAL. The three render codes mirror
+/// `medulla_compute_assemble::assemble::prompt::RefusalCode` (PROMPT_OUTPUT_TOO_LARGE
+/// already rides the payload table).
+pub const PROMPT_SERVED_REFUSALS: &[&str] = &[
+    "PROMPT_VARIABLE_MISSING",
+    "PROMPT_VARIABLE_UNKNOWN",
+    "PROMPT_PIN_UNRESOLVED",
+    PROMPT_RECEIPT_INVALID,
+    PROPOSAL_SELF_APPROVED,
+];
+
 /// The answer to a receipt check that passed. A receipt that fails is refused
 /// with [`PROMPT_RECEIPT_INVALID`] instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3451,7 +3467,7 @@ mod tests {
             request_id: 1,
             principal: format!("principal:sha256:{}", "a".repeat(64)),
             caller_principal: format!("principal:sha256:{}", "b".repeat(64)),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([9; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([9; 32]),
             tenant_id: "tenant-a".into(),
             actor_scope: "agent-builder".into(),
             purpose_id: "agent-construction".into(),

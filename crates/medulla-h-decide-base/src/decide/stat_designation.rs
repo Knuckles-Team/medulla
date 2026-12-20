@@ -6,13 +6,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_decision_memory::memory::capability_index::{CapabilityIndex, ShardLimits};
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterScope;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterScope;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::{ErasedHandle, ServerState};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
     medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
@@ -22,6 +22,7 @@ use {
 
 use super::stat_support::invalid_parameter;
 use super::SharedState;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 /// What one designation question reads beside the Agent Library.
 #[derive(Clone)]
@@ -88,10 +89,11 @@ async fn adapter_of(
     // Adapter pointers are written under the verified carrier's tenant scope
     // (`stat_learning::prepare`), so they are read under the same scope; the
     // question's tenant id is the raw tenant and never names a pointer.
-    let served_tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)
-        .ok()?
-        .tenant_scope()
-        .to_string();
+    let served_tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
+            .ok()?
+            .tenant_scope()
+            .to_string();
     let tenant = served_tenant.as_str();
     let mut scopes = Vec::new();
     let mut required = ask.question.required_capabilities.iter();
@@ -114,7 +116,7 @@ async fn adapter_of(
 
 /// `CODE: detail`, the one refusal text form of a registered code.
 pub fn coded(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: impl std::fmt::Display,
 ) -> String {
     format!("{}: {detail}", code.as_str())
@@ -302,7 +304,7 @@ async fn pack_descriptors(
                 continue;
             };
             let Ok(descriptors) =
-                medulla_persistence_records::connector_pack::descriptor::descriptors_of(
+                medulla_persistence_catalog_ledgers::connector_pack::descriptor::descriptors_of(
                     &tenant, &triples,
                 )
             else {

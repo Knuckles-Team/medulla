@@ -4,9 +4,9 @@
 //! votes, enforces scorer isolation, pins every bound revision and seals the
 //! receipt.
 
+use super::*;
 use medulla_decision_policy_types::decision::statistical::ranking_eval::PinnedSet;
-use medulla_decision_types::decision::jobs::DecisionJobStatusRequest;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_decision_run_types::decision::jobs::DecisionJobStatusRequest;
 use medulla_persistence_records::decision_jobs::grounded_pin_key;
 use {
     medulla_decision_program_types::decision::statistical::grounded_eval::CitationSupport,

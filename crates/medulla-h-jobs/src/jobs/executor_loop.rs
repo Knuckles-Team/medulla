@@ -1,8 +1,10 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_std::*;
+use medulla_jobs::model::JobState;
+use medulla_jobs::store::JobStore;
+
 use super::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct AnalyticsWorkerTiming {
@@ -29,7 +31,7 @@ pub(super) async fn analytics_pool_config(
         medulla_persistence::scheduler_config_store::shared_scheduler_config_store(&current)
             .map_err(|error| format!("INTERNAL: {error}"))?
     };
-    crate::scheduler_config::effective_config(&store)
+    medulla_h_jobs_executor_quality::scheduler_config::effective_config(&store)
 }
 
 /// Start the optional bounded colocated executor pool. Setting the count to zero
@@ -50,7 +52,7 @@ pub(super) fn ensure_job_workers(
         // client RPC arrives. This coordinator task is deliberately independent
         // of the pool size so remote-only deployments remain autoscalable.
         let metric_store = store.clone();
-        tokio::spawn(async move {
+        medulla_observe::lifecycle::spawn_until_stopped(async move {
             loop {
                 refresh_job_metrics(&metric_store);
                 tokio::time::sleep(Duration::from_secs(1)).await;
@@ -58,16 +60,19 @@ pub(super) fn ensure_job_workers(
         });
         super::schedule_tick::ensure_schedule_tick(state.clone());
         for slot in 0..workers {
-            tokio::spawn(worker_loop(state.clone(), store.clone(), slot, timing));
+            medulla_observe::lifecycle::spawn_until_stopped(worker_loop(
+                state.clone(),
+                store.clone(),
+                slot,
+                timing,
+            ));
         }
         // The one colocated downtime worker (MEDULLA-DURABLE-KERNEL-R101.7); a remote-only
         // deployment (zero analytics workers) runs none.
         if workers > 0 {
-            tokio::spawn(super::downtime_worker::downtime_worker_loop(
-                state.clone(),
-                store.clone(),
-                timing,
-            ));
+            medulla_observe::lifecycle::spawn_until_stopped(
+                super::downtime_worker::downtime_worker_loop(state.clone(), store.clone(), timing),
+            );
         }
     });
 }

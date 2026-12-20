@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_server_api::http1::HttpMessage;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::http1::HttpMessage;
 
 use super::{choose_ct, parse_form, percent_decode, signed_request, DEFAULT_GRAPH_ENV};
 use medulla_rdf::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
@@ -60,7 +60,7 @@ async fn graph_read(
         "graph-store-http-client",
         &["kg:read"],
     );
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -236,7 +236,7 @@ pub enum RdfBodyRefusal {
 impl RdfBodyRefusal {
     /// The wire code of the refusal.
     pub fn code(&self) -> &'static str {
-        use medulla_types::contract::ServerErrorCode as Code;
+        use medulla_types_contract::contract::ServerErrorCode as Code;
         match self {
             Self::MediaTypeUnsupported { .. } => Code::RdfMediaTypeUnsupported,
             Self::ParseFailed { .. } => Code::RdfParseFailed,

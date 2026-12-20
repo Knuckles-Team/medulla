@@ -21,7 +21,8 @@ use medulla_program::{
     ProgramRevision, PromotionPolicy, SignatureSpec, TrainingCorpus, TrainingExample,
     PROGRAM_SCHEMA_VERSION,
 };
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_work_types::{jobs::JobKind, jobs::JobOp, jobs::SubmitJobSpec};
 use sha2::{Digest, Sha256};

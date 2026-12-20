@@ -55,17 +55,17 @@ Every arrow stays inside the library except the wire listener, the archive targe
 
 ```text
 crates/medulla-persistence/src/redb_backend/   existing: group commit config, shard writer, send_with_deadline
-crates/medulla-transaction/src/occ.rs          existing: TxnFootprint, disjoint
+crates/medulla-transaction-occ/src/occ.rs          existing: TxnFootprint, disjoint
 crates/medulla-table-store/src/tables/         existing store.rs; new trigger.rs, sequence.rs, matview.rs
 crates/medulla-tables/src/                     existing: schema.rs, index.rs extended
 crates/medulla-sql-lang/src/sql/classify.rs    existing: new statement kinds
-crates/medulla-sql/src/sql/catalog.rs          existing: new catalog providers
+crates/medulla-sql-system-catalog/src/catalog.rs          existing: new catalog providers
 crates/medulla-wire-core/src/wire/sqlstate.rs  new: closed SQLSTATE table
 crates/medulla-identity-types/src/identity/    existing ops.rs; new wire_login.rs
 crates/medulla-server-cdc/src/cdc.rs           existing: emit_row_changes
-crates/medulla-storage/src/recovery/archive.rs existing: ReplayTarget, replay_to
+crates/medulla-storage-recovery/src/recovery/archive.rs existing: ReplayTarget, replay_to
 crates/medulla-storage/src/recovery/archiver.rs new: ArchivePolicy, ArchiveSegment, archive_store_pass
-crates/medulla-persistence/src/redb_backend/backend_archive.rs new: RedbBackend::archive_pass
+crates/medulla-persistence-auxiliary-stores/src/redb_backend/backend_archive.rs new: RedbBackend::archive_pass
 crates/medulla-wire/src/pgwire/plan_cache.rs   new: prepared read classification hit counter (R006.4)
 crates/medulla-wire-core/src/wire/matview.rs   new: materialized view create, refresh, drop
 benches/engine_parity.rs                       new: W1 to W5 and the nightly groups
@@ -135,10 +135,11 @@ none
 ## Production caller chain
 
 - Served `AddNode` to `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:327`) to `record_durable` (`crates/medulla-persistence/src/redb_backend/trait_mutations.rs:5`) to the shard writer (`shard_writer.rs:474`).
-- `COMMIT` over the SQL wire to `sql_catalog.rs:269` to `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) to `commit_txn_batch_inner` (:2095) to `TxnFootprint::validate` (`crates/medulla-transaction/src/occ.rs:92`).
+- `COMMIT` over the SQL wire to `sql_catalog.rs:269` to `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) to `commit_txn_batch_inner` (:2095) to `TxnFootprint::validate` (`crates/medulla-transaction-occ/src/occ.rs:92`).
 - Pgwire startup to `on_startup` (`crates/medulla-wire/src/pgwire/auth.rs:176`) to `resolve_wire_login`; a statement to `do_query` (`crates/medulla-wire/src/pgwire/mod.rs:925`) to `classify` (`crates/medulla-sql-lang/src/sql/classify.rs:520`).
 - `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence/src/backup.rs:801`) to `replay_to`.
 - A wire read statement to `do_query` (`crates/medulla-wire/src/pgwire/mod.rs`) to `WireSession::execute_read` (`crates/medulla-wire-core/src/wire/mod.rs`) to `exec_sql_stream_in_graph_sessions` (`crates/medulla-sql/src/sql/exec.rs`, new) to `UserTableProvider::scan_full` (`crates/medulla-sql/src/provider.rs`) to `PartitionedRowsExec` (new).
+- `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence-shardops/src/backup.rs:967`) to `replay_to`.
 - Obsolete paths to delete: serial values derived from the rowid counter of `store.rs` (R013.2). The counter stays as the physical row key; the offline upgrade `SQL_BEFORE_NAMED_SEQUENCES` reads it once into each serial sequence's `high_mark`.
 
 ## Cross-repo seams

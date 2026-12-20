@@ -7,7 +7,7 @@
 //! [`ShardMonitorState::apply`] runs the shared transition function over it, and an
 //! illegal event is refused with the shared [`TransitionRefused`].
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

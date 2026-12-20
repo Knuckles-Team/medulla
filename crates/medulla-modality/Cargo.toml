@@ -20,6 +20,7 @@ name = "medulla_modality"
 # `medulla_plan::rowset::Row` (see `src/rowset.rs` for the full rationale) — never a
 # re-export of the real type.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive"] }
@@ -63,13 +64,15 @@ medulla-video = { path = "../medulla-video", features = ["contract", "serving", 
 medulla-plan = { path = "../medulla-plan" }
 medulla-graph-core = { path = "../medulla-graph-core", features = ["contract"] }
 medulla-ann = { path = "../medulla-ann", features = ["contract"] }
-medulla-table-store = { path = "../medulla-table-store", features = ["contract"] }
+medulla-table-store = { path = "../medulla-table-store", features = ["contract", "sql"] }
 medulla-rdf = { path = "../medulla-rdf", features = ["contract"] }
 medulla-tsdb = { path = "../medulla-tsdb", features = ["contract"] }
 medulla-kvcache = { path = "../medulla-kvcache", features = ["contract"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["contract"] }
 
 # MEDULLA-MEDIA-VOCAB-R650.6: nightly only, never a PR gate.
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [[bench]]
 name = "media_memory_write"
 path = "benches/media_memory_write.rs"

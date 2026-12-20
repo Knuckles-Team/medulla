@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_cdc::matview::{self, PlanMatView};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The environment variable of the tick period; the value is the knob `view.shadow_tick_ms`
@@ -140,7 +140,7 @@ pub async fn run_tick(
 /// matview maintenance (MEDULLA-INCREMENTAL-VIEWS-R008.3). Must run inside a tokio runtime.
 pub fn spawn_shadow_checks(state: Arc<RwLock<ServerState>>) -> tokio::task::JoinHandle<()> {
     let period = Duration::from_millis(
-        medulla_server_api::knob_config::knobs()
+        medulla_server_api_knob_config::knob_config::knobs()
             .view_shadow_tick_ms
             .max(1),
     );
@@ -164,7 +164,8 @@ pub fn spawn_shadow_checks(state: Arc<RwLock<ServerState>>) -> tokio::task::Join
 mod tests {
     use super::*;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
@@ -179,7 +180,7 @@ mod tests {
         state: &Arc<RwLock<ServerState>>,
         id: u64,
         method: Method,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         let request = scoped_test_request_on(
             SECRET,
             id,
@@ -196,11 +197,14 @@ mod tests {
         dispatch_test_on_heap(state, request).await
     }
 
-    fn view(name: &str, label: &str) -> (PlanMatView, medulla_exec::incremental::Circuit) {
+    fn view(
+        name: &str,
+        label: &str,
+    ) -> (PlanMatView, medulla_exec_incremental::incremental::Circuit) {
         let plan = Plan::new(vec![Op::Scan {
             label: label.into(),
         }]);
-        let circuit = medulla_exec::incremental::Circuit::compile(&plan).unwrap();
+        let circuit = medulla_exec_incremental::incremental::Circuit::compile(&plan).unwrap();
         (
             PlanMatView {
                 name: name.into(),
@@ -325,7 +329,7 @@ mod tests {
         assert!(run_tick(&state, CHECK_DEADLINE).await.is_empty());
 
         // The tick period is the `view.shadow_tick_ms` knob.
-        let knob = medulla_server_api::knob_config::KNOB_TABLE
+        let knob = medulla_server_api_knob_config::knob_config::KNOB_TABLE
             .iter()
             .find(|spec| spec.name == "view.shadow_tick_ms")
             .expect("the tick period is a registry knob");

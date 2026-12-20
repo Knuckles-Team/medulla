@@ -14,9 +14,9 @@
 // community detection exactly like every other mining family, per the
 // "wrap, don't reimplement" discipline.
 
-use crate::graph_algos::{
-    label_propagation, louvain, AdjacencyGraph, LabelPropagationConfig, LouvainConfig,
-};
+use crate::graph_algos::{label_propagation, LabelPropagationConfig};
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::louvain::{louvain, LouvainConfig};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {

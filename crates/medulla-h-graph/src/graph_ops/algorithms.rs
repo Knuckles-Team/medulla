@@ -2,12 +2,13 @@ use super::*;
 
 use medulla_graph_algos::graph_algos::{
     analogy_matches, check_topology_graph, checked_mincut, hyperedge_scores, spectral_partition,
-    synergy_bridges, AdjacencyGraph, HyperedgeError, LabeledGraph, QualityFunction,
-    TopologyKernelError,
+    synergy_bridges, HyperedgeError, LabeledGraph, TopologyKernelError,
 };
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
-use medulla_protocol_types::protocol::CommunityQualityFunction;
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::QualityFunction;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
+use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
 use medulla_query_types::topology::{
     AnalogyMatch, HyperedgeScore, Partition, SynergyBridge, TopologyAnalytic, TopologyEvidence,
     TopologyResult, TOPOLOGY_K_MAX, TOPOLOGY_K_MIN,
@@ -16,8 +17,8 @@ use medulla_result_types::compute_result::algorithms::{
     AlgorithmScopeView, CommunityDetectionView, NodeScoreView, PageRankView, ShortestPathView,
 };
 
-/// EH-314: wire (`medulla_protocol_types::protocol::CommunityQualityFunction`) → kernel
-/// (`medulla_graph_algos::graph_algos::QualityFunction`) — the same split
+/// EH-314: wire (`medulla_protocol_types_result_contract::support_01::CommunityQualityFunction`) → kernel
+/// (`medulla_graph_community::leiden::QualityFunction`) — the same split
 /// `mining/insight.rs::to_community_algo` already uses for `MineCommunity`'s
 /// `CommunityAlgorithm`, kept as an exhaustive `match` (not a `From` impl)
 /// so a future third quality function fails to compile here rather than
@@ -66,7 +67,11 @@ fn scoped_topology(
 /// A graph-algorithm refusal names the caller's input (an unknown node id, a
 /// cyclic graph); keep any code the inner error already carries.
 fn invalid_argument(error: &str) -> String {
-    medulla_protocol_types::error_registry::classify_refusal("INVALID_ARGUMENT", "", error)
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        "INVALID_ARGUMENT",
+        "",
+        error,
+    )
 }
 
 /// `InDegree`: pure extract-method from `try_handle`'s match arm, byte-identical
@@ -155,9 +160,9 @@ fn handle_get_neighbors_batch(
     let out = g.get_neighbors_batch(node_ids);
     Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::GetNeighborsBatch>(
-            &out,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetNeighborsBatch,
+        >(&out),
     )
 }
 
@@ -393,7 +398,9 @@ async fn handle_metrics(req_id: u64, core: &Arc<GraphCore>, raw_ledger_len: u64)
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::Metrics>(m),
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::Metrics>(
+            m,
+        ),
     )
 }
 
@@ -880,7 +887,7 @@ pub(super) async fn try_handle_community_algorithms(
             seed,
             candidates,
         } => {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let params = TopologyParams {
                 analytic,
                 label,

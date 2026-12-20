@@ -13,7 +13,7 @@ The SDK worker sends document bytes as a blob (`content_ref`) with a `media_type
 
 ## Authoritative types
 
-`SourceIngestionOutcome` in `crates/medulla-source-types/src/source_document.rs` and `TranscriptThread` in `crates/medulla-source-types/src/source_transcript.rs`.
+`SourceIngestionOutcome` in `crates/medulla-source-types-machine/src/source_document.rs` and `TranscriptThread` in `crates/medulla-source-types-machine/src/source_transcript.rs`.
 
 ## Test vectors
 

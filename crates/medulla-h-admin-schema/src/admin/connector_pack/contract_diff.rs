@@ -19,7 +19,7 @@ use medulla_catalog_types::connector_pack::contract_version::{
 };
 use medulla_core::stewardship::{open_change_request, StewardshipError, TargetScopes};
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use {
@@ -187,7 +187,7 @@ impl ReleaseStatus {
 fn parse(label: &str, document: &str) -> Result<Vec<Triple>, ContractDiffError> {
     medulla_rdf::mapping::parse_turtle_bounded(
         document,
-        medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES,
+        medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES,
     )
     .map_err(|error| ContractDiffError::Document(format!("ONTOLOGY_INVALID: {label}: {error}")))
 }
@@ -619,7 +619,7 @@ impl ContractHistory {
             open_change_request(&target, &next.version.contract_digest, assignments, scopes)
                 .map_err(ContractDiffError::Stewardship)?;
         let cap = usize::try_from(
-            medulla_server_api::knob_config::knobs().catalog_contract_break_report_max,
+            medulla_server_api_knob_config::knob_config::knobs().catalog_contract_break_report_max,
         )
         .unwrap_or(usize::MAX);
         let total_breaks = breaks.len();

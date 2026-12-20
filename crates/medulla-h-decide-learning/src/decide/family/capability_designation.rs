@@ -19,9 +19,9 @@ use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_runlog::decide::family::capability_designation_lo::executed;
-use medulla_types::contract::{BoundedVec, OpaqueId, ResourceId};
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{BoundedVec, OpaqueId, ResourceId};
+use medulla_types_contract::refusal_code::RefusalCode;
 use std::collections::{BTreeMap, BTreeSet};
 use {
     medulla_decision_policy_types::decision::capability_designation::compute_capability_eligibility,
@@ -443,7 +443,7 @@ fn premises_of(
 /// (MEDULLA-DECISION-ENGINE-R172.12.4).
 fn stale_pack(
     runtime: &DesignationRuntime,
-    tenant: &medulla_types::contract::TenantId,
+    tenant: &medulla_types_contract::contract::TenantId,
     matched: &[&medulla_decision_memory::memory::capability_index::Hit],
 ) -> Option<String> {
     let mut newest: BTreeMap<String, u64> = BTreeMap::new();
@@ -762,7 +762,7 @@ pub(crate) fn capability_designation_outcome(
         medulla_decision_statistical_types::decision::digest::policy_part::policy_digest(policy);
     let mut premises = premises_of(&answer, policy, &policy_digest);
     // A designated skill that has an evaluation suite states its quality (MEDULLA-DECISION-ENGINE-R713.5).
-    let prior = medulla_server_api::knob_config::knobs().skill_quality_prior_runs;
+    let prior = medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
     for designated in &answer.designations {
         let entity = designated.entity_id.as_str();
         if let Some(report) =

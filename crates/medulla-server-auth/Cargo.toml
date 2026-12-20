@@ -12,12 +12,14 @@ name = "medulla_server_auth"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 hex = "0.4"
 hmac = "0.12"
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -25,6 +27,7 @@ medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 rmp-serde = "1.3"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
@@ -34,6 +37,7 @@ tracing = "0.1"
 uuid = { version = "1.28", features = ["v4"] }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -42,8 +46,10 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-cypher = { path = "../medulla-cypher" }
+medulla-edge-index = { path = "../medulla-edge-index" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
@@ -54,6 +60,9 @@ ureq = { version = "3.4.2", optional = true }
 medulla-exec = { path = "../medulla-exec" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 # Ambient test posture (OIDC off, fixed node identity, fixture signer registry) for the unit
@@ -70,7 +79,7 @@ oidc = ["dep:ureq", "dep:jsonwebtoken", "medulla-server-api/oidc"]
 query = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-server-api/query", "medulla-exec/query", "medulla-kernel/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
 raft = ["medulla-server-api/raft", "medulla-exec/raft", "medulla-kernel/raft"]
 security = ["oidc", "medulla-server-api/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
-test-support = ["medulla-server-api/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-identity-core-types/test-support", "medulla-protocol-types/test-support", "medulla-exec/test-support"]
+test-support = ["medulla-server-api/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-core-types-store/test-support", "medulla-protocol-types/test-support", "medulla-exec/test-support"]
 wasm-udf = ["dep:medulla-wasm", "dep:medulla-plan", "medulla-server-api/wasm-udf", "medulla-exec/wasm-udf", "medulla-plan?/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-wasm?/wasm-udf"]
 [dev-dependencies]
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
@@ -79,6 +88,7 @@ medulla-query-types = { path = "../medulla-query-types", features = ["test-suppo
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }

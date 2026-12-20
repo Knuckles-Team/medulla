@@ -78,6 +78,7 @@ pub struct ControlFixtureBatch {
 #[cfg(any(test, feature = "test-support"))]
 pub fn control_fixture_batch(input: ControlFixtureBatch) -> MutationBatch {
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: input.batch_id,
         envelope: fixture_operation_envelope(
@@ -101,7 +102,9 @@ pub fn control_fixture_batch(input: ControlFixtureBatch) -> MutationBatch {
         created_at_ms: input.created_at_ms,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -153,8 +156,8 @@ pub use audit::{
 };
 #[cfg(feature = "security")]
 pub use operation_audit::{
-    audit_writer_unavailable, operation_audit_append, operation_audit_list, operation_audit_read,
-    read_audit_chain_scope, OperationAuditEvent,
+    audit_error_on_wire, audit_writer_unavailable, operation_audit_append, operation_audit_list,
+    operation_audit_read, read_audit_chain_scope, OperationAuditEvent,
 };
 pub use shard::{Shard, ShardWrite};
 // ── Cross-shard 2PC durable rows (CONCEPT:MEDULLA-KG.storage.lane-n-increment) — pure, server-INDEPENDENT ──
