@@ -13702,6 +13702,11 @@ _HEAVY_RPC_METHODS = frozenset(
         # likewise.
         "Backup",
         "Restore",
+        # A pack import validates and commits an archive whose entry count has no
+        # cap (MEDULLA-TYPED-PACKS-R023.1: "A pack has no entry cap"); the whole
+        # archive may legitimately outlast the default budget, a debug build
+        # included.
+        "ConnectorPack",
     }
 )
 
