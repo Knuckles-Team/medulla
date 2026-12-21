@@ -360,6 +360,10 @@ jobs:
     needs: changes
     if: &medulla-packaging-change needs.changes.outputs.code == 'true' && ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) || needs.changes.outputs.packaging == 'true')
     runs-on: *medulla-native-validation-runner
+    env:
+      # Four optimized rustc processes exceed the hosted runner's 16 GB, which ends the
+      # job with a runner shutdown.
+      CARGO_BUILD_JOBS: '2'
     steps:
       - *medulla-gates-checkout
       - *ci-cargo-registry
