@@ -3,15 +3,21 @@
 
 use super::*;
 
+/// The table a row insertion writes, and how its constraints are checked.
+pub(super) struct InsertTarget<'a> {
+    pub tenant_scope: &'a str,
+    pub table: &'a str,
+    pub schema: TableSchema,
+    /// `false` for an internal copy whose rows the tenant store already validated.
+    pub fk_check: bool,
+}
+
 /// The one native row-insertion pipeline. Inputs are already bounded and their
 /// builder returns schema-aligned cells; allocation, encoding, indexes and all
 /// post-write constraints are shared by SQL literals and typed source cells.
 pub(super) fn insert_rows_in<T, F, E>(
     wtx: &SqlWrite<'_>,
-    tenant_scope: &str,
-    table: &str,
-    schema: TableSchema,
-    fk_check: bool,
+    target: InsertTarget<'_>,
     rows: &[T],
     mut build: F,
     mut encode: E,
@@ -20,6 +26,12 @@ where
     F: FnMut(&TableSchema, &T, &RowAlloc) -> Result<Vec<Cell>, String>,
     E: FnMut(&Vec<Cell>) -> Result<Vec<u8>, String>,
 {
+    let InsertTarget {
+        tenant_scope,
+        table,
+        schema,
+        fk_check,
+    } = target;
     // Allocate the rowid block and every SERIAL column's sequence values up front
     // so the ids are stable and contiguous.
     let allocs = alloc_rows(wtx, tenant_scope, table, &schema, rows.len() as u64)?;

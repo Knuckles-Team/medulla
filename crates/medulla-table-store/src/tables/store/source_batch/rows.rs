@@ -1,6 +1,6 @@
 //! Exact source-cell interpretation lowered onto the existing SQL Insert path.
 
-use super::super::row_insert::insert_rows_in;
+use super::super::row_insert::{insert_rows_in, InsertTarget};
 use super::super::{
     fill_omitted_insert_cells, get_schema_in, resolve_targets, validate_column_checks_in, Cell,
     Column, ColumnType, RowAlloc, SqlWrite, TableSchema,
@@ -34,10 +34,12 @@ pub(super) fn apply(
     admit_materialization(&schema, &targets, request)?;
     let inserted = insert_rows_in(
         write,
-        tenant,
-        name,
-        schema,
-        true,
+        InsertTarget {
+            tenant_scope: tenant,
+            table: name,
+            schema,
+            fk_check: true,
+        },
         submitted.rows.as_slice(),
         |schema, row, alloc| build_source_cells(schema, &targets, row.as_slice(), alloc),
         |cells| medulla_storage_recovery::codec::encode_bounded(cells, "SQL source row"),

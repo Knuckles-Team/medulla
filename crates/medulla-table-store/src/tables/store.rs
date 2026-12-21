@@ -4686,10 +4686,12 @@ fn insert_plain_in(
 
     row_insert::insert_rows_in(
         wtx,
-        tenant_scope,
-        table,
-        schema,
-        fk_check,
+        row_insert::InsertTarget {
+            tenant_scope,
+            table,
+            schema,
+            fk_check,
+        },
         rows,
         |schema, row, alloc| build_insert_cells(schema, col_order, &targets, row, alloc),
         |cells| rmp_serde::to_vec_named(cells).map_err(|e| format!("encode row: {e}")),
