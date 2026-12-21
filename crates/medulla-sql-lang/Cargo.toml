@@ -18,9 +18,13 @@ medulla-query-types = { path = "../medulla-query-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 serde_json = "1.0"
+# `unicode_expressions` registers DataFusion's UnicodeFunctionPlanner, the only
+# registered planner for the `Expr::Substring` that sqlparser's `SUBSTR(x, n, len)`
+# shorthand produces — the form the fixed-length text-subscript desugar emits.
 datafusion = { version = "54", default-features = false, optional = true, features = [
     "nested_expressions",
     "sql",
+    "unicode_expressions",
 ] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-table-catalog = { path = "../medulla-table-catalog" }

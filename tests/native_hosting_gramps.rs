@@ -827,7 +827,20 @@ async fn p4_restore_and_p5_schema() {
             None,
         )
         .await;
-    assert!(probe.error.is_none(), "schema context: {:?}", probe.error);
+    if let Some(error) = &probe.error {
+        // A served refusal travels as a bare code with the reason in `error_detail`;
+        // a refusal of the schema context of a source the engine serves itself must
+        // also say what the source's own catalog reports, or the RCA is blind.
+        let listed = text_rows(
+            &pg(&engine_a, TABLE_GRAPH).await,
+            "SELECT table_schema, table_name FROM information_schema.tables ORDER BY 1, 2",
+        )
+        .await;
+        panic!(
+            "schema context: {error:?}; detail: {:?}; the source's information_schema.tables: {listed:?}",
+            probe.error_detail
+        );
+    }
     let answer =
         |response: medulla_protocol_types_result_contract::support_04::Response| match response
             .result
