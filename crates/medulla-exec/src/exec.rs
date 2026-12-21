@@ -34,12 +34,14 @@ use medulla_exec_incremental::exec::referenced_properties;
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::skill_op;
 use medulla_exec_incremental::exec::sql_literal;
+#[cfg(feature = "text")]
+use medulla_exec_incremental::exec::topic;
+use medulla_exec_incremental::exec::vector_rank;
 use medulla_exec_incremental::exec::where_clause;
 use medulla_exec_incremental::exec::AsOfPin;
 pub(crate) use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::exec::Reranker;
 use medulla_exec_incremental::exec::TextEmbedder;
-use medulla_exec_incremental::exec::{topic, vector_rank};
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::{tsdb_scan_op, CommittedSeries};
 use medulla_exec_incremental::rowset::RowSet;
