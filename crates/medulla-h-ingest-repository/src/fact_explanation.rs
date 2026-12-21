@@ -305,6 +305,7 @@ pub fn explain_fact(
     if let Term::NamedNode(target) = &object {
         focus.push(format!("<{}>", target.as_str()));
     }
+    let focus = medulla_rdf::mapping::Focus::of_nodes(&focus);
     let abox = medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(invalid)?;
     let mut all: Vec<Triple> = tbox.to_vec();
     all.extend(abox.iter().cloned());

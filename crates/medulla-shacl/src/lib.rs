@@ -7,8 +7,9 @@
 //! * shape kinds — `sh:NodeShape` / `sh:PropertyShape` (implicit from `sh:path`);
 //! * targets — `sh:targetClass`, `sh:targetNode`, `sh:targetSubjectsOf`,
 //!   `sh:targetObjectsOf`;
-//! * property paths — **predicate paths** (`sh:path <p>`); complex paths are recognised
-//!   and skipped as an MEDULLA-132 follow-up;
+//! * property paths — predicate paths (`sh:path <p>`) and the complex paths (sequence,
+//!   `sh:inversePath`, `sh:alternativePath`, `sh:zeroOrMorePath`, `sh:oneOrMorePath`,
+//!   `sh:zeroOrOnePath`);
 //! * constraint components — cardinality (`sh:minCount`/`sh:maxCount`), `sh:datatype`,
 //!   `sh:class`, `sh:nodeKind`, value range (`sh:minInclusive`/`sh:maxInclusive`/
 //!   `sh:minExclusive`/`sh:maxExclusive`), string (`sh:minLength`/`sh:maxLength`/
@@ -20,7 +21,7 @@
 //! [`validate`] returns a `Result` of a serde-serializable [`ValidationReport`] =
 //! `conforms` + a list of [`ValidationResult`] (`focus_node`, `path`, `value`,
 //! `source_shape`, `constraint_component`, `message`, `severity`); the `Err` case is a
-//! `sh:sparql` query that fails to parse or uses a construct this engine does not
+//! `sh:path` that is not well formed, or a `sh:sparql` query that fails to parse or uses a construct this engine does not
 //! evaluate (property paths, `MINUS`/`VALUES`/non-`SILENT` `SERVICE`/sub-`SELECT`/
 //! aggregates/`EXISTS`/arithmetic, or rebinding `$this` — all constructs the W3C
 //! SHACL-SPARQL test suite itself expects an implementation MAY decline).

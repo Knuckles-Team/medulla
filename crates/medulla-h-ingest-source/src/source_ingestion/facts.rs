@@ -1075,10 +1075,10 @@ pub fn focus_reader(
     let seeds: Vec<String> = iris.iter().map(|iri| format!("<{iri}>")).collect();
     let (triples, nodes) = match radius {
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
-            let nodes = medulla_rdf::mapping::expand_focus(core, &seeds, hops);
+            let focus = medulla_rdf::mapping::expand_focus(core, &seeds, hops);
             (
-                medulla_rdf::mapping::export_focus_triples(core, &nodes)?,
-                nodes,
+                medulla_rdf::mapping::export_focus_triples(core, &focus)?,
+                focus.into_ids(),
             )
         }
         medulla_shacl::radius::FocusRadius::Unbounded => (

@@ -35,6 +35,7 @@
 use std::collections::HashMap;
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, Term};
+use spargebra::algebra::PropertyPathExpression;
 use spargebra::{Query, SparqlParser};
 
 mod expression;
@@ -100,6 +101,16 @@ pub fn eval_select(
         active: data,
     };
     pattern::eval_pattern(&ctx, &pattern, &init)
+}
+
+/// The nodes `path` reaches from `focus` in `data`, each once: the value nodes of a property shape
+/// with a complex `sh:path`. `Err` when the walk exceeds its step budget.
+pub fn path_values(
+    data: &Graph,
+    path: &PropertyPathExpression,
+    focus: &Term,
+) -> Result<Vec<Term>, String> {
+    path::values_from(data, path, focus)
 }
 
 pub(super) fn parse_prefixed(
