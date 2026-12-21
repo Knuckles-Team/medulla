@@ -1804,6 +1804,11 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
         Field::new("typmodin", DataType::Utf8, true),
         Field::new("typmodout", DataType::Utf8, true),
         Field::new("typsubscript", DataType::Utf8, true),
+        // The dump client's type TOC names the ACL, the owner and the definedness
+        // beside the columns above (MEDULLA-DURABLE-KERNEL-R035.2).
+        Field::new("typacl", DataType::Utf8, true),
+        Field::new("typowner", DataType::Int32, false),
+        Field::new("typisdefined", DataType::Boolean, false),
     ]));
     let oids: Vec<i32> = vec![
         OID_BOOL, 21, 23, OID_INT8, 26, 700, OID_FLOAT8, OID_TEXT, 1043, 1114, 17, 19, 1021,
@@ -1888,6 +1893,12 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
+            // typacl: no explicit ACL, the same NULL `acldefault` answers.
+            Arc::new(StringArray::from(nulls.clone())),
+            // typowner: the bootstrap superuser owns the engine's built-in types.
+            Arc::new(Int32Array::from(vec![PROC_OWNER_BOOTSTRAP; n])),
+            // typisdefined: every type the catalog names is defined.
+            Arc::new(BooleanArray::from(vec![true; n])),
         ],
     )
     .map(|b| (schema, b))
@@ -2181,6 +2192,34 @@ fn info_views_batch(views: &[(String, String)]) -> Result<(SchemaRef, RecordBatc
     )
     .map(|b| (schema, b))
     .map_err(|e| format!("information_schema.views batch: {e}"))
+}
+
+/// `pg_views`: one row per durable view, the catalog relation the federation
+/// introspection reads view definitions through (MEDULLA-DURABLE-KERNEL-R035.2).
+/// A view in Postgres, so it carries no `tableoid`; `viewowner` answers the
+/// resolved name, `postgres`, the bootstrap superuser the engine's durable
+/// views belong to.
+fn pg_views_batch(views: &[(String, String)]) -> Result<(SchemaRef, RecordBatch), String> {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("schemaname", DataType::Utf8, false),
+        Field::new("viewname", DataType::Utf8, false),
+        Field::new("viewowner", DataType::Utf8, false),
+        Field::new("definition", DataType::Utf8, false),
+    ]));
+    let n = views.len();
+    let names: Vec<String> = views.iter().map(|(nm, _)| nm.clone()).collect();
+    let defs: Vec<String> = views.iter().map(|(_, sel)| sel.clone()).collect();
+    RecordBatch::try_new(
+        schema.clone(),
+        vec![
+            Arc::new(StringArray::from(vec!["public"; n])),
+            Arc::new(StringArray::from(names)),
+            Arc::new(StringArray::from(vec!["postgres"; n])),
+            Arc::new(StringArray::from(defs)),
+        ],
+    )
+    .map(|b| (schema, b))
+    .map_err(|e| format!("pg_views batch: {e}"))
 }
 
 /// `information_schema.routines`: one row per durable SQL stored function (CONCEPT:MEDULLA-KG.query.create-drop-function).
@@ -3217,6 +3256,9 @@ pub async fn register_system_catalogs(
         pg_stat_database_batch(sessions)?,
     )?;
     register_pg_catalog_table(&pg_schema, "pg_proc", pg_proc_batch(functions)?)?;
+    // A view in Postgres, so it registers without the `tableoid` stamp the
+    // catalog relations carry.
+    register_syscat_table(&pg_schema, "pg_views", pg_views_batch(views)?)?;
     register_pg_catalog_table(&pg_schema, "pg_database", pg_database_batch()?)?;
     register_pg_catalog_table(&pg_schema, "pg_settings", pg_settings_batch()?)?;
     // `pg_catalog` is on every Postgres search path, so a client may name any of its relations
@@ -3452,5 +3494,29 @@ mod tests {
         assert_eq!(refused.machine, "activity_session");
         assert_eq!(refused.from, "idle");
         assert_eq!(refused.event, "statement_end");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn the_type_and_view_batches_build_at_the_shapes_the_clients_read() {
+        // The dump client's type TOC and the federation view catalog read name
+        // these shapes; a batch that no longer builds fails the engine's start,
+        // not a single query, so it is bounded here.
+        let (schema, batch) = pg_type_batch().unwrap();
+        for name in ["typacl", "typowner", "typisdefined"] {
+            assert!(
+                schema.column_with_name(name).is_some(),
+                "pg_type lacks {name}"
+            );
+        }
+        assert_eq!(batch.num_columns(), schema.fields().len());
+        let (schema, batch) = pg_views_batch(&[("v".to_string(), "SELECT 1".to_string())]).unwrap();
+        assert_eq!(
+            schema.fields().len(),
+            4,
+            "pg_views shapes schemaname, viewname, viewowner and definition"
+        );
+        assert_eq!(batch.num_rows(), 1);
+        assert_eq!(batch.num_columns(), schema.fields().len());
     }
 }
