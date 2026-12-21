@@ -800,9 +800,20 @@ jobs:
           docker rm -f object-store >/dev/null
           exit "$rc"
 
+      # One process per test: many of these tests install process-wide knobs, keys or
+      # registries. The live object-store test needs a running store and runs in the
+      # storage job's own step above.
+      - name: Install cargo-nextest (workspace sweep)
+        if: github.job == 'gates-crates' && github.event_name != 'pull_request'
+        uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2
+        with:
+          tool: nextest
       - name: Test (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
+        run: cargo nextest run --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast -E 'not test(=blob::s3::tests::a_chunk_round_trips_through_a_live_object_store)'
+      - name: Doc tests (every other workspace crate, all features; push to main / release tag)
+        if: github.job == 'gates-crates' && github.event_name != 'pull_request'
+        run: cargo test --locked --doc --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
       - name: Test (pyo3 crates, every feature except python)
         if: github.job == 'gates-pyo3'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-numeric -p medulla-pyengine --features medulla-numeric/analytics,medulla-numeric/contract,medulla-numeric/complex,medulla-numeric/decision,medulla-numeric/motif,medulla-numeric/evaluate,medulla-pyengine/security,medulla-pyengine/ml-pipeline,medulla-pyengine/reasoning,medulla-pyengine/query,medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,medulla-pyengine/statechart,medulla-pyengine/finance --no-fail-fast
