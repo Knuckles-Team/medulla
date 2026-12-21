@@ -19,7 +19,29 @@ pub fn export_triples(core: &GraphCore, graph_name: &str) -> Result<Vec<Triple>,
 
     let _ = (graph_name, graph_registered);
 
-    Ok(out)
+    // The enumeration order above follows the core's hash maps, whose iteration
+    // order is random per graph instance: the same triples exported from two
+    // fresh graphs would come out in different orders, so a digest of the export
+    // differed per graph and per run. The export is canonicalized by the terms'
+    // own text — an injective key, so distinct triples never tie — making the
+    // byte stream stable across graphs, runs and restarts (MEDULLA-UNIFIED-
+    // DATA-PLANE-R026.2.2). The sort is decorate-then-sort so the comparator
+    // never allocates.
+    let mut keyed: Vec<((String, String, String), Triple)> = out
+        .into_iter()
+        .map(|triple| {
+            (
+                (
+                    triple.subject.to_string(),
+                    triple.predicate.to_string(),
+                    triple.object.to_string(),
+                ),
+                triple,
+            )
+        })
+        .collect();
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(keyed.into_iter().map(|(_, triple)| triple).collect())
 }
 
 /// `seeds` (each an RDF node id, `<iri>`) and every node within `radius` hops of them, following
