@@ -1615,6 +1615,9 @@ fn decode_binary_field(bytes: &[u8], ty: ColumnType) -> Result<serde_json::Value
 struct PreparedStatement {
     sql: String,
     param_count: usize,
+    /// The parameter types the last statement Describe reported. A client that declared
+    /// no types in `Parse` encodes its binary parameters by these.
+    described: Arc<std::sync::OnceLock<Vec<Type>>>,
 }
 
 /// The extended-protocol SQL parser. Stateless: `parse_sql` records the raw SQL and
@@ -1709,6 +1712,7 @@ impl QueryParser for EngineQueryParser {
         Ok(Some(PreparedStatement {
             sql: sql.to_owned(),
             param_count: count_params(sql),
+            described: Arc::default(),
         }))
     }
 
@@ -1746,21 +1750,118 @@ fn json_to_sql_literal(v: &serde_json::Value) -> String {
         }
         Value::Number(n) => n.to_string(),
         Value::String(s) => format!("'{}'", s.replace('\'', "''")),
-        // Arrays/objects: pass as a quoted JSON text literal (TEXT column).
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(json_to_sql_literal).collect();
+            format!("ARRAY[{}]", items.join(","))
+        }
+        // Objects: pass as a quoted JSON text literal (TEXT column).
         other => format!("'{}'", other.to_string().replace('\'', "''")),
     }
 }
 
-/// Decode the `idx`-th bound parameter from a portal into a JSON value, trying the
+/// The type the client encoded parameter `idx` with: the one it declared in `Parse`, or,
+/// for a binary value, the one Describe reported to it. `None` when neither is known.
+fn bound_param_type(portal: &Portal<PreparedStatement>, idx: usize) -> Option<(Type, bool)> {
+    let declared = portal.statement.parameter_types.get(idx).cloned().flatten();
+    if let Some(ty) = declared.filter(|ty| *ty != Type::UNKNOWN) {
+        return Some((ty, true));
+    }
+    if !portal.parameter_format.is_binary(idx) {
+        return None;
+    }
+    let described = portal.statement.statement.described.get()?;
+    described.get(idx).cloned().map(|ty| (ty, false))
+}
+
+/// A float as JSON; a value JSON has no number for keeps its SQL text form.
+fn float_value(v: f64) -> serde_json::Value {
+    serde_json::Number::from_f64(v).map_or_else(
+        || serde_json::Value::String(v.to_string()),
+        serde_json::Value::Number,
+    )
+}
+
+/// Decode parameter `idx` as the type `ty` the client encoded it with. A type the engine
+/// cannot decode is refused by name: guessing from the bytes would bind another value.
+fn decode_typed_param(
+    portal: &Portal<PreparedStatement>,
+    idx: usize,
+    ty: &Type,
+) -> PgWireResult<serde_json::Value> {
+    use serde_json::Value;
+    macro_rules! scalar {
+        ($t:ty, $as:expr, $conv:expr) => {
+            Ok(portal.parameter::<$t>(idx, $as)?.map_or(Value::Null, $conv))
+        };
+    }
+    macro_rules! array {
+        ($t:ty, $as:expr, $conv:expr) => {
+            Ok(portal
+                .parameter::<Vec<Option<$t>>>(idx, $as)?
+                .map_or(Value::Null, |items| {
+                    Value::Array(
+                        items
+                            .into_iter()
+                            .map(|item| item.map_or(Value::Null, $conv))
+                            .collect(),
+                    )
+                }))
+        };
+    }
+    match *ty {
+        Type::INT8 => scalar!(i64, ty, Value::from),
+        Type::INT4 => scalar!(i32, ty, Value::from),
+        Type::INT2 => scalar!(i16, ty, Value::from),
+        Type::FLOAT8 => scalar!(f64, ty, float_value),
+        Type::FLOAT4 => scalar!(f32, ty, |v: f32| float_value(f64::from(v))),
+        Type::BOOL => scalar!(bool, ty, Value::Bool),
+        Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UNKNOWN => {
+            scalar!(String, &Type::TEXT, Value::String)
+        }
+        Type::INT8_ARRAY => array!(i64, ty, Value::from),
+        Type::INT4_ARRAY => array!(i32, ty, Value::from),
+        Type::INT2_ARRAY => array!(i16, ty, Value::from),
+        Type::FLOAT8_ARRAY => array!(f64, ty, float_value),
+        Type::FLOAT4_ARRAY => array!(f32, ty, |v: f32| float_value(f64::from(v))),
+        Type::BOOL_ARRAY => array!(bool, ty, Value::Bool),
+        Type::TEXT_ARRAY | Type::VARCHAR_ARRAY | Type::BPCHAR_ARRAY | Type::NAME_ARRAY => {
+            array!(String, &Type::TEXT_ARRAY, Value::String)
+        }
+        // The text form of any other type is its SQL literal text.
+        _ if !portal.parameter_format.is_binary(idx) => {
+            scalar!(String, &Type::TEXT, Value::String)
+        }
+        _ => Err(user_err(format!(
+            "parameter ${} has type {}, which has no binary decoding here; send it as text",
+            idx + 1,
+            ty.name()
+        ))),
+    }
+}
+
+/// Decode the `idx`-th bound parameter from a portal into a JSON value: by the type the
+/// client encoded it with when that is known ([`bound_param_type`]), else by
+/// [`guess_param`].
+fn decode_param(portal: &Portal<PreparedStatement>, idx: usize) -> PgWireResult<serde_json::Value> {
+    let Some((ty, declared)) = bound_param_type(portal, idx) else {
+        return guess_param(portal, idx);
+    };
+    let value = decode_typed_param(portal, idx, &ty)?;
+    // Describe reports a pgvector column as a float array; its SQL literal is the
+    // pgvector text form `'[1,2,3]'`, not an `ARRAY[..]`.
+    if !declared && ty == Type::FLOAT4_ARRAY && value.is_array() {
+        return Ok(serde_json::Value::String(value.to_string()));
+    }
+    Ok(value)
+}
+
+/// Decode a parameter whose type neither the client nor Describe named, trying the
 /// common Postgres types in turn (the formats psycopg3/asyncpg/JDBC/sqlx send for
 /// int/float/text/bool). `Portal::parameter` handles BOTH the text and binary wire
 /// formats per the portal's `parameter_format`, so this serves both. A NULL
 /// parameter (`None`) decodes to JSON null. Unrecognized types fall back to a TEXT
 /// decode so an exotic type still binds as its text rendering.
-fn decode_param<S>(portal: &Portal<S>, idx: usize) -> PgWireResult<serde_json::Value>
-where
-    S: Clone,
-{
+fn guess_param(portal: &Portal<PreparedStatement>, idx: usize) -> PgWireResult<serde_json::Value> {
     // Try INT8, then INT4, then FLOAT8, FLOAT4, BOOL, finally TEXT. The first type
     // whose decode succeeds wins; a NULL value short-circuits to JSON null.
     macro_rules! try_as {
@@ -1807,14 +1908,14 @@ where
 /// nothing (a doubled `''` is echoed as two quote chars, same as the source).
 /// Split out of `substitute_params` (extract-method, cx/wD8) — same terms,
 /// same order as before. Returns the index just past the closing quote.
-fn copy_string_literal_body(bytes: &[u8], start: usize, out: &mut String) -> usize {
+fn copy_string_literal_body(bytes: &[u8], start: usize, out: &mut Vec<u8>) -> usize {
     let mut i = start;
     while i < bytes.len() {
         let b = bytes[i];
-        out.push(b as char);
+        out.push(b);
         if b == b'\'' {
             if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
-                out.push('\'');
+                out.push(b'\'');
                 i += 2;
                 continue;
             }
@@ -1825,39 +1926,39 @@ fn copy_string_literal_body(bytes: &[u8], start: usize, out: &mut String) -> usi
     i
 }
 
+/// The spliced statement as text. Placeholders and quotes are ASCII, so splicing bytes
+/// never cuts a multi-byte character of the client's own SQL.
+fn spliced_sql(bytes: Vec<u8>) -> PgWireResult<String> {
+    String::from_utf8(bytes).map_err(|_| user_err("the statement is not valid UTF-8"))
+}
+
 /// Substitute one `$N` placeholder (digits starting at `start`) with its
 /// bound param's SQL literal. Split out of `substitute_params`
 /// (extract-method, cx/wD8) — same terms, same order as before. Returns the
 /// index just past the placeholder's digits.
-fn substitute_dollar_param<S>(
+fn substitute_dollar_param(
     bytes: &[u8],
     start: usize,
-    portal: &Portal<S>,
-    out: &mut String,
-) -> PgWireResult<usize>
-where
-    S: Clone,
-{
+    portal: &Portal<PreparedStatement>,
+    out: &mut Vec<u8>,
+) -> PgWireResult<usize> {
     let (n, j) = parse_dollar_param_digits(bytes, start);
     if n == 0 {
         return Err(user_err("parameter placeholders are 1-based ($1, $2, …)"));
     }
     let val = decode_param(portal, n - 1)?;
-    out.push_str(&json_to_sql_literal(&val));
+    out.extend_from_slice(json_to_sql_literal(&val).as_bytes());
     Ok(j)
 }
 
-fn substitute_params<S>(sql: &str, portal: &Portal<S>) -> PgWireResult<String>
-where
-    S: Clone,
-{
+fn substitute_params(sql: &str, portal: &Portal<PreparedStatement>) -> PgWireResult<String> {
     let bytes = sql.as_bytes();
-    let mut out = String::with_capacity(sql.len());
+    let mut out = Vec::with_capacity(sql.len());
     let mut i = 0usize;
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'\'' {
-            out.push('\'');
+            out.push(b'\'');
             i = copy_string_literal_body(bytes, i + 1, &mut out);
             continue;
         }
@@ -1865,11 +1966,10 @@ where
             i = substitute_dollar_param(bytes, i + 1, portal, &mut out)?;
             continue;
         }
-        // Non-ASCII bytes pass through faithfully (we operate on raw bytes here).
-        out.push(b as char);
+        out.push(b);
         i += 1;
     }
-    Ok(out)
+    spliced_sql(out)
 }
 
 #[async_trait]
@@ -1996,10 +2096,17 @@ impl ExtendedQueryHandler for EngineBackend {
         self.bind_startup_from_client(client).await?;
         let graph = self.session.current_graph();
         let sql = &target.statement.sql;
-        let param_types = self.param_type_oids(&graph, sql).await?;
+        let inferred = self.param_type_oids(&graph, sql).await?;
+        let param_types = reported_param_types(target, &inferred);
+        // The first report stands: a client encodes every later Bind by it.
+        let param_types = target
+            .statement
+            .described
+            .get_or_init(|| param_types)
+            .clone();
         // Substitute `$N` → a TYPED dummy literal for the schema-derivation run
         // (params unbound here), so the read keeps its real projection schema.
-        let dummy_sql = replace_placeholders_with_dummy(sql, &param_types);
+        let dummy_sql = replace_placeholders_with_dummy(sql, &param_types)?;
         let fields = self.describe_result_columns(&graph, &dummy_sql).await?;
         Ok(DescribeStatementResponse::new(param_types, fields))
     }
@@ -2037,6 +2144,23 @@ impl ExtendedQueryHandler for EngineBackend {
     }
 }
 
+/// One type per `$N` of the statement: the type the client declared in `Parse`, else the
+/// inferred one, else TEXT.
+fn reported_param_types(
+    target: &StoredStatement<PreparedStatement>,
+    inferred: &[Type],
+) -> Vec<Type> {
+    (0..target.statement.param_count)
+        .map(|idx| {
+            let declared = target.parameter_types.get(idx).cloned().flatten();
+            declared
+                .filter(|ty| *ty != Type::UNKNOWN)
+                .or_else(|| inferred.get(idx).cloned())
+                .unwrap_or(Type::TEXT)
+        })
+        .collect()
+}
+
 /// Replace each `$N` placeholder with a TYPED dummy literal for the unbound-statement
 /// Describe path (CONCEPT:MEDULLA-KG.query.describe). The result columns of a read depend only on its
 /// projection + FROM, not the param VALUES — but a degenerate placeholder like `NULL`
@@ -2058,28 +2182,30 @@ fn dummy_literal_for_param(param_oids: &[Type], idx: usize) -> &'static str {
     }
 }
 
-fn replace_placeholders_with_dummy(sql: &str, param_oids: &[Type]) -> String {
+fn replace_placeholders_with_dummy(sql: &str, param_oids: &[Type]) -> PgWireResult<String> {
     let bytes = sql.as_bytes();
-    let mut out = String::with_capacity(sql.len());
+    let mut out = Vec::with_capacity(sql.len());
     let mut i = 0usize;
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'\'' {
-            out.push('\'');
+            out.push(b'\'');
             i = copy_string_literal_body(bytes, i + 1, &mut out);
             continue;
         }
         if b == b'$' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_digit() {
             let (n, j) = parse_dollar_param_digits(bytes, i + 1);
             // `$N` is 1-based.
-            out.push_str(dummy_literal_for_param(param_oids, n.saturating_sub(1)));
+            out.extend_from_slice(
+                dummy_literal_for_param(param_oids, n.saturating_sub(1)).as_bytes(),
+            );
             i = j;
             continue;
         }
-        out.push(b as char);
+        out.push(b);
         i += 1;
     }
-    out
+    spliced_sql(out)
 }
 
 /// The PER-CONNECTION handler factory. pgwire calls `simple_query_handler()` and
@@ -2690,6 +2816,8 @@ mod tag_tests {
 
 #[cfg(test)]
 mod tests {
+    use super::{Arc, Portal, PreparedStatement, StoredStatement, Type};
+    use pgwire::messages::extendedquery::Bind;
     use {
         medulla_catalog_source_types::engine_capabilities::EngineCapabilities,
         medulla_catalog_source_types::engine_capabilities::PG_SERVER_VERSION,
@@ -2715,5 +2843,88 @@ mod tests {
             assert_eq!(reported, value, "{name}");
         }
         assert_eq!(provider.server_version, PG_SERVER_VERSION);
+    }
+
+    /// `sql` prepared with the `declared` types and bound to binary `values`.
+    fn binary_portal(
+        sql: &str,
+        declared: Vec<Option<Type>>,
+        values: Vec<Option<Vec<u8>>>,
+    ) -> Portal<PreparedStatement> {
+        let statement = PreparedStatement {
+            sql: sql.to_string(),
+            param_count: super::count_params(sql),
+            described: Arc::default(),
+        };
+        let stored = StoredStatement::new("s".to_string(), statement, declared);
+        let values = values.into_iter().map(|v| v.map(Into::into)).collect();
+        let bind = Bind::new(None, None, vec![1], values, vec![]);
+        Portal::try_new(&bind, Arc::new(stored)).unwrap()
+    }
+
+    /// The PostgreSQL binary form of a one-dimensional `text[]`.
+    fn binary_text_array(items: &[Option<&str>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend(i32::from(!items.is_empty()).to_be_bytes());
+        out.extend(i32::from(items.contains(&None)).to_be_bytes());
+        out.extend(Type::TEXT.oid().to_be_bytes());
+        if !items.is_empty() {
+            out.extend((items.len() as i32).to_be_bytes());
+            out.extend(1i32.to_be_bytes());
+        }
+        for item in items {
+            match item {
+                Some(text) => {
+                    out.extend((text.len() as i32).to_be_bytes());
+                    out.extend(text.as_bytes());
+                }
+                None => out.extend((-1i32).to_be_bytes()),
+            }
+        }
+        out
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_declared_text_array_binds_as_an_array_literal() {
+        let sql = "SELECT cardinality($1::text[])";
+        let none: &[Option<&str>] = &[];
+        for (items, expected) in [
+            (none, "SELECT cardinality(ARRAY[]::text[])"),
+            (
+                &[Some("public"), Some("o'k"), None][..],
+                "SELECT cardinality(ARRAY['public','o''k',NULL]::text[])",
+            ),
+        ] {
+            let portal = binary_portal(
+                sql,
+                vec![Some(Type::TEXT_ARRAY)],
+                vec![Some(binary_text_array(items))],
+            );
+            assert_eq!(super::substitute_params(sql, &portal).unwrap(), expected);
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_binary_text_value_is_never_read_as_a_number() {
+        let sql = "SELECT id FROM t WHERE name = $1 AND note = 'é'";
+        let expected = "SELECT id FROM t WHERE name = 'abcd' AND note = 'é'";
+        let declared = binary_portal(sql, vec![Some(Type::TEXT)], vec![Some(b"abcd".to_vec())]);
+        assert_eq!(super::substitute_params(sql, &declared).unwrap(), expected);
+
+        let described = binary_portal(sql, vec![], vec![Some(b"abcd".to_vec())]);
+        let types = super::reported_param_types(&described.statement, &[Type::TEXT]);
+        described.statement.statement.described.set(types).unwrap();
+        assert_eq!(super::substitute_params(sql, &described).unwrap(), expected);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_binary_type_without_a_decoder_is_refused_by_name() {
+        let sql = "SELECT $1";
+        let portal = binary_portal(sql, vec![Some(Type::POINT)], vec![Some(vec![0; 16])]);
+        let error = super::substitute_params(sql, &portal).unwrap_err();
+        assert!(error.to_string().contains("point"), "{error}");
     }
 }
