@@ -37,6 +37,7 @@ pub(super) fn apply(
         tenant,
         name,
         schema,
+        true,
         submitted.rows.as_slice(),
         |schema, row, alloc| build_source_cells(schema, &targets, row.as_slice(), alloc),
         |cells| medulla_storage_recovery::codec::encode_bounded(cells, "SQL source row"),

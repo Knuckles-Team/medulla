@@ -129,7 +129,8 @@ use medulla_table_catalog::secondary::{
 use medulla_table_catalog::{IndexCatalogTxnOp, PropertyGraphTxnOp, TableTxn, TxnOp};
 use medulla_table_constraints::checks::{
     force_pk_not_null, row_map, typed_cells_equal, validate_column_checks_in, validate_not_null_in,
-    validate_row_constraints_in, validate_table_checks_over_existing_in,
+    validate_row_constraints_copy_in, validate_row_constraints_in,
+    validate_table_checks_over_existing_in,
 };
 use medulla_table_constraints::coerce::coerce_cell;
 use medulla_table_constraints::foreign_key::{
@@ -564,7 +565,24 @@ impl TableStore {
     pub fn create_table(&self, schema: &TableSchema, if_not_exists: bool) -> Result<bool, String> {
         self.authority
             .maintain("create-table", &schema.name, |wtx| {
-                create_in(wtx, self.index_scope(), schema, if_not_exists)
+                create_in(wtx, self.index_scope(), schema, if_not_exists, true)
+            })
+    }
+
+    /// Record an already-validated `schema` in the catalog without re-validating its
+    /// foreign-key targets. For internal copies of a store's own schemas into an
+    /// ephemeral store (the served-read projection): the copy keeps every constraint,
+    /// and the source store validated the schemas when its DDL ran. User DDL goes
+    /// through [`Self::create_table`], whose target validation stays fail-closed
+    /// (NE-001).
+    pub fn create_table_copy(
+        &self,
+        schema: &TableSchema,
+        if_not_exists: bool,
+    ) -> Result<bool, String> {
+        self.authority
+            .maintain("create-table-copy", &schema.name, |wtx| {
+                create_in(wtx, self.index_scope(), schema, if_not_exists, false)
             })
     }
 
@@ -1339,11 +1357,28 @@ impl TableStore {
         rows: &[Vec<Value>],
     ) -> Result<Vec<Vec<Cell>>, String> {
         self.authority.maintain("insert-rows", table, |wtx| {
-            let inserted = insert_in(wtx, self.index_scope(), table, col_order, rows)?;
+            let inserted = insert_in(wtx, self.index_scope(), table, col_order, rows, true)?;
             let mut pending = deferred_fk::DeferredFkPending::default();
             pending.record_insert(&self.deferred_fk, wtx, table, &inserted)?;
             pending.finish(&self.deferred_fk, wtx, self.index_scope())?;
             Ok(inserted)
+        })
+    }
+
+    /// Record already-validated rows into an internal copy of a table (the
+    /// served-read projection, MEDULLA-ENGINE-PARITY-R008.2): the outgoing
+    /// FOREIGN KEY check is skipped — the tenant store that owns the constraint
+    /// validated these rows, and the copy may not hold the referenced table at
+    /// all (name-order copy, or a parent the caller may not read). The copy runs
+    /// no deferred-FK pass either: it enforces nothing.
+    pub fn insert_rows_copy(
+        &self,
+        table: &str,
+        col_order: &[String],
+        rows: &[Vec<Value>],
+    ) -> Result<usize, String> {
+        self.authority.maintain("insert-rows-copy", table, |wtx| {
+            Ok(insert_in(wtx, self.index_scope(), table, col_order, rows, false)?.len())
         })
     }
 
@@ -2480,7 +2515,7 @@ fn apply_txn_op_tracked(
             col_order,
             rows,
         } => {
-            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows)?;
+            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows, true)?;
             pending.record_insert(deferred_fk, wtx, table, &inserted)?;
             if let Some(schema) = get_schema_in(wtx, table)? {
                 accum.inserted(table, &schema, &inserted);
@@ -2532,7 +2567,7 @@ fn apply_txn_op_recording(
             col_order,
             rows,
         } => {
-            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows)?;
+            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows, true)?;
             pending.record_insert(deferred_fk, wtx, table, &inserted)?;
             Ok(inserted.len())
         }
@@ -2615,7 +2650,7 @@ fn apply_txn_op(wtx: &SqlWrite<'_>, tenant_scope: &str, op: &TxnOp) -> Result<us
             table,
             col_order,
             rows,
-        } => Ok(insert_in(wtx, tenant_scope, table, col_order, rows)?.len()),
+        } => Ok(insert_in(wtx, tenant_scope, table, col_order, rows, true)?.len()),
         TxnOp::Update {
             table,
             set,
@@ -2779,7 +2814,7 @@ fn apply_txn_op_create_table(
     schema: &TableSchema,
     if_not_exists: bool,
 ) -> Result<usize, String> {
-    create_in(wtx, tenant_scope, schema, if_not_exists)?;
+    create_in(wtx, tenant_scope, schema, if_not_exists, true)?;
     Ok(0)
 }
 
@@ -3586,6 +3621,7 @@ fn create_in(
     tenant_scope: &str,
     schema: &TableSchema,
     if_not_exists: bool,
+    validate_fk_targets: bool,
 ) -> Result<bool, String> {
     schema.validate()?;
     property_graph_persist::ensure_relation_name_free_in(wtx, &schema.name)?;
@@ -3597,25 +3633,33 @@ fn create_in(
     }
     let mut schema = schema.clone();
     force_pk_not_null(&mut schema);
-    for c in schema.constraints().to_vec() {
-        if let TableConstraint::ForeignKey {
-            columns,
-            ref_table,
-            ref_columns,
-            on_delete,
-            on_update,
-            ..
-        } = &c
-        {
-            validate_fk_target_in(
-                wtx,
-                &schema,
+    // A caller that copies an already-validated schema into an ephemeral store (the
+    // served-read projection, MEDULLA-ENGINE-PARITY-R008.2) sets `validate_fk_targets`
+    // to false: the copy keeps every constraint, but re-validating an FK target against a
+    // store that is still being filled would refuse a table whose parent sorts after it
+    // (or whose parent the caller may not see at all). User DDL keeps the fail-closed
+    // validation (NE-001).
+    if validate_fk_targets {
+        for c in schema.constraints().to_vec() {
+            if let TableConstraint::ForeignKey {
                 columns,
                 ref_table,
                 ref_columns,
-                *on_delete,
-                *on_update,
-            )?;
+                on_delete,
+                on_update,
+                ..
+            } = &c
+            {
+                validate_fk_target_in(
+                    wtx,
+                    &schema,
+                    columns,
+                    ref_table,
+                    ref_columns,
+                    *on_delete,
+                    *on_update,
+                )?;
+            }
         }
     }
     let schema = &schema;
@@ -4570,6 +4614,7 @@ fn insert_in(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
+    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     insert_in_at(
         wtx,
@@ -4578,6 +4623,7 @@ fn insert_in(
         table,
         col_order,
         rows,
+        fk_check,
     )
 }
 
@@ -4590,6 +4636,7 @@ fn insert_in_at(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
+    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     if rows.len() > MAX_SQL_SCAN_ROWS {
         return Err(format!(
@@ -4612,7 +4659,7 @@ fn insert_in_at(
             &schema,
         );
     }
-    insert_plain_in(wtx, tenant_scope, table, col_order, rows)
+    insert_plain_in(wtx, tenant_scope, table, col_order, rows, fk_check)
 }
 
 /// `INSERT` without trigger handling (MEDULLA-ENGINE-PARITY-R012.1 runs triggers
@@ -4623,6 +4670,7 @@ fn insert_plain_in(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
+    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     if rows.len() > MAX_SQL_SCAN_ROWS {
         return Err(format!(
@@ -4641,6 +4689,7 @@ fn insert_plain_in(
         tenant_scope,
         table,
         schema,
+        fk_check,
         rows,
         |schema, row, alloc| build_insert_cells(schema, col_order, &targets, row, alloc),
         |cells| rmp_serde::to_vec_named(cells).map_err(|e| format!("encode row: {e}")),

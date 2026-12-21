@@ -11,6 +11,7 @@ pub(super) fn insert_rows_in<T, F, E>(
     tenant_scope: &str,
     table: &str,
     schema: TableSchema,
+    fk_check: bool,
     rows: &[T],
     mut build: F,
     mut encode: E,
@@ -69,8 +70,15 @@ where
             .map(|(offset, cells)| (first_rowid + offset as u64, cells.as_slice())),
     )?;
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — table-level CHECK + outgoing FOREIGN KEY per inserted row.
+    // An internal copy (the served-read projection) skips the FOREIGN KEY leg:
+    // the rows were validated by the tenant store, and the copy may not hold the
+    // referenced table at all.
     for cells in &inserted {
-        validate_row_constraints_in(wtx, &schema, cells)?;
+        if fk_check {
+            validate_row_constraints_in(wtx, &schema, cells)?;
+        } else {
+            validate_row_constraints_copy_in(&schema, cells)?;
+        }
     }
     Ok(inserted)
 }

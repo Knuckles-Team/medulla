@@ -2207,7 +2207,11 @@ fn fill_table(
     let triggers = schema.triggers().to_vec();
     let mut bare = schema.clone();
     bare.triggers_mut().clear();
-    store.create_table(&bare, true)?;
+    // The copy keeps every constraint but skips the FK-target existence check: the
+    // tables are copied in name order, so a child whose parent sorts after it would
+    // otherwise be refused against the still-empty projection, and a parent the
+    // caller may not see is not the child's problem in a read-only copy.
+    store.create_table_copy(&bare, true)?;
     if !rows.is_empty() {
         let col_order: Vec<String> = schema
             .columns()
@@ -2218,7 +2222,9 @@ fn fill_table(
             .iter()
             .map(|row| row.iter().map(Cell::to_json).collect())
             .collect();
-        store.insert_rows(name, &col_order, &values)?;
+        // The rows carry the same foreign-key skip as the copy above: a child row
+        // whose parent is not part of the projection must not refuse the read.
+        store.insert_rows_copy(name, &col_order, &values)?;
     }
     // The projection holds only the rows the caller may see, so each ordinary index of
     // the table is built over those rows under the projection's own scope; a read then
