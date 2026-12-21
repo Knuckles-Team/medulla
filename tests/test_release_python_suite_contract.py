@@ -262,7 +262,7 @@ def _cargo_commands(script: str) -> tuple[str, ...]:
     return tuple(
         line.strip()
         for line in script.splitlines()
-        if "cargo test " in line or "cargo build " in line
+        if any(f"cargo {verb} " in line for verb in ("test", "nextest", "build"))
     )
 
 
@@ -585,7 +585,22 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
             "release tag)"
         ): (
             (
-                "python3 scripts/cargo_test_rescue.py cargo test --locked "
+                "cargo nextest run --locked "
+                "--workspace --exclude medulla-types "
+                "--exclude medulla-core --exclude medulla-compute "
+                "--exclude medulla-storage --exclude medulla-storage-tests "
+                "--exclude medulla-tts-piper "
+                "--exclude medulla-numeric --exclude medulla-pyengine "
+                "--all-features --no-fail-fast -E 'not test(=blob::s3::tests::"
+                "a_chunk_round_trips_through_a_live_object_store)'"
+            ),
+        ),
+        (
+            "Doc tests (every other workspace crate, all features; push to main / "
+            "release tag)"
+        ): (
+            (
+                "python3 scripts/cargo_test_rescue.py cargo test --locked --doc "
                 "--workspace --exclude medulla-types "
                 "--exclude medulla-core --exclude medulla-compute "
                 "--exclude medulla-storage --exclude medulla-storage-tests "
@@ -632,6 +647,10 @@ CACHE_STEP_CONDITIONS = {
     ),
     (
         "Test (every other workspace crate, all features; push to main / release tag)"
+    ): "github.job == 'gates-crates' && github.event_name != 'pull_request'",
+    (
+        "Doc tests (every other workspace crate, all features; push to main / "
+        "release tag)"
     ): "github.job == 'gates-crates' && github.event_name != 'pull_request'",
 }
 

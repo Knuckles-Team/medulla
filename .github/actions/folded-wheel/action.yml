@@ -117,6 +117,14 @@ runs:
       shell: bash
       run: bash scripts/build_release_server.sh
 
+    # One codegen unit per crate exhausts the 16 GiB hosted Windows runner
+    # (LLVM "out of memory" in medulla-kernel at four jobs, 2026-12-21). Both
+    # passes and the numeric kernel read this, so a reproduction pair stays equal.
+    - name: Bound the Windows compiler memory
+      if: ${{ runner.os == 'Windows' }}
+      shell: bash
+      run: echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+
     # The base wheel is the medulla-pyengine PyO3 crate (`medulla.engine`) plus
     # the pure-Python package, selected by `[tool.maturin] manifest-path` in
     # pyproject.toml.

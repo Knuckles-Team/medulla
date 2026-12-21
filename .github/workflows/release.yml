@@ -178,7 +178,7 @@ jobs:
           - name: windows-x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
-            jobs: 4
+            jobs: 2
             timeout: 300
           - name: macos-aarch64
             runner: macos-15
@@ -326,7 +326,7 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             maturin_args: ""
-            jobs: 4
+            jobs: 2
           # macOS is best-effort: a runner-image or toolchain regression on a
           # platform nothing in this fleet deploys to must not withhold the
           # Linux and Windows wheels, which ARE the supported install targets.

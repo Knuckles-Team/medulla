@@ -813,7 +813,7 @@ jobs:
         run: cargo nextest run --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast -E 'not test(=blob::s3::tests::a_chunk_round_trips_through_a_live_object_store)'
       - name: Doc tests (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
-        run: cargo test --locked --doc --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked --doc --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
       - name: Test (pyo3 crates, every feature except python)
         if: github.job == 'gates-pyo3'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-numeric -p medulla-pyengine --features medulla-numeric/analytics,medulla-numeric/contract,medulla-numeric/complex,medulla-numeric/decision,medulla-numeric/motif,medulla-numeric/evaluate,medulla-pyengine/security,medulla-pyengine/ml-pipeline,medulla-pyengine/reasoning,medulla-pyengine/query,medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,medulla-pyengine/statechart,medulla-pyengine/finance --no-fail-fast
@@ -1519,13 +1519,20 @@ jobs:
       MEDULLA_WHEEL_MATURIN_ARGS: ""
       MEDULLA_WHEEL_JOBS_ARG: ${{ matrix.jobs && format('--jobs {0}', matrix.jobs) || '' }}
       MEDULLA_WHEEL_MANYLINUX: ${{ startsWith(matrix.target, 'x86_64-unknown-linux') && '2_28' || (startsWith(matrix.target, 'aarch64-unknown-linux') && '2_28' || 'auto') }}
+      # The server build has no --jobs of its own.
+      CARGO_BUILD_JOBS: ${{ matrix.jobs }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: linux-x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, jobs: 4}
+          # The fat-LTO server link outgrows a 16 GiB hosted runner, so this leg
+          # uses the release runner group like the dev wheel (MEDULLA-CONTRACT-R074.10).
+          - name: linux-x86_64
+            runner: {group: eg-release-recovery, labels: [self-hosted, linux, x64]}
+            target: x86_64-unknown-linux-gnu
+            jobs: 2
           - {name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, jobs: 2}
-          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 4}
+          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 2}
           - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 2}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1688,7 +1695,7 @@ jobs:
           # compiling medulla-isolation at four jobs, measured 2026-12-20) and
           # the fleet has no self-hosted Windows runner. A failed leg leaves the
           # run green without that platform's wheel.
-          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 4, optional: true}
+          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 2, optional: true}
           # macOS is best-effort like the release matrix: a runner-image or
           # toolchain regression on a platform this fleet does not deploy to
           # must not withhold the Linux wheels, which ARE the supported
