@@ -64,13 +64,35 @@ pub fn strip_pg_catalog_fn_qualifier(sql: &str) -> String {
     // MEDULLA-DURABLE-KERNEL-R035.2: the dump client's PostgreSQL type spellings
     // (`unnest('{…}'::oid[])`, `::oid`/`::reg*`/`::"char"` casts, `= '{…}'` array
     // comparisons) are normalized in the same pass, so a statement that classifies
-    // also plans. The normalization only fires for a statement that references
-    // `pg_catalog`: an ordinary query is never rewritten, so a user's own
+    // also plans. The normalization only fires for a statement that reads the system
+    // catalog, qualified or bare: an ordinary query is never rewritten, so a user's own
     // `WHERE meta = '{1,2}'` string comparison keeps its meaning.
-    if bare.to_ascii_lowercase().contains("pg_catalog") {
+    if reads_system_catalog(&bare) {
         return normalize_pg_dump_literals(&bare);
     }
     bare
+}
+
+/// Whether `sql` names `pg_catalog`, or reads a `pg_*` relation by its bare name (the
+/// spelling `pg_dump` uses once it has cleared its search path). PostgreSQL reserves the
+/// `pg_` prefix for the system, so a user relation never matches.
+fn reads_system_catalog(sql: &str) -> bool {
+    let lower = sql.to_ascii_lowercase();
+    if lower.contains("pg_catalog") {
+        return true;
+    }
+    let spans = quoted_spans(sql);
+    ["from", "join"].iter().any(|keyword| {
+        lower.match_indices(keyword).any(|(at, _)| {
+            let after = &lower[at + keyword.len()..];
+            let relation = after.trim_start();
+            let starts_word = !lower[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+            starts_word
+                && relation.len() < after.len()
+                && relation.starts_with("pg_")
+                && !inside_span(&spans, at)
+        })
+    })
 }
 
 fn strip_qualifiers(sql: &str) -> String {
@@ -831,6 +853,22 @@ mod tests {
             ),
             "SELECT pg_get_constraintdef(c.oid) FROM pg_catalog.pg_constraint c"
         );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_bare_catalog_relation_loses_its_pg_only_casts() {
+        assert_eq!(
+            strip_pg_catalog_fn_qualifier("SELECT oid, oprcode::oid AS oprcode FROM pg_operator"),
+            "SELECT oid, oprcode AS oprcode FROM pg_operator"
+        );
+        for own in [
+            "SELECT * FROM notes WHERE meta = '{1,2}'",
+            "SELECT * FROM notes WHERE meta = '{1,2}' AND body = 'read from pg_class'",
+            "SELECT pg_note FROM notes WHERE meta = '{1,2}'",
+        ] {
+            assert_eq!(strip_pg_catalog_fn_qualifier(own), own);
+        }
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R035.2
