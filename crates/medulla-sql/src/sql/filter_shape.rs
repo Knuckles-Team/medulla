@@ -170,7 +170,7 @@ mod tests {
             Field::new("id", DataType::Int64, true),
             Field::new("body", DataType::Utf8, true),
         ]));
-        let table = MemTable::try_new(schema, vec![]).unwrap();
+        let table = MemTable::try_new(schema, vec![vec![]]).unwrap();
         let ctx = SessionContext::new();
         ctx.register_table("docs".to_string(), Arc::new(table))
             .unwrap();

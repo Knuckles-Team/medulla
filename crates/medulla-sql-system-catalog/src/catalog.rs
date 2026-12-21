@@ -2996,7 +2996,7 @@ impl TableFunctionImpl for PgOptionsToTableFunc {
             Field::new("option_name", DataType::Utf8, false),
             Field::new("option_value", DataType::Utf8, false),
         ]));
-        let mem = MemTable::try_new(schema, vec![])?;
+        let mem = MemTable::try_new(schema, vec![vec![]])?;
         Ok(Arc::new(mem))
     }
 }
