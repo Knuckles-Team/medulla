@@ -5,6 +5,7 @@
 //! back as plain text; the catalog assembly is `medulla_plan::postgres_catalog`. Errors carry no
 //! DSN.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
@@ -101,7 +102,40 @@ async fn rows(
     tokio::time::timeout(READ_TIMEOUT, query.fetch_all(pool))
         .await
         .map_err(|_| "federation: postgres catalog read timed out".to_string())?
-        .map_err(|_| "federation: postgres catalog read failed".to_string())
+        // The server's own answer travels with the refusal: a catalog read that
+        // fails names the statement the server refused and why (MEDULLA-DURABLE-KERNEL-R035.2).
+        .map_err(|e| format!("federation: postgres catalog read failed: {e}"))
+}
+
+/// A read whose query names no parameters — the scope binding of [`rows`] is the
+/// only parameter those queries carry.
+async fn rows_unbound(pool: &PgPool, sql: &str) -> Result<Vec<sqlx::postgres::PgRow>, String> {
+    let query = sqlx::query(sqlx::AssertSqlSafe(sql.to_string()));
+    tokio::time::timeout(READ_TIMEOUT, query.fetch_all(pool))
+        .await
+        .map_err(|_| "federation: postgres catalog read timed out".to_string())?
+        .map_err(|e| format!("federation: postgres catalog read failed: {e}"))
+}
+
+/// The text form of a pg `int2[]` (`{1,2}`): a real server's array answers it
+/// through `::text`, the catalog column that stores the key answers it as text.
+fn pg_int2_array(literal: &str) -> Result<Vec<i32>, String> {
+    let trimmed = literal.trim();
+    let inner = trimmed
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+        .ok_or_else(|| "federation: postgres catalog column undecodable".to_string())?;
+    if inner.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    inner
+        .split(',')
+        .map(|part| {
+            part.trim()
+                .parse::<i32>()
+                .map_err(|_| "federation: postgres catalog column undecodable".to_string())
+        })
+        .collect()
 }
 
 fn text(row: &sqlx::postgres::PgRow, index: usize) -> Result<String, String> {
@@ -205,37 +239,80 @@ async fn read_with(pool: &PgPool, schemas: &[String]) -> Result<PgCatalogRows, S
             column: text(&row, 4)?,
         });
     }
+    // Foreign keys: the constraint rows and the column names are read as plain
+    // text and joined here. The unnest-with-ordinality form a previous read sent
+    // is a PostgreSQL planner feature the engine serving its own catalog does not
+    // have, and `::text` over `conkey`/`confkey` answers the same `{1,2}` literal
+    // from a real server's int2[] and from the engine's text column
+    // (MEDULLA-DURABLE-KERNEL-R035.2).
+    let mut attributes: HashMap<(String, i32), String> = HashMap::new();
+    for row in rows_unbound(
+        pool,
+        "SELECT attrelid::text, attnum::text, attname::text FROM pg_attribute WHERE attnum > 0",
+    )
+    .await?
+    {
+        let relation = text(&row, 0)?;
+        let number: i32 = text(&row, 1)?
+            .parse()
+            .map_err(|_| "federation: postgres catalog column undecodable".to_string())?;
+        attributes.insert((relation, number), text(&row, 2)?);
+    }
     for row in rows(
         pool,
         &format!(
-            "SELECT ns.nspname::text, cl.relname::text, c.conname::text, a.attname::text, \
-             fns.nspname::text, fcl.relname::text, fa.attname::text \
+            "SELECT ns.nspname::text, cl.relname::text, c.conname::text, \
+             c.conrelid::text, c.confrelid::text, c.conkey::text, c.confkey::text, \
+             fns.nspname::text, fcl.relname::text \
              FROM pg_constraint c \
              JOIN pg_class cl ON cl.oid = c.conrelid \
              JOIN pg_namespace ns ON ns.oid = cl.relnamespace \
              JOIN pg_class fcl ON fcl.oid = c.confrelid \
              JOIN pg_namespace fns ON fns.oid = fcl.relnamespace \
-             CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY \
-               AS k(attnum, fattnum, ord) \
-             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum \
-             JOIN pg_attribute fa ON fa.attrelid = c.confrelid AND fa.attnum = k.fattnum \
              WHERE c.contype = 'f' AND {} \
-             ORDER BY ns.nspname, cl.relname, c.conname, k.ord",
+             ORDER BY 1, 2, 3",
             scope("ns.nspname::text")
         ),
         schemas,
     )
     .await?
     {
-        out.foreign_keys.push(PgForeignKeyColumn {
-            schema: text(&row, 0)?,
-            table: text(&row, 1)?,
-            constraint: text(&row, 2)?,
-            column: text(&row, 3)?,
-            referenced_schema: text(&row, 4)?,
-            referenced_table: text(&row, 5)?,
-            referenced_column: text(&row, 6)?,
-        });
+        let schema = text(&row, 0)?;
+        let table = text(&row, 1)?;
+        let constraint = text(&row, 2)?;
+        let referencing = text(&row, 3)?;
+        let referenced = text(&row, 4)?;
+        let keys = pg_int2_array(&text(&row, 5)?)?;
+        let referenced_keys = pg_int2_array(&text(&row, 6)?)?;
+        if keys.len() != referenced_keys.len() {
+            return Err(format!(
+                "federation: postgres catalog column undecodable: foreign key {} has {} referencing and {} referenced key columns",
+                constraint,
+                keys.len(),
+                referenced_keys.len()
+            ));
+        }
+        let referenced_schema = text(&row, 7)?;
+        let referenced_table = text(&row, 8)?;
+        for (attnum, fattnum) in keys.iter().zip(&referenced_keys) {
+            let column = attributes
+                .get(&(referencing.clone(), *attnum))
+                .cloned()
+                .ok_or_else(|| "federation: postgres catalog column undecodable".to_string())?;
+            let referenced_column = attributes
+                .get(&(referenced.clone(), *fattnum))
+                .cloned()
+                .ok_or_else(|| "federation: postgres catalog column undecodable".to_string())?;
+            out.foreign_keys.push(PgForeignKeyColumn {
+                schema: schema.clone(),
+                table: table.clone(),
+                constraint: constraint.clone(),
+                column,
+                referenced_schema: referenced_schema.clone(),
+                referenced_table: referenced_table.clone(),
+                referenced_column,
+            });
+        }
     }
     for row in rows(
         pool,
@@ -278,5 +355,16 @@ mod tests {
         assert!(filter.contains("cardinality($1::text[]) = 0"));
         assert!(filter.contains("'pg_catalog'"));
         assert!(filter.contains("s = ANY($1::text[])"));
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn the_key_array_answers_the_pg_text_form_and_refuses_other_shapes() {
+        assert_eq!(pg_int2_array("{1,2}").unwrap(), vec![1, 2]);
+        assert_eq!(pg_int2_array(" { 1 , 2 } ").unwrap(), vec![1, 2]);
+        assert_eq!(pg_int2_array("{}").unwrap(), Vec::<i32>::new());
+        assert!(pg_int2_array("1,2").is_err());
+        assert!(pg_int2_array("{1,x}").is_err());
+        assert!(pg_int2_array("").is_err());
     }
 }
