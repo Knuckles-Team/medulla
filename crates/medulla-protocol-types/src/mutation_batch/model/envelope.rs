@@ -630,9 +630,9 @@ fn digest_operations(
                 // A method embeds `serde_json::Value` fields that keep insertion order under
                 // `preserve_order`; the canonical value sorts them so a retry whose client wrote
                 // nested keys in another order is a replay, not a conflict.
-                rmp_serde::to_vec_named(
-                    &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
-                )
+                rmp_serde::to_vec_named(&medulla_types_contract::contract::canonical_value_of(
+                    normalized.as_ref(),
+                )?)
                 .map_err(|e| e.to_string())?
             }
             OperationByteForm::DirectMsgpack => {
