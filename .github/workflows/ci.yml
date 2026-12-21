@@ -2404,6 +2404,41 @@ jobs:
         uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2
         with:
           tool: nextest
+      # The warm target outlives jobs and runs. cyclonedds-rust-sys reuses a
+      # cached C build when it finds a ddsc library by name alone, but a bare
+      # tree is not a usable one: the ABI probe compiles against the generated
+      # dds/export.h, and the test binaries load the versioned libddsc.so.11.
+      # An interrupted build leaves a tree with a dangling libddsc.so symlink
+      # and no generated headers; every later run then reuses that tree and
+      # fails — at the probe when the build script reruns, at the dynamic
+      # loader when the cached link flags are replayed. Drop incomplete units
+      # before the build so the build script rebuilds them from source.
+      - name: Drop incomplete CycloneDDS build units (warm target)
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          target="${CARGO_TARGET_DIR:-target}"
+          shopt -s nullglob
+          dropped=0
+          for unit in "$target"/*/build/cyclonedds-rust-sys/*/ "$target"/*/build/cyclonedds-rust-sys-*/; do
+            tree="${unit}out/cyclonedds-build"
+            [ -d "$tree" ] || continue
+            header="$(find "$tree" -path '*/include/dds/export.h' -print -quit 2>/dev/null || true)"
+            library=""
+            while IFS= read -r -d '' candidate; do
+              if [ -e "$candidate" ]; then
+                library="$candidate"
+                break
+              fi
+            done < <(find "$tree" \( -name 'libddsc.so*' -o -name 'libddsc.dylib' -o -name 'libddsc.a' -o -name 'ddsc.dll' -o -name 'ddsc.lib' \) -print0 2>/dev/null)
+            if [ -n "$header" ] && [ -n "$library" ]; then
+              continue
+            fi
+            echo "dropping incomplete CycloneDDS build unit: $unit (header=${header:-none}, library=${library:-none})"
+            rm -rf "$unit"
+            dropped=$((dropped + 1))
+          done
+          echo "cyclonedds cache hygiene: $dropped incomplete unit(s) dropped"
       - name: Clippy and nextest on the affected crates
         env:
           RUN: ${{ matrix.run }}
