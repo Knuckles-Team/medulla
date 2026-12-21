@@ -570,7 +570,10 @@ fn validate_projection_wakeup(
     if wakeup.validate().is_err() || wakeup.operation_count as usize != batch.operations.len() {
         return Err(());
     }
-    let operations = rmp_serde::to_vec_named(&batch.operations).map_err(|_| ())?;
+    // The producer's one encoding: any other form of the same operations never matches.
+    let operations =
+        medulla_kernel::projection_wakeup::canonical_operations_bytes(&batch.operations)
+            .map_err(|_| ())?;
     if hex::encode(Sha256::digest(operations)) != wakeup.operations_sha256 {
         return Err(());
     }

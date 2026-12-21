@@ -286,10 +286,7 @@ async fn documents(
         .await;
     for index in 0..count {
         let props = serde_json::json!({"type": "Document", "text": format!("document {index}")});
-        core.add_node(
-            format!("doc-{index}"),
-            rmp_serde::to_vec_named(&props).unwrap(),
-        );
+        h.seed_node(graph, &format!("doc-{index}"), props).await;
     }
     core
 }
@@ -378,6 +375,7 @@ async fn monitor_update_schedules_one_plan() {
 }
 
 const REFUSAL_GRAPH: &str = "drift-l3-refusals";
+const BATCHED_GRAPH: &str = "drift-batched-graph";
 const RECEIPT_GRAPH: &str = "drift-l3-receipt";
 
 fn generations_of(tenant: &str, graph: &str) -> Vec<(String, u64)> {
@@ -540,9 +538,117 @@ async fn signal_premises_and_refresh_receipt() {
     assert_eq!(recorded["type"], "DriftRefreshReceipt");
     assert!(generations_of(&tenant, RECEIPT_GRAPH).contains(&("1".to_string(), 2)));
 
+    // The new embeddings committed in that batch: the durable image holds each one, and the
+    // serving projection stands at the durable version.
+    let persistence = h.state.read().await.persistence.clone().unwrap();
+    let (durable, version) = persistence
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(RECEIPT_GRAPH))
+        .await
+        .unwrap()
+        .expect("the graph is durable");
+    assert_eq!(durable.semantic_store.len(), 5);
+    assert_eq!(core.version(), version);
+    for index in 0..5 {
+        let id = format!("doc-{index}");
+        let stored = durable.semantic_store.get_embedding(&id);
+        assert!(stored.is_some(), "{id} has no durable embedding");
+        assert_eq!(stored, core.semantic_store.read().get_embedding(&id));
+    }
+
     // A second refresh answers the stored receipt and embeds nothing.
     let embedded = core.semantic_store.read().len();
     let again = refresh(&h, RECEIPT_GRAPH, &plan.plan_digest).await.unwrap();
     assert_eq!(again, receipt);
     assert_eq!(core.semantic_store.read().len(), embedded);
+}
+
+/// Verifies MEDULLA-DECISION-ENGINE-R174.8.4: a refresh larger than one batch commits its
+/// embeddings first, in bounded durable batches. One that stops between them leaves no receipt
+/// and no moved shard, and the same plan then runs to its receipt.
+// spec: MEDULLA-DECISION-ENGINE-R174.8.4
+#[tokio::test]
+async fn an_interrupted_multi_batch_refresh_runs_again() {
+    use medulla_h_decide_base::decide::embedding_commit::test_fault::{Fault, FAULT};
+    use medulla_h_decide_base::decide::embedding_commit::BatchLimit;
+    assert!(install() || discover_signals().is_some());
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let ledger = tempfile::tempdir().unwrap();
+    with_ledger_for(&h, ledger.path(), BATCHED_GRAPH).await;
+    let tenant = served_tenant();
+    grow_vocabulary(BATCHED_GRAPH, &tenant, &[1, 2], &[1]);
+    let core = documents(&h, BATCHED_GRAPH, 5).await;
+    register_policy(&h, BATCHED_GRAPH, 4096).await.unwrap();
+    evaluate_in(&h, "decider", BATCHED_GRAPH, RefreshPriority::Downtime)
+        .await
+        .unwrap();
+    let plan = evaluate_in(&h, "decider", BATCHED_GRAPH, RefreshPriority::Downtime)
+        .await
+        .unwrap()
+        .scheduled
+        .expect("one firing shard schedules a plan");
+    let before = generations_of(&tenant, BATCHED_GRAPH);
+    let persistence = h.state.read().await.persistence.clone().unwrap();
+    let durable = || async {
+        persistence
+            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(BATCHED_GRAPH))
+            .await
+            .unwrap()
+            .expect("the graph is durable")
+    };
+    let limit = BatchLimit {
+        rows: 2,
+        bytes: usize::MAX,
+    };
+
+    // The second of three embedding batches fails.
+    let interrupted = FAULT
+        .scope(
+            Fault {
+                limit,
+                fail_after: Some(1),
+            },
+            refresh(&h, BATCHED_GRAPH, &plan.plan_digest),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        interrupted.contains("injected drift-embeddings failure"),
+        "{interrupted}"
+    );
+    let (image, version) = durable().await;
+    assert_eq!(image.semantic_store.len(), 2, "the first batch is durable");
+    assert_eq!(core.semantic_store.read().len(), 2, "and it is served");
+    assert_eq!(core.version(), version);
+    let receipt_node = drift_refresh_receipt_node_id(&plan.plan_digest);
+    assert!(core.get_node_properties(&receipt_node).is_none());
+    assert!(core
+        .get_node_properties(&shard_generation_node_id(BATCHED_GRAPH, 1))
+        .is_none());
+    assert_eq!(generations_of(&tenant, BATCHED_GRAPH), before);
+
+    // The same plan runs again, still over several batches.
+    let receipt = FAULT
+        .scope(
+            Fault {
+                limit,
+                fail_after: None,
+            },
+            refresh(&h, BATCHED_GRAPH, &plan.plan_digest),
+        )
+        .await
+        .unwrap();
+    assert_eq!(receipt.reembedded_nodes, 5);
+    assert_eq!(receipt.shards[0].generation_after, 2);
+    let (image, version) = durable().await;
+    assert_eq!(image.semantic_store.len(), 5);
+    assert_eq!(core.version(), version);
+    for index in 0..5 {
+        let id = format!("doc-{index}");
+        assert_eq!(
+            image.semantic_store.get_embedding(&id),
+            core.semantic_store.read().get_embedding(&id)
+        );
+    }
+    assert!(image.nodes.iter().any(|(id, _)| *id == receipt_node));
+    assert!(generations_of(&tenant, BATCHED_GRAPH).contains(&("1".to_string(), 2)));
 }

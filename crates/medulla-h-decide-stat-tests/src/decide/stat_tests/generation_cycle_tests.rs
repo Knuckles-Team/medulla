@@ -67,6 +67,8 @@ use {
 };
 
 #[cfg(test)]
+use medulla_h_decide_base::decide::embedding_commit::EmbeddingCommits;
+#[cfg(test)]
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 #[cfg(test)]
 use medulla_h_decide_base::decide::stat_generation::Generations;
@@ -128,12 +130,19 @@ async fn two_graphs(h: &Harness) {
         ]
     });
     graph_with(h, ACTIVE, "1", 8, rows.collect()).await;
-    let core = graph_with(h, SHADOW, "2", SHADOW_DIMS, Vec::new()).await;
-    for index in 0..SHADOW_NODES {
+    shadow_graph(h).await;
+}
+
+/// The shadow generation: its nodes durable, and not yet embedded.
+#[cfg(test)]
+async fn shadow_graph(h: &Harness) {
+    graph_with(h, SHADOW, "2", SHADOW_DIMS, Vec::new()).await;
+    let nodes = (0..SHADOW_NODES).map(|index| {
         let id = text_of(index);
         let props = json!({"type": "Doc", "text": id});
-        core.add_node(id, rmp_serde::to_vec_named(&props).unwrap());
-    }
+        (id, props)
+    });
+    h.seed_nodes(SHADOW, nodes.collect()).await;
 }
 
 /// The judged runs the receipt replays, each query embedded in both spaces.
@@ -311,9 +320,13 @@ async fn cycle_publishes_reembeds_evaluates_and_activates() {
 /// Verifies MEDULLA-DECISION-ENGINE-R174.2: a resumed cycle embeds each node
 /// once and activates once.
 // spec: MEDULLA-DECISION-ENGINE-R174.2
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn resume_activates_once() {
+    #[cfg(any(feature = "security", feature = "raft"))]
+    let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let ledger = tempfile::tempdir().unwrap();
+    with_ledger(&h, ledger.path()).await;
     two_graphs(&h).await;
     let items = judged_items(&h).await;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
@@ -339,11 +352,13 @@ async fn resume_activates_once() {
         defect_triage: None,
     };
     let embedder = Counting(AtomicUsize::new(0));
+    let commits = EmbeddingCommits::new(&h.state, &verified, 1).unwrap();
     let run = CycleRun {
         ctx: &ctx,
         reader: &reader,
         gens: &gens,
         embedder: &embedder,
+        commits: &commits,
         index: None,
         tenant: &served_scope(),
         lease_id: None,
@@ -352,7 +367,9 @@ async fn resume_activates_once() {
     let request = request(items, Some(1));
     let mut states = Vec::new();
     for _ in 0..6 {
-        let LearningRecorded::Cycle(job) = run_cycle(&run, &request).unwrap() else {
+        let LearningRecorded::Cycle(job) =
+            tokio::task::block_in_place(|| run_cycle(&run, &request)).unwrap()
+        else {
             panic!("a cycle answers with its job");
         };
         states.push(job.cycle.state());
@@ -378,6 +395,65 @@ async fn resume_activates_once() {
         pointer_rows(&h).await,
         vec![vec![json!("activated"), json!(true)]]
     );
+}
+
+/// Verifies MEDULLA-DECISION-ENGINE-R174.2: the embeddings of a cycle are in the durable
+/// graph. A store reopened from its directory holds every one, at the version the serving
+/// graph stood at.
+// spec: MEDULLA-DECISION-ENGINE-R174.2
+#[tokio::test]
+async fn reembedded_vectors_survive_a_reopen() {
+    #[cfg(any(feature = "security", feature = "raft"))]
+    let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let ledger = tempfile::tempdir().unwrap();
+    let backend = with_ledger(&h, ledger.path()).await;
+    two_graphs(&h).await;
+    let items = judged_items(&h).await;
+    let served = h
+        .state
+        .read()
+        .await
+        .registry
+        .get(SHADOW)
+        .unwrap()
+        .core
+        .clone();
+
+    // One batch: the checkpoint names 256 nodes, and exactly those are durable.
+    let first = cycle(&h, &request(items.clone(), Some(1))).await.unwrap();
+    assert_eq!(first.next_node, 256);
+    let shadow = medulla_kernel::persist::sanitize(SHADOW);
+    let (durable, version) = backend
+        .read_authoritative_graph_snapshot(&shadow)
+        .await
+        .unwrap()
+        .expect("the shadow graph is durable");
+    assert_eq!(durable.semantic_store.len(), 256);
+    assert_eq!(served.version(), version);
+
+    let done = cycle(&h, &request(items, None)).await.unwrap();
+    assert_eq!(done.cycle.state(), GenerationCycleState::Activated);
+    let served_version = served.version();
+
+    // The store is closed with its last reference and opened again from its directory.
+    drop(h);
+    drop(backend);
+    let reopened =
+        RedbBackend::open_with_shards(ledger.path().to_str().unwrap().to_string(), 16, 1).unwrap();
+    let (durable, version) = reopened
+        .read_authoritative_graph_snapshot(&shadow)
+        .await
+        .unwrap()
+        .expect("the shadow graph is durable");
+    assert_eq!(version, served_version);
+    assert_eq!(durable.semantic_store.len(), SHADOW_NODES);
+    for index in [0, 255, 256, SHADOW_NODES - 1] {
+        let id = text_of(index);
+        let stored = durable.semantic_store.get_embedding(&id);
+        assert!(stored.is_some(), "{id} has no durable embedding");
+        assert_eq!(stored, served.semantic_store.read().get_embedding(&id));
+    }
 }
 
 /// Verifies MEDULLA-DECISION-ENGINE-R174.3: a submitted cycle creates its job
@@ -513,7 +589,7 @@ impl Reembedder for MovesPointer<'_> {
 /// Verifies MEDULLA-DECISION-ENGINE-R174.4: each refusal returns its code and
 /// leaves the active pointer unchanged.
 // spec: MEDULLA-DECISION-ENGINE-R174.4
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn refusal_codes() {
     #[cfg(any(feature = "security", feature = "raft"))]
     let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
@@ -589,11 +665,13 @@ async fn refusal_codes() {
         defect_triage: None,
     };
     let embedder = MovesPointer(&h.store);
+    let commits = EmbeddingCommits::new(&h.state, &verified, 1).unwrap();
     let run = CycleRun {
         ctx: &ctx,
         reader: &reader,
         gens: &gens,
         embedder: &embedder,
+        commits: &commits,
         index: None,
         tenant: &served_scope(),
         lease_id: None,
@@ -601,7 +679,7 @@ async fn refusal_codes() {
     };
     let mut racing = request(items, None);
     racing.model_ref.revision = "3".to_string();
-    let conflict = match run_cycle(&run, &racing) {
+    let conflict = match tokio::task::block_in_place(|| run_cycle(&run, &racing)) {
         Err(error) => error,
         Ok(_) => panic!("a moved pointer is refused"),
     };
@@ -648,12 +726,7 @@ async fn first_generation_bootstraps_without_an_evaluation() {
             None,
         )
         .unwrap();
-    let core = graph_with(&h, SHADOW, "2", SHADOW_DIMS, Vec::new()).await;
-    for index in 0..SHADOW_NODES {
-        let id = text_of(index);
-        let props = json!({"type": "Doc", "text": id});
-        core.add_node(id, rmp_serde::to_vec_named(&props).unwrap());
-    }
+    shadow_graph(&h).await;
     // The request still asks for an evaluation (`min_eval_items` of 5, no items).
     let done = cycle(&h, &request(Vec::new(), None)).await.unwrap();
     assert_eq!(done.cycle.state(), GenerationCycleState::Activated);

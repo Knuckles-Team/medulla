@@ -437,7 +437,7 @@ pub(super) async fn serve(
     let index = medulla_h_decide_base::decide::stat_designation::shared_capability_index(
         &*state.read().await,
     );
-    let inputs = super::stat_learning::prepare(state, verified, &op).await?;
+    let inputs = super::stat_learning::prepare(state, req_id, verified, &op).await?;
     let run_graph =
         medulla_h_decide_base::decide::run_record::open_graph(state, verified, &op).await?;
     // A committed family answer that re-reads a graph replays over the same

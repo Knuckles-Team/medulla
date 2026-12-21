@@ -768,10 +768,16 @@ pub enum Served {
     RunRecord(Box<super::run_record::Staged>),
 }
 
-/// Commit the graph writes an op staged (`what` names them in the refusal), through the same
-/// MutationBatch commit used for every other graph fact. The embedding writes reach the drift
-/// monitors, so the next drift refresh sees the region. With no durable backend the commit is
-/// refused.
+/// Who commits a staged graph link: the request, the principal and the tenant scope the batch
+/// is attributed to.
+pub struct LinkWriter<'a> {
+    pub request_id: u64,
+    pub principal: &'a str,
+    pub tenant: &'a str,
+}
+
+/// Commit the graph writes an op staged (`what` names them in the refusal) as the verified
+/// caller; see [`commit_link_as`].
 pub async fn commit_staged_link(
     state: &SharedState,
     req_id: u64,
@@ -781,26 +787,53 @@ pub async fn commit_staged_link(
 ) -> Result<(), String> {
     let carrier =
         medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
-    let persistence = state.read().await.persistence.clone();
+    let writer = LinkWriter {
+        request_id: req_id,
+        principal: verified.agent_id(),
+        tenant: carrier.tenant_scope(),
+    };
+    commit_link_as(state, &writer, link, what).await
+}
+
+/// Commit staged graph writes through the same MutationBatch commit used for every other graph
+/// fact. With no durable backend the commit is refused.
+pub async fn commit_link_as(
+    state: &SharedState,
+    writer: &LinkWriter<'_>,
+    link: super::run_record::StagedLink,
+    what: &str,
+) -> Result<(), String> {
     let batch_id = medulla_server_api::batch_compile::opaque_request_key(
         what,
         &link.graph,
-        req_id,
+        writer.request_id,
         &link.methods[0],
     );
+    commit_link_keyed(state, writer, link, what, &batch_id).await
+}
+
+/// [`commit_link_as`] under the batch id the caller derived.
+pub async fn commit_link_keyed(
+    state: &SharedState,
+    writer: &LinkWriter<'_>,
+    link: super::run_record::StagedLink,
+    what: &str,
+    batch_id: &str,
+) -> Result<(), String> {
+    let persistence = state.read().await.persistence.clone();
     medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             persistence.as_ref(),
             &link.core,
             medulla_server_mutation::mutation_batch::CommitOrigin {
-                request_id: req_id,
-                principal: Some(verified.agent_id()),
+                request_id: writer.request_id,
+                principal: Some(writer.principal),
             },
             medulla_server_mutation::mutation_batch::CommitScope {
-                tenant: carrier.tenant_scope(),
+                tenant: writer.tenant,
                 graph: &link.graph,
             },
-            &batch_id,
+            batch_id,
             link.methods,
             &ResultPayload::Bool(true),
         ),

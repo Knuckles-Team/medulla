@@ -31,6 +31,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::drift::DriftThresholds;
 use medulla_h_decide_base::decide::drift_registry::registry;
+use medulla_h_decide_base::decide::embedding_commit::{EmbeddingCommits, EmbeddingRow};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
@@ -129,6 +130,8 @@ pub(super) struct LearningInputs {
     drift_lease: Option<String>,
     /// The embedder a drift refresh re-embeds with; `None` for every other write.
     drift_embedder: Option<Box<dyn Reembedder>>,
+    /// Where a generation cycle and a drift refresh make their embeddings durable.
+    embedding_commits: EmbeddingCommits,
     /// The embedder a session note is recalled by; `None` for every other write.
     note_embedder: Option<Box<dyn Reembedder>>,
     /// The materialized tenant graph a freshness refresh writes its rows into; `None` for
@@ -244,6 +247,7 @@ impl Serving<'_> {
             reader: self.reader,
             gens: &gens,
             embedder: support.embedder.as_ref(),
+            commits: &self.inputs.embedding_commits,
             index: support.index.as_ref(),
             tenant: self.tenant(),
             lease_id: Some(&support.lease_id),
@@ -411,7 +415,10 @@ impl Serving<'_> {
     /// only executor of a plan. A recorded receipt is returned as it is. Otherwise every shard
     /// of the plan is checked against its generation before any embedding, the nodes of the
     /// planned types are re-embedded, the shards are swapped, and the receipt is stored. The
-    /// swapped generations become the durable shard pointer nodes the served write commits.
+    /// new embeddings, the shard pointer nodes and the receipt are one batch the served write
+    /// commits. Embeddings one batch cannot hold commit first, in bounded durable batches; the
+    /// pointers and the receipt are then the last batch. A refresh that stops before it leaves no
+    /// receipt and no moved shard, so the same plan runs again.
     fn refresh_drift(&self, logical: &str, plan_digest: &str) -> Result<LearningRecorded, String> {
         let tenant = self.ctx.tenant_id;
         let graph = self.graph(0)?;
@@ -487,6 +494,8 @@ impl Serving<'_> {
             as usize)
             .max(1);
         tracing::debug!(target: "medulla::drift", graph = logical, nodes = nodes.len(), batch, "drift refresh re-embeds");
+        let width = graph.generation_dimensions();
+        let mut reembedded: Vec<Vec<f32>> = Vec::with_capacity(nodes.len());
         for chunk in nodes.chunks(batch) {
             let texts: Vec<String> = chunk.iter().map(|(id, _)| graph.node_text(id)).collect();
             let embedding_started = std::time::Instant::now();
@@ -497,9 +506,12 @@ impl Serving<'_> {
                     "the embedder returned a vector count other than the batch's",
                 ));
             }
-            for ((id, _), vector) in chunk.iter().zip(vectors) {
-                graph.store_embedding(id, vector)?;
+            if width != 0 && vectors.iter().any(|vector| vector.len() != width) {
+                return Err(invalid_parameter(
+                    "the embedder returned a vector of another width than the graph's",
+                ));
             }
+            reembedded.extend(vectors);
         }
 
         // The generation pointers commit durably first; the in-memory swap and the monitors'
@@ -514,8 +526,8 @@ impl Serving<'_> {
             .map_err(conflict)?;
         let observations: Vec<RefreshObservation> = nodes
             .iter()
-            .filter_map(|(id, shard)| {
-                let vector = graph.stored_vector(id)?;
+            .zip(&reembedded)
+            .map(|((id, shard), vector)| {
                 let node_type = graph
                     .visible_properties(id)
                     .and_then(|props| props.get("type")?.as_str().map(str::to_string))
@@ -525,16 +537,15 @@ impl Serving<'_> {
                     .split_whitespace()
                     .map(str::to_lowercase)
                     .collect();
-                Some(RefreshObservation {
+                RefreshObservation {
                     shard: *shard,
                     node_id: id.clone(),
                     node_type,
-                    vector,
+                    vector: vector.clone(),
                     tokens,
-                })
+                }
             })
             .collect();
-        let version = graph.version();
 
         let receipt = DriftRefreshed {
             plan_digest: plan_digest.to_string(),
@@ -575,11 +586,27 @@ impl Serving<'_> {
             properties_msgpack: rmp_serde::to_vec_named(&receipt_props)
                 .map_err(|error| error.to_string())?,
         });
+        let rows: Vec<EmbeddingRow> = nodes
+            .into_iter()
+            .zip(reembedded)
+            .map(|((id, _), vector)| (id, vector))
+            .collect();
+        let commits = &self.inputs.embedding_commits;
+        if commits.fits(&rows) {
+            methods.extend(rows.into_iter().map(|(node_id, embedding)| {
+                medulla_protocol_types::protocol::Method::AddEmbedding { node_id, embedding }
+            }));
+        } else {
+            commits.commit(graph.core(), logical, "drift-embeddings", rows)?;
+        }
         let apply = {
             let tenant = self.tenant().to_string();
             let logical = logical.to_string();
             let swapped = swapped.clone();
+            let core = std::sync::Arc::clone(graph.core());
             move || {
+                // Runs after the commit published: the version the embeddings are served at.
+                let version = core.version();
                 registry().apply_committed_swaps(&tenant, &logical, &swapped);
                 // The embedding writes reach the monitors through the same port the commit
                 // path uses, so the refreshed shards' new reference collects them.
@@ -974,6 +1001,7 @@ async fn acquire_drift_lease(
 /// Resolve the inputs of a learning write; `None` for every other log op.
 pub(super) async fn prepare(
     state: &SharedState,
+    req_id: u64,
     verified: &VerifiedRequestContext,
     op: &DecisionLogOp,
 ) -> Result<Option<LearningInputs>, String> {
@@ -1069,6 +1097,7 @@ pub(super) async fn prepare(
         cycle,
         drift_lease,
         drift_embedder,
+        embedding_commits: EmbeddingCommits::new(state, verified, req_id)?,
         note_embedder,
         refresh_graph,
         refresh_link: Default::default(),

@@ -325,7 +325,7 @@ async fn topology_denial_accepts_one_followup_request() {
         block_cell, decode_commit, topology_world, verified,
     };
     use medulla_h_decide_base::decide::commit::retry::allowance_context;
-    use medulla_persistence_catalog_ledgers::decision_record::tests::decided_at;
+    use medulla_persistence_catalog_ledgers::decision_record::tests::decided_under;
     use medulla_persistence_records::decision_retry_allowance::DenialAllowanceState;
 
     #[cfg(any(feature = "security", feature = "raft"))]
@@ -389,9 +389,19 @@ async fn topology_denial_accepts_one_followup_request() {
         .is_none());
 
     // Two follow-ups race for the one allowance: exactly one is accepted.
-    let first = decided_at(&world.store, TENANT, 21).record;
-    let second = decided_at(&world.store, TENANT, 22).record;
-    let third = decided_at(&world.store, TENANT, 23).record;
+    // The record id does not cover the clock: each follow-up is decided under its own policy.
+    let decided_with_spare_budget = |created_at_ms: u64, spare: u64| {
+        let mut policy =
+            medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
+        policy.node_budget += spare;
+        decided_under(&world.store, TENANT, created_at_ms, policy).record
+    };
+    let first = decided_with_spare_budget(21, 1);
+    let second = decided_with_spare_budget(22, 2);
+    let third = decided_with_spare_budget(23, 3);
+    assert_ne!(first.record_id, second.record_id);
+    assert_ne!(first.record_id, third.record_id);
+    assert_ne!(second.record_id, third.record_id);
     let (first_request, second_request) = (
         followup(first.clone(), "retry-1", 51),
         followup(second.clone(), "retry-2", 52),

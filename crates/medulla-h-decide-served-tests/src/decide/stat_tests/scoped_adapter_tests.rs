@@ -476,6 +476,7 @@ use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationCycleRequest, GenerationCycleState, GenerationEvalItem, GenerationEvalRequest,
     IndexAdapterRef, ModelRef,
 };
+use medulla_h_decide_base::decide::embedding_commit::EmbeddingCommits;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_generation::Generations;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
@@ -521,13 +522,14 @@ async fn index_setup(h: &Harness) -> (AdapterFitted, Vec<GenerationEvalItem>) {
         ]
     });
     graph_with(h, GRAPH, "1", 3, rows.collect()).await;
-    let shadow = graph_with(h, INDEX_SHADOW, "2", 3, Vec::new()).await;
-    for i in 0..40 {
-        for id in [format!("p{i}"), format!("n{i}")] {
+    graph_with(h, INDEX_SHADOW, "2", 3, Vec::new()).await;
+    let nodes = (0..40)
+        .flat_map(|i| [format!("p{i}"), format!("n{i}")])
+        .map(|id| {
             let props = serde_json::json!({"type": "Doc", "text": id});
-            shadow.add_node(id, rmp_serde::to_vec_named(&props).unwrap());
-        }
-    }
+            (id, props)
+        });
+    h.seed_nodes(INDEX_SHADOW, nodes.collect()).await;
     let space = space_of("1", 3);
     judged_runs(h, &space).await;
     let request = AdapterFitRequest {
@@ -581,7 +583,7 @@ fn index_cycle(fitted: &AdapterFitted, items: Vec<GenerationEvalItem>) -> Genera
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R174.7.3.2
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn index_adapter_materializes_without_an_endpoint_call() {
     #[cfg(any(feature = "security", feature = "raft"))]
     let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
@@ -664,6 +666,15 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
         let got = shadow.semantic_store.read().get_embedding(id).unwrap();
         assert_eq!(got, expected, "{id}");
     }
+    // Every materialized vector is durable, at the version the shadow graph is served at.
+    let persistence = h.state.read().await.persistence.clone().unwrap();
+    let (durable, version) = persistence
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(INDEX_SHADOW))
+        .await
+        .unwrap()
+        .expect("the shadow graph is durable");
+    assert_eq!(durable.semantic_store.len(), 80);
+    assert_eq!(shadow.version(), version);
     // The base query ranks the cited unit first in the materialized index and
     // not in the active one.
     let base = [1.0_f32, 0.9, 0.0];
@@ -673,6 +684,8 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
     // Direct: a second state runs the same cycle with an embedder that counts
     // its calls, and none reach it.
     let h2 = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let ledger2 = tempfile::tempdir().unwrap();
+    with_ledger_class(&h2, ledger2.path(), GRAPH, CapacityResourceClass::Cpu).await;
     let (fitted2, items2) = index_setup(&h2).await;
     let request2 = index_cycle(&fitted2, items2);
     let kernel2 = AdapterKernel::of(&fitted2.body).unwrap();
@@ -701,17 +714,21 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
         defect_triage: None,
     };
     let endpoint = EndpointCalls(AtomicUsize::new(0));
+    let commits = EmbeddingCommits::new(&h2.state, &verified, 1).unwrap();
     let run = CycleRun {
         ctx: &ctx,
         reader: &reader,
         gens: &gens,
         embedder: &endpoint,
+        commits: &commits,
         index: Some(&kernel2),
         tenant: TENANT,
         lease_id: None,
         batch_nodes: 30,
     };
-    let LearningRecorded::Cycle(job) = run_cycle(&run, &request2).unwrap() else {
+    let LearningRecorded::Cycle(job) =
+        tokio::task::block_in_place(|| run_cycle(&run, &request2)).unwrap()
+    else {
         panic!("a cycle answers with its job");
     };
     assert_eq!(job.cycle.state(), GenerationCycleState::Activated);
@@ -727,7 +744,7 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
     let mut plain = request2.clone();
     plain.index_adapter = None;
     plain.model_ref.revision = "3".to_string();
-    let error = run_cycle(&run, &plain).unwrap_err();
+    let error = tokio::task::block_in_place(|| run_cycle(&run, &plain)).unwrap_err();
     assert!(error.starts_with("PARAMETER_INVALID"), "{error}");
 }
 

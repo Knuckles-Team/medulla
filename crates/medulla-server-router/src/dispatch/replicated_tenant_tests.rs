@@ -27,6 +27,8 @@ use medulla_server_api_knob_config::RaftMutationTiming;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
 
 const GRAPH: &str = "tenant__subjectbinding__default";
+/// The verified tenant of every context [`verified`] mints.
+const TENANT: &str = "tenant-shared";
 const SECRET: &str = "synthetic-replicated-tenant-test-secret";
 
 fn open_layer(dir: &Path) -> IsolationLayer {
@@ -109,10 +111,20 @@ fn durable_state(dir: &Path, principals: &[&str]) -> Arc<RwLock<ServerState>> {
     Arc::new(RwLock::new(state))
 }
 
-fn create_graph() -> Method {
+/// The owning tenant a served create records for [`GRAPH`].
+fn owner_scope() -> String {
+    medulla_types::tenant_identity::tenant_scope_of(TENANT)
+}
+
+/// The engine's one role for the members of that tenant.
+fn member_role() -> String {
+    medulla_identity_core_types_store::store::tenant_role_id(&owner_scope())
+}
+
+fn create_graph(graph_type: GraphType) -> Method {
     Method::CreateGraph {
         graph_name: GRAPH.to_string(),
-        graph_type: GraphType::Agent,
+        graph_type,
     }
 }
 
@@ -138,7 +150,11 @@ fn native_request(context: &VerifiedRequestContext) -> RaftRequest {
         graph_name: GRAPH.to_string(),
         graph_type: GraphType::Agent,
         command: ReplicatedMutation::Native {
-            command: NativeMutationCommand::from_public_method(create_graph(), SECRET).unwrap(),
+            command: NativeMutationCommand::from_public_method(
+                create_graph(GraphType::Agent),
+                SECRET,
+            )
+            .unwrap(),
         },
         committed_at_ms: now,
         mutation: authority,
@@ -177,12 +193,34 @@ async fn apply_serialized(state: &Arc<RwLock<ServerState>>, context: &VerifiedRe
 fn assert_access(layer: &IsolationLayer, principal: &str, allowed: bool) {
     for action in [AccessLevel::Read, AccessLevel::Write] {
         assert_eq!(
-            layer.check_access(principal, GRAPH, GraphType::Agent, None, action),
+            layer.check_access(
+                principal,
+                GRAPH,
+                GraphType::Tenant,
+                Some(&owner_scope()),
+                action
+            ),
             allowed
         );
     }
     let roles = &layer.rbac().identity_store().user(principal).unwrap().roles;
-    assert_eq!(roles.contains("tenant:subjectbinding"), allowed);
+    assert_eq!(roles.contains(&member_role()), allowed);
+}
+
+/// Bind `principal` to the engine's tenant role, the one way membership is issued.
+fn issue_membership(layer: &mut IsolationLayer, principal: &str) {
+    apply_identity(
+        layer,
+        IdentityOp::Access(AccessOp::ChangeUserRole {
+            request: UserRoleChange {
+                principal_id: principal.to_string(),
+                role_id: member_role(),
+                change: BindingChange::Add,
+            },
+        }),
+        BOOTSTRAP_PRINCIPAL,
+        IDENTITY_ADMIN_SCOPE,
+    );
 }
 
 fn refresh(layer: &mut IsolationLayer, principal: &str) {
@@ -218,13 +256,25 @@ async fn check_subjects(principal: &str, alias: Option<&str>, replicated: bool) 
     let before = serde_json::to_value(state.read().await.isolation.rbac()).unwrap();
     if replicated {
         apply_serialized(&state, &context).await;
-        assert_eq!(
-            serde_json::to_value(state.read().await.isolation.rbac()).unwrap(),
-            before
-        );
     } else {
-        let response = send(&state, context, create_graph()).await;
+        let response = send(&state, context, create_graph(GraphType::Tenant)).await;
         assert!(response.error.is_none(), "{:?}", response.error);
+        assert_eq!(
+            state.read().await.registry.get(GRAPH).unwrap().owner,
+            Some(owner_scope()),
+            "the create records the verified tenant as the owner"
+        );
+    }
+    // Creation writes no grant and binds no one, whichever path carried it.
+    assert_eq!(
+        serde_json::to_value(state.read().await.isolation.rbac()).unwrap(),
+        before
+    );
+    for subject in &principals {
+        assert_access(&state.read().await.isolation, subject, false);
+    }
+    if !replicated {
+        issue_membership(&mut state.write().await.isolation, principal);
     }
     for subject in &principals {
         assert_access(
@@ -259,6 +309,7 @@ async fn replicated_fingerprint_self_identity_also_withholds_unproven_binding() 
     check_subjects(&principal, None, true).await;
 }
 
+// spec: MEDULLA-IDENTITY-R765.4
 #[tokio::test]
 async fn local_verified_creator_keeps_its_managed_binding_after_reopen_and_refresh() {
     let principal = "usr:synthetic-local-creator";
