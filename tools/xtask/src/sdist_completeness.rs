@@ -495,10 +495,13 @@ mod tests {
 
     #[test]
     fn published_version_spelling() {
-        assert_eq!(published_version("3.3.6").unwrap(), "3.3.6");
+        // The spelling checks stay version-neutral: a version the manifests
+        // name is autoversioner's to move, and a test that quotes one turns
+        // every bump into a declaration chore.
+        assert_eq!(published_version("1.2.3").unwrap(), "1.2.3");
         assert_eq!(published_version("4.0.0-dev5114").unwrap(), "4.0.0.dev5114");
         assert_eq!(published_version("4.0.0-dev1").unwrap(), "4.0.0.dev1");
-        for bad in ["4.0.0-dev", "4.0.0-devx", "4.0.0-alpha.1", "3.3.6+build"] {
+        for bad in ["4.0.0-dev", "4.0.0-devx", "4.0.0-alpha.1", "1.2.3+build"] {
             let message = published_version(bad).expect_err("must refuse");
             assert!(
                 message.contains("not a spelling"),
