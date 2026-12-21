@@ -5,3 +5,4 @@
 crates/medulla-persistence-ops/src/store_upgrade/tests.rs test fixture seeds raw rows into a closed store to prove upgrade refusals
 crates/medulla-persistence-records/src/agent_library.rs test module corrupts a closed agent library to prove recovery rejects tampered replay rows
 crates/medulla-persistence-tests/src/redb_backend_tests.rs test fixture seeds raw shard rows to prove the backend refuses malformed records
+crates/medulla-storage-recovery/src/tables.rs moved medulla-storage partition (MEDULLA-CONTRACT-R076.3 row 9): the ledger/operation table definitions purge scoped rows and ensure declared tables inside the caller's write transaction

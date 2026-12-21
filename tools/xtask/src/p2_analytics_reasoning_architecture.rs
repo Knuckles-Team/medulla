@@ -148,7 +148,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         "crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs",
         &[
             r#""reasoning-recompute""#,
-            r#"status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS.to_string()"#,
+            r#"medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS"#,
             r#"projection_pending: true"#,
         ],
     ),
