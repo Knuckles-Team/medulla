@@ -13,6 +13,7 @@ use tokio::sync::RwLock;
 
 #[cfg(feature = "redb")]
 use medulla_persistence_catalog_ledgers::connector_pack::admin as binding;
+#[cfg(feature = "redb")]
 use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStore;

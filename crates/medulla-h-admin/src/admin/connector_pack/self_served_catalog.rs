@@ -12,6 +12,7 @@
 //! the registry graph lock, and the catalog-generation compare-and-set.
 
 use super::{Arc, Response, RwLock, ServerState, VerifiedRequestContext};
+#[cfg(feature = "redb")]
 use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
 
 pub(super) async fn serve(

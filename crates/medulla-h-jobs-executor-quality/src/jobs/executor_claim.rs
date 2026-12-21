@@ -121,7 +121,10 @@ pub async fn execute_claim(
             JobKind::DatasetProfile {
                 dataset,
                 columns,
+                #[cfg(feature = "federation-sql")]
                 owner_scope,
+                #[cfg(not(feature = "federation-sql"))]
+                    owner_scope: _,
                 tenant_scope,
                 tenant,
                 agent,
@@ -135,6 +138,7 @@ pub async fn execute_claim(
                     ProfileTarget {
                         dataset,
                         columns,
+                        #[cfg(feature = "federation-sql")]
                         owner_scope,
                         tenant_scope,
                         tenant,

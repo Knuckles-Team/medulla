@@ -50,6 +50,7 @@ pub static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<std::collections::BTreeMap<
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::graph_schema::PackProjectionDocuments;
+#[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 
 pub(crate) async fn serve(

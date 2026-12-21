@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+#[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;

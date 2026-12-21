@@ -55,6 +55,7 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::store::JobStore;
+#[cfg(feature = "program-optimization")]
 use medulla_work_types::jobs::JobKind;
 
 use medulla_server_api::state::ServerState;

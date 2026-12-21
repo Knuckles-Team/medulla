@@ -47,7 +47,9 @@ pub(super) const PROFILE_FORBIDDEN: &str = "PROFILE_FORBIDDEN";
 /// pushed aggregate statement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ProfileDialect {
+    #[cfg(any(test, feature = "federation-sql"))]
     Postgres,
+    #[cfg(any(test, feature = "federation-sql"))]
     Mysql,
     /// A native dataset or a source without aggregate pushdown.
     Other,
@@ -55,7 +57,7 @@ pub(super) enum ProfileDialect {
 
 impl ProfileDialect {
     fn pushes_aggregates(self) -> bool {
-        matches!(self, Self::Postgres | Self::Mysql)
+        !matches!(self, Self::Other)
     }
 }
 
@@ -189,6 +191,7 @@ pub async fn check_profile_submit(
 /// Quote a column identifier for the pushed statement.
 fn quote_ident(dialect: ProfileDialect, column: &str) -> String {
     match dialect {
+        #[cfg(any(test, feature = "federation-sql"))]
         ProfileDialect::Mysql => format!("`{}`", column.replace('`', "``")),
         _ => format!("\"{}\"", column.replace('"', "\"\"")),
     }
@@ -197,6 +200,7 @@ fn quote_ident(dialect: ProfileDialect, column: &str) -> String {
 /// The text type a pushed statement casts values to.
 fn text_type(dialect: ProfileDialect) -> &'static str {
     match dialect {
+        #[cfg(any(test, feature = "federation-sql"))]
         ProfileDialect::Mysql => "CHAR",
         _ => "TEXT",
     }
@@ -215,6 +219,7 @@ pub(super) fn aggregate_statement(dialect: ProfileDialect, dataset: &str, column
 
 /// The bounded sample statement for `column` of `dataset`: at most `limit` text-cast
 /// values.
+#[cfg(feature = "federation-sql")]
 pub(super) fn sample_statement(
     dialect: ProfileDialect,
     dataset: &str,
@@ -417,6 +422,8 @@ struct Profiled {
 pub(super) struct ProfileTarget {
     pub dataset: String,
     pub columns: Vec<String>,
+    /// The catalog scope attached SQL sources resolve in.
+    #[cfg(feature = "federation-sql")]
     pub owner_scope: String,
     pub tenant_scope: String,
     pub tenant: String,

@@ -52,6 +52,7 @@ use medulla_h_query_read_explain_handlers::query::schema_projections::*;
 use medulla_h_query_read_explain_handlers::query::segment_filter::*;
 #[cfg(all(feature = "query", feature = "federation", feature = "rdf"))]
 use medulla_h_query_read_explain_handlers::query::source_coverage::*;
+#[cfg(feature = "query")]
 use medulla_h_query_read_explain_handlers::query::sql_catalog::*;
 #[cfg(feature = "query")]
 use medulla_h_query_read_explain_handlers::query::sql_read::*;

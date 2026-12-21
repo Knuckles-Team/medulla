@@ -731,9 +731,7 @@ mod worker {
     use medulla_server_cdc::cdc::CdcStateExt;
     use tokio::sync::RwLock;
 
-    use super::{
-        decode_follow_on, run_after_commit, FollowOn, HistoryConfig, CONSUMER, SERVICE, TOPIC,
-    };
+    use super::{decode_follow_on, run_after_commit, FollowOn, HistoryConfig, CONSUMER, TOPIC};
 
     const IDLE: Duration = Duration::from_millis(500);
     const LEASE_MS: u64 = 10 * 60 * 1_000;
@@ -942,7 +940,7 @@ mod worker {
         })?;
         Ok(VerifiedRequestContext::acting_for_job(
             &authority,
-            &format!("service:{SERVICE}"),
+            &format!("service:{}", super::SERVICE),
         ))
     }
 
