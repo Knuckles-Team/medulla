@@ -92,13 +92,14 @@ repos:
     stages: [pre-push, manual]
   # Constitution Article XXXI: every lifecycle/status state is an explicit state machine with a closed
   # transition table and tests for every legal and illegal transition. Blocking: any finding fails the
-  # commit and the push (MEDULLA-CONTRACT-R063).
+  # push and the CI whole-repo step (MEDULLA-CONTRACT-R063).
   - id: state-machine-shape
-    # The check reads the whole tree, not the staged files (the shared hook's own definition), so
-    # running it at commit and at push repeats no file-scoped work (MEDULLA-CONTRACT-R075.6).
+    # The check reads the whole tree, not the staged files (the shared hook's own definition), so a
+    # whole-repo hook never runs at commit: it runs at pre-push and in CI's whole-repo step
+    # (MEDULLA-CONTRACT-R053.7.1, MEDULLA-CONTRACT-R075.6).
     pass_filenames: false
     always_run: true
-    stages: [pre-commit, pre-push]
+    stages: [pre-push, manual]  # whole-repo scan (MEDULLA-CONTRACT-R053.7.1)
 - repo: https://github.com/jendrikseipp/vulture
   rev: b0f67ba0044693aa9ec0d38fe460590facc98004 # v2.16
   hooks:
