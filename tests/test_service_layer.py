@@ -211,6 +211,10 @@ def test_service_create_if_absent_has_one_winner(service, client_factory):
         # The engine stamps the winner's tenant on the node it creates (R760.6).
         stamp = props.pop("tenant", None)
         assert stamp, props
+        # It also records the commit's transaction time (R078.1).
+        recorded = props.pop("tx_from", None)
+        assert isinstance(recorded, int), props
+        assert recorded > 0, props
         assert props == {"type": "Work", "writer": winner}
 
     asyncio.run(_test())

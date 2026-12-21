@@ -10,8 +10,24 @@ use sha2::{Digest, Sha256};
 /// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value
 /// (every object sorted at every depth, because the methods embed `serde_json::Value` fields that
 /// keep insertion order under `preserve_order`). The one encoding of both wake-up shapes.
+///
+/// The engine-assigned `tx_from` of a written node is left out (MEDULLA-DURABLE-KERNEL-R078.1):
+/// the notice rides the batch's payload digest, so it is the same on every attempt, and a
+/// consumer that checks it against the committed operations finds the same bytes.
 pub fn canonical_operations_bytes(operations: &[MutationOperation]) -> Result<Vec<u8>, String> {
-    let value = medulla_types_contract::contract::canonical_value_of(operations)?;
+    let content = operations
+        .iter()
+        .map(|operation| {
+            Ok(MutationOperation {
+                ordinal: operation.ordinal,
+                surface: operation.surface,
+                domain: operation.domain,
+                method: crate::mutation_batch::without_node_transaction_time(&operation.method)?
+                    .into_owned(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let value = medulla_types_contract::contract::canonical_value_of(&content)?;
     rmp_serde::to_vec_named(&value).map_err(|error| error.to_string())
 }
 
@@ -57,6 +73,29 @@ pub fn projection_payload_for_operations(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The producer digests an attempt's operations; the consumer digests the committed ones.
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn the_engine_transaction_time_of_a_node_is_not_in_the_notice() {
+        let write = |properties: serde_json::Value| {
+            vec![MutationOperation {
+                ordinal: 0,
+                surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                domain: medulla_mutation_types::mutation_scope::DurabilityDomain::GraphRows,
+                method: crate::protocol::Method::AddNode {
+                    node_id: "n".into(),
+                    properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+                },
+            }]
+        };
+        let first = write(serde_json::json!({"type": "Doc", "tx_from": 1}));
+        let retry = write(serde_json::json!({"type": "Doc", "tx_from": 2}));
+        let other = write(serde_json::json!({"type": "Note", "tx_from": 1}));
+        let bytes = |operations: &[MutationOperation]| canonical_operations_bytes(operations);
+        assert_eq!(bytes(&first).unwrap(), bytes(&retry).unwrap());
+        assert_ne!(bytes(&first).unwrap(), bytes(&other).unwrap());
+    }
 
     #[test]
     fn empty_operations_have_the_same_feature_selected_projection_contract() {

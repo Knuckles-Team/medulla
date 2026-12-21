@@ -22,17 +22,19 @@ pub const SESSION_TRACE_UNKNOWN: &str = "SESSION_TRACE_UNKNOWN";
 /// A search cursor minted at another index revision, tenant or filter.
 pub const SESSION_CURSOR_STALE: &str = "SESSION_CURSOR_STALE";
 
-/// The properties a run trace digest leaves out: its class, tenant stamp and revision.
-const DIGEST_EXCLUDED: [&str; 3] = [
+/// The properties a run trace digest leaves out: its class, tenant stamp, revision and the
+/// transaction time the engine records (MEDULLA-DURABLE-KERNEL-R078.1).
+const DIGEST_EXCLUDED: [&str; 4] = [
     "node_type",
     crate::tenant_identity::NODE_TENANT_PROPERTY,
     "run_revision",
+    "tx_from",
 ];
 
 /// The digest of a stored run trace: the lowercase hex SHA-256 of the canonical JSON (object
 /// keys sorted at every depth, no whitespace) of the node's property map with `node_type`,
-/// `tenant` and `run_revision` removed. A connector computes the same function over the same
-/// node (`contracts/scion-harness-session-ingest.md`).
+/// `tenant`, `run_revision` and `tx_from` removed. A connector computes the same function over
+/// the same node (`contracts/scion-harness-session-ingest.md`).
 pub fn run_trace_digest(properties: &Map<String, Value>) -> String {
     let kept: Map<String, Value> = properties
         .iter()

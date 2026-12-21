@@ -3935,6 +3935,7 @@ components:
       - "tests/mutation_batch_commit_lifecycle.rs"
       - "tests/mysql_roundtrip.rs"
       - "tests/node_binding_envelope.rs"
+      - "tests/node_transaction_time_cluster.rs"
       - "tests/occ_wire_serializable_begin_version.rs"
       - "tests/orchestration/test_durable_units_served.py"
       - "tests/orchestration/test_harness_components_served.py"

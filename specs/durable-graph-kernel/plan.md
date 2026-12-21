@@ -1325,7 +1325,7 @@ R068.3 resolves by a served admin method `SagaResolve` instead of an offline com
 R887 rejects a new schedule task kind enum: the kinds are the closed string table `SCHEDULE_TASK_KINDS` and the paper intake kind already branches inside it. R887 rejects starting the run inside the tick: the tick enqueues a task like paper intake, so the claim and lease rules of R072 apply unchanged.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R887 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
-R078.1 stamps at the gateway chokepoint rather than inside the graph core because the core also serves replay and restore, which must keep stored bytes; rejected a caller-settable `tx_from` because transaction time is system time and a caller value breaks as-of belief reads.
+R078.1 stamps at the gateway chokepoint rather than inside the graph core because the core also serves replay and restore, which must keep stored bytes; a clustered leader stamps the proposed method with the entry's own `committed_at_ms`, because a stamp taken when each replica applies would need a clock read; rejected a caller-settable `tx_from` because transaction time is system time and a caller value breaks as-of belief reads.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
 R888 rejects a lint ratchet with a baseline of existing statics: the lint has an explicit allowlist of named files and no count baseline, so a new static always fails. R888 rejects keeping the `INSTALLED` knob slot and adding a test-only reset: a reset still lets two engines overwrite each other at run time.

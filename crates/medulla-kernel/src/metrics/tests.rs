@@ -28,6 +28,7 @@ fn test_render_contains_recorded_series() {
         "medulla_graph_edges",
         "medulla_auth_failures_total",
         "medulla_access_denied_total",
+        "medulla_tx_stamp_refused_total",
         "medulla_busy_rejections_total",
         "medulla_catalog_emit_failures_total",
         "medulla_checkpoint_duration_seconds_count",

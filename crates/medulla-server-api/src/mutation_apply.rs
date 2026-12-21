@@ -29,6 +29,7 @@
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
+use medulla_server_api_knob_config::mutation_batch::node_transaction_time::stamp_node_transaction_time;
 
 /// True for the methods whose effect must survive a crash in the authoritative store.
 ///
@@ -82,8 +83,11 @@ pub fn is_durable_mutation(m: &Method) -> bool {
     medulla_core::durable_apply::is_durable_mutation(m)
 }
 
-/// MEDULLA-DURABLE-KERNEL-R078: stamp transaction time on a served edge mutation
-/// before it is logged, and check the valid interval.
+/// MEDULLA-DURABLE-KERNEL-R078, R078.1: stamp transaction time on a served node or edge
+/// mutation before it is logged, and check an edge's valid interval.
+///
+/// A node a write creates or replaces gets `tx_from` = `tx_now`
+/// ([`stamp_node_transaction_time`]), judged against the rows of `core`.
 ///
 /// `tx_now` is the engine clock, never the caller's: it overwrites the `tx_now`
 /// field of `InvalidateEdge` / `SupersedeEdge` and becomes `tx_from` of every added
@@ -95,8 +99,16 @@ pub fn is_durable_mutation(m: &Method) -> bool {
 /// Returns `Ok(None)` for every other method, and for a blob that is not a property
 /// map (other validation owns that refusal). Replay applies the logged, stamped
 /// method and never calls this.
-pub fn stamp_transaction_time(m: &Method, tx_now: u64) -> Result<Option<Method>, String> {
+pub fn stamp_transaction_time(
+    core: &GraphCore,
+    m: &Method,
+    tx_now: u64,
+) -> Result<Option<Method>, String> {
     match m {
+        Method::AddNode { .. }
+        | Method::CreateNodeIfAbsent { .. }
+        | Method::BatchUpdate { .. }
+        | Method::Batch { .. } => stamp_node_transaction_time(core, m, tx_now),
         Method::AddEdge {
             source_id,
             target_id,
@@ -340,6 +352,118 @@ mod eh323_slim_profile_tests {
             "DropNamedGraph must classify durable regardless of this crate's own \
              `rdf` feature -- the variant is wire-unconditional"
         );
+    }
+}
+
+#[cfg(test)]
+mod node_transaction_time_tests {
+    use super::*;
+    use medulla_server_api_knob_config::mutation_batch::node_transaction_time::refuse_caller_transaction_time;
+    use serde_json::{json, Value};
+
+    fn blob(value: Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    fn add(id: &str, properties: Value) -> Method {
+        Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(properties),
+        }
+    }
+
+    fn upsert(id: &str, properties: Value) -> Method {
+        Method::BatchUpdate {
+            operations_msgpack: blob(json!([
+                {"op": "upsert_node", "id": id, "properties": properties}
+            ])),
+        }
+    }
+
+    fn row(core: &GraphCore, id: &str) -> Value {
+        let blob = core.get_node_properties(id).unwrap();
+        medulla_types::msgpack::decode_property_value(&blob).unwrap()
+    }
+
+    fn write(core: &GraphCore, method: &Method, tx_now: u64) {
+        let stamped = stamp_transaction_time(core, method, tx_now).unwrap();
+        apply(core, stamped.as_ref().unwrap_or(method)).unwrap();
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn every_node_write_takes_the_commit_transaction_time() {
+        let core = GraphCore::new();
+        write(&core, &add("a", json!({"type": "Doc"})), 10);
+        assert_eq!(row(&core, "a"), json!({"type": "Doc", "tx_from": 10}));
+        write(&core, &add("a", json!({"type": "Doc", "v": 2})), 20);
+        assert_eq!(
+            row(&core, "a"),
+            json!({"type": "Doc", "v": 2, "tx_from": 20})
+        );
+        write(&core, &upsert("a", json!({"v": 3})), 30);
+        assert_eq!(
+            row(&core, "a"),
+            json!({"type": "Doc", "v": 3, "tx_from": 30})
+        );
+    }
+
+    /// The engine's own admission records the time first; the chokepoint keeps it.
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn a_time_the_engine_already_recorded_is_kept() {
+        let core = GraphCore::new();
+        write(&core, &add("a", json!({"type": "Doc", "tx_from": 7})), 10);
+        assert_eq!(row(&core, "a")["tx_from"], 7);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn an_identical_sealed_rewrite_leaves_the_row_as_it_is() {
+        let record = json!({"type": "Release", "release_seal": "abc", "version": "1"});
+        let core = GraphCore::new();
+        write(&core, &add("r", record.clone()), 10);
+        let stored = core.get_node_properties("r").unwrap();
+        write(&core, &add("r", record.clone()), 20);
+        write(&core, &upsert("r", record), 30);
+        assert_eq!(row(&core, "r")["tx_from"], 10);
+        assert_eq!(
+            medulla_types::msgpack::decode_property_value(&stored).unwrap(),
+            row(&core, "r")
+        );
+        let changed = add(
+            "r",
+            json!({"type": "Release", "release_seal": "abc", "version": "2"}),
+        );
+        let stamped = stamp_transaction_time(&core, &changed, 40)
+            .unwrap()
+            .unwrap();
+        let Method::AddNode {
+            properties_msgpack, ..
+        } = stamped
+        else {
+            panic!("an AddNode stays an AddNode");
+        };
+        let written = medulla_types::msgpack::decode_property_value(&properties_msgpack).unwrap();
+        assert_eq!(written["tx_from"], 40, "a changed record is a new write");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R078.1
+    #[test]
+    fn a_callers_own_transaction_time_is_refused() {
+        for (key, properties) in [
+            ("tx_from", json!({"type": "Doc", "tx_from": 1})),
+            ("tx_to", json!({"type": "Doc", "tx_to": 1})),
+        ] {
+            assert_eq!(
+                refuse_caller_transaction_time(&add("a", properties)).unwrap_err(),
+                format!(
+                    "PARAMETER_INVALID: node properties name {key}, because transaction time is \
+                     assigned by the engine"
+                )
+            );
+        }
+        refuse_caller_transaction_time(&add("a", json!({"type": "Doc", "valid_from": 1}))).unwrap();
     }
 }
 

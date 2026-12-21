@@ -50,6 +50,23 @@ impl Served {
             _ => None,
         }
     }
+
+    /// The row of a node a generic write created, without the transaction time the engine
+    /// records on it (MEDULLA-DURABLE-KERNEL-R078.1), and that time.
+    async fn recorded(&mut self, node_id: &str) -> Option<(serde_json::Value, u64)> {
+        let mut row = self.props(node_id).await?;
+        let recorded = row
+            .as_object_mut()
+            .and_then(|row| row.remove("tx_from"))
+            .and_then(|value| value.as_u64())
+            .unwrap_or_else(|| panic!("{node_id} carries its transaction time"));
+        Some((row, recorded))
+    }
+
+    /// [`Self::recorded`] without the time.
+    async fn content(&mut self, node_id: &str) -> Option<serde_json::Value> {
+        self.recorded(node_id).await.map(|(row, _)| row)
+    }
 }
 
 fn bytes(value: serde_json::Value) -> Vec<u8> {
@@ -108,6 +125,7 @@ async fn sealed_records_can_be_created_and_idempotently_rewritten() {
         })
         .await;
     assert!(create.error.is_none(), "create: {:?}", create.error);
+    let (_, created_at) = served.recorded("snap").await.expect("the created record");
     let retry = served
         .send(Method::CreateNodeIfAbsent {
             node_id: "snap".to_string(),
@@ -121,7 +139,11 @@ async fn sealed_records_can_be_created_and_idempotently_rewritten() {
     );
     let same = served.send(add_node("snap", snapshot("{}"))).await;
     assert!(same.error.is_none(), "identical rewrite: {:?}", same.error);
-    assert_eq!(served.props("snap").await, Some(stored(snapshot("{}"))));
+    assert_eq!(
+        served.recorded("snap").await,
+        Some((stored(snapshot("{}")), created_at)),
+        "an identical rewrite keeps the content and its transaction time"
+    );
 }
 
 /// Every generic write that would change or remove the stored record is refused,
@@ -148,7 +170,7 @@ async fn generic_writes_cannot_change_or_remove_a_sealed_record() {
         let response = served.send(attempt).await;
         assert!(refused(&response), "{label}: {:?}", response.error);
     }
-    assert_eq!(served.props("snap").await, Some(stored(snapshot("{}"))));
+    assert_eq!(served.content("snap").await, Some(stored(snapshot("{}"))));
 }
 
 /// The guard is scoped to sealed classes: an ordinary node is still overwritten
@@ -166,7 +188,7 @@ async fn ordinary_nodes_and_maintenance_are_unaffected() {
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     assert_eq!(
-        served.props("doc").await,
+        served.content("doc").await,
         Some(stored(json!({"type": "Doc", "text": "second"})))
     );
     let sweep = served
@@ -177,7 +199,7 @@ async fn ordinary_nodes_and_maintenance_are_unaffected() {
         })
         .await;
     assert!(sweep.error.is_none(), "decay sweep: {:?}", sweep.error);
-    assert_eq!(served.props("snap").await, Some(stored(snapshot("{}"))));
+    assert_eq!(served.content("snap").await, Some(stored(snapshot("{}"))));
     let remove = served
         .send(Method::RemoveNode {
             node_id: "doc".to_string(),
@@ -223,7 +245,7 @@ async fn retirement_is_the_owning_op_and_leaves_an_audited_tombstone() {
 
     let wrong = outcome(&served.send(retire("sha256:ff", "retire-wrong")).await);
     assert_eq!(wrong["outcome"], "digest_mismatch");
-    assert_eq!(served.props("snap").await, Some(stored(snapshot("{}"))));
+    assert_eq!(served.content("snap").await, Some(stored(snapshot("{}"))));
 
     let done = outcome(&served.send(retire("sha256:ab", "retire-1")).await);
     assert_eq!(done["outcome"], "retired");
@@ -298,7 +320,7 @@ async fn retention_policy_expires_records_through_the_owning_op() {
         "the tombstone names the installing operator, never a service actor"
     );
     assert_eq!(tombstone["retired_at_ms"], 1_500);
-    assert_eq!(served.props("young").await, Some(stored(young)));
+    assert_eq!(served.content("young").await, Some(stored(young)));
     assert_eq!(
         expire_sealed_records_with_installer(
             &served.state,

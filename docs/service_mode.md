@@ -99,6 +99,7 @@ bind: `127.0.0.1:9101` (one port per shard).
 | `medulla_graph_nodes` / `_edges` | gauge | `graph` | Per-graph size, refreshed on mutation (O(1) counts) |
 | `medulla_auth_failures_total` | counter | — | HMAC authentication rejections |
 | `medulla_access_denied_total` | counter | — | Isolation-ACL denials |
+| `medulla_tx_stamp_refused_total` | counter | — | Node writes refused because they named `tx_from` or `tx_to` |
 
 The `graph` label is capped at 128 distinct names; graphs beyond the cap
 aggregate under `__overflow__` (deleting a graph frees its slot), so an

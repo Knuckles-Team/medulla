@@ -217,8 +217,8 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    expand_focus, export_focus_triples, export_triples, export_view_triples, is_identity_stamp_key,
-    is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle,
+    expand_focus, expand_write_focus, export_focus_triples, export_triples, export_view_triples,
+    is_identity_stamp_key, is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle, Focus,
 };
 
 #[cfg(feature = "sparql")]
@@ -310,6 +310,10 @@ _:anon  ex:name "Anon" ;
                 medulla_types::tenant_identity::NODE_TENANT_PROPERTY.to_string(),
                 serde_json::json!("tenant-a"),
             );
+            props.insert(
+                "tx_from".to_string(),
+                serde_json::json!(1_700_000_000_000_u64),
+            );
             core.put_node(id, rmp_serde::to_vec_named(&props).expect("encode node"));
         }
         let exported = export_triples(&core, "g").expect("a stamped graph exports");
@@ -317,6 +321,7 @@ _:anon  ex:name "Anon" ;
         assert!(is_identity_stamp_key(
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY
         ));
+        assert!(is_identity_stamp_key("tx_from"));
         assert!(!is_identity_stamp_key("http://example.org/name"));
     }
 
