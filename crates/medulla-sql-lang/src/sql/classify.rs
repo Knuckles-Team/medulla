@@ -35,14 +35,15 @@
 //!   * Writes to any table other than `nodes`.
 
 use datafusion::sql::sqlparser::ast::{
-    AlterColumnOperation, AlterTableOperation, Assignment, AssignmentTarget, BinaryOperator,
-    ColumnDef as SqlColumnDef, ColumnOption, ConflictTarget, CopyOption, CopySource, CopyTarget,
-    CreateTable, Delete, Expr, ForeignKeyConstraint as SqlForeignKeyConstraint, FromTable,
-    Function, FunctionArg, FunctionArgExpr, FunctionArguments, IndexColumn, Insert, ObjectName,
+    AccessExpr, AlterColumnOperation, AlterTableOperation, Assignment, AssignmentTarget,
+    BinaryOperator, ColumnDef as SqlColumnDef, ColumnOption, ConflictTarget, CopyOption,
+    CopySource, CopyTarget, CreateTable, DataType, Delete, Expr,
+    ForeignKeyConstraint as SqlForeignKeyConstraint, FromTable, Function, FunctionArg,
+    FunctionArgExpr, FunctionArguments, IndexColumn, Insert, ObjectName, ObjectNamePart,
     ObjectType, OnConflictAction as SqlOnConflictAction, OnInsert,
     ReferentialAction as SqlReferentialAction, RenameTableNameKind, SelectItem, SetExpr, Statement,
-    TableConstraint as SqlTableConstraint, TableFactor, TableObject, TableWithJoins, UnaryOperator,
-    UpdateTableFromKind, Value as SqlValue, Values,
+    Subscript, TableConstraint as SqlTableConstraint, TableFactor, TableObject, TableWithJoins,
+    UnaryOperator, UpdateTableFromKind, Value as SqlValue, ValueWithSpan, Values,
 };
 // The Postgres-family extension plan shapes classify routes to.
 use super::pgfamily::ContinuousAggPlan;
@@ -1459,6 +1460,355 @@ pub fn desugar_vector_ops(sql: &str) -> String {
     } else {
         sql.to_string()
     }
+}
+
+/// Rewrite PostgreSQL's internal one-byte `"char"` type casts to `text` in `sql`, so the
+/// dump client's catalog queries plan on the engine (MEDULLA-DURABLE-KERNEL-R035.2): the
+/// planner refuses every `Custom` type it cannot name, and every value the dump client
+/// casts is a text literal it carries through unchanged (`' '`, `'s'`, `'r'`, `'i'`). Both
+/// cast forms appear: `x::"char"` and `x::pg_catalog."char"`.
+///
+/// Pure text→AST→text, the same discipline as [`desugar_vector_ops`]: returns the ORIGINAL
+/// `sql` unchanged when it doesn't parse or contains no such cast. A quoted type name that
+/// is not `"char"` is left alone, and a string literal carrying the token is data, not a
+/// type — the walk touches expressions, never values.
+pub fn desugar_pg_char_casts(sql: &str) -> String {
+    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, sql) else {
+        return sql.to_string();
+    };
+    let mut changed = false;
+    for stmt in &mut stmts {
+        if let Statement::Query(q) = stmt {
+            rewrite_query_char_casts(q, &mut changed);
+        }
+    }
+    if changed {
+        stmts
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .join("; ")
+    } else {
+        sql.to_string()
+    }
+}
+
+/// Rewrite `"char"` casts throughout a `Query` (body clauses + ORDER BY).
+fn rewrite_query_char_casts(q: &mut datafusion::sql::sqlparser::ast::Query, changed: &mut bool) {
+    rewrite_setexpr_char_casts(&mut q.body, changed);
+    if let Some(order_by) = &mut q.order_by {
+        if let datafusion::sql::sqlparser::ast::OrderByKind::Expressions(exprs) = &mut order_by.kind
+        {
+            for ob in exprs {
+                rewrite_expr_char_casts(&mut ob.expr, changed);
+            }
+        }
+    }
+}
+
+/// Rewrite `"char"` casts in a `SetExpr` (a SELECT body or a UNION/INTERSECT arm).
+fn rewrite_setexpr_char_casts(body: &mut SetExpr, changed: &mut bool) {
+    match body {
+        SetExpr::Select(select) => {
+            for item in &mut select.projection {
+                match item {
+                    SelectItem::UnnamedExpr(e) => rewrite_expr_char_casts(e, changed),
+                    SelectItem::ExprWithAlias { expr, .. } => {
+                        rewrite_expr_char_casts(expr, changed)
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(sel) = &mut select.selection {
+                rewrite_expr_char_casts(sel, changed);
+            }
+            if let Some(having) = &mut select.having {
+                rewrite_expr_char_casts(having, changed);
+            }
+        }
+        SetExpr::Query(q) => rewrite_query_char_casts(q, changed),
+        SetExpr::SetOperation { left, right, .. } => {
+            rewrite_setexpr_char_casts(left, changed);
+            rewrite_setexpr_char_casts(right, changed);
+        }
+        _ => {}
+    }
+}
+
+/// Rewrite every `"char"` cast inside an expression: the dump client hides them in
+/// CASE branches and inside function arguments, so the walk recurses through both
+/// (plus the usual operand positions).
+fn rewrite_expr_char_casts(expr: &mut Expr, changed: &mut bool) {
+    match expr {
+        Expr::Cast {
+            expr: inner,
+            data_type,
+            ..
+        } => {
+            if is_pg_internal_char(data_type) {
+                *data_type = DataType::Text;
+                *changed = true;
+            }
+            rewrite_expr_char_casts(inner, changed);
+        }
+        Expr::BinaryOp { left, right, .. } => {
+            rewrite_expr_char_casts(left, changed);
+            rewrite_expr_char_casts(right, changed);
+        }
+        Expr::UnaryOp { expr: inner, .. } => rewrite_expr_char_casts(inner, changed),
+        Expr::Nested(inner) => rewrite_expr_char_casts(inner, changed),
+        Expr::Function(f) => match &mut f.args {
+            FunctionArguments::List(list) => {
+                for arg in &mut list.args {
+                    match arg {
+                        FunctionArg::Unnamed(FunctionArgExpr::Expr(arg))
+                        | FunctionArg::Named {
+                            arg: FunctionArgExpr::Expr(arg),
+                            ..
+                        }
+                        | FunctionArg::ExprNamed {
+                            arg: FunctionArgExpr::Expr(arg),
+                            ..
+                        } => rewrite_expr_char_casts(arg, changed),
+                        _ => {}
+                    }
+                }
+            }
+            FunctionArguments::Subquery(q) => rewrite_query_char_casts(q, changed),
+            FunctionArguments::None => {}
+        },
+        Expr::Case {
+            operand,
+            conditions,
+            else_result,
+            ..
+        } => {
+            if let Some(operand) = operand {
+                rewrite_expr_char_casts(operand, changed);
+            }
+            for when in conditions {
+                rewrite_expr_char_casts(&mut when.condition, changed);
+                rewrite_expr_char_casts(&mut when.result, changed);
+            }
+            if let Some(else_result) = else_result {
+                rewrite_expr_char_casts(else_result, changed);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// PostgreSQL's internal one-byte type: quoted `"char"`, optionally schema-qualified
+/// (`pg_catalog."char"`), parses as a `Custom` type name the planner refuses.
+fn is_pg_internal_char(data_type: &DataType) -> bool {
+    let DataType::Custom(name, _) = data_type else {
+        return false;
+    };
+    matches!(
+        name.0.last(),
+        Some(ObjectNamePart::Identifier(ident)) if ident.value == "char"
+    )
+}
+
+/// Rewrite PostgreSQL's fixed-length text subscript — `col[N]`, where PG 16's
+/// `name` type is a fixed-length 0-based container of characters (its
+/// `typsubscript` is `raw_array_subscript_handler`, so `typname[0]` is the
+/// first byte and pg_dump's `getTypes` reads exactly that) — to a `substr`
+/// call, for every column the caller's schemas do not know to be non-text.
+///
+/// The engine's system catalog (`pg_type.typname` and the rest) is synthesized
+/// INSIDE the session context, after these text rewrites run: a desugar call
+/// site cannot see catalog schemas, so a column the site's own schemas do not
+/// name as non-text is assumed text and rewritten. List columns the site knows
+/// (user arrays, embeddings) and every other known-typed column keep
+/// DataFusion's 1-based `array_element` — and keep refusing what PostgreSQL
+/// refuses.
+///
+/// Pure text→AST→text, the same discipline as [`desugar_pg_char_casts`]:
+/// returns the ORIGINAL `sql` unchanged when it doesn't parse or contains no
+/// such subscript. Only a single non-negative integer-literal subscript on a
+/// bare column reference rewrites; string subscripts, slices, multi-dimension
+/// chains and expression bases are left to DataFusion.
+pub fn desugar_pg_text_subscripts(sql: &str, known_non_text: &dyn Fn(&str) -> bool) -> String {
+    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, sql) else {
+        return sql.to_string();
+    };
+    let mut changed = false;
+    for stmt in &mut stmts {
+        if let Statement::Query(q) = stmt {
+            rewrite_query_text_subscripts(q, known_non_text, &mut changed);
+        }
+    }
+    if changed {
+        stmts
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .join("; ")
+    } else {
+        sql.to_string()
+    }
+}
+
+/// Rewrite text subscripts throughout a `Query` (body clauses + ORDER BY).
+fn rewrite_query_text_subscripts(
+    q: &mut datafusion::sql::sqlparser::ast::Query,
+    known_non_text: &dyn Fn(&str) -> bool,
+    changed: &mut bool,
+) {
+    rewrite_setexpr_text_subscripts(&mut q.body, known_non_text, changed);
+    if let Some(order_by) = &mut q.order_by {
+        if let datafusion::sql::sqlparser::ast::OrderByKind::Expressions(exprs) = &mut order_by.kind
+        {
+            for ob in exprs {
+                rewrite_expr_text_subscripts(&mut ob.expr, known_non_text, changed);
+            }
+        }
+    }
+}
+
+/// Rewrite text subscripts in a `SetExpr` (a SELECT body or a UNION/INTERSECT arm).
+fn rewrite_setexpr_text_subscripts(
+    body: &mut SetExpr,
+    known_non_text: &dyn Fn(&str) -> bool,
+    changed: &mut bool,
+) {
+    match body {
+        SetExpr::Select(select) => {
+            for item in &mut select.projection {
+                match item {
+                    SelectItem::UnnamedExpr(e) => {
+                        rewrite_expr_text_subscripts(e, known_non_text, changed)
+                    }
+                    SelectItem::ExprWithAlias { expr, .. } => {
+                        rewrite_expr_text_subscripts(expr, known_non_text, changed)
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(sel) = &mut select.selection {
+                rewrite_expr_text_subscripts(sel, known_non_text, changed);
+            }
+            if let Some(having) = &mut select.having {
+                rewrite_expr_text_subscripts(having, known_non_text, changed);
+            }
+        }
+        SetExpr::Query(q) => rewrite_query_text_subscripts(q, known_non_text, changed),
+        SetExpr::SetOperation { left, right, .. } => {
+            rewrite_setexpr_text_subscripts(left, known_non_text, changed);
+            rewrite_setexpr_text_subscripts(right, known_non_text, changed);
+        }
+        _ => {}
+    }
+}
+
+/// Rewrite every text subscript inside an expression. The walk mirrors
+/// [`rewrite_expr_char_casts`]'s positions — the dump client hides its subscripts
+/// in projections, CASE branches and function arguments — and recurses into a
+/// subscripted base so a nested subscript inside it still rewrites.
+fn rewrite_expr_text_subscripts(
+    expr: &mut Expr,
+    known_non_text: &dyn Fn(&str) -> bool,
+    changed: &mut bool,
+) {
+    match expr {
+        Expr::CompoundFieldAccess { root, access_chain } => {
+            rewrite_expr_text_subscripts(root, known_non_text, changed);
+            if access_chain.len() == 1 {
+                if let AccessExpr::Subscript(Subscript::Index { index }) = &access_chain[0] {
+                    if let Some(replacement) =
+                        text_subscript_replacement(root, index, known_non_text)
+                    {
+                        *expr = replacement;
+                        *changed = true;
+                    }
+                }
+            }
+        }
+        Expr::Cast { expr: inner, .. } => {
+            rewrite_expr_text_subscripts(inner, known_non_text, changed)
+        }
+        Expr::BinaryOp { left, right, .. } => {
+            rewrite_expr_text_subscripts(left, known_non_text, changed);
+            rewrite_expr_text_subscripts(right, known_non_text, changed);
+        }
+        Expr::UnaryOp { expr: inner, .. } => {
+            rewrite_expr_text_subscripts(inner, known_non_text, changed)
+        }
+        Expr::Nested(inner) => rewrite_expr_text_subscripts(inner, known_non_text, changed),
+        Expr::Function(f) => match &mut f.args {
+            FunctionArguments::List(list) => {
+                for arg in &mut list.args {
+                    match arg {
+                        FunctionArg::Unnamed(FunctionArgExpr::Expr(arg))
+                        | FunctionArg::Named {
+                            arg: FunctionArgExpr::Expr(arg),
+                            ..
+                        }
+                        | FunctionArg::ExprNamed {
+                            arg: FunctionArgExpr::Expr(arg),
+                            ..
+                        } => rewrite_expr_text_subscripts(arg, known_non_text, changed),
+                        _ => {}
+                    }
+                }
+            }
+            FunctionArguments::Subquery(q) => {
+                rewrite_query_text_subscripts(q, known_non_text, changed)
+            }
+            FunctionArguments::None => {}
+        },
+        Expr::Case {
+            operand,
+            conditions,
+            else_result,
+            ..
+        } => {
+            if let Some(operand) = operand {
+                rewrite_expr_text_subscripts(operand, known_non_text, changed);
+            }
+            for when in conditions {
+                rewrite_expr_text_subscripts(&mut when.condition, known_non_text, changed);
+                rewrite_expr_text_subscripts(&mut when.result, known_non_text, changed);
+            }
+            if let Some(else_result) = else_result {
+                rewrite_expr_text_subscripts(else_result, known_non_text, changed);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The `substr` replacement for `root[N]` when the subscript rewrites: a single
+/// non-negative integer-literal index on a bare column reference the caller does
+/// not know to be non-text. PostgreSQL's fixed-length subscript is 0-based, so
+/// index `N` becomes position `N + 1`. `None` leaves the subscript to DataFusion.
+fn text_subscript_replacement(
+    root: &Expr,
+    index: &Expr,
+    known_non_text: &dyn Fn(&str) -> bool,
+) -> Option<Expr> {
+    let Expr::Value(ValueWithSpan {
+        value: SqlValue::Number(digits, _),
+        ..
+    }) = index
+    else {
+        return None;
+    };
+    let position: i64 = digits.parse().ok()?;
+    if position < 0 {
+        return None;
+    }
+    let position = position.checked_add(1)?;
+    let column = match root {
+        Expr::Identifier(ident) => ident.value.clone(),
+        Expr::CompoundIdentifier(parts) => parts.last()?.value.clone(),
+        _ => return None,
+    };
+    if known_non_text(&column) {
+        return None;
+    }
+    reparse_expr(&format!("substr({root}, {position}, 1)"))
 }
 
 /// Rewrite vector operators throughout a `Query` (body clauses + ORDER BY).
@@ -5213,6 +5563,76 @@ mod tests {
                     value: serde_json::json!({"lang": "go"})
                 },
             }]
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn the_char_cast_desugar_renames_the_internal_char_and_leaves_data_alone() {
+        // The dump client's CASE branch: the cast goes, the literal and the rest stay.
+        let sql = "SELECT CASE WHEN typrelid = 0 THEN ' '::\"char\" ELSE r END AS k FROM pg_type";
+        let out = desugar_pg_char_casts(sql);
+        assert!(
+            !out.contains("char"),
+            "the internal \"char\" type must be gone: {out}"
+        );
+        assert!(
+            out.to_ascii_lowercase().contains("text"),
+            "the cast must answer as text: {out}"
+        );
+        // The schema-qualified form rewrites too.
+        let qualified = desugar_pg_char_casts("SELECT 'i'::pg_catalog.\"char\" AS amtype");
+        assert!(!qualified.contains("char"), "{qualified}");
+        // A quoted type name that is not "char" is left alone — the output is the
+        // ORIGINAL text (a no-op rewrite returns the input unchanged).
+        let other = "SELECT 'x'::\"charx\" AS y";
+        assert_eq!(desugar_pg_char_casts(other), other);
+        // A string literal carrying the token is data, not a type.
+        let data = "SELECT 'char' AS label";
+        assert_eq!(desugar_pg_char_casts(data), data);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn the_text_subscript_desugar_rewrites_unknown_columns_and_keeps_known_non_text() {
+        let known: std::collections::HashSet<String> =
+            ["tags", "id"].iter().map(|s| s.to_string()).collect();
+        let oracle = |column: &str| known.contains(column);
+
+        // pg_dump's getTypes shape: an unknown (catalog) column's subscript rewrites,
+        // 0-based index becoming the 1-based substr position. The rewrite re-serializes
+        // through the parser's Display, which normalizes case — compare case-insensitively.
+        let dump = "SELECT typname[0] = '_' AS isarray FROM pg_type";
+        let out = desugar_pg_text_subscripts(dump, &oracle);
+        assert!(
+            out.to_ascii_lowercase().contains("substr(typname, 1, 1)"),
+            "{out}"
+        );
+        assert!(!out.contains("typname[0]"), "{out}");
+
+        // A known List column keeps DataFusion's 1-based array_element: the input
+        // comes back byte-for-byte (a no-op rewrite returns the input unchanged).
+        let list = "SELECT tags[1] FROM t";
+        assert_eq!(desugar_pg_text_subscripts(list, &oracle), list);
+
+        // Shapes the rewrite must not touch: string subscripts, slices,
+        // multi-dimension chains, expression bases, negative indexes.
+        for untouched in [
+            "SELECT a['key'] FROM t",
+            "SELECT a[1:2] FROM t",
+            "SELECT a[0][1] FROM t",
+            "SELECT f(x)[0] FROM t",
+            "SELECT a[-1] FROM t",
+        ] {
+            assert_eq!(desugar_pg_text_subscripts(untouched, &oracle), untouched);
+        }
+
+        // The subscript hides in a CASE branch too (the walk reaches it).
+        let case = "SELECT CASE WHEN x THEN a[0] ELSE b END FROM t";
+        let out = desugar_pg_text_subscripts(case, &oracle);
+        assert!(
+            out.to_ascii_lowercase().contains("substr(a, 1, 1)"),
+            "{out}"
         );
     }
 }

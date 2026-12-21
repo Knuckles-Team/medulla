@@ -152,6 +152,34 @@ fn scope(column: &str) -> String {
     )
 }
 
+/// The catalog column read, scope filter already injected. The outputs answer
+/// through `::text` (a real server's typed column and the engine's text column
+/// answer the same shape) and the order is positional: a bare-column `ORDER BY`
+/// over a cast projection adds a second projection under the cast's own name,
+/// which the planner refuses ("projections require unique expression names").
+fn columns_query(filter: &str) -> String {
+    format!(
+        "SELECT table_schema::text, table_name::text, column_name::text, udt_name::text, \
+         is_nullable::text FROM information_schema.columns WHERE {filter} \
+         ORDER BY 1, 2, ordinal_position"
+    )
+}
+
+/// The key-column read (primary keys and uniques), scope filter already injected;
+/// the same positional order for the same reason as [`columns_query`].
+fn keys_query(filter: &str) -> String {
+    format!(
+        "SELECT k.table_schema::text, k.table_name::text, k.constraint_name::text, \
+         t.constraint_type::text, k.column_name::text \
+         FROM information_schema.key_column_usage k \
+         JOIN information_schema.table_constraints t \
+           ON t.constraint_schema = k.constraint_schema AND t.constraint_name = k.constraint_name \
+          AND t.table_schema = k.table_schema AND t.table_name = k.table_name \
+         WHERE t.constraint_type IN ('PRIMARY KEY', 'UNIQUE') AND {filter} \
+         ORDER BY 1, 2, 3, k.ordinal_position"
+    )
+}
+
 /// Read the catalog of `schemas` through a pool of at most `pool_size` connections.
 pub async fn read_pg_catalog(
     dsn: &str,
@@ -194,18 +222,8 @@ async fn read_with(pool: &PgPool, schemas: &[String]) -> Result<PgCatalogRows, S
     {
         out.tables.push((text(&row, 0)?, text(&row, 1)?));
     }
-    for row in rows(
-        pool,
-        &format!(
-            "SELECT table_schema::text, table_name::text, column_name::text, udt_name::text, \
-             is_nullable::text FROM information_schema.columns WHERE {} \
-             ORDER BY table_schema, table_name, ordinal_position",
-            scope("table_schema")
-        ),
-        schemas,
-    )
-    .await?
-    {
+    let columns_sql = columns_query(&scope("table_schema"));
+    for row in rows(pool, &columns_sql, schemas).await? {
         out.columns.push(PgColumn {
             schema: text(&row, 0)?,
             table: text(&row, 1)?,
@@ -214,23 +232,8 @@ async fn read_with(pool: &PgPool, schemas: &[String]) -> Result<PgCatalogRows, S
             nullable: text(&row, 4)?.eq_ignore_ascii_case("YES"),
         });
     }
-    for row in rows(
-        pool,
-        &format!(
-            "SELECT k.table_schema::text, k.table_name::text, k.constraint_name::text, \
-             t.constraint_type::text, k.column_name::text \
-             FROM information_schema.key_column_usage k \
-             JOIN information_schema.table_constraints t \
-               ON t.constraint_schema = k.constraint_schema AND t.constraint_name = k.constraint_name \
-              AND t.table_schema = k.table_schema AND t.table_name = k.table_name \
-             WHERE t.constraint_type IN ('PRIMARY KEY', 'UNIQUE') AND {} \
-             ORDER BY k.table_schema, k.table_name, k.constraint_name, k.ordinal_position",
-            scope("k.table_schema")
-        ),
-        schemas,
-    )
-    .await?
-    {
+    let keys_sql = keys_query(&scope("k.table_schema"));
+    for row in rows(pool, &keys_sql, schemas).await? {
         out.keys.push(PgKeyColumn {
             schema: text(&row, 0)?,
             table: text(&row, 1)?,
@@ -366,5 +369,24 @@ mod tests {
         assert!(pg_int2_array("1,2").is_err());
         assert!(pg_int2_array("{1,x}").is_err());
         assert!(pg_int2_array("").is_err());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn the_catalog_reads_order_positionally_so_the_casts_keep_unique_names() {
+        // A bare-column ORDER BY over a `::text` cast projection adds a second
+        // projection under the cast's own name, and the planner refuses the
+        // duplicate ("projections require unique expression names"); the
+        // positional form names no expression, so it cannot collide.
+        let columns = columns_query("table_schema = ANY($1)");
+        assert!(
+            columns.contains("ORDER BY 1, 2, ordinal_position"),
+            "{columns}"
+        );
+        let keys = keys_query("k.table_schema = ANY($1)");
+        assert!(
+            keys.contains("ORDER BY 1, 2, 3, k.ordinal_position"),
+            "{keys}"
+        );
     }
 }

@@ -8,7 +8,7 @@
 //! `spawn_blocking` (the `compute_off_lock` idiom), so no DataFusion work ever runs
 //! on a reactor worker.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use arrow::array::Array;
@@ -210,6 +210,19 @@ pub fn exec_sql_over_tables(
         .build()
         .map_err(|e| format!("runtime build: {e}"))?;
     let sql = medulla_sql_lang::sql::classify::desugar_vector_ops(sql);
+    // MEDULLA-DURABLE-KERNEL-R035.2 — the dump client's internal `"char"` casts and
+    // fixed-length text subscripts desugar BEFORE planning. Every registered table's
+    // columns are known here, so a subscript on one keeps DataFusion's array semantics;
+    // only columns outside these schemas rewrite (and here none do — a subscript on an
+    // unregistered column fails resolution either way).
+    let mut known = HashSet::new();
+    for (_, schema, _) in &tables {
+        known.extend(schema.fields().iter().map(|f| f.name().clone()));
+    }
+    let sql = medulla_sql_lang::sql::classify::desugar_pg_char_casts(&sql);
+    let sql = medulla_sql_lang::sql::classify::desugar_pg_text_subscripts(&sql, &|c: &str| {
+        known.contains(c)
+    });
     rt.block_on(async move {
         let config = SessionConfig::new().with_information_schema(true);
         let ctx = SessionContext::new_with_config(config);
@@ -755,7 +768,13 @@ impl SqlContextCache {
         let catalog = StoreCatalog::read(store, &epoch.tenant)?;
         let built = build_ctx(snap, nodes, user)?;
         register_sequences(&built.ctx, catalog.sequences.as_ref());
-        register_views(&built.ctx, &catalog.views, &catalog.functions).await?;
+        register_views(
+            &built.ctx,
+            &catalog.views,
+            &catalog.functions,
+            &known_relation_columns(&built),
+        )
+        .await?;
         register_system_catalogs(
             &built.ctx,
             &built.nodes_schema,
@@ -901,6 +920,16 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
             let built = cache
                 .get_or_build(epoch, node_epoch, snap, view, store)
                 .await?;
+            // MEDULLA-DURABLE-KERNEL-R035.2 — the dump client's `"char"` casts and
+            // fixed-length text subscripts desugar against THIS context's own relation
+            // schemas: catalog columns are synthesized inside the context (unknown here,
+            // so they rewrite); nodes/edges/user columns keep DataFusion's semantics.
+            let known = known_relation_columns(&built);
+            let sql_text = medulla_sql_lang::sql::classify::desugar_pg_char_casts(&sql_text);
+            let sql_text = medulla_sql_lang::sql::classify::desugar_pg_text_subscripts(
+                &sql_text,
+                &|c: &str| known.contains(c),
+            );
             let df = built
                 .ctx
                 .sql(&sql_text)
@@ -936,6 +965,26 @@ struct BuiltCtx {
     nodes_schema: SchemaRef,
     edges_schema: SchemaRef,
     user_relations: Vec<(String, SchemaRef)>,
+}
+
+/// The column names THIS run's own relations know: `nodes`, `edges` and every user
+/// table (MEDULLA-DURABLE-KERNEL-R035.2). The text-subscript desugar
+/// ([`medulla_sql_lang::sql::classify::desugar_pg_text_subscripts`]) rewrites a
+/// subscript ONLY on a column OUTSIDE this set: the pg_catalog/information_schema
+/// columns are synthesized inside the session context AFTER the rewrite, so they are
+/// unknown here and a fixed-length subscript on one becomes the 0-based `substr`
+/// PostgreSQL's `name` type answers. Known columns keep DataFusion's 1-based array
+/// semantics — a List column stays `array_element`, and what PostgreSQL refuses stays
+/// refused.
+fn known_relation_columns(built: &BuiltCtx) -> HashSet<String> {
+    let mut known = HashSet::new();
+    for schema in [built.nodes_schema.clone(), built.edges_schema.clone()] {
+        known.extend(schema.fields().iter().map(|f| f.name().clone()));
+    }
+    for (_, schema) in &built.user_relations {
+        known.extend(schema.fields().iter().map(|f| f.name().clone()));
+    }
+    known
 }
 
 /// Build the shared `SessionContext` for a SQL run: register the `nodes`/`edges`
@@ -1210,9 +1259,19 @@ fn collect_sql_batches_with(
     let sql = medulla_sql_lang::sql::classify::desugar_vector_ops(&sql);
     rt.block_on(async move {
         let built = build_ctx_with(snap, nodes, user_tables, hive)?;
+        // MEDULLA-DURABLE-KERNEL-R035.2 — the dump client's `"char"` casts and
+        // fixed-length text subscripts desugar against THIS run's relation schemas:
+        // catalog columns are synthesized inside the context (unknown here, so they
+        // rewrite to `substr`); nodes/edges/user columns keep DataFusion's array
+        // semantics. The same known set feeds the durable-view bodies below.
+        let known = known_relation_columns(&built);
+        let sql = medulla_sql_lang::sql::classify::desugar_pg_char_casts(&sql);
+        let sql = medulla_sql_lang::sql::classify::desugar_pg_text_subscripts(&sql, &|c: &str| {
+            known.contains(c)
+        });
         let ctx = built.ctx;
         register_sequences(&ctx, catalog.sequences.as_ref());
-        register_views(&ctx, &catalog.views, &catalog.functions).await?;
+        register_views(&ctx, &catalog.views, &catalog.functions, &known).await?;
         // CONCEPT:MEDULLA-KG.query.route-create-view-create — synthesize `pg_catalog` + `information_schema` from the live
         // relations (nodes/edges/user tables), the now-registered views, and the stored
         // functions, so psql/ORMs can introspect the real schema.
@@ -1340,6 +1399,7 @@ async fn register_views(
     ctx: &SessionContext,
     views: &[(String, String)],
     functions: &[StoredFunction],
+    known: &HashSet<String>,
 ) -> Result<(), String> {
     for (name, select_sql) in views {
         // CONCEPT:MEDULLA-KG.query.create-drop-function — a view body may itself call a stored function; expand it first.
@@ -1347,6 +1407,15 @@ async fn register_views(
             .unwrap_or_else(|_| select_sql.clone());
         // CONCEPT:MEDULLA-KG.query.view-pgvector-operators — a view body may itself use the pgvector operators.
         let select_sql = medulla_sql_lang::sql::classify::desugar_vector_ops(&select_sql);
+        // MEDULLA-DURABLE-KERNEL-R035.2 — a view body gets the same dump-client
+        // desugars as the top-level statement. The synthesized catalogs are not
+        // registered yet when a body is planned, so only columns outside `known`
+        // (which rewrite) can appear here — and those are the body's own relations.
+        let select_sql = medulla_sql_lang::sql::classify::desugar_pg_char_casts(&select_sql);
+        let select_sql =
+            medulla_sql_lang::sql::classify::desugar_pg_text_subscripts(&select_sql, &|c: &str| {
+                known.contains(c)
+            });
         match ctx.sql(&select_sql).await {
             Ok(df) => {
                 let provider = df.into_view();
