@@ -54,6 +54,30 @@ fn package_version(root: &Path) -> Result<String, String> {
         .ok_or_else(|| "Cargo.toml: package.version is missing".to_string())
 }
 
+/// The published spelling of the cargo version (MEDULLA-CONTRACT-R084.1):
+/// the dev stream stamps the manifests with the semver `-devN` spelling and
+/// the published artifacts — the sdist name, its member directory and the
+/// PKG-INFO version — carry PEP 440. A stable version spells the same in
+/// both. Any other shape fails closed rather than guessing a spelling.
+fn published_version(version: &str) -> Result<String, String> {
+    if version.contains('+') {
+        return Err(format!(
+            "Cargo.toml version {version:?} is not a spelling this gate knows (stable X.Y.Z or dev-stream X.Y.Z-devN)"
+        ));
+    }
+    match version.split_once('-') {
+        None => Ok(version.to_owned()),
+        Some((base, pre)) => match pre.strip_prefix("dev") {
+            Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+                Ok(format!("{base}.dev{digits}"))
+            }
+            _ => Err(format!(
+                "Cargo.toml version {version:?} is not a spelling this gate knows (stable X.Y.Z or dev-stream X.Y.Z-devN)"
+            )),
+        },
+    }
+}
+
 /// Lexical normalisation of `base/relative` as a path relative to `root`.
 fn relative_to_root(root: &Path, base: &Path, relative: &str) -> Result<String, String> {
     let mut parts: Vec<String> = Vec::new();
@@ -288,6 +312,7 @@ fn check_metadata(
     files: &BTreeSet<String>,
     prefix: &str,
     version: &str,
+    published: &str,
 ) -> Result<(), String> {
     let fields = headers(pkg_info);
     let first = |key: &str| {
@@ -296,7 +321,7 @@ fn check_metadata(
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
     };
-    if first("Name") != Some("medulla") || first("Version") != Some(version) {
+    if first("Name") != Some("medulla") || first("Version") != Some(published) {
         return Err("sdist metadata identity differs".into());
     }
     // An extensions-only sdist carries a workspace-only manifest; its identity is PKG-INFO.
@@ -325,9 +350,12 @@ fn check_metadata(
 }
 
 /// Validates canonical archive identities, the source inventory and the package version.
+/// `version` is the cargo spelling the manifests carry; the archive names and
+/// PKG-INFO carry the PEP 440 spelling of it (MEDULLA-CONTRACT-R084.1).
 pub fn validate(path: &Path, required: &BTreeSet<String>, version: &str) -> Result<(), String> {
-    let prefix = format!("medulla-{version}/");
-    if path.file_name().and_then(|n| n.to_str()) != Some(&format!("medulla-{version}.tar.gz")) {
+    let published = published_version(version)?;
+    let prefix = format!("medulla-{published}/");
+    if path.file_name().and_then(|n| n.to_str()) != Some(&format!("medulla-{published}.tar.gz")) {
         return Err("sdist filename/version differs".into());
     }
     let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -386,7 +414,7 @@ pub fn validate(path: &Path, required: &BTreeSet<String>, version: &str) -> Resu
     if !missing.is_empty() {
         return Err(format!("missing source inputs: {missing:?}"));
     }
-    check_metadata(&pkg_info, &cargo, &files, &prefix, version)
+    check_metadata(&pkg_info, &cargo, &files, &prefix, version, &published)
 }
 
 #[cfg(test)]
@@ -406,16 +434,20 @@ mod tests {
         Member(name, "", EntryType::Directory)
     }
 
-    /// Writes `medulla-2.27.1/<name>` members with raw (unsanitised) names.
+    /// Writes `medulla-<stem>/<name>` members with raw (unsanitised) names.
     fn archive(dir_path: &Path, members: &[Member]) -> PathBuf {
-        let path = dir_path.join(format!("medulla-{V}.tar.gz"));
+        archive_named(dir_path, V, members)
+    }
+
+    fn archive_named(dir_path: &Path, stem: &str, members: &[Member]) -> PathBuf {
+        let path = dir_path.join(format!("medulla-{stem}.tar.gz"));
         let mut builder = tar::Builder::new(GzEncoder::new(
             fs::File::create(&path).unwrap(),
             Compression::fast(),
         ));
         for Member(name, text, kind) in members {
             let mut header = Header::new_gnu();
-            let full = format!("medulla-{V}/{name}");
+            let full = format!("medulla-{stem}/{name}");
             header.as_old_mut().name[..full.len()].copy_from_slice(full.as_bytes());
             header.set_entry_type(*kind);
             header.set_size(if kind.is_file() { text.len() as u64 } else { 0 });
@@ -459,6 +491,52 @@ mod tests {
         let t = Tree::new(&[]);
         let a = archive(t.path(), &base("", V));
         validate(&a, &set(&["Cargo.toml", "crates/leaf/src/lib.rs"]), V).unwrap();
+    }
+
+    #[test]
+    fn published_version_spelling() {
+        assert_eq!(published_version("3.3.6").unwrap(), "3.3.6");
+        assert_eq!(published_version("4.0.0-dev5114").unwrap(), "4.0.0.dev5114");
+        assert_eq!(published_version("4.0.0-dev1").unwrap(), "4.0.0.dev1");
+        for bad in ["4.0.0-dev", "4.0.0-devx", "4.0.0-alpha.1", "3.3.6+build"] {
+            let message = published_version(bad).expect_err("must refuse");
+            assert!(
+                message.contains("not a spelling"),
+                "{message} lacks the reason"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_the_dev_stream_stamping() {
+        // MEDULLA-CONTRACT-R084.1: the dev stream stamps the manifests with
+        // the semver `-devN` spelling and the published artifacts carry PEP
+        // 440; the gate reads the manifest spelling and validates the
+        // published one, and refuses either artifact in the other spelling.
+        let cargo_version = "2.27.1-dev9";
+        let published = "2.27.1.dev9";
+        let t = Tree::new(&[]);
+        let dir = t.path();
+        let members = [
+            file("Cargo.toml", "[package]\nversion = \"2.27.1-dev9\"\n"),
+            file("PKG-INFO", "Name: medulla\nVersion: 2.27.1.dev9\n"),
+        ];
+        let a = archive_named(dir, published, &members);
+        validate(&a, &set(&["Cargo.toml"]), cargo_version).unwrap();
+        let wrong_name = archive_named(dir, "2.27.1-dev9", &members);
+        err(
+            validate(&wrong_name, &set(&["Cargo.toml"]), cargo_version),
+            "filename/version differs",
+        );
+        let bad_info = [
+            file("Cargo.toml", "[package]\nversion = \"2.27.1-dev9\"\n"),
+            file("PKG-INFO", "Name: medulla\nVersion: 2.27.1-dev9\n"),
+        ];
+        let wrong_info = archive_named(dir, published, &bad_info);
+        err(
+            validate(&wrong_info, &set(&["Cargo.toml"]), cargo_version),
+            "metadata identity",
+        );
     }
 
     #[test]
