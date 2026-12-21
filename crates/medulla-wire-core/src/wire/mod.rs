@@ -2283,6 +2283,20 @@ impl WireSession {
         })))
     }
 
+    /// The stateless session-parameter intercepts (the `SET`/`RESET`/`SHOW`
+    /// family), in the order `execute_statement` consults them
+    /// (MEDULLA-DURABLE-KERNEL-R035.2). Every path that looks at a statement
+    /// BEFORE classifying it must consult them too: the extended protocol's
+    /// Describe step classifies a prepared template and derives its result
+    /// schema by PLANNING it, and a statement one of these answers is not a
+    /// real read — `SHOW server_version` classifies as a read but no planner
+    /// serves it, so Describe planning it is what refused the dump client's
+    /// first probe. Pure: it changes no graph or session state (the
+    /// graph-switching intercepts are stateful and stay in the execute path).
+    pub fn session_parameter_intercept(&self, sql: &str) -> Option<WireResult<WireOutcome>> {
+        Self::try_set_session_parameter(sql).or_else(|| Self::try_show_session_parameter(sql))
+    }
+
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
     /// or a clean error if it doesn't exist.
     pub(crate) async fn graph_core(

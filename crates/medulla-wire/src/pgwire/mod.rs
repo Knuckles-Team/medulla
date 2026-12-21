@@ -1028,6 +1028,18 @@ impl EngineBackend {
         graph: &str,
         sql: &str,
     ) -> PgWireResult<Vec<FieldInfo>> {
+        // A wire-only session-parameter statement (SET/SHOW family) is answered
+        // by the intercept chain BEFORE classification (MEDULLA-DURABLE-KERNEL-
+        // R035.2): `SHOW server_version` classifies as a read but no planner
+        // serves it, so Describe answers it from the intercept's own row set —
+        // planning it is what refused the federation catalog probe's first
+        // statement on the extended protocol.
+        if let Some(outcome) = self.session.session_parameter_intercept(sql) {
+            return Ok(match outcome.map_err(wire_err_to_pg)? {
+                WireOutcome::Rows(result) => field_defs(&result, None).as_ref().clone(),
+                _ => Vec::new(),
+            });
+        }
         match medulla_sql_lang::sql::classify::classify(sql) {
             Ok(StatementKind::Read | StatementKind::Explain) => {
                 // Derive the schema from a PROBE form (WHERE/LIMIT dropped) so the
