@@ -179,6 +179,20 @@ pub fn context_for(agent_id: &str) -> RequestContextClaims {
     }
 }
 
+/// [`context_for`] with the caller's chosen scopes. A job submit records its
+/// verified context's scopes on the job's authority record, and the runner's
+/// re-check reads them back from the originator's store roles
+/// (MEDULLA-IDENTITY-R761.1.4). The shared `*` claim is a hold no store role
+/// can confer — it is not a registered scope — so a fixture that submits jobs
+/// under an ordinary identity submits under the concrete scopes its role
+/// grants instead.
+#[allow(dead_code)]
+pub fn context_with_scopes(agent_id: &str, scopes: Vec<String>) -> RequestContextClaims {
+    let mut context = context_for(agent_id);
+    context.scopes = scopes;
+    context
+}
+
 #[allow(dead_code)]
 fn signer_key(agent_id: &str) -> &'static str {
     match agent_id {

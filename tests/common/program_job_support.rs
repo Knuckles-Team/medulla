@@ -324,19 +324,136 @@ pub fn redb_state(dir: &std::path::Path) -> super::test_support::SharedState {
 /// another tenant is refused at the claims binding and never reaches a row.
 pub const FOREIGN_AGENT: &str = "foreign-owner";
 
+/// The store role the fixture provisions for both of its agents (MEDULLA-IDENTITY-R761.1.4):
+/// the runner's re-check reads an ordinary agent's hold from the store roles its `idm:` names
+/// point at, so the fixture bootstraps the identity store, upserts this role with [`JOB_SCOPES`],
+/// and names it on the agents it registers.
+const STORE_ROLE: &str = "program-agent";
+
+/// The scopes the fixture submits jobs under: exactly the scopes [`STORE_ROLE`] confers, so the
+/// job's authority record is a hold the runner can read back. The shared `*` claim is a hold no
+/// store role can confer — it is not a registered scope — and a job recorded under it ends
+/// `JOB_AUTHORITY_REVOKED` for any originator but a `System` identity.
+const JOB_SCOPES: [&str; 2] = ["kg:read", "kg:write"];
+
 /// [`redb_state`] with the fixture caller and [`FOREIGN_AGENT`] both ordinary agents granted read
 /// and write on [`GRAPH`]: a `System` caller sees every row, so row ownership only separates the
-/// two agents when neither is one.
+/// two agents when neither is one. The originator's hold is provisioned the way the runner's
+/// re-check reads it (MEDULLA-IDENTITY-R761.1.4): a bootstrapped identity store holds the
+/// [`STORE_ROLE`] role, and both agents carry it under its ACL name and its RBAC name.
 pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> super::test_support::SharedState {
     use medulla_identity_core_types::acl::{
         AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
     };
-    const ROLE: &str = "program-agent";
-    let mut isolation = super::common::current_isolation();
-    isolation.add_role(Role::new(ROLE));
+    use medulla_identity_core_types::identity::stamp::{IdentityActor, IdentityStamp, Secret};
+    use medulla_identity_core_types::identity::{
+        AccessOp, AuthMode, ConfigOp, IdentityOp, InitializeRequest, RoleUpsert, ScopeClass,
+        ScopeClassifier, ELEVATION_APPROVERS_GROUP, IDENTITY_ADMIN_SCOPE,
+        IDENTITY_AUTHENTICATE_SCOPE, LIVE_ORDER_APPROVERS_GROUP, SCHEMA_APPROVERS_GROUP,
+        SOURCE_AUTHORITY_APPROVERS_GROUP,
+    };
+    use std::collections::BTreeSet;
+
+    /// The classifier the store's apply asks: the same scope image the
+    /// engine's real registry gives (medulla-capabilities), so every scope
+    /// the seed and this fixture write is registered and the store's
+    /// invariants hold. The runner's re-check reads the hold through the
+    /// engine's own registry; this one only serves the store writes below,
+    /// so a fixture-local classifier keeps the module free of a dependency
+    /// its feature gate does not carry.
+    struct FixtureScopeClassifier;
+    impl ScopeClassifier for FixtureScopeClassifier {
+        fn class_of(&self, scope: &str) -> Option<ScopeClass> {
+            match scope {
+                "kg:read" | "kg:write" | "identity:self" | "governance:read" => {
+                    Some(ScopeClass::User)
+                }
+                "kg:admin" | "webui:admin" | IDENTITY_ADMIN_SCOPE | "identity:read" => {
+                    Some(ScopeClass::Admin)
+                }
+                "rbac:approve-elevation"
+                | "finance:approve-live-order"
+                | "governance:approve-schema-repair"
+                | "governance:approve-source-authority" => Some(ScopeClass::Approver),
+                _ => None,
+            }
+        }
+
+        fn approver_group_of(&self, scope: &str) -> Option<&'static str> {
+            match scope {
+                "rbac:approve-elevation" => Some(ELEVATION_APPROVERS_GROUP),
+                "finance:approve-live-order" => Some(LIVE_ORDER_APPROVERS_GROUP),
+                "governance:approve-schema-repair" => Some(SCHEMA_APPROVERS_GROUP),
+                "governance:approve-source-authority" => Some(SOURCE_AUTHORITY_APPROVERS_GROUP),
+                _ => None,
+            }
+        }
+    }
+
+    let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
+    // The one-time System bootstrap: until the engine's System identity bootstrapped, the
+    // identity store holds only its seed, so every store write below waits for it.
+    isolation
+        .try_bootstrap_system_identity(AgentIdentity {
+            agent_id: "engine-root".to_string(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        })
+        .expect("bootstrap the engine System identity");
+    let registry = FixtureScopeClassifier;
+    // The store recipe's two stamps (identity_store_tests `seeded()`): the
+    // one-time Initialize rides the authenticate scope, the role writes ride
+    // the admin scope.
+    let init_stamp = IdentityStamp::for_actor(IdentityActor {
+        principal_id: "usr:fixture-admin".to_string(),
+        delegated: false,
+        scopes: BTreeSet::from([IDENTITY_AUTHENTICATE_SCOPE.to_string()]),
+    });
+    let admin_stamp = IdentityStamp::for_actor(IdentityActor {
+        principal_id: "usr:fixture-admin".to_string(),
+        delegated: false,
+        scopes: BTreeSet::from([IDENTITY_ADMIN_SCOPE.to_string()]),
+    });
+    let now_ms = 1_800_000_000_000;
+    isolation
+        .try_apply_identity(
+            &IdentityOp::Config(ConfigOp::Initialize {
+                request: InitializeRequest {
+                    mode: AuthMode::None,
+                    admin_username: None,
+                    admin_password: Secret::default(),
+                },
+            }),
+            &init_stamp,
+            now_ms,
+            &registry,
+        )
+        .expect("initialize the identity store");
+    isolation
+        .try_apply_identity(
+            &IdentityOp::Access(AccessOp::UpsertRole {
+                request: RoleUpsert {
+                    role_id: STORE_ROLE.to_string(),
+                    name: STORE_ROLE.to_string(),
+                    description: None,
+                    scopes: JOB_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+                    graph_grants: Vec::new(),
+                },
+            }),
+            &admin_stamp,
+            now_ms,
+            &registry,
+        )
+        .expect("upsert the fixture store role");
+    // The row-level ACL image the graph-access chokepoint reads: the role both agents carry
+    // under its ACL name, granted read and write on GRAPH. The store role above is a separate
+    // plane — the job re-check reads it through the `idm:` name, the row check through the ACL
+    // name — so each agent carries both.
+    isolation.add_role(Role::new(STORE_ROLE));
     for action in [RbacAction::Read, RbacAction::Write] {
         isolation.add_grant(Grant {
-            role: ROLE.to_string(),
+            role: STORE_ROLE.to_string(),
             resource: ResourceSelector::Graph(GRAPH.to_string()),
             action,
             effect: GrantEffect::Allow,
@@ -347,7 +464,7 @@ pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> super::test_suppo
             agent_id: agent.to_string(),
             role: AgentRole::Agent,
             teams: Vec::new(),
-            roles: vec![ROLE.to_string()],
+            roles: vec![STORE_ROLE.to_string(), format!("idm:{STORE_ROLE}")],
         });
     }
     redb_state_with(dir, isolation)
@@ -371,10 +488,19 @@ fn submit_request(id: u64, request: &OptimizationRequest) -> Request {
 }
 
 fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
-    super::test_support::request(
+    // The submit records its verified context's scopes on the job's authority record
+    // (MEDULLA-PLACEMENT-R790.1), and the runner's re-check reads them back from the
+    // originator's store roles (MEDULLA-IDENTITY-R761.1.4): the fixture submits under the
+    // scopes its store role confers, never the shared `*` claim, which is a hold no store
+    // role can confer.
+    super::common::signed_request_with_context(
         SECRET,
         id,
         GRAPH,
+        super::common::context_with_scopes(
+            super::common::TEST_AGENT,
+            JOB_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        ),
         Method::AnalyticsJob {
             op: JobOp::Submit(SubmitJobSpec {
                 graph: GRAPH.to_string(),
