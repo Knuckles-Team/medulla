@@ -431,6 +431,13 @@ pub fn alter_table_txn_op(
             constraint,
             if_exists,
         }),
+        // MEDULLA-DURABLE-KERNEL-R035.2: pg_restore replays `pg_dump`'s
+        // `ALTER TABLE … ADD CONSTRAINT …` through the same op the store's
+        // `add_constraint` serves (it re-validates existing rows).
+        A::AddConstraint(constraint) => Ok(medulla_table_catalog::TxnOp::AddConstraint {
+            table: plan.name,
+            constraint,
+        }),
     }
 }
 

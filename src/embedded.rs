@@ -821,6 +821,9 @@ fn apply_alter_table(
             constraint,
             if_exists,
         } => store.drop_constraint(&plan.name, &constraint, if_exists),
+        // MEDULLA-DURABLE-KERNEL-R035.2: pg_restore replays `pg_dump`'s
+        // `ALTER TABLE … ADD CONSTRAINT …` through the store's own validated API.
+        A::AddConstraint(constraint) => store.add_constraint(&plan.name, constraint.clone()),
     }
 }
 

@@ -646,6 +646,7 @@ enum SqlCatalogTerminalClass {
     TransactionControl,
     SessionReset,
     CopyIn,
+    LockTable,
     PropertyGraph,
     Misclassified,
 }
@@ -659,6 +660,7 @@ fn classify_sql_catalog_terminal(
         K::Begin | K::Commit | K::Rollback => SqlCatalogTerminalClass::TransactionControl,
         K::DiscardAll => SqlCatalogTerminalClass::SessionReset,
         K::CopyIn(_) | K::CopyOut(_) => SqlCatalogTerminalClass::CopyIn,
+        K::LockTable => SqlCatalogTerminalClass::LockTable,
         K::Read
         | K::Explain
         | K::PropertyGraphDdlRequiresCatalogAdmission(_)
@@ -738,6 +740,11 @@ async fn exec_classified_sql_catalog_terminal(
         SqlCatalogTerminalClass::CopyIn => Response::err(
             req_id,
             "INVALID_ARGUMENT: SQL error: COPY … FROM STDIN / TO STDOUT is a streaming pgwire operation, not available over Method::Sql"
+                .to_string(),
+        ),
+        SqlCatalogTerminalClass::LockTable => Response::err(
+            req_id,
+            "INVALID_ARGUMENT: SQL error: LOCK TABLE is served on the pgwire wire only, not available over Method::Sql"
                 .to_string(),
         ),
         SqlCatalogTerminalClass::PropertyGraph => {

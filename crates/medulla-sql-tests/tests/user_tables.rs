@@ -153,6 +153,9 @@ fn apply_alter_table(store: &TableStore, table: &str, action: &AlterTableAction)
         } => store
             .drop_constraint(table, constraint, *if_exists)
             .unwrap(),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the SQL path pg_restore replays; the same
+        // validated store API the store-level tests call directly.
+        A::AddConstraint(constraint) => store.add_constraint(table, constraint.clone()).unwrap(),
     }
 }
 
@@ -1887,6 +1890,64 @@ fn add_constraint_rejects_data_that_already_violates_it() {
     // The constraint was NOT persisted after the rejection.
     let schema = store.get_schema("t").unwrap().unwrap();
     assert!(schema.constraints().is_empty());
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R035.2
+#[test]
+fn alter_table_add_constraint_sql_path_lands_a_validated_pk() {
+    let (store, _p) = TableStore::open_temp().unwrap();
+    let view = graph_with_stocks();
+    run(&store, &view, "CREATE TABLE pk_t (id INT, label TEXT)");
+    run(
+        &store,
+        &view,
+        "INSERT INTO pk_t (id, label) VALUES (1, 'a'), (2, 'b')",
+    );
+    // The SQL path pg_restore replays: `ALTER TABLE … ADD CONSTRAINT … PRIMARY KEY (…)`.
+    run(
+        &store,
+        &view,
+        "ALTER TABLE pk_t ADD CONSTRAINT pk_t_pkey PRIMARY KEY (id)",
+    );
+    let schema = store.get_schema("pk_t").unwrap().unwrap();
+    assert!(
+        schema.constraints().iter().any(|c| matches!(
+            c,
+            TableConstraint::PrimaryKey { columns, .. }
+                if columns.len() == 1 && columns[0] == "id"
+        )),
+        "the PRIMARY KEY constraint landed: {:?}",
+        schema.constraints()
+    );
+    // A second PRIMARY KEY is refused by the SAME validation CREATE TABLE runs, and
+    // the rejected add leaves the schema untouched.
+    assert!(
+        store
+            .add_constraint(
+                "pk_t",
+                TableConstraint::PrimaryKey {
+                    name: Some("pk_t_pkey2".into()),
+                    columns: vec!["id".into()],
+                },
+            )
+            .is_err(),
+        "a second PRIMARY KEY must be refused"
+    );
+    let schema = store.get_schema("pk_t").unwrap().unwrap();
+    assert_eq!(
+        schema
+            .constraints()
+            .iter()
+            .filter(|c| matches!(c, TableConstraint::PrimaryKey { .. }))
+            .count(),
+        1,
+        "the refused add left exactly one PRIMARY KEY"
+    );
+    // `NOT VALID` is refused at classification: the engine always validates.
+    let err = classify("ALTER TABLE pk_t ADD CONSTRAINT pk_u UNIQUE (id) NOT VALID")
+        .err()
+        .expect("NOT VALID must refuse");
+    assert!(err.contains("NOT VALID"), "{err}");
 }
 
 // ── NE-002: column-type completeness ───────────────────────────────────────────────

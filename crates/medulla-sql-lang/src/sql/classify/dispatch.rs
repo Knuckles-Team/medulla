@@ -79,6 +79,11 @@ pub(super) fn classify_tcl_or_copy_stmt(stmt: &Statement) -> Option<Result<State
         Statement::Discard {
             object_type: datafusion::sql::sqlparser::ast::DiscardObject::ALL,
         } => Some(Ok(StatementKind::DiscardAll)),
+        // MEDULLA-DURABLE-KERNEL-R035.2: pg_dump locks every table before reading its
+        // data; the engine holds no relation lock visible to SQL (R035.3), so the form
+        // is accepted as a no-op. (`Statement::Lock` is the PostgreSQL form;
+        // `Statement::LockTables` is MySQL-specific and stays unserved.)
+        Statement::Lock { .. } => Some(Ok(StatementKind::LockTable)),
         Statement::Copy {
             source,
             to,

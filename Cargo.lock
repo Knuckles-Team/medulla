@@ -13324,6 +13324,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "medulla-capabilities",
+ "medulla-catalog-source-types",
  "medulla-core",
  "medulla-exec",
  "medulla-exec-incremental",

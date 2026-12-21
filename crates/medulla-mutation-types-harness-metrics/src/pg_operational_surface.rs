@@ -128,6 +128,7 @@ pub const SERVED_STATEMENT_FORMS: &[(&str, SqlFormState)] = &[
     ("commit", SqlFormState::Supported),
     ("rollback", SqlFormState::Supported),
     ("discard_all", SqlFormState::Supported),
+    ("lock_table", SqlFormState::Supported),
     ("copy_in", SqlFormState::Supported),
     ("copy_out", SqlFormState::Supported),
     ("create_extension", SqlFormState::Partial),

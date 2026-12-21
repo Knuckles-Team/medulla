@@ -98,6 +98,7 @@ const STATEMENT_SAMPLES: &[(&str, &str)] = &[
     ("commit", "COMMIT"),
     ("rollback", "ROLLBACK"),
     ("discard_all", "DISCARD ALL"),
+    ("lock_table", "LOCK TABLE prices IN ACCESS SHARE MODE"),
     ("copy_in", "COPY prices FROM STDIN"),
     ("copy_out", "COPY prices TO STDOUT"),
     ("create_extension", "CREATE EXTENSION vector"),

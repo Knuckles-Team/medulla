@@ -466,6 +466,10 @@ pub(crate) fn alter_txn_op(plan: AlterTablePlan) -> WireResult<TxnOp> {
             constraint,
             if_exists,
         },
+        // MEDULLA-DURABLE-KERNEL-R035.2: pg_restore replays `pg_dump`'s
+        // `ALTER TABLE … ADD CONSTRAINT …` through the same buffered op the store's
+        // own `add_constraint` serves (it re-validates existing rows).
+        AlterTableAction::AddConstraint(constraint) => TxnOp::AddConstraint { table, constraint },
     };
     Ok(op)
 }
@@ -2238,6 +2242,47 @@ impl WireSession {
         (assigns && ACCEPTED.contains(&name.as_str())).then(|| Ok(WireOutcome::command("SET")))
     }
 
+    /// `SHOW <parameter>` — the read-side counterpart of
+    /// [`Self::try_set_session_parameter`] (MEDULLA-DURABLE-KERNEL-R035.2): the dump,
+    /// restore and discovery clients read back the session parameters they were told
+    /// about at startup (the federation catalog probe's first statement is
+    /// `SHOW server_version`). The answer comes from
+    /// `EngineCapabilities::for_build(true, false, None).wire_parameters()` — the one
+    /// source of `server_version` (MEDULLA-ENGINE-PARITY-R020.2) and the same table the
+    /// startup `ParameterStatus` report carries, so `SHOW` never disagrees with the
+    /// startup report. A name outside that closed table (e.g. `SHOW TABLES`, which the
+    /// classifier serves as a read) falls through untouched.
+    fn try_show_session_parameter(sql: &str) -> Option<WireResult<WireOutcome>> {
+        use medulla_sql_lang::sql::typed_result::{PgColType, TypedColumn, TypedQueryResult};
+
+        let trimmed = sql.trim().trim_end_matches(';').trim();
+        let lower = trimmed.to_ascii_lowercase();
+        let rest = lower.strip_prefix("show ")?.trim();
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        if name.is_empty() {
+            return None;
+        }
+        let report =
+            medulla_catalog_source_types::engine_capabilities::EngineCapabilities::for_build(
+                true, false, None,
+            );
+        let (param_name, value) = report
+            .wire_parameters()
+            .into_iter()
+            .find(|(p, _)| *p == name.as_str())?;
+        Some(Ok(WireOutcome::Rows(TypedQueryResult {
+            columns: vec![TypedColumn {
+                name: param_name.to_string(),
+                ty: PgColType::Text,
+            }],
+            rows: vec![vec![serde_json::Value::String(value)]],
+            stale_matviews: Vec::new(),
+        })))
+    }
+
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
     /// or a clean error if it doesn't exist.
     pub(crate) async fn graph_core(
@@ -2756,6 +2801,10 @@ impl WireSession {
             // MEDULLA-DURABLE-KERNEL-R035.6 — handled before dispatch by `execute`; the
             // same session reset when a caller dispatches it directly.
             StatementKind::DiscardAll => self.handle_discard_all(),
+            // MEDULLA-DURABLE-KERNEL-R035.2 — handled before dispatch by `execute` (the
+            // engine holds no relation lock visible to SQL, R035.3); the same no-op
+            // answer when a caller dispatches it directly.
+            StatementKind::LockTable => Ok(WireOutcome::command("LOCK TABLE")),
             // SQL/PGQ, plus the transaction-control kinds handled before dispatch.
             StatementKind::Begin
             | StatementKind::Commit
@@ -6084,6 +6133,7 @@ impl WireSession {
             .try_set_graph(sql)
             .or_else(|| self.try_set_isolation(sql))
             .or_else(|| Self::try_set_session_parameter(sql))
+            .or_else(|| Self::try_show_session_parameter(sql))
         {
             return res;
         }
@@ -6117,6 +6167,10 @@ impl WireSession {
             StatementKind::Commit => return self.run_commit().await,
             StatementKind::Rollback => return Ok(self.handle_rollback()),
             StatementKind::DiscardAll => return self.handle_discard_all(),
+            // MEDULLA-DURABLE-KERNEL-R035.2: pg_dump's pre-data lock. The engine holds
+            // no relation lock visible to SQL (R035.3), so the statement is a no-op
+            // answering PostgreSQL's `LOCK TABLE` tag — no graph access, no txn state.
+            StatementKind::LockTable => return Ok(WireOutcome::command("LOCK TABLE")),
             _ => {}
         }
 

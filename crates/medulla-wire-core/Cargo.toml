@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-sql-system-catalog = { path = "../medulla-sql-system-catalog", features = ["sql"] }

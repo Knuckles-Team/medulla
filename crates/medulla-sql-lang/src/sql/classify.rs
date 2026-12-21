@@ -135,7 +135,7 @@ pub enum StatementKind {
     DropTable(DropTablePlan),
     /// `ALTER TABLE name …` — a user-table schema change. `ADD COLUMN` (CONCEPT:MEDULLA-KG.query.register-user-tables-alongside)
     /// plus (CONCEPT:MEDULLA-KG.query.rename-table-moves-catalog) `DROP COLUMN`, `RENAME COLUMN a TO b`, `RENAME TO newtable`,
-    /// `ALTER COLUMN col TYPE newtype`, and `DROP CONSTRAINT`.
+    /// `ALTER COLUMN col TYPE newtype`, `ADD CONSTRAINT …` (CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001), and `DROP CONSTRAINT`.
     AlterTable(AlterTablePlan),
     /// `CREATE VIEW name AS <select>` (CONCEPT:MEDULLA-KG.query.create-drop-view) — record a read-only named
     /// query in the durable view catalog; a later SELECT that references it expands
@@ -179,6 +179,12 @@ pub enum StatementKind {
     /// a transaction-mode pooler could leak to the next client (prepared statements,
     /// portals, the graph binding). Refused inside an open transaction.
     DiscardAll,
+    /// `LOCK TABLE … [IN … MODE] [NOWAIT]` (MEDULLA-DURABLE-KERNEL-R035.2): pg_dump
+    /// locks every table before reading its data. The engine holds no relation lock
+    /// visible to SQL (MEDULLA-DURABLE-KERNEL-R035.3: writers serialize inside the
+    /// storage kernel, `pg_locks` answers empty), so the form is accepted as a
+    /// no-op and answers the `LOCK TABLE` command tag.
+    LockTable,
     /// `COPY <table> [(cols…)] FROM STDIN [WITH (FORMAT …)]` — bulk ingest; the shim
     /// switches the connection into copy-in mode and streams rows into the user table.
     CopyIn(CopyPlan),
@@ -276,6 +282,7 @@ impl StatementKind {
         "commit",
         "rollback",
         "discard_all",
+        "lock_table",
         "copy_in",
         "copy_out",
         "create_extension",
@@ -324,6 +331,7 @@ impl StatementKind {
             Self::Commit => "commit",
             Self::Rollback => "rollback",
             Self::DiscardAll => "discard_all",
+            Self::LockTable => "lock_table",
             Self::CopyIn(_) => "copy_in",
             Self::CopyOut(_) => "copy_out",
             Self::CreateExtension { .. } => "create_extension",
@@ -449,6 +457,13 @@ pub enum AlterTableAction {
     AlterColumnType { column: String, new_type: String },
     /// `DROP CONSTRAINT [IF EXISTS] name` — drop a named table constraint (CONCEPT:MEDULLA-KG.query.rename-table-moves-catalog).
     DropConstraint { constraint: String, if_exists: bool },
+    /// `ADD CONSTRAINT [name] PRIMARY KEY (…)` / `UNIQUE (…)` / `FOREIGN KEY … REFERENCES …` /
+    /// `CHECK (…)` — append a table-level constraint to an existing table
+    /// (CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001). The store re-validates
+    /// every EXISTING row before the constraint lands, matching Postgres's `ADD CONSTRAINT`
+    /// (MEDULLA-DURABLE-KERNEL-R035.2: pg_restore replays `pg_dump`'s constraint
+    /// statements this way). `NOT VALID` is refused: the engine always validates.
+    AddConstraint(TableConstraint),
 }
 
 /// A compound WHERE on a user table (CONCEPT:MEDULLA-KG.query.compound-predicate-decode). Unlike [`WhereEq`] there is no
@@ -3232,10 +3247,27 @@ fn classify_alter_table(
             constraint: name.value.clone(),
             if_exists: *if_exists,
         },
+        // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — `ADD CONSTRAINT …`:
+        // the SAME decode `CREATE TABLE`'s constraint list runs. `NOT VALID` is refused —
+        // the engine re-validates every existing row when a constraint is added, which is
+        // the behaviour pg_dump's constraint replay depends on (MEDULLA-DURABLE-KERNEL-R035.2).
+        AlterTableOperation::AddConstraint {
+            constraint,
+            not_valid,
+        } => {
+            if *not_valid {
+                return Err(
+                    "ALTER TABLE ADD CONSTRAINT … NOT VALID is not supported: the engine \
+                     validates the existing rows when a constraint is added"
+                        .to_string(),
+                );
+            }
+            AlterTableAction::AddConstraint(decode_table_constraint(constraint)?)
+        }
         other => {
             return Err(format!(
                 "ALTER TABLE supports ADD/DROP/RENAME COLUMN, RENAME TO, ALTER COLUMN … TYPE, \
-                 and DROP CONSTRAINT, got `{other}`"
+                 ADD CONSTRAINT, and DROP CONSTRAINT, got `{other}`"
             ))
         }
     };
