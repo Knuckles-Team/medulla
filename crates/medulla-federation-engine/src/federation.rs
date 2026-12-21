@@ -2518,11 +2518,28 @@ pub fn validate_column_mapping(spec: &ForeignSourceSpec) -> Result<(), String> {
     if columns.len() > 128 {
         return Err("federation: SQL column mapping exceeds 128 columns".to_string());
     }
+    // Every mapped name is checked as a SQL identifier before it can enter the
+    // owner-scoped catalog: the registration's SQL statement is the only data
+    // boundary, so this list only names selected columns — it cannot introduce
+    // another source or a new credential.
+    medulla_exec_incremental::sql_text::validate_identifier(id_field)
+        .map_err(|_| "federation: invalid SQL column mapping".to_string())?;
+    if let Some(score) = score_field {
+        medulla_exec_incremental::sql_text::validate_identifier(score)
+            .map_err(|_| "federation: invalid SQL column mapping".to_string())?;
+        // The id and the score are two distinct roles; one column is not both.
+        if score.eq_ignore_ascii_case(id_field) {
+            return Err("federation: duplicate SQL column mapping".to_string());
+        }
+    }
+    // The column list is the mapping set: a column may not appear twice among
+    // itself. `id_field` and `score_field` are roles that reference columns of
+    // the query result, so each may name a column already listed here — a
+    // registration whose id column is also its only selected column
+    // (`id_field: "handle", columns: ["handle"]`) is the shape the fetch path
+    // already dedupes through a set (MEDULLA-UNIFIED-DATA-PLANE-R026.3.2).
     let mut seen = std::collections::BTreeSet::new();
-    for name in std::iter::once(id_field)
-        .chain(score_field.iter())
-        .chain(columns.iter())
-    {
+    for name in columns {
         medulla_exec_incremental::sql_text::validate_identifier(name)
             .map_err(|_| "federation: invalid SQL column mapping".to_string())?;
         if !seen.insert(name.to_ascii_lowercase()) {

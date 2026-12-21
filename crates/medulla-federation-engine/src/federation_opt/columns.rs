@@ -427,7 +427,19 @@ mod tests {
         };
         let bad = with_columns(vec!["name; DROP".into()]);
         assert!(crate::federation::validate_column_mapping(&bad).is_err());
-        let dup = with_columns(vec!["ID".into()]);
+        // The id column may be the mapping's only selected column: `id_field`
+        // and `score_field` are roles that reference result columns, not extra
+        // columns, so they may name a column already listed (the shape
+        // MEDULLA-UNIFIED-DATA-PLANE-R026.3.2 registers).
+        let role_in_columns = medulla_query_types::wire::ForeignSourceSpec::Sql {
+            dsn: "postgres://db/records".into(),
+            query: "SELECT handle FROM records".into(),
+            id_field: "handle".into(),
+            score_field: None,
+            columns: vec!["handle".into()],
+        };
+        crate::federation::validate_column_mapping(&role_in_columns).unwrap();
+        let dup = with_columns(vec!["name".into(), "NAME".into()]);
         assert!(crate::federation::validate_column_mapping(&dup).is_err());
     }
 
