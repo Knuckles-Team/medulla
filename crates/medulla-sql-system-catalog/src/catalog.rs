@@ -47,6 +47,7 @@ use arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
     MemorySchemaProvider, SchemaProvider, TableFunctionArgs, TableFunctionImpl, TableProvider,
 };
+use datafusion::common::{Constraint, Constraints};
 use datafusion::datasource::MemTable;
 use datafusion::error::Result as DfResult;
 use datafusion::logical_expr::{
@@ -1607,6 +1608,15 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
         Field::new("relispartition", DataType::Boolean, false),
         Field::new("reltoastrelid", DataType::Int32, false),
         Field::new("relfilenode", DataType::Int32, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the columns a `pg_dump` client of
+        // PostgreSQL 17 or 18 reads from `pg_class`. The engine keeps none of
+        // these facts either: no relation is a populated materialized view,
+        // no relation carries a replica identity beyond the default, no
+        // relation is all-frozen, and no relation page is all-visible.
+        Field::new("relallvisible", DataType::Int32, false),
+        Field::new("relispopulated", DataType::Boolean, false),
+        Field::new("relreplident", DataType::Utf8, false),
+        Field::new("relallfrozen", DataType::Int32, false),
     ]));
     let n = rels.len();
     let oids: Vec<i32> = rels.iter().map(|r| r.oid).collect();
@@ -1651,6 +1661,10 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
             Arc::new(BooleanArray::from(vec![false; n])),
             Arc::new(Int32Array::from(vec![0; n])),
             Arc::new(Int32Array::from(oids.clone())),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(StringArray::from(vec!["d"; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
         ],
     )
     .map(|b| (schema, b))
@@ -2911,8 +2925,15 @@ impl TableFunctionImpl for PgOptionsToTableFunc {
 }
 
 /// Every Postgres catalog relation carries the system column `tableoid` (`pg_dump` selects
-/// `n.tableoid`, `c.tableoid`, ...). The engine has no per-catalog table oid, so it reads 0.
-fn with_tableoid(table: (SchemaRef, RecordBatch)) -> Result<(SchemaRef, RecordBatch), String> {
+/// `n.tableoid`, `c.tableoid`, ...). A dump client resolves catalog objects through their
+/// `(tableoid, oid)` catalog id — it registers each object it reads with the `tableoid` the
+/// rows carry, and its `findXByOid` lookups name the relation's own catalog id — so every
+/// row of a catalog relation carries that relation's real catalog oid, not a zero stand-in
+/// (MEDULLA-DURABLE-KERNEL-R035.2).
+fn with_tableoid(
+    table: (SchemaRef, RecordBatch),
+    oid: i32,
+) -> Result<(SchemaRef, RecordBatch), String> {
     let (schema, batch) = table;
     if schema.column_with_name("tableoid").is_some() {
         return Ok((schema, batch));
@@ -2920,11 +2941,75 @@ fn with_tableoid(table: (SchemaRef, RecordBatch)) -> Result<(SchemaRef, RecordBa
     let mut fields: Vec<Field> = schema.fields().iter().map(|f| f.as_ref().clone()).collect();
     fields.push(Field::new("tableoid", DataType::Int32, false));
     let mut columns = batch.columns().to_vec();
-    columns.push(Arc::new(Int32Array::from(vec![0; batch.num_rows()])));
+    columns.push(Arc::new(Int32Array::from(vec![oid; batch.num_rows()])));
     let widened = Arc::new(Schema::new(fields));
     RecordBatch::try_new(widened.clone(), columns)
         .map(|b| (widened, b))
         .map_err(|e| e.to_string())
+}
+
+/// The catalog oid a Postgres catalog relation carries as its rows' `tableoid` — the same
+/// constant a dump client's `findXByOid` lookup names (REL_16_STABLE's catalog headers).
+/// The relations the engine registers as views or sets rather than catalogs (`pg_roles`,
+/// `pg_settings`, `pg_stat_activity`, `pg_stat_database`, `pg_locks`, `pg_user_mappings`)
+/// carry no catalog oid any client resolves through, so they read 0.
+fn catalog_relation_oid(name: &str) -> i32 {
+    match name {
+        "pg_aggregate" => 2600,
+        "pg_am" => 2601,
+        "pg_amop" => 2602,
+        "pg_amproc" => 2603,
+        "pg_attribute" => 1249,
+        "pg_cast" => 2605,
+        "pg_class" => 1259,
+        "pg_collation" => 3456,
+        "pg_constraint" => 2606,
+        "pg_conversion" => 2607,
+        "pg_database" => 1262,
+        "pg_db_role_setting" => 2964,
+        "pg_default_acl" => 826,
+        "pg_depend" => 2608,
+        "pg_description" => 2609,
+        "pg_enum" => 3501,
+        "pg_event_trigger" => 3466,
+        "pg_extension" => 3079,
+        "pg_foreign_data_wrapper" => 2328,
+        "pg_foreign_server" => 1417,
+        "pg_foreign_table" => 3118,
+        "pg_index" => 2610,
+        "pg_inherits" => 2611,
+        "pg_init_privs" => 3394,
+        "pg_language" => 2612,
+        "pg_largeobject" => 2613,
+        "pg_largeobject_metadata" => 2995,
+        "pg_namespace" => 2615,
+        "pg_opclass" => 2616,
+        "pg_operator" => 2617,
+        "pg_opfamily" => 2753,
+        "pg_partitioned_table" => 3350,
+        "pg_policy" => 3256,
+        "pg_proc" => 1255,
+        "pg_publication" => 6104,
+        "pg_publication_namespace" => 6237,
+        "pg_publication_rel" => 6106,
+        "pg_range" => 3541,
+        "pg_rewrite" => 2618,
+        "pg_seclabels" => 3596,
+        "pg_sequence" => 2224,
+        "pg_shseclabel" => 3592,
+        "pg_statistic_ext" => 3381,
+        "pg_subscription" => 6100,
+        "pg_tablespace" => 1213,
+        "pg_transform" => 3576,
+        "pg_trigger" => 2620,
+        "pg_ts_config" => 3602,
+        "pg_ts_config_map" => 3603,
+        "pg_ts_dict" => 3600,
+        "pg_ts_parser" => 3601,
+        "pg_ts_template" => 3764,
+        "pg_type" => 1247,
+        _ => 0,
+    }
 }
 
 /// Register a `pg_catalog` relation: a catalog table, so it carries the `tableoid` system
@@ -2936,7 +3021,8 @@ fn register_pg_catalog_table(
     name: &str,
     table: (SchemaRef, RecordBatch),
 ) -> Result<(), String> {
-    let table = with_tableoid(table).map_err(|e| format!("{name} tableoid: {e}"))?;
+    let table = with_tableoid(table, catalog_relation_oid(name))
+        .map_err(|e| format!("{name} tableoid: {e}"))?;
     register_syscat_table(provider, name, table)
 }
 
@@ -2947,12 +3033,68 @@ fn register_syscat_table(
     table: (SchemaRef, RecordBatch),
 ) -> Result<(), String> {
     let (schema, batch) = table;
-    let mem = MemTable::try_new(schema, vec![vec![batch]])
+    let mut mem = MemTable::try_new(schema.clone(), vec![vec![batch]])
         .map_err(|e| format!("{name} memtable: {e}"))?;
+    if let Some(constraints) = catalog_primary_key(name, &schema)? {
+        mem = mem.with_constraints(constraints);
+    }
     provider
         .register_table(name.to_string(), Arc::new(mem))
         .map_err(|e| format!("register {name}: {e}"))?;
     Ok(())
+}
+
+/// The natural key of a catalog relation, as column names — the same keys
+/// PostgreSQL's own catalogs carry. Declared as a `PRIMARY KEY` constraint on
+/// the registered `MemTable` so DataFusion derives functional dependencies
+/// from it: a correlated scalar subquery that filters on the key (the
+/// `WHERE ftrelid = c.oid` shape in pg_dump's catalog queries) then proves
+/// at-most-one-row through the scan's functional dependencies and passes the
+/// analyzer's executable-plan check — instead of being refused before the
+/// `ScalarSubqueryToJoin` decorrelation optimizer can run.
+/// (MEDULLA-DURABLE-KERNEL-R035.2)
+fn catalog_key_columns(name: &str) -> &'static [&'static str] {
+    match name {
+        // pg_dump's `getSchemaData` correlates on `pg_foreign_table.ftrelid`,
+        // `getDatabaseConfig` on `pg_tablespace.oid`, and `getTypes` on
+        // `pg_class.oid` (typrelkind) and `pg_type.oid` (typelem/isarray).
+        // The others listed are keyed by `oid` in PostgreSQL's own catalogs.
+        "pg_foreign_table" => &["ftrelid"],
+        "pg_attribute" => &["attrelid", "attnum"],
+        "pg_namespace"
+        | "pg_roles"
+        | "pg_class"
+        | "pg_type"
+        | "pg_proc"
+        | "pg_database"
+        | "pg_constraint"
+        | "pg_tablespace"
+        | "pg_foreign_server"
+        | "pg_foreign_data_wrapper" => &["oid"],
+        _ => &[],
+    }
+}
+
+/// The declared `PRIMARY KEY` for a catalog relation, or `None` when the
+/// relation carries no declared key. Fails loudly when a declared key column
+/// is missing from the relation's schema — a key that does not exist would
+/// silently stop being enforced.
+fn catalog_primary_key(name: &str, schema: &SchemaRef) -> Result<Option<Constraints>, String> {
+    let columns = catalog_key_columns(name);
+    if columns.is_empty() {
+        return Ok(None);
+    }
+    let indices = columns
+        .iter()
+        .map(|column| {
+            schema
+                .index_of(column)
+                .map_err(|e| format!("{name}: catalog key column `{column}` missing: {e}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(Constraints::new_unverified(vec![
+        Constraint::PrimaryKey(indices),
+    ])))
 }
 
 /// The stored catalog state the synthetic system views are built from.
