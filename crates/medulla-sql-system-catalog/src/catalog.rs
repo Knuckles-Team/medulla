@@ -81,6 +81,15 @@ const INFO_SCHEMA_NAMESPACE_OID: i32 = 12;
 const REL_OID_BASE: i32 = 16384;
 /// Base OID for synthetic procedures (`pg_proc`); each function gets `BASE + index`.
 const PROC_OID_BASE: i32 = 24576;
+/// The `pg_proc.prolang` an engine-served function carries: the engine runs its
+/// stored functions natively and the catalog holds no `pg_language` rows for a
+/// dump client to resolve, so the column answers "no PostgreSQL language"
+/// (MEDULLA-DURABLE-KERNEL-R035.2).
+const PROC_LANG_NONE: i32 = 0;
+/// The `pg_proc.proowner` an engine-served function carries: the bootstrap
+/// superuser a fresh cluster's objects belong to — the owner `acldefault`
+/// answers defaults for (MEDULLA-DURABLE-KERNEL-R035.2).
+const PROC_OWNER_BOOTSTRAP: i32 = 10;
 /// The single synthetic database's OID (`pg_database`).
 const DATABASE_OID: i32 = 16400;
 
@@ -1899,6 +1908,17 @@ fn pg_proc_batch(functions: &[StoredFunction]) -> Result<(SchemaRef, RecordBatch
         Field::new("prokind", DataType::Utf8, false),
         Field::new("proretset", DataType::Boolean, false),
         Field::new("prosrc", DataType::Utf8, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the columns a dump client's function
+        // TOC queries name beside the ones above (`getProcedures`/`getAggregates`
+        // read prolang, proargtypes, proacl and proowner next to proname and
+        // prorettype). The engine answers them for its own stored functions: no
+        // PostgreSQL language, the argument type OIDs as an oidvector's text, no
+        // explicit ACL (the same NULL `acldefault` answers), the bootstrap
+        // superuser as owner.
+        Field::new("prolang", DataType::Int32, false),
+        Field::new("proargtypes", DataType::Utf8, false),
+        Field::new("proacl", DataType::Utf8, true),
+        Field::new("proowner", DataType::Int32, false),
     ]));
     let mut oids = Vec::new();
     let mut names = Vec::new();
@@ -1906,6 +1926,10 @@ fn pg_proc_batch(functions: &[StoredFunction]) -> Result<(SchemaRef, RecordBatch
     let mut nargs = Vec::new();
     let mut retset = Vec::new();
     let mut src = Vec::new();
+    let mut langs = Vec::new();
+    let mut argtypes = Vec::new();
+    let mut acls: Vec<Option<&str>> = Vec::new();
+    let mut owners = Vec::new();
     for (i, f) in functions.iter().enumerate() {
         oids.push(PROC_OID_BASE + i as i32);
         names.push(f.name.clone());
@@ -1918,6 +1942,16 @@ fn pg_proc_batch(functions: &[StoredFunction]) -> Result<(SchemaRef, RecordBatch
         nargs.push(f.args.len() as i32);
         retset.push(f.is_table());
         src.push(f.body.clone());
+        langs.push(PROC_LANG_NONE);
+        let arg_oids = f
+            .args
+            .iter()
+            .map(|a| sql_type_name_to_oid(&a.type_name).to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        argtypes.push(format!("{{{arg_oids}}}"));
+        acls.push(None);
+        owners.push(PROC_OWNER_BOOTSTRAP);
     }
     let n = functions.len();
     RecordBatch::try_new(
@@ -1931,6 +1965,10 @@ fn pg_proc_batch(functions: &[StoredFunction]) -> Result<(SchemaRef, RecordBatch
             Arc::new(StringArray::from(vec!["f"; n])),
             Arc::new(BooleanArray::from(retset)),
             Arc::new(StringArray::from(src)),
+            Arc::new(Int32Array::from(langs)),
+            Arc::new(StringArray::from(argtypes)),
+            Arc::new(StringArray::from(acls)),
+            Arc::new(Int32Array::from(owners)),
         ],
     )
     .map(|b| (schema, b))
