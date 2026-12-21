@@ -409,10 +409,7 @@ mod forecast_served {
                         request: ConnectorPackBindRequest {
                             context: context(&key),
                             connector: ResourceId::new(CONNECTOR).unwrap(),
-                            importer: format!(
-                                "principal:sha256:{}",
-                                hex::encode(Sha256::digest(common::TEST_AGENT.as_bytes()))
-                            ),
+                            importer: common::TEST_AGENT.to_string(),
                         },
                     }),
                 },
