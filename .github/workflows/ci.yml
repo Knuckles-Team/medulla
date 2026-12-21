@@ -821,9 +821,13 @@ jobs:
 
       # Every crate builds alone with its own default features. A workspace
       # build unifies features and hides a crate that leans on a neighbour.
-      - name: Every crate builds alone
-        if: github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v')
-        run: cargo --locked xtask crate-isolation
+      # Two of the jobs that share these steps check one half each.
+      - name: Every crate builds alone (first half)
+        if: github.job == 'gates-pyo3' && (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v'))
+        run: cargo --locked xtask crate-isolation --shard 1/2
+      - name: Every crate builds alone (second half)
+        if: github.job == 'gates-crates' && (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v'))
+        run: cargo --locked xtask crate-isolation --shard 2/2
 
   gates-storage:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 60 }}
@@ -1491,7 +1495,7 @@ jobs:
       - name: HOT q8 rendition read (R042.8)
         env:
           MEDULLA_BENCH_RELEASE: ${{ github.sha }}
-        run: cargo bench --features kvcache-server,redb --bench kvcache_rendition
+        run: cargo bench --no-default-features --features kvcache-server,redb --bench kvcache_rendition
       - name: Upload the receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
