@@ -9,16 +9,19 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The longest application name accepted.
+/// The longest application part, and the longest entity part, of a name.
 pub const APPLICATION_NAME_MAX_LEN: usize = 64;
 
 /// The attached application an entity reference names: an open, validated
 /// name rather than a closed set, because the connector competency rows
 /// (MEDULLA-CQ-CONN-R001.2) link records of any connector in the fleet.
-/// A name starts with a lowercase ASCII letter and continues with lowercase
-/// ASCII letters, digits, `-` or `_`, 1..=64 characters. `_` is admitted only
-/// so the existing wire value `container_manager` keeps decoding. The wire
-/// form is the plain string, identical to the former closed enum's values.
+/// A name is an application (`gramps`) or one registered source of it, written
+/// `<application>/<entity>` (`gramps/person`), the source id a connector registers.
+/// The application starts with a lowercase ASCII letter and continues with
+/// lowercase ASCII letters, digits, `-` or `_`; `_` is admitted only so the existing
+/// wire value `container_manager` keeps decoding. The entity uses ASCII letters,
+/// digits, `-`, `_`, `.` or `~` and does not start with `.`. Each part is 1..=64
+/// characters. The wire form is the plain string.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 #[cfg_attr(
@@ -36,7 +39,7 @@ impl std::fmt::Display for InvalidApplicationName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "INVALID_ARGUMENT: application name {:?} must be 1..={APPLICATION_NAME_MAX_LEN} characters, start with a lowercase ASCII letter and use only lowercase letters, digits, '-' or '_'",
+            "INVALID_ARGUMENT: application name {:?} must be 1..={APPLICATION_NAME_MAX_LEN} characters, start with a lowercase ASCII letter and use only lowercase letters, digits, '-' or '_', optionally followed by '/' and an entity of 1..={APPLICATION_NAME_MAX_LEN} letters, digits, '-', '_', '.' or '~' that does not start with '.'",
             self.0
         )
     }
@@ -48,10 +51,10 @@ impl AttachedApplication {
     /// Validate and wrap an application name.
     pub fn new(name: impl Into<String>) -> Result<Self, InvalidApplicationName> {
         let name = name.into();
-        let mut chars = name.chars();
-        let valid = name.len() <= APPLICATION_NAME_MAX_LEN
-            && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        let valid = match name.split_once('/') {
+            Some((application, entity)) => is_application(application) && is_entity(entity),
+            None => is_application(&name),
+        };
         if valid {
             Ok(Self(name))
         } else {
@@ -63,6 +66,22 @@ impl AttachedApplication {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+fn is_application(part: &str) -> bool {
+    part.len() <= APPLICATION_NAME_MAX_LEN
+        && part.starts_with(|c: char| c.is_ascii_lowercase())
+        && part
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
+}
+
+fn is_entity(part: &str) -> bool {
+    (1..=APPLICATION_NAME_MAX_LEN).contains(&part.len())
+        && !part.starts_with('.')
+        && part
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~'))
 }
 
 impl TryFrom<String> for AttachedApplication {
@@ -446,6 +465,9 @@ mod tests {
             "a",
             "s3-2",
             &"a".repeat(64),
+            "gramps/person",
+            "ansible-tower/Job_template.v2~x",
+            &format!("{}/{}", "a".repeat(64), "b".repeat(64)),
         ] {
             assert_eq!(AttachedApplication::new(ok).unwrap().as_str(), ok);
         }
@@ -459,6 +481,21 @@ mod tests {
             "a:b",
             "caf\u{e9}",
             &"a".repeat(65),
+            "/",
+            "/person",
+            "gramps/",
+            "gramps//person",
+            "gramps/person/1",
+            "gramps/.",
+            "gramps/..",
+            "../gramps",
+            "Gramps/person",
+            "gramps/a b",
+            "gramps/a:b",
+            "gramps/a\\b",
+            "gramps/a%2fb",
+            "gramps/caf\u{e9}",
+            &format!("gramps/{}", "a".repeat(65)),
         ] {
             let err = AttachedApplication::new(bad).unwrap_err();
             assert!(err.to_string().starts_with("INVALID_ARGUMENT"), "{err}");
@@ -468,6 +505,12 @@ mod tests {
         assert_eq!(json, "\"servicenow\"");
         let back: AttachedApplication = serde_json::from_str("\"container_manager\"").unwrap();
         assert_eq!(back, app("container_manager"));
+        let source: AttachedApplication = serde_json::from_str("\"gramps/person\"").unwrap();
+        let record = EntityRef {
+            application: source,
+            entity_id: "p1".to_string(),
+        };
+        assert_eq!(record.node_id(), "gramps/person:p1");
         assert!(serde_json::from_str::<AttachedApplication>("\"Bad Name\"").is_err());
     }
 

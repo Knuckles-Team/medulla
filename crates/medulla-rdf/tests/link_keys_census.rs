@@ -6,8 +6,8 @@
 //! (commercial-v1), `aliasOf` (core-foundation) and `requiresNutrient`
 //! (nutrition-v1) were declared before this module and keep their declarations
 //! (MEDULLA-CQ-XSRC-R027). The foundation terms `hasLinkKey`,
-//! `referencesLinkKey`, `timelineOf` and `commitsService` are the emission
-//! relationships (MEDULLA-CQ-XSRC-R013). The engine may not import the SDK
+//! `referencesLinkKey`, `timelineOf` and `commitsService` and the five peer
+//! relationships are the emission relationships (MEDULLA-CQ-XSRC-R013). The engine may not import the SDK
 //! (dependency direction), so this test carries the list with the citation.
 #![cfg(feature = "owl")]
 
@@ -25,10 +25,11 @@ const CONTRACT_DOCUMENTS: [&str; 4] = [
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 
-/// One row of the registry: contract name, derived property, and the reference
+/// One row of the registry: contract name, derived property, and the emission
 /// relationship when it differs from the derived property. The eight dual-role
 /// contracts carry `None` because their reference relationship is the derived
-/// property itself; the six peer contracts emit `hasLinkKey` on both sides.
+/// property itself. A peer contract carries its own emission relationship;
+/// `meal-nutrition-link` derives nothing between its peers, so they emit `hasLinkKey`.
 const CONTRACTS: [(&str, &str, Option<&str>); 16] = [
     (
         "incident-timeline-link",
@@ -36,20 +37,20 @@ const CONTRACTS: [(&str, &str, Option<&str>); 16] = [
         Some("timelineOf"),
     ),
     ("service-slo-link", "observesService", None),
-    ("workload-inventory-link", "sameHost", None),
+    ("workload-inventory-link", "sameHost", Some("hasHostKey")),
     (
         "customer-commitment-link",
         "coversService",
         Some("commitsService"),
     ),
     ("code-data-link", "readsData", None),
-    ("network-edge-link", "sameHostname", None),
+    ("network-edge-link", "sameHostname", Some("hasHostnameKey")),
     ("process-instance-link", "loadsProcess", None),
     ("control-evidence-link", "evidencesControl", None),
-    ("identity-alias-links", "aliasOf", None),
+    ("identity-alias-links", "aliasOf", Some("hasAliasKey")),
     ("secret-repo-reference", "securesRepository", None),
-    ("media-library-link", "sameMediaItem", None),
-    ("robot-device-link", "sameDevice", None),
+    ("media-library-link", "sameMediaItem", Some("hasMediaKey")),
+    ("robot-device-link", "sameDevice", Some("hasDeviceKey")),
     ("source-citation-link", "citesCapture", None),
     ("workload-identity-link", "protectedByApp", None),
     ("cdc-table-link", "tracksTable", None),
@@ -57,11 +58,21 @@ const CONTRACTS: [(&str, &str, Option<&str>); 16] = [
 ];
 
 /// The emission relationships every contract reaches its key node through.
-const FOUNDATION: [&str; 4] = [
+const FOUNDATION: [&str; 14] = [
     "hasLinkKey",
     "referencesLinkKey",
     "timelineOf",
     "commitsService",
+    "hasHostKey",
+    "hostKeyRecord",
+    "hasHostnameKey",
+    "hostnameKeyRecord",
+    "hasMediaKey",
+    "mediaKeyRecord",
+    "hasDeviceKey",
+    "deviceKeyRecord",
+    "hasAliasKey",
+    "aliasKeyRecord",
 ];
 
 fn resolves(triples: &[medulla_rdf::oxrdf::Triple], name: &str) -> bool {
@@ -88,7 +99,7 @@ fn every_scion_sdk_contract_property_is_declared() {
         if let Some(reference) = reference {
             assert!(
                 resolves(&triples, reference),
-                "{contract}: the reference relationship {reference} must resolve \
+                "{contract}: the emission relationship {reference} must resolve \
                  as an owl:ObjectProperty in the core ontology"
             );
         }

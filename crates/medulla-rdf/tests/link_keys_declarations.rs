@@ -212,6 +212,59 @@ fn link_key_foundation_terms_are_declared() {
     }
 }
 
+/// Each peer contract that derives a property: its emission relationship and inverse.
+const PEER_PAIRS: [(&str, &str); 5] = [
+    ("hasHostKey", "hostKeyRecord"),
+    ("hasHostnameKey", "hostnameKeyRecord"),
+    ("hasMediaKey", "mediaKeyRecord"),
+    ("hasDeviceKey", "deviceKeyRecord"),
+    ("hasAliasKey", "aliasKeyRecord"),
+];
+
+// spec: MEDULLA-CQ-XSRC-R013
+#[test]
+fn each_peer_contract_has_its_own_pair_under_the_general_one() {
+    let triples = triples();
+    let sub_property = format!("{RDFS}subPropertyOf");
+    for (emission, inverse) in PEER_PAIRS {
+        let (emission, inverse) = (format!("{KG}{emission}"), format!("{KG}{inverse}"));
+        for (subject, predicate, object) in [
+            (
+                &emission,
+                RDF_TYPE.to_string(),
+                format!("{OWL}ObjectProperty"),
+            ),
+            (&emission, sub_property.clone(), format!("{KG}hasLinkKey")),
+            (&emission, format!("{RDFS}range"), format!("{KG}LinkKey")),
+            (
+                &inverse,
+                RDF_TYPE.to_string(),
+                format!("{OWL}ObjectProperty"),
+            ),
+            (&inverse, sub_property.clone(), format!("{KG}linkKeyRecord")),
+            (&inverse, format!("{OWL}inverseOf"), emission.clone()),
+        ] {
+            assert!(
+                has_iri(&triples, subject, &predicate, &object),
+                "{subject} {predicate} {object}"
+            );
+        }
+    }
+    // No property chains over the general pair: it would join the keys of every contract.
+    let general = [format!("{KG}hasLinkKey"), format!("{KG}linkKeyRecord")];
+    for triple in triples
+        .iter()
+        .filter(|t| t.predicate.as_str() == format!("{OWL}propertyChainAxiom"))
+    {
+        assert_ne!(
+            list_members(&triples, &triple.object),
+            general,
+            "{}",
+            triple.subject
+        );
+    }
+}
+
 // spec: MEDULLA-CQ-XSRC-R014
 #[test]
 fn timeline_channel_is_declared_with_domain_range_and_chain() {
@@ -264,7 +317,7 @@ fn same_host_is_declared_with_domain_range_and_chain() {
         "sameHost",
         &refs,
         &refs,
-        &[&format!("{KG}hasLinkKey"), &format!("{KG}linkKeyRecord")],
+        &[&format!("{KG}hasHostKey"), &format!("{KG}hostKeyRecord")],
     );
 }
 
@@ -298,7 +351,10 @@ fn same_hostname_is_declared_with_domain_range_and_chain() {
         "sameHostname",
         &refs,
         &refs,
-        &[&format!("{KG}hasLinkKey"), &format!("{KG}linkKeyRecord")],
+        &[
+            &format!("{KG}hasHostnameKey"),
+            &format!("{KG}hostnameKeyRecord"),
+        ],
     );
 }
 
@@ -348,7 +404,7 @@ fn same_media_item_is_declared_with_domain_range_and_chain() {
         "sameMediaItem",
         &[&format!("{KG}MediaItem")],
         &[&format!("{KG}MediaItem")],
-        &[&format!("{KG}hasLinkKey"), &format!("{KG}linkKeyRecord")],
+        &[&format!("{KG}hasMediaKey"), &format!("{KG}mediaKeyRecord")],
     );
 }
 
@@ -361,7 +417,10 @@ fn same_device_is_declared_with_domain_range_and_chain() {
         "sameDevice",
         &[&format!("{INFRA}Device")],
         &[&format!("{INFRA}Device")],
-        &[&format!("{KG}hasLinkKey"), &format!("{KG}linkKeyRecord")],
+        &[
+            &format!("{KG}hasDeviceKey"),
+            &format!("{KG}deviceKeyRecord"),
+        ],
     );
 }
 
@@ -417,8 +476,8 @@ fn declared_contract_properties_gain_the_link_key_chain() {
     assert_eq!(
         chains_for(&triples, &format!("{KG}aliasOf")),
         vec![vec![
-            format!("{KG}hasLinkKey"),
-            format!("{KG}linkKeyRecord"),
+            format!("{KG}hasAliasKey"),
+            format!("{KG}aliasKeyRecord"),
         ]]
     );
     // Neither property is redeclared (no type, domain or range) by this module.

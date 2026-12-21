@@ -17,6 +17,7 @@ use medulla_catalog_types::{
     foreign_read::ForeignReadOpenResult, foreign_read::ForeignReadRow,
     foreign_read::FOREIGN_READ_SCHEMA_VERSION,
 };
+use medulla_server_ops::api::query_txn::query_support::canonical_plan_digest;
 use medulla_types_contract::contract::Digest256;
 
 use super::{
@@ -352,7 +353,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
             }),
             join: false,
         }]);
-    let plan_digest = Digest256::sha256(&rmp_serde::to_vec_named(&plan).unwrap());
+    let plan_digest = canonical_plan_digest(&plan).unwrap();
     let query_digest = plan_digest;
     let opened: ForeignReadOpenResult = ok(
         "authenticated foreign read open",
@@ -795,7 +796,69 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
     assert!(tenant_refusal.contains("ACCESS_DENIED"), "{tenant_refusal}");
 }
 
-/// One admitted query consumes two individually approved source executions.
+/// The request graph that holds the records two approved sources link.
+const LINK_GRAPH: &str = "r722links";
+
+/// Approve the `owl:sameAs` link between the record `row_id` of each of the two `sources`: a
+/// read of two or more sources joins only across an approved link (MEDULLA-CQ-XSRC-R004.5).
+/// Returns the canonical id a joined row answers with, the smaller of the two node ids.
+async fn link_shared_record(served: &Served, sources: &[String], row_id: &str) -> String {
+    use medulla_catalog_source_types::entity_link_proposal::{
+        AttachedApplication, EntityLinkApproval, EntityRef, SAME_AS_RELATIONSHIP,
+    };
+    use medulla_protocol_types::protocol::Method;
+    let created = served
+        .call_on(
+            LINK_GRAPH,
+            "r722-links:create",
+            Method::CreateGraph {
+                graph_name: LINK_GRAPH.to_string(),
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            },
+        )
+        .await;
+    assert!(created.error.is_none(), "{created:?}");
+    let [left, right] = sources else {
+        panic!("two sources link one record, got {sources:?}");
+    };
+    let [left, right] = [left, right].map(|source| EntityRef {
+        application: AttachedApplication::new(source.as_str()).unwrap(),
+        entity_id: row_id.to_string(),
+    });
+    for entity in [&left, &right] {
+        let added = served
+            .call_on(
+                LINK_GRAPH,
+                &format!("r722-links:add:{}", entity.node_id()),
+                Method::AddNode {
+                    node_id: entity.node_id(),
+                    properties_msgpack: rmp_serde::to_vec_named(
+                        &serde_json::json!({ "type": "Entity", "name": "Shared item" }),
+                    )
+                    .unwrap(),
+                },
+            )
+            .await;
+        assert!(added.error.is_none(), "{added:?}");
+    }
+    let canonical = left.node_id().min(right.node_id());
+    let approval: EntityLinkApproval = ok(
+        "approve the link",
+        served
+            .call_on(
+                LINK_GRAPH,
+                "r722-links:approve",
+                Method::ApproveEntityLink { left, right },
+            )
+            .await,
+    );
+    assert_eq!(approval.predicate, SAME_AS_RELATIONSHIP);
+    assert_eq!(approval.proposal.approved_by.as_deref(), Some(ADMIN));
+    canonical
+}
+
+/// One admitted query consumes two individually approved source executions, joined
+/// across the approved link of their records.
 #[tokio::test]
 async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
     use medulla_types_contract::contract::BoundedVec;
@@ -833,6 +896,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         .iter()
         .map(|item| item.source_id.clone())
         .collect();
+    let joined_id = link_shared_record(&served, &names, "shared-1").await;
     let plan = medulla_query_types::wire::Plan::new(
         names
             .iter()
@@ -845,7 +909,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
             })
             .collect(),
     );
-    let digest = Digest256::sha256(&rmp_serde::to_vec_named(&plan).unwrap());
+    let digest = canonical_plan_digest(&plan).unwrap();
     let mut executions = Vec::new();
     for registration in &registrations {
         let approved: medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult = ok(
@@ -981,7 +1045,8 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         "{mismatch_error}"
     );
     let result = served
-        .call(
+        .call_on(
+            LINK_GRAPH,
             "r722-two-sources:query",
             medulla_protocol_types::protocol::Method::UnifiedQuery {
                 plan: plan.clone(),
@@ -1002,7 +1067,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
     };
     let rows: Vec<medulla_types::unified_row::UnifiedRow> = rmp_serde::from_slice(raw).unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].id, "shared-1");
+    assert_eq!(rows[0].id, joined_id);
     let replay = served
         .call(
             "r722-two-sources:replay",
@@ -1614,6 +1679,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
         .iter()
         .map(|item| item.source_id.clone())
         .collect();
+    let joined_id = link_shared_record(&served, &names, "shared-1").await;
     // One UQL statement names both sources; the join leg follows the first.
     let text = format!(
         "FOREIGN SCAN '{}' |> FOREIGN SCAN '{}' JOIN",
@@ -1656,7 +1722,8 @@ async fn uql_joins_two_approved_sources_in_one_query() {
     // The server owns both pins: a prepared statement reports the plan digest of the plan
     // it bound (scope included) and the query digest of this text and parameter map.
     let prepared = served
-        .call(
+        .call_on(
+            LINK_GRAPH,
             "r722-uql-two:prepare",
             medulla_protocol_types::protocol::Method::Uql {
                 text: text.clone(),
@@ -1764,11 +1831,13 @@ async fn uql_joins_two_approved_sources_in_one_query() {
     );
 
     // Two sources from two opened executions join in one served `Method::Uql`.
-    let result = served.call("r722-uql-two:query", uql(executions)).await;
+    let result = served
+        .call_on(LINK_GRAPH, "r722-uql-two:query", uql(executions))
+        .await;
     let rows = match ok::<medulla_query_types::wire::UqlResult>("uql join", result) {
         medulla_query_types::wire::UqlResult::Rows { rows, .. } => rows,
         other => panic!("expected joined rows, got {other:?}"),
     };
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].id, "shared-1");
+    assert_eq!(rows[0].id, joined_id);
 }

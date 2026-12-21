@@ -8,11 +8,13 @@ use std::time::Instant;
 
 use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::PackEntryKind};
 use medulla_source_types_machine::{
-    source_ingestion::SourceIngestionRequest, source_ingestion::SourceJson,
+    source_ingestion::SourceIngestionDisposition, source_ingestion::SourceIngestionRequest,
+    source_ingestion::SourceJson,
 };
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
-use super::{bind, build_pack, imported, tool, Content, Served, ADMIN, TENANT};
+use super::sql_columns::accepted;
+use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
@@ -46,12 +48,19 @@ fn show_refusals() {
         .try_init();
 }
 
-/// The shared fixture request, as a first delta with no prior checkpoint.
+/// The shared fixture request, as a first delta with no prior checkpoint. Its record is of a
+/// document class, so it carries the mapped `text`: without it the batch is quarantined.
 pub(super) fn first_ingest() -> SourceIngestionRequest {
     let mut batch = medulla_source_types_machine::source_ingestion::fixtures::request()
         .as_batch()
         .clone();
     batch.expected_previous_checkpoint = None;
+    let mut records = batch.records.as_slice().to_vec();
+    records[0].payload = SourceJson::new(
+        serde_json::json!({"name": "one", "id": 1, "text": "Item one, as first delivered."}),
+    )
+    .expect("bounded source JSON");
+    batch.records = BoundedVec::new(records).expect("bounded source records");
     SourceIngestionRequest::new(batch).expect("valid source ingestion request")
 }
 
@@ -101,10 +110,8 @@ pub(super) async fn ingest(
 async fn an_imported_pack_maps_source_ingest_records_of_the_same_tenant() {
     let (served, _guard) = pack_graph("pack-ingest").await;
     let ingested = ingest(&served, "pack-ingest:ingest", &first_ingest()).await;
-    assert!(
-        ingested.error.is_none(),
-        "SourceIngest under the import tenant {TENANT} must be accepted: {ingested:?}"
-    );
+    let receipt = accepted(ok("SourceIngest under the import tenant", ingested));
+    assert_eq!(receipt.disposition, SourceIngestionDisposition::Committed);
 }
 
 /// The ontology a connector ships beside its declaration: relations are read
@@ -247,8 +254,12 @@ fn second_ingest(first: &SourceIngestionRequest) -> SourceIngestionRequest {
     batch.provider_checkpoint.position =
         SourceJson::new(serde_json::json!({"page": 3})).expect("bounded cursor JSON");
     let mut records = batch.records.as_slice().to_vec();
-    records[0].payload = SourceJson::new(serde_json::json!({"name": "one, revised", "id": 1}))
-        .expect("bounded source JSON");
+    records[0].payload = SourceJson::new(serde_json::json!({
+        "name": "one, revised",
+        "id": 1,
+        "text": "The revised description replaces every earlier word.",
+    }))
+    .expect("bounded source JSON");
     batch.records = BoundedVec::new(records).expect("bounded source records");
     SourceIngestionRequest::new(batch).expect("valid source ingestion request")
 }
@@ -290,9 +301,11 @@ async fn a_second_batch_to_the_same_stream_chains_its_content_version() {
     let second = second_ingest(&first);
     for (label, request) in [("first", &first), ("second", &second)] {
         let ingested = ingest(&served, &format!("pack-chain:{label}"), request).await;
-        assert!(
-            ingested.error.is_none(),
-            "the {label} batch to the stream must commit: {ingested:?}"
+        let receipt = accepted(ok(label, ingested));
+        assert_eq!(
+            receipt.disposition,
+            SourceIngestionDisposition::Committed,
+            "the {label} batch to the stream must commit"
         );
     }
     let first_version = committed_envelope(&served, &first).await.content_version;
