@@ -299,6 +299,21 @@ fn orders_group(
     n: &mut u64,
     fresh: &mut i64,
 ) -> bool {
+    // An index build over stored rows is bounded, so the seeds fill the indexes as they commit.
+    for (schema, table, column) in [
+        (customers_schema(), "customers", "cid"),
+        (sales_schema(), "sales", "customer_id"),
+    ] {
+        let spec = store
+            .secondary_index_spec(
+                table,
+                &format!("{table}_{column}"),
+                vec![SecondaryIndexColumn::ascending(column)],
+                &schema,
+            )
+            .unwrap();
+        store.create_secondary_index(&spec, false).unwrap();
+    }
     let regions = ["eu", "us", "apac", "latam"];
     let row = |id: i64| vec![json!(id), json!(regions[(id % 4) as usize]), json!(id % 9)];
     let cols = ["id", "region", "qty"];
@@ -420,20 +435,6 @@ fn main() {
         &mut n,
         &|sid| vec![json!(sid), json!(sid % 10_000 + 1), json!(sid % 9)],
     );
-    for (schema, table, column) in [
-        (customers_schema(), "customers", "cid"),
-        (sales_schema(), "sales", "customer_id"),
-    ] {
-        let spec = store
-            .secondary_index_spec(
-                table,
-                &format!("{table}_{column}"),
-                vec![SecondaryIndexColumn::ascending(column)],
-                &schema,
-            )
-            .unwrap();
-        store.create_secondary_index(&spec, false).unwrap();
-    }
     let mut fresh = rows + 1;
     let mut breached = false;
     for (group, select) in [
