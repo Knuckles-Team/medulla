@@ -124,7 +124,7 @@ fn submit(caller: &str, named_tenant: &str, work_item_id: &str) -> Method {
             work_item_id: Some(work_item_id.to_string()),
             idempotency_key: format!("submit-{work_item_id}"),
             command_digest: "a".repeat(64),
-            kind: "control-tenant-isolation".to_string(),
+            kind: "authenticated-replay-test".to_string(),
             priority: 0,
             depends_on: Vec::new(),
             input_ref: format!("input:{work_item_id}"),
