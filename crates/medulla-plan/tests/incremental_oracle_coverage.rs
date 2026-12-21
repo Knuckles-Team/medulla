@@ -24,7 +24,7 @@ const ORACLE_FILES: &[&str] = &[
 ];
 
 /// The circuit builder, whose `match` arms are the ops it folds after the `Scan`.
-const BUILDER: &str = "../medulla-exec/src/incremental/circuit/build.rs";
+const BUILDER: &str = "../medulla-exec-incremental/src/incremental/circuit/build.rs";
 
 fn scan() -> Op {
     Op::Scan {

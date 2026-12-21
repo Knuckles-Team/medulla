@@ -29,7 +29,7 @@ const INVENTORY: &[MachineRow] = &[
     MachineRow {
         enum_name: "MembershipShrinkPhase",
         machine: "MembershipShrinkMachine",
-        source: "medulla-raft/src/raft/membership_shrink.rs",
+        source: "medulla-raft-membership/src/raft/membership_shrink.rs",
         states: &[
             "Proposed",
             "DrainRequested",
@@ -217,9 +217,10 @@ fn every_raft_state_enum_has_a_machine_row() {
         assert!(row.machine.ends_with("Machine"), "{}", row.machine);
     }
 
-    // Every lifecycle-named enum in the two crates has a row or a stated exemption.
+    // Every lifecycle-named enum in the raft crates has a row or a stated exemption.
     let mut found = Vec::new();
     lifecycle_named_enums(&crates.join("medulla-raft/src"), &mut found);
+    lifecycle_named_enums(&crates.join("medulla-raft-membership/src"), &mut found);
     lifecycle_named_enums(&crates.join("medulla-raft-xshard/src"), &mut found);
     for name in found {
         let covered = INVENTORY.iter().any(|row| row.enum_name == name)

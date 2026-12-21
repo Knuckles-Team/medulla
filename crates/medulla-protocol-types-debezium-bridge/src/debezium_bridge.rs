@@ -505,7 +505,7 @@ mod row_digest_tests {
     fn the_event_path_is_the_same_for_one_row_in_either_column_order() {
         let event = |after: &str| -> DebeziumChangeEvent {
             let wire = format!(
-                r#"{{"op":"create","source":{{"db":"gramps","table":"person","position":"0/1A2B3C","ts_ms":1000}},"before":null,"after":{after}}}"#
+                r#"{{"op":"c","source":{{"db":"gramps","table":"person","position":"0/1A2B3C","ts_ms":1000}},"before":null,"after":{after}}}"#
             );
             serde_json::from_str(&wire).unwrap()
         };

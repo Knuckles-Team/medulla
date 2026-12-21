@@ -478,7 +478,7 @@ fn no_writer_sets_state_outside_view_of() {
     );
     let view_of = production.split("fn view_of").nth(1).unwrap();
     let body = view_of.split("fn refreshed").next().unwrap();
-    assert!(body.contains("view.instance.state = Self::state_of(state)?;"));
+    assert!(body.contains("instance.state = Self::state_of(state)?;"));
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R830.6

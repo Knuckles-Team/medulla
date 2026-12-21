@@ -78,7 +78,7 @@ fn inspects_name_prefix(line: &str) -> bool {
 fn no_graph_name_parser_remains() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest
-        .join("../../..")
+        .join("../..")
         .canonicalize()
         .expect("the repository root");
     let self_path = manifest

@@ -61,7 +61,7 @@ fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
 fn service_identities_are_built_only_in_the_job_runner() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest
-        .join("../../..")
+        .join("../..")
         .canonicalize()
         .expect("the repository root");
     let self_path = manifest
