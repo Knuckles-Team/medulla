@@ -176,6 +176,11 @@ mod tests {
         alice.end_statement(true);
         let row = activity.visible_to("t1", "alice", false).remove(0);
         assert_eq!(row.state.as_str(), "idle in transaction");
+        // A session idle in transaction runs its next statement and ends it
+        // outside the transaction — the machine serves the begin (AS02) and the
+        // end (AS03); a statement can never end without one having begun, which
+        // is why the end below follows the begin rather than repeating the end.
+        alice.begin_statement("g2", "SELECT 1");
         alice.end_statement(false);
         assert_eq!(
             activity.visible_to("t1", "alice", false)[0].state.as_str(),
