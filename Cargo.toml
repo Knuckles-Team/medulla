@@ -172,6 +172,52 @@ reason = "Spec rows that cite earlier releases as the evidence behind each rule;
 path = "specs/public-engine-contract-and-release/research.md"
 reason = "Research record of earlier release build timings; history, not the current version."
 
+[[package.metadata.autoversioner.exclude]]
+path = "specs/decision-engine/requirements.md"
+reason = "Spec rows that name the version the row was written against; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/engine-identity-and-scope/requirements.md"
+reason = "Spec rows that name the catalogue version they were written against; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/orchestration-vocabulary/research.md"
+reason = "Research record that names the released tree the proofs follow; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/orchestration-vocabulary/tasks.md"
+reason = "Task record that names the released method shape the cutover replaces; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/orchestration-vocabulary/test-spec.md"
+reason = "Test fixture that names the ledger version it carries; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/public-engine-contract-and-release/contracts/crate-structure-map.md"
+reason = "Crate-structure map that names the cut the sweep is ordered after; the map's baseline version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/public-engine-contract-and-release/plan.md"
+reason = "Plan that orders the sweep landing after the cut; the plan's baseline version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/public-engine-contract-and-release/tasks.md"
+reason = "Tasks that name the release leg and sweep order of the cut; the tasks' baseline version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "specs/source-changesets/research.md"
+reason = "Research record that names the rebase line the rows cite; history, not the current version."
+
+[[package.metadata.autoversioner.exclude]]
+path = "tests/test_release_windows_wheel.py"
+contains = "py3-none"
+reason = "The artifact-set test pins the wheel filenames of the release it tests; the name is data, not the version source."
+
+[[package.metadata.autoversioner.exclude]]
+path = "tests/test_release_windows_wheel.py"
+contains = "tar.gz"
+reason = "The artifact-set test pins the sdist filename of the release it tests; the name is data, not the version source."
+
 [lib]
 name = "medulla"
 crate-type = ["rlib"]
