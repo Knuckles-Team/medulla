@@ -168,8 +168,9 @@ def test_update_receipt_reads_back(clean_graph):
 
 # spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794.3")
+@pytest.mark.parametrize("event", [SPARQL_UPDATE_EVENT, "sparql_update"])
 def test_an_update_that_breaks_a_shape_names_the_rule_and_only_a_readable_node(
-    clean_graph,
+    clean_graph, event
 ):
     """The refusal has the code, the shape and the caller's node, and changes nothing.
     The same update over a row the caller may not read finds nothing to refuse."""
@@ -199,13 +200,13 @@ def test_an_update_that_breaks_a_shape_names_the_rule_and_only_a_readable_node(
             "<http://ex/a>", {}, {"_shared_scope": "private"}
         )
         with pytest.raises(EngineResponseError) as refused:
-            _update(author, retype)
+            author.apply_mutation(event, retype)
         text = str(refused.value)
         assert text.startswith("SHACL_VIOLATION"), text
         assert "ontology/core#" in text and "ConstraintComponent" in text, text
         assert "for node http://ex/a" in text and "kept-value" not in text, text
         assert "Tool" not in str(author.nodes.properties("<http://ex/a>"))
-        assert _update(other, retype)["inserted"] == 0
+        assert other.apply_mutation(event, retype)["inserted"] == 0
     finally:
         author.close()
         other.close()
