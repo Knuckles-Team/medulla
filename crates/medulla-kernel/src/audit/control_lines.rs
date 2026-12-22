@@ -543,7 +543,7 @@ pub(super) fn change_envelope_audit_line(method: &Method) -> Option<String> {
 
 fn source_control_audit_line(method: &Method) -> Option<String> {
     match method {
-        Method::SourceIngest { request } => request
+        Method::SourceIngest { request, .. } => request
             .batch_digest()
             .ok()
             .map(|digest| format!("SOURCE_INGEST|{digest}")),

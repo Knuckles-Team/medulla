@@ -1581,6 +1581,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-TYPED-PACKS-R715: a delivery that breaks an approved contract under
             // the quarantine policy parks and is refused.
             "SCHEMA_DRIFT_QUARANTINED",
+            // MEDULLA-CONTRACT-R081.4: a quarantined batch of a client that reads the plain
+            // receipt only.
+            "SOURCE_BATCH_QUARANTINED",
             // MEDULLA-REPO-INGEST-R002.1.4: the skill-plan compile refusals, each
             // mapped from a `SkillPlanRefusal` by the admission handler.
             "SKILL_CAPABILITY_UNRESOLVED",

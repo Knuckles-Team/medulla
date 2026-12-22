@@ -60,6 +60,8 @@ use medulla_h_ingest_source::source_ingestion::{facts, governance, permissions, 
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod media_tag;
 #[cfg(all(feature = "redb", feature = "blob"))]
+pub mod previous_release;
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub mod proposals;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod quality;

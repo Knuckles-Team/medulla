@@ -12999,6 +12999,34 @@ _WRITE_TIMEOUT = float(os.environ.get("GRAPH_SERVICE_WRITE_TIMEOUT", "30") or 30
 #: task, awaiting `writer.wait_closed()`) must also be bounded — a wedged
 #: transport must never make `close()` itself hang forever.
 _CLOSE_TIMEOUT = float(os.environ.get("GRAPH_SERVICE_CLOSE_TIMEOUT", "5") or 5)
+
+
+def _asking_for_the_full_answer(
+    method: str, params: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """``params`` with the wish for the answer of this release.
+
+    The engine answers a request without it in the form of release 3.3.5, whose
+    client refuses a field it does not know (MEDULLA-CONTRACT-R081.4).
+    """
+    if params is None:
+        return None
+    if method == "SourceIngest":
+        return {**params, "full": True}
+    op = params.get("op")
+    if (
+        method == "ConnectorPack"
+        and isinstance(op, dict)
+        and op.get("op") == "status"
+        and isinstance(op.get("request"), dict)
+    ):
+        return {
+            **params,
+            "op": {**op, "request": {**op["request"], "full": True}},
+        }
+    return params
+
+
 #: Methods whose work is O(graph) / batch-sized and may legitimately run long.
 # The two RPCs whose params carry a change envelope that must be bound to the
 # request id + target graph before signing.  Dispatch table, not a branch chain.
@@ -19752,7 +19780,11 @@ class MedullaClient:
         req_id: int,
         target_graph: str,
     ) -> dict[str, Any] | None:
-        """Bind the change-envelope methods' params to this request id/graph."""
+        """Bind the change-envelope methods' params to this request id/graph.
+
+        The params also ask for the answers of this release.
+        """
+        params = _asking_for_the_full_answer(method, params)
         binder = _CHANGE_ENVELOPE_BINDERS.get(method)
         if binder is None:
             return params

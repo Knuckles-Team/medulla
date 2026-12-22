@@ -984,6 +984,8 @@ closed_error_codes! {
         HistoryMalformed => "HISTORY_MALFORMED",
         SourceBatchKindMismatch => "SOURCE_BATCH_KIND_MISMATCH",
         SourceBatchKindUnavailable => "SOURCE_BATCH_KIND_UNAVAILABLE",
+        /// The batch is stored in quarantine; the caller reads the plain receipt only.
+        SourceBatchQuarantined => "SOURCE_BATCH_QUARANTINED",
         SourceBindingInvalid => "SOURCE_BINDING_INVALID",
         SourceColumnProfileInvalid => "SOURCE_COLUMN_PROFILE_INVALID",
         SourceContainerInvalid => "SOURCE_CONTAINER_INVALID",

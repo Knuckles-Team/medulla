@@ -49,6 +49,7 @@ async fn status(
                 request: ConnectorPackStatusRequest {
                     tenant_id: TENANT.to_string(),
                     connector: ResourceId::new(CONNECTOR).unwrap(),
+                    full: true,
                 },
             },
         )

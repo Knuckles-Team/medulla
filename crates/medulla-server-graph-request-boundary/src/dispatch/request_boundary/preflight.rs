@@ -253,7 +253,7 @@ fn preflight_caller_material<'a>(
 }
 
 fn preflight_source_ingestion_msgpack(method: &Method) -> Option<Result<(), &'static str>> {
-    let Method::SourceIngest { request } = method else {
+    let Method::SourceIngest { request, .. } = method else {
         return None;
     };
     Some(
