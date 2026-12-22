@@ -825,7 +825,9 @@ async fn prepare_extension_batch(
                 })?;
                 let knobs = medulla_server_api_knob_config::knob_config::knobs();
                 let radius = facts::admission_radius(inputs.policy.as_ref());
-                let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris, radius);
+                let focus = |additions: &[medulla_rdf::oxrdf::Triple]| {
+                    facts::focus_reader(&ctx.core, additions, radius)
+                };
                 // Identity resolves through the candidate-source port the server assembly binds;
                 // its default step is the label resolver (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
                 let source =

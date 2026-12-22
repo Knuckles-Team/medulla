@@ -920,7 +920,7 @@ pub fn check_before_write(
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
 /// but `rdf:type`: a class a write only types a node with is one of [`write_classes`].
-fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+pub fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
     let mut focus = std::collections::BTreeSet::new();
     for triple in additions.iter().chain(removals) {
         match &triple.subject {
@@ -936,7 +936,7 @@ fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
 }
 
 /// The node ids of the classes a write types a node with.
-fn write_classes(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+pub fn write_classes(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
     additions
         .iter()
         .chain(removals)
