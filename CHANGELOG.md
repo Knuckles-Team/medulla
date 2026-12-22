@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A row keeps its markings: no write removes one. The owner of a row may add markings to it;
   anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. A new row
   may be created with markings.
+- A write adds only a registered marking: the graph holds the node `marking:<name>`. The refusal
+  names the marking that is missing. Markings a source sends are taken as they are.
+- **To take a marking off a row:** a source sends the record again without the marking; the
+  identity that brought the record in, or `System`, does that. Any other marking goes when
+  somebody who may delete the row deletes it and writes it again.
+- The external change sink and the ROS2 bridge send a change of a marked row without its content.
 - Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
 
 ---

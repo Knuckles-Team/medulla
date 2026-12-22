@@ -6,8 +6,16 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from conftest import request_context
 
-from identity.row_sight_setup import VECTOR, RowSightSetup, row_sight_setup
+from identity.row_sight_setup import (
+    GRAPH,
+    MARKING,
+    VECTOR,
+    RowSightSetup,
+    _connect,
+    row_sight_setup,
+)
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R944")
@@ -71,3 +79,91 @@ def test_a_read_tells_only_what_the_request_may_see(
         assert _seen(way, rows.holder, rows) == {"own", "shared", "marked"}
     assert _seen(way, rows.reader, rows) == {"own", "shared"}
     assert _seen(way, rows.holder, rows) == {"own", "shared", "marked"}
+
+
+Feed = Callable[[SyncMedullaClient], Any]
+
+
+def _feeds(client: SyncMedullaClient) -> dict[str, Feed]:
+    """The change feeds of the graph, each from now on."""
+    *_, head, _epoch = client.streaming.cdc_read_with_watermark(GRAPH, 0)
+    cursor = client.graph.open_graph_snapshot(GRAPH)["high_water_cursor"]
+    return {
+        "cdc": lambda c: c.streaming.cdc_read(GRAPH, head),
+        "watch": lambda c: c.streaming.watch(GRAPH, head),
+        "changes": lambda c: c.graph.read_graph_changes(cursor, graph=GRAPH),
+    }
+
+
+@pytest.mark.parametrize("feed", ["cdc", "watch", "changes"])
+def test_a_feed_tells_only_what_the_request_may_see(
+    rows: RowSightSetup, feed: str
+) -> None:
+    """A change of a withheld row tells neither the old nor the new content."""
+    plain, holder = _feeds(rows.reader)[feed], _feeds(rows.holder)[feed]
+    for kind in ("marked", "private", "sourced", "shared"):
+        changed = {"word": f"new-{rows.secrets[kind]}"}
+        assert rows.author.nodes.compare_and_set(rows.ids[kind], {}, changed)
+    told, seen = plain(rows.reader), holder(rows.holder)
+    assert rows.told(told) <= {"shared"}, told
+    assert rows.ids["shared"] in str(told), "the feed told nothing at all"
+    if feed != "changes":
+        assert rows.told(seen) == {"shared", "marked"}
+
+
+@pytest.mark.parametrize("feed", ["cdc", "watch"])
+def test_a_marking_withholds_the_earlier_images_of_a_row(
+    rows: RowSightSetup, feed: str
+) -> None:
+    """What a feed kept from before the marking is not told after it."""
+    read = _feeds(rows.reader)[feed]
+    node, change = rows.ids["shared"], {"word": f"new-{rows.word}"}
+    assert rows.author.nodes.compare_and_set(node, {}, change)
+    assert "shared" in rows.told(read(rows.reader))
+    assert rows.author.nodes.compare_and_set(node, {}, {"_markings": [MARKING]})
+    assert rows.told(read(rows.reader)) == set()
+    assert "shared" in rows.told(read(rows.holder))
+    rows.author.nodes.remove(node)
+    assert rows.told(read(rows.reader)) == set()
+
+
+STATEMENTS = {
+    "set": "MATCH (a)-[r:KNOWS]->(m) WHERE a.id = '{end}' SET r.note = 'taken'",
+    "delete": "MATCH (a)-[r:KNOWS]->(m) WHERE a.id = '{end}' DELETE r",
+    "create": (
+        "MATCH (a), (m) WHERE a.id = '{end}' AND m.id = '{node}' "
+        "CREATE (a)-[:KNOWS {{note: 'taken'}}]->(m)"
+    ),
+    "copy": (
+        "MATCH (a), (m) WHERE a.id = '{end}' AND m.id = '{node}' SET a.copy = m.secret"
+    ),
+    "guess": "MATCH (a) WHERE a.secret = '{secret}' SET a.copy = 'found'",
+}
+
+
+@pytest.mark.parametrize("who", ["reader", "system"])
+@pytest.mark.parametrize("way", STATEMENTS)
+def test_a_statement_neither_reads_nor_changes_a_withheld_row(
+    rows: RowSightSetup, way: str, who: str
+) -> None:
+    """The edges of the row keep every property, and nothing is copied out of it."""
+    end, node = rows.ids["shared"], rows.ids["marked"]
+    for note in ("first", "second"):
+        rows.author.edges.add(end, node, {"relationship": "KNOWS", "note": note})
+
+    def state() -> tuple[Any, ...]:
+        edges = rows.author.edges.properties(end, node)
+        kept = [rows.author.nodes.properties(each) for each in (end, node)]
+        return sorted(edge["note"] for edge in edges), *kept
+
+    before = state()
+    text = STATEMENTS[way].format(end=end, node=node, secret=rows.secrets["marked"])
+    # The engine's own identity in a request that does not hold the marking.
+    client = rows.reader if who == "reader" else _connect(request_context())
+    try:
+        answer = _try(client.query.cypher_write, text)
+    finally:
+        if client is not rows.reader:
+            client.close()
+    assert state() == before, answer
+    assert rows.told(answer) & {"marked"} == set(), answer

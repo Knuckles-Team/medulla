@@ -652,7 +652,7 @@ async fn admit_envelope_rows(
     for (index, envelope) in envelopes.iter_mut().enumerate() {
         // The rows of an RDF envelope passed the rule when they were written.
         let judged = lowered.contains(&index);
-        keep_envelope_markings(core, envelope)?;
+        keep_envelope_markings(core, writer.as_ref(), envelope)?;
         if let (Some(writer), false) = (writer, judged) {
             replace_unreadable_ends(writer, core, envelope, &mut ends)?;
         }
@@ -683,6 +683,7 @@ fn scopes_of(
 /// Keep the markings of every stored row `envelope` replaces (MEDULLA-IDENTITY-R944).
 fn keep_envelope_markings(
     core: &medulla_graph_core::graph::GraphCore,
+    writer: Option<&RowWriter<'_>>,
     envelope: &mut medulla_protocol_types::change_envelope::ChangeEnvelope,
 ) -> Result<(), String> {
     // Both markings keys end with it.
@@ -705,6 +706,7 @@ fn keep_envelope_markings(
         .map(|operation| {
             medulla_server_api_knob_config::caller_rows::keep_markings(
                 core,
+                writer,
                 operation.method.clone(),
             )
         })

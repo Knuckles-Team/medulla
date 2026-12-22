@@ -356,7 +356,9 @@ pub async fn run_ros2_bridge(
             }
             for ev in &batch.events {
                 if tx
-                    .send(cdc_to_publish(ev, &out_topic).to_json())
+                    .send(
+                        cdc_to_publish(&medulla_server_cdc::cdc::outward(ev), &out_topic).to_json(),
+                    )
                     .await
                     .is_err()
                 {

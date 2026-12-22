@@ -774,14 +774,21 @@ fn withheld_candidate(candidate: &BTreeMap<String, String>, held: &BTreeSet<Stri
     rmp_serde::to_vec_named(&row).map_or(true, |blob| withheld_by_markings(&blob, held).is_some())
 }
 
+/// The most comma-separated parts of a conflict entity that are looked up.
+const ENTITY_PARTS_MAX: usize = 64;
+
 /// Whether `entity`, `node(tenant,type,id)` or `edge(source,target,relation)`, names a row the
-/// request may not read. An id may hold a comma, so every run of its parts is looked up.
+/// request may not read. An id may hold a comma, so every run of its parts is looked up; an
+/// entity of more parts than [`ENTITY_PARTS_MAX`] counts as unreadable.
 fn names_an_unreadable_row(entity: &str, sight: &RequestSight<'_>) -> bool {
     let inner = entity
         .split_once('(')
         .and_then(|(_, rest)| rest.strip_suffix(')'))
         .unwrap_or(entity);
-    let parts: Vec<&str> = inner.split(',').collect();
+    let parts: Vec<&str> = inner.split(',').take(ENTITY_PARTS_MAX + 1).collect();
+    if parts.len() > ENTITY_PARTS_MAX {
+        return true;
+    }
     (0..parts.len()).any(|start| {
         (start + 1..=parts.len()).any(|end| {
             let id = parts[start..end].join(",");

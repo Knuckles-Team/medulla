@@ -119,7 +119,8 @@ flowchart LR
 ```
 
 * **Engine → ROS2:** tail the CDC feed for a graph; each change becomes a rosbridge
-  `{"op":"publish","topic":…,"msg":{"data":…}}` (`cdc_to_publish`).
+  `{"op":"publish","topic":…,"msg":{"data":…}}` (`cdc_to_publish`). A topic holds no marking,
+  so a change of a marked row is published as the notice that its content is withheld.
 * **ROS2 → engine:** `subscribe` a topic; each inbound publish maps to an `AddNode`
   (`publish_to_request`) verified and applied through authenticated dispatch and the
   canonical MutationBatch gateway.

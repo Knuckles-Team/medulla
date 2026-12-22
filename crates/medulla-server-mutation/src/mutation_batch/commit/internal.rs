@@ -332,7 +332,9 @@ fn stage_internal_graph(
     // MEDULLA-IDENTITY-R944: a row the engine writes again keeps its markings.
     let methods: Vec<Method> = methods
         .into_iter()
-        .map(|method| medulla_server_api_knob_config::caller_rows::keep_markings(&staged, method))
+        .map(|method| {
+            medulla_server_api_knob_config::caller_rows::keep_markings(&staged, None, method)
+        })
         .collect();
     for method in &methods {
         if strict_promotion {

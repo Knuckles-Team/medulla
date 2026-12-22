@@ -630,6 +630,21 @@ impl SourceAccessVerdict {
     }
 }
 
+/// The millisecond from which the source access gate closes the row to everyone because its last
+/// synchronization is too old; `None` for a row time alone does not close. An answer that tells
+/// something of the row is kept no longer (MEDULLA-IDENTITY-R944).
+pub fn source_access_ends_at_ms(blob: &[u8], stale_after_s: u64) -> Option<u64> {
+    let access = source_access(blob)?;
+    let synced = access
+        .acl_synced_at_ms
+        .filter(|_| access.fail_closed_when_stale)?;
+    Some(
+        synced
+            .saturating_add(stale_after_s.saturating_mul(1_000))
+            .saturating_add(1),
+    )
+}
+
 /// Whether the record's ACL sync is older than `stale_after_s` at `now_ms`.
 pub fn source_acl_is_stale(access: &SourceAccess, now_ms: u64, stale_after_s: u64) -> bool {
     access
@@ -679,6 +694,39 @@ mod source_access_tests {
 
     fn no_groups() -> std::sync::Arc<SourceGroups> {
         std::sync::Arc::new(SourceGroups::default())
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn a_kept_answer_ends_with_the_last_moment_the_gate_admits() {
+        let row = |classification: &str, synced: serde_json::Value| {
+            blob(json!({
+                "source_access_public": true,
+                "source_classification": classification,
+                (SOURCE_ACL_SYNCED_KEY): synced,
+            }))
+        };
+        let stored = row("restricted", json!(5_000));
+        let ends = source_access_ends_at_ms(&stored, 10).unwrap();
+        let access = source_access(&stored).unwrap();
+        assert!(verdict_at(&access, ends - 1).allows());
+        assert!(!verdict_at(&access, ends).allows());
+        assert_eq!(
+            source_access_ends_at_ms(&row("internal", json!(5_000)), 10),
+            None
+        );
+        assert_eq!(
+            source_access_ends_at_ms(&row("restricted", json!(null)), 10),
+            None
+        );
+        assert_eq!(
+            source_access_ends_at_ms(&blob(json!({"name": "x"})), 10),
+            None
+        );
+    }
+
+    fn verdict_at(access: &SourceAccess, now_ms: u64) -> SourceAccessVerdict {
+        source_access_verdict(access, "anyone", &[], &mut no_groups, now_ms, 10)
     }
 
     fn verdict(
