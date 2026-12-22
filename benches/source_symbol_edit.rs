@@ -10,7 +10,7 @@
 //! Deterministic: a fixed generated source, no RNG. The nightly suite stores the baseline and
 //! fails on a 10 percent regression.
 //!
-//! Run: cargo bench --features server --bench source_symbol_edit
+//! Run: cargo bench --features server,blob --bench source_symbol_edit
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
