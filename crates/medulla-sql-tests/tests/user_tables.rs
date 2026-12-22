@@ -2137,7 +2137,8 @@ fn concurrent_read_modify_write_loses_no_accepted_commit() {
                             accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         }
                         Err(error) => assert!(
-                            error.starts_with("TXN_CONFLICT") || error.contains("STALE_VERSION"),
+                            error.starts_with("TXN_CONFLICT")
+                                || error.starts_with("WRITE_CONFLICT"),
                             "{error}"
                         ),
                     }

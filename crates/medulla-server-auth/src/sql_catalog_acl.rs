@@ -1874,11 +1874,7 @@ impl AuthorizedTable {
     /// otherwise. A caller can never insert a row visible to a different
     /// principal than themselves.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn insert(
-        &self,
-        col_order: &[String],
-        rows: &[Vec<Value>],
-    ) -> Result<usize, String> {
+    pub fn insert(&self, col_order: &[String], rows: &[Vec<Value>]) -> Result<usize, String> {
         self.with_current_authority(|| {
             let (col_order, rows) = stamp_insert_rls(
                 self.rls_column.as_deref(),
