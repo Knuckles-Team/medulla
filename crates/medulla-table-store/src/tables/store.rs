@@ -5578,32 +5578,15 @@ fn update_rows_in_at(
     let schema =
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
     let assigns = resolve_update_assignments(&schema, table, set)?;
-    let width = schema.columns().len();
     let mut updated: Vec<UpdatedRow> = Vec::new();
+        // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — the predicate is evaluated INSIDE
+        // the open redb write txn (a row cannot change before commit).
+        let hits = unique_keys::matching_rows_in(wtx, table, &schema, selector)?;
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — `(rowid, old_cells, new_cells)` for the parent-side
     // referential-action pass AFTER the write is staged.
     let mut changed: Vec<(u64, Vec<Cell>, Vec<Cell>)> = Vec::new();
     {
         let mut rows_t = wtx.open_table(ROWS)?;
-        let mut hits: Vec<(u64, Vec<Cell>)> = Vec::new();
-        let mut scanned_rows = 0usize;
-        let mut scanned_bytes = 0usize;
-        for r in rows_t
-            .range((table, 0u64)..=(table, u64::MAX))
-            .map_err(map_err)?
-        {
-            let (k, v) = r.map_err(map_err)?;
-            account_collection(&mut scanned_rows, &mut scanned_bytes, v.value().len())?;
-            let mut cells: Vec<Cell> = decode_stored(v.value(), "row")?;
-            if cells.len() < width {
-                cells.resize(width, Cell::Null);
-            }
-            // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — serializable per-row predicate eval INSIDE the open
-            // redb write txn (the row cannot change before commit).
-            if selector.eval(&row_map(&schema, &cells)) {
-                hits.push((k.value().1, cells));
-            }
-        }
         for (rowid, old_cells) in hits {
             let mut cells = old_cells.clone();
             for (idx, cell) in &assigns {
@@ -5647,30 +5630,13 @@ fn delete_in_at(
     selector: &medulla_result_types::row_predicate::RowPredicate,
 ) -> Result<Vec<Vec<Cell>>, String> {
     let schema =
+    // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — evaluated inside the write txn.
+    let victims = unique_keys::matching_rows_in(wtx, table, &schema, selector)?;
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
-    let width = schema.columns().len();
     // Capture the pre-removal cells (CONCEPT:MEDULLA-KG.query.delete-returning-sees-row — DELETE … RETURNING sees the row
     // as it was before deletion).
     let mut removed: Vec<Vec<Cell>> = Vec::new();
     let mut rows_t = wtx.open_table(ROWS)?;
-    let mut victims: Vec<(u64, Vec<Cell>)> = Vec::new();
-    let mut scanned_rows = 0usize;
-    let mut scanned_bytes = 0usize;
-    for r in rows_t
-        .range((table, 0u64)..=(table, u64::MAX))
-        .map_err(map_err)?
-    {
-        let (k, v) = r.map_err(map_err)?;
-        account_collection(&mut scanned_rows, &mut scanned_bytes, v.value().len())?;
-        let mut cells: Vec<Cell> = decode_stored(v.value(), "row")?;
-        if cells.len() < width {
-            cells.resize(width, Cell::Null);
-        }
-        // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — serializable per-row predicate eval inside the write txn.
-        if selector.eval(&row_map(&schema, &cells)) {
-            victims.push((k.value().1, cells));
-        }
-    }
     for (_, cells) in &victims {
         trigger::before_delete(wtx, tenant_scope, chain, &schema, cells)?;
     }
