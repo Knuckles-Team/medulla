@@ -2299,23 +2299,47 @@ impl WireSession {
     }
 
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
-    /// or a clean error if it doesn't exist.
+    /// or a clean error if it doesn't exist or is still being paged in. It never opens a
+    /// cold graph: [`Self::check_access`] does, before it decides, so no graph becomes
+    /// readable here that the access check did not see.
     pub(crate) async fn graph_core(
         &self,
         graph: &str,
     ) -> WireResult<Arc<medulla_graph_core::graph::GraphCore>> {
         let s = self.state.read().await;
         match s.registry.get(graph) {
+            Some(_)
+                if s.registry
+                    .materialization_manifest(graph)
+                    .is_some_and(|manifest| !manifest.valid()) =>
+            {
+                Err(user_err(format!(
+                    "{}: graph '{graph}' is still opening; retry",
+                    medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
+                )))
+            }
             Some(e) => Ok(e.core.clone()),
             None => Err(user_err(format!("graph '{graph}' not found"))),
         }
     }
 
+    /// Open `graph` when the catalog knows it and the process has not opened it yet, as every
+    /// graph is after a restart; a no-op for an open or an unknown one.
+    async fn open_cold_graph(&self, graph: &str) {
+        medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+            &self.state,
+            graph,
+        )
+        .await;
+    }
+
     /// Enforce the engine ACL for this connection's authenticated actor against
     /// `graph` at the requested `access` level (CONCEPT:MEDULLA-KG.query.concept-13).
-    /// Unbound and unprovisioned actors are denied.
+    /// Unbound and unprovisioned actors are denied. A cold graph is opened first,
+    /// as a native request does (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog).
     async fn check_access(&self, graph: &str, access: AccessLevel) -> WireResult<()> {
         let actor = self.verified_actor()?;
+        self.open_cold_graph(graph).await;
         let s = self.state.read().await;
         let (graph_type, owner) = match s.registry.get(graph) {
             Some(e) => (e.graph_type, e.owner.clone()),
@@ -5752,6 +5776,7 @@ impl WireSession {
         // commit time. Best-effort: a not-found graph here just leaves it
         // `None`, and the later commit path's own `graph_core` call surfaces
         // the real error.
+        self.open_cold_graph(graph).await;
         if let Ok(core) = self.graph_core(graph).await {
             *self.txn_begin_version.lock() = Some(core.version());
         }
