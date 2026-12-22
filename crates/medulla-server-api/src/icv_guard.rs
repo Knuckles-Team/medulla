@@ -70,20 +70,52 @@ fn declared_shape(policy: &IcvPolicy, shape: &str) -> String {
     current
 }
 
-/// Append the introduced violations to the graph's bounded violation log, dropping the
-/// oldest records beyond `max` (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
-fn record_violations(
-    core: &GraphCore,
+/// The change one accepted write makes to the graph's violation log
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+#[derive(Debug, Default)]
+pub struct ViolationLog {
+    /// The records to write: node id and properties.
+    pub added: Vec<(String, Vec<u8>)>,
+    /// The oldest records, dropped beyond the log's bound.
+    pub dropped: Vec<String>,
+}
+
+impl ViolationLog {
+    /// Write the change to `core`: committed one-shot writes, because the log is read back by
+    /// label and the label index must not serve a stale answer.
+    pub fn apply(self, core: &GraphCore) {
+        for (id, record) in self.added {
+            core.put_node(id, record);
+        }
+        if self.dropped.is_empty() {
+            return;
+        }
+        for id in self.dropped {
+            core.remove_node(id);
+        }
+        core.mark_dirty();
+    }
+}
+
+/// The log change that appends the introduced violations to the one log the cores of `held` hold
+/// together and drops the oldest records beyond the bound (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+fn violation_log(
+    held: &[&GraphCore],
     policy: &IcvPolicy,
     introduced: &[medulla_shacl::icv::IcvViolation],
-    max: usize,
-) {
-    let mut seqs: Vec<u64> = core
-        .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
+) -> ViolationLog {
+    let mut log = ViolationLog::default();
+    if introduced.is_empty() {
+        return log;
+    }
+    let max =
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
+            .unwrap_or(usize::MAX);
+    let mut seqs: std::collections::BTreeSet<u64> = held
         .iter()
-        .filter_map(|(id, _)| violation_seq(id))
+        .flat_map(|core| core.get_nodes_by_label(ICV_VIOLATION_LABEL, 0))
+        .filter_map(|(id, _)| violation_seq(&id))
         .collect();
-    seqs.sort_unstable();
     let mut next = seqs.last().map_or(0, |last| last + 1);
     for violation in introduced {
         let result = &violation.result;
@@ -100,20 +132,22 @@ fn record_violations(
             "batch_id": "",
         });
         if let Ok(blob) = rmp_serde::to_vec_named(&record) {
-            // A committed one-shot write: the log is read back by label, so the label
-            // index must not serve a stale answer.
-            core.put_node(format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob);
-            seqs.push(next);
+            log.added
+                .push((format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob));
+            seqs.insert(next);
             next += 1;
         }
     }
     let excess = seqs.len().saturating_sub(max.max(1));
     for seq in seqs.into_iter().take(excess) {
-        core.remove_node(format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}"));
+        let id = format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}");
+        // One write can introduce more records than the log holds.
+        match log.added.iter().position(|(added, _)| *added == id) {
+            Some(position) => drop(log.added.remove(position)),
+            None => log.dropped.push(id),
+        }
     }
-    if excess > 0 {
-        core.mark_dirty();
-    }
+    log
 }
 
 /// The newest `limit` records of the graph's violation log, newest first
@@ -225,6 +259,8 @@ pub struct CoreIcvGuard<'a> {
     /// their one-hop neighbourhood as `base`: entailments then come from those nodes alone,
     /// so the check costs the batch, never the graph (MEDULLA-TYPED-PACKS-R051.2).
     focus: Option<Vec<String>>,
+    /// The cores that hold the violation log the write continues, when it is not the judged one.
+    log: Option<&'a [&'a GraphCore]>,
 }
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
@@ -244,6 +280,7 @@ impl<'a> CoreIcvGuard<'a> {
             authority: PolicyAuthority::Single(core),
             entailments: HashMap::new(),
             focus: None,
+            log: None,
         }
     }
 
@@ -251,6 +288,12 @@ impl<'a> CoreIcvGuard<'a> {
     /// neighbourhood of those nodes, not the graph.
     pub fn with_focus(mut self, focus: Vec<String>) -> Self {
         self.focus = Some(focus);
+        self
+    }
+
+    /// The same guard continuing the violation log the cores of `held` hold together.
+    pub fn with_log(mut self, held: &'a [&'a GraphCore]) -> Self {
+        self.log = Some(held);
         self
     }
 
@@ -271,6 +314,7 @@ impl<'a> CoreIcvGuard<'a> {
             authority: PolicyAuthority::Routed(graphs),
             entailments: HashMap::new(),
             focus: None,
+            log: None,
         }
     }
 
@@ -290,6 +334,25 @@ impl WriteGuard for CoreIcvGuard<'_> {
         additions: &[Triple],
         removals: &[Triple],
     ) -> Result<(), GuardRejection> {
+        let log = self.judge(graph, base, additions, removals)?;
+        if let Some(core) = self.resolve(graph) {
+            log.apply(core);
+        }
+        Ok(())
+    }
+}
+
+impl CoreIcvGuard<'_> {
+    /// Refuse the change, or return its records in the violation log: in `Record` every
+    /// violation the change introduces, in `Enforce` the ones whose shape only warns
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+    fn judge(
+        &self,
+        graph: Option<&str>,
+        base: &Graph,
+        additions: &[Triple],
+        removals: &[Triple],
+    ) -> Result<ViolationLog, GuardRejection> {
         let Some(core) = self.resolve(graph) else {
             return Err(GuardRejection {
                 graph: graph.map(str::to_string),
@@ -298,9 +361,11 @@ impl WriteGuard for CoreIcvGuard<'_> {
                 details: serde_json::json!({"reason": "graph_authority_required"}),
             });
         };
+        let own = [core];
+        let held = self.log.unwrap_or(&own);
         let mode = icv_mode(core);
         if mode == IcvMode::None {
-            return Ok(());
+            return Ok(ViolationLog::default());
         }
         let policy = compiled_policy(core).map_err(|_| GuardRejection {
             graph: graph.map(str::to_string),
@@ -361,15 +426,10 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            let max = usize::try_from(
-                medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
-            )
-            .unwrap_or(usize::MAX);
-            record_violations(core, &policy, &check.introduced, max);
-            return Ok(());
+            return Ok(violation_log(held, &policy, &check.introduced));
         }
         let registry = IcvPolicyRegistry::new().with(graph, policy);
-        registry
+        let warned = registry
             .check_graph_inferred(graph, base, &checked, removals, &entailed)
             .map_err(|rejection| {
                 object_model_refusal(match registry.policy(graph) {
@@ -383,7 +443,11 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     rejection.message.push_str(" (entailments stale)");
                 }
                 rejection
-            })
+            })?;
+        Ok(registry
+            .policy(graph)
+            .map(|policy| violation_log(held, policy, &warned))
+            .unwrap_or_default())
     }
 }
 
@@ -917,6 +981,28 @@ pub fn check_before_write(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<(), GuardRejection> {
+    check_before_write_logged(
+        core,
+        &[core.as_ref()],
+        graph_name,
+        additions,
+        removals,
+        entailments,
+    )
+    .map(|log| log.apply(core))
+}
+
+/// [`check_before_write`] for a write that commits rows of its own: the change to the violation
+/// log is returned, so it commits with them (MEDULLA-UNIFIED-DATA-PLANE-R794.1). `held` names the
+/// cores that hold the log so far: the serving graph and the rows staged before this change.
+pub fn check_before_write_logged(
+    core: &Arc<GraphCore>,
+    held: &[&GraphCore],
+    graph_name: &str,
+    additions: &[Triple],
+    removals: &[Triple],
+    entailments: EntailmentFreshness,
+) -> Result<ViolationLog, GuardRejection> {
     // The write reads the neighbourhood its policy can reach from the nodes it names, and the
     // whole graph when the policy reaches without bound (MEDULLA-TYPED-PACKS-R051.2). A
     // policy that cannot be composed has no radius: the guard below refuses it as it always did.
@@ -955,12 +1041,14 @@ pub fn check_before_write(
     for triple in &exported {
         base.insert(triple);
     }
-    let guard = CoreIcvGuard::single(core.as_ref()).with_entailments(Some(graph_name), entailments);
+    let guard = CoreIcvGuard::single(core.as_ref())
+        .with_log(held)
+        .with_entailments(Some(graph_name), entailments);
     let guard = match focus {
         Some(focus) => guard.with_focus(focus),
         None => guard,
     };
-    guard.check_graph(Some(graph_name), &base, additions, removals)
+    guard.judge(Some(graph_name), &base, additions, removals)
 }
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
@@ -1086,22 +1174,22 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        let max = usize::try_from(
-            medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
-        )
-        .unwrap_or(usize::MAX);
-        record_violations(before, &icv_policy, &check.introduced, max);
+        violation_log(&[before], &icv_policy, &check.introduced).apply(before);
         return Ok(());
     }
     let registry = IcvPolicyRegistry::new().with(Some(graph_name), icv_policy);
-    registry
-        .check_graph(Some(graph_name), &base, &additions, &removals)
+    let warned = registry
+        .check_graph_inferred(Some(graph_name), &base, &additions, &removals, &[])
         .map_err(|rejection| {
             object_model_refusal(match registry.policy(Some(graph_name)) {
                 Some(policy) => resolve_source_shapes(policy, rejection),
                 None => rejection,
             })
-        })
+        })?;
+    if let Some(policy) = registry.policy(Some(graph_name)) {
+        violation_log(&[before], policy, &warned).apply(before);
+    }
+    Ok(())
 }
 
 fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
@@ -1558,6 +1646,44 @@ ex:PersonShape a sh:NodeShape ;
         assert!(configure(core.as_ref(), "graph", None, "audit", &shapes)
             .unwrap_err()
             .starts_with("INVALID_ARGUMENT"));
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.1
+    /// `Enforce` accepts a change that only warns and records it once.
+    #[test]
+    fn enforce_records_what_a_shape_only_warns_about() {
+        let core = Arc::new(GraphCore::new());
+        let shapes = SHAPES.replace("sh:maxCount 1", "sh:maxCount 1 ; sh:severity sh:Warning");
+        let shapes = format!("{PREFIXES}{shapes}");
+        configure(core.as_ref(), "graph", None, "enforce", &shapes).unwrap();
+        assert!(check(&core, "graph", &two_managers()).is_ok());
+        let log = icv_violations(core.as_ref(), 10);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].focus_node, "<http://example.org/a>");
+        assert!(log[0].shape.contains("PersonShape"));
+
+        // A caller that commits its own rows gets the records, numbered after the serving graph
+        // and the rows staged so far, and nothing is written for it.
+        let fresh = Arc::new(GraphCore::new());
+        fresh.install_schema_sources(core.schema_sources());
+        let staged = GraphCore::new();
+        let judge = |staged: &GraphCore| {
+            check_before_write_logged(
+                &fresh,
+                &[core.as_ref(), staged],
+                "graph",
+                &two_managers(),
+                &[],
+                EntailmentFreshness::Fresh,
+            )
+            .unwrap()
+        };
+        let records = judge(&staged);
+        assert_eq!(records.added.len(), 1);
+        assert_eq!(violation_seq(&records.added[0].0), Some(1));
+        assert!(icv_violations(fresh.as_ref(), 10).is_empty());
+        records.apply(&staged);
+        assert_eq!(violation_seq(&judge(&staged).added[0].0), Some(2));
     }
 
     const CLASS_SHAPES: &str = r#"

@@ -121,12 +121,14 @@ impl WriteGuard for IcvPolicyRegistry {
         removals: &[Triple],
     ) -> Result<(), GuardRejection> {
         self.check_graph_inferred(graph, base, additions, removals, &[])
+            .map(|_| ())
     }
 }
 
 impl IcvPolicyRegistry {
     /// [`WriteGuard::check_graph`] over the entailed post-state: `inferred` is merged into
-    /// the post-state before it is validated (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+    /// the post-state before it is validated (MEDULLA-UNIFIED-DATA-PLANE-R796.1). An accepted
+    /// change returns what it introduces below the severity `Violation`.
     pub fn check_graph_inferred(
         &self,
         graph: Option<&str>,
@@ -134,7 +136,7 @@ impl IcvPolicyRegistry {
         additions: &[Triple],
         removals: &[Triple],
         inferred: &[Triple],
-    ) -> Result<(), GuardRejection> {
+    ) -> Result<Vec<crate::icv::IcvViolation>, GuardRejection> {
         let Some(policy) = self.policy(graph) else {
             return Err(GuardRejection {
                 graph: graph.map(str::to_string),
@@ -156,7 +158,7 @@ impl IcvPolicyRegistry {
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
         if check.accepted {
-            Ok(())
+            Ok(check.introduced)
         } else {
             Err(GuardRejection {
                 graph: graph.map(|g| g.to_string()),
