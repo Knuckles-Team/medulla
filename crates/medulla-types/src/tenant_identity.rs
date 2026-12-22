@@ -17,7 +17,7 @@ const SCOPE_GRAPH: &str = "verified";
 /// The opaque carrier tenant scope of `tenant`: the scope itself when `tenant` already is one,
 /// else its one-way digest.
 pub fn tenant_scope_of(tenant: &str) -> String {
-    if is_opaque_scope(tenant) {
+    if is_internal_form(tenant) {
         return tenant.to_string();
     }
     let mut digest = Sha256::new();
@@ -34,7 +34,9 @@ pub fn same_tenant(left: &str, right: &str) -> bool {
     left == right || tenant_scope_of(left) == tenant_scope_of(right)
 }
 
-fn is_opaque_scope(value: &str) -> bool {
+/// Whether `value` has the form of an internal tenant name. Only the engine writes this form,
+/// so the request boundary refuses it in a claim (MEDULLA-IDENTITY-R777).
+pub fn is_internal_form(value: &str) -> bool {
     value
         .strip_prefix(SCOPE_NAMESPACE)
         .and_then(|rest| rest.strip_prefix(':'))

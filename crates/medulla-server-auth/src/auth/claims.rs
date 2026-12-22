@@ -126,6 +126,10 @@ fn validate_deployment_binding(
             policy.expected_audience
         ));
     }
+    // MEDULLA-IDENTITY-R777: before the comparison, so no deployment setting admits the form.
+    if medulla_types::tenant_identity::is_internal_form(&claims.tenant) {
+        return Err("ACCESS_DENIED: request context tenant must be a plain tenant id".to_string());
+    }
     if claims.tenant != policy.expected_tenant {
         return Err(
             "AUTH_TENANT_MISMATCH: request context tenant does not match graph tenant".to_string(),
@@ -199,6 +203,20 @@ mod tests {
             expected_tenant: "tenant-a".into(),
             expected_policy_version: "policy-7".into(),
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R777
+    #[test]
+    fn a_claim_in_the_internal_form_is_refused_even_when_expected() {
+        let internal = medulla_types::tenant_identity::tenant_scope_of("tenant-a");
+        let mut candidate = claims();
+        candidate.tenant = internal.clone();
+        let mut expecting = policy();
+        expecting.expected_tenant = internal;
+        let refusal = validate_deployment_binding(&candidate, &expecting)
+            .expect_err("the internal form is no tenant claim");
+        assert!(refusal.starts_with("ACCESS_DENIED: "), "{refusal}");
+        validate_deployment_binding(&claims(), &policy()).expect("a plain tenant id passes");
     }
 
     /// The deployment-binding validator is the source of these three
