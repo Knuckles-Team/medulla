@@ -280,6 +280,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T229 [US3] MEDULLA-DURABLE-KERNEL-R862.2 Wiring: `store-upgrade rebind --copied-from --confirm` re-binds a copied data directory through `rebind_copied_store`
 - [ ] T230 [US3] MEDULLA-DURABLE-KERNEL-R862.3 Hot-path proof: a copied bundle restores and serves
 - [x] T3185 [US3] MEDULLA-DURABLE-KERNEL-R862.4 A move between shard files carries every table of every scope and proves it
+- [x] T3187 [US3] MEDULLA-DURABLE-KERNEL-R862.6 An online move never replaces another copy of the graph
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay
