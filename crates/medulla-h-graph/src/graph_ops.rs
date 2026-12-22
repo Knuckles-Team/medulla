@@ -8,7 +8,6 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::security::LedgerReadResult;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::{ServerState, MAX_BATCH_IDS};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;

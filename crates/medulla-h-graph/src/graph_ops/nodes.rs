@@ -45,7 +45,7 @@ pub(super) fn handle_get_node_properties_batch(
     }
     let rows = RowReads::new(core, read_authority);
     let units = UnitReads::new(&rows);
-    let mut out: Vec<(&str, Option<medulla_types::types::PropertyBlob>)> =
+    let mut out: Vec<(String, Option<medulla_types::types::PropertyBlob>)> =
         Vec::with_capacity(node_ids.len());
     for id in node_ids {
         let props = match core.get_node_properties_checked(id) {
@@ -54,7 +54,7 @@ pub(super) fn handle_get_node_properties_batch(
                 .filter(|props| units.check(id, props).is_ok()),
             Err(error) => return durable_read_unavailable(req_id, &error),
         };
-        out.push((id.as_str(), props.map(medulla_types::types::PropertyBlob)));
+        out.push((id.clone(), props.map(medulla_types::types::PropertyBlob)));
     }
     Response::ok(
         req_id,
@@ -216,6 +216,7 @@ pub(super) async fn try_handle_node_reads(
         req_id,
         read_authority,
         core,
+        raw_core,
         ..
     } = ctx;
     ControlFlow::Break(match method {
@@ -457,10 +458,10 @@ mod tests {
             json!({"node_type": "KnowledgeUnit", "owner": "principal:bob",
                    "owner_tenant": "acme", "version": 1, "share_scope": "tenant"}),
         ];
+        let (markings, sources, kinds) = (&markings, &sources, &kinds);
         let mut count = 0;
         for parts in owners.iter().flat_map(|owner| {
             tenants.iter().flat_map(move |tenant| {
-                let (markings, sources, kinds) = (&markings, &sources, &kinds);
                 markings.iter().flat_map(move |marking| {
                     sources.iter().flat_map(move |source| {
                         kinds
