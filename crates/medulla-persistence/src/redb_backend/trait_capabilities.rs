@@ -10,6 +10,10 @@ macro_rules! persistence_capabilities {
         true
     }
 
+    fn reopens_sealed_values(&self) -> bool {
+        self.has_data_key()
+    }
+
     fn supports_native_capacity_leases(&self) -> bool {
         true
     }

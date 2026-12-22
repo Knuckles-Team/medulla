@@ -61,9 +61,10 @@ It is included in `full`; there is no sidecar, local script, filesystem conventi
 or source-specific server configuration.
 
 **Set `MEDULLA_ENCRYPTION_KEY` before the first start of a server that stores media records.**
-Without it, a graph that holds a media record can not be opened after a restart: every call
-answers that the graph is not found. The data stays on disk. The key can not be switched on
-later, because a store with plaintext rows refuses it. Keep `GRAPH_SERVICE_AUTH_SECRET` as well:
+Without it, every operation that writes a media record is refused with
+`MODALITY_DATA_KEY_REQUIRED`. The key can not be switched on later, because a store with plaintext
+rows refuses it. A graph in which an earlier release wrote a media record without the key can not
+be opened after a restart: every call answers that the graph is not found. Its data stays on disk. Keep `GRAPH_SERVICE_AUTH_SECRET` as well:
 media records are sealed with a key that comes from it, and after a change of the secret the graph
 opens but shows none of the earlier media records.
 
