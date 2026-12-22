@@ -358,7 +358,8 @@ pub(super) async fn list(call: ScheduleCall<'_>, graph: String) -> Response {
 ///
 /// A resume also confirms a schedule that waits for its owner: from then on it runs as the agent
 /// of the caller. An administrator may confirm the one of somebody else, which makes it the
-/// administrator's own.
+/// administrator's own. An `agent_run` is only its owner's to confirm: its task names the text of
+/// the run by the schedule, and that text is the owner's.
 pub(super) async fn set_state(
     call: ScheduleCall<'_>,
     graph: String,
@@ -369,7 +370,10 @@ pub(super) async fn set_state(
         let core = core_of(&call, &graph).await?;
         let existing = load(&core, call.verified_context.tenant(), &name)?;
         let confirms = event == ScheduleEvent::Resume && call.waits(&existing);
-        if !(confirms && call.authority.is_admin()) {
+        let takes_over = confirms
+            && call.authority.is_admin()
+            && existing.task_kind != medulla_jobs::schedule::AGENT_RUN_TASK_KIND;
+        if !takes_over {
             existing
                 .authorize_write(call.authority.actor_scope())
                 .map_err(refuse)?;
