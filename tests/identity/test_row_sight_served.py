@@ -101,7 +101,7 @@ def test_a_feed_tells_only_what_the_request_may_see(
 ) -> None:
     """A change of a withheld row tells neither the old nor the new content."""
     plain, holder = _feeds(rows.reader)[feed], _feeds(rows.holder)[feed]
-    for kind in ("marked", "private", "sourced", "shared"):
+    for kind in ("marked", "private", "named", "sourced", "shared"):
         changed = {"word": f"new-{rows.secrets[kind]}"}
         assert rows.author.nodes.compare_and_set(rows.ids[kind], {}, changed)
     told, seen = plain(rows.reader), holder(rows.holder)

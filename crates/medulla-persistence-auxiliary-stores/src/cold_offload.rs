@@ -280,27 +280,24 @@ pub async fn take_out_of_memory(
         }
         s.persistence.clone()?
     };
-    if !can_be_loaded_again(&handle.core, &persistence, &handle.name) {
-        return None;
-    }
-    retire(&mut *state.write().await, handle)
+    let confirmed = stored_version(&handle.core, &persistence, &handle.name)?;
+    retire(&mut *state.write().await, handle, confirmed)
 }
 
-/// Whether loading `graph_name` gives back what `core` holds: the store has every row and has
-/// committed exactly the version the graph in memory stands at.
-fn can_be_loaded_again(
+/// The version at which loading `graph_name` gives back what `core` holds: the store has every row
+/// and has committed exactly the version the graph in memory stands at. `None` when it has not.
+fn stored_version(
     core: &GraphCore,
     backend: &Arc<dyn PersistenceBackend>,
     graph_name: &str,
-) -> bool {
+) -> Option<u64> {
     use futures_util::FutureExt as _;
     let version = core.version();
     let fname = medulla_kernel::persist::sanitize(graph_name);
     // A local store answers at once; one that has to wait has not confirmed anything.
     let committed = backend.read_mutation_graph_version(&fname).now_or_never();
-    matches!(committed, Some(Ok(Some(committed))) if committed == version)
-        && every_row_is_stored(core, backend, graph_name)
-        && core.version() == version
+    let same = matches!(committed, Some(Ok(Some(committed))) if committed == version);
+    (same && every_row_is_stored(core, backend, graph_name)).then_some(version)
 }
 
 /// Whether anybody besides the resident entry and `handle` uses the graph, or nothing is
@@ -314,10 +311,11 @@ fn must_stay(state: &ServerState, handle: &GraphHandle) -> bool {
         || transaction_is_open(state, &handle.name)
 }
 
-/// Remove the graph of `handle` from the resident set unless it must stay. Its content is not
-/// touched, so nobody ever sees it emptied.
-fn retire(state: &mut ServerState, handle: &GraphHandle) -> Option<usize> {
-    if must_stay(state, handle) {
+/// Remove the graph of `handle` from the resident set unless it must stay or has left the version
+/// the store `confirmed`: a writer outside the lane of the graph may have finished since. Its
+/// content is not touched, so nobody ever sees it emptied.
+fn retire(state: &mut ServerState, handle: &GraphHandle, confirmed: u64) -> Option<usize> {
+    if must_stay(state, handle) || handle.core.version() != confirmed {
         return None;
     }
     let nodes = handle.core.node_count();
@@ -472,10 +470,10 @@ pub fn admit_capacity(
             None => return, // race: victim already gone
         };
         // The cheap question first: this runs under the lock of the whole server state.
-        if must_stay(s, &handle)
-            || !can_be_loaded_again(&handle.core, &persistence, &victim)
-            || retire(s, &handle).is_none()
-        {
+        let left = !must_stay(s, &handle)
+            && stored_version(&handle.core, &persistence, &victim)
+                .is_some_and(|confirmed| retire(s, &handle, confirmed).is_some());
+        if !left {
             kept.insert(victim);
             continue;
         }

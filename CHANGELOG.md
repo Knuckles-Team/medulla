@@ -21,6 +21,10 @@ and the store has every row. The next request opens it again.
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+- A SPARQL query over HTTP opens the graphs it names. `GRAPH ?g` without `FROM NAMED` still reads every
+  graph, up to `sparql.dataset_max_graphs` (default 16); above that it is refused with
+  `SPARQL_DATASET_LIMIT_EXCEEDED`. Name the graphs with `FROM NAMED` or raise the setting (up to 64).
+- A merge into a branch whose landing policy the caller cannot read is refused.
 
 ---
 
@@ -188,6 +192,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   names the marking that is missing. Markings a source sends are taken as they are.
 - **A clear of a graph** (`ClearGraph`, a SPARQL `CLEAR`) is refused while the graph holds a row
   whose markings the request does not hold, for its owner, administrators and `System` too.
+  `DeleteGraph` is refused the same way, except for `System` and administrators.
 - **To take a marking off a row:** a source sends the record again without the marking; the
   identity that brought the record in, or `System`, does that. Any other marking goes when
   somebody who may delete the row deletes it and writes it again.
@@ -260,6 +265,16 @@ unless its caller holds `federation:admin`, the right that registers a source. T
 applies to what was stored before the upgrade. The way out: an administrator registers the
 source, and the query reads it by its name. Queries that name registered sources do not
 change (MEDULLA-UNIFIED-DATA-PLANE-R942).
+
+---
+
+## Upgrade note (3.3.6): a stored query keeps its result for the caller who ran it
+
+The kept result of a stored query answers only the caller who ran it, and only through a call.
+Results kept by an earlier version are not used any more and stay in the graph; they are
+derived data. The engine's system identity removes them, per graph, with the Cypher write
+`MATCH (n) WHERE n.type = 'StoredQueryResult' DETACH DELETE n`; the next call of a stored
+query computes its result again (MEDULLA-FEDERATED-QUERY-R708.5).
 
 ---
 
@@ -373,6 +388,36 @@ answers are the same in both.
 New rows differ in the third line: 3.3.6 gives a row its writer as owner on these paths, so its
 writer and the readers of the graph see it. To give an older row an owner, the system identity
 sets `_owner_id` on it with `CompareAndSetNodeFields`.
+
+---
+
+## Upgrade note (3.3.6): rows shared with named persons
+
+Rows shared with named persons are readable only by them and their owner. The names stand in
+`_grants`, as a list or as one text with commas.
+
+- Rows with named persons and no stated visibility are readable only by their owner and these
+  persons after the upgrade. Set the visibility explicitly where everyone shall read them
+  (`_visibility: public`).
+- `ShareGrant` with scope `tenant` and names shares with these names only, and its answer says so.
+  Sent again without names it withdraws the last one, and only the owner reads the row. To open the
+  row to the whole tenant, revoke the share first and then grant it without names.
+- A name is an agent id, or `team:<name>` for a team of the registered identities. A role cannot be
+  named.
+- An approved access request of a data product shares its datasets with that person only. A dataset
+  that everybody could read before is then readable only by its owner, its stewards and the persons
+  named (MEDULLA-IDENTITY-R760.15).
+
+---
+
+## Known limitations (3.3.6): ingested rows and serializable transactions
+
+- A source ingest cannot declare its rows as shared with the tenant. Its rows stay readable by the
+  system identity only, except where the source sends its own access list. To share one, the
+  system identity sets `_shared_scope` on it.
+- The conflict check of a serializable transaction compares with the whole graph, not only with the
+  rows its caller may read. A refused commit can therefore tell a caller that something changed in
+  rows it does not read. The answer names neither the row nor its content.
 
 ---
 

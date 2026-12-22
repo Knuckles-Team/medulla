@@ -25,7 +25,7 @@ pub async fn graph_core(
     let s = state.read().await;
     let entry = s
         .registry
-        .get(graph)
+        .loaded(graph)?
         .ok_or_else(|| format!("Graph '{graph}' not found"))?;
     medulla_server_auth::access::check_graph_access(
         &s.isolation,

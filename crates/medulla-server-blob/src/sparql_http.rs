@@ -351,7 +351,7 @@ async fn handle_nl(
     )
 }
 
-/// Execute a query over an off-lock dataset snapshot of every registry graph.
+/// Execute a query over an off-lock snapshot of the graphs it reads.
 async fn run_query(
     state: &Arc<RwLock<ServerState>>,
     query: &str,
@@ -394,9 +394,12 @@ async fn run_query(
         );
     }
     // Gather cores under a brief read lock, then snapshot off-lock.
-    let (default_core, named_cores) = match registry_cores(state, default_graph).await {
+    let (default_core, named_cores) = match query_cores(state, default_graph, query).await {
         Ok(cores) => cores,
-        Err(refusal) => return ("503 Service Unavailable", "text/plain", refusal),
+        Err(QueryRefusal::Request(refusal)) => return ("400 Bad Request", "text/plain", refusal),
+        Err(QueryRefusal::Unavailable(refusal)) => {
+            return ("503 Service Unavailable", "text/plain", refusal)
+        }
     };
     let query = query.to_string();
     let outcome = tokio::task::spawn_blocking(move || {
@@ -427,26 +430,56 @@ async fn run_query(
     }
 }
 
-/// The default graph's core (an empty graph if absent) and every registry graph's
-/// core by name. A graph that is not in memory is opened first.
-async fn registry_cores(
+/// The default graph's core (an empty graph if absent) and, by name, the cores of the graphs
+/// `query` reads. Only these are opened. A query over every graph (`GRAPH ?g` without
+/// `FROM NAMED`) is refused when the registry holds more graphs than one dataset may.
+async fn query_cores(
     state: &Arc<RwLock<ServerState>>,
     default_graph: &str,
-) -> Result<(Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>), String> {
-    let names: Vec<String> = {
-        let s = state.read().await;
-        s.registry
+    query: &str,
+) -> Result<(Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>), QueryRefusal> {
+    let clauses = medulla_rdf::sparql::query_graph_names(query)
+        .map_err(|error| QueryRefusal::Request(format!("SPARQL error: {error}")))?;
+    let mut names = vec![default_graph.to_string()];
+    let asked = if clauses.every_graph {
+        let current = state.read().await;
+        current
+            .registry
             .list()
             .into_iter()
             .map(|(name, _)| name)
             .collect()
+    } else {
+        [clauses.from, clauses.from_named, clauses.graph_constants].concat()
     };
-    let named = medulla_server_api::api::reentry::open_graphs(state, names).await?;
+    for name in asked {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
+    let count = names.len() - 1;
+    if u64::try_from(count).unwrap_or(u64::MAX) > limit {
+        return Err(QueryRefusal::Request(format!(
+            "{}: the query reads {count} graphs and the limit is {limit}; name fewer with FROM NAMED",
+            medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
+        )));
+    }
+    let named = medulla_server_api::api::reentry::open_graphs(state, names)
+        .await
+        .map_err(QueryRefusal::Unavailable)?;
     let default_core = named
         .iter()
         .find(|(name, _)| name == default_graph)
         .map_or_else(|| Arc::new(GraphCore::new()), |(_, core)| core.clone());
     Ok((default_core, named))
+}
+
+/// Why the graphs of a query are not read: the query itself, or a graph that is still opening.
+#[derive(Debug)]
+enum QueryRefusal {
+    Request(String),
+    Unavailable(String),
 }
 
 /// Evaluate a parsed dataset query, binding the outbound `SERVICE` client when the
@@ -936,6 +969,51 @@ mod tests {
             header,
         )
         .await
+    }
+
+    /// A query opens the graphs it names and no other; one over every graph has a bound.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.11
+    #[tokio::test]
+    async fn a_query_reads_the_graphs_it_names_and_is_bounded_over_every_graph() {
+        let mut server =
+            ServerState::new_for_test("test", medulla_isolation::isolation::IsolationLayer::new());
+        let limit =
+            medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs as usize;
+        for n in 0..=limit {
+            server
+                .registry
+                .create_graph(
+                    &format!("urn:g{n}"),
+                    medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                    None,
+                )
+                .unwrap();
+        }
+        let state = Arc::new(RwLock::new(server));
+        let read = |query: &'static str| {
+            let state = Arc::clone(&state);
+            async move {
+                query_cores(&state, "urn:g0", query)
+                    .await
+                    .map(|(_, named)| {
+                        let mut names: Vec<String> =
+                            named.into_iter().map(|(name, _)| name).collect();
+                        names.sort();
+                        names
+                    })
+            }
+        };
+        let plain = read("ASK { ?s ?p ?o }").await.unwrap();
+        assert_eq!(plain, ["urn:g0"]);
+        let named = read("ASK { GRAPH <urn:g1> { ?s ?p ?o } GRAPH <urn:none> { ?s ?p ?o } }").await;
+        assert_eq!(named.unwrap(), ["urn:g0", "urn:g1"]);
+        let bounded = read("ASK FROM NAMED <urn:g2> { GRAPH ?g { ?s ?p ?o } }").await;
+        assert_eq!(bounded.unwrap(), ["urn:g0", "urn:g2"]);
+        let every = read("ASK { GRAPH ?g { ?s ?p ?o } }").await.unwrap_err();
+        assert!(
+            matches!(&every, QueryRefusal::Request(text) if text.starts_with("SPARQL_DATASET_LIMIT_EXCEEDED")),
+            "{every:?}"
+        );
     }
 
     /// Pins the read leg end to end: the bearer gate, content negotiation for each

@@ -628,6 +628,9 @@ Planned test names do not claim passing results. Each path is the post-split loc
 - `MEDULLA-DURABLE-KERNEL-R086.8`: Planned: `tests/safe_eviction_read_through.rs::restarted_engine_reads_an_evicted_node` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_second_graph_answers_the_same_in_and_out_of_memory` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_sparql_update_judges_a_named_graph_that_is_not_in_memory` (L3).
+- `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_merge_is_refused_while_its_landing_policy_can_not_be_read` (L3).
+- `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_conflict_is_not_shown_while_a_graph_that_judges_it_is_half_open` (L3).
+- `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-blob/src/sparql_http.rs::tests::a_query_reads_the_graphs_it_names_and_is_bounded_over_every_graph` (L1).
 - `MEDULLA-DURABLE-KERNEL-R095.1000`: Planned: `crates/medulla-work-types/src/agent_bus.rs::tests::participant_round_trips_and_bounds` (L1).
 - `MEDULLA-DURABLE-KERNEL-R095.1000`: Planned: `tests/agent_bus_served.rs::roster_survives_restart` (L3).
 - `MEDULLA-DURABLE-KERNEL-R095.1001`: Planned: `tests/agent_bus_served.rs::register_heartbeat_and_roster_mark_liveness` (L3).

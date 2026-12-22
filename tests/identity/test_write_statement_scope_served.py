@@ -326,6 +326,31 @@ def test_nobody_clears_a_graph_with_a_marking_the_request_lacks(
         holder.close()
 
 
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.parametrize("by", ["holder", "administrator"])
+def test_only_an_administrator_deletes_a_graph_with_a_marking_it_lacks(by: str) -> None:
+    graph, marking = f"medulla-marked-{uuid.uuid4().hex}", f"delete-{uuid.uuid4().hex}"
+    holds = ["*", f"marking:{marking}"]
+    with (
+        _connect(graph, request_context()) as admin,
+        _connect(graph, request_context(agent_id=OWNER)) as member,
+        _connect(graph, request_context(agent_id=OWNER, scopes=holds)) as holder,
+    ):
+        admin.tenants.create(graph, graph_type="Global")
+        register_commons_agents(OWNER, graph=graph)
+        register_marking(admin, marking)
+        member.nodes.add("marked", {"type": "Note", "_markings": [marking]})
+        for _ in range(2):
+            refusal = _outcome(lambda: member.tenants.delete(graph))
+            assert str(refusal).startswith("ACCESS_DENIED"), refusal
+            assert marking not in str(refusal) and "'marked'" not in str(refusal)
+            assert admin.nodes.has("marked"), "the graph is whole"
+        # The refusal took no right away: the member still writes the graph.
+        member.nodes.add("open", {"type": "Note"})
+        (holder if by == "holder" else admin).tenants.delete(graph)
+        assert graph not in {entry["name"] for entry in admin.tenants.list()}
+
+
 @pytest.mark.parametrize("clear", sorted(CLEARS))
 def test_only_the_graphs_owner_or_an_admin_clears_rows_of_others(
     scene: Scene, clear: str

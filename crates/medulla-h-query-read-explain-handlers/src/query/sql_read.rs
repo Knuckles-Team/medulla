@@ -600,12 +600,6 @@ pub async fn handle_unified_query(
         }),
         Err(error) => return Ok(Response::err(req_id, error)),
     };
-    #[cfg(feature = "result-cache")]
-    if let Some(response) =
-        cached_served_response::<query_results::UnifiedQuery>(req_id, &core, ctx.graph_name, &key)
-    {
-        return Ok(response);
-    }
     let (snap, version) = sql_read_snapshot(
         &core,
         #[cfg(feature = "security")]
@@ -617,6 +611,13 @@ pub async fn handle_unified_query(
     );
     #[cfg(not(feature = "result-cache"))]
     let _ = version;
+    let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
+    #[cfg(feature = "result-cache")]
+    if let Some(response) =
+        cached_served_response::<query_results::UnifiedQuery>(req_id, &core, ctx.graph_name, &key)
+    {
+        return Ok(scope.answer_kept(req_id, version, snap, &plan, response));
+    }
     #[cfg(feature = "result-cache")]
     let until_ms = snap.kept_until_ms;
     // CONCEPT:MEDULLA-KG.query.served-vector-index-binding / served-text-index-binding — push the
@@ -624,7 +625,6 @@ pub async fn handle_unified_query(
     // of cloning/rebuilding them per request, via the shared off-lock runner.
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
-    let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query runs within the node budget of the
     // knob `query.interactive_node_budget` and refuses `QUERY_BUDGET_EXCEEDED` past it.
     let max_nodes = usize::try_from(
@@ -655,7 +655,7 @@ pub async fn handle_unified_query(
             },
         )
         .await;
-        return Ok(served_response::<query_results::UnifiedQueryShortfall>(
+        let response = served_response::<query_results::UnifiedQueryShortfall>(
             req_id,
             result,
             "UnifiedQuery",
@@ -663,7 +663,8 @@ pub async fn handle_unified_query(
             &core,
             #[cfg(feature = "result-cache")]
             None,
-        ));
+        );
+        return Ok(scope.answered(req_id, response));
     }
     let result = run_unified_off_lock_with(
         state,
@@ -687,7 +688,7 @@ pub async fn handle_unified_query(
         },
     )
     .await;
-    Ok(served_response::<query_results::UnifiedQuery>(
+    let response = served_response::<query_results::UnifiedQuery>(
         req_id,
         result,
         "UnifiedQuery",
@@ -702,7 +703,8 @@ pub async fn handle_unified_query(
             tenant: ctx.graph_name.to_string(),
             started,
         }),
-    ))
+    );
+    Ok(scope.answered(req_id, response))
 }
 
 /// The caller's metastore sources for `hive()`: only the sources the verified caller owns or

@@ -68,6 +68,32 @@ impl ReadScope {
         Ok(scoped.view)
     }
 
+    /// Answer from a kept result, audited like the read it stands for: no read goes unaudited
+    /// (MEDULLA-IDENTITY-R610.5).
+    #[cfg(feature = "result-cache")]
+    pub fn answer_kept(
+        &self,
+        req_id: u64,
+        revision: u64,
+        view: Arc<GraphView>,
+        plan: &medulla_query_types::wire::Plan,
+        kept: Response,
+    ) -> Response {
+        let variables = medulla_server_api_knob_config::read_scope::bound_variables(plan);
+        if let Err(refused) = self.narrow(req_id, revision, view, &variables) {
+            return refused;
+        }
+        self.answered(req_id, kept)
+    }
+
+    /// The answer of a read that ran, once its audit outcome is queued (MEDULLA-IDENTITY-R023.5).
+    pub fn answered(&self, req_id: u64, response: Response) -> Response {
+        match self.close(response.error.is_none()) {
+            Ok(()) => response,
+            Err(code) => Response::err(req_id, code.as_str()),
+        }
+    }
+
     /// Verifies MEDULLA-IDENTITY-R023.5: Evidence: read audit with hidden count
     // spec: MEDULLA-IDENTITY-R023.5
     #[cfg(all(feature = "security", feature = "redb"))]
