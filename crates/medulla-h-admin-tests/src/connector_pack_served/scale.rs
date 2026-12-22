@@ -23,7 +23,7 @@ pub(super) const CONNECTOR: &str = "demo-connector";
 pub(super) const GRAPH: &str = "packingest";
 
 /// The `connector://resources` JSON a 0.4.0 connector serves, as the pack holds it.
-fn declaration() -> Content {
+pub(super) fn declaration() -> Content {
     Content {
         kind: PackEntryKind::Resource,
         uri: "connector://resources".to_string(),

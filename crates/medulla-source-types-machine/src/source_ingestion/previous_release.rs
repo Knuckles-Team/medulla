@@ -16,6 +16,13 @@ use medulla_ingestion_types::source_governance::GovernanceReport;
 use medulla_types::ingest_materialize::{ClassReport, IngestBatchReport};
 use medulla_types_contract::contract::Digest256;
 
+/// The two digests of a connector's current pack.
+#[derive(Debug, Clone, Copy)]
+pub struct CurrentPack {
+    pub content_digest: Digest256,
+    pub pack_digest: Digest256,
+}
+
 /// The accepted receipt of one batch, as release 3.3.5 answers it.
 #[derive(Debug, Serialize)]
 pub struct ReceiptForm335<'a> {
@@ -54,6 +61,10 @@ pub struct ReceiptForm335<'a> {
 
 /// One mapping of the batch. A connector compares `connector_pack_digest` with the pack digest
 /// it read from the status, so it is the digest of the pack and not of its content.
+///
+/// The receipt stores the content digest only. When the current pack has other content, as in a
+/// replay after a new import, the mapping keeps the content digest: it equals no pack digest, so
+/// the connector sees the difference.
 #[derive(Debug, Serialize)]
 struct MappingForm335<'a> {
     kind: &'a SourceMappingKind,
@@ -64,14 +75,17 @@ struct MappingForm335<'a> {
 }
 
 impl<'a> ReceiptForm335<'a> {
-    /// `receipt` in the form of release 3.3.5; `pack_digest` is the digest of the connector's
-    /// current pack.
-    pub fn new(receipt: &'a SourceIngestionReceipt, pack_digest: Digest256) -> Self {
+    /// `receipt` in the form of release 3.3.5; `current` is the connector's current pack.
+    pub fn new(receipt: &'a SourceIngestionReceipt, current: Option<CurrentPack>) -> Self {
+        let pack_digest = |content: Digest256| match current {
+            Some(pack) if pack.content_digest == content => pack.pack_digest,
+            _ => content,
+        };
         let mapping = |row: &'a SourceMappingReceipt| MappingForm335 {
             kind: &row.kind,
             mapping_reference: &row.mapping_reference,
             mapping_digest: row.mapping_digest,
-            connector_pack_digest: pack_digest,
+            connector_pack_digest: pack_digest(row.connector_pack_content_digest),
             catalog: &row.catalog,
         };
         Self {
