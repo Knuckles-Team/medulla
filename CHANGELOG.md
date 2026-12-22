@@ -471,7 +471,9 @@ Every key that decides who reads a row belongs to its owner: `_owner_id`, `_owne
 `_shared_scope`, `_grants` and `_visibility`. A new row names its writer as the owner or nobody.
 When a second person writes a shared row whole or merges into it, the row keeps its owner and its
 visibility. A stored schedule is changed and removed by its owner only, by any method, and the
-agent and tenant it runs for are its writer's.
+owner, agent and tenant it runs for are its writer's. The owner is the agent that made the
+schedule: a second agent that acts for the same person cannot change it, so use the first agent
+or make the schedule anew.
 
 A row that names no owner stays as it was: only the system identity reads and changes it, unless
 its own tags make it public. No stored row is changed by the upgrade. A broker message is
