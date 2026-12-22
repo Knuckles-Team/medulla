@@ -75,7 +75,10 @@ pub fn parse_history_commits(raw: Option<&str>) -> usize {
 
 #[derive(Debug, Default)]
 struct OccState {
+    /// The sequence of the latest recorded write set, committed or still in progress.
     commit_seq: u64,
+    /// The highest sequence whose rows are committed: the snapshot a `BEGIN` pins.
+    published: u64,
     /// The highest commit sequence that fell off the ring.
     evicted_through: u64,
     ring: VecDeque<CommittedWrites>,
@@ -109,9 +112,17 @@ impl OccLog {
         self.state.lock()
     }
 
-    /// The sequence of the latest recorded commit: the snapshot a `BEGIN` pins.
+    /// The sequence of the latest published commit: the snapshot a `BEGIN` pins. A commit in
+    /// progress is not in it, because its rows are not readable yet; a snapshot that named it
+    /// would read the old rows and then pass validation against it.
     pub fn commit_seq(&self) -> u64 {
-        self.state().commit_seq
+        self.state().published
+    }
+
+    /// The commit recorded as `commit_seq` passed its commit point: later snapshots include it.
+    pub fn publish(&self, commit_seq: u64) {
+        let mut state = self.state();
+        state.published = state.published.max(commit_seq);
     }
 
     /// Validate `footprint`; a refusal is the prefixed code and message.
@@ -348,6 +359,7 @@ mod tests {
         let log = OccLog::with_history(64);
         let pinned = log.commit_seq();
         assert_eq!(log.record(vec![point("a")]), Some(1));
+        log.publish(1);
         let fp = TxnFootprint {
             snapshot_seq: pinned,
             reads: vec![point("a")],
@@ -377,6 +389,103 @@ mod tests {
         let seq = log.record(vec![point("a")]).unwrap();
         log.retract(seq);
         assert_eq!(log.commit_seq(), 0);
+        assert_eq!(log.record(vec![point("b")]), Some(seq));
         assert_eq!(log.record(vec![]), None);
+    }
+
+    // spec: MEDULLA-ENGINE-PARITY-R002.2
+    #[test]
+    fn a_snapshot_taken_during_a_commit_conflicts_with_it() {
+        let log = OccLog::with_history(64);
+        let seq = log.record(vec![point("a")]).unwrap();
+        // The commit is not readable yet, so a transaction that begins now read the old row.
+        let footprint = |snapshot_seq| TxnFootprint {
+            snapshot_seq,
+            reads: vec![],
+            writes: vec![point("a")],
+        };
+        let during = footprint(log.commit_seq());
+        log.publish(seq);
+        let err = log.validate(&during).unwrap_err();
+        assert!(err.starts_with("TXN_CONFLICT"), "{err}");
+        assert_eq!(log.validate(&footprint(log.commit_seq())), Ok(()));
+    }
+
+    /// Eight writers commit through one full ring while other threads validate against it. The
+    /// writers take turns, as the store's single write transaction makes them; each answer is
+    /// checked against the complete history.
+    // spec: MEDULLA-ENGINE-PARITY-R002.2
+    #[test]
+    fn concurrent_writers_over_a_full_ring_validate_like_the_complete_history() {
+        const HISTORY: usize = 64;
+        const ROUNDS: u64 = 500;
+        let log = OccLog::with_history(HISTORY);
+        let history: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+        let outcomes: Mutex<[u64; 3]> = Mutex::new([0; 3]);
+        let check = |snapshot: u64, key: u64, history: &[u64]| {
+            let footprint = TxnFootprint {
+                snapshot_seq: snapshot,
+                reads: vec![],
+                writes: vec![point(&key.to_string())],
+            };
+            let evicted = history.len().saturating_sub(HISTORY) as u64;
+            let (slot, expected) = if snapshot < evicted {
+                (2, Some(TXN_SNAPSHOT_EXPIRED))
+            } else if history[snapshot as usize..].contains(&key) {
+                (1, Some(TXN_CONFLICT))
+            } else {
+                (0, None)
+            };
+            let answer = log.validate(&footprint);
+            match (&answer, expected) {
+                (Ok(()), None) => {}
+                (Err(error), Some(code)) if error.starts_with(code) => {}
+                _ => panic!("snapshot {snapshot}, key {key}: {answer:?}, expected {expected:?}"),
+            }
+            outcomes.lock()[slot] += 1;
+            expected.is_none()
+        };
+        std::thread::scope(|scope| {
+            for writer in 0..8u64 {
+                let (log, history, check) = (&log, &history, &check);
+                scope.spawn(move || {
+                    for round in 0..ROUNDS {
+                        // Snapshots of every age: fresh, inside the ring, and older than it.
+                        let snapshot = log.commit_seq().saturating_sub((writer * round) % 80);
+                        let key = (writer + round) % 40;
+                        let mut history = history.lock();
+                        if check(snapshot, key, &history) {
+                            history.push(key);
+                            let seq = log.record(vec![point(&key.to_string())]).unwrap();
+                            assert_eq!(seq, history.len() as u64);
+                            log.publish(seq);
+                        }
+                    }
+                });
+            }
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..ROUNDS {
+                        // No turn taken: the ring moves while this validates. No writer touches
+                        // this key, so the only refusal is an expired snapshot.
+                        let answer = log.validate(&TxnFootprint {
+                            snapshot_seq: log.commit_seq(),
+                            reads: vec![point("untouched")],
+                            writes: vec![],
+                        });
+                        assert!(
+                            answer.as_ref().map_or_else(
+                                |error| error.starts_with(TXN_SNAPSHOT_EXPIRED),
+                                |()| true
+                            ),
+                            "{answer:?}"
+                        );
+                    }
+                });
+            }
+        });
+        let [accepted, conflicts, expired] = *outcomes.lock();
+        assert!(accepted > HISTORY as u64, "the ring was full: {accepted}");
+        assert!(conflicts > 0 && expired > 0, "{conflicts} {expired}");
     }
 }

@@ -2306,11 +2306,13 @@ impl TableStore {
             committed_at_ms,
             crashpoint,
         );
-        if let (Err(error), Some(seq)) = (&committed, recorded) {
-            // A failure before the commit point leaves no commit behind; one
-            // after it (the injected acknowledgement loss) keeps its write set.
-            if !error.contains("after SQL mutation commit") {
-                self.occ.retract(seq);
+        if let Some(seq) = recorded {
+            // A snapshot may name this commit only once its rows are readable. A failure
+            // before the commit point leaves no commit behind; one after it (the injected
+            // acknowledgement loss) keeps its write set.
+            match &committed {
+                Err(error) if !error.contains("after SQL mutation commit") => self.occ.retract(seq),
+                _ => self.occ.publish(seq),
             }
         }
         committed.map(|commit| {

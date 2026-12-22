@@ -2100,6 +2100,56 @@ fn stale_snapshot_commit_refuses() {
         .expect("unpinned commit");
 }
 
+/// Eight sessions add 1 to the same balance, each in a transaction that reads the row after its
+/// `BEGIN` and writes the sum it computed: every accepted commit is in the final balance.
+// spec: MEDULLA-ENGINE-PARITY-R002.2
+#[test]
+fn concurrent_read_modify_write_loses_no_accepted_commit() {
+    use medulla_table_catalog::{TableTxn, TxnOp};
+    let (store, _path) = TableStore::open_temp().expect("temporary table store");
+    store.create_table(&occ_accounts(), false).expect("create");
+    let mut seed = TableTxn::new();
+    seed.push(TxnOp::Insert {
+        table: "acct".into(),
+        col_order: vec!["id".into(), "bal".into()],
+        rows: vec![vec![1i64.into(), 0i64.into()]],
+    });
+    store
+        .commit_txn_batch(&seed, &commit_batch::batch(&store, "seed", "idem-seed"), 1)
+        .expect("seed");
+    let balance = || match store.scan("acct").unwrap()[0][1] {
+        Cell::Int(balance) => balance,
+        ref other => panic!("balance {other:?}"),
+    };
+    let accepted = std::sync::atomic::AtomicI64::new(0);
+    std::thread::scope(|scope| {
+        for writer in 0..8 {
+            let (store, balance, accepted) = (&store, &balance, &accepted);
+            scope.spawn(move || {
+                for round in 0..40 {
+                    let pinned = store.commit_seq();
+                    let mut txn = occ_update(1, balance() + 1);
+                    txn.pin(pinned);
+                    let id = format!("w{writer}-{round}");
+                    let batch = commit_batch::batch(store, &id, &format!("idem-{id}"));
+                    match store.commit_txn_batch(&txn, &batch, 2) {
+                        Ok(_) => {
+                            accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        }
+                        Err(error) => assert!(
+                            error.starts_with("TXN_CONFLICT") || error.contains("STALE_VERSION"),
+                            "{error}"
+                        ),
+                    }
+                }
+            });
+        }
+    });
+    let accepted = accepted.into_inner();
+    assert!(accepted > 0);
+    assert_eq!(balance(), accepted, "an accepted commit was overwritten");
+}
+
 // spec: MEDULLA-ENGINE-PARITY-R004.2
 #[test]
 fn retry_bound_refuses() {
