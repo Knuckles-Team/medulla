@@ -127,6 +127,10 @@ fn complete_in_memory(ctx: &MutationCtx<'_>) -> bool {
 /// when only the stored rows are certain (MEDULLA-DURABLE-KERNEL-R064.5). The rows are shared
 /// with the graph, not read from the store and decoded again. The caller holds the graph's
 /// commit lock.
+///
+/// One row can differ from the store: the memory usage counter of a tenant, which a removal
+/// changes in memory only and which an opening sets from the loaded memories. A write that names
+/// it stores the number of the graph in memory.
 pub(super) async fn resident_base(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
