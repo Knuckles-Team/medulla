@@ -133,7 +133,7 @@ See [Atomic Batch Updates](interfaces/batch_update.md) for the complete operatio
 | `ASK` / `CONSTRUCT` / `DESCRIBE` | ✅ | `sparql.rs` `Query::{Ask,Construct,Describe}` arms; `construct_graph`/`describe_resources` (gated by `rdf`, implied by `sparql`) |
 | `UPDATE` (`INSERT/DELETE DATA`, `DELETE/INSERT WHERE`, `CLEAR`, `CREATE`/`DROP GRAPH`) | ✅ | `medulla-rdf/src/update.rs` over a `GraphStore`; `LOAD` intentionally deferred (no HTTP fetch in write path) |
 | `/sparql` HTTP endpoint (W3C SPARQL 1.1 Protocol) | ✅ | `crates/medulla-server-blob/src/sparql_http.rs` (MEDULLA-017), feature `sparql-http`; GET + POST query/update |
-| True named graphs (multi-graph quad querying) + `FROM` / `FROM NAMED` dataset spec | ✅ | `Dataset` over every registry graph; `GRAPH ?g`/constant-IRI scoping (CONCEPT:MEDULLA-KG.ontology.from-from-named) |
+| True named graphs (multi-graph quad querying) + `FROM` / `FROM NAMED` dataset spec | ✅ | The graphs a query names; `GRAPH ?g` over every graph up to `sparql.dataset_max_graphs`; constant-IRI scoping (CONCEPT:MEDULLA-KG.ontology.from-from-named) |
 | `ORDER BY` total-ordering (multi-key ASC/DESC, top-k), `VALUES` inline data, `MINUS`, `EXISTS`/`NOT EXISTS` | ✅ | fixes the unordered-results correctness gap (CONCEPT:MEDULLA-KG.ontology.completing-medulla-order-by / MEDULLA-KG.ontology.order-by-values-exists / MEDULLA-KG.ontology.minus) |
 | Negated property set `!p` | ✅ | scan edges whose predicate ∉ set (CONCEPT:MEDULLA-KG.ontology.negated-property-set) |
 | SPO/POS/PSO triple index + cardinality-based BGP reordering | ✅ | replaces full-scan-per-pattern (CONCEPT:MEDULLA-KG.ontology.capability-catalog) |

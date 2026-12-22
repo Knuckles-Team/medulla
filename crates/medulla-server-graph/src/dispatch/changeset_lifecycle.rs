@@ -34,9 +34,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_blob::blob::store::ChunkStore;
-use medulla_server_graph_request_boundary::dispatch::shared::{
-    authorized_graph_read, ensure_graph_resident,
-};
+use medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read;
 use medulla_source_types::lifecycle::{
     plan_changeset_node, ChangesetNodeWrite, LifecycleKind, StoredChangesetNode,
 };
@@ -435,7 +433,7 @@ async fn apply(
 /// Resolve the references that wait on the records `records` (graph node ids) now that they
 /// are ingested: each waiting edge whose two endpoints exist is written as its derived edge,
 /// then its bucket is removed. A reference whose other endpoint is still absent keeps
-/// waiting. `Ok(())` when the graph is not resident or nothing waits.
+/// waiting. `Ok(())` when there is no such graph or nothing waits.
 pub async fn resolve_waiting(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
@@ -443,7 +441,8 @@ pub async fn resolve_waiting(
     repo: &str,
     records: &[String],
 ) -> Result<(), String> {
-    ensure_graph_resident(state, repo).await;
+    let _open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![repo.to_string()]).await?;
     let resolved = {
         let current = state.read().await;
         authorized_graph_read(&current, repo, verified, "GRAPH_NOT_FOUND")
@@ -504,7 +503,7 @@ pub struct AcceptedChangeset<'a> {
 }
 
 /// Derive and write the lifecycle edges of the accepted `changeset`, carried at `seq` of its
-/// chain on `branch`. `Ok(())` when the repository graph is not resident. A refusal
+/// chain on `branch`. `Ok(())` when there is no repository graph. A refusal
 /// (`CHANGESET_NODE_CONFLICT`, `LIFECYCLE_ENDPOINT_UNKNOWN`) is returned as its coded text and
 /// writes nothing; the write is idempotent, so a replay of the submission runs it again.
 pub async fn accept_edges(
@@ -522,7 +521,7 @@ pub async fn accept_edges(
         chain,
     } = accepted;
     let repo = changeset.repo.clone();
-    ensure_graph_resident(state, &repo).await;
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![repo.clone()]).await?;
     let resolved = {
         let current = state.read().await;
         authorized_graph_read(&current, &repo, verified, "GRAPH_NOT_FOUND")

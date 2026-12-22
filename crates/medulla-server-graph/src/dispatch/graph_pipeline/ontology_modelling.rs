@@ -205,15 +205,16 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         proposal_id: request.proposal_id.clone(),
     }
     .graph_name();
-    medulla_server_api::api::reentry::ensure_graph_resident(ctx.state, &staging).await;
-    let staged = ctx
-        .state
-        .read()
-        .await
-        .registry
-        .get(&staging)
-        .map(|entry| entry.core.clone());
-    let core = staged.unwrap_or_else(|| Arc::new(medulla_graph_core::graph::GraphCore::new()));
+    let staged =
+        match medulla_server_api::api::reentry::open_graphs(ctx.state, vec![staging.clone()]).await
+        {
+            Ok(open) => open.into_iter().next(),
+            Err(refusal) => return Response::err(ctx.req_id, refusal),
+        };
+    let core = staged.map_or_else(
+        || Arc::new(medulla_graph_core::graph::GraphCore::new()),
+        |(_, core)| core,
+    );
     let digest = match request_digest(&request) {
         Ok(digest) => digest,
         Err(error) => return Response::err(ctx.req_id, format!("INTERNAL: {error}")),

@@ -142,6 +142,7 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-h-admin = { path = "../medulla-h-admin", features = ["test-support"] }
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema", features = ["test-support"] }
+medulla-h-graph = { path = "../medulla-h-graph" }
 medulla-h-query-read = { path = "../medulla-h-query-read", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
