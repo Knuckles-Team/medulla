@@ -523,14 +523,26 @@ async fn relations_hide_denied_edges_and_counts() {
     assert_eq!(as_admin.edges, all.edges);
     assert_eq!(as_admin.binding, all.binding);
 
-    // A row-policy-denied edge: a registered reader sees every edge while the rows are public,
-    // then none that leaves toward or from a row it may not read, and no count includes one.
+    // A row-policy-denied edge: a registered reader sees no edge of rows without a visibility,
+    // every edge once the rows are shared with the tenant, then none that leaves toward or from
+    // a row it may not read, and no count includes one.
     const READER: &str = "bookmark-reader";
     const DENIED: &str = "domain:b.example";
     journey.served.register_reader(READER).await;
     // Registration alone holds no grant (the harness models the request boundary's unseen
     // principal); the reader is provisioned the ingest graph's read the way an operator does.
     journey.served.grant_graph_read(READER).await;
+    let unshared = journey
+        .relations_for(READER, relations_request(node_ids.clone(), 100, None))
+        .await;
+    assert!(unshared.edges.is_empty(), "{:?}", unshared.edges);
+    let rows: BTreeSet<String> = expected_edges()
+        .into_iter()
+        .flat_map(|(source, target, _)| [source, target])
+        .collect();
+    for row in &rows {
+        journey.served.share_row(row).await;
+    }
     let before = journey
         .relations_for(READER, relations_request(node_ids.clone(), 100, None))
         .await;
