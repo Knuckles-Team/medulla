@@ -15,28 +15,22 @@ async fn resolve_union_cores(
     read_authority: &GraphReadAuthority,
     graphs: &[String],
 ) -> Result<Vec<Arc<GraphCore>>, String> {
-    let _open = medulla_server_api::api::reentry::open_graphs(state, graphs.to_vec()).await?;
-    let s = state.read().await;
-    let mut cores = Vec::with_capacity(graphs.len());
+    // Every access is judged before any graph is loaded.
     for name in graphs {
-        let Some(entry) = s.registry.loaded(name)? else {
-            continue;
-        };
-        check_graph_access(
-            &s.isolation,
+        let denied = medulla_server_auth::access::graph_denial(
+            &*state.read().await,
             read_authority.actor(),
             name,
-            entry.graph_type,
-            entry.owner.as_deref(),
-            entry.importing.as_deref(),
             AccessLevel::Read,
-        )?;
-        cores.push(entry.core.clone());
+        );
+        if let Some(denied) = denied {
+            return Err(denied);
+        }
     }
-    drop(s);
+    let cores = medulla_server_api::api::reentry::open_graphs(state, graphs.to_vec()).await?;
     Ok(cores
         .iter()
-        .map(|core| read_authority.project_core(core))
+        .map(|(_, core)| read_authority.project_core(core))
         .collect())
 }
 
