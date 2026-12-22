@@ -69,10 +69,13 @@ This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET`
 ## Upgrade note (3.3.6): time series in the Iceberg catalog
 
 - **Who is affected:** a server with both `MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS` and `--iceberg-addr` set.
-- **What changes:** the catalog no longer shows the tables the engine makes from time series. Until 3.3.5
-  every accepted token could read them, although a series belongs to one person.
-- **What you see:** a reader does not find these tables. In this version nobody reads them over this listener.
-- **What to do:** read a series with the time series calls (`TsRange` and the others), as its owner.
+- **What changes:** nobody reads the tables the engine makes from time series over this listener in this
+  version. Until 3.3.5 every accepted token could read them, although a series belongs to one person.
+- **What you see:** with both settings the Iceberg listener does not start, and the log says why. The server
+  itself starts and keeps making the tables. Without the interval the listener starts, but its catalog is
+  empty.
+- **What to do:** unset one of the two settings. Read a series with the time series calls (`TsRange` and the
+  others), as its owner. Access for the owner over Iceberg is planned for 3.3.7.
 
 ---
 
@@ -478,6 +481,18 @@ people from the identity store are written as `idm:<role>`; a role registered wi
 no prefix. An entry `auditor` therefore does not admit a person whose role `auditor` comes from the
 identity store: write `idm:auditor` and import the record again. A group is written `group:<id>`.
 An email address admits nobody unless it is the agent id (MEDULLA-IDENTITY-R706).
+
+From 3.3.6 on, a record and a source group name the identity that first brought them in. Only that
+identity or `System` sends them again, withdraws them or changes their access. What an earlier
+version stored names nobody yet:
+
+- A record without an access list is sent again by any ingesting identity and gets the name then.
+- A record with an access list, and every source group, is sent again by `System`. This concerns
+  connectors that do not run as `System` and that send access or group batches, as the permission
+  sync of scion-sdk 0.12.0 to 0.17.1 does. After that `System` stays the identity that sends them.
+
+A derived text or page of a document is sent by the identity that brought the document in, or by
+`System`. Source groups are written by an ingest only (MEDULLA-IDENTITY-R944).
 
 ---
 

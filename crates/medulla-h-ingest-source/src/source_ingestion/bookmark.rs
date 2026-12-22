@@ -20,7 +20,7 @@ const ARRAY_KEYS: [(&str, &str, &str, &str); 3] = [
 pub struct BookmarkMapping {
     pub node_id: String,
     pub properties: serde_json::Map<String, serde_json::Value>,
-    /// Entity node id with its `AddNode`; the caller writes each id once per batch.
+    /// Entity node id with its `CreateNodeIfAbsent`; the caller writes each id once per batch.
     pub entities: Vec<(String, Method)>,
     pub edges: Vec<Method>,
 }
@@ -70,7 +70,8 @@ fn entity(
     if !entities.iter().any(|(id, _)| *id == entity_id) {
         entities.push((
             entity_id.clone(),
-            Method::AddNode {
+            // Another bookmark, or somebody else, may have written the entity already.
+            Method::CreateNodeIfAbsent {
                 node_id: entity_id.clone(),
                 properties_msgpack: encode(&properties)?,
             },
@@ -200,7 +201,7 @@ mod tests {
     fn apply(core: &GraphCore, mapping: &BookmarkMapping) {
         core.add_node(mapping.node_id.clone(), Vec::new());
         for (_, method) in &mapping.entities {
-            if let Method::AddNode {
+            if let Method::CreateNodeIfAbsent {
                 node_id,
                 properties_msgpack,
             } = method

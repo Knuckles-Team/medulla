@@ -69,6 +69,8 @@ pub mod crypto;
 #[cfg(any(feature = "server", feature = "redb"))]
 pub mod authority_guard;
 pub mod governance_guard;
+#[cfg(any(feature = "server", feature = "redb"))]
+pub mod ingest_rows;
 pub mod sealed_guard;
 
 // MEDULLA-UNIFIED-DATA-PLANE-R030.4: only `ApproveEntityLink` writes an `owl:sameAs` edge.

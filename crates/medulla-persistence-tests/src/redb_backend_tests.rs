@@ -3135,6 +3135,15 @@ async fn online_reshard_moves_graph_live_no_loss() {
     let dump2 = backend.read_graph_dump_blocking(mover).unwrap().unwrap();
     assert_eq!(dump2.nodes.len(), 21, "post-move write on the new shard");
 
+    // MEDULLA-DURABLE-KERNEL-R064.4: a graph emptied in memory names no row absent until the
+    // refill is complete.
+    let core = medulla_graph_core::graph::GraphCore::new();
+    core.hibernate();
+    assert!(core.rows_image(["post"], 1).is_err());
+    rehydrate_core_from_dump(&core, &dump2).unwrap();
+    let (image, _) = core.rows_image(["post"], 1).unwrap();
+    assert_eq!(image.nodes.len(), 1);
+
     // The unrelated graph is completely unaffected.
     let sdump = backend
         .read_graph_dump_blocking(stay)

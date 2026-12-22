@@ -118,8 +118,68 @@ impl ReadyPlan {
     }
 }
 
+/// What the checks of a pack found that read its index and its archive and nothing stored.
+///
+/// They cost most of an import and give the same answer whatever else is imported, so a caller
+/// can run them before it takes the lock of the tenant (MEDULLA-TYPED-PACKS-R041.5). They hold
+/// for exactly this index, archive and tenant.
+pub struct CheckedPack {
+    /// The violations of the index and of the vocabulary entries.
+    violations: Vec<PackViolation>,
+    warnings: Vec<PackWarning>,
+    shape_digest: Option<Digest256>,
+    proof_justifications: Vec<medulla_catalog_types::connector_pack::PackProofJustification>,
+    conformance: Option<medulla_catalog_types::connector_pack::skill_graph::ConformanceReport>,
+    /// The violations of the skill graphs, reported after those of the seed entries.
+    graph_violations: Vec<PackViolation>,
+}
+
+/// Run the checks of [`CheckedPack`].
+pub fn check_pack(request: &ConnectorPackImportRequest, archive: &[u8]) -> CheckedPack {
+    let mut checked = CheckedPack {
+        violations: Vec::new(),
+        warnings: Vec::new(),
+        shape_digest: None,
+        proof_justifications: Vec::new(),
+        conformance: None,
+        graph_violations: Vec::new(),
+    };
+    let all = pack_entries(request);
+    checked.shape_digest = validate_index(
+        request,
+        archive,
+        &all,
+        &mut checked.violations,
+        &mut checked.warnings,
+        &mut checked.proof_justifications,
+    );
+    if !checked.violations.is_empty() {
+        return checked;
+    }
+    validate_vocabulary_entries(
+        request,
+        archive,
+        &all,
+        &mut checked.violations,
+        &mut checked.warnings,
+    );
+    if !checked.violations.is_empty() {
+        return checked;
+    }
+    checked.conformance =
+        super::skill_graph::validate_graph_bundles(archive, &all, &mut checked.graph_violations);
+    // The concept layer of a graph skill binds after the pack ontologies validated and
+    // before shapes compile (MEDULLA-TYPED-PACKS-R701.3).
+    #[cfg(feature = "rdf")]
+    if let Err(layer_violation) = super::skill_graph::bind_layers(archive, &all) {
+        checked.graph_violations.push(layer_violation);
+    }
+    checked
+}
+
 /// Plan one import. `importer` is the verified agent id the import record names: the
-/// projection commits as that agent (MEDULLA-TYPED-PACKS-R074.2).
+/// projection commits as that agent (MEDULLA-TYPED-PACKS-R074.2). `checked` is the result of
+/// [`check_pack`] for this request and archive.
 pub fn prepare(
     store: &AgentLibraryStore,
     blob: &dyn medulla_server_blob::blob::ChunkStore,
@@ -127,26 +187,20 @@ pub fn prepare(
     importer: &str,
     archive: &[u8],
     prior: Vec<ConnectorPackMemberRow>,
+    checked: CheckedPack,
 ) -> Result<Prepared, String> {
-    let mut violations = Vec::new();
-    let mut warnings = Vec::new();
-    let mut proof_justifications = Vec::new();
+    let CheckedPack {
+        mut violations,
+        warnings,
+        shape_digest,
+        proof_justifications,
+        conformance,
+        graph_violations,
+    } = checked;
+    if !violations.is_empty() {
+        return rejected(request, violations);
+    }
     let all = pack_entries(request);
-    let shape_digest = validate_index(
-        request,
-        archive,
-        &all,
-        &mut violations,
-        &mut warnings,
-        &mut proof_justifications,
-    );
-    if !violations.is_empty() {
-        return rejected(request, violations);
-    }
-    validate_vocabulary_entries(request, archive, &all, &mut violations, &mut warnings);
-    if !violations.is_empty() {
-        return rejected(request, violations);
-    }
     let seed_receipt = super::seed_entries::validate_seed_entries(
         request,
         archive,
@@ -158,15 +212,8 @@ pub fn prepare(
     if !violations.is_empty() {
         return rejected(request, violations);
     }
-    let conformance = super::skill_graph::validate_graph_bundles(archive, &all, &mut violations);
-    // The concept layer of a graph skill binds after the pack ontologies validated and
-    // before shapes compile (MEDULLA-TYPED-PACKS-R701.3).
-    #[cfg(feature = "rdf")]
-    if let Err(layer_violation) = super::skill_graph::bind_layers(archive, &all) {
-        violations.push(layer_violation);
-    }
-    if !violations.is_empty() {
-        return rejected(request, violations);
+    if !graph_violations.is_empty() {
+        return rejected(request, graph_violations);
     }
 
     let prior_by_uri = members_by_uri(&prior);

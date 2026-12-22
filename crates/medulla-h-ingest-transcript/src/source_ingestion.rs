@@ -2284,8 +2284,13 @@ pub fn receipt_method(
 pub fn compile_mutation(
     ctx: &PrepareContext<'_>,
     batch_id: &str,
-    methods: Vec<Method>,
+    mut methods: Vec<Method>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatch, String> {
+    medulla_kernel::ingest_rows::name_who_brought_in(
+        ctx.core.as_ref(),
+        ctx.verified.agent_id(),
+        &mut methods,
+    )?;
     medulla_server_api::batch_compile::GraphWriteScope {
         request_id: ctx.request_id,
         graph_name: ctx.graph_name,

@@ -104,6 +104,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T338 [US1] MEDULLA-DURABLE-KERNEL-R064.1 A SHACL-SPARQL constraint costs the triples its pattern reaches
 - [ ] T3184 [US1] MEDULLA-DURABLE-KERNEL-R064.2 A write is checked by the shapes that read it, and nothing is read for the others
 - [ ] T3185 [US1] MEDULLA-DURABLE-KERNEL-R064.3 A shape that cannot be evaluated over the stored data is reported with its cause
+- [ ] T3186 [US1] MEDULLA-DURABLE-KERNEL-R064.4 A write that names its row is staged on that row, not on a copy of the graph
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise
