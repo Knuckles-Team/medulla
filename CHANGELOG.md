@@ -27,7 +27,9 @@ and the store has every row. The next request opens it again.
 - `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A request that names a second graph opens it first. While that graph is still being opened, the
-  request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+  request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
+  itself, until its own time limit or for 30 seconds; an earlier client raises the error, and the
+  caller repeats the call.
 - A SPARQL query over HTTP opens the graphs it names, not every graph of the store. A query over every
   graph has a limit; see the upgrade note below.
 - A merge into a branch whose landing policy the caller cannot read is refused.
