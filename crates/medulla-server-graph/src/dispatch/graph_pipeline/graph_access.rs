@@ -48,17 +48,15 @@ pub fn stamp_resource_and_capacity_timestamps(method: &mut Method) {
 /// catalog-known but not yet materialized (a lazy-startup boot scan, or a graph
 /// the bounded hot-context cache evicted back to catalog-only); `lazy_open` is a
 /// no-op for a genuinely unknown name, so the caller's "not found" error is
-/// unchanged for that case.
+/// unchanged for that case. Answers whether the graph is in memory afterwards.
 #[cfg(feature = "redb")]
-pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
+pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) -> bool {
     let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
     let page_size = medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
         &*state.read().await,
     );
-    medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
-        state, graph_name, cap, page_size,
-    )
-    .await;
+    medulla_persistence_auxiliary_stores::cold_offload::lazy_open(state, graph_name, cap, page_size)
+        .await
 }
 
 /// Universal served-data authority (CONCEPT:MEDULLA-P0-4): derive the row actor from
@@ -391,6 +389,7 @@ pub fn check_materialization_valid(
                 medulla_core::registry::MaterializationPhase::Complete => "complete",
                 medulla_core::registry::MaterializationPhase::Failed => "failed",
             };
+            let retryable = manifest.phase != medulla_core::registry::MaterializationPhase::Failed;
             let detail = serde_json::json!({
                 "phase": phase,
                 "source_snapshot_version": manifest.source_snapshot_version,
@@ -398,7 +397,8 @@ pub fn check_materialization_valid(
                     "node_offset": cursor.node_offset,
                     "edge_offset": cursor.edge_offset,
                 })),
-                "retryable": manifest.phase != medulla_core::registry::MaterializationPhase::Failed,
+                "retryable": retryable,
+                "retry_after_ms": retryable.then_some(medulla_server_api::opening_wait::RETRY_AFTER_MS),
             });
             // The declared code leads the text so the wire keeps it
             // (MEDULLA-OBSERVE-R001.1); the detail stays machine-readable JSON.

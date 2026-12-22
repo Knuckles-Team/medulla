@@ -29,6 +29,8 @@ mod lineage_ingest;
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 mod modality;
 mod native_routes;
+#[cfg(feature = "redb")]
+mod opening_wait;
 // MEDULLA-INGEST-WORKER-R002.11 to R002.14, R921.7 — the ontology-modelling methods.
 #[cfg(all(feature = "blob", feature = "decide"))]
 mod ontology_modelling;
@@ -69,6 +71,8 @@ pub(super) use graph_dispatch::GraphOpRouting;
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 use modality::*;
 use native_routes::*;
+#[cfg(feature = "redb")]
+pub use opening_wait::wait_for_own_graph;
 use pipeline::*;
 #[cfg(feature = "raft")]
 use work_governance::enforce_native_read_leadership;

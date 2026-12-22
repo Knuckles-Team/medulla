@@ -296,6 +296,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
 - [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
   - Files: `crates/medulla-persistence-shardops/src/online_reshard.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `docs/operations/runbook.md`
+- [x] T3306 [US3] MEDULLA-DURABLE-KERNEL-R086.12 A call waits a short time for its own graph
+  - Files: `crates/medulla-server-api/src/opening_wait.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/opening_wait.rs`, `crates/medulla-server/src/transport.rs`, `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay
