@@ -166,11 +166,13 @@ def test_a_private_row_does_not_travel_with_a_graph_copy(scene: Scene) -> None:
         for action in ("Read", "Write"):
             scene.admin.rbac.add_grant(role, {"Graph": copy}, action)
         mine = scene.iri("mine")
-        scene.other.nodes.add(mine, {"type": "urn:scope:Note", LABEL: "for all"})
+        # A graph copy takes triples, so both rows get theirs from an RDF write.
+        scene.owner.rdf.add_triples(turtle=f'{private} <{NOTE}> "of the owner" .')
+        scene.other.rdf.add_triples(turtle=f'{mine} <{LABEL}> "for all" .')
         scene.update(scene.other, f"ADD DEFAULT TO <{copy}>")
         reader = _connect(copy, request_context())
         try:
-            rows = reader.rdf.sparql(f"SELECT ?l WHERE {{ {private} <{LABEL}> ?l }}")
+            rows = reader.rdf.sparql(f"SELECT ?p ?l WHERE {{ {private} ?p ?l }}")
             assert solution_values(rows) == []
             rows = reader.rdf.sparql(f"SELECT ?l WHERE {{ {mine} <{LABEL}> ?l }}")
             assert [row["l"] for row in solution_values(rows)] == ["for all"]
@@ -215,6 +217,12 @@ WRITES = {
     "update-insert-data": lambda s, c, n: s.update(
         c, f'INSERT DATA {{ {n} <{NOTE}> "more" }}'
     ),
+    "add-link": lambda s, c, n: c.rdf.add_triples(
+        turtle=f'{s.iri("mine")} <{NOTE}> "mine" ; <urn:scope:to> {n} .'
+    ),
+    "update-insert-link": lambda s, c, n: s.update(
+        c, f'INSERT DATA {{ {s.iri("mine")} <{NOTE}> "mine" ; <urn:scope:to> {n} }}'
+    ),
 }
 
 
@@ -223,13 +231,21 @@ def test_a_write_onto_an_unreadable_row_follows_the_node_write_rule(
     scene: Scene, write: str
 ) -> None:
     private = scene.add_private("private", "for the owner")
-    before = scene.admin.nodes.properties(private)
+
+    def stored() -> tuple[object, ...]:
+        return (
+            scene.admin.nodes.properties(private),
+            scene.admin.nodes.count(),
+            sorted(map(str, scene.admin.edges.list())),
+        )
+
+    before = stored()
     with pytest.raises(EngineResponseError) as by_node_write:
         scene.other.nodes.add(private, {"type": "urn:scope:Note"})
     with pytest.raises(EngineResponseError) as by_statement:
         WRITES[write](scene, scene.other, private)
     assert str(by_statement.value) == str(by_node_write.value)
-    assert scene.admin.nodes.properties(private) == before
+    assert stored() == before
 
 
 ACCESS_KEYS = ("_owner_id", "_shared_scope", "_grants", "_visibility", "tenant")
@@ -436,7 +452,7 @@ FUTURE_MS = 4_102_444_800_000
 def _apply_edge(client: SyncMedullaClient, method: str, a: str, b: str) -> str:
     params: dict = {"source_id": a, "target_id": b}
     if method == "AddEdge":
-        params["properties_msgpack"] = msgpack.packb({"relationship": "KNOWS"})
+        params["properties_msgpack"] = msgpack.packb({"relationship": KNOWS})
     else:
         params["relationship"] = None
     graph = client._client._graph_name
@@ -444,31 +460,34 @@ def _apply_edge(client: SyncMedullaClient, method: str, a: str, b: str) -> str:
     return "applied"
 
 
+OPEN_A, OPEN_B = "<urn:edge:open-a>", "<urn:edge:open-b>"
+KNOWS = "urn:edge:knows"
+
 EDGE_WRITES = {
-    "add": lambda c, a, b: c.edges.add(a, b, {"relationship": "KNOWS"}),
+    "add": lambda c, a, b: c.edges.add(a, b, {"relationship": KNOWS}),
     "remove": lambda c, a, b: c.edges.remove(a, b),
     "invalidate": lambda c, a, b: c.edges.invalidate_edge(
-        a, b, "KNOWS", FUTURE_MS, FUTURE_MS
+        a, b, KNOWS, FUTURE_MS, FUTURE_MS
     ),
     "supersede-new": lambda c, a, b: c.edges.supersede_edge(
         a,
         b,
-        "open-a",
-        "open-b",
-        "KNOWS",
+        OPEN_A,
+        OPEN_B,
+        KNOWS,
         FUTURE_MS,
         FUTURE_MS,
-        {"relationship": "KNOWS"},
+        {"relationship": KNOWS},
     ),
     "supersede-prior": lambda c, a, b: c.edges.supersede_edge(
-        "open-a",
-        "open-b",
+        OPEN_A,
+        OPEN_B,
         a,
         b,
-        "KNOWS",
+        KNOWS,
         FUTURE_MS,
         FUTURE_MS,
-        {"relationship": "KNOWS"},
+        {"relationship": KNOWS},
     ),
     "batch-add": lambda c, a, b: c.lifecycle.batch_update(
         [{"op": "add_edge", "source": a, "target": b, "properties": {}}]
@@ -478,7 +497,24 @@ EDGE_WRITES = {
     ),
     "envelope-add": lambda c, a, b: _apply_edge(c, "AddEdge", a, b),
     "envelope-remove": lambda c, a, b: _apply_edge(c, "RemoveEdge", a, b),
+    "sparql-remove": lambda c, a, b: c.apply_mutation(
+        UPDATE, f"DELETE DATA {{ {a} <{KNOWS}> {b} }}"
+    ),
+    "sparql-remove-where": lambda c, a, b: c.apply_mutation(
+        UPDATE, f"DELETE {{ {a} ?p {b} }} WHERE {{ {a} ?p {b} }}"
+    ),
+    "rdf-remove": lambda c, a, b: c.rdf.remove_triples(turtle=f"{a} <{KNOWS}> {b} ."),
 }
+
+
+def _answer(call) -> str:
+    """What a caller learns from a write, without the digests of its own text: two
+    writes that name different rows differ in those."""
+    try:
+        text = str(call())
+    except EngineResponseError as error:
+        text = str(error)
+    return re.sub(r"cause-\w+|'(request_sha256|batch_id)': '[^']*'", "digest", text)
 
 
 @pytest.mark.parametrize("end", ["source", "target"])
@@ -486,23 +522,21 @@ EDGE_WRITES = {
 def test_an_edge_write_with_an_unreadable_end_answers_as_for_a_missing_end(
     scene: Scene, write: str, end: str
 ) -> None:
-    scene.owner.nodes.add("hidden", {"type": "Note", "_shared_scope": "private"})
-    for node in ("open-a", "open-b"):
+    hidden, absent = "<urn:edge:hidden>", "<urn:edge:absent>"
+    scene.owner.nodes.add(hidden, {"type": "Note", "_shared_scope": "private"})
+    for node in (OPEN_A, OPEN_B):
         scene.owner.nodes.add(node, {"type": "Note"})
-    ends = {"source": ("hidden", "open-a"), "target": ("open-a", "hidden")}[end]
-    scene.owner.edges.add(*ends, {"relationship": "KNOWS"})
-    scene.owner.edges.add("open-a", "open-b", {"relationship": "KNOWS"})
+    ends = {"source": (hidden, OPEN_A), "target": (OPEN_A, hidden)}[end]
+    scene.owner.edges.add(*ends, {"relationship": KNOWS})
+    scene.owner.edges.add(OPEN_A, OPEN_B, {"relationship": KNOWS})
     before = sorted(map(str, scene.admin.edges.list()))
 
     def run(node: str) -> str:
-        pair = [node if name == "hidden" else name for name in ends]
-        try:
-            answer = EDGE_WRITES[write](scene.other, *pair)
-        except EngineResponseError as error:
-            answer = error
-        return str(answer).replace(node, "NODE")
+        pair = [node if name == hidden else name for name in ends]
+        answer = _answer(lambda: EDGE_WRITES[write](scene.other, *pair))
+        return answer.replace(node, "NODE").replace(node.strip("<>"), "NODE")
 
-    assert run("hidden") == run("absent")
+    assert run(hidden) == run(absent)
     assert sorted(map(str, scene.admin.edges.list())) == before
 
 
