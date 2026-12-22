@@ -81,6 +81,15 @@ ex:Absent a sh:NodeShape ; sh:targetClass ex:C3 ;
 ex:ns sh:declare [ sh:prefix "ex" ; sh:namespace "https://example.org/s#"^^xsd:anyURI ] .
 "#;
 
+/// Whether `graph` has an instance of `class`.
+fn holds(graph: &Graph, class: &NamedNode) -> bool {
+    let rdf_type = NamedNode::new("http://www.w3.org/1999/02/22-rdf-syntax-ns#type").unwrap();
+    graph
+        .subjects_for_predicate_object(&rdf_type, class)
+        .next()
+        .is_some()
+}
+
 /// A xorshift sequence: the same writes at every run.
 struct Random(u64);
 
@@ -119,7 +128,7 @@ fn a_scoped_check_introduces_what_the_full_check_introduces() {
     let policy = CompiledPolicy::compile(shapes.clone());
     let (mut refused, mut narrowed, mut skipped) = (0, 0, 0);
     for seed in 1..=40_u64 {
-        let mut random = Random(seed * 0x9E37_79B9_7F4A_7C15);
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut base = Graph::new();
         for step in 0..60 {
             let additions: Vec<Triple> = (0..random.below(3)).map(|_| random.triple()).collect();
@@ -130,7 +139,9 @@ fn a_scoped_check_introduces_what_the_full_check_introduces() {
                 .filter(|triple| !additions.contains(triple))
                 .collect();
             let full = check_write(&shapes, &base, &additions, &removals).unwrap();
-            let scope = policy.scope(additions.iter().chain(&removals));
+            let scope = policy.scope(additions.iter().chain(&removals), |class| {
+                holds(&base, class)
+            });
             let scoped = policy
                 .introduced(&scope, &base, &additions, &removals, &[])
                 .unwrap();
@@ -189,7 +200,11 @@ fn a_constraint_whose_reads_are_unknown_is_checked_at_every_write() {
         ))
         .unwrap();
         let policy = CompiledPolicy::compile(shapes);
-        assert_eq!(policy.scope(write.iter()).root_count(), 1, "{select}");
+        assert_eq!(
+            policy.scope(write.iter(), |_| true).root_count(),
+            1,
+            "{select}"
+        );
         assert_eq!(policy.always_checked().len(), 1, "{select}");
     }
 }
@@ -301,7 +316,7 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
     let (mut violated, mut violated_by_removal) = (BTreeSet::new(), BTreeSet::new());
     let mut narrowed = 0;
     for seed in 1..=60_u64 {
-        let mut random = Random(seed * 0x9E37_79B9_7F4A_7C15);
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut pick = |bound: usize| random.below(bound as u64) as usize;
         let mut base = Graph::new();
         for step in 0..16 {
@@ -327,7 +342,9 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
                 .map(|_| held[pick(held.len())].clone())
                 .filter(|triple| !additions.contains(triple))
                 .collect();
-            let scope = policy.scope(additions.iter().chain(&removals));
+            let scope = policy.scope(additions.iter().chain(&removals), |class| {
+                holds(&base, class)
+            });
             narrowed += usize::from(scope.root_count() < policy.root_count());
             let scoped = policy.introduced(&scope, &base, &additions, &removals, &[]);
 
@@ -349,7 +366,9 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
                 (rest, compiled)
             });
             let full = check_write(rest, &base, &additions, &removals).unwrap();
-            let rest_scope = rest_policy.scope(additions.iter().chain(&removals));
+            let rest_scope = rest_policy.scope(additions.iter().chain(&removals), |class| {
+                holds(&base, class)
+            });
             let compared = rest_policy
                 .introduced(&rest_scope, &base, &additions, &removals, &[])
                 .unwrap();

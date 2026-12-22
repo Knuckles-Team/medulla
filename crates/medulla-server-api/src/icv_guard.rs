@@ -305,7 +305,7 @@ impl CoreIcvGuard<'_> {
     ) -> Result<ViolationLog, GuardRejection> {
         let judged = self
             .resolve(graph)
-            .map(|core| Judged::of(&core.schema_sources(), additions, removals));
+            .map(|core| Judged::of(&core.schema_sources(), additions, removals, |_| true));
         self.judge_as(judged, graph, base, additions, removals)
     }
 
@@ -992,7 +992,10 @@ pub fn check_before_write_logged(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<ViolationLog, GuardRejection> {
-    let judged = Judged::of(&core.schema_sources(), additions, removals);
+    // A class with an instance is an end of its `rdf:type` edge, so its node is in the graph.
+    let judged = Judged::of(&core.schema_sources(), additions, removals, |class| {
+        core.has_node(&format!("<{}>", class.as_str()))
+    });
     let read_error = |error: String| {
         GuardRejection {
         graph: Some(graph_name.to_string()),
@@ -1150,7 +1153,7 @@ fn check_native_write_gated(
     })?;
     let scope = icv_policy
         .compiled()
-        .scope(additions.iter().chain(&removals));
+        .scope(additions.iter().chain(&removals), |_| true);
     if mode == IcvMode::Record {
         let introduced = icv_policy
             .introduced(&scope, &base, &additions, &removals, &[])
@@ -1205,7 +1208,13 @@ struct Judged<'t> {
 }
 
 impl<'t> Judged<'t> {
-    fn of(sources: &Arc<GraphSchemaSources>, additions: &'t [Triple], removals: &[Triple]) -> Self {
+    /// `held` tells whether the graph can have an instance of a class.
+    fn of(
+        sources: &Arc<GraphSchemaSources>,
+        additions: &'t [Triple],
+        removals: &[Triple],
+        held: impl Fn(&medulla_rdf::oxrdf::NamedNode) -> bool,
+    ) -> Self {
         let typings = composed_class_typings(sources, additions);
         let checked = if typings.is_empty() {
             Cow::Borrowed(additions)
@@ -1218,7 +1227,9 @@ impl<'t> Judged<'t> {
             let scope = if inferences {
                 policy.compiled().whole()
             } else {
-                policy.compiled().scope(checked.iter().chain(removals))
+                policy
+                    .compiled()
+                    .scope(checked.iter().chain(removals), held)
             };
             (policy, scope)
         });
@@ -1521,7 +1532,7 @@ ex:PersonShape a sh:NodeShape ;
             compiled_policy(core.as_ref())
                 .unwrap()
                 .compiled()
-                .scope([typed].iter())
+                .scope([typed].iter(), |_| true)
                 .radius(),
             FocusRadius::Unbounded
         );
@@ -1612,7 +1623,7 @@ ex:PersonShape a sh:NodeShape ;
             "http://example.org/unrelated",
             "http://example.org/b",
         )];
-        let judged = Judged::of(&core.schema_sources(), &unrelated, &[]);
+        let judged = Judged::of(&core.schema_sources(), &unrelated, &[], |_| false);
         assert_eq!(judged.radius(&unrelated), None);
         assert!(check(&core, "graph", &unrelated).is_ok());
 
@@ -1623,8 +1634,18 @@ ex:PersonShape a sh:NodeShape ;
         let other = GraphCore::new();
         other.install_schema_sources(Arc::new((*core.schema_sources()).clone()));
         assert!(Arc::ptr_eq(&composed(core.as_ref()), &composed(&other)));
-        let always = composed(core.as_ref()).policy().always_checked();
-        assert!(always.is_empty(), "checked at every write: {always:?}");
+        // A closed shape reads every triple of its nodes, so it is checked once the graph has one.
+        let secret = medulla_rdf::oxrdf::NamedNode::new(
+            "https://knuckles-team.github.io/ontology/data-platform#RotationState",
+        )
+        .unwrap();
+        let judged = Judged::of(&core.schema_sources(), &unrelated, &[], |class| {
+            *class == secret
+        });
+        assert!(matches!(
+            judged.radius(&unrelated),
+            Some(FocusRadius::Bounded(_))
+        ));
     }
 
     /// MEDULLA-DURABLE-KERNEL-R064.2: over random writes to a stored graph the guard answers as
@@ -1645,7 +1666,7 @@ ex:PersonShape a sh:NodeShape ;
         for seed in 1..=12_u64 {
             let core = Arc::new(GraphCore::new());
             configure(core.as_ref(), "graph", Some("graph"), "enforce", &shapes).unwrap();
-            let mut state = seed * 0x9E37_79B9_7F4A_7C15;
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let mut below = |bound: u64| {
                 state ^= state << 13;
                 state ^= state >> 7;
@@ -1688,13 +1709,13 @@ ex:PersonShape a sh:NodeShape ;
                             .as_array()
                             .unwrap()
                             .iter()
-                            .map(|one| one["result"]["focus_node"].to_string())
+                            .map(|one| one["focus_node"].to_string())
                             .collect();
                         nodes.sort_unstable();
                         nodes
                     };
                     assert_eq!(
-                        named(&rejection.details["introduced"]),
+                        named(&rejection.details),
                         named(&serde_json::to_value(&full.introduced).unwrap()),
                         "seed {seed} step {step}: {additions:?}"
                     );

@@ -7,14 +7,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
+use medulla_rdf::oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term, Triple};
 
 use crate::icv::{introduced_violations, IcvViolation};
 use crate::radius::{shape_radius, FocusRadius};
 use crate::reads::{shape_reads, Reads};
 use crate::report::ValidationReport;
-use crate::shapes::{Constraint, Path, Shape, ShapesGraph, SparqlConstraint};
+use crate::shapes::{Constraint, Path, Shape, ShapesGraph, SparqlConstraint, Target};
 use crate::validate::Validator;
+use crate::vocab::RDF_TYPE;
 
 /// Every shape and SPARQL constraint a shapes graph's roots reach, by node.
 #[derive(Debug, Default)]
@@ -79,8 +80,44 @@ struct Root {
     id: Term,
     reads: Reads,
     radius: FocusRadius,
+    /// The classes whose instances are its focus nodes; `None` when it finds some otherwise.
+    classes: Option<Vec<NamedNode>>,
     /// Whether its evaluation can fail on some data ([`ParsedShapes::can_fail`]).
     can_fail: bool,
+}
+
+impl Root {
+    fn of(id: Term, graph: &Graph, held: &ShapesGraph<'_>, parsed: &ParsedShapes) -> Self {
+        let shape = held.shape(&id);
+        let class = |target: &Target| match target {
+            Target::Class(class) => Some(class.clone()),
+            _ => None,
+        };
+        Root {
+            reads: shape_reads(held, &shape),
+            radius: subject(&id).map_or(FocusRadius::Unbounded, |node| shape_radius(graph, &node)),
+            classes: shape.targets.iter().map(class).collect(),
+            can_fail: parsed.can_fail(&id, &mut HashSet::new()),
+            id,
+        }
+    }
+
+    /// Whether the shape can have a focus node before or after a change of `triples` to a graph
+    /// that has an instance of the classes `held` tells.
+    fn can_have_focus<'t>(
+        &self,
+        mut triples: impl Iterator<Item = &'t Triple>,
+        held: impl Fn(&NamedNode) -> bool,
+    ) -> bool {
+        let Some(classes) = &self.classes else {
+            return true;
+        };
+        classes.iter().any(held)
+            || triples.any(|triple| {
+                triple.predicate.as_str() == RDF_TYPE
+                    && matches!(&triple.object, Term::NamedNode(class) if classes.contains(class))
+            })
+    }
 }
 
 /// The root shapes one change is checked against, and how much of the graph they read.
@@ -128,13 +165,7 @@ impl CompiledPolicy {
         let roots = ids
             .into_iter()
             .filter(|id| !held.shape(id).deactivated)
-            .map(|id| Root {
-                reads: shape_reads(&held, &held.shape(&id)),
-                radius: subject(&id)
-                    .map_or(FocusRadius::Unbounded, |node| shape_radius(&graph, &node)),
-                can_fail: parsed.can_fail(&id, &mut HashSet::new()),
-                id,
-            })
+            .map(|id| Root::of(id, &graph, &held, &parsed))
             .collect();
         CompiledPolicy {
             graph,
@@ -177,10 +208,17 @@ impl CompiledPolicy {
         self.scope_of(|_| true)
     }
 
-    /// The root shapes a change of `triples` can violate: the ones that can match a triple of it.
-    pub fn scope<'t>(&self, triples: impl Iterator<Item = &'t Triple> + Clone) -> PolicyScope {
+    /// The root shapes a change of `triples` can violate: the ones that can match a triple of it
+    /// and can have a focus node. `held` tells whether the graph can have an instance of a class;
+    /// a shape that targets only classes without one checks nothing.
+    pub fn scope<'t>(
+        &self,
+        triples: impl Iterator<Item = &'t Triple> + Clone,
+        held: impl Fn(&NamedNode) -> bool,
+    ) -> PolicyScope {
         self.scope_of(|root| {
-            root.reads.is_anything() || triples.clone().any(|triple| root.reads.matches(triple))
+            (root.reads.is_anything() || triples.clone().any(|triple| root.reads.matches(triple)))
+                && root.can_have_focus(triples.clone(), &held)
         })
     }
 
@@ -308,7 +346,7 @@ mod tests {
         let before = parse_count();
         for (object, violations) in [("ex:b", 0), ("ex:c", 1)] {
             let additions = write(object);
-            let scope = policy.scope(additions.iter());
+            let scope = policy.scope(additions.iter(), |_| true);
             let introduced = policy
                 .introduced(&scope, &base, &additions, &[], &[])
                 .unwrap();
