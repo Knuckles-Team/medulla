@@ -70,13 +70,11 @@ async fn seed_value(
     state: &Arc<RwLock<ServerState>>,
     authority: &GraphReadAuthority,
     spec: &ContinuousQuerySpec,
-) -> f64 {
-    let core = {
-        let s = state.read().await;
-        match s.registry.get(&spec.graph).map(|e| e.core.clone()) {
-            Some(c) => c,
-            None => return 0.0,
-        }
+) -> Result<f64, String> {
+    let open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![spec.graph.clone()]).await?;
+    let Some((_, core)) = open.into_iter().next() else {
+        return Ok(0.0);
     };
     let core = authority.project_core(&core);
     // Matching node rows: by label if set, else every visible node.
@@ -121,24 +119,37 @@ fn owned_prefix(authority: &CarrierAuthority, domain: &str) -> String {
     format!("{domain}:{}:", authority.owner_scope())
 }
 
-/// Keep only an event image visible to this actor. Ownership-changing updates may
-/// expose the before image to the old owner and the after image to the new owner,
-/// never both merely because one side was authorized.
+/// The event as this caller may read it (MEDULLA-IDENTITY-R944). Each image is judged by the
+/// one answer every other read takes: an ownership-changing update may give the before image to
+/// the old owner and the after image to the new owner, never both merely because one side was
+/// authorized. The label of a row whose content is withheld is content, so it is left out.
 fn sanitize_event(authority: &GraphReadAuthority, mut event: CdcEvent) -> Option<CdcEvent> {
     if is_topic_marker(&event) {
         return Some(event);
     }
-    let before_visible = event.had_before && authority.can_see_blob(&event.before);
-    let after_visible = event.had_after && authority.can_see_blob(&event.after);
-    if !before_visible {
-        event.had_before = false;
-        event.before.clear();
+    let target = (!event.target_id.is_empty()).then_some(event.target_id.as_str());
+    let read = |had: bool, image: &[u8]| {
+        had.then(|| authority.readable_feed_image(&event.node_id, target, image))
+            .flatten()
+    };
+    let (before, after) = (
+        read(event.had_before, &event.before),
+        read(event.had_after, &event.after),
+    );
+    if before.is_none() && after.is_none() {
+        return None;
     }
-    if !after_visible {
-        event.had_after = false;
-        event.after.clear();
+    let changed = |read: &Option<Vec<u8>>, stored: &[u8]| {
+        read.as_ref().is_some_and(|read| read.as_slice() != stored)
+    };
+    if target.is_none() && (changed(&before, &event.before) || changed(&after, &event.after)) {
+        event.label.clear();
     }
-    (before_visible || after_visible).then_some(event)
+    event.had_before = before.is_some();
+    event.before = before.unwrap_or_default();
+    event.had_after = after.is_some();
+    event.after = after.unwrap_or_default();
+    Some(event)
 }
 
 /// A reserved `__`-named topic marker (an action outbox topic, an incident or
@@ -148,12 +159,15 @@ fn is_topic_marker(event: &CdcEvent) -> bool {
     event.node_id.starts_with("__") && !event.had_before && !event.had_after
 }
 
-fn sanitize_watch(authority: &GraphReadAuthority, batch: WatchBatch) -> WatchBatch {
+/// A watch of one label gives no event of a row whose content is withheld: the hit would tell
+/// its label.
+fn sanitize_watch(authority: &GraphReadAuthority, label: &str, batch: WatchBatch) -> WatchBatch {
     WatchBatch {
         events: batch
             .events
             .into_iter()
             .filter_map(|event| sanitize_event(authority, event))
+            .filter(|event| label.is_empty() || event.label == label)
             .collect(),
         next_seq: batch.next_seq,
         gap: batch.gap,
@@ -208,6 +222,18 @@ struct StreamingRequest<'a> {
 }
 
 impl<'a> StreamingRequest<'a> {
+    /// Attach the graph whose rows decide what the caller reads of an event.
+    async fn attach_graph(&self, graph: &str) -> Result<(), Response> {
+        let open =
+            medulla_server_api::api::reentry::open_graphs(self.state, vec![graph.to_string()])
+                .await
+                .map_err(|refusal| Response::err(self.req_id, refusal))?;
+        for (_, core) in &open {
+            self.read_authority.attach_source(core);
+        }
+        Ok(())
+    }
+
     async fn cdc_read(&self, graph: String, from_seq: u64, limit: u32) -> Response {
         // A `view:<name>` feed is read-checked against the graph its view is defined over
         // (MEDULLA-INCREMENTAL-VIEWS-R010.3); a view that is not defined is refused.
@@ -219,6 +245,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
+        if let Err(refusal) = self.attach_graph(&access_graph).await {
+            return refusal;
+        }
         // B-8: `read` now returns a typed `CdcReadResult` carrying
         // `gap`/`watermark`/`head_seq`/`epoch` instead of a bare `Vec<CdcEvent>`
         // (which made a genuinely-caught-up cursor and a silently-fallen-off-the-
@@ -253,7 +282,10 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
-        let initial = seed_value(self.state, self.read_authority, &spec).await;
+        let initial = match seed_value(self.state, self.read_authority, &spec).await {
+            Ok(initial) => initial,
+            Err(refusal) => return Response::err(self.req_id, refusal),
+        };
         hub.register_query(owned_name(self.carrier, "cq", &name), spec, initial);
         Response::ok(
             self.req_id,
@@ -275,7 +307,10 @@ impl<'a> StreamingRequest<'a> {
         {
             return Response::err(self.req_id, error);
         }
-        let value = seed_value(self.state, self.read_authority, &spec).await;
+        let value = match seed_value(self.state, self.read_authority, &spec).await {
+            Ok(value) => value,
+            Err(refusal) => return Response::err(self.req_id, refusal),
+        };
         match hub.read_query(&storage_name) {
             Some(mut result) => {
                 result.name = name;
@@ -315,6 +350,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
+        if let Err(refusal) = self.attach_graph(&graph).await {
+            return refusal;
+        }
         // Arm the change-notification future BEFORE the first pending check so a
         // write landing in the gap between the check and the await still wakes us
         // (`Notify::notified()` captures any `notify_waiters` after its creation) —
@@ -332,6 +370,7 @@ impl<'a> StreamingRequest<'a> {
         // silent one.
         let batch = sanitize_watch(
             self.read_authority,
+            &label,
             hub.watch_batch(&graph, from_seq, &label, 0),
         );
         if batch.gap || !batch.events.is_empty() {
@@ -346,6 +385,7 @@ impl<'a> StreamingRequest<'a> {
         }
         let batch = sanitize_watch(
             self.read_authority,
+            &label,
             hub.watch_batch(&graph, from_seq, &label, 0),
         );
         Response::ok(self.req_id, ResultPayload::of_ref::<results::Watch>(&batch))
@@ -556,6 +596,9 @@ impl<'a> StreamingRequest<'a> {
             Ok(hub) => hub,
             Err(response) => return response,
         };
+        if let Err(refusal) = self.attach_graph(&graph).await {
+            return refusal;
+        }
         let prefix = owned_prefix(self.carrier, "trigger");
         // B-8 follow-up: `fired` now returns a typed `FiredTriggersResult`
         // (`gap`/`watermark`/`head_seq`/`epoch`) instead of a bare

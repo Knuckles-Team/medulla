@@ -88,10 +88,10 @@ macro_rules! __eg_method_chunk_7 {
         ntriples: String,
         /// N-Quads document; every quad names the default graph or the request graph
         /// (MEDULLA-FEDERATED-QUERY-R752.1). Exactly one of the four text fields is non-empty.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         nquads: String,
         /// TriG document, under the same rule as `nquads`.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         trig: String,
         /// Replace: in the same commit, remove the held values of every `(subject, predicate)`
         /// pair the body names, then add the body's values (MEDULLA-FEDERATED-QUERY-R752.5).
@@ -478,7 +478,7 @@ macro_rules! __eg_method_chunk_7 {
         shapes: String,
         /// Run the commit-time check over the graph's entailments as well as its asserted
         /// triples (MEDULLA-UNIFIED-DATA-PLANE-R796.1). Default `false`.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         inferences: bool,
     },
 

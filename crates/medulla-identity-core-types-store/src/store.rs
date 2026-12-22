@@ -33,6 +33,7 @@ mod authority;
 mod credentials;
 mod delegation;
 mod external;
+mod graph_end;
 mod import;
 mod invariants;
 mod mfa;

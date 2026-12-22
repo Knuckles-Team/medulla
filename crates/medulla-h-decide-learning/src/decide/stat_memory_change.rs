@@ -326,6 +326,13 @@ fn check_receipts(
             _ => {}
         }
     }
+    if digests.is_empty() {
+        return Err(coded(
+            MEMORY_RECEIPT_REQUIRED,
+            "`admit_receipt_digests` names no receipt; a client older than this engine does not \
+             send it: upgrade the client",
+        ));
+    }
     let Some(benchmark) = benchmark else {
         return Err(coded(
             MEMORY_RECEIPT_REQUIRED,

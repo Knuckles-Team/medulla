@@ -478,6 +478,7 @@ mod forecast_served {
                 GRAPH,
                 Method::SourceIngest {
                     request: Box::new(request),
+                    full: true,
                 },
             )
             .await,
@@ -673,6 +674,7 @@ async fn probabilistic_forecast_flow() {
         GRAPH,
         Method::SourceIngest {
             request: Box::new(bad),
+            full: true,
         },
     )
     .await;

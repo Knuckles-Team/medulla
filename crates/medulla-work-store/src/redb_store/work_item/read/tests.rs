@@ -3,7 +3,8 @@
 //! revision the read projects is the one the writer maintains.
 
 use super::*;
-use medulla_work_types_orchestration::work_item_read::WorkItemStatus;
+use medulla_result_types::epistemic_operations::WorkItemSubmitter;
+use medulla_work_types_orchestration::work_item_read::{WorkItemReader, WorkItemStatus};
 
 use super::super::test_shard::{open, with_node_rows, with_nodes, GRAPH};
 
@@ -50,6 +51,17 @@ fn get(shard: &Shard, tenant: &str, id: &str) -> Option<WorkItemView> {
     read_work_item(shard, GRAPH, tenant, id, DurableCrypto::none()).unwrap()
 }
 
+/// A reader of all items of `tenant-a`.
+fn reader() -> WorkItemReader {
+    WorkItemReader {
+        submitter: WorkItemSubmitter {
+            principal: "principal:ann".into(),
+            tenant: "tenant-a".into(),
+        },
+        all_items: true,
+    }
+}
+
 fn list(limit: u32, cursor: Option<String>) -> WorkItemListRequest {
     WorkItemListRequest {
         tenant: "tenant-a".to_string(),
@@ -57,6 +69,9 @@ fn list(limit: u32, cursor: Option<String>) -> WorkItemListRequest {
         limit,
         kind: None,
         metadata_match: None,
+        submitter: None,
+        extras: Default::default(),
+        reader: reader(),
     }
 }
 
@@ -386,6 +401,7 @@ fn drive_one_item(shard: &Shard) -> String {
             worker_ref: "worker-1".into(),
             now_ms: 2_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 64,
         },
     };

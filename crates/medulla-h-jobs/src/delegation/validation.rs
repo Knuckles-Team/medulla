@@ -163,6 +163,7 @@ pub(crate) fn lower_work_item(
         workflow: None,
         conversation: None,
         run_id: None,
+        submitter: None,
         schema_version: NativeControlSchemaVersion::V1,
         context: request.context.clone(),
         work_item_id: request.work_item_id.clone(),
@@ -209,6 +210,7 @@ pub(crate) fn replay_request_matches(
         stored.provenance_refs.clone(),
     );
     let mut retained = stored.clone();
+    retained.submitter = None;
     normalize_replay_context(&mut proposed.context);
     normalize_replay_context(&mut retained.context);
     proposed == retained

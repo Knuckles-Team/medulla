@@ -62,6 +62,7 @@ class SourceIngestRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    full: bool = False
     request: SourceIngestionRequest
 
 

@@ -23,6 +23,23 @@ pub type BranchMergeFields = (
     Option<medulla_agent_types::agent_component::DecisionPolicyRef>,
 );
 
+/// The served response of a merge receipt, without the content of rows the request may not read
+/// (MEDULLA-IDENTITY-R944).
+#[cfg(feature = "redb")]
+async fn readable_receipt(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    graphs: [&str; 2],
+    mut receipt: medulla_mutation_types::branch::BranchMergeReceipt,
+) -> Response {
+    use medulla_h_graph::graph_ops::branch as ops;
+    match ops::time_travel::withhold_conflicts(state, verified, graphs, &mut receipt).await {
+        Ok(()) => ops::merge_receipt_response(req_id, receipt),
+        Err(error) => Response::err(req_id, error),
+    }
+}
+
 /// Serve `Method::BranchMerge`.
 #[cfg(feature = "redb")]
 pub async fn handle_branch_merge(
@@ -43,13 +60,30 @@ pub async fn handle_branch_merge(
         merge_base,
         policy,
     };
+    let target_graph = medulla_mutation_types::branch::branch_target_graph(
+        &medulla_mutation_types::branch::BranchRef {
+            tenant: request.tenant.clone(),
+            graph: request.graph.clone(),
+            name: request.target.clone(),
+        },
+    );
+    let graph = request.graph.clone();
+    let answer = |receipt| {
+        readable_receipt(
+            state,
+            req.id,
+            verified,
+            [target_graph.as_str(), graph.as_str()],
+            receipt,
+        )
+    };
     let step = match ops::plan_branch_merge(state, req.id, verified, request).await {
         Ok(step) => step,
         Err(refusal) => return refusal,
     };
     let plan = match step {
         ops::publish::MergeStep::Done(receipt) => {
-            return ops::merge_receipt_response(req.id, *receipt)
+            return answer(*receipt).await;
         }
         ops::publish::MergeStep::Apply(plan) => *plan,
     };
@@ -66,7 +100,7 @@ pub async fn handle_branch_merge(
         verified,
     };
     match plan.commit(&effects).await {
-        Ok(receipt) => ops::merge_receipt_response(req.id, receipt),
+        Ok(receipt) => answer(receipt).await,
         Err(MergeCommitError::Graph(refusal)) => Response::err(req.id, refusal),
         Err(MergeCommitError::Store(detail)) => Response::err(req.id, detail),
         Err(MergeCommitError::Head(HeadMoveError::Branch(refusal))) => Response::err(

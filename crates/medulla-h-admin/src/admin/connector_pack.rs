@@ -14,6 +14,8 @@ use std::{hash::Hash, sync::OnceLock};
 
 use tokio::sync::RwLock;
 
+#[cfg(feature = "redb")]
+use medulla_catalog_types::connector_pack::previous_release::StatusForm335;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "redb")]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -138,6 +140,7 @@ async fn serve_status(
         };
         // The store read is synchronous redb work: off the async runtime (BUG-009).
         let (tenant_id, connector) = (request.tenant_id.clone(), request.connector.clone());
+        let full = request.full;
         let status = medulla_server_api::api::dispatch_support::blocking_task(
             "connector pack status",
             move || store.connector_pack_status(&tenant_id, &connector),
@@ -148,6 +151,12 @@ async fn serve_status(
                 if !verified.allows_action("agent:pack-control") {
                     status.importer = None;
                 }
+                if !full {
+                    // MEDULLA-CONTRACT-R081.5: the client did not ask for the fields of this
+                    // release.
+                    log_left_out_proofs(&status);
+                    return Response::ok(req_id, ResultPayload::raw(&StatusForm335::from(&status)));
+                }
                 Response::ok(
                     req_id,
                     ResultPayload::of_ref::<
@@ -157,6 +166,26 @@ async fn serve_status(
             }
             Err(error) => Response::err(req_id, error),
         }
+    }
+}
+
+/// The form of release 3.3.5 has no warning about a proof, so the log names what it leaves out.
+#[cfg(feature = "redb")]
+fn log_left_out_proofs(status: &medulla_catalog_types::connector_pack::ConnectorPackStatus) {
+    use medulla_catalog_types::connector_pack::PackWarningCode;
+    let unproven = status.warnings.as_slice().iter().filter(|row| {
+        matches!(
+            row.code,
+            PackWarningCode::ProofDigestMismatch | PackWarningCode::ProofNotProven
+        )
+    });
+    let count = unproven.count();
+    if count > 0 {
+        tracing::warn!(
+            connector = status.connector.as_str(),
+            count,
+            "a pack status in the form of 3.3.5 leaves out warnings about unproven payloads"
+        );
     }
 }
 

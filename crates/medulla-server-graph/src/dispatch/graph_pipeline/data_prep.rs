@@ -41,7 +41,7 @@ fn visible_rows<'a>(ctx: &'a GraphOpRouting<'_>) -> impl Fn(&str) -> bool + 'a {
     move |node_id: &str| {
         ctx.read_authority
             .as_ref()
-            .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
+            .is_none_or(|authority| authority.row_readable(ctx.core, node_id))
     }
 }
 

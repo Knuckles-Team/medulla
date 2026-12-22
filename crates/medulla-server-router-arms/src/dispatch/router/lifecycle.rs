@@ -422,12 +422,14 @@ async fn create_declared_graph(
 /// A `DeleteGraph` that finds nothing in the catalog is either a retry of a
 /// durably-committed delete (idempotent success) or a genuine miss.
 async fn reconcile_missing_graph_delete(
+    state: &Arc<RwLock<ServerState>>,
     backend: &Arc<dyn PersistenceBackend>,
     attempt: medulla_server_mutation::mutation::LifecycleAttempt<'_>,
     deleted_result: ResultPayload,
 ) -> Response {
     let req_id = attempt.request_id;
     let graph_name = attempt.graph;
+    let principal = attempt.principal;
     match medulla_server_mutation::mutation_batch::lifecycle_was_committed(
         backend,
         attempt,
@@ -437,7 +439,15 @@ async fn reconcile_missing_graph_delete(
     )
     .await
     {
-        Ok(true) => Response::ok(req_id, deleted_result),
+        // A delete that committed and could not finish removing the rights of its
+        // name is finished here.
+        Ok(true) => {
+            let mut s = timed_write(state).await;
+            match end_graph_access(&mut s, principal, graph_name) {
+                Ok(_) => Response::ok(req_id, deleted_result),
+                Err(e) => Response::err(req_id, rights_left_refusal(&e)),
+            }
+        }
         Ok(false) => Response::err(
             req_id,
             format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"),
@@ -479,6 +489,129 @@ pub async fn delete_graph(
         }
         Err(error) => Response::err(req_id, error),
     }
+}
+
+/// MEDULLA-IDENTITY-R778: remove every right that names `graph_name`. Returns how many
+/// records changed.
+#[cfg(feature = "security")]
+fn end_graph_access(
+    s: &mut ServerState,
+    actor: Option<&str>,
+    graph_name: &str,
+) -> Result<usize, String> {
+    let ended = s
+        .isolation
+        .try_end_graph_access(graph_name, deletion_actor(actor));
+    s.publish_identity_view();
+    ended
+}
+
+#[cfg(not(feature = "security"))]
+fn end_graph_access(
+    _s: &mut ServerState,
+    _actor: Option<&str>,
+    _graph_name: &str,
+) -> Result<usize, String> {
+    Ok(0)
+}
+
+#[cfg(feature = "security")]
+fn deletion_actor(actor: Option<&str>) -> medulla_isolation::isolation::AuditActor<'_> {
+    medulla_isolation::isolation::AuditActor {
+        principal: actor.unwrap_or("engine"),
+        now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        tenant: None,
+    }
+}
+
+/// The refusal of a delete whose graph is gone while rights of its name are left.
+fn rights_left_refusal(error: &str) -> String {
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        "INTERNAL",
+        "the graph is deleted, rights of its name are left; delete again: ",
+        error,
+    )
+}
+
+/// The last access gate and the removal of the graph's rights, under one write lock and
+/// before the purge: a crash between the two stores leaves no right of a deleted graph.
+/// The gate is asked first because the removal takes away what the caller may hold the
+/// graph by.
+async fn end_access_before_purge(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    req_agent_id: Option<&str>,
+    graph_name: &str,
+    state_machine_authorized: bool,
+) -> Result<usize, Response> {
+    let mut s = timed_write(state).await;
+    if !state_machine_authorized {
+        if let Some(entry) = s.registry.catalog_record(graph_name) {
+            if let Err(denied) = check_graph_access(
+                &s.isolation,
+                req_agent_id,
+                graph_name,
+                entry.graph_type,
+                entry.owner.as_deref(),
+                entry.importing.as_deref(),
+                AccessLevel::Write,
+            ) {
+                return Err(Response::err(req_id, denied));
+            }
+        }
+    }
+    end_graph_access(&mut s, req_agent_id, graph_name).map_err(|e| {
+        Response::err(
+            req_id,
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INTERNAL",
+                "the graph is not deleted, its rights could not be removed: ",
+                &e,
+            ),
+        )
+    })
+}
+
+/// The answer to a purge that failed after `ended` rights were removed.
+async fn purge_refusal(
+    state: &Arc<RwLock<ServerState>>,
+    req_agent_id: Option<&str>,
+    graph_name: &str,
+    ended: usize,
+    error: &str,
+) -> String {
+    let mut context = "durable graph purge failed: ";
+    if ended > 0 {
+        context = "durable graph purge failed; the graph still exists, its grants are removed; \
+                   delete again or grant again: ";
+        audit_failed_delete(state, req_agent_id, graph_name).await;
+    }
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        "INTERNAL", context, error,
+    )
+}
+
+#[cfg(feature = "security")]
+async fn audit_failed_delete(
+    state: &Arc<RwLock<ServerState>>,
+    req_agent_id: Option<&str>,
+    graph_name: &str,
+) {
+    let mut s = timed_write(state).await;
+    if let Err(audit) = s
+        .isolation
+        .try_audit_delete_failed_after_access_end(graph_name, deletion_actor(req_agent_id))
+    {
+        tracing::error!(graph = graph_name, "failed delete not audited: {audit}");
+    }
+}
+
+#[cfg(not(feature = "security"))]
+async fn audit_failed_delete(
+    _state: &Arc<RwLock<ServerState>>,
+    _req_agent_id: Option<&str>,
+    _graph_name: &str,
+) {
 }
 
 /// `DeleteGraph` once its declared result is encoded: the access gate, the durable
@@ -539,6 +672,7 @@ async fn delete_declared_graph(
     };
     if !exists {
         return reconcile_missing_graph_delete(
+            state,
             &backend,
             medulla_server_mutation::mutation::LifecycleAttempt {
                 action: "delete",
@@ -553,6 +687,18 @@ async fn delete_declared_graph(
         )
         .await;
     }
+    let ended = match end_access_before_purge(
+        state,
+        req_id,
+        req_agent_id.as_deref(),
+        graph_name,
+        state_machine_authorized,
+    )
+    .await
+    {
+        Ok(ended) => ended,
+        Err(refused) => return refused,
+    };
     if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(
         medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(
             &backend,
@@ -573,14 +719,8 @@ async fn delete_declared_graph(
     )
     .await
     {
-        return Response::err(
-            req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INTERNAL",
-                "durable graph purge failed: ",
-                &e,
-            ),
-        );
+        let refusal = purge_refusal(state, req_agent_id.as_deref(), graph_name, ended, &e).await;
+        return Response::err(req_id, refusal);
     }
 
     teardown_deleted_graph_in_memory(
@@ -588,16 +728,14 @@ async fn delete_declared_graph(
         req_id,
         req_agent_id.as_deref(),
         graph_name,
-        state_machine_authorized,
         deleted_result,
     )
     .await
 }
 
 /// The in-memory teardown half of `DeleteGraph`, after the durable purge has
-/// already committed: re-checks graph access under the write lock (the
-/// durable-purge check above ran under a read lock, released before the
-/// write-lock re-acquire here), removes the registry entry, and forgets every
+/// already committed: removes the registry entry and the rights granted during the
+/// delete, and forgets every
 /// per-graph-NAME-keyed piece of `ServerState` that would otherwise survive
 /// a same-name recreate and shadow the new incarnation (write-coalescer
 /// cached writer, routed-write-coalescer, per-graph in-flight semaphore,
@@ -609,25 +747,9 @@ async fn teardown_deleted_graph_in_memory(
     req_id: u64,
     req_agent_id: Option<&str>,
     graph_name: &str,
-    state_machine_authorized: bool,
     deleted_result: ResultPayload,
 ) -> Response {
     let mut s = timed_write(state).await;
-    if !state_machine_authorized {
-        if let Some(entry) = s.registry.catalog_record(graph_name) {
-            if let Err(denied) = check_graph_access(
-                &s.isolation,
-                req_agent_id,
-                graph_name,
-                entry.graph_type,
-                entry.owner.as_deref(),
-                entry.importing.as_deref(),
-                AccessLevel::Write,
-            ) {
-                return Response::err(req_id, denied);
-            }
-        }
-    }
     match s.registry.delete_graph(graph_name) {
         Ok(()) => {
             medulla_kernel::metrics::process().drop_graph(graph_name);
@@ -657,7 +779,10 @@ async fn teardown_deleted_graph_in_memory(
             if let Some(tracker) = s.cold_tracker() {
                 tracker.forget(graph_name);
             }
-            Response::ok(req_id, deleted_result)
+            match end_graph_access(&mut s, req_agent_id, graph_name) {
+                Ok(_) => Response::ok(req_id, deleted_result),
+                Err(e) => Response::err(req_id, rights_left_refusal(&e)),
+            }
         }
         Err(e) => Response::err(req_id, e),
     }

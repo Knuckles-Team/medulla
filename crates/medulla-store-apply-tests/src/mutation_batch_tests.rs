@@ -2101,6 +2101,7 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
                 worker_ref: "worker-a".into(),
                 now_ms: 1_000,
                 lease_ms: 10_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 1,
             },
         },
@@ -2196,6 +2197,7 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
                 worker_ref: "worker-a".into(),
                 now_ms: 1_000,
                 lease_ms: 10_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 1,
             },
         },
@@ -3189,6 +3191,7 @@ fn work_item_status_commits_atomically_across_kill9() {
                     worker_ref: "worker-a".into(),
                     now_ms: 1_000,
                     lease_ms: 10_000,
+                    expected_submitter: None,
                     max_tenant_in_flight: 64,
                 },
             },
@@ -3550,6 +3553,8 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             [1_u8; 32],
         ))
         .unwrap();
+    // Only an admitted commit applies a whole image.
+    mutation.mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
     let committed = commit_mutation_batch_state(
@@ -5110,6 +5115,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
             idempotency_key: "cancel-key".into(),
             reason_ref: Some("reason:sha256:two".into()),
             now_ms: 1_000,
+            canceller: None,
         },
     }];
     cancel
@@ -5675,6 +5681,7 @@ fn prepare_negative_terminal_case(
                     idempotency_key: format!("{tag}-cancel-op-key"),
                     reason_ref: Some("reason:sha256:noop".into()),
                     now_ms: 1_000,
+                    canceller: None,
                 },
             }];
             cancel
@@ -5970,6 +5977,8 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
                 [1_u8; 32],
             ))
             .unwrap();
+        mutation
+            .mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
         mutation
     };
     let commit_staged = |mutation: &MutationBatch| {

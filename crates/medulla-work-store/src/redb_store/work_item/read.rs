@@ -193,7 +193,7 @@ pub fn read_work_item_outcome(
         _ => return Err("incomplete terminal event binding".into()),
     };
     Ok(Some(WorkItemOutcomeView {
-        work_item,
+        work_item: work_item.disclosed(Default::default()),
         trace_ref: refs.trace_ref,
         tool_call_refs: refs.tool_call_refs,
         outcome_ref: refs.outcome_ref,

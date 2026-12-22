@@ -48,6 +48,17 @@ impl GraphCore {
         self.version.load(std::sync::atomic::Ordering::Acquire)
     }
 
+    /// The first millisecond at which time alone closes one of the rows `ids` to its readers;
+    /// `None` when it closes none. For an answer read from the rows without a copy of the graph
+    /// (MEDULLA-IDENTITY-R943); a copy knows it itself (`GraphView::kept_until_ms`).
+    pub fn rows_end_at_ms<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Option<u64> {
+        let stale_after_s = crate::rls::source_acl_stale_after_s();
+        ids.into_iter()
+            .filter_map(|id| self.get_node_properties(id))
+            .filter_map(|blob| crate::rls::source_access_ends_at_ms(&blob, stale_after_s))
+            .min()
+    }
+
     /// D-OP-1 / D-OB-20 — look up a cached RLS projection for `actor`, valid only if
     /// it was built at exactly `current_version`. `None` on a cold miss or a stale
     /// (version-mismatched) entry; the caller then builds fresh and stores via
@@ -82,7 +93,7 @@ impl GraphCore {
     /// [`Self::projection_cache_generation`] returned right before the build started
     /// (U-145) — a mismatch at store time means a whole-image replacement invalidated
     /// the cache while this build was in flight, and the result is dropped rather
-    /// than published.
+    /// than published. The projection itself says how long it may be kept.
     #[cfg(feature = "security")]
     pub fn put_cached_projection(
         &self,
@@ -91,8 +102,9 @@ impl GraphCore {
         generation: u64,
         projected: Arc<GraphCore>,
     ) {
+        let until_ms = projected.kept_until_ms;
         self.rls_projection_cache
-            .put(actor, version, generation, projected);
+            .put(actor, version, generation, until_ms, projected);
     }
 
     /// U-142/U-143/U-145 (BUG-130) — advance the projection cache's whole-image
@@ -134,7 +146,7 @@ impl GraphCore {
 
     /// perf/cold-query-floor-analysis (UNCOMPILED proposal) — store a freshly filtered
     /// view for `actor` at `version`, only if `generation` is still current. Mirrors
-    /// [`Self::put_cached_projection`] exactly.
+    /// [`Self::put_cached_projection`] exactly. The view itself says how long it may be kept.
     #[cfg(feature = "security")]
     pub fn put_cached_filtered_view(
         &self,
@@ -143,7 +155,9 @@ impl GraphCore {
         generation: u64,
         view: Arc<GraphView>,
     ) {
-        self.rls_view_cache.put(actor, version, generation, view);
+        let until_ms = view.kept_until_ms;
+        self.rls_view_cache
+            .put(actor, version, generation, until_ms, view);
     }
 
     /// perf/cold-query-floor-analysis (UNCOMPILED proposal) — advance the filtered-view

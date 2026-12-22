@@ -192,7 +192,15 @@ impl RedbBackend {
             options,
             crypto,
         )?;
-        Ok(backend.maybe_attach_catalog_from_env(&persist_dir))
+        match backend.catalog_for_start(&persist_dir) {
+            Ok(None) => Ok(backend),
+            Ok(Some(catalog)) => Ok(backend.with_catalog(Arc::new(catalog))),
+            Err(refusal) => {
+                // Close every file, so that the offline commands can read this directory.
+                backend.close()?;
+                Err(refusal)
+            }
+        }
     }
 
     /// Catalog auto-attach gate (CONCEPT:MEDULLA-KG.sharding.r5-feature, R5). At startup attach the durable tenant
@@ -201,45 +209,48 @@ impl RedbBackend {
     /// honored). When NEITHER holds — the default — NO catalog is attached and routing is
     /// byte-for-byte MEDULLA-026 FNV-1a. An attached-but-EMPTY catalog also routes identically
     /// (`resolve_shard` == `shard_index`), so turning the flag on is a no-op until an
-    /// online reshard assigns a placement. Only [`Self::open`] (the live boot path) calls
-    /// this; the explicit-K test constructor [`Self::open_with_shards`] never auto-attaches.
-    fn maybe_attach_catalog_from_env(self, persist_dir: &str) -> Self {
-        let flag = std::env::var("MEDULLA_TENANT_CATALOG")
+    /// online reshard assigns a placement. A catalog that can not be used, or that is missing
+    /// although a graph was moved, refuses the start (MEDULLA-DURABLE-KERNEL-R007.2). Only
+    /// [`Self::open`] (the live boot path) calls this; the explicit-K test constructor
+    /// [`Self::open_with_shards`] never auto-attaches.
+    fn catalog_for_start(
+        &self,
+        persist_dir: &str,
+    ) -> Result<Option<medulla_persistence_shardops::tenant_catalog::TenantCatalog>, String> {
+        let wanted = std::env::var("MEDULLA_TENANT_CATALOG")
             .ok()
             .map(|v| {
                 let v = v.trim().to_ascii_lowercase();
                 v == "1" || v == "true" || v == "yes" || v == "on"
             })
             .unwrap_or(false);
-        let catalog_exists = std::path::Path::new(persist_dir)
-            .join("catalog.redb")
-            .exists();
-        if !flag && !catalog_exists {
-            return self; // DEFAULT: pure MEDULLA-026, no catalog, no behavior change.
-        }
-        match medulla_persistence_shardops::tenant_catalog::TenantCatalog::open(persist_dir) {
-            Ok(cat) => {
-                if cat.is_empty() {
-                    tracing::info!(
-                        "tenant catalog attached (CONCEPT:MEDULLA-KG.sharding.r5-feature) — empty ⇒ pure MEDULLA-026 routing \
-                         until an online reshard assigns a placement"
-                    );
-                } else {
-                    tracing::info!(
-                        "tenant catalog attached (CONCEPT:MEDULLA-KG.sharding.r5-feature) — {} explicit placement(s) \
-                         override MEDULLA-026 hash routing",
-                        cat.len()
-                    );
-                }
-                self.with_catalog(Arc::new(cat))
-            }
-            Err(e) => {
-                tracing::warn!(
-                    "tenant catalog open failed ({e}); continuing with pure MEDULLA-026 routing"
-                );
-                self
+        let mut places = medulla_persistence_shardops::catalog_rebuild::GraphPlaces::default();
+        if self.shards.len() > 1 {
+            for (index, writer) in self.shards.iter().enumerate() {
+                let shard = writer
+                    .shard
+                    .upgrade()
+                    .ok_or_else(|| "redb writer thread is gone".to_string())?;
+                let read = shard.control_read()?;
+                let graph_meta =
+                    read.open_owner_table(medulla_store::redb_store::store_types::GRAPH_META)?;
+                places.add_shard(index as u32, &graph_meta)?;
             }
         }
+        let catalog = medulla_persistence_shardops::catalog_rebuild::open_for_start(
+            std::path::Path::new(persist_dir),
+            wanted,
+            &places,
+            self.shards.len(),
+        )?;
+        if let Some(catalog) = &catalog {
+            tracing::info!(
+                "tenant catalog attached (CONCEPT:MEDULLA-KG.sharding.r5-feature) — {} explicit \
+                 placement(s) override MEDULLA-026 hash routing",
+                catalog.len()
+            );
+        }
+        Ok(catalog)
     }
 
     /// Open with an EXPLICIT requested shard count (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable). Used by `open`

@@ -615,14 +615,17 @@ async fn union_visible_pack_views(
     if pack_names.is_empty() {
         return Ok(view);
     }
-    let packs = medulla_server_api::api::reentry::resident_graph_cores(state, pack_names).await;
-    #[cfg(feature = "security")]
+    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
+    // The answer outlives the request, so no marked row enters it, for a holder either.
     let isolation = { state.read().await.isolation.clone() };
+    let authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+        verified, &isolation,
+    )?;
     let mut pack_views: Vec<medulla_graph_core::graph::GraphView> = Vec::with_capacity(packs.len());
     for (_, pack) in &packs {
         let mut pack_view = pack.analysis_snapshot();
-        #[cfg(feature = "security")]
-        isolation.filter_view(verified.agent_id(), &mut pack_view);
+        authority.filter_view(&mut pack_view);
+        medulla_graph_core::row_markings::withhold_marked_rows(&mut pack_view, &Default::default());
         pack_views.push(pack_view);
     }
     if pack_views.is_empty() {

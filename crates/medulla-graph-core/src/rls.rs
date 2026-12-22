@@ -157,6 +157,14 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
             Ok(m) => m,
             Err(_) => return RowVisibility::default_public(),
         };
+    // A redacted row in a copy made for one reader: its visibility was decided when the copy
+    // was made, and the notice holds no content.
+    if is_redaction_notice(&map) {
+        return RowVisibility {
+            tagged: true,
+            ..RowVisibility::default_public()
+        };
+    }
     let owner = map
         .get(RLS_OWNER_KEY)
         .or_else(|| map.get(RLS_OWNER_ID_KEY))
@@ -366,6 +374,136 @@ pub fn source_acl_stale_after_s() -> u64 {
         .unwrap_or(DEFAULT_SOURCE_ACL_STALE_AFTER_S)
 }
 
+/// The node key that holds the markings a promoted classification claim stamped
+/// (MEDULLA-TYPED-PACKS-R652.3).
+pub const MARKINGS_KEY: &str = "_markings";
+/// The node key that holds the markings a connector sent with a source record.
+pub const SOURCE_ACCESS_MARKINGS_KEY: &str = "source_access_markings";
+/// The property a redacted node keeps in place of its stored properties.
+pub const REDACTED_KEY: &str = "_redacted";
+/// The property of a redacted node that names the markings the reader lacks.
+pub const MISSING_MARKINGS_KEY: &str = "_missing_markings";
+/// The property of a redacted node whose stored markings can not be read.
+pub const MARKINGS_UNREADABLE_KEY: &str = "_markings_unreadable";
+
+/// The scope prefix that grants one marking to a caller: a scope `marking:<name>`
+/// grants the marking `<name>`. A wildcard scope grants none, so a marking is
+/// always an explicit grant.
+pub const MARKING_SCOPE_PREFIX: &str = "marking:";
+
+/// The markings a verified request holds by its scopes: one per scope `marking:<name>`.
+pub fn markings_of_scopes(scopes: &[String]) -> std::collections::BTreeSet<String> {
+    scopes
+        .iter()
+        .filter_map(|scope| scope.strip_prefix(MARKING_SCOPE_PREFIX))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The markings a reader must hold to read the content of one row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequiredMarkings {
+    /// The union of the markings of a claim and of a connector; empty for an unmarked row.
+    Names(std::collections::BTreeSet<String>),
+    /// The row states markings in a form that is not a list of names. Nobody holds them.
+    Unreadable,
+}
+
+/// The markings of a stored row. A key that is absent or an empty list requires nothing; any
+/// other value than a list of names closes the row for everyone.
+pub fn required_markings(blob: &[u8]) -> RequiredMarkings {
+    use serde_json::Value;
+    let named = |key: &str| {
+        blob.windows(key.len())
+            .any(|window| window == key.as_bytes())
+    };
+    let mut names = std::collections::BTreeSet::new();
+    if !named(MARKINGS_KEY) && !named(SOURCE_ACCESS_MARKINGS_KEY) {
+        return RequiredMarkings::Names(names);
+    }
+    let Ok(row) = medulla_types::msgpack::decode_bounded::<std::collections::BTreeMap<String, Value>>(
+        blob,
+        medulla_types::msgpack::MsgpackLimits::new(
+            medulla_types::msgpack::MAX_PROPERTY_BYTES,
+            medulla_types::msgpack::MAX_PROPERTY_ITEMS,
+            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+        ),
+    ) else {
+        return RequiredMarkings::Unreadable;
+    };
+    for value in [MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY]
+        .iter()
+        .filter_map(|key| row.get(*key))
+    {
+        let Some(entries) = value.as_array() else {
+            return RequiredMarkings::Unreadable;
+        };
+        for entry in entries {
+            match entry.as_str() {
+                Some(name) if !name.trim().is_empty() => names.insert(name.to_string()),
+                _ => return RequiredMarkings::Unreadable,
+            };
+        }
+    }
+    RequiredMarkings::Names(names)
+}
+
+/// Whether `blob` is the notice a reader gets in place of a row whose markings it lacks. Such a
+/// row is there, and it is no hit of a search.
+pub fn is_withheld(blob: &[u8]) -> bool {
+    blob.windows(REDACTED_KEY.len())
+        .any(|window| window == REDACTED_KEY.as_bytes())
+        && medulla_types::msgpack::decode_property_object(blob)
+            .is_ok_and(|row| is_redaction_notice(&row.into_iter().collect()))
+}
+
+/// Whether `row` is what a reader without the markings gets: the notice and nothing else.
+fn is_redaction_notice(row: &std::collections::BTreeMap<String, serde_json::Value>) -> bool {
+    row.get(REDACTED_KEY) == Some(&serde_json::Value::Bool(true))
+        && row.keys().all(|key| {
+            [REDACTED_KEY, MISSING_MARKINGS_KEY, MARKINGS_UNREADABLE_KEY].contains(&key.as_str())
+        })
+}
+
+#[cfg(test)]
+mod required_markings_tests {
+    use super::*;
+    use serde_json::json;
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn both_keys_count_and_an_unreadable_value_closes_the_row() {
+        let read =
+            |value: serde_json::Value| required_markings(&rmp_serde::to_vec_named(&value).unwrap());
+        let names =
+            |of: &[&str]| RequiredMarkings::Names(of.iter().map(|name| name.to_string()).collect());
+        assert_eq!(read(json!({"name": "x"})), names(&[]));
+        assert_eq!(read(json!({"_markings": []})), names(&[]));
+        assert_eq!(
+            read(json!({"_markings": ["pii"], "source_access_markings": ["pii", "salary"]})),
+            names(&["pii", "salary"])
+        );
+        for bad in [
+            json!("pii"),
+            json!(null),
+            json!([1]),
+            json!(["pii", ""]),
+            json!({"a": 1}),
+        ] {
+            assert_eq!(
+                read(json!({"_markings": bad})),
+                RequiredMarkings::Unreadable
+            );
+            assert_eq!(
+                read(json!({"_markings": ["pii"], "source_access_markings": bad})),
+                RequiredMarkings::Unreadable
+            );
+        }
+        // The key as a value of another property is no marking.
+        assert_eq!(read(json!({"name": "_markings"})), names(&[]));
+    }
+}
+
 /// The source access properties of one record node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceAccess {
@@ -492,6 +630,25 @@ impl SourceAccessVerdict {
     }
 }
 
+/// The millisecond from which the source access gate closes the row to everyone because its last
+/// synchronization is too old; `None` for a row time alone does not close. An answer that tells
+/// something of the row is kept no longer (MEDULLA-IDENTITY-R944).
+pub fn source_access_ends_at_ms(blob: &[u8], stale_after_s: u64) -> Option<u64> {
+    access_ends_at_ms(&source_access(blob)?, stale_after_s)
+}
+
+/// [`source_access_ends_at_ms`] of a decoded access.
+pub fn access_ends_at_ms(access: &SourceAccess, stale_after_s: u64) -> Option<u64> {
+    let synced = access
+        .acl_synced_at_ms
+        .filter(|_| access.fail_closed_when_stale)?;
+    Some(
+        synced
+            .saturating_add(stale_after_s.saturating_mul(1_000))
+            .saturating_add(1),
+    )
+}
+
 /// Whether the record's ACL sync is older than `stale_after_s` at `now_ms`.
 pub fn source_acl_is_stale(access: &SourceAccess, now_ms: u64, stale_after_s: u64) -> bool {
     access
@@ -528,115 +685,4 @@ pub fn source_access_verdict(
         }
     }
     SourceAccessVerdict::NotListed
-}
-
-#[cfg(all(test, feature = "security"))]
-mod source_access_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn blob(value: serde_json::Value) -> Vec<u8> {
-        rmp_serde::to_vec_named(&value).unwrap()
-    }
-
-    fn no_groups() -> std::sync::Arc<SourceGroups> {
-        std::sync::Arc::new(SourceGroups::default())
-    }
-
-    fn verdict(
-        access: &SourceAccess,
-        principal: &str,
-        roles: &[&str],
-        groups: &SourceGroups,
-        now_ms: u64,
-    ) -> SourceAccessVerdict {
-        let roles: Vec<String> = roles.iter().map(|r| r.to_string()).collect();
-        let shared = std::sync::Arc::new(groups.clone());
-        source_access_verdict(
-            access,
-            principal,
-            &roles,
-            &mut || shared.clone(),
-            now_ms,
-            3_600,
-        )
-    }
-
-    #[test]
-    fn non_source_nodes_carry_no_access() {
-        assert!(source_access(&blob(json!({"name": "x"}))).is_none());
-    }
-
-    #[test]
-    fn principal_role_and_group_match_and_others_do_not() {
-        let access = source_access(&blob(json!({
-            "source_access_public": false,
-            "source_access_read_roles": ["alice", "auditor", "group:eng"],
-        })))
-        .unwrap();
-        let groups = SourceGroups::from_nodes(
-            [blob(json!({"group_id": "eng", "members": ["carol"]}))]
-                .iter()
-                .map(Vec::as_slice),
-        );
-        assert!(verdict(&access, "alice", &[], &groups, 0).allows());
-        assert!(verdict(&access, "bob", &["auditor"], &groups, 0).allows());
-        assert!(verdict(&access, "carol", &[], &groups, 0).allows());
-        assert_eq!(
-            verdict(&access, "dave", &["reader"], &groups, 0),
-            SourceAccessVerdict::NotListed
-        );
-        // A member removed from the group is denied on the next read.
-        let emptied = SourceGroups::from_nodes(
-            [blob(json!({"group_id": "eng", "members": []}))]
-                .iter()
-                .map(Vec::as_slice),
-        );
-        assert!(!verdict(&access, "carol", &[], &emptied, 0).allows());
-    }
-
-    #[test]
-    fn public_record_allows_and_group_index_is_built_only_on_demand() {
-        let access = source_access(&blob(json!({"source_access_public": true}))).unwrap();
-        let mut built = false;
-        let verdict = source_access_verdict(
-            &access,
-            "anyone",
-            &[],
-            &mut || {
-                built = true;
-                no_groups()
-            },
-            0,
-            3_600,
-        );
-        assert!(verdict.allows());
-        assert!(!built);
-    }
-
-    #[test]
-    fn stale_restricted_record_fails_closed_but_stale_internal_does_not() {
-        let restricted = source_access(&blob(json!({
-            "source_access_public": false,
-            "source_access_read_roles": ["alice"],
-            "source_classification": "restricted",
-            "acl_synced_at_ms": 1_000,
-        })))
-        .unwrap();
-        let groups = SourceGroups::default();
-        let now = 1_000 + 3_601_000;
-        assert_eq!(
-            verdict(&restricted, "alice", &[], &groups, now),
-            SourceAccessVerdict::AclStale
-        );
-        assert!(verdict(&restricted, "alice", &[], &groups, 1_000 + 3_600_000).allows());
-        let internal = source_access(&blob(json!({
-            "source_access_public": false,
-            "source_access_read_roles": ["alice"],
-            "source_classification": "internal",
-            "acl_synced_at_ms": 1_000,
-        })))
-        .unwrap();
-        assert!(verdict(&internal, "alice", &[], &groups, now).allows());
-    }
 }

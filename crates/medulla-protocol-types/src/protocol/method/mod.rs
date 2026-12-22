@@ -44,8 +44,10 @@ fn default_transition_page() -> u32 {
 
 mod carrier;
 mod families;
+mod rows;
 pub use carrier::{CarrierRefusal, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE};
 pub use families::MethodWriteFamily;
+pub use rows::{MethodRows, RowsOf};
 mod method_00;
 mod method_01;
 mod method_02;
@@ -168,6 +170,17 @@ impl Method {
             Ok(()) => serializer.into_inner(),
             Err(_) => Vec::new(),
         }
+    }
+
+    /// Fill the clock of a message ack that names none, so the ack is planned and
+    /// logged with the time its lease check is decided at.
+    pub fn fill_missing_ack_clock(&mut self, clock: impl FnOnce() -> u64) {
+        #[cfg(feature = "broker")]
+        if let Self::BrokerAck { now_ms, .. } | Self::BrokerAckTag { now_ms, .. } = self {
+            now_ms.get_or_insert_with(clock);
+        }
+        #[cfg(not(feature = "broker"))]
+        drop(clock);
     }
 
     /// [`Self::canonical_body_bytes`] of the `Method` one MessagePack request

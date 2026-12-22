@@ -15,8 +15,7 @@
 //!
 //! This is engine-internal system maintenance, not a client request — no
 //! caller identity, no signed envelope. It follows the SAME precedent as the
-//! cold-offload sweep and the per-graph memory-cap eviction (`persist::
-//! evict_oversized_all`): it reads `ServerState`'s registry/persistence
+//! cold-offload sweep and the tenant memory budget: it reads `ServerState`'s registry/persistence
 //! directly rather than minting a synthetic signed `Request` and re-entering
 //! `dispatch()`. Unlike those two (which only ever evict resident RAM for
 //! data ALREADY durable — never a new durable write), reaping a lease is a
@@ -313,8 +312,8 @@ mod tests {
 
         // Durability proof: the AUTHORITATIVE durable backend (not the in-memory
         // core) confirms the row is gone on disk too -- read directly off the
-        // live backend (the same `durable_node_presence` check
-        // `offload_graph_core`/eviction rely on), rather than a full
+        // live backend (the same `durable_node_presence` check eviction
+        // relies on), rather than a full
         // process-level close+reopen (which races the writer thread's own
         // async shutdown outside this single-threaded test's control).
         let backend = { state.read().await.persistence.clone().unwrap() };

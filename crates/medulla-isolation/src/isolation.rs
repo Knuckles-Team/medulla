@@ -192,6 +192,8 @@ pub struct IsolationLayer {
 }
 
 mod access_policy;
+#[cfg(feature = "security")]
+pub(crate) use access_policy::store_role_id;
 pub use access_policy::{access_clock_ms, AccessBasis, AccessQuery};
 mod elevation_admin;
 #[cfg(feature = "security")]
@@ -210,6 +212,8 @@ pub use identity_store_admin::{
 };
 mod governed_admin;
 #[cfg(feature = "security")]
+mod graph_end;
+#[cfg(feature = "security")]
 pub use governed_admin::GovernedError;
 mod layer_store;
 /// MEDULLA-IDENTITY-R700.2: graph ownership plan, apply and rollback.
@@ -218,6 +222,8 @@ pub mod ownership;
 pub mod row_write;
 pub mod share;
 pub mod steward_rows;
+// MEDULLA-IDENTITY-R023.2: the rows a principal keeps to itself.
+pub mod principal_rows;
 pub mod system_identities;
 // MEDULLA-TYPED-PACKS-R652.2: marking propagation along lineage.
 pub mod marking_propagation;
@@ -305,6 +311,51 @@ mod tests {
         assert!(identity.roles.is_empty());
         assert!(layer.get_identity("worker1").is_some());
         assert!(layer.get_identity("ghost").is_none());
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R943: the key changes with every right the row rules read of the
+    /// caller, and with nothing else: not with a repeated registration in another order, and not
+    /// with the rights of somebody else.
+    // spec: MEDULLA-IDENTITY-R943
+    #[cfg(feature = "security")]
+    #[test]
+    fn the_read_key_follows_the_rights_and_nothing_else() {
+        let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        let key = |role: AgentRole, teams: &[&str], roles: &[&str]| {
+            let mut layer = setup();
+            layer.register_agent(AgentIdentity {
+                agent_id: "reader".to_string(),
+                role,
+                teams: names(teams),
+                roles: names(roles),
+            });
+            (layer.read_key("reader"), layer)
+        };
+        let manager = |of: &[&str]| AgentRole::Manager {
+            subordinates: names(of),
+        };
+        let (base, mut layer) = key(AgentRole::Agent, &["a", "b"], &["r", "s"]);
+        assert_eq!(base, key(AgentRole::Agent, &["b", "a"], &["s", "r"]).0);
+        layer.register_agent(AgentIdentity {
+            agent_id: "somebody-else".to_string(),
+            role: AgentRole::System,
+            teams: vec![],
+            roles: vec![],
+        });
+        assert_eq!(base, layer.read_key("reader"));
+
+        let mut keys = std::collections::BTreeSet::from([base, setup().read_key("reader")]);
+        for (role, teams, roles) in [
+            (AgentRole::Agent, &["a"][..], &["r", "s"][..]),
+            (AgentRole::Agent, &["a", "b"], &["r"]),
+            (AgentRole::Agent, &["a", "b", "r"], &["s"]),
+            (AgentRole::System, &["a", "b"], &["r", "s"]),
+            (manager(&["worker1"]), &["a", "b"], &["r", "s"]),
+            (manager(&["worker1", "worker2"]), &["a", "b"], &["r", "s"]),
+        ] {
+            assert!(keys.insert(key(role, teams, roles).0));
+        }
+        assert_eq!(keys.len(), 8);
     }
 
     /// BUG A3 diagnostic (2026-08-12): isolate the derive-from-live-reverse-
@@ -690,6 +741,54 @@ mod tests {
                 layer.filter_view("worker1", &mut removed);
                 assert!(!removed.node_properties.contains_key("source:guarded"));
                 assert!(!removed.node_properties.contains_key("untagged"));
+            }
+
+            /// A copy says for whom it was narrowed, and until when it may be kept: the moment at
+            /// which the first record it shows closes by the age of its source synchronization.
+            // spec: MEDULLA-IDENTITY-R943
+            #[test]
+            fn a_narrowed_view_names_its_reader_and_the_end_of_its_time() {
+                use medulla_graph_core::rls::source_acl_stale_after_s;
+                let now = crate::isolation::access_clock_ms();
+                let bound = source_acl_stale_after_s() * 1_000;
+                let view = |records: &[(&str, &str, u64)]| {
+                    let mut v = GraphView::default();
+                    for (reader, classification, synced) in records {
+                        let id = format!("source:{reader}:{classification}:{synced}");
+                        let index = v.graph.add_node(id.clone());
+                        v.node_map.insert(id.clone(), index);
+                        let blob = rmp_serde::to_vec_named(&serde_json::json!({
+                            "type": "Document",
+                            "source_access_public": false,
+                            "source_access_read_roles": [reader],
+                            "source_classification": classification,
+                            "acl_synced_at_ms": synced,
+                        }))
+                        .unwrap();
+                        v.node_properties.insert(id, std::sync::Arc::new(blob));
+                    }
+                    v
+                };
+                let layer = setup();
+                let ends = |records: &[(&str, &str, u64)]| {
+                    let mut narrowed = view(records);
+                    layer.filter_view("worker1", &mut narrowed);
+                    assert_eq!(narrowed.reader, layer.read_key("worker1"));
+                    narrowed.kept_until_ms
+                };
+                // Only a confidential or restricted record closes by time, the first one counts,
+                // and a record the reader does not see tells nothing.
+                assert_eq!(ends(&[("worker1", "internal", now)]), None);
+                let end = ends(&[
+                    ("worker1", "restricted", now),
+                    ("worker1", "confidential", now - 5_000),
+                    ("worker2", "confidential", now - 9_000),
+                ])
+                .expect("a confidential record closes");
+                assert!(
+                    (now - 5_000 + bound..=now - 4_999 + bound).contains(&end),
+                    "{end}"
+                );
             }
 
             #[test]

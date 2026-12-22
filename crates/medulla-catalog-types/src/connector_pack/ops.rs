@@ -37,6 +37,10 @@ pub struct PackHeadRef {
 pub struct ConnectorPackStatusRequest {
     pub tenant_id: String,
     pub connector: ResourceId,
+    /// Whether the answer has every field this release knows. Without it the answer has the
+    /// form of release 3.3.5, whose client refuses a field it does not know.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full: bool,
 }
 
 /// Read one connector's current conformance evidence (MEDULLA-TYPED-PACKS-R807).

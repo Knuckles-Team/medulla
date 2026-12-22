@@ -857,6 +857,12 @@ repos:
     stages: [pre-push, manual]  # whole-repo scan (MEDULLA-CONTRACT-R053.7.1)
 - repo: local
   hooks:
+  - id: published-contract
+    name: The published contract changes only where the release names it
+    entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check published-contract -- python3 scripts/check_published_contract.py
+    language: system
+    pass_filenames: false
+    files: ^(medulla/generated/.*\.py|scripts/(check_published_contract\.py|published_contract\.json)|CHANGELOG\.md)$
   - id: check-public-specs
     name: Public specs are self-contained and locally linked
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check check-public-specs -- python3 scripts/check_public_specs.py

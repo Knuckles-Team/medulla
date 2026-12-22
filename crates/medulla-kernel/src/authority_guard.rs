@@ -20,6 +20,41 @@ use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, Store
 /// The row keys whose change is a change of access.
 pub const ACCESS_KEYS: [&str; 3] = ["_owner_id", "_shared_scope", "_grants"];
 
+/// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
+/// the owner, markings and source access, and the notices the read rules themselves write. A
+/// row whose content a worker supplies carries none of them (MEDULLA-IDENTITY-R763.2).
+pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
+    use medulla_graph_core::rls;
+    #[cfg(feature = "security")]
+    const SHARING: &[&str] = &[
+        rls::RLS_OWNER_KEY,
+        rls::RLS_OWNER_ID_KEY,
+        rls::RLS_VISIBILITY_KEY,
+        rls::RLS_GRANTS_KEY,
+        rls::RLS_SHARED_SCOPE_KEY,
+    ];
+    #[cfg(not(feature = "security"))]
+    const SHARING: &[&str] = &ACCESS_KEYS;
+    const OTHERS: &[&str] = &[
+        "owner",
+        "owner_tenant",
+        "share_scope",
+        rls::RLS_SCHEMA_KEY,
+        rls::MARKINGS_KEY,
+        rls::SOURCE_ACCESS_MARKINGS_KEY,
+        rls::SOURCE_ACCESS_PUBLIC_KEY,
+        rls::SOURCE_ACCESS_READ_ROLES_KEY,
+        rls::SOURCE_CLASSIFICATION_KEY,
+        rls::SOURCE_ACL_SYNCED_KEY,
+        rls::REDACTED_KEY,
+        rls::MISSING_MARKINGS_KEY,
+        rls::MARKINGS_UNREADABLE_KEY,
+    ];
+    row.keys()
+        .map(String::as_str)
+        .find(|key| SHARING.contains(key) || OTHERS.contains(key))
+}
+
 /// Who is writing, as the commit chokepoint knows it.
 #[derive(Clone, Copy)]
 pub struct WriteCaller<'a> {

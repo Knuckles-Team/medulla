@@ -1206,6 +1206,11 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
         // authoritative mode — this is the read path that serves a RAM miss.
         let factory = Arc::new(BackendReadThroughFactory::new(backend.clone()));
         s.registry.set_read_through_factory(factory);
+        s.registry.set_materializer(Arc::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
+                backend.clone(),
+            ),
+        ));
     }
 
     let req = |id: u64, method: Method| current_request(SECRET, id, "g", method);
@@ -1269,11 +1274,10 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
         .error
         .is_none());
 
-    // (a) LIVE read-through: force every node out of RAM so the next read
-    // RAM-MISSES and falls to the durable read-through (the eviction path is real
-    // under authoritative mode — it bounds memory per CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised).
+    // (a) Take the graph out of memory, so the next read loads it from the durable tier.
     let ev = dispatch_on_heap(&state, req(7, Method::EvictLRU { max_nodes: 0 })).await;
     assert!(ev.error.is_none(), "evict: {:?}", ev.error);
+    assert!(!state.read().await.registry.is_resident("g"));
 
     // The deleted incarnation's "stale" node must NOT resurrect from redb on a
     // RAM-miss read of the recreated graph.
@@ -2108,191 +2112,6 @@ async fn micro_linger_disabled_preserves_durability() {
         0,
         "linger disabled ⇒ zero lingered commits"
     );
-    backend.shutdown();
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-// ── CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised — read-through-on-RAM-miss + safe authoritative eviction ──
-
-/// Populate `core` AND redb with `n` durable nodes, then install the read-through
-/// factory + the backend on `state` exactly as `main.rs` does under authoritative
-/// mode. Returns the live core for "g1".
-async fn seed_authoritative(
-    backend: &Arc<dyn PersistenceBackend>,
-    state: &Arc<RwLock<ServerState>>,
-    n: usize,
-) -> Arc<GraphCore> {
-    {
-        let mut s = state.write().await;
-        s.persistence = Some(backend.clone());
-        let _ = s.registry.create_graph("g1", GraphType::Global, None);
-        // Wire read-through exactly like startup (attaches to g1 + __commons__).
-        let factory = Arc::new(
-            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
-                backend.clone(),
-            ),
-        );
-        s.registry.set_read_through_factory(factory);
-    }
-    let core = {
-        let s = state.read().await;
-        s.registry.get("g1").map(|e| e.core.clone()).unwrap()
-    };
-    for i in 0..n {
-        let p = props(serde_json::json!({"type": "Task", "i": i}));
-        // RAM
-        core.add_node(format!("n{i}"), p.clone());
-        // Durable (commit-before-ack) — every node is provably on disk.
-        backend
-            .record_durable(
-                "g1",
-                &Method::AddNode {
-                    node_id: format!("n{i}"),
-                    properties_msgpack: p,
-                },
-            )
-            .await
-            .expect("durable commit");
-    }
-    core
-}
-
-/// (a) Memory bounded: filling past the cap under authoritative mode + read-through
-/// EVICTS down to the cap — RAM resident count is bounded, eviction actually ran.
-/// (b)/(c) An EVICTED node still reads back its correct properties via the
-/// read-through (it is not in RAM, but redb serves it) — no loss across the boundary.
-#[tokio::test(flavor = "multi_thread")]
-async fn authoritative_eviction_bounds_memory_and_reads_through() {
-    // Holds the encryption env still for this test's whole body: it opens a
-    // durable store, so a concurrent key mutation would break its canary
-    // check. A READ guard, so these tests still run concurrently with each
-    // other -- only a key MUTATOR is excluded.
-    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let dir = std::env::temp_dir().join(format!("medulla-redb-evict-rt-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dir_s = dir.to_string_lossy().to_string();
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 256).expect("open"));
-    let state = new_state(Some(dir_s.clone()));
-
-    let n = 50usize;
-    let cap = 10usize;
-    let core = seed_authoritative(&backend, &state, n).await;
-    assert_eq!(
-        core.node_count(),
-        n,
-        "all {n} nodes resident before eviction"
-    );
-
-    // Evict down to the cap (the per-graph max-nodes backstop).
-    let evicted = medulla_kernel::persist::evict_oversized_all(&state, cap).await;
-    assert_eq!(evicted, n - cap, "evicted everything above the cap");
-
-    // (a) memory bounded: RAM resident count is at the cap, NOT n.
-    assert_eq!(
-        core.node_count(),
-        cap,
-        "RAM resident count bounded to the cap after eviction"
-    );
-
-    // (b)/(c) the EVICTED nodes (lowest indices n0..) are gone from RAM yet read
-    // back their exact properties via read-through from redb — no data loss.
-    assert!(!core.has_node("n0"), "n0 evicted from RAM topology");
-    for i in 0..(n - cap) {
-        let got = core.get_node_properties(&format!("n{i}"));
-        assert_eq!(
-            got,
-            Some(props(serde_json::json!({"type": "Task", "i": i}))),
-            "evicted node n{i} reads back correct properties via read-through"
-        );
-    }
-    // A node still resident reads from RAM as before.
-    for i in (n - cap)..n {
-        assert!(core.has_node(&format!("n{i}")), "n{i} still resident");
-        assert_eq!(
-            core.get_node_properties(&format!("n{i}")),
-            Some(props(serde_json::json!({"type": "Task", "i": i})))
-        );
-    }
-    // A genuinely absent node is still None (read-through is not a fabricator).
-    assert_eq!(core.get_node_properties("does-not-exist"), None);
-
-    backend.shutdown();
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// No data loss: a node NOT durably in redb is NEVER evicted, even if it is the
-/// LRU candidate. We add an extra RAM-only node with the LOWEST index (so it is
-/// first in the LRU order) but do NOT record it durably; eviction must keep it
-/// resident (durability unconfirmed) and instead evict only durable nodes.
-#[tokio::test(flavor = "multi_thread")]
-async fn authoritative_eviction_never_drops_undurable_node() {
-    // Holds the encryption env still for this test's whole body: it opens a
-    // durable store, so a concurrent key mutation would break its canary
-    // check. A READ guard, so these tests still run concurrently with each
-    // other -- only a key MUTATOR is excluded.
-    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let dir = std::env::temp_dir().join(format!("medulla-redb-evict-safe-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dir_s = dir.to_string_lossy().to_string();
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 64).expect("open"));
-    let state = new_state(Some(dir_s.clone()));
-
-    // Insert the un-durable node FIRST so it has the lowest NodeIndex (front of
-    // the LRU order — the one the cache would normally drop first).
-    let core = {
-        let mut s = state.write().await;
-        s.persistence = Some(backend.clone());
-        let _ = s.registry.create_graph("g1", GraphType::Global, None);
-        let factory = Arc::new(
-            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
-                backend.clone(),
-            ),
-        );
-        s.registry.set_read_through_factory(factory);
-        s.registry.get("g1").map(|e| e.core.clone()).unwrap()
-    };
-    core.add_node(
-        "ghost".into(),
-        props(serde_json::json!({"type": "Task", "durable": false})),
-    );
-    // Now 10 durable nodes.
-    for i in 0..10usize {
-        let p = props(serde_json::json!({"type": "Task", "i": i}));
-        core.add_node(format!("n{i}"), p.clone());
-        backend
-            .record_durable(
-                "g1",
-                &Method::AddNode {
-                    node_id: format!("n{i}"),
-                    properties_msgpack: p,
-                },
-            )
-            .await
-            .expect("durable commit");
-    }
-    assert_eq!(core.node_count(), 11);
-
-    // Cap = 5 ⇒ 6 candidates: ghost (lowest index) + n0..n4. Only the 5 durable
-    // ones may be dropped; ghost is kept (its durability cannot be confirmed).
-    let evicted = medulla_kernel::persist::evict_oversized_all(&state, 5).await;
-    assert_eq!(
-        evicted, 5,
-        "only the 5 confirmed-durable candidates evicted"
-    );
-    assert!(
-        core.has_node("ghost"),
-        "un-durable node kept resident — never evicted (no data loss)"
-    );
-    // The un-durable node has no redb row, so a (hypothetical) miss would not
-    // resurrect it — which is exactly why eviction must not drop it. Confirm it
-    // still reads from RAM.
-    assert_eq!(
-        core.get_node_properties("ghost"),
-        Some(props(serde_json::json!({"type": "Task", "durable": false})))
-    );
-
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -3293,60 +3112,6 @@ async fn online_reshard_moves_graph_live_no_loss() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// CONCEPT:MEDULLA-KG.sharding.medulla-r6 (R6) — a cold (idle) graph is offloaded: its whole in-RAM state is
-/// dropped to bound RAM, yet every node still SERVES on access via the KG-2.191
-/// read-through from redb. The shared `__commons__` is never offloaded.
-#[tokio::test(flavor = "multi_thread")]
-async fn cold_offload_evicts_then_serves_on_access() {
-    // Holds the encryption env still for this test's whole body: it opens a
-    // durable store, so a concurrent key mutation would break its canary
-    // check. A READ guard, so these tests still run concurrently with each
-    // other -- only a key MUTATOR is excluded.
-    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_auxiliary_stores::cold_offload::offload_cold_tenants;
-    use medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker;
-    let dir = std::env::temp_dir().join(format!("medulla-r6-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dir_s = dir.to_string_lossy().to_string();
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 256).expect("open"));
-    let state = new_state(Some(dir_s.clone()));
-
-    let core = seed_authoritative(&backend, &state, 12).await;
-    assert_eq!(core.node_count(), 12, "all nodes resident before offload");
-
-    let tracker = ColdTenantTracker::new();
-    tracker.touch("g1");
-    // Window 0 ⇒ g1 is cold ⇒ offloaded; __commons__ is skipped.
-    let offloaded = offload_cold_tenants(&state, &tracker, std::time::Duration::ZERO).await;
-    assert_eq!(offloaded, 1, "exactly g1 offloaded");
-    assert!(tracker.is_offloaded("g1"));
-    assert_eq!(tracker.offloaded_total(), 1);
-    assert_eq!(core.node_count(), 0, "in-RAM state evicted by offload");
-
-    // Served on access: every node reads back from redb via the read-through seam.
-    for i in 0..12usize {
-        assert_eq!(
-            core.get_node_properties(&format!("n{i}")),
-            Some(props(serde_json::json!({"type": "Task", "i": i}))),
-            "offloaded node n{i} serves from redb on access"
-        );
-    }
-
-    // Re-touch clears the offload mark + resets the idle clock (windowing).
-    tracker.touch("g1");
-    assert!(!tracker.is_offloaded("g1"));
-    assert!(
-        tracker
-            .cold_graphs(std::time::Duration::from_secs(3600))
-            .is_empty(),
-        "a just-touched graph is not cold under a long window"
-    );
-
-    backend.shutdown();
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// CONCEPT:AU-KG.backend.roadmap-f-parallel-cross (roadmap F) — the per-shard read fan-out runs CONCURRENTLY, not
 /// serially. A `Barrier(K)` only releases once all K closures are running at the SAME
 /// time; a serial spawn-then-await-each impl would block forever, which the timeout
@@ -3872,6 +3637,87 @@ async fn admin_rpc_dispatch_roundtrip() {
         }
         other => panic!("RebalancePlan json, got {other:?}"),
     }
+
+    backend.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The rows `graph` owns, by table and without the audit record, and the size of its image.
+fn owned_rows(backend: &RedbBackend, graph: &str) -> Vec<(String, usize)> {
+    let mut rows: Vec<(String, usize)> = backend
+        .export_graph_table_rows(graph)
+        .unwrap()
+        .into_iter()
+        .filter(|table| !table.table.starts_with("audit_") && !table.rows.is_empty())
+        .map(|table| (table.table, table.rows.len()))
+        .collect();
+    if let Some(dump) = backend.read_graph_dump_blocking(graph).unwrap() {
+        rows.push(("nodes".to_string(), dump.nodes.len()));
+        rows.push(("edges".to_string(), dump.edges.len()));
+    }
+    rows
+}
+
+/// A served delete holds over a restart: no row of the old graph is left, and a new graph of that
+/// name equals one whose name was never used.
+// spec: MEDULLA-DURABLE-KERNEL-R007.3
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_graph_stays_empty_over_a_restart_and_a_new_creation() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    const SECRET: &str = "delete-restart";
+    let dir = std::env::temp_dir().join(format!("medulla-delete-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dir_s = dir.to_string_lossy().to_string();
+    let start = || async {
+        let backend = Arc::new(RedbBackend::open_with_shards(dir_s.clone(), 256, 2).unwrap());
+        let state = new_state(Some(dir_s.clone()));
+        {
+            let mut state = state.write().await;
+            state.auth_secret = SECRET.to_string();
+            state.persistence = Some(backend.clone());
+        }
+        (backend, state)
+    };
+    let create = |graph: &str| Method::CreateGraph {
+        graph_name: graph.into(),
+        graph_type: GraphType::Global,
+    };
+
+    let (backend, state) = start().await;
+    let requests = [
+        ("__commons__", create("again")),
+        (
+            "again",
+            Method::AddNode {
+                node_id: "old".into(),
+                properties_msgpack: props(serde_json::json!({"k": 1})),
+            },
+        ),
+    ];
+    for (id, (graph, method)) in requests.into_iter().enumerate() {
+        let done =
+            dispatch_on_heap(&state, current_request(SECRET, id as u64, graph, method)).await;
+        assert!(done.error.is_none(), "{:?}", done.error);
+    }
+    assert!(owned_rows(&backend, "again").contains(&("nodes".to_string(), 1)));
+    let delete = Method::DeleteGraph {
+        graph_name: "again".into(),
+    };
+    let deleted = dispatch_on_heap(&state, current_request(SECRET, 3, "__commons__", delete)).await;
+    assert!(deleted.error.is_none(), "{:?}", deleted.error);
+    assert_eq!(owned_rows(&backend, "again"), Vec::new());
+    drop(state);
+    backend.shutdown();
+    drop(backend);
+
+    let (backend, state) = start().await;
+    assert_eq!(owned_rows(&backend, "again"), Vec::new());
+    for (id, graph) in [(4, "again"), (5, "fresh")] {
+        let request = current_request(SECRET, id, "__commons__", create(graph));
+        let created = dispatch_on_heap(&state, request).await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+    }
+    assert_eq!(owned_rows(&backend, "again"), owned_rows(&backend, "fresh"));
 
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);

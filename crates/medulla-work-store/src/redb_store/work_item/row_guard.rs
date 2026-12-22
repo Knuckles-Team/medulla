@@ -83,6 +83,61 @@ pub fn refuse_generic_native_row_write(
     }
 }
 
+/// Refuse a terminal receipt that is more than a receipt of its kind. The worker supplies the
+/// content and no other write rule judges it, so it names no other class and no other tenant
+/// than the item's, and carries no field that the engine or the row rules own
+/// (MEDULLA-IDENTITY-R763.2).
+pub(super) fn refuse_forged_receipt(
+    receipt: &medulla_result_types::outcome_bundle::ReceiptNode,
+    tenant: &str,
+) -> Result<(), String> {
+    use medulla_result_types::outcome_bundle::ReceiptNodeKind;
+    let row = decode_durable::<NodeMap>(&receipt.properties_msgpack)?;
+    let class = match receipt.kind {
+        ReceiptNodeKind::RunTrace => "RunTrace",
+        ReceiptNodeKind::ToolCall => "ToolCall",
+        ReceiptNodeKind::OutcomeEvaluation => "OutcomeEvaluation",
+        ReceiptNodeKind::ModelRequest => "ModelRequest",
+        ReceiptNodeKind::RecursiveTraceNode => "RecursiveTraceNode",
+    };
+    let refuse = |key: &str| {
+        Err(format!(
+            "INVALID_ARGUMENT: receipt node '{}' may not carry this '{key}'",
+            receipt.node_id
+        ))
+    };
+    for key in ["type", "node_type", "label"] {
+        if row.get(key).is_some_and(|value| value != class) {
+            return refuse(key);
+        }
+    }
+    let own_labels = |value: &serde_json::Value| {
+        value
+            .as_array()
+            .is_some_and(|labels| labels.iter().all(|label| label == class))
+    };
+    if row.get("labels").is_some_and(|value| !own_labels(value)) {
+        return refuse("labels");
+    }
+    let tenant_key = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    if row.get(tenant_key).is_some_and(|value| value != tenant) {
+        return refuse(tenant_key);
+    }
+    if let Some(key) = medulla_kernel::authority_guard::row_rule_key(&row) {
+        return refuse(key);
+    }
+    if let Some(key) = NATIVE_WORK_ITEM_ROW_KEYS
+        .iter()
+        .find(|key| row.contains_key(**key))
+    {
+        return refuse(key);
+    }
+    if has_reserved_run_binding(&row) {
+        return Err(NATIVE_KEY_AUTHORITY.to_string());
+    }
+    refuse_policy_row(Some(&row))
+}
+
 struct RowGuard<'g, 't> {
     pub graph: &'g str,
     pub nodes: &'g NodeRows<'t>,
@@ -443,6 +498,7 @@ fn has_reserved_run_binding(row: &NodeMap) -> bool {
         "run_owner_binding",
         medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST,
         "pending_call_lease_ref",
+        medulla_work_types_orchestration::work_item_read::WORK_ITEM_SUBMITTER,
     ]
     .iter()
     .any(|key| row.contains_key(*key))

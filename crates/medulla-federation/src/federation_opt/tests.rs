@@ -174,7 +174,14 @@ fn execute_federated(
     plan: Plan,
     allow: &OutboundAllow,
 ) -> Result<RowSet, String> {
-    let federated = crate::federation_opt::FederatedExec::with_session(session).with_allow(allow);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = crate::federation_opt::FederatedExec::with_session(session)
+        .with_allow(allow)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     execute(&plan, &ctx)
 }
@@ -350,7 +357,14 @@ fn a_key_only_source_refuses_a_scan_without_keys() {
     let api = MockApi::spawn(catalog(10), 10);
     let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let fx = medulla_exec::fixture::build();
-    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = crate::federation_opt::FederatedExec::default()
+        .with_allow(&allow)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let plan = Plan::new(vec![Op::ForeignScan {
         source: Box::new(api.spec("?ids={keys}")),
@@ -359,6 +373,52 @@ fn a_key_only_source_refuses_a_scan_without_keys() {
     let err = execute(&plan, &ctx).unwrap_err();
     assert!(err.starts_with(REQUIRES_KEYS), "{err}");
     assert_eq!(api.requests(), 0, "(S) refused before any request");
+}
+
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R942
+#[test]
+fn a_source_written_out_in_full_is_never_dialled_without_an_administrator() {
+    let api = MockApi::spawn(catalog(10), 10);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
+    let fx = medulla_exec::fixture::build();
+    let scan = |join| Op::ForeignScan {
+        source: Box::new(api.spec("?ids={keys}")),
+        join,
+    };
+    let local = Op::Scan {
+        label: "Doc".into(),
+    };
+    let nested = |ops| Op::FuseRrf {
+        branches: vec![vec![local.clone()], ops],
+        k: 0.0,
+    };
+    let session = FederationSession::new(FederationBudget::default());
+    // The destination is allowed, so only the missing right refuses.
+    let ordinary = crate::federation_opt::FederatedExec::with_session(&session).with_allow(&allow);
+    let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&ordinary);
+    for ops in [
+        vec![scan(false)],
+        vec![local.clone(), scan(true)],
+        vec![nested(vec![local.clone(), scan(true)])],
+        vec![nested(vec![nested(vec![local.clone(), scan(true)])])],
+    ] {
+        assert!(medulla_query_types::wire::has_inline_source(&ops));
+        let refused = execute(&Plan::new(ops), &ctx).unwrap_err();
+        assert!(refused.contains("INLINE_SOURCE_FORBIDDEN"), "{refused}");
+        assert!(!refused.contains(&api.base), "{refused}");
+    }
+    assert_eq!(api.requests(), 0, "nothing was dialled");
+
+    // The administrator's executor reads the same source.
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let admitted = ordinary.with_inline_sources(&administrator);
+    let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&admitted);
+    execute(&Plan::new(vec![local, scan(true)]), &ctx).unwrap();
+    assert!(api.requests() > 0);
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R041
@@ -384,7 +444,13 @@ fn the_request_budget_refuses_instead_of_returning_partial_rows() {
 #[test]
 fn placeholders_outside_the_query_string_never_template_the_destination() {
     let fx = medulla_exec::fixture::build();
-    let federated = crate::federation_opt::FederatedExec::default();
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated =
+        crate::federation_opt::FederatedExec::default().with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let spec = ForeignSourceSpec::HttpJson {
         url: "http://{keys}.example.invalid/items".into(),
@@ -1404,7 +1470,14 @@ mod search_fusion {
             ],
             k: 0.0,
         }]);
-        let federated = crate::federation_opt::FederatedExec::with_session(&session);
+        let administrator =
+            medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+                "test-administrator",
+                &["federation:admin"],
+            )
+            .expect("an administrator");
+        let federated = crate::federation_opt::FederatedExec::with_session(&session)
+            .with_inline_sources(&administrator);
         session.prepare(&plan.ops);
         let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
         let fused = execute(&plan, &ctx).unwrap();

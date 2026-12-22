@@ -1,6 +1,6 @@
 //! EH-393 — which dependency set each unified plan shape gets (or why it gets none).
 
-use super::plan_dependency_set;
+use super::{answers_anew, plan_dependency_set, served_dependency_set};
 use medulla_query_cache::dep_scope::Dim;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
@@ -132,4 +132,34 @@ fn match_all_and_return_channels_keep_the_dependency_scope() {
         None,
         "the decision log is not graph state"
     );
+}
+
+// spec: MEDULLA-IDENTITY-R943
+#[test]
+fn a_served_answer_depends_on_the_rows_that_carry_rights() {
+    let plan = Plan::new(vec![scan("A")]);
+    let served = served_dependency_set(&plan, None).expect("a scan has a dependency set");
+    for dim in [
+        Dim::Label("A".into()),
+        Dim::Label("TenantParent".into()),
+        Dim::Label("cat:StewardshipAssignment".into()),
+        Dim::Key("members".into()),
+    ] {
+        assert!(served.dims().contains(&dim), "{dim:?} is missing");
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R943
+#[test]
+fn a_plan_that_asks_the_clock_answers_anew() {
+    let decay = || Op::Decay {
+        half_life_secs: 60.0,
+    };
+    assert!(!answers_anew(&[scan("A"), traverse("KNOWS")]));
+    assert!(answers_anew(&[scan("A"), decay()]));
+    #[cfg(feature = "text")]
+    assert!(answers_anew(&[Op::FuseRrf {
+        branches: vec![vec![scan("A")], vec![decay()]],
+        k: 60.0,
+    }]));
 }

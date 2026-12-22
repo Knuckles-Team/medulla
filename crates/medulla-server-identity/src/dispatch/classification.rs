@@ -32,11 +32,14 @@ use medulla_identity_types::classification::{
     ClassificationClaimOp, ClassificationClaimResult,
 };
 use medulla_isolation::isolation::marking_propagation::{legal_move, propagate, LineageEdges};
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::row_sight::RowSight;
 use medulla_server_graph::dispatch::graph_client::{write_attempt_purpose, GraphTarget};
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
@@ -191,6 +194,38 @@ async fn read_node(
     }
 }
 
+/// The markings stamped on an asset the caller sees, and nothing else of the row: a steward
+/// decides about markings it may not hold itself (MEDULLA-IDENTITY-R944). An asset the caller
+/// does not see is absent.
+async fn read_asset_markings(
+    state: &Arc<RwLock<ServerState>>,
+    target: &ClassificationTarget<'_>,
+    asset: &str,
+) -> Result<Option<Properties>, String> {
+    // The served read checks the access to the graph and loads it.
+    if read_node(state, target, asset).await?.is_none() {
+        return Ok(None);
+    }
+    let (core, isolation) = {
+        let guard = state.read().await;
+        let Some(entry) = guard.registry.get(target.graph) else {
+            return Ok(None);
+        };
+        (Arc::clone(&entry.core), guard.isolation.clone())
+    };
+    let authority = GraphReadAuthority::from_verified(target.verified, &isolation)?;
+    let Some(stored) = core.get_node_properties(asset) else {
+        return Ok(None);
+    };
+    if authority.row_sight(&core, asset, &stored) == RowSight::Hidden {
+        return Ok(None);
+    }
+    let mut properties = medulla_types::msgpack::decode_property_object(&stored)
+        .map_err(|_| "INVALID_ARGUMENT: the node properties are malformed".to_string())?;
+    properties.retain(|key, _| key == MARKINGS_PROPERTY);
+    Ok(Some(properties))
+}
+
 async fn write(
     state: &Arc<RwLock<ServerState>>,
     target: &ClassificationTarget<'_>,
@@ -318,7 +353,7 @@ async fn propose(
             )),
         };
     }
-    let current = match read_node(state, target, &claim.asset).await? {
+    let current = match read_asset_markings(state, target, &claim.asset).await? {
         Some(properties) => stamped(&properties),
         None => Vec::new(),
     };
@@ -361,7 +396,7 @@ async fn review(
     if next == ClaimState::Promoted && record.claim.evidence.is_empty() {
         return Err(evidence_missing());
     }
-    let asset_properties = read_node(state, target, &record.claim.asset).await?;
+    let asset_properties = read_asset_markings(state, target, &record.claim.asset).await?;
     if next == ClaimState::Promoted && asset_properties.is_none() {
         return Err(format!(
             "INVALID_ARGUMENT: asset '{}' does not exist",
@@ -439,14 +474,17 @@ async fn stamp_asset(
         MARKINGS_PROPERTY.to_string(),
         serde_json::json!(names(markings)),
     );
-    let response = write(
-        state,
-        target,
-        Method::CompareAndSetNodeFields {
-            node_id: asset.to_string(),
-            conditions_msgpack: encode(&conditions)?,
-            updates_msgpack: encode(&updates)?,
-        },
+    let response = with_marked_row_work(
+        MarkedRowWork::ClaimStamp,
+        write(
+            state,
+            target,
+            Method::CompareAndSetNodeFields {
+                node_id: asset.to_string(),
+                conditions_msgpack: encode(&conditions)?,
+                updates_msgpack: encode(&updates)?,
+            },
+        ),
     )
     .await?;
     if took_effect(&response) {

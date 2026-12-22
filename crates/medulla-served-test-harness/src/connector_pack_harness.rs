@@ -738,6 +738,7 @@ impl Served {
                 &format!("ingest:{stream}:{}", next_id()),
                 Method::SourceIngest {
                     request: Box::new(request),
+                    full: true,
                 },
             )
             .await;

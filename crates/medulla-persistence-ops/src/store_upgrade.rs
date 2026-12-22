@@ -30,6 +30,7 @@ use medulla_storage::{
 };
 
 mod auto_migrate;
+mod catalog_rebuild;
 mod check;
 mod discover;
 #[cfg(feature = "graph-copy")]
@@ -46,6 +47,8 @@ pub use auto_migrate::{
     auto_migrate_enabled, migrate_on_open, AutoMigration, AutoMigrationError, Refused,
     AUTO_MIGRATE_ENV, AUTO_MIGRATE_STAGING_ENV,
 };
+
+pub use catalog_rebuild::{catalog_rebuild, CatalogRebuildOptions};
 
 pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 
@@ -212,20 +215,18 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
         return Err("the check of the stores did not finish".to_string());
     };
     // MEDULLA-DURABLE-KERNEL-R070.1: while one store has a problem, no store is changed.
-    let waits = checked.iter().any(|(_, finding)| finding.waits());
-    if !checks.refused.is_empty() && waits {
+    if !checks.refused.is_empty() {
         let reports = checked
             .iter()
             .map(|(store, finding)| finding.report(store))
             .collect();
         drop(checked);
         staging.remove_if_empty();
-        let mut report = Report::finished("apply", &data_dir, reports, 0);
-        report.error = Some(format!(
-            "{} store(s) have a problem, so no store was upgraded",
-            checks.refused.len()
-        ));
-        return Ok(report);
+        let problems = checks
+            .refused
+            .iter()
+            .map(|refused| refused.error.to_string());
+        return Ok(Report::unchanged(&data_dir, reports, problems.collect()));
     }
     let mut reports = Vec::with_capacity(stores.len());
     for (store, finding) in checked {
@@ -445,6 +446,8 @@ fn admit(
 
 #[cfg(test)]
 mod auto_migrate_tests;
+#[cfg(test)]
+mod catalog_rebuild_tests;
 #[cfg(test)]
 mod check_tests;
 #[cfg(test)]

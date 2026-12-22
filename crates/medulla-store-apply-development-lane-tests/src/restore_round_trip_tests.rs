@@ -21,9 +21,12 @@ use medulla_store_apply::redb_store::store_control::commit_ops;
 const GRAPH: &str = "restore-graph";
 
 /// Writes the least row the graph can own into every graph-scoped table but
-/// `nodes` and `edges`, so each table of the registry holds a row to carry.
-struct SeedFloorRows<'m, 'g> {
-    member: &'m medulla_transaction::AdmittedOwnerWrite<'g, medulla_storage::GraphShardOwner>,
+/// `nodes`, `edges` and `skipped`, so each table of the registry holds a row to carry.
+pub(crate) struct SeedFloorRows<'m, 'g> {
+    pub(crate) member:
+        &'m medulla_transaction::AdmittedOwnerWrite<'g, medulla_storage::GraphShardOwner>,
+    pub(crate) graph: &'m str,
+    pub(crate) skipped: &'m [&'m str],
 }
 
 impl GraphTableVisitor for SeedFloorRows<'_, '_> {
@@ -37,11 +40,11 @@ impl GraphTableVisitor for SeedFloorRows<'_, '_> {
         V: redb::Value + 'static,
     {
         let name = redb::TableHandle::name(&definition).to_string();
-        if PAGED_GRAPH_TABLES.contains(&name.as_str()) {
+        if PAGED_GRAPH_TABLES.contains(&name.as_str()) || self.skipped.contains(&name.as_str()) {
             return Ok(());
         }
         let mut table = self.member.open_scoped_table(definition)?;
-        let key: K::SelfType<'_> = OwnerRowScopeStart::scope_start(GRAPH);
+        let key: K::SelfType<'_> = OwnerRowScopeStart::scope_start(self.graph);
         let value = match V::fixed_width() {
             Some(width) => vec![1_u8; width],
             None => b"seeded".to_vec(),
@@ -145,7 +148,11 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
     let write = ShardWrite::open(&source, &group, &members, &batches).unwrap();
     let seeded = (|| {
         let member = write.graph(GRAPH)?;
-        medulla_storage::visit_graph_scoped_tables(&mut SeedFloorRows { member })
+        medulla_storage::visit_graph_scoped_tables(&mut SeedFloorRows {
+            member,
+            graph: GRAPH,
+            skipped: &[],
+        })
     })();
     let finished = write.finish();
     seeded.unwrap();

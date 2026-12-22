@@ -78,15 +78,20 @@ These are not background actors. A shared credential (a SigV4 key pair, a bearer
 
 ## Write-time row checks (MEDULLA-IDENTITY-R760.5)
 
-Evidence on the revision where the spec landed.
+Every write of the commit gateway takes one of four ways, chosen by the rows `Method::rows` states:
 
-| Write path | Row check today |
-|---|---|
-| `CompareAndSetNodeFields`, `AddNode`, `CreateNodeIfAbsent`, `RemoveNode`, `BatchUpdate` through `commit_prepare` | None. `crates/medulla-server-mutation/src/mutation/commit_entry.rs:50-60` calls `check_graph_access` at the write level only; `:67` and `:76` judge sealed rows and sameAs edges, not visibility. |
-| The durable row applier | Judges sealed rows again in the write transaction (`crates/medulla-store/src/redb_store/sealed_rows.rs:44`); no visibility rule. |
-| Reads | `can_see_node` and `filter_view` in `crates/medulla-isolation/src/isolation/access_policy.rs`. |
+| Rows of the method | Methods | How they are judged |
+|---|---|---|
+| Known beforehand | the point writes on nodes, edges and embeddings, `Batch` of them, `BatchUpdate` | One by one on the live graph; no copy of the graph. |
+| Ids given, more rows follow | `EvictBelow`, `Maintain`, `AppendStep`, `Reparent`, `AddSceneObject`, `StartTrajectory` | The given ids one by one, the rest by the staged row difference. |
+| Picked by the engine | `ClaimNext`, also inside `Batch` | The pick passes over the rows the caller may not read. |
+| Read by a query or over the whole graph | statements, imports, sweeps, derivations, `CreateSummaryNode`, `Consolidate`, a write-back of mining or learning | The method runs on a copy that holds the rows of its caller (`MEDULLA-IDENTITY-R760.9`). |
 
-A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:103`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`. No list of them exists yet (D-9).
+A summary and a consolidation need the copy because the id of the new node is derived from the ids of its children: replacing a hidden child would change that id and so tell of it.
+
+A method that keeps records of the engine (`RowsOf::EngineRecords`) runs on the complete image under its own rule. Its staged row difference may change rows without an owner, and rows with an owner by the ordinary rule. Typed methods that do not pass `commit_prepare` keep the rule of their own store (D-9).
+
+A write right per row does not exist: `_shared_scope` and `_grants` open reading, and the write right on the graph then admits the change.
 
 ## Nodes that confer authority (MEDULLA-IDENTITY-R760.4)
 

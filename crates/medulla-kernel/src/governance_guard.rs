@@ -15,6 +15,7 @@
 //! judgement decides: every commit of a graph row passes it, whatever way it came in, and a
 //! commit that does not carry [`RecordWrites::Admitted`] writes no record.
 
+use medulla_graph_core::rls::MARKINGS_KEY;
 use medulla_mutation_types::governance_record::{
     governance_kind_of_id, governance_kind_of_row, governance_refusal, GovernanceKind, RecordWrites,
 };
@@ -63,9 +64,165 @@ pub fn refuse_generic_row_write(
     for write in node_writes(method)? {
         let stored = rows.stored(write.node_id())?;
         check_node_write(stored.as_deref(), &write)?;
+        // The leader judged a replicated entry; a replica applies it as it was admitted.
+        if !crate::kernel::dispatch_support::is_replicated_apply() {
+            // A connector takes back a marking it sent, so its key is judged at the request only.
+            refuse_lost_markings(&write, stored.as_deref(), MARKINGS_KEY)?;
+        }
         if !records.admitted() {
             judge_names(&write)?;
             refuse_governance_row(write.node_id(), stored.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
+/// The value `write` leaves under the markings `key` of a row stored as `stored`, and the stored
+/// one; `None` when the write removes the row or leaves the key alone.
+fn markings_change(
+    write: &NodeWrite<'_>,
+    stored: Option<&[u8]>,
+    key: &str,
+) -> Result<Option<(serde_json::Value, serde_json::Value)>, String> {
+    use serde_json::Value;
+    let of = |blob: &[u8]| -> Result<Option<Value>, String> {
+        // Most rows have no markings, and most writes name none.
+        if !blob.windows(key.len()).any(|part| part == key.as_bytes()) {
+            return Ok(None);
+        }
+        medulla_types::msgpack::decode_property_object(blob)
+            .map(|mut row| row.remove(key))
+            .map_err(|_| "INVALID_ARGUMENT: a node row does not decode".to_string())
+    };
+    let empty = |value: Option<Value>| match value {
+        None | Some(Value::Null) => Value::Array(Vec::new()),
+        Some(value) => value,
+    };
+    let (Some(stored), Some(incoming)) = (stored, write.incoming()) else {
+        return Ok(None);
+    };
+    let written = of(incoming)?;
+    if written.is_none() && !matches!(write, NodeWrite::Replace(..)) {
+        return Ok(None);
+    }
+    let (stored, written) = (empty(of(stored)?), empty(written));
+    Ok((stored != written).then_some((stored, written)))
+}
+
+/// Refuse a write that takes a marking off a stored row, whoever writes it
+/// (MEDULLA-IDENTITY-R944). Markings that are no list of names stay as they are.
+fn refuse_lost_markings(
+    write: &NodeWrite<'_>,
+    stored: Option<&[u8]>,
+    key: &str,
+) -> Result<(), String> {
+    match markings_change(write, stored, key)? {
+        Some((stored, written)) if !only_adds(&stored, &written) => Err(format!(
+            "ACCESS_DENIED: node '{}' keeps its markings; its source takes back a marking by \
+             sending the record again without it; to take off any other, delete the row and \
+             create it again without the marking",
+            write.node_id()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `written` holds every marking of `stored`.
+fn only_adds(stored: &serde_json::Value, written: &serde_json::Value) -> bool {
+    match (stored.as_array(), written.as_array()) {
+        (Some(stored), Some(written)) => stored.iter().all(|name| written.contains(name)),
+        _ => false,
+    }
+}
+
+/// Refuse a write that takes a marking off a stored row, and one that adds a marking to a row
+/// that is not the writer's by `owns`. Another writer proposes a classification claim, whose
+/// promotion adds it (MEDULLA-IDENTITY-R944). `keys` are the markings keys to judge of a stored
+/// row.
+pub fn refuse_changed_markings(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    keys: &dyn Fn(&[u8]) -> &'static [&'static str],
+    owns: &dyn Fn(&[u8]) -> bool,
+) -> Result<(), String> {
+    for write in node_writes(method)? {
+        let stored = rows.stored(write.node_id())?;
+        let Some(stored) = stored.as_deref() else {
+            continue;
+        };
+        for key in keys(stored) {
+            refuse_lost_markings(&write, Some(stored), key)?;
+            if markings_change(&write, Some(stored), key)?.is_some() && !owns(stored) {
+                return Err(format!(
+                    "ACCESS_DENIED: only its owner marks node '{}'; propose a claim with \
+                     'ClassificationClaim' and have a steward promote it",
+                    write.node_id()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a write that puts a marking on a row which nobody registered: such a marking closes the
+/// row to everybody, its writer included (MEDULLA-IDENTITY-R944). `registered` answers for the
+/// graph; a write that also registers the marking names it. The markings a source sends are
+/// taken as they are, since a restriction must not be lost.
+pub fn refuse_unregistered_markings(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    registered: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    use medulla_identity_types::classification::MARKING_NODE_PREFIX;
+    let named = |blob: &[u8]| {
+        blob.windows(MARKINGS_KEY.len())
+            .any(|part| part == MARKINGS_KEY.as_bytes())
+    };
+    let markings = |blob: &[u8]| -> Result<Option<serde_json::Value>, String> {
+        medulla_types::msgpack::decode_property_object(blob)
+            .map(|mut row| row.remove(MARKINGS_KEY))
+            .map_err(|_| "INVALID_ARGUMENT: a node row does not decode".to_string())
+    };
+    let writes = node_writes(method)?;
+    for write in &writes {
+        let Some(incoming) = write.incoming().filter(|blob| named(blob)) else {
+            continue;
+        };
+        let Some(written) = markings(incoming)? else {
+            continue;
+        };
+        let stored = match rows.stored(write.node_id())? {
+            Some(stored) if named(&stored) => markings(&stored)?,
+            _ => None,
+        };
+        if stored.as_ref() == Some(&written) {
+            continue;
+        }
+        let names: Option<Vec<&str>> = written
+            .as_array()
+            .and_then(|names| names.iter().map(serde_json::Value::as_str).collect());
+        let Some(names) = names else {
+            return Err(format!(
+                "INVALID_ARGUMENT: '{MARKINGS_KEY}' is a list of marking names"
+            ));
+        };
+        for name in names {
+            let node = format!("{MARKING_NODE_PREFIX}{name}");
+            let held = stored
+                .as_ref()
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|held| held.iter().any(|held| held.as_str() == Some(name)));
+            // The last write of the same batch to that node decides, before the stored graph.
+            let known = || {
+                let last = writes.iter().rev().find(|other| other.node_id() == node);
+                last.map_or_else(|| registered(&node), |last| last.incoming().is_some())
+            };
+            if !held && !known() {
+                return Err(format!(
+                    "INVALID_ARGUMENT: the marking '{name}' is not registered; register it as \
+                     the node '{node}' of this graph first"
+                ));
+            }
         }
     }
     Ok(())

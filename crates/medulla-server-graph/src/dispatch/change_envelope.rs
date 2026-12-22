@@ -613,7 +613,7 @@ fn harness_boundary_envelope(
 /// refusal of the commit names the ids the caller sent.
 async fn admit_envelope_rows(
     state: &Arc<RwLock<ServerState>>,
-    (caller, tenant): (Option<&str>, &str),
+    (caller, tenant, scopes): (Option<&str>, &str, &[String]),
     state_machine_authorized: bool,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
@@ -623,9 +623,10 @@ async fn admit_envelope_rows(
     if state_machine_authorized {
         return Ok(ends);
     }
-    let (system, isolation) = {
+    let (anonymous, system, isolation) = {
         let current = state.read().await;
         (
+            current.local_anonymous,
             medulla_server_mutation::mutation::writer_is_system(
                 &current.isolation,
                 caller,
@@ -635,12 +636,15 @@ async fn admit_envelope_rows(
         )
     };
     let writer = match caller {
-        _ if system => None,
+        // The one owner of an anonymous local store writes every row.
+        _ if anonymous => None,
         Some(agent) => Some(RowWriter {
             isolation: &isolation,
             agent,
             tenant,
+            scopes,
         }),
+        None if system => None,
         None => {
             return Err("ACCESS_DENIED: a change envelope requires a verified caller".to_string())
         }
@@ -648,6 +652,7 @@ async fn admit_envelope_rows(
     for (index, envelope) in envelopes.iter_mut().enumerate() {
         // The rows of an RDF envelope passed the rule when they were written.
         let judged = lowered.contains(&index);
+        keep_envelope_markings(core, writer.as_ref(), envelope)?;
         if let (Some(writer), false) = (writer, judged) {
             replace_unreadable_ends(writer, core, envelope, &mut ends)?;
         }
@@ -663,6 +668,50 @@ async fn admit_envelope_rows(
         }
     }
     Ok(ends)
+}
+
+/// The verified scopes of a request; none without a verified authority.
+fn scopes_of(
+    authority: &Option<medulla_server_api_knob_config::carrier::GraphReadAuthority>,
+) -> &[String] {
+    authority
+        .as_ref()
+        .and_then(|authority| authority.carrier())
+        .map_or(&[], |carrier| carrier.scopes())
+}
+
+/// Keep the markings of every stored row `envelope` replaces (MEDULLA-IDENTITY-R944).
+fn keep_envelope_markings(
+    core: &medulla_graph_core::graph::GraphCore,
+    writer: Option<&RowWriter<'_>>,
+    envelope: &mut medulla_protocol_types::change_envelope::ChangeEnvelope,
+) -> Result<(), String> {
+    // Both markings keys end with it.
+    const SUFFIX: &[u8] = b"_markings";
+    let marked = envelope.mutation.operations.iter().any(|operation| {
+        matches!(&operation.method, Method::AddNode { node_id, .. }
+        if core.get_node_properties(node_id).is_some_and(|stored| {
+            stored
+                .windows(SUFFIX.len())
+                .any(|part| part == SUFFIX)
+        })) || matches!(&operation.method, Method::BatchUpdate { .. })
+    });
+    if !marked {
+        return Ok(());
+    }
+    let methods = envelope
+        .mutation
+        .operations
+        .iter()
+        .map(|operation| {
+            medulla_server_api_knob_config::caller_rows::keep_markings(
+                core,
+                writer,
+                operation.method.clone(),
+            )
+        })
+        .collect();
+    medulla_server_api::batch_compile::replace_methods(&mut envelope.mutation, methods)
 }
 
 /// Put a missing id in the place of every end of an edge of `envelope` that `writer` cannot read.
@@ -815,7 +864,7 @@ async fn apply_one_change_envelope_inner(
     // writes, so it is judged as the writes it commits.
     let ends = match admit_envelope_rows(
         ctx.state,
-        (ctx.caller, ctx.tenant_scope),
+        (ctx.caller, ctx.tenant_scope, scopes_of(ctx.read_authority)),
         ctx.state_machine_authorized,
         core,
         std::slice::from_mut(&mut envelope),
@@ -1305,7 +1354,7 @@ async fn apply_change_envelope_batch(
     // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
     let ends = match admit_envelope_rows(
         ctx.state,
-        (ctx.caller, ctx.tenant_scope),
+        (ctx.caller, ctx.tenant_scope, scopes_of(ctx.read_authority)),
         ctx.state_machine_authorized,
         &core,
         &mut envelopes,

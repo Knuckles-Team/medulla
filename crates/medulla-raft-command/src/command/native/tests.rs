@@ -101,6 +101,7 @@ fn work_item_mutations() -> Vec<Method> {
                 worker_ref: "worker".to_string(),
                 now_ms: 10,
                 lease_ms: 100,
+                expected_submitter: None,
                 max_tenant_in_flight: 2,
             },
         },
@@ -140,6 +141,7 @@ fn work_item_mutations() -> Vec<Method> {
             idempotency_key: "cancel-idempotency".to_string(),
             reason_ref: Some("reason-ref".to_string()),
             now_ms: 40,
+            canceller: None,
         },
         Method::DeferWorkItem {
             tenant: "tenant-ref".to_string(),

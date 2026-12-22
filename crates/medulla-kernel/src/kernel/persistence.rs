@@ -57,26 +57,10 @@ pub fn temp_dir(prefix: &str, tag: &str) -> std::path::PathBuf {
     dir
 }
 
-/// Durable-presence probe the resident-projection maintenance sweeps consult before
-/// evicting a node from memory.
-pub trait DurableNodePresence: Send + Sync {
-    /// Whether each of `node_ids` is present in the authoritative store for the
-    /// sanitized graph key `graph_fname`, in the order given.
-    fn durable_node_presence(
-        &self,
-        graph_fname: &str,
-        node_ids: &[String],
-    ) -> Result<Vec<bool>, String>;
-}
-
 /// The server state as seen by the resident-projection maintenance in `crate::persist`.
 pub trait ResidentProjectionHost {
     /// Every registered graph as `(name, resident core)`.
     fn resident_graphs(
         &self,
     ) -> Vec<(String, std::sync::Arc<medulla_graph_core::graph::GraphCore>)>;
-
-    /// The durable-presence probe of the configured persistence tier, or `None`
-    /// when no persistence is configured.
-    fn durable_presence(&self) -> Option<std::sync::Arc<dyn DurableNodePresence>>;
 }

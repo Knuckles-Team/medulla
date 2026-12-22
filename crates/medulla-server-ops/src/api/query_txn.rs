@@ -21,6 +21,8 @@ pub mod foreign_share;
 /// MEDULLA-UNIFIED-DATA-PLANE-R038.4.3 — the caller-scoped metastore sources of a `hive()` query.
 #[cfg(feature = "federation")]
 pub mod hive_sources;
+#[cfg(feature = "federation")]
+pub mod inline_source;
 pub mod query_support;
 /// MEDULLA-UNIFIED-DATA-PLANE-R768.7 — the foreign-read execution lifecycle as a state machine.
 pub mod session_machine;

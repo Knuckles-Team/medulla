@@ -12,11 +12,14 @@ pub fn explain_snapshot(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    >,
 ) -> medulla_graph_core::graph::GraphView {
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = core.analysis_snapshot();
     #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(authority, rls, caller, &mut snap);
     snap
 }
 

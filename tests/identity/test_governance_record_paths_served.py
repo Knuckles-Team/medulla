@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import msgpack
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
@@ -31,6 +32,7 @@ from ._write_paths import (
     RefusedInAnswer,
     Target,
     labelled,
+    send,
 )
 from .test_share_restart_served import AUTH_SECRET
 from .test_share_restart_served import _engine as engine_on
@@ -158,6 +160,37 @@ def test_an_agent_changes_and_removes_no_record(
         "ACCESS_DENIED" in refusal and "only its owner" in refusal
     )
     assert scene.system.nodes.properties(target.node) == before
+
+
+def _claim(label: str, **updates: str) -> dict[str, object]:
+    return {"label": label, "updates_msgpack": msgpack.packb(updates)}
+
+
+CLAIMS = {
+    "claim": lambda client, claim: send(client, "ClaimNext", claim),
+    "served-batch-claim": lambda client, claim: send(
+        client, "Batch", {"operations": [{"op": "ClaimNext", **claim}]}
+    ),
+}
+
+
+@pytest.mark.parametrize("label", sorted(KINDS))
+@pytest.mark.parametrize("way", sorted(CLAIMS))
+def test_an_agent_claims_no_record_and_makes_none_by_a_claim(
+    scene: Scene, way: str, label: str
+) -> None:
+    record = scene.record(label)
+    scene.system.nodes.compare_and_set(record.node, {}, {"status": "pending"})
+    task = scene.named(f"Task{uuid.uuid4().hex}", None)
+    scene.agent.nodes.add(task.node, {**task.row(), "status": "pending"})
+    for claim, row in (
+        (_claim(label, status="claimed"), record),
+        (_claim(task.label, status="claimed", type=label), task),
+    ):
+        before = scene.system.nodes.properties(row.node)
+        refusal = _refusal(lambda c=claim: CLAIMS[way](scene.agent, c))
+        assert "POLICY_DENIED" in refusal
+        assert scene.system.nodes.properties(row.node) == before
 
 
 @pytest.mark.parametrize("label", sorted(KINDS))

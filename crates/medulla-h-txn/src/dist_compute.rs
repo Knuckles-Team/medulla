@@ -224,7 +224,7 @@ pub async fn try_handle(
     };
     #[cfg(feature = "matview")]
     let method = {
-        let admitted = admit_plan_matview_under_rls(method, req_id, read_authority);
+        let admitted = admit_plan_matview_under_rls(state, method, req_id, read_authority).await;
         let Ok(method) = admitted else {
             return Ok(*admitted.err().unwrap());
         };
@@ -251,14 +251,24 @@ pub async fn try_handle(
         // forces recompute, Drop removes. A committed write bumps the graph version (and
         // the CDC hub marks the view stale), so a stale result is never served.
         #[cfg(feature = "matview")]
-        Method::PlanMatViewDefine { name, graph, plan } => Ok(define_plan_matview(
-            state,
-            req_id,
-            caller,
-            &original_method,
-            PlanMatView { name, graph, plan },
-        )
-        .await),
+        Method::PlanMatViewDefine { name, graph, plan } => {
+            // MEDULLA-UNIFIED-DATA-PLANE-R942: before the view is run or stored.
+            #[cfg(feature = "federation")]
+            if let Err(refused) = medulla_server_ops::api::query_txn::inline_source::admit_plan(
+                read_authority.and_then(GraphReadAuthority::carrier),
+                &plan.ops,
+            ) {
+                return Ok(Response::err(req_id, refused));
+            }
+            Ok(define_plan_matview(
+                state,
+                req_id,
+                caller,
+                &original_method,
+                PlanMatView { name, graph, plan },
+            )
+            .await)
+        }
         #[cfg(feature = "matview")]
         Method::PlanMatViewGet { name } => Ok(get_plan_matview(state, req_id, &name).await),
         #[cfg(feature = "matview")]
@@ -277,24 +287,32 @@ pub async fn try_handle(
 /// Admit `method` for dispatch, or reject it as an explicit response when it is a
 /// plan-backed matview method and the caller is subject to row-level security
 /// (those views are unscoped, so they cannot honor a caller-active
-/// row-level-security policy; a `System` caller sees every row, so the
-/// unscoped result is safe for it and the methods are admitted).
+/// row-level-security policy). A `System` caller is admitted while it holds every marking
+/// of the view's graph, since it then reads every row (MEDULLA-IDENTITY-R944).
 #[cfg(feature = "matview")]
-fn admit_plan_matview_under_rls(
+async fn admit_plan_matview_under_rls(
+    state: &Arc<RwLock<ServerState>>,
     method: Method,
     req_id: u64,
     read_authority: Option<&GraphReadAuthority>,
 ) -> Result<Method, Box<Response>> {
-    let is_plan_matview_method = matches!(
-        &method,
-        Method::PlanMatViewDefine { .. }
-            | Method::PlanMatViewGet { .. }
-            | Method::PlanMatViewRefresh { .. }
-            | Method::PlanMatViewDrop { .. }
-    );
-    if is_plan_matview_method
-        && read_authority.is_some_and(GraphReadAuthority::row_level_security_active)
-    {
+    let graph = match &method {
+        Method::PlanMatViewDefine { graph, .. } => Some(graph.clone()),
+        Method::PlanMatViewGet { name } | Method::PlanMatViewRefresh { name } => {
+            matview::manager().get(name).map(|view| view.graph)
+        }
+        Method::PlanMatViewDrop { .. } => None,
+        _ => return Ok(method),
+    };
+    let core = match (read_authority, graph) {
+        (Some(_), Some(graph)) => resolve_core(state, &graph).await,
+        _ => None,
+    };
+    let scoped = read_authority.is_some_and(|authority| {
+        authority.row_level_security_active()
+            || core.is_some_and(|core| authority.lacks_a_marking_of(&core))
+    });
+    if scoped {
         return Err(Box::new(Response::err(
             req_id,
             "unscoped plan materialized views are unavailable under active RLS",
@@ -380,15 +398,17 @@ where
 
 // ── Plan-backed matview handlers (CONCEPT:MEDULLA-KG.storage.plan-backed-matview) ──────────
 
-/// Clone a graph's `GraphCore` out from under the registry read lock. `None` = the graph
-/// does not exist.
+/// A graph's `GraphCore`, opened first when it is not in memory. `None` = the graph does not
+/// exist or could not be opened completely.
 #[cfg(feature = "matview")]
 pub(crate) async fn resolve_core(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
 ) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphCore>> {
-    let s = state.read().await;
-    s.registry.get(graph).map(|e| e.core.clone())
+    let open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .ok()?;
+    open.into_iter().next().map(|(_, core)| core)
 }
 
 /// MATERIALIZE a plan-backed matview + cache its serialized result on the graph's

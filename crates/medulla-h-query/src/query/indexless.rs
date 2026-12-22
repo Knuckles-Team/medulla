@@ -247,6 +247,8 @@ pub(crate) async fn handle_indexless_retrieve(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let request = match request.checked() {
         Ok(request) => request,

@@ -40,6 +40,27 @@ pub fn plan_dependency_set(
         .then(|| medulla_query_cache::dep_scope::DepSet::new(walk.dims))
 }
 
+/// What a served answer depends on: [`plan_dependency_set`] plus the graph rows that carry
+/// rights. The tenant tree, the stewardship assignments and the members of a source group decide
+/// which rows a caller reads, so a write to one of them retires every kept answer
+/// (MEDULLA-IDENTITY-R943).
+#[cfg(feature = "result-cache")]
+pub fn served_dependency_set(
+    plan: &medulla_query_types::wire::Plan,
+    embedding_generation: Option<u64>,
+) -> Option<medulla_query_cache::dep_scope::DepSet> {
+    use medulla_query_cache::dep_scope::{DepSet, Dim};
+    let reads = plan_dependency_set(plan, embedding_generation)?;
+    let rights = [
+        Dim::Label(medulla_server_api_knob_config::read_scope::TENANT_PARENT_LABEL.into()),
+        Dim::Label(medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL.into()),
+        Dim::Key("members".into()),
+    ];
+    Some(DepSet::new(
+        reads.dims().iter().cloned().chain(rights).collect(),
+    ))
+}
+
 #[cfg(all(test, feature = "result-cache", feature = "query"))]
 mod plan_deps_tests;
 
@@ -816,10 +837,30 @@ pub struct ServedPlanLegs {
     /// watermarks (see [`ForeignWatermarks`]).
     #[cfg(feature = "result-cache")]
     pub watermarks: ForeignWatermarks,
+    /// Whether the plan has a stage whose answer changes though no source it names does
+    /// ([`answers_anew`]).
+    #[cfg(feature = "result-cache")]
+    pub answers_anew: bool,
     /// EH-396 — the tenant's active query adapter for this graph, bound when the plan
     /// ranks by vector.
     #[cfg(feature = "decide")]
     pub adapter: Option<Arc<medulla_server_ops::api::admin::served_adapter::ServedAdapter>>,
+}
+
+/// Whether a stage of `ops` answers anew for the same graph: it asks the clock (a `DECAY` stage
+/// weighs a row by its age at the time of the read, MEDULLA-CQ-XSRC-R009.3) or runs a
+/// registered function, which is replaced without a graph write.
+#[cfg(all(feature = "query", feature = "result-cache"))]
+fn answers_anew(ops: &[medulla_query_types::wire::Op]) -> bool {
+    use medulla_query_types::wire::Op;
+    ops.iter().any(|op| match op {
+        Op::Decay { .. } => true,
+        #[cfg(feature = "wasm-udf")]
+        Op::Udf { .. } => true,
+        #[cfg(feature = "text")]
+        Op::FuseRrf { branches, .. } => branches.iter().any(|branch| answers_anew(branch)),
+        _ => false,
+    })
 }
 
 #[cfg(feature = "query")]
@@ -865,6 +906,8 @@ impl ServedPlanLegs {
                 .await?,
             #[cfg(feature = "result-cache")]
             watermarks: ForeignWatermarks::NotRead,
+            #[cfg(feature = "result-cache")]
+            answers_anew: answers_anew(&plan.ops),
             #[cfg(feature = "decide")]
             adapter: medulla_server_ops::api::admin::served_adapter::served_plan_adapter(
                 state,
@@ -880,6 +923,14 @@ impl ServedPlanLegs {
     /// graph version (the decision log changes without a graph write).
     #[cfg(feature = "result-cache")]
     pub fn cacheable(&self) -> bool {
+        // MEDULLA-IDENTITY-R943: a point is appended to a series without a graph write.
+        #[cfg(feature = "tsdb")]
+        if self.tsdb_scope.is_some() {
+            return false;
+        }
+        if self.answers_anew {
+            return false;
+        }
         // MEDULLA-TYPED-PACKS-R108.8: the usage log changes without a graph write.
         if self.usage.is_some() {
             return false;
@@ -1120,6 +1171,8 @@ impl QueryHandlerCtx<'_> {
                     self.caller,
                     #[cfg(feature = "security")]
                     self.rls,
+                    #[cfg(feature = "security")]
+                    self.read_authority,
                 );
                 let reader = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
                     self.read_authority,

@@ -51,7 +51,7 @@ impl VisibleGraph<'_, '_> {
         self.ctx
             .read_authority
             .as_ref()
-            .is_none_or(|authority| authority.node_visible(self.ctx.core, node_id))
+            .is_none_or(|authority| authority.row_readable(self.ctx.core, node_id))
     }
 
     fn key(&self, node_id: &str) -> medulla_document::cascade::NodeKey {

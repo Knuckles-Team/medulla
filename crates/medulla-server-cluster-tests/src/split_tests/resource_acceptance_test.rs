@@ -1782,6 +1782,7 @@ async fn seed_public_work_item_claim(cluster: &Cluster, leader: NodeId) {
                 worker_ref: WORKER.to_string(),
                 now_ms: unix_ms(),
                 lease_ms: 60_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 1,
             },
         },
@@ -2673,6 +2674,18 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
         .persistence
         .clone()
         .expect("reopened member has persistence");
+    // MEDULLA-IDENTITY-R763.2: the member that applied the log and restarted holds the
+    // submitter the first leader wrote.
+    let row = backend
+        .read_node(GRAPH, DELEGATE_WORK_ITEM)
+        .await
+        .expect("read the reopened WorkItem row")
+        .expect("the reopened WorkItem row exists");
+    let row: serde_json::Value = rmp_serde::from_slice(&row).expect("decode the WorkItem row");
+    assert_eq!(
+        row["work_item_submitter"],
+        serde_json::json!({"principal": AUTH_AGENT, "tenant": TENANT})
+    );
     let graph_fname = medulla_kernel::persist::sanitize(GRAPH);
     let record = backend
         .read_mutation_batch(

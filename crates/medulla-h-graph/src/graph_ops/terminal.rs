@@ -151,32 +151,20 @@ pub async fn try_handle(
     // first attempt put it there and changed nothing measurable -- the live
     // `HasNode` count and `projection_cache_miss` count stayed exactly equal.
     //
-    // `node_visible` delegates to the SAME `IsolationLayer::can_see_node` that
+    // `row_exists` delegates to the SAME `IsolationLayer::can_see_node` that
     // `filter_view` applies per node, so this short-circuit cannot answer
     // differently from the projection it skips.
     match &method {
-        // MEDULLA-DURABLE-KERNEL-R086.2: residency belongs to the live core, so
-        // eviction runs on the raw core before any row projection is built.
-        Method::EvictLRU { max_nodes } => {
-            let persistence = { state.read().await.persistence.clone() };
-            return super::memory::handle_evict_lru(
-                req_id,
-                graph_name,
-                &core,
-                persistence.as_ref(),
-                *max_nodes,
-            );
-        }
         Method::HasNode { node_id } => {
             return Response::ok(
                 req_id,
-                ResultPayload::Bool(read_authority.node_visible(&core, node_id)),
+                ResultPayload::Bool(read_authority.row_exists(&core, node_id)),
             );
         }
         Method::HasNodesBatch { node_ids } if node_ids.len() <= MAX_BATCH_IDS => {
             let out: Vec<bool> = node_ids
                 .iter()
-                .map(|id| read_authority.node_visible(&core, id))
+                .map(|id| read_authority.row_exists(&core, id))
                 .collect();
             return Response::ok(
                 req_id,

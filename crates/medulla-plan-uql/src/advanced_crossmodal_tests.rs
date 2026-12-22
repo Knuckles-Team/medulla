@@ -318,7 +318,14 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = medulla_federation::federation_opt::FederatedExec::default().with_allow(&allow);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = medulla_federation::federation_opt::FederatedExec::default()
+        .with_allow(&allow)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let fused = execute(&plan, &ctx).unwrap().ids();
 

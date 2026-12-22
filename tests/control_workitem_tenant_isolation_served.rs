@@ -29,14 +29,14 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::CONTROL_GRAPH;
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 use medulla_work_types_orchestration::native_control::{
-    NativeControlSchemaVersion, SubmitWorkItemRequest,
+    NativeControlSchemaVersion, SubmitWorkItemRequest, SubmitWorkItemsRequest,
 };
 use medulla_work_types_orchestration::work_item_read::{WorkItemPage, WorkItemView};
 
 const SECRET: &str = "control-workitem-tenant-isolation-secret";
 const TENANT_A: &str = "alpha";
 const TENANT_B: &str = "bravo";
-const SCOPES: &[&str] = &["work:read", "work:submit", "work:write"];
+const SCOPES: &[&str] = &["kg:read", "work:read", "work:submit", "work:write"];
 
 fn next_id() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -61,7 +61,8 @@ fn other(tenant: &str) -> &'static str {
 /// tenant role is the engine's issued membership authority (MEDULLA-IDENTITY-R765.4): the
 /// caller holds it, so the R763 per-row tenant rule admits the five tenant-scoped WorkItem
 /// calls on the control graph and the row rules decide them. No grant is written anywhere.
-async fn served() -> test_support::SharedState {
+/// `naming` is the form of the role: as bound, or as the directory projects it for a person.
+async fn served(naming: &str) -> test_support::SharedState {
     let state = test_support::durable_state(SECRET, common::current_isolation());
     {
         let s = &mut *state.write().await;
@@ -73,7 +74,7 @@ async fn served() -> test_support::SharedState {
                 agent_id: principal(tenant),
                 role: AgentRole::Agent,
                 teams: Vec::new(),
-                roles: vec![format!("tenant:{tenant}")],
+                roles: vec![format!("{naming}tenant:{tenant}")],
             });
         }
     }
@@ -82,10 +83,19 @@ async fn served() -> test_support::SharedState {
 
 /// `method` on the control graph as `tenant`'s verified session.
 async fn call_as(state: &test_support::SharedState, tenant: &str, method: Method) -> Response {
+    call_on(state, tenant, CONTROL_GRAPH, method).await
+}
+
+async fn call_on(
+    state: &test_support::SharedState,
+    tenant: &str,
+    graph: &str,
+    method: Method,
+) -> Response {
     let agent = principal(tenant);
     let request = Request {
         id: next_id(),
-        graph: CONTROL_GRAPH.to_string(),
+        graph: graph.to_string(),
         auth_token: String::new(),
         agent_id: Some(agent.clone()),
         method,
@@ -97,46 +107,64 @@ async fn call_as(state: &test_support::SharedState, tenant: &str, method: Method
 }
 
 fn submit(caller: &str, named_tenant: &str, work_item_id: &str) -> Method {
-    let agent = principal(caller);
     Method::SubmitWorkItem {
-        request: Box::new(SubmitWorkItemRequest {
-            conversation: None,
-            run_id: None,
-            child_input: None,
-            workflow: None,
+        request: Box::new(submission(caller, named_tenant, work_item_id)),
+    }
+}
+
+fn submit_batch(caller: &str, named_tenant: &str, work_item_id: &str) -> Method {
+    let request = submission(caller, named_tenant, work_item_id);
+    Method::SubmitWorkItems {
+        request: SubmitWorkItemsRequest {
             schema_version: NativeControlSchemaVersion::V1,
-            context: RequestContext {
-                schema_version: RequestContextSchemaVersion::V2,
-                request_id: format!("request-{work_item_id}"),
-                subject_id: agent.clone(),
-                tenant_id: named_tenant.to_string(),
-                agent_id: agent,
-                scopes: SCOPES.iter().map(|scope| scope.to_string()).collect(),
-                audience: "medulla".to_string(),
-                authentication_method: RequestContextAuthenticationMethod::WorkloadIdentity,
-                policy_version: "policy-test".to_string(),
-                graph: CONTROL_GRAPH.to_string(),
-                placement_epoch: Some(0),
-                trace_id: format!("trace-{work_item_id}"),
-                issued_at_ms: 1_000,
-                expires_at_ms: 61_000,
-            },
-            work_item_id: Some(work_item_id.to_string()),
-            idempotency_key: format!("submit-{work_item_id}"),
-            command_digest: "a".repeat(64),
-            kind: "authenticated-replay-test".to_string(),
-            priority: 0,
-            depends_on: Vec::new(),
-            input_ref: format!("input:{work_item_id}"),
-            policy_digest: "b".repeat(64),
-            catalog_digest: "c".repeat(64),
-            model_digest: "d".repeat(64),
-            max_attempts: 3,
-            deadline_unix: None,
-            metadata: BTreeMap::new(),
-            provenance_refs: Vec::new(),
-            max_tenant_in_flight: 64,
-        }),
+            context: request.context.clone(),
+            idempotency_key: format!("batch-{work_item_id}"),
+            requests: vec![request],
+            enrichment_budget: None,
+        },
+    }
+}
+
+fn submission(caller: &str, named_tenant: &str, work_item_id: &str) -> SubmitWorkItemRequest {
+    let agent = principal(caller);
+    SubmitWorkItemRequest {
+        conversation: None,
+        run_id: None,
+        child_input: None,
+        workflow: None,
+        submitter: None,
+        schema_version: NativeControlSchemaVersion::V1,
+        context: RequestContext {
+            schema_version: RequestContextSchemaVersion::V2,
+            request_id: format!("request-{work_item_id}"),
+            subject_id: agent.clone(),
+            tenant_id: named_tenant.to_string(),
+            agent_id: agent,
+            scopes: SCOPES.iter().map(|scope| scope.to_string()).collect(),
+            audience: "medulla".to_string(),
+            authentication_method: RequestContextAuthenticationMethod::WorkloadIdentity,
+            policy_version: "policy-test".to_string(),
+            graph: CONTROL_GRAPH.to_string(),
+            placement_epoch: Some(0),
+            trace_id: format!("trace-{work_item_id}"),
+            issued_at_ms: 1_000,
+            expires_at_ms: 61_000,
+        },
+        work_item_id: Some(work_item_id.to_string()),
+        idempotency_key: format!("submit-{work_item_id}"),
+        command_digest: "a".repeat(64),
+        kind: "authenticated-replay-test".to_string(),
+        priority: 0,
+        depends_on: Vec::new(),
+        input_ref: format!("input:{work_item_id}"),
+        policy_digest: "b".repeat(64),
+        catalog_digest: "c".repeat(64),
+        model_digest: "d".repeat(64),
+        max_attempts: 3,
+        deadline_unix: None,
+        metadata: BTreeMap::new(),
+        provenance_refs: Vec::new(),
+        max_tenant_in_flight: 64,
     }
 }
 
@@ -144,6 +172,8 @@ fn get(named_tenant: &str, work_item_id: &str) -> Method {
     Method::GetWorkItem {
         tenant: named_tenant.to_string(),
         work_item_id: work_item_id.to_string(),
+        include_submitter: false,
+        include_lease_expiry: false,
     }
 }
 
@@ -154,6 +184,9 @@ fn list(named_tenant: &str) -> Method {
         limit: 50,
         kind: None,
         metadata_match: None,
+        submitter: None,
+        include_submitter: false,
+        include_lease_expiry: false,
     }
 }
 
@@ -164,6 +197,7 @@ fn cancel(named_tenant: &str, work_item_id: &str) -> Method {
         idempotency_key: format!("cancel-{named_tenant}-{work_item_id}-{}", next_id()),
         reason_ref: None,
         now_ms: 2_000,
+        canceller: None,
     }
 }
 
@@ -217,17 +251,73 @@ async fn view(state: &test_support::SharedState, tenant: &str, id: &str) -> Work
 // spec: MEDULLA-IDENTITY-R763
 #[tokio::test]
 async fn a_tenant_sees_and_changes_only_its_own_control_work_items() {
-    let state = served().await;
+    only_own_control_work_items(served("").await).await;
+}
 
-    // Each tenant submits its own items on the control graph and is admitted.
+// spec: MEDULLA-IDENTITY-R763
+#[tokio::test]
+async fn a_person_of_the_directory_sees_and_changes_only_the_work_items_of_its_tenant() {
+    only_own_control_work_items(served("idm:").await).await;
+}
+
+// spec: MEDULLA-IDENTITY-R763
+#[tokio::test]
+async fn a_person_of_the_directory_makes_no_other_call_and_none_without_the_role() {
+    let state = served("idm:").await;
+    let item = item_id(TENANT_A, 0);
+    let made = call_as(&state, TENANT_A, submit(TENANT_A, TENANT_A, &item)).await;
+    assert_eq!(made.refusal_text(), None);
+
+    // Another call on the control graph, and one of the five calls on another graph.
+    let outcome = Method::GetWorkItemOutcome {
+        tenant: TENANT_A.into(),
+        work_item_id: item.clone(),
+    };
+    let elsewhere = "work-elsewhere";
+    state
+        .write()
+        .await
+        .registry
+        .create_graph(elsewhere, GraphType::Commons, None)
+        .expect("create another graph");
+    for (label, graph, method) in [
+        ("outcome", CONTROL_GRAPH, outcome),
+        ("count", CONTROL_GRAPH, Method::NodeCount),
+        ("list elsewhere", elsewhere, list(TENANT_A)),
+    ] {
+        let response = call_on(&state, TENANT_A, graph, method).await;
+        assert_denied_without_naming(&response, TENANT_B, label);
+    }
+
+    // The same person without the role: a person that is disabled or left the tenant.
+    state.write().await.isolation.register_agent(AgentIdentity {
+        agent_id: principal(TENANT_A),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec!["idm:reader".into()],
+    });
+    for (label, method) in [
+        ("submit", submit(TENANT_A, TENANT_A, "late")),
+        ("batch", submit_batch(TENANT_A, TENANT_A, "late-batch")),
+        ("get", get(TENANT_A, &item)),
+        ("list", list(TENANT_A)),
+        ("cancel", cancel(TENANT_A, &item)),
+    ] {
+        let response = call_as(&state, TENANT_A, method).await;
+        assert_denied_without_naming(&response, TENANT_B, label);
+    }
+}
+
+async fn only_own_control_work_items(state: test_support::SharedState) {
+    // Each tenant submits its own items on the control graph, one alone and one in a batch,
+    // and is admitted.
     for tenant in [TENANT_A, TENANT_B] {
-        for index in 0..2 {
-            let response = call_as(
-                &state,
-                tenant,
-                submit(tenant, tenant, &item_id(tenant, index)),
-            )
-            .await;
+        for (index, submission) in [
+            (0, submit as fn(&str, &str, &str) -> Method),
+            (1, submit_batch as fn(&str, &str, &str) -> Method),
+        ] {
+            let method = submission(tenant, tenant, &item_id(tenant, index));
+            let response = call_as(&state, tenant, method).await;
             assert_eq!(
                 response.refusal_text(),
                 None,
@@ -263,6 +353,10 @@ async fn a_tenant_sees_and_changes_only_its_own_control_work_items() {
             (
                 "foreign submit",
                 submit(tenant, foreign, &format!("smuggled-{tenant}")),
+            ),
+            (
+                "foreign batch",
+                submit_batch(tenant, foreign, &format!("smuggled-{tenant}")),
             ),
         ] {
             let response = call_as(&state, tenant, method).await;

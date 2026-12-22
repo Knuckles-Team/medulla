@@ -1617,6 +1617,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-TYPED-PACKS-R715: a delivery that breaks an approved contract under
             // the quarantine policy parks and is refused.
             "SCHEMA_DRIFT_QUARANTINED",
+            // MEDULLA-CONTRACT-R081.5: a quarantined batch of a client that reads the plain
+            // receipt only.
+            "SOURCE_BATCH_QUARANTINED",
             // MEDULLA-REPO-INGEST-R002.1.4: the skill-plan compile refusals, each
             // mapped from a `SkillPlanRefusal` by the admission handler.
             "SKILL_CAPABILITY_UNRESOLVED",
@@ -2301,6 +2304,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "REPLAY_NONCE_CONSUMED",
             // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
             "WORK_ITEM_STATUS_UNKNOWN",
+            // MEDULLA-IDENTITY-R763.3: `expected_submitter` did not submit the item.
+            "WORK_ITEM_SUBMITTER_MISMATCH",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.
@@ -3147,6 +3152,29 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             "SOURCE_CONTRACT_MISMATCH",
             "SOURCE_REGISTRATION_NOT_FOUND",
         ]);
+    }
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: every method that takes a plan, a query text that can
+    // hold a source, or an external source.
+    if matches!(
+        id,
+        "UnifiedQuery"
+            | "Uql"
+            | "StoredQueryCall"
+            | "StoredQueryPut"
+            | "RetrievalRound"
+            | "TxnUnifiedQuery"
+            | "PlanMatViewDefine"
+            | "AnalyticsJob"
+            | "SparqlVirtual"
+            | "NlQuery"
+            | "NlQueryExplain"
+            | "MineCluster"
+            | "MineAnomaly"
+            | "MineClassifyFit"
+            | "MineClassifyPredict"
+            | "MineReduce"
+    ) {
+        codes.insert("INLINE_SOURCE_FORBIDDEN");
     }
     // MEDULLA-FEDERATED-QUERY-R081.103.5: every method that reads the points of a series.
     if matches!(

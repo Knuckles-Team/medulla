@@ -218,7 +218,14 @@ pub(crate) fn apply_crossmodal_measurements(
     Ok(())
 }
 
-/// The blob-ref and vector projections of one graph member.
+/// The refusal of staged content whose node is missing when the transaction commits. It names the
+/// position and not the id: a node the caller cannot read answers as a missing one.
+fn names_no_node(kind: &str, position: usize) -> String {
+    format!("INVALID_ARGUMENT: staged {kind} {position} names a node that does not exist")
+}
+
+/// The blob-ref and vector projections of one graph member. Content is only ever written to a
+/// node the graph holds after the graph rows of the same transaction are applied.
 ///
 /// Each modality opens the graph tables it needs and lets them fall out of
 /// scope again, so the phase that follows -- the lane-link validation, which
@@ -237,13 +244,22 @@ pub(crate) fn apply_crossmodal_blob_and_vector_rows(
         let native_work_items =
             member.open_scoped_table(work_item_capability::NATIVE_WORK_ITEMS)?;
         let records = write.record_writes(graph);
-        for (node_id, _) in blob_refs {
+        for (position, (node_id, _)) in blob_refs.iter().enumerate() {
             // A blob reference is a property of the node it is written on.
-            sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))?;
+            if !sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))? {
+                return Err(names_no_node("blob reference", position));
+            }
         }
         apply_crossmodal_blob_refs(graph, blob_refs, &mut nodes, &native_work_items, crypto)?;
     }
     if !vectors.is_empty() {
+        let nodes = member.open_scoped_table(NODES)?;
+        for (position, (node_id, _)) in vectors.iter().enumerate() {
+            if nodes.get((graph, node_id.as_str()))?.is_none() {
+                return Err(names_no_node("vector", position));
+            }
+        }
+        drop(nodes);
         let mut semantic = member.open_scoped_table(SEMANTIC)?;
         apply_crossmodal_vectors(graph, vectors, &mut semantic, crypto)?;
     }
@@ -317,30 +333,39 @@ pub(crate) fn apply_crossmodal_methods(
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] audit_tail: &mut AuditTailCache,
 ) -> Result<(), String> {
-    let mut tables = GraphRowTables::open(write.graph(graph)?)?;
-    if crossmodal_has_clear_or_delete(methods) {
-        work_item_capability::clear_graph_rows_with_native(
-            write,
-            graph,
-            &mut tables.native_work_items,
-        )?;
-    }
-    for method in methods {
-        apply_method_rows(
-            graph,
-            method,
-            &mut tables,
-            crypto,
-            write.record_writes(graph),
-        )?;
-        #[cfg(feature = "security")]
-        append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
+    let clears = crossmodal_has_clear_or_delete(methods);
+    // One set of table handles per part, as in `apply_graph_methods`: a delete empties every
+    // table, and `redb` refuses a second open of a live one.
+    for (at, part) in methods.split_inclusive(is_delete).enumerate() {
+        let mut tables = GraphRowTables::open(write.graph(graph)?)?;
+        if clears && at == 0 {
+            work_item_capability::clear_graph_rows_with_native(
+                write,
+                graph,
+                &mut tables.native_work_items,
+            )?;
+        }
+        for method in part {
+            apply_method_rows(
+                graph,
+                method,
+                &mut tables,
+                crypto,
+                write.record_writes(graph),
+            )?;
+            #[cfg(feature = "security")]
+            append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
+        }
+        drop(tables);
+        if part.last().is_some_and(is_delete) {
+            graph_scope_rows::empty_deleted_graph(write, graph)?;
+        }
     }
     Ok(())
 }
 
 /// Close one cross-modal write-set: re-validate the lane policy against the
-/// FINAL image, land the measurements on the control member, and backfill the
+/// FINAL image, land the measurements on the control member, and settle the
 /// graph's catalog row.
 ///
 /// The lane check runs against the post-projection image, not only the
@@ -349,12 +374,12 @@ pub(crate) fn apply_crossmodal_methods(
 pub(crate) fn finalize_crossmodal_commit(
     write: &ShardWrite<'_>,
     graph: &str,
-    measurements: &[medulla_store::MeasurementBatch],
+    staged: CrossModalStaged<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     development_lane::validate_current_lane_links_in_wtx(write, graph, crypto)?;
-    apply_crossmodal_measurements(write, measurements)?;
-    backfill_graph_meta_row(write, graph)
+    apply_crossmodal_measurements(write, staged.measurements)?;
+    settle_graph_meta_row(write, graph, staged.methods)
 }
 
 /// Every row one cross-modal write-set stages, in order, on one already-admitted
@@ -385,7 +410,7 @@ pub(crate) fn apply_crossmodal_body(
         development_lane::validate_current_lane_links_in_wtx(write, graph, crypto)?;
     }
     apply_crossmodal_blob_and_vector_rows(write, graph, staged.vectors, staged.blob_refs, crypto)?;
-    finalize_crossmodal_commit(write, graph, staged.measurements, crypto)
+    finalize_crossmodal_commit(write, graph, staged, crypto)
 }
 
 /// Everything one cross-modal commit stages, bundled so [`commit_crossmodal`]
