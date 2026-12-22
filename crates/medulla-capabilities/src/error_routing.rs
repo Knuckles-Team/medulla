@@ -2327,10 +2327,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "SubmitWorkItems",
         &[
             "DELEGATION_INVALID",
+            "WORK_ITEM_KIND_UNKNOWN",
             "WORKFLOW_IDENTITY_UNKNOWN",
             "WORKFLOW_UNAUTHORIZED",
         ],
     ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R766: the work item of a gap has a kind of the registry.
+    ("GapUpsert", &["WORK_ITEM_KIND_UNKNOWN"]),
     // MEDULLA-IDENTITY-R742: a reclaim of an item whose agent-run delegation has lapsed.
     (
         "ClaimWorkItem",
@@ -3751,6 +3754,17 @@ pub fn method_allows_error(method: &str, code: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::method_allows_error;
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766
+    #[test]
+    fn each_way_to_submit_work_refuses_an_unknown_kind_by_name() {
+        for method in ["SubmitWorkItem", "SubmitWorkItems", "GapUpsert"] {
+            assert!(
+                method_allows_error(method, "WORK_ITEM_KIND_UNKNOWN"),
+                "{method} answers INTERNAL"
+            );
+        }
+    }
 
     // spec: MEDULLA-ORCH-VOCAB-R811.8
 
