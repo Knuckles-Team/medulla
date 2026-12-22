@@ -122,8 +122,13 @@ impl OccLog {
                 footprint.snapshot_seq, self.history
             ));
         }
-        let ring: Vec<CommittedWrites> = state.ring.iter().cloned().collect();
-        footprint.validate(&ring).map_err(|conflict| {
+        // The ring is ordered by sequence: walk back from the latest commit and stop at the snapshot.
+        let later = state
+            .ring
+            .iter()
+            .rev()
+            .take_while(|commit| commit.commit_seq > footprint.snapshot_seq);
+        footprint.validate(later).map_err(|conflict| {
             let keys: Vec<String> = conflict
                 .keys
                 .iter()

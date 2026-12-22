@@ -102,10 +102,13 @@ pub fn disjoint(a: &TxnFootprint, b: &TxnFootprint) -> bool {
 impl TxnFootprint {
     /// Validate against `committed`: refuse with every footprint key that a
     /// commit after `snapshot_seq` wrote.
-    pub fn validate(&self, committed: &[CommittedWrites]) -> Result<(), TxnConflict> {
+    pub fn validate<'a>(
+        &self,
+        committed: impl IntoIterator<Item = &'a CommittedWrites>,
+    ) -> Result<(), TxnConflict> {
         let mut keys: Vec<KeyRange> = Vec::new();
         for commit in committed
-            .iter()
+            .into_iter()
             .filter(|c| c.commit_seq > self.snapshot_seq)
         {
             for key in touched(self) {
