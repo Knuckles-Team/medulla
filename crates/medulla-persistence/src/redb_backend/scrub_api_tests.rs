@@ -15,19 +15,31 @@ const GRAPH: &str = "scrub_backend_graph";
 const CORRUPT: &str = "n2";
 
 fn node(id: &str) -> Method {
-    let properties_msgpack = if id == CORRUPT {
-        // Sealed framing with no configured key: unreadable, and nothing on
-        // the write path opens it.
-        let mut blob = vec![0xE6];
-        blob.extend_from_slice(&[0u8; 40]);
-        blob
-    } else {
-        rmp_serde::to_vec_named(&serde_json::json!({ "id": id })).expect("encode node")
-    };
     Method::AddNode {
         node_id: id.to_string(),
-        properties_msgpack,
+        properties_msgpack: payload(id),
     }
+}
+
+fn payload(id: &str) -> Vec<u8> {
+    rmp_serde::to_vec_named(&serde_json::json!({ "id": id })).expect("encode node")
+}
+
+/// Store the row of `CORRUPT` under a data key that the backend does not hold.
+#[cfg(feature = "security")]
+fn plant_unreadable_row(backend: &RedbBackend) {
+    let cipher = medulla_kernel::crypto::ValueCipher::from_key_material(b"a-lost-key");
+    let shard = backend.shards[0].shard.upgrade().expect("the open shard");
+    medulla_store_apply::redb_store::checkpoint::restore_graph_rows(
+        &shard,
+        GRAPH,
+        &[(CORRUPT.to_string(), payload(CORRUPT))],
+        &[],
+        &[],
+        0,
+        medulla_store::redb_store::DurableCrypto::new(Some(&cipher)),
+    )
+    .expect("the row is stored under its own key");
 }
 
 async fn step(backend: &RedbBackend) -> (u64, Vec<NodeUnreadable>, ScrubCursor) {
@@ -52,11 +64,12 @@ async fn scrub_cursor_survives_reopen_and_the_walk_skips_nothing() {
     let dir_s = dir.to_string_lossy().to_string();
     let backend =
         RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 64, 1, &no_key).expect("open");
-    for id in ["n0", "n1", "n2", "n3", "n4"] {
+    plant_unreadable_row(&backend);
+    for id in ["n0", "n1", "n3", "n4"] {
         backend
             .record_durable(GRAPH, &node(id))
             .await
-            .expect("an unreadable payload still commits");
+            .expect("a readable payload commits");
     }
     let finding = NodeUnreadable::new(GRAPH, CORRUPT, UnsealFailure::SealedWithoutKey);
 

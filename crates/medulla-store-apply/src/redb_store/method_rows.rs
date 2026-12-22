@@ -85,7 +85,7 @@ pub fn apply_method_rows_ref(
             node_id,
             properties_msgpack,
         } => {
-            let blob = crypto.seal(properties_msgpack);
+            let blob = crypto.seal_node(node_id, properties_msgpack)?;
             nodes
                 .insert((graph, node_id.as_str()), blob.as_ref())
                 .map_err(|e| e.to_string())?;

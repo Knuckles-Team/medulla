@@ -15,7 +15,7 @@ const CORRUPT: &str = "n2";
 
 /// A blob with sealed framing (magic byte + nonce room) in a deployment with
 /// no data key: exactly what an at-rest-encrypted row looks like after its
-/// key is lost. No capability refuses writing it, and every reader must.
+/// key is lost. No write of such a store stores it, and every reader refuses it.
 fn sealed_without_key() -> Vec<u8> {
     let mut blob = vec![0xE6];
     blob.extend_from_slice(&[0u8; 40]);
@@ -23,19 +23,38 @@ fn sealed_without_key() -> Vec<u8> {
 }
 
 fn payload(id: &str) -> Vec<u8> {
-    if id == CORRUPT {
-        return sealed_without_key();
-    }
     rmp_serde::to_vec_named(&serde_json::json!({ "id": id })).expect("encode node")
 }
 
 /// A shard holding `GRAPH` with five nodes, one of them unreadable.
+#[cfg(feature = "security")]
 fn planted_shard(tag: &str) -> (Shard, std::path::PathBuf) {
     let path = temp_path("medulla-scrub", tag);
     let shard = Shard::open(&path).expect("open scrub shard");
-    let nodes = NODE_IDS.map(|id| (id, payload(id)));
+    plant_unreadable_row(&shard);
+    let nodes: Vec<_> = NODE_IDS
+        .into_iter()
+        .filter(|id| *id != CORRUPT)
+        .map(|id| (id, payload(id)))
+        .collect();
     commit_nodes(&shard, &nodes, &format!("scrub-plant-{tag}"));
     (shard, path)
+}
+
+/// Store the row of `CORRUPT` under a data key that no reader of the test holds.
+#[cfg(feature = "security")]
+fn plant_unreadable_row(shard: &Shard) {
+    let cipher = medulla_kernel::crypto::ValueCipher::from_key_material(b"a-lost-key");
+    crate::redb_store::checkpoint::restore_graph_rows(
+        shard,
+        GRAPH,
+        &[(CORRUPT.to_string(), payload(CORRUPT))],
+        &[],
+        &[],
+        0,
+        DurableCrypto::new(Some(&cipher)),
+    )
+    .expect("the row is stored under its own key");
 }
 
 /// Commit `nodes` to `GRAPH` in a store without a data key.
@@ -63,7 +82,7 @@ fn commit_nodes(shard: &Shard, nodes: &[(&str, Vec<u8>)], drain_id: &str) {
         #[cfg(feature = "security")]
         &mut medulla_store::redb_store::AuditTailCache::new(),
     )
-    .expect("an unreadable payload commits: nothing on the write path opens it");
+    .expect("every payload is one the store opens again");
 }
 
 /// A served media row is sealed by the media runtime. A store without a data key gives it back as
