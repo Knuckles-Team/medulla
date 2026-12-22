@@ -617,7 +617,8 @@ pub fn run_after_commit(
     let rows = committed_rows(index);
     let mut facts = committed_facts(index, &item.index_digest)?;
     // Only structurally changed files re-enter enrichment (MEDULLA-REPO-INGEST-R603.3).
-    let current = fingerprint::file_fingerprints(&rows);
+    let files = fingerprint::file_fingerprints(&rows);
+    let current: Vec<_> = files.iter().map(|file| file.print.clone()).collect();
     let mut stored_prints = BTreeMap::new();
     for print in &current {
         let node_id =
@@ -626,17 +627,21 @@ pub fn run_after_commit(
             stored_prints.insert(print.path.clone(), stored_print);
         }
     }
-    let (reindex, file_report) =
-        medulla_enrich::fingerprint::plan_reindex(&stored_prints, &current, &[]);
+    let (_, file_report) = medulla_enrich::fingerprint::plan_reindex(&stored_prints, &current, &[]);
     // The classify decision per file, one line each (MEDULLA-REPO-INGEST-R603.3).
     // The evidence gap this closes: a cosmetic edit was observed re-entering
     // enrichment as Structural with nothing in the logs saying which side
     // diverged — the stored fingerprint the comparison read, or the structure
     // hash the committed rows compute. INFO level because the runs log at INFO;
     // one bounded line per committed file per run.
-    for fingerprint in &current {
+    let mut reindexed: BTreeSet<&str> = BTreeSet::new();
+    for file in &files {
+        let fingerprint = &file.print;
         let stored_print = stored_prints.get(&fingerprint.path);
         let (level, _) = medulla_enrich::fingerprint::classify(stored_print, fingerprint);
+        if level == medulla_enrich::fingerprint::ChangeLevel::Structural {
+            reindexed.insert(file.unit.as_str());
+        }
         tracing::info!(
             path = fingerprint.path.as_str(),
             level = ?level,
@@ -650,7 +655,6 @@ pub fn run_after_commit(
             "repository enrichment file classification"
         );
     }
-    let reindexed: BTreeSet<&str> = reindex.iter().map(Id::as_str).collect();
     let mut dropped: BTreeSet<Id> = BTreeSet::new();
     facts.input.entities.retain(|(entity, _)| {
         let keep = reindexed.contains(entity.path.as_str());
@@ -671,7 +675,9 @@ pub fn run_after_commit(
         medulla_enrich::code::enrich_repository(&facts.input, &TestQualityThresholds::default())
             .map_err(|error| error.to_string())?;
     let mut methods = lower_output(item, &facts, &output, &report, &file_report, stored)?;
-    for print in &current {
+    // Two refs may bind one path to two blobs; a path keeps one stored fingerprint.
+    let by_path: BTreeMap<&Id, _> = current.iter().map(|print| (&print.path, print)).collect();
+    for print in by_path.into_values() {
         methods.push(fingerprint::fingerprint_method(
             &item.scope.repository_id,
             print,

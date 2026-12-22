@@ -5,6 +5,8 @@
 
 // MEDULLA-SDLC-R014.1 — deterministic spec-artifact parser; no feature gate.
 pub mod spec_artifacts;
+// CONCEPT:EH-280 — the name a blob is parsed under; no feature gate, its readers have none.
+pub mod blob_unit;
 
 #[cfg(feature = "ast")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
