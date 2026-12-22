@@ -993,11 +993,35 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             &first_result,
         )
         .with_identity(&first_identity)
+        .with_owner(Some("agent-that-ran-the-job"))
         .with_attempt_nonce(Some(Nonce::from_bytes([15; 32]))),
     )
     .await
     .expect("same-key retry returns the first receipt after pointer movement");
     assert!(replay_after_pointer_move.replayed);
+    let for_another_owner = commit_program_promotion(
+        ProgramPromotionRequest::new(
+            Some(&persistence),
+            &core,
+            medulla_server_mutation::mutation_batch::CommitOrigin {
+                request_id: 5,
+                principal: Some("program-worker"),
+            },
+            "program-graph",
+            "program-promotion-one",
+            actual_claim_methods.clone(),
+            &first_result,
+        )
+        .with_identity(&first_identity)
+        .with_owner(Some("another-agent"))
+        .with_attempt_nonce(Some(Nonce::from_bytes([0x5a; 32]))),
+    )
+    .await
+    .expect_err("the same key for another owner is another operation");
+    assert!(
+        for_another_owner.contains("IDEMPOTENCY_CONFLICT"),
+        "{for_another_owner}"
+    );
 
     let fname = medulla_kernel::persist::sanitize("program-graph");
     let before_failed = persistence
