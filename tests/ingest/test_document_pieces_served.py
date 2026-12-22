@@ -13,8 +13,10 @@ from typing import Any
 import pytest
 from conftest import register_commons_agents
 
-from medulla.client import MedullaClient
+from medulla.client import EngineResponseError, MedullaClient
 
+from .test_fact_grounding_served import _batch as _facts_batch
+from .test_fact_grounding_served import _fact
 from .test_source_governance_served import HOLDER, _connect, _governed, _record
 from .test_source_stream_versions_served import (
     STREAM,
@@ -105,6 +107,60 @@ async def test_the_pieces_of_a_marked_document_need_its_marking() -> None:
         await _submit(client, _governed(connector, 3, 2, [marked]), "marked")
         assert await _told(client) == ""
         assert await _told(holder) == text
+    finally:
+        await holder.close()
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_no_facts_are_kept_of_a_marked_document() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    holder = await _connect(graph, HOLDER)
+    text = "Ada wrote Note G in the lighthouse."
+
+    async def derived() -> set[str]:
+        labels = ("DocumentChunk", "DocumentSection", "CandidateClaim", "ChunkFacts")
+        return {
+            node_id
+            for label in (*labels, "DocumentEnrichment", "KnowledgeAtom")
+            for node_id, _ in await holder.nodes.list_by_label(label, 0)
+            if "chunk" not in (await holder.nodes.properties(node_id) or {})
+        }
+
+    def facts(page: int, source: str, **more: Any) -> dict[str, Any]:
+        fact = _fact("Ada", "wrote", "Note G", 0, 16)
+        fact["evidence"]["source_ref"] = source
+        return {**_facts_batch(connector, page, [fact]), **more}
+
+    async def enrich(caller: MedullaClient, document_id: str) -> Any:
+        request = {"document_id": document_id, "max_chunk_bytes": 600}
+        return await caller._send("EnrichDocument", {"request": request})
+
+    try:
+        opened = _text(connector, text, access_public=False)
+        await _submit(client, _governed(connector, 2, None, [opened]), "open")
+        ((document_id, _),) = await client.nodes.list_by_label("Document", 0)
+        assert await derived() == set()
+        (chunk_id, *_) = (await enrich(client, document_id))["chunk_ids"]
+        before = facts(1, document_id, source_chunk=chunk_id)
+        first = await _submit(client, before, "facts")
+        assert (first.facts.created, first.facts.marked_document) == (1, 0)
+        assert len(await derived()) >= 5
+
+        # The marking takes away what was derived before it.
+        marked = _text(connector, text, access_public=False, access_markings=["pii"])
+        await _submit(client, _governed(connector, 3, 2, [marked]), "marked")
+        assert await derived() == set()
+
+        # Nothing is derived afterwards, and the answer counts it.
+        for page, source in enumerate((document_id, f"{document_id}#0-16"), start=2):
+            later = await _submit(client, facts(page, source), f"later-{page}")
+            assert (later.facts.created, later.facts.marked_document) == (0, 1)
+        with pytest.raises(EngineResponseError, match="ENRICHMENT_UNAVAILABLE"):
+            await enrich(holder, document_id)
+        assert await derived() == set()
     finally:
         await holder.close()
         await _close(client, graph)

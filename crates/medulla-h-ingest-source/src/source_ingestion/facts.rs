@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use sha2::{Digest as _, Sha256};
 
 use super::ontology_admission;
+use medulla_graph_core::{graph::GraphCore, row_markings};
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, CandidateClaim, CandidateVerdict, EvidenceSpan, ExtractedFact,
@@ -736,6 +737,57 @@ pub fn supersede_removed_chunks(
         supersede_claim(tenant, claim_id, stored, remaining, &[], &mut admission)?;
     }
     Ok(admission.methods)
+}
+
+/// Take out of `decoded` every fact that was read from a document with markings, and return how
+/// many there were. A fact would state the content of the document without its markings
+/// (MEDULLA-IDENTITY-R944).
+pub fn leave_out_marked(
+    core: &GraphCore,
+    decoded: &mut DecodedFacts,
+    chunk: Option<&HeldChunk>,
+) -> u64 {
+    let marked = |id: &str| row_markings::is_marked(core, id);
+    let all = chunk.is_some_and(|chunk| marked(&chunk.chunk_id) || marked(&chunk.document_id));
+    let facts = &mut decoded.batch.facts;
+    let before = facts.len();
+    facts.retain(|fact| {
+        let source = fact.evidence.source_ref.as_str();
+        let row = source.split_once('#').map_or(source, |(row, _)| row);
+        !(all || marked(source) || marked(row))
+    });
+    (before - facts.len()) as u64
+}
+
+/// The writes that remove what was derived from the document `node_id`: its chunks, its sections,
+/// the records of its enrichment, and the facts read from its chunks. What a person derived under
+/// the own name is that person's row and stays.
+pub fn remove_derived(
+    core: &GraphCore,
+    tenant: &str,
+    node_id: &str,
+) -> Result<Vec<Method>, String> {
+    let read = |id: &str| {
+        let row = core.get_node_properties(id)?;
+        medulla_types::msgpack::decode_property_value(&row).ok()
+    };
+    let mut derived = core.get_predecessors(node_id).unwrap_or_default();
+    derived.extend(core.get_successors(node_id).unwrap_or_default());
+    derived.sort_unstable();
+    derived.dedup();
+    derived.retain(|id| {
+        read(id).is_some_and(|row| {
+            row.get("document_id").and_then(|id| id.as_str()) == Some(node_id)
+                && row.get("_owner_id").or(row.get("_owner")).is_none()
+        })
+    });
+    let mut methods = supersede_removed_chunks(tenant, &derived, &read)?;
+    methods.extend(
+        derived
+            .into_iter()
+            .map(|node_id| Method::RemoveNode { node_id }),
+    );
+    Ok(methods)
 }
 
 /// Record the claims the chunk now grounds and supersede the claims an earlier extraction
