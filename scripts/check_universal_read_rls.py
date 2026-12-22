@@ -98,6 +98,41 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(f"graph read-RLS architecture gate failed: {message}")
 
 
+# What follows a failed owner comparison: count it, then return the one answer.
+_NOT_OF_CALLER = (
+    r"\s*\{\s*medulla_kernel::metrics::process\(\)\.access_denied\(\);"
+    r"\s*return Err\(Response::err\(\s*req_id,"
+    r"\s*(?:medulla_server_auth::access::)?TRANSACTION_NOT_OF_CALLER,?\s*\)\);\s*\}"
+)
+
+
+def transaction_ids_are_no_credentials(txn: str, query: str, access: str) -> bool:
+    """Whether each way to an open transaction compares its owner with the caller.
+
+    The three ways are the staging methods, the commit and a read in a transaction.
+    """
+
+    def compared(source: str, condition: str) -> bool:
+        return re.search(re.escape(condition) + _NOT_OF_CALLER, source) is not None
+
+    return all(
+        (
+            compared(txn, "if entry.value().lock().agent != txn_owner"),
+            compared(
+                txn,
+                "if txn.tenant_scope != authority.tenant_scope() "
+                "|| txn.agent != authority.owner_scope()",
+            ),
+            compared(query, "if guard.agent != expected_owner"),
+            re.search(
+                r'pub const TRANSACTION_NOT_OF_CALLER: &str =\s*"ACCESS_DENIED: ',
+                access,
+            )
+            is not None,
+        )
+    )
+
+
 def _method_enum_body(protocol: str) -> str:
     marker = "pub enum Method {"
     start = protocol.find(marker)
@@ -844,11 +879,12 @@ def main() -> None:
     require(
         all(
             (
-                "ACCESS_DENIED: transaction is not owned by caller" in txn,
+                transaction_ids_are_no_credentials(
+                    txn, query, read("crates/medulla-server-auth/src/access.rs")
+                ),
                 "carrier_authority.owner_scope()" in txn,
                 'caller.unwrap_or("")' not in txn,
                 "transaction recovery requires a verified actor" in txn,
-                "ACCESS_DENIED: transaction is not owned by caller" in query,
                 "GraphReadAuthority::carrier" in query,
                 txn.count("read_authority.project_core(&core)") >= 3,
                 "construct_view_to_methods" in txn,
