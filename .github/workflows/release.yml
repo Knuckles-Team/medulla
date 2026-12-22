@@ -21,47 +21,42 @@ env:
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
 jobs:
-  crate:
-    name: crate ${{ matrix.crate }}
-    if: inputs.mode == 'crate'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 350
+  kill:
+    name: hard kill ${{ matrix.name }}
+    if: inputs.mode == 'kill'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        crate: [medulla-protocol-types, medulla-storage-recovery, medulla-storage]
-    env:
-      CRATE: ${{ matrix.crate }}
+        include:
+        - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc}
+        - {name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: ./.github/actions/pinned-rust-toolchain
-    - name: Compile one crate with one setting changed at a time
+    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      with:
+        python-version-file: .python-version
+    - name: Take the wheel of an earlier manual run
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: wheel-${{ matrix.name }}
+        path: dist
+        run-id: 48540875498
+        github-token: ${{ github.token }}
+    - name: Start, write, kill, start, read
       shell: bash
+      env:
+        MEDULLA_WHEEL_TARGET: ${{ matrix.target }}
+        START_PROOF: ${{ runner.temp }}/start-proof/wheel-${{ matrix.name }}.json
       run: |
-        set -uo pipefail
-        python scripts/release_dependency_closure.py
-        features=""
-        [ "$CRATE" != medulla-protocol-types ] || features="--features wire-complete"
-        key="profile.release.package.$CRATE"
-        cargo build --release -p "$CRATE" $features --quiet || exit 1
-        measure() { # name, cargo --config settings
-          local name=$1; shift; local args=()
-          for item in "$@"; do args+=(--config "$key.$item"); done
-          cargo clean --release -p "$CRATE" --quiet
-          /usr/bin/time -o time.txt -f '%e %M' cargo rustc --release -p "$CRATE" --lib $features "${args[@]}" --quiet -- ${EXTRA:-} 2> "log-$name.txt" || { tail -20 "log-$name.txt"; return; }
-          read -r seconds peak < time.txt
-          size=$(du -k $(ls -t target/release/deps/lib${CRATE//-/_}-*.rlib | head -1) | cut -f1)
-          echo "RESULT $CRATE $name seconds=$seconds peak_mb=$((peak/1024)) rlib_kb=$size" | tee -a "$GITHUB_STEP_SUMMARY"
-        }
-        measure as-released
-        measure units-4 codegen-units=4
-        measure units-16 codegen-units=16
-        measure opt-2 opt-level=2
-        measure opt-s 'opt-level="s"'
-        RUSTC_BOOTSTRAP=1 EXTRA="-Ztime-passes" measure passes
-        grep -E '^time:' log-passes.txt | sort -k2 -rn | head -25
+        bash scripts/release_wheel_smoke.sh
+        cat "$START_PROOF"
   probe:
     timeout-minutes: 360
     name: probe ${{ matrix.runner }}

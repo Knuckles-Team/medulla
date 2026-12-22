@@ -83,3 +83,9 @@ esac
 #     exited at startup. This runs on every platform leg before its publish step; -I keeps
 #     the working directory off sys.path so the installed wheel is what is tested.
 python -I "$roundtrip"
+# (7) The same after a hard kill. A release leg sets START_PROOF: the file then says which
+#     wheel, by digest, started, wrote, was killed, started again and read
+#     (MEDULLA-CONTRACT-R070.13).
+subject="$wheel"
+if command -v cygpath >/dev/null 2>&1; then subject="$(cygpath -w "$subject")"; fi
+python -I "$roundtrip" --hard-kill ${START_PROOF:+--proof "$START_PROOF" --subject "$subject"}
