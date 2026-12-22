@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import _last_release_records as records
 import conftest as suite
 import msgpack
 from _decision_resident_fixture import job_requests, publication, publish
@@ -1096,6 +1097,7 @@ KINDS = (
     "queries",
     "decisions",
     "tables",
+    *records.KINDS,
 )
 
 
@@ -1119,9 +1121,10 @@ def _bootstrap(sock: str) -> None:
 
 
 async def _run(verb: str, stage: Stage) -> None:
+    stages = {**vars(records), **globals()}
     try:
         for kind in KINDS:
-            await globals()[f"{verb}_{kind}"](stage)
+            await stages[f"{verb}_{kind}"](stage)
     finally:
         await stage.close()
 

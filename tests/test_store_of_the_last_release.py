@@ -43,6 +43,8 @@ NOTHING = {
     "read memory 3",
     "read value c",
     "read mine of agent:proposer",
+    "read graph as agent:stranger",
+    "read workflow 2",
 }
 # The reads that the change stage changes.
 CHANGED = {
@@ -67,6 +69,15 @@ CHANGED = {
     "read triples",
     "read chart",
     "read numbered",
+    "read rights",
+    "read graph as agent:reader",
+    "read profile",
+    "read profiles",
+    "read schedule once",
+    "read schedules",
+    "read branch",
+    "read claim",
+    "read workflow 2",
 }
 # The documented differences per release, as `read name: path`.
 DIFFERENCES: dict[str, set[str]] = {

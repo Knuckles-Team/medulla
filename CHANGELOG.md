@@ -335,6 +335,9 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - A `PolicyEvolution` evaluation that 3.3.5 stored cannot be read and supports no promotion: it
   does not say who graded it. The read is refused with `POLICY_RECORD_TAMPERED` and says so. Commit
   the evaluation again with the 3.3.6 client. The other policy records stay readable.
+- 3.3.5 did not store whether a recorded run succeeded. A run whose receipt counts at least one
+  positive or negative reads as successful. Any other earlier run reads as not successful, and a
+  session note for it is refused with `NOTE_RUN_NOT_SUCCESSFUL`; record it under a new `run_id`.
 - A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
   is refused with `IDEMPOTENCY_CONFLICT`.
 - A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
