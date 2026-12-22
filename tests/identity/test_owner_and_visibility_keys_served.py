@@ -287,13 +287,20 @@ def test_a_person_keeps_control_of_the_schedule_it_made(people: People) -> None:
 
 
 def test_nobody_stores_a_schedule_in_the_name_of_another_person(people: People) -> None:
-    body = {"name": "x", "tenant": "tenant:test", "originator": people.names["owner"]}
-    row = {"type": "Schedule", "name": "x", "schedule_body": json.dumps(body)}
-    for way in ("add", "add_node", "upsert_node"):
-        node = people.id()
-        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
-            _write(people.clients["b"], way, node, row)
-        assert people.system.nodes.properties(node) is None
+    owner, writer = people.names["owner"], people.names["b"]
+    # The second one names the writer as its agent, and somebody else as its owner.
+    for named in (
+        {"originator": owner},
+        {"originator": writer, "owner": owner},
+        {"originator": "", "owner": owner},
+    ):
+        body = {"name": "x", "tenant": "tenant:test", **named}
+        row = {"type": "Schedule", "name": "x", "schedule_body": json.dumps(body)}
+        for way in ("add", "add_node", "upsert_node"):
+            node = people.id()
+            with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+                _write(people.clients["b"], way, node, row)
+            assert people.system.nodes.properties(node) is None
 
 
 def test_every_person_records_its_own_failed_run(people: People) -> None:

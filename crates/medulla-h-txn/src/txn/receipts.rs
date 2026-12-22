@@ -747,6 +747,7 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
     let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
         isolation: &s.isolation,
         agent,
+        principal: None,
         tenant: &txn.tenant_scope,
         // A buffered transaction carries no scope of its request, so it holds no marking and
         // writes no marked row.
@@ -930,6 +931,7 @@ pub(super) fn refuse_txn_rows(
     let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
         isolation: &s.isolation,
         agent,
+        principal: None,
         tenant: &txn.tenant_scope,
         // A buffered transaction carries no scope of its request, so it holds no marking and
         // writes no marked row.
