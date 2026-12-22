@@ -19,7 +19,8 @@
 //! Every upgrade is one atomic commit, and an interrupted upgrade leaves the
 //! file in its previous layout. A resumed run therefore classifies every store
 //! again and continues; a store that an earlier run upgraded is current and is
-//! not written again.
+//! not written again. A store that an earlier run checked is not checked with
+//! the others again ([`Remembered`]), so every restart makes progress.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -33,7 +34,11 @@ use serde::{Deserialize, Serialize};
 
 use super::check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
 use super::discover::{discover, StoreFile};
-use super::{apply_upgrade, existing_directory, ApplyOptions, Staging, StoreReport, StoreStatus};
+use super::progress::told;
+use super::remembered::Remembered;
+use super::{
+    admit, apply_upgrade, existing_directory, ApplyOptions, Staging, StoreReport, StoreStatus,
+};
 use super::{DEFAULT_STAGING_DIRECTORY, STAGING_SCRATCH_DIRECTORY};
 
 /// The switch. Unset or `true` turns automatic migration on.
@@ -228,6 +233,8 @@ pub fn migrate_on_open(
 pub(super) enum Step {
     /// A store that was not closed cleanly is recovered.
     Recovered,
+    /// One store that waits for an upgrade passed its check.
+    CheckedOne,
     /// Every store is checked and none has a problem; none is upgraded.
     Checked,
     /// The journal names every pending store.
@@ -277,7 +284,14 @@ pub(super) fn migrate_with(
     }
     let stores = discover(&data_dir).map_err(failed)?;
     let staging = Staging::new(&data_dir, &options);
-    let checked = check_stores(&stores, &staging, &mut migration, &mut after);
+    let mut remembered = Remembered::read(&data_dir.join(DEFAULT_STAGING_DIRECTORY));
+    let checked = check_stores(
+        &stores,
+        &staging,
+        &mut migration,
+        &mut remembered,
+        &mut after,
+    );
     let ControlFlow::Continue(checked) = checked else {
         return Ok(migration);
     };
@@ -289,6 +303,7 @@ pub(super) fn migrate_with(
             refused.blocks_startup = true;
         }
         drop(checked);
+        remembered.forget();
         staging.remove_if_empty();
         finish(&migration);
         return Ok(migration);
@@ -299,7 +314,8 @@ pub(super) fn migrate_with(
     let pending: Vec<_> = checked
         .into_iter()
         .filter_map(|(store, finding)| match finding {
-            Finding::Admitted(upgrade, inspected) => Some((store, upgrade, inspected)),
+            Finding::Admitted(upgrade, inspected) => Some((store, upgrade, Some(inspected))),
+            Finding::Remembered(upgrade) => Some((store, upgrade, None)),
             _ => None,
         })
         .collect();
@@ -325,7 +341,18 @@ pub(super) fn migrate_with(
         "store migration: journal written; migrating stores"
     );
     for (index, (store, upgrade, inspected)) in pending.into_iter().enumerate() {
+        let inspected = match inspected {
+            Some(inspected) => inspected,
+            None => told("checking", store, staging.progress, || {
+                admit(store, upgrade, &staging)
+            })
+            .map_err(|detail| AutoMigrationError::Failed {
+                file: store.name.clone(),
+                detail,
+            })?,
+        };
         let report = migrate_store(store, upgrade, inspected, &staging)?;
+        remembered.passed(store);
         migration.stores.push(report);
         if after(Step::Upgraded).is_break() {
             return Ok(migration);
@@ -350,6 +377,7 @@ pub(super) fn migrate_with(
         return Ok(migration);
     }
     clear_journal(&journal_path).map_err(failed)?;
+    remembered.forget();
     medulla_kernel::metrics::process().store_migration_step("journal", "cleared");
     finish(&migration);
     Ok(migration)
@@ -361,6 +389,7 @@ pub(super) fn check_stores<'a>(
     stores: &'a [StoreFile],
     staging: &Staging,
     migration: &mut AutoMigration,
+    remembered: &mut Remembered,
     after: &mut impl FnMut(Step) -> ControlFlow<()>,
 ) -> ControlFlow<(), Vec<(&'a StoreFile, Finding)>> {
     let mut lost = Vec::new();
@@ -387,17 +416,30 @@ pub(super) fn check_stores<'a>(
         }
     }
     check_free_space(&found, staging, migration);
-    let mut checked: Vec<_> = found
-        .into_iter()
-        .map(|(store, format)| (store, check_store(store, format, staging)))
-        .collect();
+    let mut checked = Vec::with_capacity(found.len());
+    for (store, format) in found {
+        let finding = match format {
+            Format::Declared(OwnerStoreFormat::UpgradeAvailable(upgrade))
+                if remembered.holds(store) =>
+            {
+                Finding::Remembered(upgrade)
+            }
+            format => check_store(store, format, staging),
+        };
+        if matches!(finding, Finding::Admitted(..)) {
+            remembered.passed(store);
+            after(Step::CheckedOne)?;
+        }
+        checked.push((store, finding));
+    }
     let waits = checked.iter().any(|(_, finding)| finding.waits());
     for (store, finding) in &mut checked {
         // The receipts of a store with an admitted upgrade are read already, and the ordinary open
         // of a current store reads them. Beside a waiting upgrade that would be too late.
-        if waits && matches!(finding, Finding::Current(..)) {
-            if let Err(refusal) = check_receipts(store, finding, staging) {
-                *finding = refusal;
+        if waits && matches!(finding, Finding::Current(..)) && !remembered.holds(store) {
+            match check_receipts(store, finding, staging) {
+                Ok(_) => remembered.passed(store),
+                Err(refusal) => *finding = refusal,
             }
         }
         if let Finding::Refused(_, error) = finding {
