@@ -294,6 +294,26 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ---
 
+## Upgrade note (3.3.6): stored rows and who reads them
+
+An upgrade changes no stored row, and nobody loses sight of one. The rows below were written by a
+3.3.5 server and read there, then read again after a 3.3.6 server opened the same store. The
+answers are the same in both.
+
+| Written in 3.3.5 by | Writer reads it | Another member | Graph administrator | System |
+| --- | --- | --- | --- | --- |
+| `AddNode` of a member | yes | yes | yes | yes |
+| `AddNode` of a member, `_shared_scope: private` | yes | no | no | yes |
+| Batch update, triples, SPARQL update, Cypher, a transaction, trajectory, summary or consolidated memory of a member | no | no | no | yes |
+| Source ingest of a connector | no | no | no | yes |
+| `AddNode` of the system identity | not applicable | no | no | yes |
+
+New rows differ in the third line: 3.3.6 gives a row its writer as owner on these paths, so its
+writer and the readers of the graph see it. To give an older row an owner, the system identity
+sets `_owner_id` on it with `CompareAndSetNodeFields`.
+
+---
+
 ## Security note: who may hold the engine secret
 
 Whoever holds the engine secret (`GRAPH_SERVICE_AUTH_SECRET`) acts as any principal unless
