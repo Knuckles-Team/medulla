@@ -1,13 +1,13 @@
 //! Generic writers may not forge a node that confers authority (MEDULLA-IDENTITY-R760.4).
 //!
-//! Three kinds of stored row are read as access: a `cat:StewardshipAssignment` node (the
+//! Four kinds of stored row are read as access: a `cat:StewardshipAssignment` node (the
 //! stewardship row rule turns it into read access to the asset it names), a `TenantParent` node
-//! (it lets one tenant read the shared rows of another) and the row keys `_owner_id`,
-//! `_shared_scope` and `_grants` of any node. A write that creates, changes or
+//! (it lets one tenant read the shared rows of another), a `Schedule` node (its jobs run as the
+//! agent it names) and the five row keys [`ACCESS_KEYS`] of any node. A write that creates, changes or
 //! removes an assignment, or changes those keys on a stored row, is judged here against the
 //! CURRENT stored rows, at the same chokepoint and in the same places as the sealed-row guard.
-//! It is allowed only for the owner of the asset the assignment names (the stored
-//! `_owner_id` of that asset), for the owner of the row whose keys change, and for a caller
+//! It is allowed only for the owner of the asset the assignment names, for the owner of the row
+//! whose keys change (its stored `_owner_id`, else its stored `_owner`), and for a caller
 //! that holds the governance admin capability or is `System`. A tenant link has no such owner:
 //! only an administrator or `System` writes one. Creating any other new row is not a
 //! change to an existing one, so a new row may carry any keys.
@@ -22,8 +22,21 @@ use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
 use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
 
-/// The row keys whose change is a change of access.
-pub const ACCESS_KEYS: [&str; 3] = ["_owner_id", "_shared_scope", "_grants"];
+/// The row keys whose change is a change of access: every key the row rule reads.
+pub const ACCESS_KEYS: [&str; 5] = [
+    "_owner_id",
+    "_owner",
+    "_shared_scope",
+    "_grants",
+    "_visibility",
+];
+
+/// The keys that name the owner of a row, in the order the owner is read here.
+const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
+
+/// The label of a stored schedule, and the property that holds its record.
+const SCHEDULE_LABEL: &str = "Schedule";
+const SCHEDULE_BODY: &str = "schedule_body";
 
 pub use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
 
@@ -163,7 +176,7 @@ pub fn refuse_authority_forgery(
             })
             .collect();
         if !changed.is_empty()
-            && owner_of(current.as_ref()) != Some(caller.agent_id)
+            && !owned_by(current.as_ref(), caller.agent_id)
             && !(caller.steward_may_change)(write.node_id(), &changed)
         {
             return denied("only its owner may change its access keys");
@@ -204,11 +217,15 @@ pub fn refuse_forged_stamps(
                 write.node_id()
             ))
         };
-        if row
-            .get("_owner_id")
-            .and_then(|value| value.as_str())
-            .is_some_and(|owner| owner != agent_id)
-        {
+        let foreign = |key: &&str| {
+            row.get(*key).is_some_and(|value| {
+                !value.is_null()
+                    && !value
+                        .as_str()
+                        .is_some_and(|owner| names_agent(owner, agent_id))
+            })
+        };
+        if OWNER_KEYS.iter().any(foreign) {
             return forged("an owner");
         }
         if row
@@ -222,6 +239,74 @@ pub fn refuse_forged_stamps(
         }
     }
     Ok(())
+}
+
+/// Refuse a write of a stored schedule by anyone but its owner, and a schedule that names another
+/// agent or tenant than its writer's (MEDULLA-IDENTITY-R760.4). The jobs of a schedule run as the
+/// agent its record names, so its content is authority like the access keys of a row. A record
+/// that names no agent runs nothing. A privileged caller is not judged.
+pub fn refuse_forged_schedule(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    agent_id: &str,
+    tenant_scope: &str,
+) -> Result<(), String> {
+    let Some(method) = as_written(method, rows)? else {
+        return Ok(());
+    };
+    for write in node_writes(&method)? {
+        let stored = rows.stored(write.node_id())?;
+        let current = stored.as_deref().and_then(decode_row);
+        let after = match stored.as_deref() {
+            Some(stored) => row_after(stored, current.clone(), &write),
+            None => created_row(&write),
+        };
+        if current == after || ![&current, &after].into_iter().flatten().any(is_schedule) {
+            continue;
+        }
+        let denied = |why: &str| {
+            Err(format!(
+                "ACCESS_DENIED: node '{}' runs jobs: {why}",
+                write.node_id()
+            ))
+        };
+        if stored.is_some() && !owned_by(current.as_ref(), agent_id) {
+            return denied("only its owner may change it");
+        }
+        let names_another = |authority: ScheduleAuthority| {
+            !(authority.originator.is_empty() || authority.originator == agent_id)
+                || !medulla_types::tenant_identity::same_tenant(&authority.tenant, tenant_scope)
+        };
+        if after
+            .as_ref()
+            .and_then(schedule_authority)
+            .is_some_and(names_another)
+        {
+            return denied("it names another agent or tenant than its writer's");
+        }
+    }
+    Ok(())
+}
+
+/// Who a stored schedule runs its jobs for.
+#[derive(serde::Deserialize)]
+struct ScheduleAuthority {
+    tenant: String,
+    #[serde(default)]
+    originator: String,
+}
+
+fn is_schedule(row: &Row) -> bool {
+    row.contains_key(SCHEDULE_BODY)
+        && row.get("type").and_then(|v| v.as_str()) == Some(SCHEDULE_LABEL)
+}
+
+/// The authority of a schedule row; `None` for any other row and for a record that does not
+/// decode, which the tick does not run.
+fn schedule_authority(row: &Row) -> Option<ScheduleAuthority> {
+    is_schedule(row)
+        .then(|| serde_json::from_str(row.get(SCHEDULE_BODY)?.as_str()?).ok())
+        .flatten()
 }
 
 type Row = serde_json::Map<String, serde_json::Value>;
@@ -255,14 +340,70 @@ fn assignment_assets(rows: [Option<&Row>; 2]) -> BTreeSet<String> {
 }
 
 fn owner_of(row: Option<&Row>) -> Option<&str> {
-    row?.get("_owner_id")?.as_str()
+    let row = row?;
+    OWNER_KEYS.iter().find_map(|key| row.get(*key))?.as_str()
+}
+
+/// Whether the stored row `blob` names `agent_id` as its owner.
+pub fn row_owned_by(blob: &[u8], agent_id: &str) -> bool {
+    owned_by(decode_row(blob).as_ref(), agent_id)
+}
+
+fn owned_by(row: Option<&Row>, agent_id: &str) -> bool {
+    owner_of(row).is_some_and(|owner| names_agent(owner, agent_id))
+}
+
+/// Whether the stored name `owner` is `agent_id`: the plain id, or the hashed form of the same
+/// id that some records hold.
+pub fn names_agent(owner: &str, agent_id: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    owner == agent_id
+        || owner
+            .strip_prefix("principal:sha256:")
+            .is_some_and(|digest| digest == hex::encode(Sha256::digest(agent_id.as_bytes())))
+}
+
+/// Keep what the stored row of somebody else says about its owner and its visibility in the row
+/// `written` over it (MEDULLA-IDENTITY-R760.4); answers whether `written` changed.
+///
+/// A method of the engine that keeps a shared record names its caller as the `_owner`; the
+/// stored `_owner` stays, and a row that has none gets none. A write that `replaces` the row and
+/// leaves out `_owner` or `_visibility` keeps the stored one. Any other value stays as written,
+/// and [`refuse_authority_forgery`] judges it.
+pub fn keep_stored_access(
+    stored: &[u8],
+    written: &mut Row,
+    agent_id: &str,
+    replaces: bool,
+) -> bool {
+    let Some(row) = decode_row(stored) else {
+        return false;
+    };
+    if owned_by(Some(&row), agent_id) {
+        return false;
+    }
+    let names_itself = written.get("_owner").and_then(|owner| owner.as_str()) == Some(agent_id);
+    if names_itself {
+        written.remove("_owner");
+    }
+    let mut changed = names_itself;
+    for (key, keeps) in [
+        ("_owner", replaces || names_itself),
+        ("_visibility", replaces),
+    ] {
+        if let Some(value) = row.get(key).filter(|_| keeps && !written.contains_key(key)) {
+            written.insert(key.to_string(), value.clone());
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, String> {
     let Some(blob) = rows.stored(asset)? else {
         return Ok(false);
     };
-    Ok(owner_of(decode_row(&blob).as_ref()) == Some(agent_id))
+    Ok(row_owned_by(&blob, agent_id))
 }
 
 #[cfg(test)]
@@ -462,5 +603,143 @@ mod tests {
             updates_msgpack: blob(serde_json::json!({"_owner_id": "sam"})),
         };
         assert!(refuse_authority_forgery(&take, &rows(), steward).is_err());
+    }
+
+    /// The `principal:sha256:` form of `agent`.
+    fn hashed(agent: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = hex::encode(Sha256::digest(agent.as_bytes()));
+        format!("principal:sha256:{digest}")
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn every_key_the_row_rule_reads_is_its_owners_under_both_owner_keys() {
+        let set = |key: &str, value: serde_json::Value| Method::CompareAndSetNodeFields {
+            node_id: "row".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(serde_json::json!({ key: value })),
+        };
+        for owner in [
+            serde_json::json!({"_owner_id": "owner"}),
+            serde_json::json!({"_owner": "owner"}),
+            serde_json::json!({"_owner": hashed("owner")}),
+            // The plain key decides where a row holds both.
+            serde_json::json!({"_owner_id": "owner", "_owner": "mallory"}),
+        ] {
+            let stored = Rows(vec![("row", blob(owner.clone()))]);
+            for key in ACCESS_KEYS {
+                let write = set(key, serde_json::json!("mallory-2"));
+                let judge = |who| refuse_authority_forgery(&write, &stored, caller(who, false));
+                assert!(judge("mallory").is_err(), "{owner} {key}");
+                judge("owner").unwrap();
+            }
+        }
+        // Nobody but an administrator opens a row without an owner.
+        let stored = Rows(vec![("row", blob(serde_json::json!({"text": "x"})))]);
+        let open = set("_visibility", serde_json::json!("public"));
+        assert!(refuse_authority_forgery(&open, &stored, caller("mallory", false)).is_err());
+        refuse_authority_forgery(&open, &stored, caller("root", true)).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[test]
+    fn a_new_row_names_its_writer_or_nobody_as_its_owner() {
+        for key in OWNER_KEYS {
+            for (value, accepted) in [
+                (serde_json::json!("owner"), true),
+                (serde_json::json!(hashed("owner")), true),
+                (serde_json::Value::Null, true),
+                (serde_json::json!("mallory"), false),
+                (serde_json::json!(hashed("mallory")), false),
+                (serde_json::json!(["owner"]), false),
+            ] {
+                let create = Method::AddNode {
+                    node_id: "fresh".into(),
+                    properties_msgpack: blob(serde_json::json!({ key: value.clone() })),
+                };
+                let judged = refuse_forged_stamps(&create, &rows(), "owner", "t", false);
+                assert_eq!(judged.is_ok(), accepted, "{key}: {value}");
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn a_write_over_a_foreign_row_keeps_its_owner_and_visibility() {
+        let kept = |stored: &serde_json::Value, written: serde_json::Value, replaces: bool| {
+            let mut row = written.as_object().unwrap().clone();
+            let changed = keep_stored_access(&blob(stored.clone()), &mut row, "bob", replaces);
+            assert_eq!(changed, serde_json::json!(row) != written);
+            serde_json::json!(row)
+        };
+        let named = |owner: &str| serde_json::json!({"text": "new", "_owner": owner});
+        let plain = serde_json::json!({"text": "new"});
+        let alices = serde_json::json!({"_owner": "alice", "_visibility": "public"});
+        let whole = serde_json::json!({"text": "new", "_owner": "alice", "_visibility": "public"});
+        assert_eq!(kept(&alices, named("bob"), false), named("alice"));
+        assert_eq!(kept(&alices, plain.clone(), false), plain);
+        assert_eq!(kept(&alices, named("bob"), true), whole);
+        assert_eq!(kept(&alices, plain.clone(), true), whole);
+        // A row without an `_owner` does not become its writer's.
+        for unnamed in [
+            serde_json::json!({"text": "x"}),
+            serde_json::json!({"_owner_id": "alice"}),
+            serde_json::json!({"_shared_scope": "org"}),
+        ] {
+            for replaces in [false, true] {
+                assert_eq!(kept(&unnamed, named("bob"), replaces), plain);
+            }
+        }
+        // Any other name stays as written, and so does the writer's own row.
+        assert_eq!(kept(&alices, named("carol"), false), named("carol"));
+        for own in [named("bob"), named(&hashed("bob"))] {
+            assert_eq!(kept(&own, named("bob"), true), named("bob"));
+            assert_eq!(kept(&own, plain.clone(), true), plain);
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn a_schedule_is_written_by_its_owner_and_names_nobody_else() {
+        let schedule = |originator: &str, tenant: &str| {
+            let body = serde_json::json!({"name": "s", "tenant": tenant, "originator": originator});
+            blob(serde_json::json!({
+                "type": "Schedule", "schedule_body": body.to_string(), "_owner": "owner",
+            }))
+        };
+        let put = |id: &str, row: Vec<u8>| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: row,
+        };
+        let stored = Rows(vec![("held", schedule("owner", "t"))]);
+        let judge = |method: &Method, who: &str| refuse_forged_schedule(method, &stored, who, "t");
+        judge(&put("fresh", schedule("mallory", "t")), "mallory").unwrap();
+        judge(&put("fresh", schedule("", "t")), "mallory").unwrap();
+        assert!(judge(&put("fresh", schedule("owner", "t")), "mallory").is_err());
+        assert!(judge(&put("fresh", schedule("mallory", "u")), "mallory").is_err());
+        let pause = Method::CompareAndSetNodeFields {
+            node_id: "held".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(serde_json::json!({"schedule_body": "{}"})),
+        };
+        let remove = Method::RemoveNode {
+            node_id: "held".into(),
+        };
+        for write in [put("held", schedule("mallory", "t")), pause, remove] {
+            assert!(judge(&write, "mallory").is_err());
+        }
+        judge(
+            &Method::RemoveNode {
+                node_id: "held".into(),
+            },
+            "owner",
+        )
+        .unwrap();
+        // A row of the same name that runs nothing is an ordinary one.
+        let ordinary = blob(serde_json::json!({"type": "Schedule", "name": "opening hours"}));
+        let stored = Rows(vec![("hours", ordinary.clone())]);
+        let change = put("hours", blob(serde_json::json!({"type": "Schedule"})));
+        refuse_forged_schedule(&change, &stored, "mallory", "t").unwrap();
     }
 }

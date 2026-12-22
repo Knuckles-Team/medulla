@@ -118,7 +118,8 @@ pub async fn plan_failed_run(
     let write = seam.file_defect(existing, request);
     let mut properties = write.node_properties()?;
     properties.insert("tenant_id".into(), tenant_id.into());
-    if let Some(owner) = ctx.owner.or(ctx.caller) {
+    // The person whose run opened the defect owns it; a later failure leaves the owner.
+    if let Some(owner) = ctx.caller.filter(|_| !ctx.core.has_node(&write.node_id())) {
         properties.insert("_owner".into(), owner.into());
     }
     fold_trace_and_defect(node_id, &props, &write.node_id(), properties).map(Some)

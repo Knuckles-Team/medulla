@@ -127,19 +127,29 @@ fn decode(raw: &[u8]) -> Result<ScheduleRecord, String> {
 }
 
 fn upsert_op(call: &ScheduleCall<'_>, record: &ScheduleRecord) -> Result<Value, String> {
-    schedule_node_operation(record, call.verified_context.tenant())
+    schedule_node_operation(
+        record,
+        call.verified_context.tenant(),
+        call.authority.agent_id(),
+    )
 }
 
 /// The `upsert_node` operation that stores `record` as a `Schedule` node of `tenant`: the one
 /// shape the schedule ops and the boot registration (MEDULLA-REPO-INGEST-R006.6) both write.
-pub fn schedule_node_operation(record: &ScheduleRecord, tenant: &str) -> Result<Value, String> {
+/// The row belongs to `agent`, the verified agent that writes it, like every row a person
+/// creates (MEDULLA-IDENTITY-R760.6); only its owner changes a stored schedule.
+pub fn schedule_node_operation(
+    record: &ScheduleRecord,
+    tenant: &str,
+    agent: &str,
+) -> Result<Value, String> {
     let body = serde_json::to_string(record).map_err(|e| e.to_string())?;
     let mut properties = Map::new();
     properties.insert("type".into(), NODE_TYPE.into());
     properties.insert("name".into(), record.name.clone().into());
     properties.insert(BODY.into(), body.into());
     properties.insert("tenant_id".into(), tenant.into());
-    properties.insert("_owner".into(), record.owner.clone().into());
+    properties.insert("_owner".into(), agent.into());
     Ok(json!({
         "op": "upsert_node",
         "id": ScheduleRecord::node_id(&record.tenant, &record.name),
