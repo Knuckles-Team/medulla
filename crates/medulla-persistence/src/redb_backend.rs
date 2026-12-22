@@ -327,7 +327,8 @@ fn plan_encryption_canary(
                      plaintext store is a destructive-read operation, not a config \
                      toggle: every existing value would fail to unseal. Complete the \
                      documented offline re-encryption procedure into a fresh persist \
-                     dir, or unset {} to keep serving this store as it is.",
+                     dir, or remove {} from the configuration to keep serving this \
+                     store as it is. Nothing was changed.",
                     medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                     medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                 ));
