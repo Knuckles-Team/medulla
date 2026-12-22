@@ -427,8 +427,9 @@ A graph is in memory whole or not at all: it is opened on first use and leaves m
 when room is needed, and only while nobody uses it.
 
 **Memory for large graphs.** `MEDULLA_MAX_NODES_PER_GRAPH` defaults to the number of nodes that fit
-in half of the reserved memory, at an estimate of 2,048 bytes per node. It is a mark, not a limit:
-a graph above it stays in memory whole while it is used. The gauge `medulla_nodes_over_cap` counts the
+in half of the reserved memory, at an estimate of 2,048 bytes per node. It warns and does not limit:
+a graph above it stays in memory whole while it is used, and can use up the memory of the machine or
+container. The gauge `medulla_nodes_over_cap` counts the
 nodes above the mark, and the server logs one warning. Plan for at least 2 GiB per million nodes,
 more with long properties or vectors, and measure with `medulla_graph_memory_bytes`. When the gauge is
 above 0, add memory or divide the data over several graphs.
