@@ -79,3 +79,33 @@ def test_the_gate_refuses_a_wider_rule_for_a_row_without_an_owner(
     with pytest.raises(SystemExit) as refused:
         gate.main()
     assert "default-deny RLS" in str(refused.value)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R029")
+@pytest.mark.parametrize(
+    ("part", "before", "after"),
+    [
+        ("txn", "if entry.value().lock().agent != txn_owner", "if false"),
+        ("txn", "|| txn.agent != authority.owner_scope()", ""),
+        ("query", "if guard.agent != expected_owner", "if false"),
+        # The comparison stays, and nothing is refused.
+        ("query", "return Err(Response::err(", "drop(Err::<(), _>(Response::err("),
+        ("access", '"ACCESS_DENIED: the caller has', '"the caller has'),
+    ],
+    ids=["staging", "commit", "read", "read not refused", "no code"],
+)
+def test_the_gate_refuses_a_transaction_open_to_whoever_knows_its_id(
+    part: str, before: str, after: str
+) -> None:
+    gate = _gate_module()
+    sources = {
+        "txn": gate.read_module_tree("crates/medulla-h-txn/src/txn.rs", root_dir=ROOT),
+        "query": gate.read(
+            "crates/medulla-h-query-read-explain-handlers/src/query/overlay.rs"
+        ),
+        "access": gate.read("crates/medulla-server-auth/src/access.rs"),
+    }
+    assert gate.transaction_ids_are_no_credentials(**sources)
+    assert before in sources[part]
+    sources[part] = sources[part].replace(before, after)
+    assert not gate.transaction_ids_are_no_credentials(**sources)
