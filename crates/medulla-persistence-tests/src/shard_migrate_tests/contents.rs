@@ -499,7 +499,7 @@ fn an_online_move_does_not_replace_another_copy() {
     const CHECKPOINTS: TableDefinition<'static, (&str, &str), &[u8]> =
         TableDefinition::new("run_checkpoints");
     {
-        let shard = Shard::open(file("one")).unwrap();
+        let shard = Shard::open(&file("one")).unwrap();
         let members = shard.graph_members(&["alpha"]).unwrap();
         let (group, batches) = shard.admit_maintenance(&members, "one-row").unwrap();
         let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
@@ -517,8 +517,8 @@ fn an_online_move_does_not_replace_another_copy() {
     for name in ["whole", "one"] {
         let before = scopes_of(&root.join(name));
         {
-            let source = Shard::open(file("source")).unwrap();
-            let destination = Shard::open(file(name)).unwrap();
+            let source = Shard::open(&file("source")).unwrap();
+            let destination = Shard::open(&file(name)).unwrap();
             for refusal in [
                 reserve_graft_destination(&destination, &source, "alpha").unwrap_err(),
                 graft_graph_from(&destination, &source, "alpha").unwrap_err(),
@@ -536,8 +536,8 @@ fn an_online_move_does_not_replace_another_copy() {
 
     let rows = scopes_of(&root.join("source"));
     {
-        let source = Shard::open(file("source")).unwrap();
-        let destination = Shard::open(file("cut-off")).unwrap();
+        let source = Shard::open(&file("source")).unwrap();
+        let destination = Shard::open(&file("cut-off")).unwrap();
         reserve_graft_destination(&destination, &source, "alpha").unwrap();
         let members = destination.graph_members(&["alpha"]).unwrap();
         assert!(destination
