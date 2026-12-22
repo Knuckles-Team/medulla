@@ -43,7 +43,7 @@ use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
 use medulla_transaction::OutboxClaimBudget;
 #[cfg(feature = "redb")]
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 #[cfg(feature = "redb")]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -399,6 +399,34 @@ async fn reset_retired_projection(persist_dir: Option<String>, graph_fname: Stri
         .is_ok()
 }
 
+/// What tells one image file from another: a published image is a new file.
+#[cfg(feature = "redb")]
+type ImageStamp = (SystemTime, u64, u64);
+
+#[cfg(feature = "redb")]
+fn image_stamp(path: &Path) -> Option<ImageStamp> {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    let file = std::os::unix::fs::MetadataExt::ino(&metadata);
+    #[cfg(not(unix))]
+    let file = 0;
+    Some((metadata.modified().ok()?, metadata.len(), file))
+}
+
+/// The images this process has read and found valid. A sweep reads an image again only when the
+/// file is another one, so a graph without new events costs a sweep no decoding.
+#[cfg(feature = "redb")]
+fn checked_images() -> std::sync::MutexGuard<'static, HashMap<PathBuf, ImageStamp>> {
+    static CHECKED: OnceLock<std::sync::Mutex<HashMap<PathBuf, ImageStamp>>> = OnceLock::new();
+    CHECKED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(feature = "redb")]
 async fn initialize_index(
     persist_dir: Option<String>,
@@ -406,8 +434,21 @@ async fn initialize_index(
     core: Arc<medulla_graph_core::graph::GraphCore>,
 ) -> bool {
     match run_projection_job(move || {
+        let path = snapshot_path(persist_dir.as_deref(), &graph_fname);
+        let stamp = path.as_deref().and_then(image_stamp);
+        if let (Some(path), Some(stamp)) = (&path, &stamp) {
+            if checked_images().get(path) == Some(stamp) {
+                return Ok(true);
+            }
+        }
         match load_index(persist_dir.as_deref(), &graph_fname) {
-            Ok(Some(_)) => Ok(true),
+            Ok(Some(_)) => {
+                // The stamp was taken before the read: an image replaced since is read again.
+                if let (Some(path), Some(stamp)) = (path, stamp) {
+                    checked_images().insert(path, stamp);
+                }
+                Ok(true)
+            }
             Ok(None) => {
                 let index = IncrementalReasoningIndex::from_graph_view(&core.analysis_snapshot())?;
                 persist_index(persist_dir.as_deref(), &graph_fname, &index)?;
@@ -1346,6 +1387,44 @@ mod tests {
                 .map(|position| position.source_graph_version),
             Some(3)
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// MEDULLA-FEDERATED-QUERY-R004: a sweep reads an image once and again only when it is
+    /// another file; a damaged or missing one is then refused or built as on the first sweep.
+    #[cfg(feature = "redb")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sweep_reads_an_unchanged_image_once() {
+        let root = test_root();
+        let root_str = root.to_string_lossy().to_string();
+        let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+        let sweep = || initialize_index(Some(root_str.clone()), "graph".into(), core.clone());
+        persist_index(Some(&root_str), "graph", &stale_index()).unwrap();
+        assert!(sweep().await);
+
+        // The same file by every mark of a file, with content no read would accept.
+        let path = snapshot_path(Some(&root_str), "graph").unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let damage = |bytes: Vec<u8>| {
+            use std::io::Write as _;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .unwrap();
+            file.write_all(&bytes).unwrap();
+            file.set_modified(metadata.modified().unwrap()).unwrap();
+        };
+        let length = usize::try_from(metadata.len()).unwrap();
+        damage(vec![0xc1; length]);
+        assert!(sweep().await, "an unchanged file is not read again");
+
+        damage(vec![0xc1; length + 1]);
+        assert!(!sweep().await, "a changed file is read and refused");
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(sweep().await, "a missing image is built from the graph");
+        assert!(load_index(Some(&root_str), "graph").unwrap().is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 

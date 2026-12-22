@@ -263,6 +263,44 @@ mod tests {
         }
     }
 
+    /// Each node is registered with the edges that leave it, all the parallel ones, and with no
+    /// edge of another node.
+    #[test]
+    fn a_graph_view_gives_every_node_its_own_provenance_edges() {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let edge = |relationship: &str| {
+            rmp_serde::to_vec_named(&serde_json::json!({"relationship": relationship})).unwrap()
+        };
+        for id in ["a", "b", "x", "y", "model"] {
+            core.add_node(
+                id.into(),
+                rmp_serde::to_vec_named(&serde_json::json!({"type": "t"})).unwrap(),
+            );
+        }
+        for (source, target, relationship) in [
+            ("a", "x", "DERIVED_FROM"),
+            ("a", "x", "SUPPORTS"),
+            ("a", "model", "GENERATED_BY"),
+            ("b", "y", "DERIVED_FROM"),
+            ("x", "b", "SUPPORTS"),
+        ] {
+            core.add_edge(source.into(), target.into(), edge(relationship))
+                .unwrap();
+        }
+        let index = IncrementalReasoningIndex::from_graph_view(&core.analysis_snapshot()).unwrap();
+        let refs = |ids: &[&str]| ids.iter().map(|id| opaque_identity(id)).collect();
+        let expected: BTreeMap<String, BTreeSet<String>> = [
+            (opaque_identity("a"), refs(&["x", "model"])),
+            (opaque_identity("b"), refs(&["y"])),
+        ]
+        .into();
+        assert_eq!(index.materialization_deps, expected);
+        assert_eq!(
+            index.materialization_generators,
+            BTreeMap::from([(opaque_identity("a"), opaque_identity("model"))])
+        );
+    }
+
     #[test]
     fn privacy_safe_wakeup_invalidates_from_authoritative_post_image() {
         let core = medulla_graph_core::graph::GraphCore::new();

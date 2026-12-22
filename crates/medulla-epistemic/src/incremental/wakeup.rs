@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use medulla_graph_core::graph::GraphView;
 use medulla_types::materialization_status_machine::MaterializationEvent;
 
+use super::materializations::OutgoingEdges;
 use super::{
     opaque_identity, refused, IncrementalDelta, IncrementalReasoningEvent,
     IncrementalReasoningIndex, ProjectionInvalidationKind, ProjectionPosition,
@@ -231,15 +232,21 @@ fn complete_wakeup(
     touched_edges: BTreeSet<(String, String)>,
     delta: IncrementalDelta,
 ) -> Result<IncrementalDelta, String> {
+    if touched_nodes.is_empty() && touched_edges.is_empty() {
+        return Ok(delta);
+    }
     let source_nodes = view
         .node_properties
         .keys()
         .map(|node_id| (opaque_identity(node_id), node_id.as_str()))
         .collect::<BTreeMap<_, _>>();
-    for node_ref in touched_nodes {
-        if let Some(node_id) = source_nodes.get(&node_ref) {
-            index.refresh_from_graph_view(view, node_id)?;
-        }
+    let touched: HashSet<&str> = touched_nodes
+        .iter()
+        .filter_map(|node_ref| source_nodes.get(node_ref).copied())
+        .collect();
+    let outgoing = OutgoingEdges::of(view, |source| touched.contains(source));
+    for node_id in touched {
+        index.refresh_from_graph_view(view, &outgoing, node_id)?;
     }
     for (source_ref, target_ref) in touched_edges {
         index.remove_edge_refs(&source_ref, &target_ref)?;
