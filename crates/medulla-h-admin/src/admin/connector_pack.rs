@@ -182,7 +182,7 @@ fn log_left_out_proofs(status: &medulla_catalog_types::connector_pack::Connector
     let count = unproven.count();
     if count > 0 {
         tracing::warn!(
-            connector = %status.connector,
+            connector = status.connector.as_str(),
             count,
             "a pack status in the form of 3.3.5 leaves out warnings about unproven payloads"
         );
