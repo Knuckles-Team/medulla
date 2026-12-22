@@ -27,6 +27,16 @@ pub fn stored_rung(properties: &Value) -> Option<ProvenanceRung> {
     serde_json::from_value(properties.get(PRODUCING_RUNG)?.clone()).ok()
 }
 
+/// The rung of the stored row `bytes`. A row that does not decode counts as the strongest one, so
+/// no candidate replaces it and the other facts of its item are still written
+/// (MEDULLA-DURABLE-KERNEL-R086.13).
+pub fn stored_row_rung(bytes: &[u8]) -> Option<ProvenanceRung> {
+    match medulla_types::msgpack::decode_property_value(bytes) {
+        Ok(properties) => stored_rung(&properties),
+        Err(_) => Some(ProvenanceRung::AstExtraction),
+    }
+}
+
 /// Whether `candidate` is refused because the fact already stored on the
 /// same subject came from a strictly lower rung.
 pub fn outranked(stored: Option<ProvenanceRung>, candidate: ProvenanceRung) -> bool {
@@ -40,6 +50,15 @@ pub fn outranked(stored: Option<ProvenanceRung>, candidate: ProvenanceRung) -> b
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.13
+    #[test]
+    fn no_other_rung_replaces_a_row_that_does_not_decode() {
+        let damaged = stored_row_rung(&[0xc1]);
+        assert!(outranked(damaged, ProvenanceRung::Embeddings));
+        let plain = rmp_serde::to_vec_named(&json!({"type": "File"})).unwrap();
+        assert_eq!(stored_row_rung(&plain), None);
+    }
 
     // spec: MEDULLA-DECISION-ENGINE-R080.2
     #[test]

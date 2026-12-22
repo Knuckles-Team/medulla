@@ -25,7 +25,7 @@ pub(super) fn replay_durable_dumps(
         if dump.name == COMMONS {
             install_commons_dump(&mut reg, dump)?;
         } else {
-            replay_graph_dump(&mut reg, dump)?;
+            replay_graph_dump(&mut reg, dump);
         }
     }
     Ok(())
@@ -84,9 +84,9 @@ fn install_commons_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), 
 
 /// Recreate (when absent) and repopulate one non-commons graph from its rows.
 ///
-/// A semantic store that does not decode refuses the start: an empty one in its place would
-/// replace it at the next save (MEDULLA-DURABLE-KERNEL-R086.13).
-fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), String> {
+/// A semantic store that does not decode opens as one that refuses every use, so nothing
+/// replaces its stored bytes (MEDULLA-DURABLE-KERNEL-R895.1).
+fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) {
     if !reg.exists(&dump.name) {
         let _ = reg.create_graph_with_incarnation(
             &dump.name,
@@ -97,7 +97,7 @@ fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), Str
         );
     }
     let Some(core) = reg.get(&dump.name).map(|entry| entry.core.clone()) else {
-        return Ok(());
+        return;
     };
     let name = dump.name.clone();
     let GraphDump {
@@ -115,10 +115,6 @@ fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), Str
         let _ = core.add_edge(source, target, properties);
     });
     if !semantic.is_empty() {
-        *core.semantic_store.write() =
-            rmp_serde::from_slice::<SemanticStore>(&semantic).map_err(|error| {
-                format!("the stored semantic store of graph {name:?} is not readable: {error}")
-            })?;
+        *core.semantic_store.write() = medulla_core::registry::load_vectors(&name, &semantic);
     }
-    Ok(())
 }
