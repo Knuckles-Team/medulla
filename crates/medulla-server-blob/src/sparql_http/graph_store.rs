@@ -7,6 +7,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::http1::HttpMessage;
 
+use super::reader::{ReadableGraph, Reader};
 use super::{choose_ct, parse_form, percent_decode, signed_request, DEFAULT_GRAPH_ENV};
 use medulla_rdf::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
 use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
@@ -49,18 +50,15 @@ async fn graph_read(
     params: &HashMap<String, String>,
     graph: String,
 ) -> (&'static str, &'static str, String) {
-    // A graph read has no per-request envelope to verify (the writes below carry a signed
-    // one), so it authenticates like the SPARQL query leg: a configured bearer credential
-    // mints the fixed `kg:read` service carrier through the one shared helper, and a missing
-    // or invalid credential denies (fail closed). MEDULLA-FEDERATED-QUERY-R740.2.
+    // A graph read has no per-request envelope to verify (the writes below carry a signed one),
+    // so its sender is the one of the SPARQL query leg. MEDULLA-FEDERATED-QUERY-R740.6, R740.7.
     let server = state.read().await.context.clone();
-    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
+    let Some(reader) = Reader::of(
         &server,
-        bearer.is_some_and(|credential| credential.verify(req.header("authorization"))),
+        bearer,
+        req.header("authorization"),
         "graph-store-http-client",
-        &["kg:read"],
-    );
-    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    ) else {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -69,13 +67,12 @@ async fn graph_read(
              Authorization: Bearer <token> (static secret or JWT) credential"
                 .to_string(),
         );
-    }
-    let open = match medulla_server_api::api::reentry::open_graphs(state, vec![graph.clone()]).await
-    {
+    };
+    let open = match open_for(state, &reader, &graph).await {
         Ok(open) => open,
         Err(refusal) => return ("503 Service Unavailable", "text/plain", refusal),
     };
-    let Some((_, core)) = open.into_iter().next() else {
+    let Some(readable) = open else {
         return (
             "404 Not Found",
             "text/plain",
@@ -92,7 +89,7 @@ async fn graph_read(
     );
     let head_only = req.method == "HEAD";
     let out = tokio::task::spawn_blocking(move || {
-        let triples = export_graph(&core, &graph)?;
+        let triples = export_graph(&readable.rows(), &graph)?;
         serialize_graph(ct, &triples)
     })
     .await;
@@ -105,6 +102,20 @@ async fn graph_read(
             format!("compute task failed: {e}"),
         ),
     }
+}
+
+/// The graph as `reader` may see it; `None` when there is none it may read.
+async fn open_for(
+    state: &Arc<tokio::sync::RwLock<ServerState>>,
+    reader: &Reader,
+    graph: &str,
+) -> Result<Option<ReadableGraph>, String> {
+    if !reader.may_read(&state.read().await, graph) {
+        return Ok(None);
+    }
+    let _open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
+    reader.open(&state.read().await, graph)
 }
 
 async fn graph_write(

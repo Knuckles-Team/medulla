@@ -47,6 +47,9 @@ use medulla_server_api::state::ServerState;
 /// whole graph), so a short interval is cheap.
 const DEFAULT_REAP_INTERVAL_SECS: u64 = 15;
 
+/// How many damaged registrations one log line names.
+const MAX_NAMED: usize = 20;
+
 /// The configured positive sweep interval.
 pub fn reap_interval_secs() -> u64 {
     medulla_server_api::state::positive_runtime_limit_from_env(
@@ -80,6 +83,7 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         };
         (entry.core.clone(), s.persistence.clone())
     };
+    report_damaged(&core);
     let Some(backend) = backend else {
         return 0; // no durable backend attached -- nothing to reap durably
     };
@@ -162,6 +166,43 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
     reaped
 }
 
+/// Count the registrations that cannot be read, and name them in the log when the set of them
+/// changes. They stay stored: the next registration of the same server replaces one.
+fn report_damaged(core: &medulla_graph_core::graph::GraphCore) {
+    static NAMED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
+    let damaged = damaged_registrations(core);
+    medulla_kernel::metrics::process().set_damaged_registrations(damaged.len());
+    let mut named = NAMED.lock();
+    if *named == damaged {
+        return;
+    }
+    if !damaged.is_empty() {
+        tracing::warn!(
+            count = damaged.len(),
+            servers = ?&damaged[..damaged.len().min(MAX_NAMED)],
+            "stored server registrations cannot be read, so the list of servers leaves them out; \
+             a new registration of the server replaces its row"
+        );
+    }
+    *named = damaged;
+}
+
+/// The names of the registrations that cannot be read, in order.
+fn damaged_registrations(core: &medulla_graph_core::graph::GraphCore) -> Vec<String> {
+    let mut names: Vec<String> = core
+        .get_nodes()
+        .into_iter()
+        .filter_map(|(node_id, _)| {
+            let name = node_id.strip_prefix("srv:")?;
+            let blob = core.get_node_properties(&node_id)?;
+            medulla_server_consensus::dispatch::consensus::registration_is_damaged(&node_id, &blob)
+                .then(|| name.to_owned())
+        })
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 // The whole suite exercises DURABLE reap behavior against a real `RedbBackend`
 // (`redb_state` below), so — like every other `ServerState`-constructing test
 // module in this crate — it only builds under the `redb` feature. Individual
@@ -212,6 +253,50 @@ mod tests {
         )
         .await;
         assert!(r.error.is_none(), "register {name}: {:?}", r.error);
+    }
+
+    /// A registration that cannot be read is counted and named, an expired or foreign row is not,
+    /// and the next registration of the server replaces it.
+    // spec: MEDULLA-TYPED-PACKS-R041.4
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_damaged_registration_is_named_until_it_is_replaced() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let state = redb_state(&dir.path().to_string_lossy()).await;
+        register(&state, 1, "expired", 1).await;
+        register(&state, 2, "broken", 3_600).await;
+        let core = {
+            let s = state.read().await;
+            s.registry.get("__commons__").unwrap().core.clone()
+        };
+        assert_eq!(damaged_registrations(&core), Vec::<String>::new());
+        let packed = |value| rmp_serde::to_vec_named(&value).unwrap();
+        let rows = [
+            ("srv:broken", vec![0xc1]),
+            (
+                "srv:no-lease",
+                packed(serde_json::json!({"node_type": "Server", "name": "no-lease"})),
+            ),
+            ("srv:note", packed(serde_json::json!({"node_type": "Note"}))),
+        ];
+        for (id, blob) in rows {
+            core.add_node(id.to_string(), blob);
+        }
+        let far = medulla_server_api::txn::now_ms() + 10_000;
+        assert_eq!(reap_expired_servers(&state, far).await, 1);
+        assert_eq!(damaged_registrations(&core), ["broken", "no-lease"]);
+        let metrics = medulla_kernel::metrics::process().render();
+        assert!(
+            metrics.contains("medulla_damaged_server_registrations 2"),
+            "{metrics}"
+        );
+
+        register(&state, 3, "broken", 3_600).await;
+        let core = {
+            let s = state.read().await;
+            s.registry.get("__commons__").unwrap().core.clone()
+        };
+        assert_eq!(damaged_registrations(&core), ["no-lease"]);
     }
 
     /// A registration whose lease has NOT lapsed is left untouched.

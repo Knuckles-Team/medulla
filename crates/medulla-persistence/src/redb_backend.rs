@@ -327,7 +327,8 @@ fn plan_encryption_canary(
                      plaintext store is a destructive-read operation, not a config \
                      toggle: every existing value would fail to unseal. Complete the \
                      documented offline re-encryption procedure into a fresh persist \
-                     dir, or unset {} to keep serving this store as it is.",
+                     dir, or remove {} from the configuration to keep serving this \
+                     store as it is. Nothing was changed.",
                     medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                     medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                 ));
@@ -705,7 +706,8 @@ pub fn rehydrate_core_from_dump(core: &GraphCore, dump: &GraphDump) -> Result<()
     // engine-upgrade rule as ordinary startup.
     #[cfg(feature = "shacl")]
     medulla_server_api::schema_compose::validate_and_compose(&dump.schema_sources)?;
-    core.clear();
+    // Until every row is back an absent row can be a stored one, at an unchanged version.
+    let noted = core.clear_noting();
     core.install_schema_sources(std::sync::Arc::clone(&dump.schema_sources));
     for (id, props) in &dump.nodes {
         core.add_node(id.clone(), props.clone());
@@ -716,5 +718,6 @@ pub fn rehydrate_core_from_dump(core: &GraphCore, dump: &GraphDump) -> Result<()
     if !dump.semantic.is_empty() {
         *core.semantic_store.write() = decode_durable_semantic(&dump.semantic)?;
     }
+    core.note_reload(noted);
     Ok(())
 }

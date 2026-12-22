@@ -32,7 +32,10 @@ async fn state_with_graph() -> Arc<RwLock<ServerState>> {
         .unwrap();
     let core = state.registry.get(GRAPH).unwrap().core.clone();
     for id in ["<http://ex/a>", "<http://ex/b>"] {
-        core.add_node(id.into(), props(serde_json::json!({})));
+        core.add_node(
+            id.into(),
+            props(serde_json::json!({"_shared_scope": "org"})),
+        );
     }
     core.add_edge(
         "<http://ex/a>".into(),

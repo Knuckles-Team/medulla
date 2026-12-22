@@ -49,6 +49,7 @@ mod core_stream_enqueue;
 mod core_test_access;
 mod core_trajectory;
 mod node_history;
+mod rows_image;
 mod snapshot;
 mod txn_edges;
 mod txn_maintenance;
@@ -69,6 +70,7 @@ use core_helpers::{push_ledger_impl, HexLedger};
 pub use node_history::{
     install_node_history_limit, NodeHistory, NodeHistoryError, DEFAULT_NODE_HISTORY_REVISIONS,
 };
+pub use rows_image::RowsImageRefusal;
 pub use snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;
 pub use view::GraphView;
@@ -673,6 +675,12 @@ pub struct GraphCore {
     /// truncation across reads (watermark increased) instead of inferring
     /// completeness from a merely-nonzero read.
     ledger_dropped_total: std::sync::atomic::AtomicU64,
+    /// How often rows left memory while the durable tier kept them ([`Self::note_eviction`]),
+    /// and up to which of these times all rows are back. The version does not say so.
+    evictions: std::sync::atomic::AtomicU64,
+    evictions_reloaded: std::sync::atomic::AtomicU64,
+    /// How often this graph was copied whole ([`Self::whole_copies`]).
+    whole_copies: std::sync::atomic::AtomicU64,
     /// Bounded-index caps and eager seeds, read once at construction (MEDULLA-CONTRACT-R076.1).
     index_policy: IndexPolicy,
 }

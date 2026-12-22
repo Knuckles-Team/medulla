@@ -1269,3 +1269,201 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
         .is_some_and(|error| error.contains("IDEMPOTENCY_CONFLICT")));
     assert!(!core.has_node("n2"));
 }
+
+/// A graph in memory and its store, written through the gateway. `complete` says that the graph
+/// in memory is known to be whole, which a small image needs.
+#[cfg(feature = "redb")]
+struct WrittenGraph {
+    core: Arc<GraphCore>,
+    persistence: Arc<dyn PersistenceBackend>,
+    manifest: Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
+    writes: std::cell::Cell<u64>,
+}
+
+#[cfg(feature = "redb")]
+impl WrittenGraph {
+    const NAME: &'static str = "g-named-rows";
+
+    fn open(tag: &str, complete: bool) -> Self {
+        let backend =
+            RedbBackend::open(temp_dir(tag).to_string_lossy().into_owned(), 64).expect("open redb");
+        let manifest = medulla_core::registry::MaterializationManifest {
+            incarnation_id: "1".to_string(),
+            phase: medulla_core::registry::MaterializationPhase::Complete,
+            source_snapshot_version: None,
+            completeness_cursor: None,
+            loaded_nodes: 0,
+            loaded_edges: 0,
+        };
+        Self {
+            core: Arc::new(GraphCore::new()),
+            persistence: Arc::new(backend),
+            manifest: complete.then(|| Arc::new(std::sync::RwLock::new(manifest))),
+            writes: std::cell::Cell::new(0),
+        }
+    }
+
+    /// The answer of `method`: the text of its result or of its refusal.
+    async fn write(&self, method: Method) -> Result<String, String> {
+        let number = self.writes.get() + 1;
+        self.writes.set(number);
+        let key = format!("write-{number}");
+        let isolation = isolation_with_system_agent();
+        let ctx = MutationCtx {
+            req_id: number,
+            idempotency_key: &key,
+            materialization_manifest: self.manifest.as_ref(),
+            ..durable_replay_context(Self::NAME, &self.core, &isolation, &self.persistence)
+        };
+        let applied = method.clone();
+        let response = commit_mutation(
+            &ctx,
+            &MutationPlan::for_method(&method),
+            &method,
+            move |core| match applied {
+                Method::CreateNodeIfAbsent {
+                    node_id,
+                    properties_msgpack,
+                } => Ok(ResultPayload::Bool(
+                    core.create_node_if_absent(node_id, properties_msgpack),
+                )),
+                other => apply_coalescable_write(core, &other),
+            },
+        )
+        .await;
+        match response.error {
+            Some(error) => Err(error),
+            None => Ok(format!("{:?}", response.result)),
+        }
+    }
+
+    /// The rows in memory and the rows in the store, each in one order.
+    async fn rows(&self) -> [(Vec<(String, Vec<u8>)>, Vec<(String, String, Vec<u8>)>); 2] {
+        let (stored, version) = self
+            .persistence
+            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(Self::NAME))
+            .await
+            .expect("read the store")
+            .expect("the graph is stored");
+        assert_eq!(version, self.core.version());
+        [self.core.snapshot(), stored].map(|image| {
+            let mut nodes: Vec<_> = image
+                .nodes
+                .iter()
+                .map(|(id, blob)| (id.clone(), blob.as_ref().clone()))
+                .collect();
+            let mut edges: Vec<_> = image
+                .edges
+                .iter()
+                .map(|(from, to, blob)| (from.clone(), to.clone(), blob.as_ref().clone()))
+                .collect();
+            nodes.sort();
+            edges.sort();
+            (nodes, edges)
+        })
+    }
+}
+
+/// The answer of a `CreateNodeIfAbsent` that created its node.
+#[cfg(feature = "redb")]
+const CREATED: &str = "Some(Bool(true))";
+
+#[cfg(feature = "redb")]
+fn packed(value: serde_json::Value) -> Vec<u8> {
+    rmp_serde::to_vec_named(&value).expect("encode")
+}
+
+/// MEDULLA-DURABLE-KERNEL-R064.4: a write that names its row copies the graph not once, and the
+/// index it changes is still right without being built again.
+#[cfg(feature = "redb")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_that_names_its_row_copies_no_graph_and_rebuilds_no_index() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let graph = WrittenGraph::open("named-rows-count", true);
+    for number in 0..50 {
+        graph
+            .write(Method::AddNode {
+                node_id: format!("n{number}"),
+                properties_msgpack: packed(serde_json::json!({"type": "Seed"})),
+            })
+            .await
+            .expect("add a node");
+    }
+    assert_eq!(graph.core.get_nodes_by_label("Seed", 0).len(), 50);
+    let copies = graph.core.whole_copies();
+    let rebuilds = graph.core.index_rebuilds();
+    for number in 0..20 {
+        let created = graph
+            .write(Method::CreateNodeIfAbsent {
+                node_id: format!("new{number}"),
+                properties_msgpack: packed(serde_json::json!({"type": "Seed", "state": "a"})),
+            })
+            .await;
+        assert_eq!(created.as_deref(), Ok(CREATED));
+        graph
+            .write(Method::CompareAndSetNodeFields {
+                node_id: format!("new{number}"),
+                conditions_msgpack: packed(serde_json::json!({"state": "a"})),
+                updates_msgpack: packed(serde_json::json!({"type": "Done"})),
+            })
+            .await
+            .expect("change a node");
+        assert_eq!(graph.core.get_nodes_by_label("Done", 0).len(), number + 1);
+        assert_eq!(graph.core.get_nodes_by_label("Seed", 0).len(), 50);
+    }
+    assert_eq!(graph.core.whole_copies(), copies, "copies of the graph");
+    assert_eq!(graph.core.index_rebuilds(), rebuilds, "indexes built again");
+    let [memory, stored] = graph.rows().await;
+    assert_eq!(memory, stored);
+}
+
+/// MEDULLA-DURABLE-KERNEL-R064.4: the small image and the whole image give the same answers and
+/// the same rows, for every order of creates, changes, edges and removals drawn here.
+#[cfg(feature = "redb")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_small_image_and_the_whole_image_answer_alike() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let small = WrittenGraph::open("named-rows-small", true);
+    let whole = WrittenGraph::open("named-rows-whole", false);
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut draw = |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % below
+    };
+    let (mut created, mut refused) = (0, 0);
+    for step in 0..400 {
+        let node = format!("n{}", draw(12));
+        let method = match draw(10) {
+            0..=3 => Method::CreateNodeIfAbsent {
+                node_id: node,
+                properties_msgpack: packed(serde_json::json!({"state": draw(3), "step": step})),
+            },
+            4..=6 => Method::CompareAndSetNodeFields {
+                node_id: node,
+                conditions_msgpack: packed(serde_json::json!({"state": draw(3)})),
+                updates_msgpack: packed(serde_json::json!({"state": draw(3), "step": step})),
+            },
+            7 | 8 => Method::AddEdge {
+                source_id: node,
+                target_id: format!("n{}", draw(12)),
+                properties_msgpack: packed(serde_json::json!({"type": "next"})),
+            },
+            _ => Method::RemoveNode { node_id: node },
+        };
+        let answer = small.write(method.clone()).await;
+        assert_eq!(
+            answer,
+            whole.write(method.clone()).await,
+            "{step}: {method:?}"
+        );
+        created += usize::from(answer.as_deref() == Ok(CREATED));
+        refused += usize::from(answer.is_err() || answer.as_deref() == Ok("Some(Bool(false))"));
+    }
+    assert!(created > 40 && refused > 10, "{created} {refused}");
+    let ([memory, stored], [expected, _]) = (small.rows().await, whole.rows().await);
+    assert_eq!(memory, stored);
+    assert_eq!(memory, expected);
+    assert!(whole.core.whole_copies() > small.core.whole_copies() + 100);
+}

@@ -87,14 +87,16 @@ class _Issuer:
         self.url = f"http://127.0.0.1:{self.server.server_port}/keys"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def token(self, audience: Any, *, issuer: str | None = ISSUER) -> str:
+    def token(
+        self, audience: Any, *, issuer: str | None = ISSUER, **replaced: Any
+    ) -> str:
         claims: dict[str, Any] = {
             "sub": TEST_AGENT_ID,
             "exp": int(time.time()) + 600,
             "tenant_id": TEST_TENANT,
             "roles": ["test"],
             "scope": "* security:bootstrap",
-        }
+        } | replaced
         if audience is not None:
             claims["aud"] = audience
         if issuer is not None:
