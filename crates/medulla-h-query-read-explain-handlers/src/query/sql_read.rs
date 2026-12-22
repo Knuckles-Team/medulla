@@ -410,6 +410,11 @@ pub fn served_cache_hash(
     // principal's visible units, and one agent may carry several principals, so
     // the answer is keyed by that principal as well as by the carrying agent.
     if let Some(authority) = ctx.read_authority {
+        #[cfg(feature = "security")]
+        {
+            payload.extend_from_slice(b"\0reader\0");
+            payload.extend_from_slice(authority.view_cache_key().as_bytes());
+        }
         payload.extend_from_slice(b"\0principal\0");
         payload.extend_from_slice(authority.verified_principal().as_bytes());
         // MEDULLA-TYPED-PACKS-R652.6: the view the answer was computed on is also
@@ -609,7 +614,7 @@ pub async fn handle_unified_query(
         Ok(bytes) => bytes.map(|bytes| {
             let hash = served_cache_hash(ctx, "unified", bytes, &legs);
             let stamp = core.dep_probe().embedding_generation();
-            (hash, plan_dependency_set(&plan, stamp))
+            (hash, served_dependency_set(&plan, stamp))
         }),
         Err(error) => return Ok(Response::err(req_id, error)),
     };

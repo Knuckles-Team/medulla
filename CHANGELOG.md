@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Fixed (3.3.6): a changed right acts on the next read
+
+A change of a caller's role, teams, managed agents or tenant sharing takes effect on the
+caller's next read, also in an open session and without a write to the graph. A registration
+that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
+
+---
+
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
 
 If the engine stops between the row and metadata phases of a multi-graph write, the

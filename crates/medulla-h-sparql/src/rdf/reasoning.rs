@@ -71,7 +71,7 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
     let snap: Arc<medulla_graph_core::graph::GraphView> = {
         let probe_version = core.version();
         match core.cached_filtered_view(
-            &super::sparql::read_view_key(authority, caller),
+            &super::sparql::read_view_key(rls, authority, caller),
             probe_version,
         ) {
             Some(cached) => cached,
@@ -81,7 +81,7 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
                 super::sparql::rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
                 core.put_cached_filtered_view(
-                    super::sparql::read_view_key(authority, caller),
+                    super::sparql::read_view_key(rls, authority, caller),
                     probe_version,
                     generation,
                     snap.clone(),
