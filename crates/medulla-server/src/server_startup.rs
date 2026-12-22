@@ -731,10 +731,6 @@ fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backen
 /// rather than silently serving from redb.
 #[cfg(all(feature = "redb", not(feature = "object-store")))]
 fn open_configured_object_store() {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    if let Some(refusal) = unavailable_archive(|name| std::env::var(name).ok(), knobs) {
-        exit_with(format_args!("invalid archive backend: {refusal}"), 1);
-    }
     let setting = std::env::var("MEDULLA_STORAGE_BACKEND").ok();
     match medulla_storage_backend_spec::StorageBackendSpec::from_setting(setting.as_deref()) {
         Ok(medulla_storage_backend_spec::StorageBackendSpec::Local) => {}
@@ -747,54 +743,6 @@ fn open_configured_object_store() {
             1,
         ),
     }
-}
-
-/// Without the `object-store` feature nothing is archived, so a server with any archive setting
-/// refuses to start and names each one (MEDULLA-ENGINE-PARITY-R016.1). A knob counts when its
-/// variable is set or `--knob` moved it from the default.
-#[cfg(all(feature = "redb", not(feature = "object-store")))]
-fn unavailable_archive(
-    env: impl Fn(&str) -> Option<String>,
-    knobs: &medulla_server_api_knob_config::knob_config::KnobConfig,
-) -> Option<String> {
-    let is_set = |name: &str| env(name).is_some_and(|value| !value.trim().is_empty());
-    let defaults = medulla_server_api_knob_config::knob_config::KnobConfig::default();
-    let mut set = Vec::new();
-    if is_set("MEDULLA_ARCHIVE_BACKEND") {
-        set.push("MEDULLA_ARCHIVE_BACKEND".to_string());
-    }
-    for (name, knob, value, default) in [
-        (
-            "MEDULLA_ARCHIVE_SEGMENT_BYTES",
-            "archive.segment_bytes",
-            knobs.archive_segment_bytes,
-            defaults.archive_segment_bytes,
-        ),
-        (
-            "MEDULLA_ARCHIVE_RETAIN_S",
-            "archive.retain_s",
-            knobs.archive_retain_s,
-            defaults.archive_retain_s,
-        ),
-        (
-            "MEDULLA_ARCHIVE_INTERVAL_S",
-            "archive.interval_s",
-            knobs.archive_interval_s,
-            defaults.archive_interval_s,
-        ),
-    ] {
-        if is_set(name) || value != default {
-            set.push(format!("{name} (--knob {knob})"));
-        }
-    }
-    (!set.is_empty()).then(|| {
-        format!(
-            "{} set, but this server cannot archive: it is built without the `object-store` \
-             feature. Remove the setting and take store backups as docs/deployment.md and \
-             docs/operations/runbook.md section 4 describe",
-            set.join(", ")
-        )
-    })
 }
 
 /// Log whether the configured SPARQL federation endpoint is reachable.
@@ -1984,32 +1932,6 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
     file.sync_all()?;
     medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
-}
-
-#[cfg(all(test, feature = "redb", not(feature = "object-store")))]
-mod archive_setting_tests {
-    use super::unavailable_archive;
-    use medulla_server_api_knob_config::knob_config::{load_knobs, KnobConfig};
-
-    #[test]
-    fn a_build_without_the_archiver_refuses_every_archive_setting() {
-        let defaults = KnobConfig::default();
-        assert!(unavailable_archive(|_| None, &defaults).is_none());
-        assert!(unavailable_archive(|_| Some(" ".to_string()), &defaults).is_none());
-        for name in [
-            "MEDULLA_ARCHIVE_BACKEND",
-            "MEDULLA_ARCHIVE_SEGMENT_BYTES",
-            "MEDULLA_ARCHIVE_RETAIN_S",
-            "MEDULLA_ARCHIVE_INTERVAL_S",
-        ] {
-            let env = |asked: &str| (asked == name).then(|| "1".to_string());
-            let refusal = unavailable_archive(env, &defaults).expect("a set archive refuses");
-            assert!(refusal.contains(name), "{refusal}");
-        }
-        let moved = load_knobs(&["archive.retain_s=3600".to_string()], |_| None).expect("loads");
-        let refusal = unavailable_archive(|_| None, &moved).expect("a moved knob refuses");
-        assert!(refusal.contains("archive.retain_s"), "{refusal}");
-    }
 }
 
 #[cfg(test)]

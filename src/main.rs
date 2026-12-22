@@ -30,6 +30,8 @@ use tracing::info;
 
 #[cfg(feature = "security")]
 use medulla_server_api::state::ServerState;
+#[cfg(feature = "security")]
+mod ignored_settings;
 mod offline_tools;
 
 #[cfg(feature = "security")]
@@ -323,6 +325,22 @@ async fn run() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::err
     }
 }
 
+/// A setting whose code is not in this build refuses the start or is named in one warning,
+/// which `Health` repeats (MEDULLA-ENGINE-PARITY-R016.1).
+#[cfg(feature = "security")]
+fn refuse_or_name_ignored_settings() {
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let found = ignored_settings::check(|name| std::env::var(name).ok(), knobs);
+    if let Some(refusal) = found.refusal {
+        eprintln!("error: {refusal}");
+        std::process::exit(1);
+    }
+    if let Some(warning) = found.warning {
+        tracing::warn!("{warning}");
+        medulla_types_contract::readiness_report::note_ignored_settings(warning);
+    }
+}
+
 #[cfg(feature = "security")]
 async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::error::Error>> {
     let mut args = Args::parse();
@@ -429,6 +447,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     // MEDULLA_OTLP_ENDPOINT is set, in which case an OTLP batch span
     // exporter is layered on top. Off/unset ⇒ byte-for-byte the prior behavior.
     medulla_kernel::otel::init_tracing()?;
+    refuse_or_name_ignored_settings();
 
     // MEDULLA-FEDERATED-QUERY-R608.2 — reasoning knobs: an out-of-range value refuses startup.
     medulla_work_types::scheduler_config::install_reasoning_knobs(
