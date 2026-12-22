@@ -42,6 +42,7 @@ impl GraphCore {
         // to the filtered-view cache.
         #[cfg(feature = "security")]
         self.invalidate_filtered_view_cache();
+        noted
     }
 
     /// Hibernate this graph's in-memory state (CONCEPT:MEDULLA-KG.storage.100m-tenant — cold-tenant
