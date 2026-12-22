@@ -446,6 +446,8 @@ test-support = ["medulla-persistence/test-support"]
 object-store-bench = ["dep:object_store", "dep:medulla-storage-backend-spec", "medulla-persistence/object-store", "test-support"]
 # The archiver of committed batch records into object-store archive segments (MEDULLA-ENGINE-PARITY-R016.1).
 object-store = ["redb", "medulla-server/object-store", "medulla-persistence/object-store"]
+# Do not run a blob sweep (`BlobGc`) while blobs are written to this backend: it can delete a
+# chunk that a write of the same content has just reused (MEDULLA-CONTRACT-R080.3).
 blob-s3 = ["medulla-server/blob-s3", "medulla-server-api/blob-s3", "medulla-server-blob/blob-s3", "blob", "dep:object_store"]
 # L21 / W4.7 (CONCEPT:MEDULLA-P1-3 follow-up, DONE) — a REAL `medulla_alignment::EvidenceResolver`
 # backed by the engine's own blob CAS: `src/server/blob/cas_resolver.rs`'s

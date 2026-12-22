@@ -448,6 +448,21 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: the missing-bucket refusal (MEDULLA-CONTRACT-R080.1) and the production bucket configuration (MEDULLA-DURABLE-KERNEL).
   - Docs: n/a: the test doc comment states the settings.
   - Accept: `cargo test --locked -p medulla-server-blob --features live-object-store --lib -- blob::s3::tests::a_chunk_round_trips_through_a_live_object_store --exact`.
+- [ ] T289 MEDULLA-CONTRACT-R080.3 A sweep of the object-store chunk backend never deletes a chunk that a concurrent write reuses
+  - Files: `crates/medulla-server-blob/src/blob/s3.rs`, `crates/medulla-server-blob/src/blob/store/sidecar.rs`.
+  - Types: the signatures of `ChunkStore` do not change; the lease row is private to the sidecar and keyed by the chunk digest with its expiry in milliseconds.
+  - Wire: n/a: a storage backend behind the served blob methods. Wire change: no.
+  - Refusal triggers: none, because `Refuses: none.`.
+  - Machine: a lease is taken, then released by the manifest commit or expired by time.
+  - Storage: one lease table in the local sidecar. Migration: none, an absent table reads as no lease.
+  - Flags: cargo feature `blob-s3`.
+  - Semantics: concurrency is a write and a sweep of the same digest in either order; idempotency holds because a second lease on a digest extends the first; durability is the lease committed before the write skips its upload.
+  - Limits: a lease outlives the longest object-store call.
+  - Observability: the sweep result counts only the chunks it deleted.
+  - Security: a lease names a digest and no caller; it grants no read.
+  - Out of scope: a sweep by a second server on the same bucket.
+  - Docs: the lines in `docs/interfaces/kv_blob.md` and the module comment of `s3.rs` that ask for no sweep during writes are removed.
+  - Accept: `cargo test --locked -p medulla-server-blob --features blob-s3 --lib blob::s3::tests::a_sweep_keeps_a_chunk_that_a_concurrent_write_reuses`.
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md

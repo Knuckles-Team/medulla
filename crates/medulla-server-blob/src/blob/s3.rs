@@ -16,6 +16,9 @@
 //! `MEDULLA_BLOB_S3_PREFIX` (default `cas/chunks`). Endpoint/credentials
 //! come from the standard AWS env (`AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
 //! `AWS_SECRET_ACCESS_KEY`) — set `AWS_ENDPOINT` to a MinIO URL for MinIO.
+//!
+//! Do not run a sweep (`BlobGc`) while blobs are written: it can delete a chunk that a write
+//! of the same content has just reused (MEDULLA-CONTRACT-R080.3).
 
 mod object_runtime;
 
