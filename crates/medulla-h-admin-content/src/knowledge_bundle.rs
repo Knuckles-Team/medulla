@@ -72,26 +72,9 @@ async fn open_graph(
     graph: &str,
     level: medulla_isolation::isolation::AccessLevel,
 ) -> Result<(Arc<GraphCore>, medulla_isolation::isolation::IsolationLayer), String> {
-    medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
-    let guard = state.read().await;
-    let entry = guard.registry.get(graph).ok_or_else(|| {
-        medulla_server_auth::access::absent_graph_refusal(
-            &guard.isolation,
-            Some(agent_id),
-            graph,
-            level,
-        )
-    })?;
-    medulla_server_auth::access::check_graph_access(
-        &guard.isolation,
-        Some(agent_id),
-        graph,
-        entry.graph_type,
-        entry.owner.as_deref(),
-        entry.importing.as_deref(),
-        level,
-    )?;
-    Ok((Arc::clone(&entry.core), guard.isolation.clone()))
+    let core =
+        medulla_server_auth::access::open_named_graph(state, Some(agent_id), graph, level).await?;
+    Ok((core, state.read().await.isolation.clone()))
 }
 
 /// The blob store and the caller's blob owner scope.

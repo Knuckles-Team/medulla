@@ -256,6 +256,8 @@ closed_error_codes! {
         MemsyncCursorInvalid => "MEMSYNC_CURSOR_INVALID",
         MemsyncDigestMismatch => "MEMSYNC_DIGEST_MISMATCH",
         MemsyncIncarnationExpired => "MEMSYNC_INCARNATION_EXPIRED",
+        /// The caller may not read the document of this name (MEDULLA-DURABLE-KERNEL-R085.12).
+        MemsyncNameInUse => "MEMSYNC_NAME_IN_USE",
         MemsyncNotAvailable => "MEMSYNC_NOT_AVAILABLE",
         MemsyncRetentionExhausted => "MEMSYNC_RETENTION_EXHAUSTED",
         /// MEDULLA-DURABLE-KERNEL-R700.4: a retention policy declares no hold check.

@@ -266,6 +266,14 @@ def test_a_closed_record_answers_as_an_absent_one(rows: RowSightSetup) -> None:
                 "version_a": 1,
                 "version_b": 1,
             },
+            "MiningPipelineServe": lambda n: {"name": n, "version": 1},
+            "MiningPipelinePredict": lambda n: {
+                "name": n,
+                "version": 1,
+                "source": None,
+                "x": [[0.0]],
+                "writeback": True,
+            },
         }.items():
             answers = {ask(method, n, params_of(n)) for n in (word, ABSENT)}
             assert len(answers) == 1, answers

@@ -11,6 +11,8 @@
 //! decided against. The row layout and reads live in
 //! `medulla_graph_core::memory_snapshot`, shared with the decide handler.
 
+use std::collections::BTreeSet;
+
 use super::memory_cursor;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::memory_snapshot as store;
@@ -24,6 +26,7 @@ use medulla_mutation_types::memory_sync::{
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::graph as results;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
 use medulla_types_contract::contract::Digest256;
@@ -163,6 +166,107 @@ pub fn check_doc_kind(
     )
     .map(|_| ())
     .map_err(|error| error.to_string())
+}
+
+/// Whether `authority` may read the stored head `blob` of a document. A head without an owner
+/// key is judged as a row of the agent the engine stamped as its writer.
+fn head_readable(
+    core: &GraphCore,
+    authority: &GraphReadAuthority,
+    head_id: &str,
+    blob: &[u8],
+) -> bool {
+    use medulla_server_api_knob_config::row_sight::RowSight;
+    authority.row_readable(core, head_id)
+        || owned_by_its_writer(authority, blob)
+            .is_some_and(|owned| authority.row_sight(core, head_id, &owned) == RowSight::Full)
+}
+
+/// The bytes of the unowned head `blob` with the caller as its owner, when the caller wrote it.
+#[cfg(feature = "security")]
+fn owned_by_its_writer(authority: &GraphReadAuthority, blob: &[u8]) -> Option<Vec<u8>> {
+    use medulla_graph_core::rls;
+    if rls::row_visibility(blob).owner.is_some() {
+        return None;
+    }
+    let mut row = medulla_types::msgpack::decode_property_value(blob).ok()?;
+    let writer = row.pointer("/head/provenance/actor")?.as_str()?.to_owned();
+    if Some(writer.as_str()) != authority.actor() {
+        return None;
+    }
+    row.as_object_mut()?
+        .insert(rls::RLS_OWNER_ID_KEY.to_string(), writer.into());
+    Some(store::encode_row(&row))
+}
+
+/// Without `security` every row is readable as it is.
+#[cfg(not(feature = "security"))]
+fn owned_by_its_writer(_authority: &GraphReadAuthority, _blob: &[u8]) -> Option<Vec<u8>> {
+    None
+}
+
+/// Refuse a sync of a document the caller may not read, before anything is compared or stored
+/// (MEDULLA-DURABLE-KERNEL-R085.12). A save that expects no document answers
+/// `MEMSYNC_NAME_IN_USE`; every other action answers what it answers for a name nobody uses.
+/// Neither tells anything of the document. A stored head that does not decode is not an absent
+/// one: a caller who may read it gets a refusal that names the document.
+pub fn check_document_readable(
+    core: &GraphCore,
+    authority: &GraphReadAuthority,
+    request: &SyncRequest,
+) -> Result<(), String> {
+    let coded = |refusal: MemorySyncRefusal| Err(refusal.as_str().to_string());
+    let head_id = store::head_node_id(&request.doc_id);
+    let Ok(stored) = core.get_node_properties_checked(&head_id) else {
+        return coded(MemorySyncRefusal::StorageUnavailable);
+    };
+    let Some(blob) = stored else {
+        return Ok(());
+    };
+    if !head_readable(core, authority, &head_id, &blob) {
+        return coded(match request.action {
+            SyncAction::Submit {
+                expected_revision: None,
+                ..
+            } => MemorySyncRefusal::NameInUse,
+            _ => MemorySyncRefusal::NotAvailable,
+        });
+    }
+    if store::decode_row::<RevisionRow>(&blob).is_none() {
+        return Err(format!(
+            "{}: the stored document {:?} is not readable",
+            MemorySyncRefusal::StorageUnavailable.as_str(),
+            request.doc_id.as_str()
+        ));
+    }
+    Ok(())
+}
+
+/// The retained candidates of `doc` that count as absent for the caller: the caller may not
+/// read the row, and its author is unknown or may not read the document. Without a stored head
+/// nobody is known to read the document, and every candidate counts as absent
+/// (MEDULLA-DURABLE-KERNEL-R085.12).
+pub fn withheld_candidates(
+    core: &GraphCore,
+    authority: &GraphReadAuthority,
+    doc: &DocId,
+) -> BTreeSet<u64> {
+    let head = core.get_node_properties(&store::head_node_id(doc));
+    store::candidates(core, doc)
+        .into_iter()
+        .filter(|(number, row)| {
+            let id = format!("{}{number}", store::candidate_prefix(doc));
+            let Some(head) = &head else {
+                return true;
+            };
+            !authority.row_readable(core, &id)
+                && !row
+                    .author
+                    .as_deref()
+                    .is_some_and(|author| authority.agent_reads(author, head))
+        })
+        .map(|(number, _)| number)
+        .collect()
 }
 
 /// Wall-clock seconds, the clock cursor expiry is judged on.
@@ -310,7 +414,7 @@ fn revision_writes(
         label: store::REVISION_LABEL.to_string(),
         head: head.clone(),
         content,
-        committed_at_ms: stamp.committed_at_ms,
+        committed_at_ms: Some(stamp.committed_at_ms),
     };
     let revision_write = write_of(revision_node_id(&request.doc_id, revision), &row);
     let head_write = write_of(
@@ -334,7 +438,11 @@ fn plan_resolve(
     candidate_revision: u64,
     resolution: Resolution,
     new_revision: u64,
+    withheld: &BTreeSet<u64>,
 ) -> (SyncOutcome, Vec<SnapshotRowWrite>) {
+    if withheld.contains(&candidate_revision) {
+        return (refused(MemorySyncRefusal::NotAvailable), Vec::new());
+    }
     let doc = &request.doc_id;
     let candidate_id = format!("{}{candidate_revision}", store::candidate_prefix(doc));
     let Some(mut candidate) =
@@ -372,6 +480,7 @@ fn plan_acknowledge(
     core: &GraphCore,
     request: &SyncRequest,
     standing: SyncStanding,
+    withheld: &BTreeSet<u64>,
 ) -> (SyncOutcome, Vec<SnapshotRowWrite>) {
     let SyncAction::Acknowledge {
         revision,
@@ -384,7 +493,7 @@ fn plan_acknowledge(
     let doc = &request.doc_id;
     let unresolved = store::candidates(core, doc)
         .iter()
-        .any(|(_, c)| !c.resolved);
+        .any(|(number, c)| !c.resolved && !withheld.contains(number));
     let stale = store::load_row::<AckRow>(core, &store::ack_node_id(doc))
         .is_some_and(|held| held.observation_generation > *observation_generation);
     let standing = match (unresolved, stale, standing) {
@@ -410,12 +519,14 @@ fn plan_acknowledge(
 /// plans no row.
 /// `head_content_held` is the router's pre-commit CAS answer for the head's
 /// content: when it is false a standing reading is `Unavailable`
-/// (MEDULLA-DURABLE-KERNEL-R085.4, R875.1).
+/// (MEDULLA-DURABLE-KERNEL-R085.4, R875.1). `withheld` names the candidates that
+/// count as absent for the caller ([`withheld_candidates`]).
 pub fn decide_sync(
     core: &GraphCore,
     request: &SyncRequest,
     stamp: &SyncStamp,
     head_content_held: bool,
+    withheld: &BTreeSet<u64>,
 ) -> (SyncOutcome, SnapshotPlan) {
     let head = store::load_head(core, &request.doc_id);
     let candidate_rows = store::candidates(core, &request.doc_id);
@@ -469,6 +580,7 @@ pub fn decide_sync(
                     content_digest,
                     resolved: false,
                     resolved_at_ms: None,
+                    author: Some(stamp.actor.clone()),
                 };
                 let id = format!(
                     "{}{candidate_revision}",
@@ -494,6 +606,7 @@ pub fn decide_sync(
             candidate_revision,
             resolution,
             new_revision,
+            withheld,
         ),
         Decision::Acknowledge { standing } => plan_acknowledge(
             core,
@@ -503,6 +616,7 @@ pub fn decide_sync(
             } else {
                 SyncStanding::Unavailable
             },
+            withheld,
         ),
     };
     (
@@ -623,7 +737,8 @@ pub enum ContentChange {
 /// Commit a planned sync through the gateway. The router planned the rows and
 /// ran the receipt gate before it named `SyncMemorySnapshotStore`. The plan
 /// applies only over the pre-image it was decided against, so a head that moved
-/// between plan and commit answers `BUSY` and the router plans again.
+/// between plan and commit answers `BUSY` and the router plans again. So does a
+/// document the caller may no longer read (MEDULLA-DURABLE-KERNEL-R085.12).
 pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -> Response {
     let Method::SyncMemorySnapshotStore {
         request,
@@ -637,8 +752,11 @@ pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -
     };
     let doc = request.doc_id.clone();
     let snapshot = (**snapshot).clone();
-    commit_gateway(ctx, plan, method, move |core| {
-        if !store::plan_is_current(core, &doc, &snapshot) {
+    commit_gateway(ctx, plan, method, |core| {
+        let readable = ctx
+            .read_authority
+            .is_none_or(|authority| check_document_readable(core, authority, request).is_ok());
+        if !readable || !store::plan_is_current(core, &doc, &snapshot) {
             return Err("BUSY: the memory snapshot moved between plan and commit".to_string());
         }
         store::apply_plan(core, &snapshot);

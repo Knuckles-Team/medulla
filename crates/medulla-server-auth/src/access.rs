@@ -163,6 +163,81 @@ pub fn absent_graph_refusal(
     }
 }
 
+/// Why `caller` has no access to `graph_name`, judged by the graph in memory or else by its
+/// catalog row, so a graph that is not loaded is judged as it is when it is. `None` when the
+/// caller has access, and for a graph nobody created.
+pub fn graph_denial(
+    state: &medulla_server_api::state::ServerState,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> Option<String> {
+    let judge = |graph_type, owner: Option<&str>, importing: Option<&str>| {
+        check_graph_access(
+            &state.isolation,
+            caller,
+            graph_name,
+            graph_type,
+            owner,
+            importing,
+            access,
+        )
+        .err()
+    };
+    if let Some(entry) = state.registry.get_in_any_phase(graph_name) {
+        return judge(
+            entry.graph_type,
+            entry.owner.as_deref(),
+            entry.importing.as_deref(),
+        );
+    }
+    let record = state.registry.catalog_record(graph_name)?;
+    judge(
+        record.graph_type,
+        record.owner.as_deref(),
+        record.importing.as_deref(),
+    )
+}
+
+/// The graph a request names, for a caller with `access` to it. The access is judged first. A
+/// graph that exists and is not completely in memory refuses as unreadable or still opening;
+/// only a graph nobody created answers [`absent_graph_refusal`] (MEDULLA-IDENTITY-R779).
+pub fn named_graph(
+    state: &medulla_server_api::state::ServerState,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> Result<std::sync::Arc<medulla_graph_core::graph::GraphCore>, String> {
+    if let Some(denied) = graph_denial(state, caller, graph_name, access) {
+        return Err(denied);
+    }
+    match state.registry.loaded(graph_name)? {
+        Some(entry) => Ok(entry.core.clone()),
+        None => Err(absent_graph_refusal(
+            &state.isolation,
+            caller,
+            graph_name,
+            access,
+        )),
+    }
+}
+
+/// [`named_graph`] that loads the graph first when it is not in memory. A caller without access
+/// loads nothing.
+pub async fn open_named_graph(
+    state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    caller: Option<&str>,
+    graph_name: &str,
+    access: AccessLevel,
+) -> Result<std::sync::Arc<medulla_graph_core::graph::GraphCore>, String> {
+    let denied = graph_denial(&*state.read().await, caller, graph_name, access);
+    if let Some(denied) = denied {
+        return Err(denied);
+    }
+    medulla_server_api::api::reentry::ensure_graph_resident(state, graph_name).await;
+    named_graph(&*state.read().await, caller, graph_name, access)
+}
+
 /// The one answer for a transaction id that is not open and for one another caller opened
 /// (MEDULLA-IDENTITY-R779).
 pub const TRANSACTION_NOT_OF_CALLER: &str =

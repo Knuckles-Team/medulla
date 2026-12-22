@@ -61,7 +61,11 @@ async fn seed_head(h: &Harness) -> u64 {
             admit_receipt_digests: Vec::new(),
         };
         let (_, plan) = medulla_h_graph_gateway::graph_ops::memory_snapshot::decide_sync(
-            &core, &request, &stamp, true,
+            &core,
+            &request,
+            &stamp,
+            true,
+            &Default::default(),
         );
         medulla_graph_core::memory_snapshot::apply_plan(&core, &plan);
         expected = Some(index as u64 + 1);
