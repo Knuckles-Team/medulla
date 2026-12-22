@@ -45,7 +45,7 @@ def test_every_server_target_uploads_a_symbol_artifact_named_by_build_id() -> No
         for leg in server["strategy"]["matrix"]["include"]
         if not leg.get("optional", False)
     ]
-    assert required == ["linux-aarch64", "windows-x86_64"]
+    assert required == ["linux-aarch64", "windows-x86_64", "macos-aarch64"]
     gate = jobs["symbols-gate"]
     assert gate["needs"] == ["server-binary", "build-x86"]
     checks = _runs(gate)
@@ -93,4 +93,4 @@ def test_linux_x86_64_symbol_artifact_is_uploaded_and_required() -> None:
     jobs = _jobs()
     gate = jobs["symbols-gate"]
     assert "build-x86" in gate["needs"]
-    assert "linux-aarch64 linux-x86_64 windows-x86_64" in _runs(gate)
+    assert "linux-aarch64 linux-x86_64 macos-aarch64 windows-x86_64" in _runs(gate)

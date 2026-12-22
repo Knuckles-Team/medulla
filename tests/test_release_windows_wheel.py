@@ -46,13 +46,24 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
     # handed to the release host; the workflow itself uploads nothing (R070.13).
     steps = WORKFLOW["jobs"]["candidate-set"]["steps"]
     assert any("xtask verify-release-wheels" in step.get("run", "") for step in steps)
-    # The gate and the xtask module agree: macOS stays optional while its leg is.
-    macos = next(
-        leg
-        for leg in WORKFLOW["jobs"]["build"]["strategy"]["matrix"]["include"]
-        if leg["name"] == "macos-aarch64"
+    gate = next(
+        step["run"]
+        for step in steps
+        if "xtask verify-release-wheels" in step.get("run", "")
     )
-    assert macos["optional"] is True
+    assert gate.endswith("--require-macos")
+    named = next(
+        step["run"]
+        for step in steps
+        if step.get("name") == "Require the wheel of every platform"
+    )
+    for tag in (
+        "manylinux_2_28_x86_64",
+        "manylinux_2_28_aarch64",
+        "win_amd64",
+        "macosx_11_0_arm64",
+    ):
+        assert tag in named, tag
     assert (
         "RELEASE_WHEEL_SET_INCOMPLETE"
         in (ROOT / "tools/xtask/src/verify_release_wheels.rs").read_text()
@@ -67,6 +78,35 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
         if leg["name"] == "windows-x86_64"
     )
     assert windows["timeout"] == 300 and not windows.get("optional")
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.4")
+def test_every_platform_is_required_and_nothing_leaves_an_incomplete_run() -> None:
+    jobs = WORKFLOW["jobs"]
+    for name in ("server-binary", "build"):
+        job = jobs[name]
+        assert "continue-on-error" not in job, name
+        legs = job["strategy"]["matrix"]["include"]
+        assert "macos-aarch64" in {leg["name"] for leg in legs}, name
+        assert not any("optional" in leg for leg in legs), name
+        # One failed leg does not stop the others: their files stay for a repeat.
+        assert job["strategy"]["fail-fast"] is False, name
+        for step in job["steps"]:
+            retention = step.get("with", {}).get("retention-days")
+            assert retention is None, (name, step.get("name"))
+
+    def reaches(name: str) -> bool:
+        needs = jobs[name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        return "verify-release-set" in needs or any(map(reaches, needs))
+
+    # Only these jobs send anything out of the run. A plain condition keeps the
+    # rule that a failed need skips the job.
+    for name in ("server-image", "server-manifest", "candidate-set", "github-release"):
+        assert reaches(name), name
+    for name in ("server-image", "server-manifest", "github-release"):
+        condition = jobs[name].get("if", "")
+        assert "always()" not in condition and "cancelled()" not in condition, name
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R070.3")
@@ -131,6 +171,7 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
         "build-x86",
         "build-sdist",
         "release-fixed-point",
+        "server-manifest",
     }
     assert not any(
         "publish-distribution" in str(step.get("uses", ""))
