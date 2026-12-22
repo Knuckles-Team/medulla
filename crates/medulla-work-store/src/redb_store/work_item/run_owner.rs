@@ -111,7 +111,9 @@ pub fn read_admission(
     {
         return Err(unavailable.into());
     }
-    let work_item = WorkItemView::from_tenant_row(&id, &row, tenant)?.ok_or(unavailable)?;
+    let work_item = WorkItemView::from_tenant_row(&id, &row, tenant)?
+        .ok_or(unavailable)?
+        .disclosed(false);
     let run_completion = completion_from_snapshot(&snapshot, &row, tenant, run_id, &id)?;
     Ok(Some(RunWorkItemView {
         run_completion,

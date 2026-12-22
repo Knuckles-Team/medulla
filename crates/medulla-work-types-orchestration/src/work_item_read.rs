@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::native_control::MAX_SUBMIT_REF_BYTES;
+use medulla_result_types::epistemic_operations::WorkItemSubmitter;
 use medulla_types::tenant_cursor::CursorFamily;
 use medulla_types::{
     keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
@@ -63,7 +64,9 @@ pub const WORK_ITEM_EFFECT_PHASE: &str = "effect_phase";
 /// submitted for (MEDULLA-TYPED-PACKS-R108.6): a [`WorkflowIdentity`](crate::orchestration::workflows::WorkflowIdentity)
 /// object, written by the native submit and read by the terminal commit's run-trace stamp.
 pub const WORK_ITEM_ROW_WORKFLOW: &str = "workflow";
-pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 19] = [
+/// The WorkItem-row property that holds the verified submitter (MEDULLA-IDENTITY-R763.2).
+pub const WORK_ITEM_SUBMITTER: &str = "work_item_submitter";
+pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 20] = [
     crate::native_control::WORK_ITEM_LIFECYCLE_REVISION,
     RUN_ADMISSION_REQUEST,
     WORK_ITEM_CHECKPOINT_REF,
@@ -83,7 +86,14 @@ pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 19] = [
     WORK_ITEM_TOOL_CALL_REFS,
     WORK_ITEM_EFFECT_PHASE,
     WORK_ITEM_ROW_WORKFLOW,
+    WORK_ITEM_SUBMITTER,
 ];
+
+/// The verified submitter a row records; `None` when it records none or an unreadable one.
+pub fn submitter_of_row(row: &Map<String, Value>) -> Option<WorkItemSubmitter> {
+    row.get(WORK_ITEM_SUBMITTER)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+}
 
 /// `SubmitWorkItem`'s own bound on a WorkItem id, reused for the tenant.
 const MAX_WORK_ITEM_ID_BYTES: usize = 512;
@@ -452,6 +462,9 @@ pub struct WorkItemView {
     /// (MEDULLA-TYPED-PACKS-R108.6); `None` for an item of no workflow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<crate::orchestration::workflows::WorkflowIdentity>,
+    /// The verified submitter, only when the read asks for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submitter: Option<WorkItemSubmitter>,
 }
 
 impl WorkItemView {
@@ -496,7 +509,17 @@ impl WorkItemView {
             workflow: row
                 .get(WORK_ITEM_ROW_WORKFLOW)
                 .and_then(|value| serde_json::from_value(value.clone()).ok()),
+            submitter: submitter_of_row(row),
         }))
+    }
+
+    /// The view as the wire carries it: the submitter leaves only on request, because a
+    /// released client refuses a field it does not know.
+    pub fn disclosed(mut self, include_submitter: bool) -> Self {
+        if !include_submitter {
+            self.submitter = None;
+        }
+        self
     }
 }
 
@@ -682,6 +705,9 @@ pub struct WorkItemListRequest {
     pub limit: u32,
     pub kind: Option<String>,
     pub metadata_match: Option<Map<String, Value>>,
+    /// Keep only the items this principal submitted.
+    pub submitter: Option<String>,
+    pub include_submitter: bool,
 }
 
 impl WorkItemListRequest {
@@ -689,6 +715,9 @@ impl WorkItemListRequest {
         bounded("tenant", &self.tenant, MAX_WORK_ITEM_ID_BYTES)?;
         if let Some(kind) = &self.kind {
             bounded("kind", kind, MAX_SUBMIT_REF_BYTES)?;
+        }
+        if let Some(submitter) = &self.submitter {
+            bounded("submitter", submitter, MAX_SUBMIT_REF_BYTES)?;
         }
         validate_pair_filter("ListWorkItems metadata_match", self.metadata_match.as_ref())?;
         if self.limit == 0 || self.limit > MAX_WORK_ITEM_LIST_LIMIT {
@@ -699,10 +728,15 @@ impl WorkItemListRequest {
         Ok(())
     }
 
-    /// Whether one visible item passes the kind and metadata filters.
+    /// Whether one visible item passes the kind, submitter and metadata filters.
     pub fn admits(&self, view: &WorkItemView) -> bool {
         let kind_ok = self.kind.as_deref().is_none_or(|kind| view.kind == kind);
-        kind_ok && matches_pairs(self.metadata_match.as_ref(), &view.metadata)
+        let submitter_ok = self.submitter.as_deref().is_none_or(|principal| {
+            view.submitter
+                .as_ref()
+                .is_some_and(|submitter| submitter.principal == principal)
+        });
+        kind_ok && submitter_ok && matches_pairs(self.metadata_match.as_ref(), &view.metadata)
     }
 
     /// The row key a cursor resumes strictly after, refused by name when it
@@ -738,7 +772,9 @@ impl KeysetListing for WorkItemListRequest {
         row: &Map<String, Value>,
     ) -> Result<Option<WorkItemView>, String> {
         let view = WorkItemView::from_tenant_row(row_id, row, &self.tenant)?;
-        Ok(view.filter(|view| self.admits(view)))
+        Ok(view
+            .filter(|view| self.admits(view))
+            .map(|view| view.disclosed(self.include_submitter)))
     }
 }
 

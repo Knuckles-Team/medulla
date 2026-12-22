@@ -797,8 +797,14 @@ pub(super) fn capacity_audit_line(method: &Method) -> Option<String> {
 /// Work admission and claim records share the control audit chain with capacity.
 fn work_admission_audit_line(method: &Method) -> Option<String> {
     match method {
+        // MEDULLA-IDENTITY-R763.3: the person the claimant names stands beside the claimant.
         Method::ClaimWorkItem { request } => {
-            Some(format!("CLAIM_WORK_ITEM|{}", request.tenant_ref))
+            Some(match (&request.work_item_id, &request.expected_submitter) {
+                (Some(item), Some(submitter)) => {
+                    format!("CLAIM_WORK_ITEM|{}|{item}|{submitter}", request.tenant_ref)
+                }
+                _ => format!("CLAIM_WORK_ITEM|{}", request.tenant_ref),
+            })
         }
         Method::KgDelegate { request } => Some(format!(
             "KG_DELEGATE|{}|{}|{}",

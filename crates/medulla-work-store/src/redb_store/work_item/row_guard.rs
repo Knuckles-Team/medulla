@@ -443,6 +443,7 @@ fn has_reserved_run_binding(row: &NodeMap) -> bool {
         "run_owner_binding",
         medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST,
         "pending_call_lease_ref",
+        medulla_work_types_orchestration::work_item_read::WORK_ITEM_SUBMITTER,
     ]
     .iter()
     .any(|key| row.contains_key(*key))

@@ -56,6 +56,7 @@ pub mod row_sight;
 pub mod routed_write_coalescer;
 
 pub mod server_context;
+pub mod work_item_submitter;
 
 #[allow(missing_docs)]
 pub mod batch_compile;

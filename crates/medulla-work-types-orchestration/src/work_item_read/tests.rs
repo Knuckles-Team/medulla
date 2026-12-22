@@ -27,6 +27,8 @@ fn list(limit: u32, cursor: Option<String>, kind: Option<&str>) -> WorkItemListR
         limit,
         kind: kind.map(str::to_string),
         metadata_match: None,
+        submitter: None,
+        include_submitter: false,
     }
 }
 

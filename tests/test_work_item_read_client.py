@@ -490,3 +490,94 @@ def test_session_usage_forwards_explicit_owner_graph(
         == result
     )
     assert seen == ["control"]
+
+
+# spec: MEDULLA-IDENTITY-R763.2
+def test_reads_ask_for_the_submitter_only_when_told() -> None:
+    submitter = {"principal": "principal:ann", "tenant": "tenant-a"}
+    view = {**VIEW, "submitter": submitter}
+    engine = FakeEngine(view)
+    answer = asyncio.run(
+        _work_items(engine).get(
+            tenant="tenant-a", work_item_id="wi-1", include_submitter=True
+        )
+    )
+    assert answer == view
+    assert engine.sent[0][1]["include_submitter"] is True
+
+    engine = FakeEngine({"items": [view], "next_cursor": None})
+    page = asyncio.run(
+        _work_items(engine).list(
+            tenant="tenant-a", submitter="principal:ann", include_submitter=True
+        )
+    )
+    assert page["items"] == [view]
+    assert engine.sent[0][1]["submitter"] == "principal:ann"
+    assert engine.sent[0][1]["include_submitter"] is True
+
+    engine = FakeEngine({"items": [], "next_cursor": None})
+    asyncio.run(_work_items(engine).list(tenant="tenant-a"))
+    assert not {"submitter", "include_submitter"} & engine.sent[0][1].keys()
+
+
+def _claim_request(**extra: Any) -> dict[str, Any]:
+    return {
+        "schema_version": "1",
+        "tenant_ref": "tenant-a",
+        "work_item_id": "wi-1",
+        "queue_ref": None,
+        "resource_class": None,
+        "fairness_group": None,
+        "worker_ref": "worker-1",
+        "now_ms": 1_000,
+        "lease_ms": 5_000,
+        "max_tenant_in_flight": 8,
+        **extra,
+    }
+
+
+def _claimed(**extra: Any) -> dict[str, Any]:
+    return {
+        "schema_version": "1",
+        "claimed": True,
+        "reason": "claimed",
+        "work_item_id": "wi-1",
+        "kind": "au.task",
+        "payload_ref": "input:1",
+        "lease_holder_ref": "worker-1",
+        "lease_epoch": 1,
+        "fencing_token": 1,
+        "lease_expires_at_ms": 6_000,
+        "attempt": 1,
+        "max_attempts": 3,
+        "tenant_in_flight": 1,
+        "changed_work_item_ids": ["wi-1"],
+        "capability_digest": None,
+        "catalog_digest": None,
+        "model_digest": None,
+        "policy_digest": None,
+        "delegator_id": None,
+        "selected_agent_id": None,
+        "delegation_id": None,
+        **extra,
+    }
+
+
+# spec: MEDULLA-IDENTITY-R763.3
+def test_a_claim_names_its_expected_submitter_and_checks_the_answer() -> None:
+    submitter = {"principal": "principal:ann", "tenant": "tenant-a"}
+    request = _claim_request(expected_submitter="principal:ann")
+    engine = FakeEngine(_claimed(submitter=submitter))
+    answer = asyncio.run(_work_items(engine).claim(request))
+    assert answer["submitter"] == submitter
+    assert engine.sent[0][1]["request"] == request
+
+    for wrong in ({}, {"submitter": {**submitter, "principal": "principal:ben"}}):
+        with pytest.raises(ValueError, match="submitter"):
+            asyncio.run(_work_items(FakeEngine(_claimed(**wrong))).claim(request))
+    with pytest.raises(ValueError, match="needs work_item_id"):
+        asyncio.run(_work_items(engine).claim({**request, "work_item_id": None}))
+
+    engine = FakeEngine(_claimed())
+    assert asyncio.run(_work_items(engine).claim(_claim_request())) == _claimed()
+    assert engine.sent[0][1]["request"] == _claim_request()

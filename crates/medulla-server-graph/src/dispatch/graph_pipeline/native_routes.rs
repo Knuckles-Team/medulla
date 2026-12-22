@@ -326,9 +326,11 @@ async fn route_work_item_reads(
         Method::GetWorkItem {
             tenant,
             work_item_id,
+            include_submitter,
         } => medulla_h_jobs::work_item_read::WorkItemRead::Get {
             tenant,
             work_item_id,
+            include_submitter,
         },
         Method::ListWorkItemTransitions {
             tenant,
@@ -347,6 +349,8 @@ async fn route_work_item_reads(
             limit,
             kind,
             metadata_match,
+            submitter,
+            include_submitter,
         } => medulla_h_jobs::work_item_read::WorkItemRead::List(
             medulla_work_types_orchestration::work_item_read::WorkItemListRequest {
                 tenant,
@@ -354,6 +358,8 @@ async fn route_work_item_reads(
                 limit,
                 kind,
                 metadata_match,
+                submitter,
+                include_submitter,
             },
         ),
         Method::GetWorkItemOutcome {

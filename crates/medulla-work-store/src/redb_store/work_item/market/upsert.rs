@@ -146,6 +146,7 @@ fn gap_submission(
         workflow: None,
         conversation: None,
         run_id: None,
+        submitter: None,
         schema_version: NativeControlSchemaVersion::V1,
         context: gap_market_context(graph, request, now_ms),
         work_item_id: Some(gap.work_item_id.clone()),

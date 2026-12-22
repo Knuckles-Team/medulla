@@ -132,6 +132,7 @@ fn submission(caller: &str, named_tenant: &str, work_item_id: &str) -> SubmitWor
         run_id: None,
         child_input: None,
         workflow: None,
+        submitter: None,
         schema_version: NativeControlSchemaVersion::V1,
         context: RequestContext {
             schema_version: RequestContextSchemaVersion::V2,
@@ -171,6 +172,7 @@ fn get(named_tenant: &str, work_item_id: &str) -> Method {
     Method::GetWorkItem {
         tenant: named_tenant.to_string(),
         work_item_id: work_item_id.to_string(),
+        include_submitter: false,
     }
 }
 
@@ -181,6 +183,8 @@ fn list(named_tenant: &str) -> Method {
         limit: 50,
         kind: None,
         metadata_match: None,
+        submitter: None,
+        include_submitter: false,
     }
 }
 

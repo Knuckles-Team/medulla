@@ -262,6 +262,7 @@ async fn read_work_item(
         Method::GetWorkItem {
             tenant: run.tenant.clone(),
             work_item_id: run.work_item_id.clone(),
+            include_submitter: false,
         },
     )
     .await;

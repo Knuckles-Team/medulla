@@ -45,6 +45,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
         conversation: None,
         run_id: None,
         workflow: None,
+        submitter: None,
         schema_version: NativeControlSchemaVersion::V1,
         context,
         work_item_id: Some("wi-run-1".to_string()),
