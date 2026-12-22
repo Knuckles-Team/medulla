@@ -22,7 +22,7 @@ use medulla_storage::{
 };
 use medulla_storage_recovery::physical::read_only::open_read_only;
 
-use super::discover::{discover, StoreFile};
+use super::discover::{discover_complete, StoreFile};
 use super::existing_directory;
 use super::report::{Report, StoreReport, StoreStatus};
 
@@ -63,7 +63,7 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
     let copied_from = existing_directory(&options.copied_from)?;
     // The same single-writer lock the engine holds for its whole lifetime.
     let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
-    let stores = discover(&data_dir)?;
+    let stores = discover_complete(&data_dir, true)?;
 
     let mut reports = Vec::with_capacity(stores.len());
     let mut pairs = Vec::new();

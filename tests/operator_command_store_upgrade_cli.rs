@@ -258,3 +258,86 @@ fn an_unclean_copy_is_recovered_and_rebound() {
     drop(open_shard(&copied).expect("the rebound copy opens"));
     assert_eq!(std::fs::read(&original).expect("read the source"), killed);
 }
+
+/// Verifies MEDULLA-DURABLE-KERNEL-R862.2: no store file of a copy is left unbound without a word.
+// spec: MEDULLA-DURABLE-KERNEL-R862.2
+#[test]
+fn a_copy_binds_the_stores_of_its_subdirectories_too() {
+    let source = tempfile::tempdir().expect("source directory");
+    let copy = tempfile::tempdir().expect("copy directory");
+    let names = [
+        "graph-0.redb",
+        "obs/series.redb",
+        "obs/blob/blob.redb",
+        "s3-index/kv.redb",
+        "semantic-index/one/semantic_index-0.redb",
+    ];
+    for name in names {
+        let (original, copied) = (source.path().join(name), copy.path().join(name));
+        for path in [&original, &copied] {
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("directory");
+        }
+        drop(
+            medulla_storage::StorageKernel::create_owner::<medulla_storage::GraphShardOwner>(
+                &original,
+                shard_identity(),
+                None,
+            )
+            .expect("create a store"),
+        );
+        std::fs::copy(&original, &copied).expect("copy the store");
+        assert!(open_shard(&copied).is_err(), "{name} must refuse");
+    }
+
+    let output = run(&[
+        "store-upgrade",
+        "rebind",
+        copy.path().to_str().expect("utf8 path"),
+        "--copied-from",
+        source.path().to_str().expect("utf8 path"),
+        "--confirm",
+    ]);
+    let answer = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout: {answer} stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for name in names {
+        assert!(answer.contains(name), "{name} is not named: {answer}");
+        drop(open_shard(&copy.path().join(name)).unwrap_or_else(|error| panic!("{name}: {error}")));
+    }
+
+    let output = run(&[
+        "store-upgrade",
+        "inspect",
+        copy.path().to_str().expect("utf8 path"),
+    ]);
+    let answer = String::from_utf8_lossy(&output.stdout).into_owned();
+    for name in &names[..4] {
+        assert!(answer.contains(name), "{name} is not inspected: {answer}");
+    }
+
+    std::fs::create_dir(copy.path().join("other")).expect("directory");
+    std::fs::copy(
+        source.path().join("graph-0.redb"),
+        copy.path().join("other/thing.redb"),
+    )
+    .expect("place a file that no service opens");
+    let copy_dir = copy.path().to_str().expect("utf8 path");
+    let from = source.path().to_str().expect("utf8 path");
+    for command in [
+        vec!["inspect", copy_dir],
+        vec!["apply", copy_dir, "--confirm"],
+        vec!["rebind", copy_dir, "--copied-from", from, "--confirm"],
+    ] {
+        let output = run(&[vec!["store-upgrade"], command.clone()].concat());
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(1), "{command:?}: {error}");
+        assert!(
+            error.contains("STORE_FILE_UNKNOWN") && error.contains("other/thing.redb"),
+            "{command:?}: {error}"
+        );
+    }
+}

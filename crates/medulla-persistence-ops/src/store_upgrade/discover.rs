@@ -1,6 +1,7 @@
 //! Which owner store files a served data directory holds, and the physical
 //! identity the server opens each store kind under.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use medulla_storage::OwnerLayout;
@@ -32,6 +33,19 @@ fn served_authority(file_name: &str) -> Option<(&'static str, OwnerLayout)> {
 pub(super) const SEMANTIC_INDEX_DIR: &str = "semantic-index";
 pub(super) const SEMANTIC_TENANT_PHYSICAL_PREFIX: &str = "eg-core:semantic-index:v3";
 
+/// The named stores that the server opens in a subdirectory, with the layout and physical identity
+/// of a store kind that has upgrades: the time series and blobs of the observability plane, and
+/// the index and objects of the S3 service.
+const NESTED_STORES: &[(&str, Option<(OwnerLayout, &str)>)] = &[
+    ("obs/series.redb", None),
+    ("obs/blob/blob.redb", None),
+    (
+        "s3-index/kv.redb",
+        Some((OwnerLayout::Kv, "epistemic-graph:s3-index")),
+    ),
+    ("s3-blob/blob.redb", None),
+];
+
 /// One owner store file found under the data directory.
 pub(super) struct StoreFile {
     /// Path relative to the data directory, as reported to the operator.
@@ -59,13 +73,71 @@ impl StoreFile {
 
 /// Every owner store file under `data_dir`, in the order they are reported
 /// and upgraded: graph shards by index, the named stores in registry order,
-/// then the SQL catalogs by file name.
+/// then the SQL catalogs and semantic index files by file name, and the stores
+/// of the subdirectories.
 pub(super) fn discover(data_dir: &Path) -> Result<Vec<StoreFile>, String> {
     let mut stores = shard_files(data_dir)?;
     stores.extend(named_files(data_dir));
     stores.extend(sql_catalog_files(data_dir)?);
     stores.extend(semantic_index_files(data_dir)?);
+    stores.extend(nested_files(data_dir));
     Ok(stores)
+}
+
+/// The stores that a command works on: those of [`discover`], and in a rebind also the semantic
+/// index files that wait for their own offline upgrade. A store file that this version does not
+/// know refuses the command by its name, so none is left out in silence.
+pub(super) fn discover_complete(data_dir: &Path, rebind: bool) -> Result<Vec<StoreFile>, String> {
+    let mut stores = discover(data_dir)?;
+    let known: BTreeSet<PathBuf> = stores.iter().map(|store| store.path.clone()).collect();
+    let semantic_index = data_dir.join(SEMANTIC_INDEX_DIR);
+    let mut unknown = Vec::new();
+    for path in store_files_below(data_dir)?.difference(&known) {
+        let store = StoreFile::new(data_dir, path.clone(), None);
+        if !path.starts_with(&semantic_index) {
+            unknown.push(store.name);
+        } else if rebind {
+            stores.push(store);
+        }
+    }
+    if unknown.is_empty() {
+        return Ok(stores);
+    }
+    Err(format!(
+        "STORE_FILE_UNKNOWN: this version opens no store at {}; move the file out of the data \
+         directory if no service uses it",
+        unknown.join(", ")
+    ))
+}
+
+/// Every `*.redb` file under `data_dir` that a release may open.
+fn store_files_below(data_dir: &Path) -> Result<BTreeSet<PathBuf>, String> {
+    let mut found = BTreeSet::new();
+    let mut directories = vec![data_dir.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        let failed =
+            |error: std::io::Error| format!("read {} failed: {error}", directory.display());
+        for entry in std::fs::read_dir(&directory).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let kind = entry.file_type().map_err(failed)?;
+            // The staging directory of an upgrade begins with a dot.
+            if kind.is_dir() && !name.starts_with('.') {
+                directories.push(entry.path());
+            } else if kind.is_file() && name.ends_with(".redb") && !is_retired(&name) {
+                found.insert(entry.path());
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A file that no current release opens.
+fn is_retired(file_name: &str) -> bool {
+    DURABLE_STORES
+        .iter()
+        .any(|store| store.file_name == file_name && matches!(store.scope, BackupScope::Retired(_)))
 }
 
 /// The physical identity the server opens a store of `layout` under. An
@@ -90,7 +162,14 @@ pub(super) fn store_identity(store: &StoreFile, layout: OwnerLayout) -> Option<S
         let file_name = store.path.file_name()?.to_str()?;
         return Some(format!("{SEMANTIC_TENANT_PHYSICAL_PREFIX}:{file_name}"));
     }
-    served_identity(layout).map(str::to_string)
+    let nested = NESTED_STORES
+        .iter()
+        .find(|(name, _)| store.name == *name)
+        .and_then(|(_, served)| *served)
+        .map(|(_, identity)| identity);
+    nested
+        .or_else(|| served_identity(layout))
+        .map(str::to_string)
 }
 
 /// Every tenant semantic index owner file, by file name.
@@ -145,6 +224,14 @@ fn named_files(data_dir: &Path) -> Vec<StoreFile> {
             StoreFile::new(data_dir, path, served)
         })
         .collect()
+}
+
+fn nested_files(data_dir: &Path) -> impl Iterator<Item = StoreFile> + '_ {
+    NESTED_STORES
+        .iter()
+        .map(|(name, served)| (data_dir.join(name), served.map(|(layout, _)| layout)))
+        .filter(|(path, _)| is_regular_file(path))
+        .map(|(path, layout)| StoreFile::new(data_dir, path, layout))
 }
 
 #[cfg(feature = "query")]
