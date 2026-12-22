@@ -438,7 +438,7 @@ fn commit_entry_in_write(
         )?;
         Ok(plan)
     })?;
-    store.mutations.commit(txn, &plan.staged.batch)?;
+    store.commit_batch(txn, &plan.staged.batch)?;
     Ok(plan.stable_result.response(false))
 }
 

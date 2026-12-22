@@ -78,6 +78,7 @@ pub mod worker {
         ConnectorPackProjectionExt, ConnectorPackProjectionRetryExt,
     };
     use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
+    use medulla_persistence_records::agent_library::arrivals::Arrivals;
     use medulla_persistence_records::agent_library::AgentLibraryStore;
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -103,13 +104,21 @@ pub mod worker {
     /// topic is therefore a distinct identity; the retired one is never read
     /// again and its history is not replayed.
     pub const CONSUMER: &str = "connector-pack-projection-v2";
-    /// Rows one sweep claims.
+    /// Rows one sweep claims at most.
     const CLAIM_LIMIT: u32 = 16;
     /// How long a claimed row stays leased: a projection reads bodies and
     /// commits a graph, so the lease is generous.
     const LEASE_MS: u64 = 120_000;
-    /// Idle back-off between sweeps.
+    /// How long an idle worker waits at most; a commit with outbox rows ends the wait.
     const IDLE: Duration = Duration::from_millis(500);
+
+    /// How many packs one sweep projects side by side: each reasons over the whole core corpus
+    /// on one core, so more of them than the process has cores only wait for each other. A
+    /// container's CPU limit counts.
+    fn packs_side_by_side() -> u32 {
+        let cores = medulla_resource::detect_capacity().reserved_cpus();
+        u32::try_from(cores).map_or(CLAIM_LIMIT, |cores| cores.min(CLAIM_LIMIT))
+    }
 
     /// One connector's claimed rows: claim index and its decoded import record.
     type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
@@ -135,9 +144,10 @@ pub mod worker {
                 medulla_observe::registry::tasks::ProgressCursor::Counter(turns),
                 turns,
             );
+            let arrivals = Arrivals::from_now(&state).await;
             match sweep(&state, &subscribed).await {
                 Ok(true) => {}
-                Ok(false) => tokio::time::sleep(IDLE).await,
+                Ok(false) => arrivals.wait(IDLE).await,
                 Err(error) => {
                     tracing::warn!(
                         code = "CONNECTOR_PACK_PROJECTION_SWEEP_FAILED",
@@ -179,7 +189,7 @@ pub mod worker {
             subscribed.store(true, Ordering::Release);
         }
         let drain_started = std::time::Instant::now();
-        let outcome = claim(&store, &tenant, CONSUMER).await?;
+        let outcome = claim(&store, &tenant, CONSUMER, packs_side_by_side()).await?;
         report(&outcome, CONSUMER, CONNECTOR_PACK_IMPORT_TOPIC);
         let claimed = outcome.claims.len();
         let mut progressed = claimed > 0;
@@ -312,9 +322,10 @@ pub mod worker {
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         consumer: &'static str,
+        rows: u32,
     ) -> Result<OutboxClaimOutcome, String> {
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        let mut budget = OutboxClaimBudget::new(CLAIM_LIMIT, LEASE_MS, now_ms)?;
+        let mut budget = OutboxClaimBudget::one_tenant(rows, LEASE_MS, now_ms)?;
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         medulla_server_api::api::dispatch_support::blocking_task(BLOCKING_TASK, move || {
             store.outbox_claim(&tenant, consumer, &mut budget)
