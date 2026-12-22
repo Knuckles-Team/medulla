@@ -70,17 +70,21 @@ fn names_a_held_tenant(held: &HashSet<String>, role: &str) -> bool {
     if !medulla_identity_core_types_store::store::is_tenant_role(denied) {
         return false;
     }
-    let tenant = medulla_identity_core_types_store::store::tenant_of_role(denied);
-    held.iter().map(|name| store_id(name)).any(|name| {
-        name == denied
-            || tenant
-                .zip(medulla_identity_core_types_store::store::tenant_of_role(
-                    name,
-                ))
-                .is_some_and(|(denied, held)| {
-                    medulla_types::tenant_identity::same_tenant(denied, held)
-                })
-    })
+    held.iter()
+        .any(|name| is_one_tenant_role(store_id(name), denied))
+}
+
+/// Whether two tenant roles are the role of one tenant: the same id, the plain id and the digest
+/// of one tenant, or the id and the verified scope of one tenant.
+fn is_one_tenant_role(left: &str, right: &str) -> bool {
+    use medulla_identity_core_types_store::store::{tenant_of_role, tenant_role_id};
+    let (left_tenant, right_tenant) = (tenant_of_role(left), tenant_of_role(right));
+    left == right
+        || left_tenant.is_some_and(|tenant| tenant_role_id(tenant) == right)
+        || right_tenant.is_some_and(|tenant| tenant_role_id(tenant) == left)
+        || left_tenant
+            .zip(right_tenant)
+            .is_some_and(|(left, right)| medulla_types::tenant_identity::same_tenant(left, right))
 }
 
 impl RbacPolicy {
