@@ -1343,7 +1343,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Files: `medulla/client.py`, new: `tests/test_client_claim_freed_lease.py`.
   - Outcome: The test must use a served engine and a lease that lapsed.
   - Refusal triggers: n/a: the row states no refusal.
-  - Release: 3.3.7.
+  - Release: 3.3.6.
   - Accept: `pytest tests/test_client_claim_freed_lease.py::test_a_freed_item_is_returned_without_an_error -q`.
 - [ ] T295 [US1] MEDULLA-CONTRACT-R104 Name the limit when a batch is too large.
   - Files: `crates/medulla-protocol-types-result-contract/src/support_04.rs`, `crates/medulla-capabilities/src/error_routing.rs`, new: `tests/test_batch_size_refusal_served.py`.
