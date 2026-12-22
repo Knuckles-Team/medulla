@@ -605,6 +605,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: The closed models of the previous release must accept the pack status and the ingest receipt.
   - Refusal triggers: SOURCE_BATCH_QUARANTINED.
   - Accept: `cargo test --locked -p medulla-h-admin-tests --all-features previous_release` and `pytest tests/test_previous_answers.py tests/ingest/test_previous_answers_served.py`.
+- [ ] T302 [US1] MEDULLA-CONTRACT-R081.6 Check what the client in each wheel signs.
+  - Files: new: `scripts/release_client_signing.py`; `scripts/release_wheel_smoke.sh`, `tests/test_release_train.py`.
+  - Outcome: A wheel whose client signs other bytes than 3.3.5 is not published.
+  - Release: 3.3.6.
+  - Accept: `python -I scripts/release_client_signing.py` with the installed wheel.
 - [ ] T233 [US1] MEDULLA-CONTRACT-R082 Add the `[profile.validate]` table to the root manifest and the `--profile` argument to `scripts/_kernel_build.py` (default release; validate builds into the warm target directory), and wire the bound tests
 - [ ] T234 [US1] MEDULLA-CONTRACT-R083.1 Add `scripts/validate.py` with the modes `targeted`, `affected` and `full`, the `.validate/last-results.json` store keyed by tree SHA (atomic write), the `.gitignore` entry, and the bound test `tests/test_validate_entry.py`. Bound test: `tests/test_validate_entry.py::test_the_three_modes_exist_and_results_are_keyed_by_tree_sha` (planned).
 - [ ] T235 [US1] MEDULLA-CONTRACT-R083.2 Implement the `targeted` mode: rerun only the last recorded failures (nextest by test id against the archive, pytest by node id), exit green only when all pass, print the full-run command, refuse with VALIDATE_NO_RESULTS when the tree has no results. Bound tests: `tests/test_validate_targeted.py::test_targeted_reruns_only_the_recorded_failures_and_prints_the_full_command`, `tests/test_validate_targeted.py::test_targeted_exits_green_only_when_every_rerun_passes` (planned).
