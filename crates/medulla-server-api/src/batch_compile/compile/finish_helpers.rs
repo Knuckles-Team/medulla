@@ -244,6 +244,9 @@ pub(super) fn memory_snapshot_intents(
         .collect()
 }
 
+/// The topic of the projection wake-up every compiled batch carries.
+pub(super) const PROJECTION_TOPIC: &str = "engine.projection.rebuild";
+
 /// Construct every intent before minting the envelope that covers their bytes.
 pub(super) fn compiled_outbox(
     outbox_plan: CompiledOutbox,
@@ -265,7 +268,7 @@ pub(super) fn compiled_outbox(
         outbox_plan.extra
     } else {
         let projection = MutationOutboxIntent {
-            topic: "engine.projection.rebuild".to_string(),
+            topic: PROJECTION_TOPIC.to_string(),
             key: batch_id.to_string(),
             payload: summary,
             // `actor` is the verified caller's fingerprint on EVERY batch this
@@ -298,23 +301,32 @@ pub(super) fn compiled_outbox(
         }
     }
     if let Some(input_digest) = outbox_plan.semantic_source_dirty_input {
-        let source_scope_digest = medulla_index_types::semantic_index::SemanticDigest::from_bytes(
-            *identity.binding_digest().as_bytes(),
-        );
-        let intent = medulla_index_types::semantic_index::SemanticSourceDirtyIntent::new(
-            source_scope_digest,
-            input_digest,
-        );
-        outbox.push(MutationOutboxIntent {
-            topic: medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC.to_string(),
-            key: batch_id.to_string(),
-            payload: intent.to_canonical_cbor().map_err(|error| {
-                format!("semantic source-dirty intent encoding rejected: {error:?}")
-            })?,
-            headers: BTreeMap::new(),
-        });
+        outbox.push(source_dirty_intent(identity, input_digest, batch_id)?);
     }
     Ok(outbox)
+}
+
+/// The typed source-dirty wakeup of batch `batch_id` in the scope of `identity`.
+pub(super) fn source_dirty_intent(
+    identity: &MutationScopeIdentity,
+    input_digest: medulla_index_types::semantic_index::SemanticDigest,
+    batch_id: &str,
+) -> Result<MutationOutboxIntent, String> {
+    let source_scope_digest = medulla_index_types::semantic_index::SemanticDigest::from_bytes(
+        *identity.binding_digest().as_bytes(),
+    );
+    let intent = medulla_index_types::semantic_index::SemanticSourceDirtyIntent::new(
+        source_scope_digest,
+        input_digest,
+    );
+    Ok(MutationOutboxIntent {
+        topic: medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC.to_string(),
+        key: batch_id.to_string(),
+        payload: intent.to_canonical_cbor().map_err(|error| {
+            format!("semantic source-dirty intent encoding rejected: {error:?}")
+        })?,
+        headers: BTreeMap::new(),
+    })
 }
 
 #[cfg(test)]

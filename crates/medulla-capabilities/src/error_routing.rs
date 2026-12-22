@@ -241,6 +241,27 @@ const STATE_SPACE_ERRORS: &[&str] = &[
     "KERNEL_WORK_BUDGET",
 ];
 
+/// The refusals of an RDF write, `AddTriples` or `RemoveTriples`, that a change envelope carries.
+const ENVELOPE_RDF_CODES: [&str; 17] = [
+    "METADATA_UNTYPED",
+    "METADATA_PRINCIPAL_UNKNOWN",
+    "METADATA_SCHEMA_INVALID",
+    "ASSET_CLASS_ORPHAN",
+    "FIELD_MARKED",
+    "SHACL_VIOLATION",
+    "RDF_BODY_TOO_LARGE",
+    "RDF_PARSE_FAILED",
+    "RDF_DATASET_GRAPH_MISMATCH",
+    "UNRESOLVED_REFERENCE",
+    "RESOURCE_UNOWNED",
+    "LINEAGE_EDGE_UNPAIRED",
+    "CATALOG_BATCH_TOO_LARGE",
+    "ARTICLE_VERSION_INVALID",
+    "METRIC_TERM_UNRESOLVED",
+    "VALUE_CONSTRAINT_VIOLATED",
+    "LINK_CARDINALITY_EXCEEDED",
+];
+
 /// The closed `KernelCode` set a numeric kernel evaluation refuses with.
 const NUMERIC_KERNEL_ERRORS: &[&str] = &[
     "KERNEL_INPUT_SHORT",
@@ -3145,6 +3166,17 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // the source-ingest batch; the import refuses an unimplemented interface.
     if matches!(id, "AddTriples" | "SourceIngest") {
         codes.extend(["VALUE_CONSTRAINT_VIOLATED", "LINK_CARDINALITY_EXCEEDED"]);
+    }
+    // MEDULLA-ORCH-VOCAB-R003.6.1: a change envelope commits `AddTriples` and
+    // `RemoveTriples` under the same guards, so it refuses with the same codes.
+    if matches!(
+        id,
+        "ApplyChangeEnvelope"
+            | "ApplyChangeEnvelopeDraft"
+            | "ApplyChangeEnvelopes"
+            | "ApplyChangeEnvelopeDrafts"
+    ) {
+        codes.extend(ENVELOPE_RDF_CODES);
     }
     if id == "ConnectorPack" {
         codes.insert("INTERFACE_UNIMPLEMENTED");

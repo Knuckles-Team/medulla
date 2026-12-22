@@ -19,9 +19,10 @@ pub use compile::effective_policy_digest;
 pub use compile::{
     authoritative_graph_version, commit_capacity_lease_published, commit_capacity_lease_publishing,
     compile_crossmodal, compile_methods, compile_methods_with_outbox,
-    compile_methods_with_source_dirty, locked_authoritative_graph_version,
+    compile_methods_with_source_dirty, locked_authoritative_graph_version, lowered_from,
     publish_committed_version, read_authoritative_graph_version, recorded_source_dirty_input,
-    recorded_state_operation, CompileBatch, SourceDirtyBasis,
+    recorded_state_operation, replace_with_committed, replace_with_rows, submitted_payload_digest,
+    CompileBatch, SourceDirtyBasis,
 };
 #[cfg(any(
     feature = "raft",

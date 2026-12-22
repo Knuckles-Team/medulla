@@ -64,28 +64,7 @@ pub(super) async fn handle_add_triples(
         &[],
         entailments,
     ) {
-        // An object-model refusal leads with its typed code, so the wire code is
-        // the refusal's own (MEDULLA-TYPED-PACKS-R650.4).
-        let typed = [
-            "VALUE_CONSTRAINT_VIOLATED",
-            "LINK_CARDINALITY_EXCEEDED",
-            "UNRESOLVED_REFERENCE",
-            "RESOURCE_UNOWNED",
-            "LINEAGE_EDGE_UNPAIRED",
-            "METRIC_TERM_UNRESOLVED",
-        ]
-        .iter()
-        .any(|code| rej.message.starts_with(code));
-        if typed {
-            return Response::err(req_id, rej.message);
-        }
-        // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the guard's refusal is the engine's
-        // declared SHACL-violation token with the guard's own text as its detail;
-        // uncoded text would be masked as an unclassified INTERNAL.
-        return Response::err(
-            req_id,
-            format!("SHACL_VIOLATION: AddTriples rejected: {rej}"),
-        );
+        return Response::err(req_id, guard_refusal("AddTriples", rej));
     }
 
     // Record the named-graph marker linking this RDF dataset to its registry graph.
@@ -102,6 +81,33 @@ pub(super) async fn handle_add_triples(
         ),
         Err(e) => Response::err(req_id, format!("AddTriples error: {e}")),
     }
+}
+
+/// The wire refusal of an integrity guard rejection of `operation`.
+#[cfg(feature = "shacl")]
+pub(super) fn guard_refusal(
+    operation: &str,
+    rejection: medulla_rdf::guard::GuardRejection,
+) -> String {
+    // An object-model refusal leads with its typed code, so the wire code is
+    // the refusal's own (MEDULLA-TYPED-PACKS-R650.4).
+    let typed = [
+        "VALUE_CONSTRAINT_VIOLATED",
+        "LINK_CARDINALITY_EXCEEDED",
+        "UNRESOLVED_REFERENCE",
+        "RESOURCE_UNOWNED",
+        "LINEAGE_EDGE_UNPAIRED",
+        "METRIC_TERM_UNRESOLVED",
+    ]
+    .iter()
+    .any(|code| rejection.message.starts_with(code));
+    if typed {
+        return rejection.message;
+    }
+    // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the guard's refusal is the engine's
+    // declared SHACL-violation token with the guard's own text as its detail;
+    // uncoded text would be masked as an unclassified INTERNAL.
+    format!("SHACL_VIOLATION: {operation} rejected: {rejection}")
 }
 
 /// Serialize the target graph back OUT to N-Triples (unioning the lossless extras).
@@ -254,7 +260,7 @@ fn dataset_triples(
 /// refuses `INVALID_ARGUMENT`; the whole request holds at most
 /// [`medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES`] triples.
 #[cfg(feature = "rdf")]
-fn parse_one_of(
+pub(super) fn parse_one_of(
     graph_name: &str,
     turtle: &str,
     ntriples: &str,
@@ -303,7 +309,10 @@ fn parse_one_of(
 
 /// Parse exactly one of Turtle / N-Triples (whichever is non-empty).
 #[cfg(feature = "rdf")]
-fn parse_either(turtle: &str, ntriples: &str) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
+pub(super) fn parse_either(
+    turtle: &str,
+    ntriples: &str,
+) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
     use medulla_types_contract::contract::ServerErrorCode as Code;
     let parse_failed = |error: String| format!("{}: {error}", Code::RdfParseFailed.as_str());
     match (turtle.trim().is_empty(), ntriples.trim().is_empty()) {
