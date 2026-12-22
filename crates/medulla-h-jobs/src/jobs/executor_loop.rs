@@ -4,6 +4,7 @@ use medulla_jobs::model::JobState;
 use medulla_jobs::store::JobStore;
 
 use super::*;
+use medulla_h_jobs_executor_quality::jobs::executor_claim::PUBLICATION_CONFLICT;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -143,8 +144,8 @@ pub(super) async fn worker_loop(
             Ok(Some(claim)) => {
                 let job_id = claim.job.job_id.clone();
                 let lease = claim.lease.clone();
-                if execute_claim(&state, &store, claim).await.is_err() {
-                    settle_failed_claim(&store, &job_id, &lease);
+                if let Err(error) = execute_claim(&state, &store, claim).await {
+                    settle_failed_claim(&store, &job_id, &lease, &error);
                 }
             }
             Ok(None) | Err(_) => tokio::time::sleep(Duration::from_millis(timing.poll_ms)).await,
@@ -152,17 +153,51 @@ pub(super) async fn worker_loop(
     }
 }
 
+/// End a job whose publication `error` says that its key holds another operation; answers
+/// whether it did. Every other publication error leaves the job to be published again.
+pub(super) fn fail_refused_publication(
+    store: &JobStore,
+    job_id: &str,
+    lease: &medulla_jobs::model::WorkerLease,
+    error: &str,
+) -> bool {
+    if !error.contains("IDEMPOTENCY_CONFLICT") {
+        return false;
+    }
+    let ended = store.fail_terminal_fenced(
+        job_id,
+        &lease.worker_ref,
+        lease.epoch,
+        PUBLICATION_CONFLICT,
+        unix_ms(),
+    );
+    tracing::error!(
+        job_id = %job_id,
+        %error,
+        ended = ended.is_ok(),
+        "analytics job failed: the result of an earlier run may already be stored, look at the \
+         graph before you start the job again"
+    );
+    ended.is_ok()
+}
+
+/// The checkpoint label of a job that waits because its result could not be stored.
+const PUBLICATION_WAITING: &str = "publication_waiting";
+
 /// Settle the claim of `job_id` after its execution failed. Compute failures consume the
-/// current attempt and obey durable retry backoff. Publication failures retain the complete
-/// result and release only ownership so another replica can replay it.
+/// current attempt and obey durable retry backoff. A failed publication waits and runs again
+/// until the result is stored, but a publication whose key already holds another operation fails
+/// the job: every replay meets the same refusal.
 pub(super) fn settle_failed_claim(
     store: &JobStore,
     job_id: &str,
     lease: &medulla_jobs::model::WorkerLease,
+    error: &str,
 ) {
     if let Ok(current) = store.get(job_id) {
         match current.state {
             JobState::Running { .. } => {
+                tracing::warn!(job_id = %job_id, %error, "analytics job attempt failed");
                 let _ = fail_attempt(
                     store,
                     job_id,
@@ -172,11 +207,28 @@ pub(super) fn settle_failed_claim(
                     unix_ms(),
                 );
             }
+            JobState::Publishing { .. }
+                if fail_refused_publication(store, job_id, lease, error) => {}
             JobState::Publishing { .. } => {
+                // A job waits at most a minute, so every tenth try is one line in ten minutes.
+                let tries = current.lease_epoch;
+                if tries < 10 || tries.is_multiple_of(10) {
+                    tracing::warn!(
+                        job_id = %job_id,
+                        tries,
+                        %error,
+                        "analytics job result could not be stored; the job waits and runs again"
+                    );
+                }
+                let checkpoint = medulla_jobs::model::Checkpoint {
+                    label: PUBLICATION_WAITING.to_string(),
+                    ..current.state.checkpoint().cloned().unwrap_or_default()
+                };
                 let _ = store.release_publication_lease_fenced(
                     job_id,
                     &lease.worker_ref,
                     lease.epoch,
+                    checkpoint,
                     unix_ms(),
                 );
             }

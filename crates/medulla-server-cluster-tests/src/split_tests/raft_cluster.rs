@@ -1088,45 +1088,73 @@ mod placement_admin_wire_rpc {
     /// build host, not a latency budget.
     const PLACEMENT_ADMIN_SCENARIO_TIMEOUT: Duration = Duration::from_secs(300);
 
-    /// Commit a transaction of `agent` on `state` that adds the node `id` with `properties`.
     #[cfg(feature = "security")]
-    async fn add_in_transaction(
+    async fn send_as(
         state: &Arc<RwLock<ServerState>>,
         (agent, graph): (&str, &str),
-        id: &str,
-        properties: serde_json::Value,
+        method: Method,
     ) -> Response {
-        let send = |method: Method| {
-            let request = signed_request_as(agent, 1, graph, method);
-            medulla_server_router::dispatch::request_boundary::dispatch(state, request)
-        };
-        let begun = send(Method::BeginTxn {
-            graph: Some(graph.to_string()),
+        let request = signed_request_as(agent, 1, graph, method);
+        medulla_server_router::dispatch::request_boundary::dispatch(state, request).await
+    }
+
+    /// Open a transaction of `writer` on `state` that adds the node `id` with `properties`.
+    #[cfg(feature = "security")]
+    async fn stage_node(
+        state: &Arc<RwLock<ServerState>>,
+        writer: (&str, &str),
+        id: &str,
+        properties: &serde_json::Value,
+    ) -> String {
+        let begin = Method::BeginTxn {
+            graph: Some(writer.1.to_string()),
             isolation: None,
-        })
-        .await;
+        };
+        let begun = send_as(state, writer, begin).await;
         let Some(ResultPayload::String(txn_id)) = begun.result else {
             panic!("{begun:?}");
         };
-        let staged = send(Method::TxnAddNode {
+        let add = Method::TxnAddNode {
             txn_id: txn_id.clone(),
             node_id: id.to_string(),
-            properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            properties_msgpack: rmp_serde::to_vec_named(properties).unwrap(),
             graph: None,
-        })
-        .await;
+        };
+        let staged = send_as(state, writer, add).await;
         assert!(staged.error.is_none(), "{staged:?}");
-        send(Method::Commit {
+        txn_id
+    }
+
+    #[cfg(feature = "security")]
+    async fn commit_as(
+        state: &Arc<RwLock<ServerState>>,
+        writer: (&str, &str),
+        txn_id: String,
+    ) -> Response {
+        let commit = Method::Commit {
+            idempotency_key: Some(format!("commit:{txn_id}")),
             txn_id,
-            idempotency_key: Some(format!("{agent}:{id}")),
-        })
-        .await
+        };
+        send_as(state, writer, commit).await
+    }
+
+    /// Commit a transaction of `writer` on `state` that adds the node `id` with `properties`.
+    #[cfg(feature = "security")]
+    async fn add_in_transaction(
+        state: &Arc<RwLock<ServerState>>,
+        writer: (&str, &str),
+        id: &str,
+        properties: serde_json::Value,
+    ) -> Response {
+        let txn_id = stage_node(state, writer, id, &properties).await;
+        commit_as(state, writer, txn_id).await
     }
 
     // spec: MEDULLA-IDENTITY-R760.6
     // spec: MEDULLA-IDENTITY-R760.9
-    /// Every replica holds the same row and the same owner after a member's transaction, and a
-    /// refused transaction changes no replica.
+    // spec: MEDULLA-DURABLE-KERNEL-R896
+    /// Every replica holds the same rows after a member's transaction, also when a replica lost its
+    /// staged writes or the leadership moved, and a refused transaction changes no replica.
     #[cfg(feature = "security")]
     #[test]
     fn a_members_transaction_leaves_the_same_rows_on_every_replica() {
@@ -1199,10 +1227,10 @@ mod placement_admin_wire_rpc {
             states.insert(node_id, state);
             nodes.insert(node_id, started);
         }
-        let leader = wait_for_group_leader(&nodes, DEFAULT_GROUP, Duration::from_secs(15))
+        let first = wait_for_group_leader(&nodes, DEFAULT_GROUP, Duration::from_secs(15))
             .await
             .expect("a leader");
-        let leader = states[&leader].clone();
+        let leader = states[&first].clone();
         let create = Method::CreateGraph {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Global,
@@ -1218,30 +1246,6 @@ mod placement_admin_wire_rpc {
         let committed =
             add_in_transaction(&leader, ("member-a", GRAPH), "row", private.clone()).await;
         assert!(committed.error.is_none(), "{committed:?}");
-        let rows = |id: &'static str| {
-            let states = states.clone();
-            async move {
-                let mut rows = Vec::new();
-                for state in states.values() {
-                    let state = state.read().await;
-                    let entry = state.registry.get(GRAPH);
-                    rows.push(entry.and_then(|entry| entry.core.get_node_properties(id)));
-                }
-                rows
-            }
-        };
-        wait_until(Duration::from_secs(10), || async {
-            rows("row").await.iter().all(Option::is_some)
-        })
-        .await
-        .expect("every replica holds the row");
-        let before = rows("row").await;
-        assert!(before.iter().all(|row| *row == before[0]), "{before:?}");
-        let row =
-            medulla_types::msgpack::decode_property_value(before[0].as_ref().unwrap()).unwrap();
-        assert_eq!(row["_owner_id"], "member-a");
-        assert_eq!(row["_shared_scope"], "private");
-
         let taken = add_in_transaction(
             &leader,
             ("member-b", GRAPH),
@@ -1254,16 +1258,82 @@ mod placement_admin_wire_rpc {
         let forged = add_in_transaction(&leader, ("member-b", GRAPH), "forged", forged).await;
         assert!(forged.error.is_some(), "{forged:?}");
 
-        // A later commit that every replica has applied proves the refused ones left nothing.
-        let last = add_in_transaction(&leader, ("member-b", GRAPH), "last", private).await;
-        assert!(last.error.is_none(), "{last:?}");
+        let rows = |id: &'static str| {
+            let states = states.clone();
+            async move {
+                let mut rows = Vec::new();
+                for state in states.values() {
+                    let state = state.read().await;
+                    let entry = state.registry.get(GRAPH);
+                    rows.push(entry.and_then(|entry| entry.core.get_node_properties(id)));
+                }
+                rows
+            }
+        };
+        let rows = &rows;
+        let everywhere = |id: &'static str| async move {
+            wait_until(Duration::from_secs(10), || async {
+                rows(id).await.iter().all(Option::is_some)
+            })
+            .await
+            .unwrap_or_else(|_| panic!("a replica lacks `{id}`"));
+        };
+        let everywhere = &everywhere;
+        everywhere("row").await;
+
+        // A replica that lost its staged writes commits from the replicated plan.
+        let writer = ("member-b", GRAPH);
+        let staged = stage_node(&leader, writer, "after-loss", &private).await;
+        let follower = states.keys().copied().find(|id| *id != first).unwrap();
+        let behind = states[&follower].clone();
         wait_until(Duration::from_secs(10), || async {
-            rows("last").await.iter().all(Option::is_some)
+            behind.read().await.open_txns.contains_key(&staged)
         })
         .await
-        .expect("every replica holds the last row");
-        assert_eq!(rows("row").await, before);
-        assert!(rows("forged").await.iter().all(Option::is_none));
+        .expect("the follower staged the transaction");
+        behind.read().await.open_txns.clear();
+        let committed = commit_as(&leader, writer, staged).await;
+        assert!(committed.error.is_none(), "{committed:?}");
+        everywhere("after-loss").await;
+
+        // A leader that lost them refuses the commit, and no replica holds the row.
+        let staged = stage_node(&leader, writer, "lost", &private).await;
+        leader.read().await.open_txns.clear();
+        let refused = commit_as(&leader, writer, staged).await;
+        assert!(refused.error.is_some(), "{refused:?}");
+
+        // A transaction staged under one leader commits under the next one.
+        let staged = stage_node(&leader, writer, "after-handover", &private).await;
+        let next = states[&follower].clone();
+        wait_until(Duration::from_secs(10), || async {
+            next.read().await.open_txns.contains_key(&staged)
+        })
+        .await
+        .expect("the next leader staged the transaction");
+        let raft = &nodes[&first].handle.raft;
+        raft.trigger()
+            .transfer_leader(follower)
+            .await
+            .expect("hand the leadership over");
+        wait_for_expected_group_leader(
+            &nodes[&follower].multi,
+            DEFAULT_GROUP,
+            follower,
+            "the follower leads",
+        )
+        .await;
+        let committed = commit_as(&next, writer, staged).await;
+        assert!(committed.error.is_none(), "{committed:?}");
+        everywhere("after-handover").await;
+
+        let held = rows("row").await;
+        assert!(held.iter().all(|row| *row == held[0]), "{held:?}");
+        let row = medulla_types::msgpack::decode_property_value(held[0].as_ref().unwrap()).unwrap();
+        assert_eq!(row["_owner_id"], "member-a");
+        assert_eq!(row["_shared_scope"], "private");
+        for refused in ["forged", "lost"] {
+            assert!(rows(refused).await.iter().all(Option::is_none), "{refused}");
+        }
 
         for (_, node) in nodes {
             node.multi.stop_listener();

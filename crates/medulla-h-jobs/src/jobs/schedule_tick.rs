@@ -1461,10 +1461,9 @@ mod schedule_lifecycle_tick_tests {
         assert_eq!((load.queued, load.running), (1, 0));
     }
 
-    #[tokio::test]
-    // spec: MEDULLA-PLACEMENT-R751.759
-    // spec: MEDULLA-IDENTITY-R761.1.3
-    async fn an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock() {
+    /// A state with [`GRAPH`] whose tick the test wakes itself, and its clock at the start of a
+    /// window.
+    async fn ticked_state() -> (Arc<RwLock<ServerState>>, ManualClock) {
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(
             SECRET,
@@ -1486,7 +1485,6 @@ mod schedule_lifecycle_tick_tests {
         // by an offset that cannot be negative, so the manual clock starts far enough ahead that
         // the real time this test takes never overtakes it.
         let clock = ManualClock::new((authoritative_now_ms() + AHEAD_MS) / EVERY_MS * EVERY_MS);
-        let window0 = clock.now_ms();
         let created = call(
             &state,
             &clock,
@@ -1509,6 +1507,56 @@ mod schedule_lifecycle_tick_tests {
         )
         .await;
         assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
+        (state, clock)
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A scheduled job that failed is not started again: the schedule fires at its next window.
+    #[tokio::test]
+    async fn a_failed_run_is_not_fired_again_before_the_next_window() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        create(&state, &clock, "runs", "association.refresh", None).await;
+        let mut cache = ScheduleCache::default();
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        let job_id = fired[0].work_item_id.clone().expect("a fired job");
+
+        let store = outbox_job_store(&state).await.expect("the job store");
+        let capabilities = store
+            .get(&job_id)
+            .unwrap()
+            .policy
+            .placement
+            .required_capabilities;
+        let now = i64::try_from(clock.now_ms()).unwrap();
+        let quota = medulla_jobs::store::TenantJobQuota::default();
+        let claim = store
+            .claim_job(&job_id, "worker", &capabilities, now, 60_000, quota)
+            .unwrap()
+            .expect("the job is claimed");
+        let code = medulla_h_jobs_executor_quality::jobs::executor_claim::PUBLICATION_CONFLICT;
+        store
+            .fail_terminal_fenced(&job_id, "worker", claim.lease.epoch, code, now)
+            .unwrap();
+
+        clock.advance_ms(EVERY_MS / 4);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        assert_eq!(ticks(&state, &clock, "runs").await.ticks.len(), 1);
+        clock.advance_ms(EVERY_MS);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        assert_eq!(fired.len(), 2, "{fired:?}");
+        assert_ne!(fired[1].work_item_id.as_ref(), Some(&job_id));
+    }
+
+    #[tokio::test]
+    // spec: MEDULLA-PLACEMENT-R751.759
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    async fn an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        let window0 = clock.now_ms();
         create(&state, &clock, "runs", "association.refresh", None).await;
         create(
             &state,

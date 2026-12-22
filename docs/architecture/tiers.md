@@ -58,7 +58,7 @@ flowchart TB
 
 | Layer | Adds | Why it is not in the default build |
 |-------|------|------------------------------------|
-| **`cluster`** | openraft replication, `compute-dist` (cross-shard Pregel + 2PC), `nonblocking` commit | Raft/HA is a **multi-node** concern; the single-node main build links no openraft |
+| **`cluster`** | openraft replication, `compute-dist` (cross-shard Pregel + 2PC), `nonblocking` commit | Raft/HA is a **multi-node** concern; the single-node main build links no openraft. The server does not start a cluster in this version |
 | **`full-extras`** | `gpu-cuda` (real CUDA backends), `ros2-bridge` + `ros2-dds` (ROS2 over rosbridge/DDS) | Need a **GPU / robotics toolchain** to RUN (they build clean everywhere via dynamic-loading) |
 
 Both layers contain the complete main build and their extra capabilities.

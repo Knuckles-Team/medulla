@@ -427,6 +427,7 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     // ── Security gate: an auth secret and a durable-state directory are mandatory ──
     server_startup::validate_deployment_profile(&args)?;
     server_startup::validate_auth_mode(&args, socket_mode)?;
+    server_startup::refuse_replicated_start(|name| std::env::var_os(name))?;
     let tcp_tls = server_startup::prepare_tcp_tls(&args).await?;
 
     // ── Hardware capacity auto-detection (CONCEPT:AU-KG.backend.b-auto-size) ─────────────────

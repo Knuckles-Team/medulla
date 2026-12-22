@@ -481,6 +481,36 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Out of scope: producing the receipts (each case row owns its bench), the regression comparison (MEDULLA-DURABLE-KERNEL-R042.6), and the pinned comparison arms (declared in each bench spec file).
   - Docs: `docs/benchmark-claims.md`, `docs/benchmarks.md`.
   - Accept: `cargo test -p medulla-engine --features full --test integration bench_claim_cli::verify_published_refuses_a_number_without_a_receipt_and_a_mismatch`.
+- [ ] T3162 [US6] MEDULLA-DURABLE-KERNEL-R896 A replicated transaction leaves the same rows on every replica
+  - Files: `crates/medulla-server-api/src/txn.rs`, `crates/medulla-server-api/src/state.rs`, `crates/medulla-h-txn/src/txn/staging.rs`, `crates/medulla-h-txn/src/txn/consensus.rs`, `crates/medulla-h-txn/src/txn/consensus/authority.rs`, `crates/medulla-raft/src/raft/store/state_machine.rs`.
+  - Types: `ConsensusGraphFences` with `restore`, `acquire`, `release`, `is_prepared`, `tenant_is_prepared`, `control_conflicts`; `TxnIdGen::of_entry`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: none new.
+  - Machine: n/a: the phases prepare, decision, commit and finalize are the existing ones.
+  - Storage: no new table: the prepare, decision and parent records are the existing ones. Migration: none.
+  - Flags: cargo feature `raft`; no knob.
+  - Semantics: a replayed phase finds the terminal parent and changes nothing.
+  - Limits: none new.
+  - Observability: counter `medulla_raft_entries_refused_total{kind}`; a log line with graph and log index.
+  - Security: no new scope: the parent is stored only for the tenant of the entry and under the principal of the entry.
+  - Out of scope: the start of the server program as a member of a cluster; the order of the phases of a transaction over several Raft groups; the writes of SQL, Bolt and GraphQL sessions.
+  - Docs: `docs/service_mode.md`.
+  - Accept: `cargo test -p medulla-server-cluster-tests --all-features --lib placement_admin_wire_rpc`.
+- [ ] T3163 [US6] MEDULLA-DURABLE-KERNEL-R897 The server program runs as one server
+  - Files: `crates/medulla-server/src/server_startup.rs`, `src/main.rs`, `tests/replicated_start_refused.rs`.
+  - Types: `refuse_replicated_start`, `REPLICATION_SETTINGS`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: one of `REPLICATION_SETTINGS` holds a value that is not blank; `MEDULLA_REPLICATE` with an off value does not refuse.
+  - Machine: n/a: a start check before any store opens.
+  - Storage: none. Migration: none.
+  - Flags: no cargo feature: every build answers alike. Knobs: `REPLICATION_SETTINGS`.
+  - Semantics: the data directory is not touched, so the server starts again without the setting.
+  - Limits: none new.
+  - Observability: the message goes to the standard error output and names the settings.
+  - Security: no new scope; no value of a setting is written.
+  - Out of scope: a replicated deployment that starts.
+  - Docs: `docs/deployment.md`, `docs/architecture/cluster_deployment.md`, `README.md`.
+  - Accept: `cargo test -p medulla-engine --test integration replicated_start_refused`.
 - [ ] T358 [US6] MEDULLA-DURABLE-KERNEL-R890 The lazy graph catalog: open on first touch, evict when cold
 - [ ] T364 [US6] MEDULLA-DURABLE-KERNEL-R893 A million catalog graphs stay within a measured footprint (after T358)
 - [ ] T365 [US6] MEDULLA-DURABLE-KERNEL-R894 A wire session never serves a part of a graph, and Bolt opens a cold graph (after T358)

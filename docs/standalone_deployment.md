@@ -26,8 +26,8 @@ to the optional orchestrator and UIs, see the
 The published wheel is the **one main build** — a *complete single-node DB*:
 durable redb-authoritative store + Cypher + DataFusion **SQL** + vector ANN +
 time-series + full-text + the **Postgres wire listener** (`pgwire`), with no Raft
-(single node). That is everything a SQL/graph client needs. (For in-engine-Raft HA,
-build with the `cluster` Cargo feature — see [deployment.md](deployment.md).)
+(single node). That is everything a SQL/graph client needs. This version runs as one server; it
+does not start a replicated deployment.
 
 ---
 

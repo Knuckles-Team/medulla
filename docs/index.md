@@ -28,7 +28,7 @@
   </article>
   <article class="site-card">
     <p class="site-card__title">Operate it</p>
-    <p class="site-card__body">Run a durable single node or a replicated cluster with explicit identity, policy, persistence, and observability.</p>
+    <p class="site-card__body">Run a durable single server with explicit identity, policy, persistence, and observability.</p>
     <a href="standalone_deployment/">Deploy the engine</a>
   </article>
 </div>
@@ -134,7 +134,7 @@ PY
 
 Expected output: `True 1`. This explicit `:memory:` mode is ephemeral. Continue
 to the [local guide](get-started.md) for the annotated example, or go directly
-to [Deploy](standalone_deployment.md) for durable service, TLS, and cluster
+to [Deploy](standalone_deployment.md) for durable service and TLS
 configuration.
 
 ## Specification delivery

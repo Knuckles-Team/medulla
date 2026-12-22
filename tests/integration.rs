@@ -258,6 +258,8 @@ mod protocol_method_routing;
 mod query_encoders_served;
 #[path = "reasoning_evidence_served.rs"]
 mod reasoning_evidence_served;
+#[path = "replicated_start_refused.rs"]
+mod replicated_start_refused;
 #[path = "repository_index_durable.rs"]
 mod repository_index_durable;
 #[path = "resp_roundtrip.rs"]

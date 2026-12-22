@@ -34,7 +34,7 @@ The **Feature** column is the Cargo feature that gates the surface; the
 | `GetChangeEnvelope` | ✅ | `redb` | Checked tenant-scoped reconciliation read of the immutable committed envelope |
 | `GetContentVersion` | ✅ | `redb` | Typed sequence, millisecond timestamp, or provider-opaque version; opaque values are never lexically ordered |
 | `GetChangeCursor` | ✅ | `redb` | Typed, tenant/graph/source/partition-scoped cursor with compare-and-advance fencing |
-| Cluster replication and recovery | ✅ | `raft` | The whole envelope is one Raft command; snapshots, backup/restore, offline migration, and online reshard preserve all auxiliary authority |
+| Cluster replication and recovery | 🔶 | `raft` | Tested with several nodes in one process; the server does not start a cluster in this version. The whole envelope is one Raft command; snapshots, backup/restore, offline migration, and online reshard preserve all auxiliary authority |
 | Checked request binding | ✅ | service auth | The sole `eg2.` context binds tenant, pseudonymous principal, policy version, request id, and idempotency key; Python clients support task-local `use_verified_context(...)` overrides |
 
 See [Governed ChangeEnvelope](architecture/change_envelope.md) for the contract and failure model.
@@ -448,6 +448,9 @@ See [lakehouse-ltap](architecture/lakehouse_ltap.md).
 
 ## Distributed placement & analytics jobs (Phase 2 — `cluster`/`raft` + opt-in `jobs`)
 
+> This version runs as one server. The rows that name `raft` or `cluster` are tested with several
+> nodes in one process; the server does not start a cluster.
+
 | Operation | Status | Feature | Evidence |
 |-----------|:------:|---------|----------|
 | `PlacementCatalog` — epoch'd placement authority (online split/merge/move via prepare-then-fenced-cutover; a stale-epoch caller is redirected, never served stale) | ✅ | `raft`/`cluster` | `crates/medulla-raft/src/raft/placement.rs` (CONCEPT:DIST-P2-1/MEDULLA-KG.sharding.placement-catalog); takes priority over the hash-ring router for any graph with an explicit placement entry |
@@ -513,13 +516,13 @@ result batches. See [numeric_kernel.md](architecture/numeric_kernel.md).
 | redb-authoritative, commit-before-ack (`kill -9`-safe) | ✅ | `redb_backend.rs` `record_durable` |
 | Cross-modal ACID (graph + vector + blob in one WriteTransaction) | ✅ | shared redb transaction |
 | Cross-modal ACID, time-series measurements included | ✅ (precise boundary below) | `graph`+`vector`+`blob-ref`+`measurement` (+ lowered axiom/Build/plan-writeback) land in ONE authoritative-shard `WriteTransaction` — that set, and only that set, is the atomic boundary (`redb_store.rs::commit_crossmodal`). Measurements use the same canonical `(tenant, graph, series)` key as public reads, then replay into the SERVED `series.redb` immediately after commit, so `TsRange`/`TsAsofJoin`/`TsWindow`/`TsGapFill`/UQL `Op::TsScan` see them post-commit and post-restart. The replay remains a separate write on a different file; startup reconciliation closes a crash between commits using a durable `(count,min_ts,max_ts)` projection cursor plus an exact multiset diff, so replay is idempotent and duplicate-free. Ambiguous pre-v2 global keys are marked degraded and require explicit owner migration. |
-| openraft replication + automatic failover (`raft`/`cluster`) | ✅ | `crates/medulla-raft/src/raft/mod.rs` |
+| openraft replication + automatic failover (`raft`/`cluster`): tested in one process; the server does not start a cluster in this version | 🔶 | `crates/medulla-raft/src/raft/mod.rs` |
 | Authenticated cross-group paged reads | ✅ | `crates/medulla-raft/src/raft/xread.rs`: placement ReadIndex, typed bounded fan-out/deadline/partial policy, epoch retry, per-leg durable version, deterministic keyset merge over the existing Raft `PeerPool`; the contract is per-group linearizability, not a global snapshot |
 | Cross-shard 2PC (presumed-abort, crash-recoverable) | ✅ | `src/raft/cross_shard_txn/` |
 | Multi-Raft groups (N-group ring, crash-safe online reshard, hibernate/rehydrate) | ✅ | `crates/medulla-raft/src/raft/multi.rs` `MultiRaft`/`GroupRouter` (KG-2.266/267/268); `reshard.rs` + `placement.rs` use a replicated, integrity-checked, monotonic move journal with leader-only reconcile and pre-fence abort/post-fence roll-forward |
 | Parallel-commit + read-only-participant fast path + non-blocking (Raft-replicated decision) commit | ✅ | parallel prepare + empty-write-set skip (CONCEPT:MEDULLA-KG.txn.cross-shard) and the Paxos-Commit-lite Raft-replicated commit decision (CONCEPT:MEDULLA-KG.txn.harness-crash) over the working 2PC |
 | Full Calvin deterministic-ordering commit | ✅ | a global `CalvinSequencer` total order + Raft-replicated input log + vote-free deterministic execution + crash-replay recovery — a third commit branch opt-in via `calvin` alongside 2PC + Paxos-Commit-lite (CONCEPT:MEDULLA-KG.txn.calvin-deterministic-ordering). OLLP distributed read-lock + multi-node sequencer fan-in remain (see [roadmap](roadmap.md)) |
-| Cross-region async read-replica tier + capacity guardrails | ✅ | bounded-LSN replication log + `/replicate` serve + async follower apply (CONCEPT:MEDULLA-KG.sharding.follower-pull-loop); circuit-breaker + per-tenant quota + backpressure guards (CONCEPT:MEDULLA-KG.coordination.circuit-breaker). `federation-search`, in the main build |
+| Cross-region async read-replica tier + capacity guardrails | 🔶 | Not started by the server program in this version: bounded-LSN replication log + `/replicate` serve + async follower apply (CONCEPT:MEDULLA-KG.sharding.follower-pull-loop); circuit-breaker + per-tenant quota + backpressure guards (CONCEPT:MEDULLA-KG.coordination.circuit-breaker). `federation-search`, in the main build |
 | Federation (remote/HTTP/external SQL) | ✅ | `federation`(`-sql`), in the main build; enables when a foreign source is registered |
 
 See the [parity roadmap](roadmap.md) for the order in which the 🔶 / 🗺 items are being closed.

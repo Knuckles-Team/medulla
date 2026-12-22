@@ -119,6 +119,7 @@ pub struct KernelMetrics {
     pub(super) analytics_jobs_publishing: IntGauge,
     pub(super) auth_failures: IntCounter,
     pub(super) access_denied: IntCounter,
+    pub(super) raft_entries_refused: IntCounterVec,
     pub(super) tx_stamp_refused: IntCounter,
     // CA-11 CDC-to-Kafka sink backpressure (feature `cdc-kafka`, DEC-CA-03).
     // W05: "paused broker doesn't block commits" — these two observe that
@@ -424,6 +425,11 @@ impl KernelMetrics {
             auth_failures: counter(&registry,
             "medulla_auth_failures_total",
             "Requests rejected by HMAC authentication",
+        ),
+            raft_entries_refused: counter_vec(&registry,
+            "medulla_raft_entries_refused_total",
+            "Committed replicated entries this replica refused, by kind",
+            &["kind"],
         ),
             access_denied: counter(&registry,
             "medulla_access_denied_total",

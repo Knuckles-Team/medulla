@@ -570,6 +570,15 @@ impl JobStore {
         medulla_transaction::version(&self.scoped_read()?).map_err(redb_err)
     }
 
+    /// Open the store's one write and read the version it applies over. Every job transition
+    /// starts here: a version read before the write is open is stale as soon as any other job
+    /// changes, and the transition is then refused.
+    fn open_transition(&self) -> Result<(AdmittedMutation<'_, JobsOwner>, u64)> {
+        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let version = self.live_version()?;
+        Ok((write, version))
+    }
+
     /// Run one store-level MAINTENANCE mutation (RF-RULING-005).
     ///
     /// The scheduler index rebuild, the two idempotency ledgers and the intent
@@ -651,25 +660,25 @@ impl JobStore {
     }
 
     fn put_raw(&self, job: &AnalyticsJob) -> Result<()> {
-        let expected_version = self.live_version()?;
+        let (write, expected_version) = self.open_transition()?;
         let batch = internal_job_batch(
             job,
             self.owner.identity(),
             self.owner.principal(),
             expected_version,
         )?;
-        self.put_raw_batch(job, &batch, job.updated_at_ms.max(0) as u64)
+        self.put_raw_batch(write, job, &batch, job.updated_at_ms.max(0) as u64)
             .map(|_| ())
     }
 
     fn put_raw_batch(
         &self,
+        write: AdmittedMutation<'_, JobsOwner>,
         job: &AnalyticsJob,
         batch: &MutationBatch,
         committed_at_ms: u64,
     ) -> Result<AnalyticsJob> {
         let blob = encode_job(job)?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
         match write.begin(batch).map_err(redb_err)? {
             Begin::Replay(record) => {
                 let replayed = decode_job_result(&record)?;
@@ -968,7 +977,7 @@ impl JobStore {
                 "worker claim requires an opaque worker reference and limits",
             ));
         }
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         // A caller may lose the Claim response after the transaction committed.
         // The worker secondary index turns this from an all-job scan into one
         // logarithmic lookup; concurrent worker slots use distinct references.
@@ -989,7 +998,6 @@ impl JobStore {
         // FRESH read snapshot and would not observe this transaction's own
         // still-uncommitted `finish()` writes) -- see `reconcile_scheduler` /
         // `write_job_transition`.
-        let expected_version = self.live_version()?;
         let (reconcile_batch, expected_version) =
             reconcile_scheduler(self, &write, now_ms, expected_version)?;
         let capabilities: BTreeSet<_> = worker_capabilities.iter().map(String::as_str).collect();
@@ -1075,8 +1083,7 @@ impl JobStore {
         now_ms: i64,
         lease_ms: u64,
     ) -> Result<WorkerLease> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         let lease = job
@@ -1120,8 +1127,7 @@ impl JobStore {
         checkpoint: Checkpoint,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         if !matches!(&job.state, JobState::Running { .. }) {
@@ -1157,8 +1163,7 @@ impl JobStore {
         if result_bytes.len() > MAX_JOB_RESULT_BYTES {
             return Err(codec_err("typed result exceeds the storage limit"));
         }
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         if !lineage_matches_job(&result.reproducibility, &job) {
@@ -1228,8 +1233,7 @@ impl JobStore {
         epoch: u64,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         let (result_ref, mut checkpoint) = match &job.state {
@@ -1277,8 +1281,7 @@ impl JobStore {
         expected_result_ref: &str,
         committed_at_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         if job.last_worker_ref != worker_ref || job.lease_epoch != epoch {
             return Err(invalid_transition(&job, "stale publication fencing token"));
@@ -1328,19 +1331,19 @@ impl JobStore {
         Ok(job)
     }
 
-    /// Release a publication lease without changing the durable result. The release is a lapse
-    /// of the lease (`Reclaim`, J14): the job returns to `Submitted` with its typed result kept,
-    /// so another worker can immediately claim it under a higher epoch and replay the idempotent
-    /// claim batch instead of waiting for the failed publisher's lease timeout.
+    /// Give up the lease of a publication the graph did not take. The job waits, one second
+    /// first and at most a minute, and is run again (J07). Its attempts count failed runs, so
+    /// the attempt of this claim is given back: finished work never ends for want of a store.
+    /// `checkpoint` is what the job keeps, with the progress text of the caller.
     pub fn release_publication_lease_fenced(
         &self,
         job_id: &str,
         worker_ref: &str,
         epoch: u64,
+        checkpoint: Checkpoint,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         if !matches!(&job.state, JobState::Publishing { .. }) {
@@ -1349,15 +1352,17 @@ impl JobStore {
                 "publication lease release requires Publishing",
             ));
         }
+        job.retry.attempts_made = job.retry.attempts_made.saturating_sub(1);
         let facts = JobFacts {
-            lease_expires_at_ms: Some(now_ms),
             lease_owner_matches: true,
+            attempts_below_max: job.retry.retries_remaining(),
             ..job.state.facts()
         };
-        let reclaimed = JobState::Submitted {
-            checkpoint: job.state.checkpoint().cloned(),
+        let waiting = JobState::Backoff {
+            not_before_ms: now_ms.saturating_add(publication_wait_ms(job.lease_epoch)),
+            checkpoint: Some(checkpoint),
         };
-        job.transition(JobEvent::Reclaim, &facts, now_ms, reclaimed)?;
+        job.transition(JobEvent::Fail, &facts, now_ms, waiting)?;
         job.updated_at_ms = now_ms;
         let (batch, _next_version) =
             write_job_transition(self, &write, &job, expected_version, None)?;
@@ -1378,8 +1383,7 @@ impl JobStore {
         epoch: u64,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         let JobState::Running { checkpoint, .. } = &job.state else {
@@ -1412,8 +1416,7 @@ impl JobStore {
         reason: impl Into<String>,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         let checkpoint = match &job.state {
@@ -1461,8 +1464,7 @@ impl JobStore {
         reason: impl Into<String>,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         require_lease(&job, worker_ref, epoch, now_ms)?;
         let checkpoint = match &job.state {
@@ -1501,8 +1503,7 @@ impl JobStore {
         epoch: u64,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
-        let expected_version = self.live_version()?;
-        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let (write, expected_version) = self.open_transition()?;
         let mut job = read_job_in_wtx(&write, job_id)?;
         // Cancellation acknowledgement is the one fenced worker mutation that
         // must remain legal in `CancelRequested`. It still requires
@@ -2727,6 +2728,12 @@ fn collect_due_ids(
     Ok(ids)
 }
 
+/// How long a job waits after its publication failed: a second, doubled with every claim, at
+/// most a minute.
+fn publication_wait_ms(claims: u64) -> i64 {
+    (1_000_i64 << claims.saturating_sub(1).min(6)).min(60_000)
+}
+
 /// Reconcile one lease-expired job. Split out of `reconcile_scheduler`
 /// (extract-method, cx/wD8) — same terms, same order as before. Returns the
 /// batch and the version now authoritative after this call (see
@@ -3682,6 +3689,229 @@ mod tests {
                 assert_eq!(checkpoint.progress, 1.0);
             }
             other => panic!("expected Succeeded, got {other:?}"),
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A job whose result can not be stored waits longer and longer, at most a minute, leaves
+    /// the worker to other jobs meanwhile and is never given up.
+    #[test]
+    fn a_failed_publication_waits_and_never_ends_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let once = SubmitSpec {
+            max_attempts: 1,
+            ..spec("g1", 1)
+        };
+        let job_id = store.submit(once).unwrap().job_id;
+        let claim_at = |now: i64| {
+            store
+                .claim_next("worker", &[], now, 30_000, TenantJobQuota::default())
+                .unwrap()
+        };
+        let mut now = now_ms();
+        let mut waits = Vec::new();
+        for _ in 0..30 {
+            let claim = claim_at(now).expect("the job is claimed");
+            let (worker, epoch) = (claim.lease.worker_ref.as_str(), claim.lease.epoch);
+            store
+                .stage_result_fenced(&job_id, worker, epoch, empty_result(&claim.job), now)
+                .unwrap();
+            let waiting = Checkpoint {
+                label: "waiting".to_string(),
+                ..Checkpoint::default()
+            };
+            let released = store
+                .release_publication_lease_fenced(&job_id, worker, epoch, waiting, now)
+                .unwrap();
+            let JobState::Backoff {
+                not_before_ms,
+                checkpoint: Some(checkpoint),
+            } = released.state
+            else {
+                panic!("expected Backoff, got {:?}", released.state);
+            };
+            assert_eq!(checkpoint.label, "waiting");
+            assert!(claim_at(not_before_ms - 1).is_none());
+            waits.push(not_before_ms - now);
+            now = not_before_ms;
+        }
+        assert_eq!(
+            &waits[..7],
+            [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000]
+        );
+        assert!(waits[7..].iter().all(|wait| *wait == 60_000), "{waits:?}");
+    }
+
+    /// Jobs that several workers run at once end as succeeded with one attempt each, while other
+    /// jobs are submitted and claimed. No transition is refused because another job changed.
+    fn run_in_parallel(tenants: &[&str]) {
+        const JOBS: usize = 12;
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let spec_of = |index: usize| {
+            let mut spec = spec("g1", index as u64);
+            spec.policy.tenant = tenants[index % tenants.len()].to_string();
+            spec.max_attempts = 1;
+            spec
+        };
+        let first: Vec<String> = (0..JOBS)
+            .map(|index| store.submit(spec_of(index)).unwrap().job_id)
+            .collect();
+        let start = std::sync::Barrier::new(JOBS + 1);
+        std::thread::scope(|scope| {
+            for (index, job_id) in first.iter().enumerate() {
+                let (store, start) = (&store, &start);
+                scope.spawn(move || {
+                    let worker = format!("worker:{index}");
+                    let quota = TenantJobQuota {
+                        max_active: JOBS,
+                        max_reserved_cpu_ms: u64::MAX,
+                    };
+                    start.wait();
+                    let claim = store
+                        .claim_job(job_id, &worker, &[], now_ms(), 60_000, quota)
+                        .unwrap()
+                        .expect("the job is claimed");
+                    let epoch = claim.lease.epoch;
+                    for step in 0..5 {
+                        let checkpoint = Checkpoint {
+                            label: format!("step {step}"),
+                            ..Checkpoint::default()
+                        };
+                        store
+                            .checkpoint_fenced(job_id, &worker, epoch, checkpoint, now_ms())
+                            .unwrap();
+                        store
+                            .renew_lease(job_id, &worker, epoch, now_ms(), 60_000)
+                            .unwrap();
+                    }
+                    let result = empty_result(&claim.job);
+                    store
+                        .stage_result_fenced(job_id, &worker, epoch, result, now_ms())
+                        .unwrap();
+                    store
+                        .complete_publication_fenced(job_id, &worker, epoch, now_ms())
+                        .unwrap();
+                });
+            }
+            start.wait();
+            for index in JOBS..3 * JOBS {
+                store.submit(spec_of(index)).unwrap();
+            }
+        });
+        for job_id in &first {
+            let job = store.get(job_id).unwrap();
+            assert!(
+                matches!(job.state, JobState::Succeeded { .. }),
+                "{:?}",
+                job.state
+            );
+            assert_eq!(job.retry.attempts_made, 1);
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    #[test]
+    fn parallel_jobs_of_one_tenant_refuse_no_transition() {
+        run_in_parallel(&["acme"]);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    #[test]
+    fn parallel_jobs_of_two_tenants_refuse_no_transition() {
+        run_in_parallel(&["acme", "globex"]);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A submit that lost the race repeats at once and so takes the write while the worker
+    /// starts its next step. The step waits for the write and is not refused.
+    #[test]
+    fn a_repeated_submit_does_not_cost_a_worker_its_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let seed = store.submit(spec("g1", 1)).unwrap();
+        let quota = TenantJobQuota::default();
+        let working = std::sync::atomic::AtomicBool::new(true);
+        // Each submit names another job, so each one changes the store.
+        let next = AtomicU64::new(100);
+        let refused = std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    while working.load(Ordering::Relaxed) {
+                        let other = spec("g1", next.fetch_add(1, Ordering::Relaxed));
+                        let submitted = store.submit_retrying(&other, || {
+                            let version = store.live_version()?;
+                            let batch = request_batch(&seed, "submit-repeat", version);
+                            Ok((batch, now_ms() as u64))
+                        });
+                        // The bounded repeat may still lose; the client submits again.
+                        if let Err(error) = submitted {
+                            assert!(error.to_string().contains("WRITE_CONFLICT"), "{error}");
+                        }
+                    }
+                });
+            }
+            let run = |index: usize| -> Result<()> {
+                let worker = format!("worker:{index}");
+                let mut once = spec("g1", 3);
+                once.max_attempts = 1;
+                once.policy.tenant = "worked".to_string();
+                let job_id = store.submit(once)?.job_id;
+                let claim = store
+                    .claim_job(&job_id, &worker, &[], now_ms(), 60_000, quota)?
+                    .ok_or_else(|| codec_err("the job is not claimed"))?;
+                let epoch = claim.lease.epoch;
+                for _ in 0..4 {
+                    let step = Checkpoint::default();
+                    store.checkpoint_fenced(&job_id, &worker, epoch, step, now_ms())?;
+                }
+                let result = empty_result(&claim.job);
+                store.stage_result_fenced(&job_id, &worker, epoch, result, now_ms())?;
+                store.complete_publication_fenced(&job_id, &worker, epoch, now_ms())?;
+                Ok(())
+            };
+            let refused: Vec<String> = (0..10)
+                .filter_map(|index| run(index).err())
+                .map(|error| error.to_string())
+                .collect();
+            working.store(false, Ordering::Relaxed);
+            refused
+        });
+        assert!(refused.is_empty(), "{refused:?}");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// Only `open_transition` pairs an open write with the live version, so no transition can
+    /// read the version before its write is open.
+    #[test]
+    fn a_job_transition_reads_the_version_only_after_its_write_is_open() {
+        let production =
+            |source: &'static str| source.split("\n#[cfg(test)]\nmod tests").next().unwrap();
+        for (name, source) in [
+            ("store.rs", production(include_str!("store.rs"))),
+            (
+                "store/task_queue.rs",
+                production(include_str!("store/task_queue.rs")),
+            ),
+        ] {
+            let mut function = "";
+            for line in source.lines() {
+                let code = line.trim_start();
+                if code.starts_with("//") {
+                    continue;
+                }
+                if code.starts_with("fn ") || code.contains(" fn ") {
+                    function = code;
+                }
+                if code.contains(".live_version()") {
+                    assert!(
+                        function.contains("fn open_transition(")
+                            || function.contains("fn mutation_version("),
+                        "{name}: `{function}` reads the version itself"
+                    );
+                }
+            }
         }
     }
 

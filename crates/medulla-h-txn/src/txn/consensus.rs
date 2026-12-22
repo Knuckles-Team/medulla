@@ -466,6 +466,7 @@ pub async fn apply_consensus_participant_prepare(
         plan_bytes,
     } = participant;
     let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
+    let fences = state.read().await.consensus_fences.clone();
     let (plan, txn) = decode_consensus_participant(plan_bytes, coordinator_id, participant_id)?;
     let backend = state
         .read()
@@ -476,6 +477,11 @@ pub async fn apply_consensus_participant_prepare(
     let redb = backend
         .as_redb()
         .ok_or_else(|| "consensus participant requires durable redb".to_string())?;
+    {
+        let _coordinator_guard =
+            medulla_server_mutation::mutation_batch::lock_txn_coordinator(coordinator_id).await;
+        adopt_consensus_parent(redb, coordinator_id, &txn, authority)?;
+    }
     let admission = validate_consensus_participant_authority(
         redb,
         coordinator_id,
@@ -484,7 +490,7 @@ pub async fn apply_consensus_participant_prepare(
         medulla_server_api::api::reentry::TransactionParticipantPhase::Prepare,
     )?;
     if committed_participant_receipt(backend.as_ref(), &txn, &plan, authority).await? {
-        finish_participant_cleanup(redb, &plan).await?;
+        finish_participant_cleanup(redb, &fences, &plan).await?;
         return Ok(true);
     }
     if admission == ParticipantAdmission::ReplayOnly {
@@ -502,19 +508,11 @@ pub async fn apply_consensus_participant_prepare(
     if !valid {
         return Ok(false);
     }
-    let acquired = medulla_server_api::txn::acquire_consensus_graph_fence(
-        &plan.graph_name,
-        coordinator_id,
-        participant_id,
-    )?;
+    let acquired = fences.acquire(&plan.graph_name, coordinator_id, participant_id)?;
     if let Some(existing_plan) = redb.xshard_prepare_get(coordinator_id, participant_id)? {
         if existing_plan != plan_bytes {
             if acquired {
-                medulla_server_api::txn::release_consensus_graph_fence(
-                    &plan.graph_name,
-                    coordinator_id,
-                    participant_id,
-                );
+                fences.release(&plan.graph_name, coordinator_id, participant_id);
             }
             return Err("consensus participant prepare conflicts with durable intent".to_string());
         }
@@ -525,11 +523,7 @@ pub async fn apply_consensus_participant_prepare(
         .await
     {
         if acquired {
-            medulla_server_api::txn::release_consensus_graph_fence(
-                &plan.graph_name,
-                coordinator_id,
-                participant_id,
-            );
+            fences.release(&plan.graph_name, coordinator_id, participant_id);
         }
         return Err(error);
     }
@@ -624,6 +618,7 @@ pub async fn apply_consensus_participant_commit(
     } = participant;
     let principal =
         medulla_server_api::batch_compile::principal_fingerprint(&authority.principal_fingerprint)?;
+    let fences = state.read().await.consensus_fences.clone();
     let (plan, txn) = decode_consensus_participant(plan_bytes, coordinator_id, participant_id)?;
     let backend = state
         .read()
@@ -642,7 +637,7 @@ pub async fn apply_consensus_participant_commit(
         medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
     )?;
     if committed_participant_receipt(backend.as_ref(), &txn, &plan, authority).await? {
-        finish_participant_cleanup(redb, &plan).await?;
+        finish_participant_cleanup(redb, &fences, &plan).await?;
         return Ok(true);
     }
     if admission == ParticipantAdmission::ReplayOnly {
@@ -707,7 +702,7 @@ pub async fn apply_consensus_participant_commit(
         true
     };
     if committed {
-        finish_participant_cleanup(redb, &plan).await?;
+        finish_participant_cleanup(redb, &fences, &plan).await?;
     }
     Ok(committed)
 }
@@ -728,6 +723,7 @@ pub async fn apply_consensus_participant_abort(
     let redb = backend
         .as_redb()
         .ok_or_else(|| "consensus participant abort requires durable redb".to_string())?;
+    let fences = state.read().await.consensus_fences.clone();
     let plan = redb.xshard_prepare_get(coordinator_id, participant_id)?;
     authorize_participant_abort(
         redb,
@@ -742,11 +738,7 @@ pub async fn apply_consensus_participant_abort(
         if let Ok((decoded, _)) =
             decode_consensus_participant(&plan, coordinator_id, participant_id)
         {
-            medulla_server_api::txn::release_consensus_graph_fence(
-                &decoded.graph_name,
-                coordinator_id,
-                participant_id,
-            );
+            fences.release(&decoded.graph_name, coordinator_id, participant_id);
         }
     }
     Ok(true)
