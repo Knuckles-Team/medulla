@@ -96,7 +96,10 @@ def test_folded_wheel_builds_the_server_per_target_and_folds_it_in() -> None:
     assert "--profile release-server --features full,ast-extended" in script
     assert "--bin medulla-server" in script
     assert "medulla-server.exe" in script
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
+    assert (
+        "x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu"
+        " | *-apple-darwin | *-windows-*)" in script
+    )
     assert "CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert os.access(BUILD_SCRIPT, os.X_OK)
 
