@@ -548,50 +548,36 @@ mod keyed_recovery_window_tests {
         }
     }
 
-    /// A commit that was cut off after its first graph writes the second one when it is repeated.
-    /// The write to the first graph is its own and not a conflict.
-    // spec: MEDULLA-DURABLE-KERNEL-R068.5
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_repeated_commit_writes_the_graph_that_is_missing() {
+    /// Prepare the open transaction `id` and write its part for [`LEDGER`] only, as a commit does
+    /// that is cut off between its two graphs.
+    async fn cut_after_ledger(
+        state: &Arc<RwLock<ServerState>>,
+        backend: &Arc<RedbBackend>,
+        ledger: &Arc<medulla_graph_core::graph::GraphCore>,
+        id: &str,
+    ) {
         use medulla_server_mutation::mutation_batch as batch;
-        let (state, backend, ledger, dir) = two_graphs("txn-cut-between").await;
-        open_txn(
-            &state,
-            &ledger,
-            "cut",
-            vec![node("account", 2)],
-            vec![node("entry", 2)],
-        )
-        .await;
         let mut txn = state
             .read()
             .await
             .open_txns
-            .get("cut")
+            .get(id)
             .expect("open transaction")
             .lock()
             .clone();
-        super::receipts::bind_txn_rows(&state, Some(CALLER), &mut txn)
+        bind_txn_rows(state, Some(CALLER), &mut txn)
             .await
             .expect("bind rows");
-        let (receipt, _) = begin_txn_receipt(
-            Some(backend.clone()),
-            1,
-            Some(CALLER),
-            "cut",
-            &txn,
-            None,
-            None,
-        )
-        .expect("prepare the transaction");
+        let (receipt, _) =
+            begin_txn_receipt(Some(backend.clone()), 1, Some(CALLER), id, &txn, None, None)
+                .expect("prepare the transaction");
         let child = commit_multi_graph::child_batch_id(&receipt_coordinator_id(&receipt), LEDGER);
-        drop(receipt);
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
         let principal = txn_receipt_principal(Some(CALLER)).expect("principal");
         batch::commit_internal_graph_methods_with_nonce(
             batch::InternalGraphCommitRequest::new(
                 Some(&persistence),
-                &ledger,
+                ledger,
                 batch::CommitOrigin {
                     request_id: 1,
                     principal: Some(&principal),
@@ -608,11 +594,105 @@ mod keyed_recovery_window_tests {
         )
         .await
         .expect("write the first graph");
+    }
+
+    fn edge(source: &str, target: &str) -> Method {
+        Method::AddEdge {
+            source_id: source.to_string(),
+            target_id: target.to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({}))
+                .expect("encode edge"),
+        }
+    }
+
+    /// A commit that was cut off after its first graph writes the second one when it is repeated.
+    /// The write to the first graph is its own and not a conflict.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.5
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_repeated_commit_writes_the_graph_that_is_missing() {
+        let (state, backend, ledger, dir) = two_graphs("txn-cut-between").await;
+        open_txn(
+            &state,
+            &ledger,
+            "cut",
+            vec![node("account", 2)],
+            vec![node("entry", 2)],
+        )
+        .await;
+        cut_after_ledger(&state, &backend, &ledger, "cut").await;
 
         assert!(committed(&commit_txn(&state, "cut").await));
 
         assert_eq!(value_of(&backend, LEDGER, "account").await, Some(2));
         assert_eq!(value_of(&backend, JOURNAL, "entry").await, Some(2));
+        close_test_state(state, backend, dir).await;
+    }
+
+    /// A write that one graph cannot take stops the commit before any graph is written, whichever
+    /// of the two graphs it is.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.6
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_write_one_graph_cannot_take_leaves_both_graphs_unchanged() {
+        let (state, backend, ledger, dir) = two_graphs("txn-dry-run").await;
+        let dangling = || edge("absent", "absent");
+        for (id, to_ledger, to_journal) in [
+            ("ledger", vec![dangling()], vec![node("entry", 2)]),
+            ("journal", vec![node("account", 2)], vec![dangling()]),
+        ] {
+            open_txn(&state, &ledger, id, to_ledger, to_journal).await;
+
+            let refused = commit_txn(&state, id).await;
+
+            assert_eq!(refused.error.as_deref(), Some("INVALID_ARGUMENT"), "{id}");
+            assert_eq!(value_of(&backend, LEDGER, "account").await, Some(1), "{id}");
+            assert_eq!(value_of(&backend, JOURNAL, "entry").await, None, "{id}");
+        }
+        close_test_state(state, backend, dir).await;
+    }
+
+    /// A commit that stopped after a graph was written says which graph has it, which graph refused
+    /// and how to finish. The repeat finishes it once the graph can take the write.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.6
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_half_written_commit_names_its_graphs_and_can_be_finished() {
+        let (state, backend, ledger, dir) = two_graphs("txn-half-written").await;
+        open_txn(
+            &state,
+            &ledger,
+            "half",
+            vec![node("account", 2)],
+            vec![edge("entry", "entry")],
+        )
+        .await;
+        cut_after_ledger(&state, &backend, &ledger, "half").await;
+
+        let stopped = commit_txn(&state, "half").await;
+
+        assert_eq!(
+            stopped.error.as_deref(),
+            Some("TRANSACTION_PARTIALLY_COMMITTED")
+        );
+        let detail = stopped.error_detail.expect("the refusal has a detail");
+        for part in [
+            format!("written: '{LEDGER}'"),
+            format!("graph '{JOURNAL}' refused (INVALID_ARGUMENT: "),
+            "repeat Commit".to_string(),
+        ] {
+            assert!(detail.contains(&part), "{part} is missing in {detail}");
+        }
+
+        open_txn(&state, &ledger, "entry", vec![], vec![node("entry", 2)]).await;
+        assert!(committed(&commit_txn(&state, "entry").await));
+        assert!(committed(&commit_txn(&state, "half").await));
+        let journal = state
+            .read()
+            .await
+            .registry
+            .get(JOURNAL)
+            .unwrap()
+            .core
+            .clone();
+        assert_eq!(journal.edge_count(), 1);
         close_test_state(state, backend, dir).await;
     }
 

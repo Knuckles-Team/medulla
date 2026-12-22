@@ -1059,6 +1059,9 @@ closed_error_codes! {
         /// MEDULLA-DURABLE-KERNEL-R884.1: a store file refuses every write since an I/O error; only a
         /// new start of the engine opens it again.
         StorageFaultLatched => "STORAGE_FAULT_LATCHED",
+        /// MEDULLA-DURABLE-KERNEL-R068.6: a commit over several graphs stopped after a graph was written; the
+        /// refusal names the written graphs and the one that refused, and a repeated `Commit` finishes it.
+        TransactionPartiallyCommitted => "TRANSACTION_PARTIALLY_COMMITTED",
         StateBudgetExceeded => "STATE_BUDGET_EXCEEDED",
         StatechartNoTransition => "STATECHART_NO_TRANSITION",
         /// MEDULLA-INCREMENTAL-VIEWS-R008.2: an incremental view disagreed with a recompute and fell back to recompute.

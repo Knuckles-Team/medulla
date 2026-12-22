@@ -420,9 +420,36 @@ pub(super) async fn apply_slices_locally(
         .collect();
     match commit_internal_graphs(requests, admit).await {
         Ok(committed) => Response::ok(req_id, ResultPayload::Bool(committed)),
-        Err(error) if error.starts_with("SPARQL_UPDATE_BASE_STALE") => Response::err(req_id, error),
-        Err(error) => Response::err(req_id, format!("multi-graph child commit failed: {error}")),
+        Err(stopped) if stopped.error.starts_with("SPARQL_UPDATE_BASE_STALE") => {
+            Response::err(req_id, stopped.error)
+        }
+        Err(stopped) => Response::err(req_id, stopped_commit_refusal(req_id, &stopped)),
     }
+}
+
+/// What the caller of a commit that stopped is told. The refusal of the graph itself takes the form
+/// it has on the wire, so a text without a declared code stays in the operator log.
+fn stopped_commit_refusal(
+    req_id: u64,
+    stopped: &medulla_server_mutation::mutation_batch::GraphsCommitStopped,
+) -> String {
+    if stopped.written.is_empty() {
+        return format!("multi-graph child commit failed: {}", stopped.error);
+    }
+    let cause = Response::err(req_id, stopped.error.as_str())
+        .refusal_text()
+        .unwrap_or_default();
+    let written: Vec<String> = stopped
+        .written
+        .iter()
+        .map(|graph| format!("'{graph}'"))
+        .collect();
+    format!(
+        "TRANSACTION_PARTIALLY_COMMITTED: written: {}; graph '{}' refused ({cause}); repeat Commit \
+         with the same transaction id and idempotency key to write the graphs that are missing",
+        written.join(", "),
+        stopped.graph,
+    )
 }
 
 /// The batch id of the child that writes `graph` for the transaction `coordinator_id`.
