@@ -30,10 +30,8 @@ pub mod protocol_fixtures;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod result_contract;
 
-// MEDULLA-CONTRACT-R076.3 row 8: blob_contract moved to
+// MEDULLA-CONTRACT-R076.3 row 8: blob_contract and storage_wire moved to
 // medulla-protocol-types-result-contract.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod storage_wire;
 
 /// The eight native capacity writes. Keep admission, identity normalization and
 /// served dispatch on the same variant set.

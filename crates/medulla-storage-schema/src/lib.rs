@@ -3,7 +3,8 @@
 //!
 //! Each declared table name maps to its redb key type id, value type id,
 //! logical codec id and capability mask; the graph shard's table-name census
-//! lives in [`graph_shard`]. These are pure name to string or bit-mask
+//! lives in [`graph_shard`], the file names and row keys of the SQL owner store in [`sql_names`].
+//! These are pure name to string or bit-mask
 //! functions with no storage access. `medulla-storage` builds every
 //! `TableContract` from them and keeps the ownership, domain and scope
 //! classes, the registry and every database access.
@@ -18,6 +19,7 @@
 use medulla_workspace_hack as _;
 
 pub mod graph_shard;
+pub mod sql_names;
 
 /// Capability bit: the table may be read.
 pub const CAP_READ: u16 = 1;

@@ -26,7 +26,7 @@ use redb::{ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, T
 use std::path::Path;
 use std::sync::Arc;
 
-use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 
 type PrivateAuthenticator<'a> = dyn Fn(&[u8], &str) -> Result<(), String> + 'a;
 

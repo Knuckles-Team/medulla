@@ -15,7 +15,8 @@ use std::sync::Mutex;
 use medulla_tables::sequence::{Sequence, SequenceSource, SEQUENCE_REWIND, SEQUENCE_UNKNOWN};
 use redb::ReadableTable;
 
-use medulla_storage::{sequence_row_key, SQL_SEQUENCES};
+use medulla_storage::SQL_SEQUENCES;
+use medulla_storage_schema::sql_names::sequence_row_key;
 
 use super::{map_err, SqlWrite, TableStore};
 
@@ -240,7 +241,9 @@ impl TableStore {
                 continue;
             };
             let owns = |column: &medulla_tables::schema::Column| {
-                column.serial && medulla_storage::serial_sequence_name(&table, &column.name) == name
+                column.serial
+                    && medulla_storage_schema::sql_names::serial_sequence_name(&table, &column.name)
+                        == name
             };
             if schema.columns().iter().any(owns) {
                 return Ok(Some(table));

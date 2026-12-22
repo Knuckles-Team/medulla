@@ -110,8 +110,10 @@ fn sample_hook(reference: &str) -> Option<Value> {
             .expect("a fixed sha256 receipt id"),
         ),
         "SqlSourceJson" => serde_json::to_value(
-            medulla_protocol_types::storage_wire::source_batch::SqlSourceJson::new(json!({}))
-                .expect("an empty JSON object"),
+            medulla_protocol_types_result_contract::storage_wire::source_batch::SqlSourceJson::new(
+                json!({}),
+            )
+            .expect("an empty JSON object"),
         ),
         _ => return None,
     };

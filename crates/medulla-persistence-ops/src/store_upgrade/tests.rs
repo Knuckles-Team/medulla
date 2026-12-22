@@ -306,7 +306,7 @@ fn apply_upgrades_a_sql_catalog_and_keeps_its_rows() {
     let dir = data_dir();
     let catalogs = dir
         .path()
-        .join(medulla_server_auth::sql_tables::SQL_CATALOG_DIR);
+        .join(medulla_storage_schema::sql_names::SQL_CATALOG_DIR);
     std::fs::create_dir(&catalogs).unwrap();
     let catalog = catalogs.join("tenant-catalog").with_extension("redb");
     create_predecessor_owner_file(

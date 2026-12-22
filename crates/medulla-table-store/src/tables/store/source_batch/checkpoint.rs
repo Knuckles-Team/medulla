@@ -1,8 +1,10 @@
 //! Provider stream continuity and terminal publication inside one SQL owner gate.
 
 use super::{Invocation, MutationBatch, SqlWrite};
-use medulla_protocol_types::{storage_wire::SqlSourceBatchResult, storage_wire::SqlSourceText};
 use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_protocol_types_result_contract::{
+    storage_wire::SqlSourceBatchResult, storage_wire::SqlSourceText,
+};
 use medulla_storage::SQL_SOURCE_CHECKPOINTS;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use redb::ReadableTable;

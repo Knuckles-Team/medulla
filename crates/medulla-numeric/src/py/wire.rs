@@ -1,7 +1,9 @@
 //! Private wheel binding: medulla-types remains the sole SQL source codec authority.
 
-use medulla_protocol_types::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
-use medulla_protocol_types::{storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceJson};
+use medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
+use medulla_protocol_types_result_contract::{
+    storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceJson,
+};
 use medulla_types::msgpack::{self, MsgpackLimits};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

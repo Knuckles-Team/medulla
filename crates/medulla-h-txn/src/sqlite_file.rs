@@ -38,7 +38,7 @@ use std::path::PathBuf;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::storage as results;
-use medulla_protocol_types::storage_wire::{
+use medulla_protocol_types_result_contract::storage_wire::{
     SqliteExportDestination, SqliteExportReport, SqliteImportReport, SqliteImportSource,
     SqliteTableRows,
 };

@@ -5,7 +5,7 @@ use crate::physical::root::PhysicalStore;
 use crate::recovery::evidence::{copy_table, HashSnapshot};
 use crate::recovery::validate::validate_live_recovery_store;
 use crate::StorageKernel;
-use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
 use medulla_storage_recovery::tables::SCOPE_BINDINGS;

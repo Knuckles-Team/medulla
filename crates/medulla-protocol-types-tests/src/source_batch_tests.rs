@@ -1,5 +1,5 @@
-use medulla_protocol_types::storage_wire::source_batch::*;
 use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_protocol_types_result_contract::storage_wire::source_batch::*;
 use medulla_types_contract::contract::{BoundedVec, Digest256, RecordBytes};
 use serde::Serialize;
 use serde_json::json;

@@ -337,7 +337,7 @@ fn serial_predecessor(
         counters.insert("plain", 3).unwrap();
         counters
             .insert(
-                medulla_storage::owner::registry::sequence_row_key(
+                medulla_storage_schema::sql_names::sequence_row_key(
                     tenant,
                     "invoice_no",
                     "high_mark",
@@ -351,7 +351,8 @@ fn serial_predecessor(
 }
 
 fn sequence_value(path: &Path, tenant: &str, name: &str, field: &str) -> Option<u64> {
-    use medulla_storage::owner::registry::{sequence_row_key, SQL_SEQUENCES};
+    use medulla_storage::owner::registry::SQL_SEQUENCES;
+    use medulla_storage_schema::sql_names::sequence_row_key;
     let db = Database::open(path).unwrap();
     let read = db.begin_read().unwrap();
     let table = read.open_table(SQL_SEQUENCES).unwrap();

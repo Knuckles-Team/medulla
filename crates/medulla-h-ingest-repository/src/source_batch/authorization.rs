@@ -2,7 +2,7 @@
 //! snapshot as native SQL inserts. No source descriptor or mapping digest
 //! grants access.
 
-use medulla_protocol_types::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
+use medulla_protocol_types_result_contract::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 use medulla_server_auth::sql_catalog_acl::SqlSourceAuthorityWrite;

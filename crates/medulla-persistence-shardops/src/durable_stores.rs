@@ -212,9 +212,9 @@ pub const DURABLE_STORES: &[DurableStore] = &[
 pub fn bundled_store_authority(
     file_name: &str,
 ) -> Option<(&'static str, medulla_storage::OwnerLayout)> {
-    if medulla_storage::is_sql_catalog_file(file_name) {
+    if medulla_storage_schema::sql_names::is_sql_catalog_file(file_name) {
         return Some((
-            medulla_storage::SQL_PHYSICAL_STORE,
+            medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE,
             medulla_storage::OwnerLayout::Sql,
         ));
     }
@@ -321,7 +321,7 @@ pub fn lookup(file_name: &str) -> Option<&'static DurableStore> {
 /// the served SQL catalog files. Those are one file pair per tenant, so they are admitted by
 /// the form of their name and not listed one by one.
 pub fn is_bundled(name: &str) -> bool {
-    medulla_storage::is_sql_catalog_file(name)
+    medulla_storage_schema::sql_names::is_sql_catalog_file(name)
         || lookup(name).is_some_and(|store| store.scope == BackupScope::Bundled)
 }
 

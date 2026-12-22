@@ -12,6 +12,7 @@ name = "medulla_table_store_tests"
 path = "src/lib.rs"
 
 [dependencies]
+arrow = { version = "58.4" }
 medulla-table-store = { path = "../medulla-table-store", features = ["sql", "dev-scope-grant", "test-support"] }
 medulla-table-catalog = { path = "../medulla-table-catalog", features = ["sql"] }
 medulla-tables = { path = "../medulla-tables", features = ["sql"] }

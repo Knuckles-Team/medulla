@@ -55,9 +55,11 @@ pub fn retry_on_conflict<T>(
 /// Refusal when the snapshot is older than the retained history.
 pub const TXN_SNAPSHOT_EXPIRED: &str = "TXN_SNAPSHOT_EXPIRED";
 
-/// Default, lower and upper bound of `tables.occ_history_commits` (commits).
+/// Default of `tables.occ_history_commits` (commits).
 pub const OCC_HISTORY_DEFAULT: usize = 4096;
+/// Lower bound of `tables.occ_history_commits`.
 pub const OCC_HISTORY_MIN: usize = 64;
+/// Upper bound of `tables.occ_history_commits`.
 pub const OCC_HISTORY_MAX: usize = 1_048_576;
 /// Environment spelling of the config key `tables.occ_history_commits`.
 pub const OCC_HISTORY_ENV: &str = "MEDULLA_TABLES_OCC_HISTORY_COMMITS";
@@ -205,7 +207,7 @@ fn row_key(cols: &[usize], cells: &[Cell]) -> Vec<u8> {
 
 /// The keys a transaction read and wrote while applying its ops.
 #[derive(Debug, Default)]
-pub(super) struct FootprintAccum {
+pub struct FootprintAccum {
     pub reads: Vec<KeyRange>,
     pub writes: Vec<KeyRange>,
     /// The row changes of the transaction, in the order its ops ran (R015.1).

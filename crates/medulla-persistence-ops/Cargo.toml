@@ -12,6 +12,7 @@ name = "medulla_persistence_ops"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-storage-schema = { path = "../medulla-storage-schema" }
 medulla-version = { path = "../medulla-version" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }

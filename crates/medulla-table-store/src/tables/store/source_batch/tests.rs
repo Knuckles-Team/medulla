@@ -1,11 +1,11 @@
 //! Native rollback, provider CAS, replay and exact source-cell fidelity.
 
 use super::*;
-use medulla_protocol_types::{
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_protocol_types_result_contract::{
     storage_wire::SqlSourceCell, storage_wire::SqlSourceFloat, storage_wire::SqlSourceJson,
     storage_wire::SqlSourceText, storage_wire::SqlSourceVector,
 };
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_tables::schema::Cell;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;
@@ -699,7 +699,7 @@ fn aggregate_materialization_reservation_accepts_its_boundary_and_rejects_one_by
     // enum/length allowance. The default content occupies the remaining bound.
     let rows = 1024;
     let maximum_default =
-        medulla_protocol_types::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES / rows - 69;
+        medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES / rows - 69;
     for (extra, succeeds) in [(0, true), (1, false)] {
         let schema = omitted_default_schema(maximum_default + extra);
         let fixture = Fixture::new(&schema);
@@ -735,7 +735,7 @@ fn aggregate_materialization_reservation_accepts_its_boundary_and_rejects_one_by
 /// estimate over the byte cap and silently invalidate this test's premise.
 const _: () = assert!(
     1024 * (5 + 32 + 1023 * 8)
-        < medulla_protocol_types::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES
+        < medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES
 );
 
 #[test]

@@ -30,8 +30,9 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::{
     ledger_scope_key, OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, SqlOwner,
-    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_PHYSICAL_STORE, SQL_SOURCE_AUTHORITY,
+    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
 };
+use medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE;
 use medulla_table_catalog::layout::{SqlRead, SqlWrite};
 use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use redb::ReadableTable;

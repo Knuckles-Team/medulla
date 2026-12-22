@@ -439,7 +439,7 @@ async fn handle_backup(
                     ),
                 ));
             }
-            let receipt = medulla_protocol_types::storage_wire::BackupReceipt {
+            let receipt = medulla_protocol_types_result_contract::storage_wire::BackupReceipt {
                 shards: r.shards,
                 graph_scopes: r.graph_scopes(),
                 shard_counts: r.shard_counts,
@@ -569,7 +569,7 @@ async fn handle_restore(
             // The receipt is portable and contains no local username or
             // filesystem reference. The deterministic stage token is
             // sufficient for an operator-side swap workflow.
-            let receipt = medulla_protocol_types::storage_wire::RestoreReceipt {
+            let receipt = medulla_protocol_types_result_contract::storage_wire::RestoreReceipt {
                 stage_ref: stage_token,
                 restored_shards: r.restored_shards,
                 graphs: r.migration.graphs,

@@ -29,9 +29,7 @@ pub use ann_authority::{
     AnnServeReceipt, AnnServingPath, AnnTopK, AnnTopKRequest, UserAnnAuthority,
 };
 pub use matview::{create_incremental_matview_txn, join_key_indexed};
-pub use medulla_storage::{is_sql_catalog_file, SQL_CATALOG_DIR};
 pub use store::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
-    retry_on_conflict, ConflictAction, CopiedRow, CopiedRows, TableStore, TriggerMachineSource,
-    TXN_RETRY_EXHAUSTED,
+    ConflictAction, CopiedRow, CopiedRows, TableStore, TriggerMachineSource,
 };

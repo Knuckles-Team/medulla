@@ -76,7 +76,6 @@ mod deferred_fk;
 pub mod dev_scope_grant;
 mod edge_durable;
 mod matview_maintain;
-mod occ;
 mod outbox;
 mod row_insert;
 mod row_log;
@@ -91,7 +90,7 @@ pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
 pub use column_blocks::BuildBatch;
-pub use occ::{retry_on_conflict, OccLog, TXN_CONFLICT, TXN_RETRY_EXHAUSTED, TXN_SNAPSHOT_EXPIRED};
+use medulla_table_catalog::occ::{self, retry_on_conflict};
 pub use row_log::{CopiedRow, CopiedRows};
 pub use trigger::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
@@ -488,7 +487,9 @@ impl TableStore {
     pub fn backup_closed_file(path: &Path, destination: &Path) -> Result<u64, String> {
         let kernel = medulla_storage::StorageKernel::open_owner::<medulla_storage::SqlOwner>(
             path,
-            medulla_storage::PhysicalStoreIdentity::new(medulla_storage::SQL_PHYSICAL_STORE)?,
+            medulla_storage::PhysicalStoreIdentity::new(
+                medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE,
+            )?,
             None,
         )?;
         medulla_storage::backup_recovery_store(&kernel, destination).map(|kept| kept.batches)
@@ -4072,7 +4073,7 @@ fn drop_column_in(
         sequence::drop_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, column),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, column),
             true,
         )?;
     }
@@ -4238,8 +4239,8 @@ fn rename_column_in(
         sequence::rename_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, from),
-            &medulla_storage::serial_sequence_name(table, to),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, from),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, to),
         )?;
     }
     schema.columns_mut()[idx].name = to.to_string();
@@ -4304,8 +4305,8 @@ fn rename_table_in(
         sequence::rename_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, &column.name),
-            &medulla_storage::serial_sequence_name(new_name, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(new_name, &column.name),
         )?;
     }
     // Rows: re-key each (table, rowid) -> (new_name, rowid).
@@ -4606,7 +4607,7 @@ fn create_serial_sequence_in(
     column: &str,
 ) -> Result<(), String> {
     let def = medulla_tables::sequence::Sequence {
-        name: medulla_storage::serial_sequence_name(table, column),
+        name: medulla_storage_schema::sql_names::serial_sequence_name(table, column),
         start: medulla_storage::SERIAL_SEQUENCE_START as i64,
         increment: medulla_storage::SERIAL_SEQUENCE_INCREMENT as i64,
         cache: medulla_storage::SERIAL_SEQUENCE_CACHE,
@@ -4627,7 +4628,7 @@ fn drop_serial_sequences_in(
         sequence::drop_in(
             wtx,
             tenant_scope,
-            &medulla_storage::serial_sequence_name(table, &column.name),
+            &medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name),
             true,
         )?;
     }
@@ -4661,7 +4662,7 @@ fn alloc_rows(
         .enumerate()
         .filter(|(_, c)| c.serial)
     {
-        let name = medulla_storage::serial_sequence_name(table, &column.name);
+        let name = medulla_storage_schema::sql_names::serial_sequence_name(table, &column.name);
         let first = sequence::alloc_in(wtx, tenant_scope, &name, count)?;
         firsts.push((ci, first));
     }

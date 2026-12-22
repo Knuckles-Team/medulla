@@ -2103,8 +2103,8 @@ fn stale_snapshot_commit_refuses() {
 // spec: MEDULLA-ENGINE-PARITY-R004.2
 #[test]
 fn retry_bound_refuses() {
+    use medulla_table_catalog::occ::retry_on_conflict;
     use medulla_table_catalog::{TableTxn, TxnOp};
-    use medulla_table_store::tables::retry_on_conflict;
     let (store, _path) = TableStore::open_temp().expect("temporary table store");
     store.create_table(&occ_accounts(), false).expect("create");
     let mut seed = TableTxn::new();

@@ -10,7 +10,7 @@ use medulla_persistence_shardops::durable_stores::{
 };
 
 #[cfg(feature = "query")]
-pub(super) use medulla_storage::SQL_PHYSICAL_STORE;
+pub(super) use medulla_storage_schema::sql_names::SQL_PHYSICAL_STORE;
 
 /// The physical identity the analytics-job store opens under. The job store is a
 /// separate durability domain outside the graph bundle, so the bundled registry does
@@ -149,7 +149,7 @@ fn named_files(data_dir: &Path) -> Vec<StoreFile> {
 
 #[cfg(feature = "query")]
 fn sql_catalog_files(data_dir: &Path) -> Result<Vec<StoreFile>, String> {
-    let directory = data_dir.join(medulla_server_auth::sql_tables::SQL_CATALOG_DIR);
+    let directory = data_dir.join(medulla_storage_schema::sql_names::SQL_CATALOG_DIR);
     let entries = match std::fs::read_dir(&directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

@@ -14,7 +14,7 @@
 
 use super::wire::{RowAccess, WireWrite};
 use super::*;
-use medulla_protocol_types::storage_wire::KvNamespaceClass;
+use medulla_protocol_types_result_contract::storage_wire::KvNamespaceClass;
 use medulla_types::durability_class::DurabilityClass;
 use medulla_types_contract::contract::ServerErrorCode;
 

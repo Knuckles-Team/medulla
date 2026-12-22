@@ -457,7 +457,7 @@ pub fn compile_opaque_method_in_scope(
 #[cfg(feature = "query")]
 pub fn compile_sql_source_batch(
     ctx: CompileBatch<'_>,
-    request: medulla_protocol_types::storage_wire::SqlSourceBatchRequest,
+    request: medulla_protocol_types_result_contract::storage_wire::SqlSourceBatchRequest,
 ) -> Result<MutationBatch, String> {
     if ctx.authoritative_state.is_some() {
         return Err("SQL source append cannot use authoritative graph state".into());

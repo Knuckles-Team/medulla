@@ -7,7 +7,7 @@
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::storage_wire::{
+use medulla_protocol_types_result_contract::storage_wire::{
     KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
 };
 use medulla_protocol_types_result_contract::support_04::ResultPayload;

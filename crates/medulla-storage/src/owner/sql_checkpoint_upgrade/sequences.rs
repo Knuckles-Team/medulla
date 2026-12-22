@@ -12,12 +12,13 @@
 //! counter so the next insert continues above the old high mark.
 
 use super::super::registry::{
-    sequence_row_key, serial_sequence_name, SERIAL_SEQUENCE_CACHE, SERIAL_SEQUENCE_INCREMENT,
-    SERIAL_SEQUENCE_START, SQL_BOOTSTRAP_RESOURCE, SQL_CATALOG, SQL_SEQ, SQL_SEQUENCES,
+    SERIAL_SEQUENCE_CACHE, SERIAL_SEQUENCE_INCREMENT, SERIAL_SEQUENCE_START,
+    SQL_BOOTSTRAP_RESOURCE, SQL_CATALOG, SQL_SEQ, SQL_SEQUENCES,
 };
 use crate::physical::binding::decode_binding;
 use medulla_mutation_types::mutation_scope::MutationScope;
 use medulla_storage_recovery::tables::SCOPE_BINDINGS;
+use medulla_storage_schema::sql_names::{sequence_row_key, serial_sequence_name};
 use redb::{ReadableTable, WriteTransaction};
 use serde::Deserialize;
 use std::collections::BTreeSet;

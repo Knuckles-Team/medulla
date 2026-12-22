@@ -5,7 +5,7 @@ use super::super::{
     fill_omitted_insert_cells, get_schema_in, resolve_targets, validate_column_checks_in, Cell,
     Column, ColumnType, RowAlloc, SqlWrite, TableSchema,
 };
-use medulla_protocol_types::{
+use medulla_protocol_types_result_contract::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceCell, storage_wire::SqlSourceVector,
 };
 use medulla_table_catalog::migration::schema_version_in;
@@ -119,7 +119,7 @@ fn lower_null(column: &Column) -> Result<Cell, String> {
 }
 
 fn lower_json(
-    value: &medulla_protocol_types::storage_wire::SqlSourceJson,
+    value: &medulla_protocol_types_result_contract::storage_wire::SqlSourceJson,
     column: &Column,
 ) -> Result<Cell, String> {
     require_type(column, &[ColumnType::Json])?;
@@ -144,7 +144,7 @@ fn lower_vector(vector: &SqlSourceVector, column: &Column) -> Result<Cell, Strin
 // rowid allocation or publication. Encoded bytes and decoded structural nodes
 // are bounded by the reservation and existing kernel codec/collection limits.
 const MATERIALIZED_BYTES: usize =
-    medulla_protocol_types::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
+    medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
 const MATERIALIZED_ITEMS: usize = medulla_types::msgpack::MAX_PROPERTY_ITEMS;
 
 #[derive(Clone, Copy)]

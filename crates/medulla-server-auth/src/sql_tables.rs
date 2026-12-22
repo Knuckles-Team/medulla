@@ -38,7 +38,7 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 mod ann_maintenance;
 pub use ann_maintenance::sweep_ann_generations;
 
-pub use medulla_table_store::tables::SQL_CATALOG_DIR;
+use medulla_storage_schema::sql_names::SQL_CATALOG_DIR;
 
 /// One carrier-owned native SQL-owner mutation: compiled at the owner scope's
 /// current version under the verified carrier's idempotency identity.
@@ -265,7 +265,7 @@ pub fn bundled_catalogs(persist_dir: &Path) -> Result<Vec<SqlCatalogBundle>, Str
     for entry in entries {
         let entry = entry.map_err(|error| format!("read SQL catalog entry failed: {error}"))?;
         let name = format!("{SQL_CATALOG_DIR}/{}", entry.file_name().to_string_lossy());
-        if medulla_table_store::tables::is_sql_catalog_file(&name) {
+        if medulla_storage_schema::sql_names::is_sql_catalog_file(&name) {
             let path = persist_dir.join(SQL_CATALOG_DIR).join(entry.file_name());
             catalogs.push(SqlCatalogBundle { name, path });
         }

@@ -3,12 +3,6 @@
 // MEDULLA-CONTRACT-R076.3 row 8: the result-contract machinery moved to
 // medulla-protocol-types-result-contract; this domain stays welded to the
 // storage wire (its inline tests round-trip `Method::SqlSourceBatch`).
-#[cfg(feature = "query")]
-use crate::storage_wire::SqlSourceBatchResult;
-use crate::storage_wire::{
-    BackupReceipt, KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
-    RestoreReceipt, SqliteExportReport, SqliteImportReport,
-};
 use medulla_agent_graph_types::agent_graph::AgentGraphCommittedResult;
 use medulla_agent_graph_types::agent_graph::AgentGraphEntry;
 use medulla_agent_graph_types::concept_lineage::{
@@ -47,6 +41,12 @@ use medulla_mutation_types::{
 };
 use medulla_protocol_types_result_contract::method_results;
 use medulla_protocol_types_result_contract::result_contract::Dynamic;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::storage_wire::SqlSourceBatchResult;
+use medulla_protocol_types_result_contract::storage_wire::{
+    BackupReceipt, KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
+    RestoreReceipt, SqliteExportReport, SqliteImportReport,
+};
 use medulla_query_types::series_expr::DerivedSeriesReceipt;
 use {
     medulla_decision_types::decision::request::AssemblyResult,
