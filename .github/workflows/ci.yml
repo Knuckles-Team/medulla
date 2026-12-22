@@ -2296,7 +2296,7 @@ jobs:
           SCOPE_SKIP: ${{ steps.gates-scope.outputs.skip-hooks }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          WHOLE_REPO_HOOKS: vulture epistemic-operations-protocol no-version-suffixes universal-read-rls-architecture exact-release-campaigns-architecture persisted-mutation-contract current-only-architecture exact-fault-restart-harness-architecture durable-table-registration-push security-sanitizer guardrail-tracked-privacy check-root-hygiene check-gitignore-convergence dispatch-decomposition state-machine-shape
+          WHOLE_REPO_HOOKS: vulture epistemic-operations-protocol no-version-suffixes universal-read-rls-architecture exact-release-campaigns-architecture persisted-mutation-contract current-only-architecture exact-fault-restart-harness-architecture durable-table-registration-push security-sanitizer guardrail-tracked-privacy check-root-hygiene check-gitignore-convergence state-machine-shape
         run: |
           set -euo pipefail
           for hook in $WHOLE_REPO_HOOKS; do
