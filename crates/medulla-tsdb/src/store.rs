@@ -281,6 +281,16 @@ fn codec_err<E: std::fmt::Display>(e: E) -> TsError {
     TsError::Codec(e.to_string())
 }
 
+/// The refusal of a read that meets a stored chunk it can not decode: it names the series the
+/// caller asked for, never the storage key around it.
+fn unreadable_chunk(storage_key: &str, bucket: u64) -> TsError {
+    TsError::ChunkUnreadable {
+        series: SeriesKey::decode(storage_key)
+            .map_or_else(|| storage_key.to_string(), |key| key.series),
+        bucket,
+    }
+}
+
 /// Fixed store-private scope used ONLY to bootstrap the physical `series.redb` root
 /// and materialize the `SERIES_CHUNKS`/`SERIES_META`/`PROJECTION_STATE` tables on
 /// first open (MutationBatch v1 store-ownership migration — see
@@ -1734,7 +1744,7 @@ fn append_bucket(
     points: &mut Vec<&Point>,
 ) -> Result<(u64, Ts, Ts)> {
     let mut chunk = match chunks.get((series_id, bucket)).map_err(redb_err)? {
-        Some(g) => Chunk::decode(g.value())?,
+        Some(g) => Chunk::decode(g.value()).map_err(|_| unreadable_chunk(series_id, bucket))?,
         None => Chunk {
             n_fields,
             ts: vec![],
@@ -1895,7 +1905,9 @@ fn collect_retention_plan(
             ));
         }
         let bucket = key.value().1;
-        match classify_retention_bucket(bucket, value.value(), bucket_ns, cutoff)? {
+        let plan = classify_retention_bucket(bucket, value.value(), bucket_ns, cutoff)
+            .map_err(|_| unreadable_chunk(series_id, bucket))?;
+        match plan {
             None => {}
             Some(encoded) if encoded.is_empty() => victims.push(bucket),
             Some(encoded) => {
@@ -1943,12 +1955,13 @@ fn recompute_retention_meta(
     let lo = (series_id, 0u64);
     let hi = (series_id, u64::MAX);
     for item in chunks.range(lo..=hi).map_err(redb_err)? {
-        let (_key, value) = item.map_err(redb_err)?;
+        let (key, value) = item.map_err(redb_err)?;
         survivor_buckets = survivor_buckets
             .checked_add(1)
             .filter(|count| *count <= MAX_TS_BUCKETS_PER_OPERATION)
             .ok_or_else(|| codec_err("time-series retention exceeds the operation limit"))?;
-        let chunk = Chunk::decode(value.value())?;
+        let chunk =
+            Chunk::decode(value.value()).map_err(|_| unreadable_chunk(series_id, key.value().1))?;
         new_count = new_count
             .checked_add(chunk.ts.len() as u64)
             .ok_or_else(|| codec_err("stored time-series point count overflow"))?;
@@ -2114,8 +2127,9 @@ pub fn range_in_rtx<R: SeriesTableReader>(
     let lo = (series_id, from_bucket);
     let hi = (series_id, to_bucket); // covering buckets; exact ts filtered below
     for item in chunks.range(lo..=hi).map_err(redb_err)? {
-        let (_k, v) = item.map_err(redb_err)?;
-        let chunk = Chunk::decode(v.value())?;
+        let (key, v) = item.map_err(redb_err)?;
+        let chunk =
+            Chunk::decode(v.value()).map_err(|_| unreadable_chunk(series_id, key.value().1))?;
         append_chunk_window(
             &chunk,
             meta.n_fields,
@@ -2156,8 +2170,9 @@ fn range_blocks_in_rtx<R: SeriesTableReader>(
         .range((series_id, from_bucket)..=(series_id, to_bucket))
         .map_err(redb_err)?
     {
-        let (_k, v) = item.map_err(redb_err)?;
-        let aggregate = Chunk::decode_aggregate(v.value())?;
+        let (key, v) = item.map_err(redb_err)?;
+        let aggregate = Chunk::decode_aggregate(v.value())
+            .map_err(|_| unreadable_chunk(series_id, key.value().1))?;
         if aggregate.fields.len() != meta.n_fields {
             return Err(codec_err("stored time-series chunk schema is invalid"));
         }
@@ -2172,7 +2187,8 @@ fn range_blocks_in_rtx<R: SeriesTableReader>(
             blocks.push(RangeBlock::Aggregate(aggregate));
             continue;
         }
-        let chunk = Chunk::decode(v.value())?;
+        let chunk =
+            Chunk::decode(v.value()).map_err(|_| unreadable_chunk(series_id, key.value().1))?;
         append_chunk_window(
             &chunk,
             meta.n_fields,
@@ -2319,6 +2335,140 @@ mod ordered_chunk_tests {
         let stored = Chunk::decode_aggregate(&merged.encode().unwrap()).unwrap();
         assert_eq!(stored.count, 3);
         assert_eq!(stored.fields[0].last, (30, 5.0));
+    }
+
+    /// Two chunks of one series as version 3.3.3 stored them: two fields, one-hour buckets, the
+    /// points of [`hours`]`[..4]`. Taken from the store file of that version.
+    const STORED_BY_3_3_3: [&str; 2] = [
+        "0200000002e803000000000000d007000000000000\
+         000000000000f03f000000000000244000000000000000400000000000003440",
+        "0200000002e8a3b83046030000d0a7b83046030000\
+         00000000000008400000000000003e4000000000000010400000000000004440",
+    ];
+    const HOUR: i64 = 3_600_000_000_000;
+
+    fn hours() -> Vec<Point> {
+        [
+            1_000,
+            2_000,
+            HOUR + 1_000,
+            HOUR + 2_000,
+            HOUR + 3_000,
+            2 * HOUR + 1_000,
+        ]
+        .into_iter()
+        .zip(1_u8..)
+        .map(|(ts, n)| Point {
+            ts,
+            values: vec![f64::from(n), f64::from(n) * 10.0],
+        })
+        .collect()
+    }
+
+    fn bytes_of(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn put_chunk(store: &SeriesStore, series: &str, bucket: u64, blob: &[u8]) {
+        store
+            .maintain("test", series, |wtx| {
+                wtx.open_series_table(SERIES_CHUNKS)?
+                    .insert((series, bucket), blob)
+                    .map_err(redb_err)?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// The count, minimum and maximum of field 0 per hour over the whole series, folded from its blocks.
+    fn hour_blocks(store: &SeriesStore, series: &str) -> Vec<(u64, f64, f64)> {
+        range_blocks_in_rtx(
+            &store.scoped_read().unwrap(),
+            series,
+            0,
+            3 * HOUR,
+            &|_, _| true,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|block| match block {
+            RangeBlock::Aggregate(whole) => {
+                let field = whole.fields[0];
+                (whole.count, field.min, field.max)
+            }
+            RangeBlock::Points(points) => panic!("not folded: {points:?}"),
+        })
+        .collect()
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R081.103.5
+    #[test]
+    fn a_series_of_chunks_with_and_without_aggregates_reads_as_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_test_store(&dir.path().join("series.redb")).unwrap();
+        let (points, names) = (hours(), ["a".to_string(), "b".to_string()]);
+        let append = |points: &[Point]| {
+            store
+                .append_batch("hours", 2, HOUR as u64, &names, points)
+                .unwrap();
+        };
+        append(&points[..4]);
+        for (bucket, stored) in [0, HOUR as u64].into_iter().zip(STORED_BY_3_3_3) {
+            put_chunk(&store, "hours", bucket, &bytes_of(stored));
+        }
+        assert_eq!(store.scan_all("hours").unwrap(), points[..4]);
+        assert_eq!(hour_blocks(&store, "hours"), [(2, 1.0, 2.0), (2, 3.0, 4.0)]);
+
+        // The second hour takes a point and is stored with aggregates; the first is not touched.
+        append(&points[4..]);
+        assert_eq!(store.scan_all("hours").unwrap(), points);
+        assert_eq!(
+            store.range("hours", 2_000, HOUR + 2_000).unwrap(),
+            points[1..3]
+        );
+        assert_eq!(
+            hour_blocks(&store, "hours"),
+            [(2, 1.0, 2.0), (3, 3.0, 5.0), (1, 6.0, 6.0)]
+        );
+        // Retention cuts a chunk of the earlier form and keeps its later points.
+        store.evict_before("hours", 2_000).unwrap();
+        assert_eq!(store.scan_all("hours").unwrap(), points[1..]);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R081.103.5
+    #[test]
+    fn a_damaged_chunk_refuses_every_read_with_the_name_of_its_series() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_test_store(&dir.path().join("series.redb")).unwrap();
+        let (points, names) = (hours(), ["a".to_string(), "b".to_string()]);
+        let key = SeriesKey::new("tenant", "graph", "hours").encode();
+        store
+            .append_batch(&key, 2, HOUR as u64, &names, &points)
+            .unwrap();
+        put_chunk(&store, &key, HOUR as u64, &[2, 0, 0, 0, 2, 7]);
+        let refusals = [
+            store.scan_all(&key).unwrap_err(),
+            range_blocks_in_rtx(&store.scoped_read().unwrap(), &key, 0, 3 * HOUR, &|_, _| {
+                true
+            })
+            .unwrap_err(),
+            store
+                .append_batch(&key, 2, HOUR as u64, &names, &points[4..])
+                .unwrap_err(),
+            store.evict_before(&key, 2_000).unwrap_err(),
+        ];
+        for refusal in refusals {
+            assert_eq!(
+                refusal.to_string(),
+                "SERIES_CHUNK_UNREADABLE: series 'hours' has a stored chunk that can not be read \
+                 (bucket 3600000000000)"
+            );
+        }
+        // The hours beside it still read.
+        assert_eq!(store.range(&key, 0, HOUR).unwrap(), points[..2]);
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R081.103.5

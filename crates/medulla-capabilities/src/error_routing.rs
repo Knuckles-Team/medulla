@@ -3101,6 +3101,22 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             "SOURCE_REGISTRATION_NOT_FOUND",
         ]);
     }
+    // MEDULLA-FEDERATED-QUERY-R081.103.5: every method that reads the points of a series.
+    if matches!(
+        id,
+        "TsAppend"
+            | "TsRange"
+            | "TsAsofJoin"
+            | "TsWindow"
+            | "TsGapFill"
+            | "TsEvict"
+            | "TsDefineSeries"
+            | "Uql"
+            | "UnifiedQuery"
+            | "StoredQueryCall"
+    ) {
+        codes.insert("SERIES_CHUNK_UNREADABLE");
+    }
     // MEDULLA-IDENTITY-R610.4 / R610.5: every served graph read is scoped to the
     // verified tenant and audited.
     if matches!(
@@ -3726,6 +3742,28 @@ mod tests {
             assert!(method_allows_error("Sparql", code));
             assert!(!method_allows_error("SourceIngest", code));
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R081.103.5
+    #[test]
+    fn a_damaged_series_chunk_is_declared_for_every_read_of_points() {
+        for method in [
+            "TsRange",
+            "TsWindow",
+            "TsAppend",
+            "TsEvict",
+            "Uql",
+            "UnifiedQuery",
+        ] {
+            assert!(
+                method_allows_error(method, "SERIES_CHUNK_UNREADABLE"),
+                "{method}"
+            );
+        }
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "SERIES_CHUNK_UNREADABLE"
+        ));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R002.1

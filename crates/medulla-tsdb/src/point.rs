@@ -31,6 +31,9 @@ pub enum TsError {
     Codec(String),
     /// A batch mixed `n_fields` widths, or disagreed with the series' stored schema.
     FieldMismatch { expected: usize, got: usize },
+    /// A stored chunk of `series` is damaged: its points can not be read, and a read never
+    /// answers without them.
+    ChunkUnreadable { series: String, bucket: u64 },
 }
 
 impl std::fmt::Display for TsError {
@@ -44,6 +47,11 @@ impl std::fmt::Display for TsError {
                     "tsdb field-count mismatch: expected {expected}, got {got}"
                 )
             }
+            TsError::ChunkUnreadable { series, bucket } => write!(
+                f,
+                "SERIES_CHUNK_UNREADABLE: series '{series}' has a stored chunk that can not be \
+                 read (bucket {bucket})"
+            ),
         }
     }
 }

@@ -1063,6 +1063,8 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R081.103.4` | `tests/test_viewport_client.py::test_viewport_round_trip` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R081.103.5` | `crates/medulla-tsdb/src/store.rs::ordered_chunk_tests::block_aggregates_match_point_scan` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R081.103.5` | `crates/medulla-tsdb/src/store.rs::ordered_chunk_tests::a_chunk_stored_without_aggregates_reads_and_takes_the_next_append` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R081.103.5` | `crates/medulla-tsdb/src/store.rs::ordered_chunk_tests::a_series_of_chunks_with_and_without_aggregates_reads_as_one` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R081.103.5` | `crates/medulla-tsdb/src/store.rs::ordered_chunk_tests::a_damaged_chunk_refuses_every_read_with_the_name_of_its_series` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R086.100.1` | `crates/medulla-query-types/src/graphlearn_nary.rs::tests::order_changes_digest_and_arity_is_bounded` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R086.100.2` | `crates/medulla-graph-algos/src/graphlearn/nary.rs::tests::unseen_member_scores_inductively` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R086.100.3` | `tests/graphlearn_nary_served.rs::refusals_and_unchanged_graph_revision` |

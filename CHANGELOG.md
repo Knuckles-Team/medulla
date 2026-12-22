@@ -430,8 +430,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   the importing identity of the old and the new deployment. If they differ, a pack
   administrator binds the new one with `ConnectorPack.Bind`.
 - **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
-  refused a series that an earlier version stored. The points were never removed. This version
-  reads them, and stores each chunk in the current form at its next append.
+  could not read a chunk of a time series that an earlier version stored: a range read was
+  refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you
+  upgraded to 3.3.4 or 3.3.5, this version gives you the old points back, also in a series that
+  holds chunks of both forms. Nothing needs to be done; a chunk takes the current form at its
+  next append. A damaged chunk now refuses with `SERIES_CHUNK_UNREADABLE` and the name of the
+  series.
 - **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
   not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
   write reads the RDF resources of the graph and leaves the other rows out.

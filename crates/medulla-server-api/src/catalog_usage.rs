@@ -35,8 +35,13 @@ pub async fn load_reads_index(
             continue;
         }
         let key = SeriesKey::new(tenant, graph_name, name.clone());
-        let Ok(points) = store.scan_all_scoped(&key) else {
-            continue;
+        let points = match store.scan_all_scoped(&key) {
+            Ok(points) => points,
+            Err(error) => {
+                // The counts only order results: a search answers without this one.
+                tracing::warn!(%error, "the usage counts of one asset can not be read");
+                continue;
+            }
         };
         let total: f64 = points
             .iter()
