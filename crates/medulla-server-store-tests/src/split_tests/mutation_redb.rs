@@ -1608,6 +1608,7 @@ async fn the_small_image_and_the_whole_image_judge_persons_alike() {
                 updates_msgpack: packed(updates),
             }
         };
+        let copies = [0, 1].map(|n: usize| graphs[n].core.whole_copies());
         let answer = graphs[0].write_as(PERSONS[writer], method.clone()).await;
         assert_eq!(
             answer,
@@ -1619,7 +1620,15 @@ async fn the_small_image_and_the_whole_image_judge_persons_alike() {
             not_made[writer] += 1;
         } else {
             made[writer] += 1;
+            assert!(graphs[1].core.whole_copies() > copies[1], "{step}");
         }
+        // Else the whole image would be compared with itself.
+        assert_eq!(
+            graphs[0].core.whole_copies(),
+            copies[0],
+            "{step}: {} wrote through the whole image: {method:?}",
+            PERSONS[writer]
+        );
     }
     assert!(
         made.iter().chain(&not_made).all(|count| *count > 5),
