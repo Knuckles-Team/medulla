@@ -103,9 +103,9 @@ impl ValidatedWrite {
     /// so it leaves the marker in place and still valid.
     pub fn commit(self) -> Result<(), String> {
         if let Some(marker) = &self.marker {
-            marker
-                .clear_before_commit()
-                .map_err(|error| self.fault.record(&error))?;
+            // No latch here: redb has not failed. The transaction is dropped, and the next write
+            // tries the removal again.
+            marker.clear_before_commit()?;
         }
         let _phase = tracing::debug_span!("commit_phase", phase = "redb_commit").entered();
         let fault = self.fault;
