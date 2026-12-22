@@ -41,8 +41,6 @@ limit, but a query over HTTP left out every graph that was not in memory, withou
 
 ---
 
-## Upgrade note (3.3.6): sources that need a setting
-
 ## Not in 3.3.6: a cluster
 
 A cluster is not part of 3.3.6. No released server can start or join one.
@@ -300,7 +298,7 @@ client).
 
 ---
 
-## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
+## Upgrade note (3.3.6): sources that need a setting
 
 The engine starts as before, but it can refuse a source that worked until now. The refusal names
 the source and the setting, and `Health` counts registered sources whose connection is refused
