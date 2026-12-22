@@ -46,6 +46,8 @@ const REFERENCES_PROPERTY: &str = "references";
 /// The head-node property that holds the tombstone of a retired name
 /// (MEDULLA-FEDERATED-QUERY-R708.12).
 const RETIRED_PROPERTY: &str = "retired";
+/// The property of a kept result that holds the moment from which it is not served.
+const KEPT_UNTIL_PROPERTY: &str = "kept_until_ms";
 
 fn query_node(name: &str, version: u32) -> String {
     format!("stored_query:{name}:{version}")
@@ -62,32 +64,43 @@ fn result_node(name: &str, version: u32, digest: &str) -> String {
     format!("stored_query_result:{name}:{version}:{digest}")
 }
 
-/// The digest one caller keeps the result of one binding under. The rows depend on what the
-/// caller may read, so the key holds the caller and its principal, its registered rights, its
-/// tenant with the tenants it reaches, and its markings, as scalars. A call after any of them
-/// changed runs again.
+/// The digest one caller keeps the result of one binding under: the one key of everything kept
+/// for a reader (MEDULLA-IDENTITY-R943), and the tenants it reaches, which are rows of the graph.
+/// A result outlives the graph version it was made at, so a call after one of them changed runs
+/// again.
 fn result_digest(ctx: &QueryHandlerCtx<'_>, bound: &BTreeMap<String, Value>) -> String {
-    let caller = ReadCaller::from_authority(ctx.read_authority, ctx.graph_name);
-    let markings: Vec<String> = caller.held_markings.into_iter().collect();
     #[cfg(feature = "security")]
-    let rights = ctx.rls.read_key(ctx.caller);
+    let reader = ctx.read_authority.map_or_else(
+        || ctx.rls.read_key(ctx.caller),
+        GraphReadAuthority::view_cache_key,
+    );
     #[cfg(not(feature = "security"))]
-    let rights = ctx.caller;
-    let (principal, reach) = ctx
-        .read_authority
-        .map_or_else(Default::default, |authority| {
-            let mut reach = authority.tenant_reach_scopes();
-            reach.sort_unstable();
-            (authority.verified_principal(), reach.join("\u{1f}"))
-        });
+    let reader = ctx.caller;
+    let reach = ctx.read_authority.map_or_else(String::new, |authority| {
+        let mut reach = authority.tenant_reach_scopes();
+        reach.sort_unstable();
+        reach.join("\u{1f}")
+    });
     let reader = BTreeMap::from([
-        ("caller".to_string(), json!(rights)),
-        ("principal".to_string(), json!(principal)),
+        ("reader".to_string(), json!(reader)),
         ("reach".to_string(), json!(reach)),
-        ("tenant".to_string(), json!(caller.principal.tenant)),
-        ("markings".to_string(), json!(markings.join("\u{1f}"))),
     ]);
     format!("{}:{}", args_digest(&reader), args_digest(bound))
+}
+
+/// When a record the caller reads now closes (`GraphView::kept_until_ms`). A result made from it
+/// is served no longer.
+fn closes_at_ms(ctx: &QueryHandlerCtx<'_>) -> Option<u64> {
+    let (view, _) = sql_read_snapshot(
+        ctx.core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
+    view.kept_until_ms
 }
 
 fn internal(error: impl std::fmt::Display) -> StoredQueryRefusal {
@@ -228,8 +241,18 @@ fn load_query(core: &GraphCore, name: &str, version: u32) -> Option<Stored> {
     })
 }
 
-fn load_result(core: &GraphCore, name: &str, version: u32, digest: &str) -> Option<StoredResult> {
+/// The kept result under `digest`, when it may still be served at `now`.
+fn load_result(
+    core: &GraphCore,
+    (name, version): (&str, u32),
+    digest: &str,
+    now: u64,
+) -> Option<StoredResult> {
     let props = props_of(core, &result_node(name, version, digest))?;
+    let until = props.get(KEPT_UNTIL_PROPERTY).and_then(Value::as_u64);
+    if until.is_some_and(|until| until <= now) {
+        return None;
+    }
     serde_json::from_value(props.get("result")?.clone()).ok()
 }
 
@@ -933,9 +956,14 @@ pub(crate) async fn handle_stored_call(
         });
     }
     let digest = result_digest(ctx, &bound);
-    let prior = load_result(ctx.core, name, version, &digest);
+    let prior = load_result(ctx.core, (name, version), &digest, now);
+    let mut closes = None;
     let outcome = if needs_run(query.refresh, prior.as_ref(), now) {
-        Some(run_stored(ctx, query, &bound).await.map_err(run_refusal)?)
+        let before = closes_at_ms(ctx);
+        let outcome = run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
+        // The run read the graph between these two looks at it.
+        closes = [before, closes_at_ms(ctx)].into_iter().flatten().min();
+        Some(outcome)
     } else {
         None
     };
@@ -951,6 +979,7 @@ pub(crate) async fn handle_stored_call(
             "version": version,
             "args_digest": digest,
             "result": serde_json::to_value(&result).map_err(internal)?,
+            (KEPT_UNTIL_PROPERTY): closes,
             (medulla_types::tenant_identity::NODE_TENANT_PROPERTY): reader_of(ctx).tenant,
         });
         write_node(ctx.core, result_node(name, version, &digest), &props)?;
@@ -1068,5 +1097,35 @@ pub(crate) async fn handle_call_stored_statement(
     match ResultPayload::of::<results::Uql>(body) {
         Ok(payload) => Response::ok(ctx.req_id, payload),
         Err(error) => Response::err(ctx.req_id, error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R708.5
+    #[test]
+    fn a_kept_result_is_served_until_a_record_it_was_made_from_closes() {
+        let result = StoredResult {
+            columns: vec!["id".into()],
+            rows: json!([{"id": "a"}]),
+            row_count: 1,
+            input_generation: 1,
+            refreshed_at_ms: 10,
+            warnings: Vec::new(),
+        };
+        let kept = |until: Value, now: u64| {
+            let core = GraphCore::new();
+            let props = json!({
+                "result": serde_json::to_value(&result).unwrap(),
+                (KEPT_UNTIL_PROPERTY): until,
+            });
+            write_node(&core, result_node("q", 1, "digest"), &props).unwrap();
+            load_result(&core, ("q", 1), "digest", now).is_some()
+        };
+        assert!(kept(Value::Null, u64::MAX));
+        assert!(kept(json!(100), 99));
+        assert!(!kept(json!(100), 100));
     }
 }
