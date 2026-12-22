@@ -1003,6 +1003,32 @@ pub fn compose_server_state(
     state
 }
 
+/// Name every stored approval request that nobody can decide (MEDULLA-SRC-AUTH-R003.7). The start
+/// goes on: the other authorization records are not affected.
+#[cfg(feature = "security")]
+fn report_undecided_governed_changes(isolation: &medulla_isolation::isolation::IsolationLayer) {
+    let rbac = isolation.rbac();
+    let ledger = rbac.governed();
+    let undecidable: Vec<&str> = ledger
+        .undecidable_ids(isolation.governed_now_ms())
+        .collect();
+    if !undecidable.is_empty() {
+        tracing::warn!(
+            count = undecidable.len(),
+            change_ids = ?undecidable,
+            "governed changes without a recorded tenant cannot be approved or used: withdraw them and propose them again"
+        );
+    }
+    let unreadable: Vec<&str> = ledger.unreadable_ids().collect();
+    if !unreadable.is_empty() {
+        tracing::error!(
+            count = unreadable.len(),
+            change_ids = ?unreadable,
+            "stored governed changes cannot be read: they stay in the store and every use of them is refused"
+        );
+    }
+}
+
 /// RLS is unconditionally default-deny: every served request carries a verified
 /// tenant context and resolves through provisioned durable identity/RBAC policy
 /// before any row is exposed.
@@ -1036,6 +1062,7 @@ pub fn open_isolation_layer(
     .with_governed_clock(std::sync::Arc::new(
         medulla_kernel::kernel::dispatch_support::EngineClock,
     ));
+    report_undecided_governed_changes(&isolation);
     // MEDULLA-IDENTITY-R760.3: housekeeping runs as the one engine maintenance principal,
     // registered at boot and never System. The first-run identity bootstrap owns the first
     // identity of an empty store, so the registration waits for it to close; the row rule
