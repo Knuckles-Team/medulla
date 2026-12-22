@@ -163,7 +163,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     // present refuse at parse time, typed, before the destination is touched.
     let target = match medulla_storage_recovery::recovery::archive::parse_replay_target(
         args.to_seq,
-        args.to_time,
+        args.to_time.clone(),
     ) {
         Ok(t) => t,
         Err(refusal) => refuse_typed(&refusal),
