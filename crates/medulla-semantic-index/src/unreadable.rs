@@ -174,7 +174,9 @@ mod tests {
     #[test]
     fn a_commit_after_such_a_read_is_refused_and_a_commit_before_it_stands() {
         let read_then_commit = refuse_if_read(|| {
-            std::thread::spawn(carry(note)).join().unwrap();
+            std::thread::scope(|scope| {
+                scope.spawn(carry(note));
+            });
             admit_commit()
         });
         assert_eq!(read_then_commit, Err(REFUSAL.to_string()));
