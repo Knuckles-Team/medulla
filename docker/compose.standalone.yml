@@ -8,6 +8,8 @@
 #
 #   # 1. an auth secret is mandatory (the RPC transport refuses to start without one)
 #   export GRAPH_SERVICE_AUTH_SECRET="$(openssl rand -hex 32)"
+#   #    and a data key: keep it, without it the data can not be read
+#   export MEDULLA_ENCRYPTION_KEY="$(openssl rand -hex 32)"
 #
 #   # 2. bring it up
 #   docker compose -f docker/compose.standalone.yml up -d
@@ -49,6 +51,10 @@ services:
       # REQUIRED — HMAC-SHA256 secret for the RPC transport. The server refuses to
       # start without it. `openssl rand -hex 32` is a good value.
       - GRAPH_SERVICE_AUTH_SECRET=${GRAPH_SERVICE_AUTH_SECRET:?set a secret, e.g. openssl rand -hex 32}
+      # REQUIRED for a new volume — the data key of the store. Keep it: without it the data can not
+      # be read. Media records need it, and it can not be added once the store holds data. For a
+      # volume that was filled without a key, remove this line.
+      - MEDULLA_ENCRYPTION_KEY=${MEDULLA_ENCRYPTION_KEY:?set and keep a data key, e.g. openssl rand -hex 32}
       # Safe only because ports below publish on host loopback. Replace both
       # settings with native TLS/mTLS for a routable deployment.
       - GRAPH_SERVICE_TCP_ADDR=0.0.0.0:9100

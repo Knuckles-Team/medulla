@@ -150,6 +150,7 @@ gateway for a loopback-only auxiliary protocol.
 ```bash
 # 1. load secrets, policy, and TLS material from deployment configuration
 export GRAPH_SERVICE_AUTH_SECRET="$(openssl rand -hex 32)"
+export MEDULLA_ENCRYPTION_KEY="$(openssl rand -hex 32)"   # keep it: without it the data can not be read
 : "${MEDULLA_SIGNER_KEYS_JSON:?required}"
 : "${TLS_CERT_FILE:?required}"
 : "${TLS_KEY_FILE:?required}"
@@ -177,6 +178,7 @@ To pull a prebuilt multi-arch image instead of building locally:
 ```bash
 export MEDULLA_IMAGE=<registry>/medulla:<tag>
 export GRAPH_SERVICE_AUTH_SECRET="$(openssl rand -hex 32)"
+export MEDULLA_ENCRYPTION_KEY="$(openssl rand -hex 32)"   # keep it: without it the data can not be read
 : "${MEDULLA_SIGNER_KEYS_JSON:?required}"
 : "${TLS_CERT_FILE:?required}"
 : "${TLS_KEY_FILE:?required}"

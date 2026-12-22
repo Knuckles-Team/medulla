@@ -188,6 +188,14 @@ pub struct PreparedShard {
     txn_recovery_cipher: Option<medulla_kernel::crypto::ValueCipher>,
 }
 
+#[cfg(feature = "security")]
+impl PreparedShard {
+    /// Whether the shard holds no graph yet and has no data key.
+    pub(super) fn starts_without_a_data_key(&self) -> Result<bool, String> {
+        Ok(self.cipher.is_none() && !shard_holds_durable_rows(&self.shard)?)
+    }
+}
+
 impl ShardWriter {
     /// Open (or create) `db_path` as a kernel-owned store and DECIDE its
     /// encryption posture, writing nothing.

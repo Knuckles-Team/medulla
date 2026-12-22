@@ -96,15 +96,6 @@ impl ResidentScorerBudget {
         }
         Ok(candidate)
     }
-
-    /// The largest `OptionAttentionParams` shape this crate allows: every
-    /// dimension at its declared maximum. Proves the compiled scorer's own
-    /// worst case fits the ceiling.
-    pub fn largest_compiled_scorer_parameter_count() -> u32 {
-        let width = MAX_SCORER_WIDTH;
-        let features = MAX_SCORER_FEATURES;
-        (features * width + width + 3 * width * width + 2 * width) as u32
-    }
 }
 
 impl OptionAttentionParams {
@@ -143,9 +134,17 @@ impl OptionAttentionParams {
 mod budget_tests {
     use super::*;
 
+    /// The largest `OptionAttentionParams` shape this crate allows: every
+    /// dimension at its declared maximum.
+    fn largest_compiled_scorer_parameter_count() -> u32 {
+        let width = MAX_SCORER_WIDTH;
+        let features = MAX_SCORER_FEATURES;
+        (features * width + width + 3 * width * width + 2 * width) as u32
+    }
+
     #[test]
     fn the_largest_compiled_scorer_fits_the_resident_ceiling() {
-        let params = ResidentScorerBudget::largest_compiled_scorer_parameter_count();
+        let params = largest_compiled_scorer_parameter_count();
         assert!(
             params <= RESIDENT_SCORER_CEILING.max_parameters,
             "worst-case compiled scorer has {params} parameters, over the {} ceiling",

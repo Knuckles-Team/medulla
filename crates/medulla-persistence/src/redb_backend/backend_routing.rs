@@ -150,6 +150,11 @@ impl RedbBackend {
         configured
     }
 
+    /// The rule that keeps a backup and [`Self::reshard_graph`] apart.
+    pub fn move_or_backup(&self) -> &medulla_persistence_shardops::move_or_backup::MoveOrBackup {
+        &self.move_or_backup
+    }
+
     /// Move ONE graph's rows from its current shard to `dst_shard` while the engine RUNS,
     /// then flip the catalog route (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — the M3 keystone). Requires an attached
     /// tenant catalog (CONCEPT:MEDULLA-KG.sharding.r5-feature / R5). No data loss, single-writer-per-shard
@@ -179,6 +184,8 @@ impl RedbBackend {
                 ),
             );
         }
+        // The blocking tasks go on when the caller of this move leaves, so each holds the move.
+        let moving = self.move_or_backup.start_move()?;
         let src_tx = self.shards[src_idx].tx.clone();
         let dst_tx = self.shards[dst_idx].tx.clone();
         let graph = graph_fname.to_string();
@@ -206,7 +213,9 @@ impl RedbBackend {
         let g1 = graph.clone();
         let bulk_source = Arc::clone(&source_shard);
         let bulk_destination = Arc::clone(&destination_shard);
+        let moving_bulk = moving.clone();
         let bulk = tokio::task::spawn_blocking(move || {
+            let _moving = moving_bulk;
             let endpoints = ReshardEndpoints {
                 source: bulk_source.as_ref(),
                 source_channel: &WriterChannel(&s1),
@@ -226,7 +235,7 @@ impl RedbBackend {
         // AFTER the flip and follows the graph to `dst`.
         let quiesce = self.routing_epoch.clone().write_owned().await;
         tokio::task::spawn_blocking(move || {
-            let _held = quiesce;
+            let _held = (quiesce, moving);
             let endpoints = ReshardEndpoints {
                 source: source_shard.as_ref(),
                 source_channel: &WriterChannel(&src_tx),

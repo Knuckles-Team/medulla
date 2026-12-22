@@ -22,9 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::closed_error_codes;
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types_orchestration::{
-    orchestration::improvement::AdoptedHarness, orchestration::improvement::HarnessContrast,
-};
+use medulla_work_types_orchestration::orchestration::improvement::HarnessContrast;
 use {
     crate::decision::statistical::FeatureMatrixRef,
     crate::decision::statistical::StatisticalDecisionRecord,
@@ -474,20 +472,6 @@ pub fn adoption_index(deltas: &[HarnessContrast], knobs: &ContrastKnobs) -> Opti
         .filter(|(_, delta)| delta.eval_score_delta >= floor)
         .min_by_key(|(index, delta)| (delta.cost_delta, -delta.eval_score_delta, *index))
         .map(|(index, _)| index)
-}
-
-/// The supersession citation of one adoption (R803.5, R802.4): the node id
-/// of the current adoption a new adoption of the same agent and task class
-/// replaces — `None` when the named agent and task class hold no current
-/// adoption. The adoption record carries the citation; the decision
-/// record's fields stay closed.
-pub fn supersession_citation(
-    head: Option<&AdoptedHarness>,
-    agent_ref: &str,
-    task_class: &str,
-) -> Option<String> {
-    head.filter(|head| head.agent_ref == agent_ref && head.task_class == task_class)
-        .map(AdoptedHarness::node_id)
 }
 
 /// The row-major matrix values of one decision's stored deltas: candidate
@@ -1270,31 +1254,6 @@ mod tests {
             &ContrastKnobs::defaults()
         )
         .is_err());
-        // The supersession citation resolves to the current adoption of the
-        // same agent and task class, and only to it.
-        let head = AdoptedHarness {
-            agent_ref: "agent:one".into(),
-            task_class: "deploy".into(),
-            component_version_refs: BoundedVec::new(vec![
-                "harness-component:prompt:old".to_string()
-            ])
-            .unwrap(),
-            decision_ref: "decision:old".into(),
-            contrast_ref: None,
-        };
-        assert_eq!(
-            supersession_citation(Some(&head), "agent:one", "deploy"),
-            Some(head.node_id())
-        );
-        assert_eq!(
-            supersession_citation(Some(&head), "agent:two", "deploy"),
-            None
-        );
-        assert_eq!(
-            supersession_citation(Some(&head), "agent:one", "build"),
-            None
-        );
-        assert_eq!(supersession_citation(None, "agent:one", "deploy"), None);
     }
     /// Verifies MEDULLA-DECISION-ENGINE-R179.7: Harness evolution knobs.
     // spec: MEDULLA-DECISION-ENGINE-R179.7

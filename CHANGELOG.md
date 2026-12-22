@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a `Decide` record limit above 256 is refused
+
+`Decide` refuses `max_records` above 256 with `PARAMETER_INVALID`; 3.3.5 accepted any value and did
+not use it. Send 1 to 256, or leave the field out.
+
+---
+
 ## Changed (3.3.6): a graph is in memory whole or not at all
 
 `MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
@@ -20,7 +27,9 @@ and the store has every row. The next request opens it again.
 - `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A request that names a second graph opens it first. While that graph is still being opened, the
-  request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+  request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
+  itself, until its own time limit or for 30 seconds; an earlier client raises the error, and the
+  caller repeats the call.
 - A SPARQL query over HTTP opens the graphs it names, not every graph of the store. A query over every
   graph has a limit; see the upgrade note below.
 - A merge into a branch whose landing policy the caller cannot read is refused.
@@ -969,11 +978,23 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
   media records that an earlier version wrote without the key was "not found" after a restart; it
   opens again, with its media records.
+  The compose files now ask for this key. For a volume that was filled without a key, remove the
+  line; the server refuses to start with a key it did not have before.
 - **A graph that can not be loaded is no longer "not found".** Requests on it, and a create with its
   name, are refused with `GRAPH_UNREADABLE`. Its rows stay in the store and the server log names
   the cause. A delete removes the rows, so only an administrator of the engine may delete it.
+- **The first delete of a large graph can answer `PARTIAL_MATERIALIZATION`:** the graph is loaded first.
+  Repeat the call.
 - **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
   it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
+- **A refused `Backup` or `Restore` says why.** The answer has the code `BACKUP_REFUSED` and one sentence
+  for the check that failed. The server log has the details under the same `error_ref`.
+- **A data directory under `/tmp` or `.cache` can be upgraded and restored.** The folder for the working
+  copy is judged by its properties and not by its name. A refusal names the property that is missing.
+- **A backup and a move of a graph between shards no longer run together.** The one that starts second
+  is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
+- **After a restore every client must read again before it writes.** A version a client read before the
+  restore can exist again with other content. The server does not check this.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**

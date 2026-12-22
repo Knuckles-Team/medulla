@@ -13,6 +13,7 @@ known-good shapes so neither repair can quietly become a hole.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -349,12 +350,50 @@ def test_item_macro_policy_rejects_unsupported_invocations(
 
 def test_real_required_nullable_requests_remain_closed():
     gate = _script("check_epistemic_operations_protocol")
-    gate._assert_rust_closed(
-        [
-            {"rust_type": name}
-            for name in ("ClaimWorkItemRequest", "DevelopmentLaneIntent")
-        ]
+    bindings = json.loads(gate.MANIFEST_PATH.read_text(encoding="utf-8"))["bindings"]
+    gate._assert_rust_closed(bindings)
+    declared = {b["rust_type"]: b.get("optional_fields") for b in bindings}
+    assert {name: fields for name, fields in declared.items() if fields} == {
+        "ClaimWorkItemRequest": ["expected_submitter"],
+        "ClaimWorkItemResult": ["submitter"],
+    }
+    assert "DevelopmentLaneIntent" in declared
+
+
+_REQUIRED = '#[serde(deserialize_with = "deserialize_required_option")]'
+_ABSENT = '#[serde(default, skip_serializing_if = "Option::is_none")]'
+
+
+@pytest.mark.parametrize(
+    ("attribute", "optional", "passes"),
+    [
+        (_REQUIRED, None, True),
+        (_ABSENT, ["field"], True),
+        (_ABSENT, None, False),
+        ("", None, False),
+        (_REQUIRED, ["field"], False),
+        ("#[serde(default)]", ["field"], False),
+        (_ABSENT, ["other"], False),
+        (_ABSENT, [], False),
+    ],
+)
+def test_a_nullable_field_is_absent_only_when_the_manifest_declares_it(
+    monkeypatch, attribute, optional, passes
+):
+    gate = _script("check_epistemic_operations_protocol")
+    source = (
+        "#[serde(deny_unknown_fields)]\npub struct Planted {\n"
+        f"    {attribute}\n    pub field: Option<String>,\n}}\n"
     )
+    monkeypatch.setattr(gate, "_rust_source", lambda: source)
+    binding = {"rust_type": "Planted", "fields": ["field"]}
+    if optional is not None:
+        binding["optional_fields"] = optional
+    if passes:
+        gate._assert_rust_closed([binding])
+    else:
+        with pytest.raises(gate.GateError):
+            gate._assert_rust_closed([binding])
 
 
 @pytest.mark.parametrize(

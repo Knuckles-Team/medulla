@@ -88,16 +88,6 @@ pub struct PackageIdentity {
     pub graph_revision: u64,
 }
 
-impl PackageIdentity {
-    /// The identity of a rendered package: its digest and graph revision.
-    pub fn of_rendered(package: &RenderedSkillPackage) -> Result<Self, String> {
-        Ok(Self {
-            content_digest: Digest256::parse(&package.digest)?,
-            graph_revision: package.graph_revision,
-        })
-    }
-}
-
 /// One run of a package and whether it passed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,8 +104,6 @@ pub const PACKAGE_RUN_PREFIX: &str = "package_run/";
 pub const PACKAGE_PUBLICATION_PREFIX: &str = "package_publication/";
 /// Most run rows one package's history reads.
 pub const MAX_PACKAGE_RUNS: usize = 4096;
-/// Most publication receipts one tenant's catalog read loads.
-pub const MAX_PUBLISHED_PACKAGES: usize = 65536;
 
 /// The key prefix of the runs recorded for one package digest.
 pub fn package_run_prefix(digest: &Digest256) -> String {
@@ -248,12 +236,10 @@ mod tests {
             ontology_refs: vec!["https://knuckles-team.github.io/ontology/core#Skill".into()],
             graph_revision: 42,
         };
-        let identity = PackageIdentity::of_rendered(&package).unwrap();
-        assert_eq!(identity.graph_revision, 42);
-        assert_eq!(identity.content_digest, Digest256::sha256(b"package"));
-        let mut bad = package.clone();
-        bad.digest = "NOT-A-DIGEST".into();
-        assert!(PackageIdentity::of_rendered(&bad).is_err());
+        let identity = PackageIdentity {
+            content_digest: Digest256::parse(&package.digest).unwrap(),
+            graph_revision: package.graph_revision,
+        };
 
         let history = vec![
             entry("run-1", b"package", true),
