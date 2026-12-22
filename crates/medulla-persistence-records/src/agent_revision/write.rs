@@ -290,7 +290,7 @@ fn commit_revision_in_write<L: RevisionLayer>(
         )?;
         Ok(plan)
     })?;
-    store.mutations.commit(txn, &plan.staged.batch)?;
+    store.commit_batch(txn, &plan.staged.batch)?;
     Ok(L::write_result(plan.stable_result, false))
 }
 

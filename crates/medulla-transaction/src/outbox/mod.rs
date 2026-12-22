@@ -318,6 +318,7 @@ impl OutboxClaimOutcome {
 #[derive(Debug, Clone)]
 pub struct OutboxClaimBudget {
     limit: u32,
+    cap: u32,
     lease_ms: u64,
     now_ms: u64,
     claimed: u32,
@@ -335,12 +336,22 @@ impl OutboxClaimBudget {
         }
         Ok(Self {
             limit,
+            cap: (limit / 4).max(1),
             lease_ms,
             now_ms,
             claimed: 0,
             last_tenant: None,
             consecutive: 0,
             tenants_seen: 0,
+        })
+    }
+
+    /// A sweep over the stream of one tenant: nobody else waits for a turn, so one claim may
+    /// take the whole limit.
+    pub fn one_tenant(limit: u32, lease_ms: u64, now_ms: u64) -> Result<Self, String> {
+        Self::new(limit, lease_ms, now_ms).map(|sweep| Self {
+            cap: limit,
+            ..sweep
         })
     }
 
@@ -378,10 +389,11 @@ impl OutboxClaimBudget {
         self.consecutive
     }
 
-    /// The 25% consecutive-claim cap, never below one row: a cap that rounded
-    /// down to zero would starve every tenant rather than balance them.
+    /// The consecutive-claim cap: 25% of the limit, never below one row (a cap that rounded
+    /// down to zero would starve every tenant rather than balance them), or the whole limit
+    /// for [`Self::one_tenant`].
     pub fn consecutive_cap(&self) -> u32 {
-        (self.limit / 4).max(1)
+        self.cap
     }
 
     /// Whether more than one tenant has claimed in this caller-owned sweep.

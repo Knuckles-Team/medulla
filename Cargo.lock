@@ -6445,6 +6445,7 @@ dependencies = [
  "medulla-rdf",
  "medulla-reasoner",
  "medulla-reasoner-datalog",
+ "medulla-resource",
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
