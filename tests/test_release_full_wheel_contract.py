@@ -160,7 +160,7 @@ def _verified_x86_workflow() -> dict:
     caller = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     expected = (
         "Knuckles-Team/medulla/.github/workflows/medulla-release-x86.yml@"
-        "acb3e2e416199a951d2a6f73d828c37acbf86be1"
+        "378a606f589058a8a6f62573e08eda4c65777f14"
     )
     assert caller["jobs"]["build-x86"]["uses"] == expected
     source = (WORKFLOW.parent / "medulla-release-x86.yml").read_bytes()
