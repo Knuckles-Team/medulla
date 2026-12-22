@@ -33,6 +33,7 @@ fn current_form(value: &mut Value) {
             harness_part(row);
             fanout_entry(row);
             step_verdict(row);
+            harness_adoption(row);
             row.values_mut().for_each(current_form);
         }
         _ => {}
@@ -96,10 +97,18 @@ fn step_verdict(row: &mut Map<String, Value>) {
     }
 }
 
+/// The answer of a harness adoption also named the adoption it superseded.
+fn harness_adoption(row: &mut Map<String, Value>) {
+    if row.contains_key("adopted_harness_ref") && row.contains_key("lesson_ref") {
+        row.remove("supersedes_ref");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decision_jobs::{decode_artifact, encode_artifact};
+    use medulla_decision_run_types::decision::statistical::log::HarnessAdoptionStored;
     use medulla_decision_statistical_types::decision::trajectory_verdict::{
         StepOutcome, StepVerdict,
     };
@@ -136,6 +145,12 @@ mod tests {
             stored::<HarnessPart<u32>>(&json!({ "status": "decided", "value": 3 })),
             Ok(HarnessPart::Decided { value: 3 })
         );
+        let adoption = json!({
+            "adopted_harness_ref": "h", "contrast_ref": "c", "lesson_ref": "l",
+            "supersedes_ref": null, "replayed": false,
+        });
+        let adoption: HarnessAdoptionStored = stored(&adoption).unwrap();
+        assert_eq!(adoption.adopted_harness_ref, "h");
         for (passed, outcome) in [(true, StepOutcome::Verified), (false, StepOutcome::Failed)] {
             let row = json!({
                 "step_id": "s", "passed": passed, "trace_digest": "a".repeat(64),
