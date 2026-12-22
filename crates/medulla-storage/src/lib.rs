@@ -139,7 +139,7 @@ pub use recovery::adopt::{
 pub use recovery::archiver::{
     archive_store_pass, last_committed_sequences, ArchivePassReport, ArchivePolicy, ArchiveSegment,
 };
-pub use recovery::authority::{rebind_copied_store, store_root_is_current};
+pub use recovery::authority::{rebind_copied_store, store_closed_cleanly, store_root_is_current};
 pub use recovery::backup::{
     backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,
 };

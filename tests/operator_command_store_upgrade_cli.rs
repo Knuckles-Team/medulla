@@ -215,3 +215,58 @@ fn rebind_without_confirm_writes_nothing() {
     assert_eq!(std::fs::read(&copied).expect("read the copy"), before);
     assert!(open_shard(&copied).is_err(), "the copy was rebound anyway");
 }
+
+/// Verifies MEDULLA-DURABLE-KERNEL-R862.2: a store that was not closed cleanly rebinds when the
+/// copy holds the bytes of its source, and the source is never written.
+// spec: MEDULLA-DURABLE-KERNEL-R862.2
+#[test]
+fn an_unclean_copy_is_recovered_and_rebound() {
+    let source = tempfile::tempdir().expect("source directory");
+    let copy = tempfile::tempdir().expect("copy directory");
+    let original = source.path().join("graph-0.redb");
+    let copied = copy.path().join("graph-0.redb");
+    let engine = medulla_storage::StorageKernel::create_owner::<medulla_storage::GraphShardOwner>(
+        &original,
+        shard_identity(),
+        None,
+    )
+    .expect("create the source shard");
+    // The bytes on disk while an engine runs are what a kill leaves behind.
+    let killed = std::fs::read(&original).expect("read the open shard");
+    drop(engine);
+    std::fs::write(&original, &killed).expect("leave the source unclean, on its own inode");
+    assert!(!medulla_storage::store_closed_cleanly(&original).expect("probe the source"));
+
+    let rebind = || {
+        run(&[
+            "store-upgrade",
+            "rebind",
+            copy.path().to_str().expect("utf8 path"),
+            "--copied-from",
+            source.path().to_str().expect("utf8 path"),
+            "--confirm",
+        ])
+    };
+    let mut other = killed.clone();
+    *other.last_mut().expect("the shard has bytes") ^= 1;
+    std::fs::write(&copied, &other).expect("write a copy with other bytes");
+    let refused = rebind();
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("REBIND_STORE_UNCLEAN: graph-0.redb"),
+        "stderr: {}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    assert_eq!(std::fs::read(&copied).expect("read the copy"), other);
+
+    std::fs::write(&copied, &killed).expect("copy the shard");
+    let rebound = rebind();
+    assert_eq!(
+        rebound.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&rebound.stderr)
+    );
+    drop(open_shard(&copied).expect("the rebound copy opens"));
+    assert_eq!(std::fs::read(&original).expect("read the source"), killed);
+}
