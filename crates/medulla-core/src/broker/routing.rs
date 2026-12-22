@@ -226,7 +226,10 @@ pub(super) fn node_object(
     let blob = core.get_node_properties(id)?;
     match decode_property(&blob) {
         Ok(serde_json::Value::Object(o)) => Some(o),
-        _ => None,
+        _ => {
+            medulla_graph_core::unreadable::note(id, "the row is no object");
+            None
+        }
     }
 }
 

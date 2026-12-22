@@ -68,9 +68,12 @@ pub fn admit_registration(
         skills: registration.skills.clone(),
     };
     let node_id = WorkflowRegistrationEntry::node_id(identity);
-    let stored = core
-        .get_node_properties(&node_id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok());
+    let stored = core.get_node_properties(&node_id).and_then(|blob| {
+        medulla_graph_core::unreadable::decoded(
+            &node_id,
+            medulla_types::msgpack::decode_property_object(&blob),
+        )
+    });
     match stored
         .as_ref()
         .and_then(WorkflowRegistrationEntry::from_node_properties)

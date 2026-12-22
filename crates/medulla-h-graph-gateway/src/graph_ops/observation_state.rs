@@ -46,14 +46,21 @@ pub fn read_stored(
     tenant: &str,
     key: &ObservationKey,
 ) -> Option<ObservationRecord> {
-    let blob = core.get_node_properties(&key.node_id(tenant))?;
-    let props = medulla_types::msgpack::decode_property_object(&blob).ok()?;
+    let id = key.node_id(tenant);
+    let blob = core.get_node_properties(&id)?;
+    let props = medulla_graph_core::unreadable::decoded(
+        &id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )?;
     if props.get("type").and_then(|value| value.as_str()) != Some(LABEL)
         || props.get("tenant_scope").and_then(|value| value.as_str()) != Some(tenant)
     {
         return None;
     }
-    let record: ObservationRecord = serde_json::from_str(props.get("json")?.as_str()?).ok()?;
+    let json =
+        medulla_graph_core::unreadable::required(&id, props.get("json").and_then(|v| v.as_str()))?;
+    let record: ObservationRecord =
+        medulla_graph_core::unreadable::decoded(&id, serde_json::from_str(json))?;
     (record.tenant_id == tenant).then_some(record)
 }
 

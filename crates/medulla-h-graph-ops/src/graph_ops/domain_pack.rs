@@ -187,7 +187,10 @@ pub async fn handle_domain_pack(
 /// The tenant scope stored on a node, `None` when the node is absent.
 fn stored_scope(core: &GraphCore, node_id: &str) -> Option<Option<String>> {
     let blob = core.get_node_properties(node_id)?;
-    let props = medulla_types::msgpack::decode_property_object(&blob).ok()?;
+    let props = medulla_graph_core::unreadable::decoded(
+        node_id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )?;
     Some(
         props
             .get(TENANT_SCOPE_KEY)

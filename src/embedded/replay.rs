@@ -25,7 +25,7 @@ pub(super) fn replay_durable_dumps(
         if dump.name == COMMONS {
             install_commons_dump(&mut reg, dump)?;
         } else {
-            replay_graph_dump(&mut reg, dump);
+            replay_graph_dump(&mut reg, dump)?;
         }
     }
     Ok(())
@@ -84,9 +84,9 @@ fn install_commons_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), 
 
 /// Recreate (when absent) and repopulate one non-commons graph from its rows.
 ///
-/// A semantic store that no longer decodes is skipped, leaving the graph's
-/// fresh store in place, exactly as boot recovery always has.
-fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) {
+/// A semantic store that does not decode refuses the start: an empty one in its place would
+/// replace it at the next save (MEDULLA-DURABLE-KERNEL-R086.13).
+fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) -> Result<(), String> {
     if !reg.exists(&dump.name) {
         let _ = reg.create_graph_with_incarnation(
             &dump.name,
@@ -97,8 +97,9 @@ fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) {
         );
     }
     let Some(core) = reg.get(&dump.name).map(|entry| entry.core.clone()) else {
-        return;
+        return Ok(());
     };
+    let name = dump.name.clone();
     let GraphDump {
         schema_sources,
         nodes,
@@ -113,10 +114,11 @@ fn replay_graph_dump(reg: &mut GraphRegistry, dump: GraphDump) {
     edges.into_iter().for_each(|(source, target, properties)| {
         let _ = core.add_edge(source, target, properties);
     });
-    let decoded = (!semantic.is_empty())
-        .then(|| rmp_serde::from_slice::<SemanticStore>(&semantic).ok())
-        .flatten();
-    if let Some(store) = decoded {
-        *core.semantic_store.write() = store;
+    if !semantic.is_empty() {
+        *core.semantic_store.write() =
+            rmp_serde::from_slice::<SemanticStore>(&semantic).map_err(|error| {
+                format!("the stored semantic store of graph {name:?} is not readable: {error}")
+            })?;
     }
+    Ok(())
 }

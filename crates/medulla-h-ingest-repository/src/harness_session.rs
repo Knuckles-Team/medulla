@@ -31,7 +31,10 @@ pub struct SessionAdmission {
 
 fn properties_of(core: &GraphCore, id: &str) -> Option<Map<String, Value>> {
     let blob = core.get_node_properties(id)?;
-    medulla_types::msgpack::decode_property_object(&blob).ok()
+    medulla_graph_core::unreadable::decoded(
+        id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )
 }
 
 fn text<'a>(properties: &'a Map<String, Value>, name: &str) -> &'a str {

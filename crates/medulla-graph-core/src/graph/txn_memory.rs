@@ -28,6 +28,16 @@ impl<'a> GraphTxn<'a> {
         }
     }
 
+    /// The stored object an upsert merges onto, empty when the row is absent. An unreadable row
+    /// is noted, so the commit refuses instead of replacing it.
+    fn mergeable_object(&self, node_id: &str) -> serde_json::Map<String, serde_json::Value> {
+        let held = self.node_object(node_id);
+        if held.is_none() && self.node_properties.contains_key(node_id) {
+            crate::unreadable::note(node_id, "the row is no object");
+        }
+        held.unwrap_or_default()
+    }
+
     /// Unconditionally merge `updates` into a node's property object under the held
     /// write guard (CONCEPT:MEDULLA-KG.compute.consolidate-cluster). Like [`GraphTxn::compare_and_set_fields`] with
     /// no conditions. A missing/undecodable node is a no-op returning `false`.
@@ -109,7 +119,7 @@ impl<'a> GraphTxn<'a> {
 
         // Merge onto any existing node object (upsert) then apply caller props +
         // structural markers.
-        let mut obj = self.node_object(&id).unwrap_or_default();
+        let mut obj = self.mergeable_object(&id);
         for (k, v) in props {
             if k == "id" {
                 continue; // the node id, not a stored property
@@ -241,7 +251,7 @@ impl<'a> GraphTxn<'a> {
         semantic_props: serde_json::Map<String, serde_json::Value>,
     ) -> serde_json::Map<String, serde_json::Value> {
         let (tx_from_min, tx_to_max, any_open) = self.consolidated_tx_span(cluster);
-        let mut obj = self.node_object(semantic_id).unwrap_or_default();
+        let mut obj = self.mergeable_object(semantic_id);
         for (k, v) in semantic_props {
             if k == "id" {
                 continue;
