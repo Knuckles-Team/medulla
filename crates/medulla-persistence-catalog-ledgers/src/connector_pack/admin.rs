@@ -225,19 +225,12 @@ impl ConnectorPackAdminExt for AgentLibraryStore {
         drop(holders);
         // A held release's staged pack stays live until the next import or an approval clears it.
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-        for row in heads
-            .range((tenant_id, "")..)
-            .map_err(|error| error.to_string())?
-        {
-            let (key, value) = row.map_err(|error| error.to_string())?;
-            if key.value().0 != tenant_id {
-                break;
-            }
-            let head: super::ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    value.value(),
-                    "connector pack head",
-                )?;
+        for (_, head) in super::undecodable::tenant_heads(&heads, tenant_id)? {
+            // A head that does not decode has no release an approval could still install, and it
+            // must not stop the import that replaces it.
+            let Ok(head) = head else {
+                continue;
+            };
             if let Some(staged) = head.pending_release.and_then(|pending| pending.staged) {
                 held.extend(staged.parts.iter().map(|part| part.sha256));
             }

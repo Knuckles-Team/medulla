@@ -360,26 +360,11 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
         let mut graphs = Vec::new();
-        for row in heads
-            .range((tenant_id, "")..)
-            .map_err(|error| error.to_string())?
-        {
-            let (key, value) = row.map_err(|error| error.to_string())?;
-            let (row_tenant, connector) = key.value();
-            if row_tenant != tenant_id {
-                break;
-            }
-            // A head in a retired format is not visible until an import replaces it; one such
-            // pack must not fail the reads of all others (MEDULLA-TYPED-PACKS-R041.2).
-            let Ok(head) = medulla_persistence_records::connector_pack_rows::decode_stored::<
-                ConnectorPackHeadRow,
-            >(value.value(), "connector pack head") else {
-                continue;
-            };
-            if head.head.visible_record_id.is_none() {
+        for (connector, head) in undecodable::tenant_heads(&heads, tenant_id)? {
+            // A head that does not decode is not visible until an import replaces it.
+            if !head.is_ok_and(|row| row.head.visible_record_id.is_some()) {
                 continue;
             }
-            let connector = ResourceId::new(connector).map_err(|error| error.to_string())?;
             graphs.push((
                 connector.as_str().to_string(),
                 medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
@@ -397,27 +382,15 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
     ) -> Result<Option<u64>, String> {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-        for row in heads
-            .range((tenant_id, "")..)
-            .map_err(|error| error.to_string())?
-        {
-            let (key, value) = row.map_err(|error| error.to_string())?;
-            let (row_tenant, connector) = key.value();
-            if row_tenant != tenant_id {
-                break;
-            }
-            let connector = ResourceId::new(connector).map_err(|error| error.to_string())?;
+        for (connector, head) in undecodable::tenant_heads(&heads, tenant_id)? {
             let named = medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
                 tenant_id, &connector,
             )?;
             if named != graph {
                 continue;
             }
-            let head: ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    value.value(),
-                    "connector pack head",
-                )?;
+            // Only the graph of this very pack answers its refusal.
+            let head = head?;
             let applied =
                 head.head.visible_record_id.as_deref() == Some(head.head.record_id.as_str());
             return Ok(Some(if applied {

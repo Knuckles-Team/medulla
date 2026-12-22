@@ -215,7 +215,12 @@ pub fn decode_stored<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T,
     crate::agent_row::decode_pack_with_reason(bytes).map_err(|reason| {
         // A row written in an earlier format (a different schema version) is refused by name
         // (hard cutover: MEDULLA-TYPED-PACKS-R023), never reported as a bare decode error.
-        match crate::agent_row::decode_pack_with_reason::<StoredVersion>(bytes) {
+        let version =
+            crate::agent_row::decode_pack_with_reason::<StoredVersion>(bytes).or_else(|_| {
+                crate::agent_row::decode_pack_with_reason::<StoredHeadVersion>(bytes)
+                    .map(|head| head.receipt)
+            });
+        match version {
             Ok(StoredVersion { schema_version }) => format!(
                 "{PACK_RECORD_UNDECODABLE}: stored {what} has unsupported connector pack schema \
                  version {schema_version} (current {}): re-import the pack: {reason}",
@@ -228,8 +233,14 @@ pub fn decode_stored<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T,
     })
 }
 
-/// The one field every stored pack row leads with, read without the rest of the row.
+/// The field a stored pack row leads with, read without the rest of the row.
 #[derive(serde::Deserialize)]
 struct StoredVersion {
     schema_version: u16,
+}
+
+/// A head row carries its version in the receipt of the import that wrote it.
+#[derive(serde::Deserialize)]
+struct StoredHeadVersion {
+    receipt: StoredVersion,
 }
