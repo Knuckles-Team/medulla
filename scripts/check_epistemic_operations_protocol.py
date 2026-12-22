@@ -138,6 +138,7 @@ RUST_FIELD_RE = re.compile(r"^\s*pub\s+([a-z][A-Za-z0-9_]*)\s*:", re.MULTILINE)
 RUST_OPTION_FIELD_RE = re.compile(
     r"(?P<attributes>(?:\s*#\[[^\]]+\]\s*)*)pub\s+(?P<field>[a-z][A-Za-z0-9_]*)\s*:\s*Option<"
 )
+OPTIONAL_FIELD_ATTRIBUTE = '#[serde(default,skip_serializing_if="Option::is_none")]'
 
 
 class GateError(RuntimeError):
@@ -479,13 +480,53 @@ def _assert_rust_closed(bindings: list[dict[str, Any]]) -> None:
             _rust_code_mask(attributes).split()
         ):
             raise GateError(f"Rust {rust_type} must deny unknown fields")
-    for match in RUST_OPTION_FIELD_RE.finditer(source):
-        if 'deserialize_with = "deserialize_required_option"' not in match.group(
-            "attributes"
+    _require_nullable_presence(source, _declared_optional_fields(bindings))
+
+
+def _declared_optional_fields(bindings: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """The (type, field) pairs the manifest lets a sender leave out."""
+    declared: set[tuple[str, str]] = set()
+    for binding in bindings:
+        if "optional_fields" not in binding:
+            continue
+        rust_type = str(binding["rust_type"])
+        optional = binding["optional_fields"]
+        if (
+            not isinstance(optional, list)
+            or not optional
+            or len({str(field) for field in optional}) != len(optional)
+            or not set(map(str, optional)) <= set(binding.get("fields", []))
         ):
-            raise GateError(
-                f"Rust nullable field {match.group('field')} must remain required"
-            )
+            raise GateError(f"optional fields of {rust_type} are invalid")
+        declared.update((rust_type, str(field)) for field in optional)
+    return declared
+
+
+def _require_nullable_presence(source: str, optional: set[tuple[str, str]]) -> None:
+    """A nullable field is always on the wire, unless the manifest declares it optional.
+
+    A declared one is absent when unset, on both sides, so that a peer that does not
+    know it reads and sends the same bytes as before.
+    """
+    structs = [
+        (match.start(), match.group(1))
+        for match in RUST_STRUCT_RE.finditer(_rust_code_mask(source))
+    ]
+    found: set[tuple[str, str]] = set()
+    for match in RUST_OPTION_FIELD_RE.finditer(source):
+        field = match.group("field")
+        owner = next(
+            (name for start, name in reversed(structs) if start < match.start()), ""
+        )
+        attributes = match.group("attributes")
+        if (owner, field) in optional:
+            found.add((owner, field))
+            if OPTIONAL_FIELD_ATTRIBUTE not in "".join(attributes.split()):
+                raise GateError(f"Rust {owner}.{field} must be absent when unset")
+        elif 'deserialize_with = "deserialize_required_option"' not in attributes:
+            raise GateError(f"Rust nullable field {field} must remain required")
+    if found != optional:
+        raise GateError(f"optional fields are not nullable: {sorted(optional - found)}")
 
 
 def _render_rust(manifest: dict[str, Any]) -> str:
