@@ -1036,6 +1036,99 @@ fn named(mut method: Method, doc: &str) -> Method {
     method
 }
 
+/// Change the stored head of the document in place.
+#[cfg(feature = "security")]
+async fn change_head(
+    state: &test_support::SharedState,
+    change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) {
+    let s = state.read().await;
+    let core = &s.registry.get(GRAPH).unwrap().core;
+    let id = format!("memsnap:{DOC}");
+    let bytes = core.get_node_properties(&id).unwrap();
+    let mut row: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+    change(row.as_object_mut().unwrap());
+    core.add_node(id, medulla_graph_core::memory_snapshot::encode_row(&row));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-earlier",
+        journey_isolation(),
+        GRAPH,
+    )
+    .await;
+    let _: SyncOutcome = json_of(
+        send_as(
+            &state,
+            CLIENT_ALPHA,
+            2,
+            GRAPH,
+            submit("a1", None, "alpha text"),
+        )
+        .await,
+    );
+
+    // The earlier version stored neither the owner nor the commit time.
+    change_head(&state, |row| {
+        row.retain(|key, _| !key.starts_with('_') && key != "committed_at_ms");
+    })
+    .await;
+    let refused = send_as(&state, CLIENT_OUTSIDE, 3, GRAPH, submit("b1", None, "x")).await;
+    assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+    let again: SyncOutcome = json_of(
+        send_as(
+            &state,
+            CLIENT_ALPHA,
+            4,
+            GRAPH,
+            submit("a2", None, "new text"),
+        )
+        .await,
+    );
+    let SyncOutcome::ConflictRetained { head, .. } = again else {
+        panic!("the stored document stands: {again:?}");
+    };
+    assert_eq!(head.revision, 1);
+
+    // The writer of an unowned head holds no marking the head may carry.
+    change_head(&state, |row| {
+        row.insert("_markings".into(), serde_json::json!(["closed"]));
+    })
+    .await;
+    let marked = send_as(&state, CLIENT_ALPHA, 5, GRAPH, submit("a3", None, "x")).await;
+    assert_eq!(marked.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+
+    // A head that does not decode is refused by name to its reader only.
+    change_head(&state, |row| {
+        row.remove("_markings");
+        row.remove("content");
+    })
+    .await;
+    let before = memory_rows(&state).await;
+    for (id, request) in (10..).zip([
+        submit("a4", None, "x"),
+        submit("a5", Some(1), "x"),
+        acknowledge("a6", 1, "alpha text", 1),
+    ]) {
+        let refused = send_as(&state, CLIENT_ALPHA, id, GRAPH, request).await;
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("MEMSYNC_STORAGE_UNAVAILABLE")
+        );
+        assert!(refused.error_detail.unwrap_or_default().contains(DOC));
+    }
+    let outside = send_as(&state, CLIENT_OUTSIDE, 20, GRAPH, submit("b2", None, "x")).await;
+    assert_eq!(outside.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+    assert!(!format!("{outside:?}").contains(DOC));
+    assert_eq!(memory_rows(&state).await, before);
+}
+
 /// The open conflicts whose author is not known, as the engine's own identity counts them.
 #[cfg(all(feature = "security", feature = "cypher"))]
 async fn conflicts_without_author(state: &test_support::SharedState, id: u64) -> i64 {

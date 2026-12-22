@@ -201,8 +201,8 @@ async fn handle_sync_memory(
         authority.attach_source(&core);
         // The right to the document is judged before its rows are compared and before any
         // content is stored (MEDULLA-DURABLE-KERNEL-R085.12).
-        if let Err(code) = check_document_readable(&core, &authority, &request) {
-            return Response::err(req.id, code.as_str());
+        if let Err(refusal) = check_document_readable(&core, &authority, &request) {
+            return Response::err(req.id, refusal);
         }
         // The pre-commit CAS step: a head whose content the CAS cannot serve reads
         // as the `Unavailable` standing.
@@ -218,8 +218,8 @@ async fn handle_sync_memory(
         let (outcome, snapshot) =
             decide_sync(&core, &request, &stamp, head_content_held, &withheld);
         // A document that came to be since the first check is judged as well.
-        if let Err(code) = check_document_readable(&core, &authority, &request) {
-            return Response::err(req.id, code.as_str());
+        if let Err(refusal) = check_document_readable(&core, &authority, &request) {
+            return Response::err(req.id, refusal);
         }
         if let Err(refusal) = check_doc_kind(&request, &outcome, &snapshot) {
             return Response::err(req.id, refusal);
