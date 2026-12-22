@@ -846,15 +846,23 @@ fn name_first_violation(
     rejection
 }
 
-/// The wire refusal of a SPARQL update (MEDULLA-UNIFIED-DATA-PLANE-R794.3). A refusal of the
-/// integrity guard leads with the declared SHACL-violation code, also when the guard's own text
-/// names a narrower one; every other failure keeps its text.
+/// The wire refusal of `operation` by the integrity guard (MEDULLA-UNIFIED-DATA-PLANE-R794.3).
+/// It leads with the declared SHACL-violation code, also when the guard's own text names a
+/// narrower one.
+pub fn shape_refusal(operation: &str, rejection: &GuardRejection) -> String {
+    format!(
+        "{}: {operation} rejected: {rejection}",
+        medulla_types_contract::contract::ServerErrorCode::ShaclViolation.as_str()
+    )
+}
+
+/// The wire refusal of a SPARQL update: [`shape_refusal`] for the integrity guard; every other
+/// failure keeps its text.
 pub fn update_refusal(error: medulla_rdf::update::UpdateError) -> String {
     match error {
-        medulla_rdf::update::UpdateError::Rejected(rejection) => format!(
-            "{}: ApplyMutation rejected: {rejection}",
-            medulla_types_contract::contract::ServerErrorCode::ShaclViolation.as_str()
-        ),
+        medulla_rdf::update::UpdateError::Rejected(rejection) => {
+            shape_refusal("ApplyMutation", &rejection)
+        }
         failed => failed.to_string(),
     }
 }
