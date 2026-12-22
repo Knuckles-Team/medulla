@@ -1105,6 +1105,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   same move again did nothing. The same move again now finishes it.
 - **After a restore every client must read again before it writes.** A version a client read before the
   restore can exist again with other content. The server does not check this.
+- **The server refuses to start when `MEDULLA_ARCHIVE_BACKEND` is set and the build has no
+  `object-store` feature.** The published packages and images have no such feature. Earlier versions
+  ignored the setting and archived nothing. Unset it. A restore brings back the state of a backup
+  bundle and nothing later.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**
