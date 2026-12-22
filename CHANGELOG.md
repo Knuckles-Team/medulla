@@ -148,6 +148,14 @@ they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table
 The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
 records. They come with the connector's next release.
 
+### Before you upgrade: remove every archive setting
+
+The published packages and images cannot archive (they are built without the `object-store`
+feature), and earlier versions ignored the settings. The server now refuses to start while
+`MEDULLA_ARCHIVE_BACKEND`, `MEDULLA_ARCHIVE_SEGMENT_BYTES`, `MEDULLA_ARCHIVE_RETAIN_S` or
+`MEDULLA_ARCHIVE_INTERVAL_S` (or one of the `archive.*` knobs) is set. Remove them and take store
+backups: a restore brings back the state of a backup bundle and nothing later.
+
 ### Check these first: three answers change their shape and nothing fails
 
 A 3.3.5 client does not refuse these answers. It hands the object to the program, which
@@ -1196,10 +1204,6 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   same move again did nothing. The same move again now finishes it.
 - **After a restore every client must read again before it writes.** A version a client read before the
   restore can exist again with other content. The server does not check this.
-- **The server refuses to start when `MEDULLA_ARCHIVE_BACKEND` is set and the build has no
-  `object-store` feature.** The published packages and images have no such feature. Earlier versions
-  ignored the setting and archived nothing. Unset it. A restore brings back the state of a backup
-  bundle and nothing later.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**
