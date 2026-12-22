@@ -44,6 +44,23 @@ they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table
 
 ## Upgrading to 3.3.6: what an older client can and cannot do
 
+### Check these first: three answers change their shape and nothing fails
+
+A 3.3.5 client does not refuse these answers. It hands the object to the program, which
+expects a list and reads the wrong thing without an error. Change the program that reads
+them when you upgrade the server.
+
+| Call | 3.3.5 answer | 3.3.6 answer |
+| --- | --- | --- |
+| `PageRank` | `[["a", 0.6], ["b", 0.4]]` | `{"scores": [{"node_id": "a", "score": 0.6}, {"node_id": "b", "score": 0.4}]}` |
+| `GetShortestPath` | `["a", "b"]`, or `null` for no path | `{"path": ["a", "b"]}`, or `{"path": null}` |
+| `CommunityDetection` | `[["a", "b"], ["c"]]` | `{"communities": [["a", "b"], ["c"]]}` |
+
+A request that names `node_ids` also gets a `scope` object in the answer. The 3.3.6 client
+returns `PageRankView`, `ShortestPathView` and `CommunityDetectionView`.
+
+### All other changes
+
 A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
 them with the name of the field and the advice to upgrade the client. Some answers have changed
 too: a program that reads one of the old names needs the 3.3.6 client.
@@ -67,8 +84,21 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `Uql` proof steps | answer | `stage` | `clause` | Read the new name. |
 | `Sparql`, `SparqlVirtual` | answer | a cell is text | a cell is a typed term (`kind`, `value`, `datatype`, `language`) | Upgrade the client; the 3.3.5 client cannot read the rows. |
 | `Health` | answer | `status` | `readiness` | Read `readiness`. |
-| Resource reservations | answer | `tombstone` | gone | Do not read it. |
+| Resource reservations (`ResourceReservationStatus`) | answer | `tombstone` | gone | Do not read it. |
 | `Backup` | answer | `aborted` | gone | Do not read it. |
+| `Identity` second factor | request | `enroll_totp`, `confirm_totp`, `verify_totp` | `enroll`, `confirm`, `verify` | Upgrade the client. |
+| `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
+| `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
+| `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |
+| `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
+| `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
+| `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
+| `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
+| `SourceIngest` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
+| `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
+| `FinanceMarket` replay | answer | flip record `status` | `kind` | Read the new name. |
+| `ApproveEntityLink` | answer | `application` is one of a fixed list | any application name | Accept unknown names. |
+| `ConnectorPack` retire | answer | `retired` | `retired_pages` | Retire with the 3.3.6 client. |
 
 - Many answers have additional fields and some enums have new values. A program that checks an
   answer against the closed models of 3.3.5 refuses them and needs the 3.3.6 client.
