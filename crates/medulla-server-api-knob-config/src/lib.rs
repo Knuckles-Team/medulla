@@ -191,10 +191,17 @@ impl RaftMutationContext {
         }
     }
 
-    /// The same authority for an engine-owned entry whose writer the engine has judged:
-    /// `None` keeps an entry that was planned before writers were named.
-    pub fn with_admitted_records(mut self, admits_records: Option<bool>) -> Self {
-        self.admits_records = admits_records;
+    /// The same authority for an engine-owned entry whose writer the engine has judged.
+    pub fn with_admitted_records(mut self, admits_records: bool) -> Self {
+        self.admits_records = Some(admits_records);
+        self
+    }
+
+    /// The same authority as a new proposal: one that names nothing writes no governance
+    /// record. Every proposal passes here before it enters the log, so an entry of the log that
+    /// names nothing is always one an older leader committed.
+    pub fn proposed_now(mut self) -> Self {
+        self.admits_records = Some(self.admits_records.unwrap_or(false));
         self
     }
 

@@ -329,7 +329,10 @@ impl GraphSlice {
                         0,
                         0,
                     )
-                    .with_admitted_records(self.admits_records),
+                    .with_admitted_records(
+                        // A slice an older coordinator prepared is applied as it was decided.
+                        self.admits_records.unwrap_or(true),
+                    ),
                     command: medulla_raft_command::command::ReplicatedMutation::graph(
                         m.clone(),
                         server_secret,
