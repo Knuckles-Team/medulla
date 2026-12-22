@@ -663,7 +663,7 @@ fn insert_snapshot_node(
     properties: &[u8],
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let sealed = crypto.seal(properties);
+    let sealed = crypto.seal_node(node_id, properties)?;
     nodes
         .insert((graph_fname, node_id), sealed.as_ref())
         .map_err(|e| e.to_string())
@@ -678,7 +678,7 @@ fn insert_snapshot_edge(
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let ordinal = next_edge_ordinal(edges, graph_fname, source, target)?;
-    let sealed = crypto.seal(properties);
+    let sealed = crypto.seal_edge(source, target, properties)?;
     edges
         .insert((graph_fname, source, target, ordinal), sealed.as_ref())
         .map_err(|e| e.to_string())

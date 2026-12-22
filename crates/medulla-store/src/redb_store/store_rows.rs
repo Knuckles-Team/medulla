@@ -63,7 +63,9 @@ pub fn apply_add_edge_row(
         ));
     }
     let ord = next_edge_ordinal(edges, graph, source_id, target_id)?;
-    let blob = guard.0.seal(properties_msgpack);
+    let blob = guard
+        .0
+        .seal_edge(source_id, target_id, properties_msgpack)?;
     edges
         .insert((graph, source_id, target_id, ord), blob.as_ref())
         .map_err(|e| e.to_string())?;
@@ -316,7 +318,7 @@ pub fn apply_batch_add_node_row(
             })?;
         }
     }
-    let sealed = crypto.seal(&properties_msgpack);
+    let sealed = crypto.seal_node(id, &properties_msgpack)?;
     nodes
         .insert((graph, id), sealed.as_ref())
         .map_err(|error| error.to_string())?;
@@ -359,7 +361,7 @@ pub fn apply_batch_add_edge_row(
         remove_durable_edge_pair(graph, source, target, edges)?;
     }
     let ordinal = next_edge_ordinal(edges, graph, source, target)?;
-    let sealed = guard.0.seal(properties_msgpack);
+    let sealed = guard.0.seal_edge(source, target, properties_msgpack)?;
     edges
         .insert((graph, source, target, ordinal), sealed.as_ref())
         .map_err(|error| error.to_string())?;

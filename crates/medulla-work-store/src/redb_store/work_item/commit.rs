@@ -743,7 +743,7 @@ fn apply_receipt_rows(
             )?,
             _ => receipt.properties_msgpack.clone(),
         };
-        let sealed = crypto.seal(&stored);
+        let sealed = crypto.seal_node(&receipt.node_id, &stored)?;
         nodes
             .insert((graph, receipt.node_id.as_str()), sealed.as_ref())
             .map_err(|error| error.to_string())?;
