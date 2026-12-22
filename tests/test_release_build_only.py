@@ -9,7 +9,15 @@ pytestmark = pytest.mark.no_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
-BUILDERS = {"build", "build-x86", "build-sdist", "release-fixed-point"}
+BUILDERS = {
+    "build",
+    "build-linux",
+    "build-x86",
+    "build-sdist",
+    "verify-release-set",
+    "release-fixed-point",
+    "server-manifest",
+}
 
 
 def _jobs() -> dict:
@@ -45,12 +53,14 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     ):
         assert names.index(gate) < upload, gate
     freeze = "\n".join(step.get("run", "") for step in steps)
-    assert "publication.py preflight" in freeze and "sha256sum" in freeze
+    assert "publication.py preflight" in freeze
+    # The digests of all files and images and their start proofs are frozen here.
+    assert "scripts/release_candidate_set.py dist" in freeze
     uploaded = steps[upload]["with"]["path"]
     for member in (
         "dist/*.whl",
-        "dist/*.tar.gz",
         "dist/publication.json",
+        "dist/candidate.json",
         "dist/SHA256SUMS",
     ):
         assert member in uploaded, member

@@ -161,8 +161,8 @@ def check_tag(pins: dict) -> None:
 
 
 # MEDULLA-CONTRACT-R070.1: the platform wheels a release must publish. The macOS wheel
-# is required only when ``require_macos`` is set, mirroring the ``optional: true``
-# macos-aarch64 leg of release.yml and ``cargo xtask verify-release-wheels``.
+# is required only when ``require_macos`` is set, as in ``cargo xtask
+# verify-release-wheels``; release.yml sets it, an older release has no macOS wheel.
 REQUIRED_WHEELS = (
     ("linux-x86_64", re.compile(r"manylinux[0-9a-z_]*_x86_64\.whl$")),
     ("linux-aarch64", re.compile(r"manylinux[0-9a-z_]*_aarch64\.whl$")),

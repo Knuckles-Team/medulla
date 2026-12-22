@@ -23,7 +23,7 @@ def test_pages_deploys_on_version_tags_independently_of_release() -> None:
     triggers = yaml.load(
         (WORKFLOWS / "pages.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
     )["on"]
-    assert triggers == {"push": {"tags": ["v*"]}, "workflow_dispatch": ""}
+    assert triggers == {"push": {"tags": ["v*", "!v*-rc.*"]}, "workflow_dispatch": ""}
     assert pages["concurrency"] == {
         "group": "pages-${{ github.ref }}",
         "cancel-in-progress": False,

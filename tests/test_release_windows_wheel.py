@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,13 +47,24 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
     # handed to the release host; the workflow itself uploads nothing (R070.13).
     steps = WORKFLOW["jobs"]["candidate-set"]["steps"]
     assert any("xtask verify-release-wheels" in step.get("run", "") for step in steps)
-    # The gate and the xtask module agree: macOS stays optional while its leg is.
-    macos = next(
-        leg
-        for leg in WORKFLOW["jobs"]["build"]["strategy"]["matrix"]["include"]
-        if leg["name"] == "macos-aarch64"
+    gate = next(
+        step["run"]
+        for step in steps
+        if "xtask verify-release-wheels" in step.get("run", "")
     )
-    assert macos["optional"] is True
+    assert "verify-release-wheels dist" in gate
+    named = next(
+        step["run"]
+        for step in steps
+        if step.get("name") == "Require the wheel of every platform"
+    )
+    for tag in ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "win_amd64"):
+        assert tag in named, tag
+    # macOS comes from the announced file name until 3.3.7 (MEDULLA-CONTRACT-R070.15).
+    assert any(
+        step.get("run") == "python3 scripts/check_release_artifact_set.py dist"
+        for step in steps
+    )
     assert (
         "RELEASE_WHEEL_SET_INCOMPLETE"
         in (ROOT / "tools/xtask/src/verify_release_wheels.rs").read_text()
@@ -67,6 +79,48 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
         if leg["name"] == "windows-x86_64"
     )
     assert windows["timeout"] == 300 and not windows.get("optional")
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.4")
+def test_every_platform_is_required_and_nothing_leaves_an_incomplete_run() -> None:
+    jobs = WORKFLOW["jobs"]
+    platforms = {"": "windows-x86_64", "-linux": "linux-aarch64"}
+    for name, platform in (
+        (f"{job}{suffix}", platform)
+        for job in ("server-binary", "build")
+        for suffix, platform in platforms.items()
+    ):
+        job = jobs[name]
+        assert "continue-on-error" not in job, name
+        legs = job["strategy"]["matrix"]["include"]
+        assert [leg["name"] for leg in legs] == [platform]
+        assert not any("optional" in leg for leg in legs), name
+        # Each platform is a job of its own, so a failed one leaves the others alone.
+        for step in job["steps"]:
+            retention = step.get("with", {}).get("retention-days")
+            assert retention is None, (name, step.get("name"))
+
+    def reaches(name: str) -> bool:
+        needs = jobs[name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        return "verify-release-set" in needs or any(map(reaches, needs))
+
+    # No image goes to a registry: only the frozen sets and the draft need every file.
+    for name in ("candidate-set", "follow-set", "github-release"):
+        assert reaches(name), name
+    # Each of these jobs names the results it stands on. A failed one skips it.
+    for name, results in {
+        "server-image": ["build-linux"],
+        "server-manifest": ["server-image", "release-fixed-point"],
+        "candidate-set": ["verify-release-set", "server-manifest"],
+        "follow-set": ["candidate-set", "build-macos", "build-sdist"],
+        "github-release": ["candidate-set", "method-codec", "symbols-gate"],
+    }.items():
+        for needed in results:
+            condition = f"needs.{needed}.result == 'success'"
+            assert condition in jobs[name]["if"], (name, needed)
+            assert needed in jobs[name]["needs"], (name, needed)
+        assert "always()" not in jobs[name]["if"], name
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R070.3")
@@ -88,10 +142,19 @@ def test_the_wheel_smoke_step_asserts_the_version_and_the_windows_server_binary(
 
 
 def _artifact_set(directory: Path) -> subprocess.CompletedProcess[bytes]:
+    """The real gate in a tree of its own, where no file is announced for later."""
+    root = directory.parent / "root"
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    for name in (
+        "check_release_artifact_set.py",
+        "release_candidate_set.py",
+        "release_publication_recovery.py",
+    ):
+        shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
     return subprocess.run(
         [
             sys.executable,
-            str(ROOT / "scripts/check_release_artifact_set.py"),
+            str(root / "scripts/check_release_artifact_set.py"),
             str(directory),
         ],
         capture_output=True,
@@ -106,7 +169,13 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     # failed leg skips every downstream check but cannot skip this one, and it
     # runs on tags and dispatches alike (3.3.4/3.3.5 shipped partial sets).
     guard = WORKFLOW["jobs"]["verify-release-set"]
-    assert guard["needs"] == ["build", "build-x86", "build-sdist"]
+    assert guard["needs"] == [
+        "guard",
+        "build",
+        "build-linux",
+        "build-x86",
+        "build-sdist",
+    ]
     assert guard["if"].startswith("!cancelled()")
     assert "workflow_dispatch" in guard["if"]
     staged = [
@@ -128,9 +197,12 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     assert "publish-sdist" not in WORKFLOW["jobs"]
     assert set(WORKFLOW["jobs"]["candidate-set"]["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
+        "server-manifest",
     }
     assert not any(
         "publish-distribution" in str(step.get("uses", ""))

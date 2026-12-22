@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -202,7 +203,11 @@ def test_the_release_path_repeats_no_toolchain_version() -> None:
 def test_every_supported_release_target_uses_one_full_wheel_pipeline() -> None:
     raw = WORKFLOW.read_text(encoding="utf-8")
     workflow = yaml.safe_load(raw)
-    matrix = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
+    matrix = [
+        leg
+        for job in ("build", "build-linux", "build-macos")
+        for leg in workflow["jobs"][job]["strategy"]["matrix"]["include"]
+    ]
     targets = {entry["name"]: entry["target"] for entry in matrix}
     assert len(matrix) == len(targets) == 3
     arm = next(entry for entry in matrix if entry["name"] == "linux-aarch64")
@@ -340,9 +345,12 @@ def test_incomplete_fallback_artifacts_cannot_be_published() -> None:
     assert "xtask wheel-completeness --require-engine-kernel dist/" in gate
     assert set(frozen["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
+        "server-manifest",
     }
     source_steps = jobs["build-sdist"]["steps"]
     assert any(
@@ -706,7 +714,11 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "guard",
         "method-codec",
         "server-binary",
+        "server-binary-linux",
+        "server-binary-macos",
         "build",
+        "build-linux",
+        "build-macos",
         "build-x86",
         "build-sdist",
         "server-image",
@@ -714,10 +726,19 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "release-fixed-point",
         "verify-release-set",
         "candidate-set",
+        "follow-set",
         "symbols-gate",
         "github-release",
+        "draft-from-candidate",
     }
-    for name in ("method-codec", "server-binary", "build-x86", "build-sdist"):
+    for name in (
+        "method-codec",
+        "server-binary",
+        "server-binary-linux",
+        "server-binary-macos",
+        "build-x86",
+        "build-sdist",
+    ):
         assert jobs[name]["needs"] == "guard"
     assert jobs["build"]["needs"] == ["guard", "server-binary"]
     guard = jobs["guard"]
@@ -743,7 +764,7 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "schedule",
         "workflow_dispatch",
     }
-    assert ci_triggers["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert ci_triggers["push"] == {"branches": ["main"], "tags": ["v*", "!v*-rc.*"]}
     assert {"gates", "feature-matrix", "benchmarks", "engine-main-wheel"} <= set(
         ci["jobs"]
     )
@@ -849,16 +870,21 @@ def test_source_distribution_joins_the_candidate_set_with_every_wheel():
     frozen = jobs["candidate-set"]
     assert set(frozen["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
+        "server-manifest",
     }
     staged = [
         step
         for step in frozen["steps"]
         if step.get("with", {}).get("name") == "source-distribution"
     ]
-    assert staged, "candidate-set must stage the source distribution"
+    # In 3.3.6 the archive follows with the macOS wheel (MEDULLA-CONTRACT-R070.15).
+    later = json.loads((REPO / ".github/release-follows.json").read_text())["files"]
+    assert not staged and "medulla-3.3.6.tar.gz" in later
 
 
 def test_build_backend_lock_has_a_windows_path():
