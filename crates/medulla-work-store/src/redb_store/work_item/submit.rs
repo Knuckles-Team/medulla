@@ -1119,7 +1119,7 @@ mod tests {
         assert!(check_work_item_kind("").is_err());
     }
 
-    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind arbora submits. Each
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind a caller submits. Each
     /// names its wire string literally, so a rename or a dropped kind fails here
     /// and not only in a derived loop.
     macro_rules! admitted_kind_test {
@@ -1151,6 +1151,8 @@ mod tests {
     admitted_kind_test!(webui_contact_delivery, "webui.contact.delivery");
     admitted_kind_test!(ingest_source_sync, "arbora.ingest.source_sync");
     admitted_kind_test!(ingest_submission, "arbora.ingest.submission");
+    admitted_kind_test!(lane_lifecycle, "lane.lifecycle");
+    admitted_kind_test!(lane_cleanup, "lane.cleanup");
 
     /// MEDULLA-UNIFIED-DATA-PLANE-R766: a near miss of an admitted kind is still
     /// refused, and the registry has no duplicate wire string.

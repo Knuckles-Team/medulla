@@ -69,11 +69,17 @@ pub enum WorkItemKind {
     /// One ingest submission.
     #[serde(rename = "arbora.ingest.submission")]
     IngestSubmission,
+    /// The lifecycle of one development lane, which its reservation names.
+    #[serde(rename = "lane.lifecycle")]
+    LaneLifecycle,
+    /// The cleanup of one development lane.
+    #[serde(rename = "lane.cleanup")]
+    LaneCleanup,
 }
 
 impl WorkItemKind {
     /// Every admitted kind, in registry order.
-    pub const REGISTRY: [WorkItemKind; 20] = [
+    pub const REGISTRY: [WorkItemKind; 22] = [
         Self::BrowserControl,
         Self::FailureCluster,
         Self::GapRemediation,
@@ -94,6 +100,8 @@ impl WorkItemKind {
         Self::WebuiContactDelivery,
         Self::IngestSourceSync,
         Self::IngestSubmission,
+        Self::LaneLifecycle,
+        Self::LaneCleanup,
     ];
 
     /// The wire string of this kind.
@@ -119,6 +127,8 @@ impl WorkItemKind {
             Self::WebuiContactDelivery => "webui.contact.delivery",
             Self::IngestSourceSync => "arbora.ingest.source_sync",
             Self::IngestSubmission => "arbora.ingest.submission",
+            Self::LaneLifecycle => "lane.lifecycle",
+            Self::LaneCleanup => "lane.cleanup",
         }
     }
 
