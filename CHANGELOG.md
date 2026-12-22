@@ -459,7 +459,8 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ## Upgrade note (3.3.6): stored rows and who reads them
 
-An upgrade changes no stored row. Who reads one stays the same too, with one exception: a row that
+An upgrade changes no stored row, except that a stored query gets its author as owner. Who reads one
+stays the same too, with one exception: a row that
 is shared with named persons and states no visibility is read only by its owner and these persons,
 see the next section. The rows below were written by a 3.3.5 server and read there, then read again
 after a 3.3.6 server opened the same store. The answers are the same in both.

@@ -444,6 +444,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T409 [US5] MEDULLA-FEDERATED-QUERY-R708.7 Shared query workspace (rollup): the root served test, after R708.8, R708.9 and R708.11
 - [ ] T514 [US5] MEDULLA-FEDERATED-QUERY-R708.11 Refresh-period floor knob `stored_query.min_period_s` replaces `MIN_REFRESH_PERIOD_S`; `StoredQuery::validate(min_period_s)`
 - [ ] T564 [US5] MEDULLA-FEDERATED-QUERY-R708.12 Read, list and retire a stored query name
+- [ ] T652 [US5] MEDULLA-FEDERATED-QUERY-R708.13 A stored query of an earlier release belongs to its author
 - [ ] T410 [P] [US5] MEDULLA-FEDERATED-QUERY-R709.1 Model of GeoSPARQL query functions
 - [ ] T411 [US5] MEDULLA-FEDERATED-QUERY-R709.2 Behavior of GeoSPARQL query functions
 - [ ] T412 [US5] MEDULLA-FEDERATED-QUERY-R709.3 Wiring of GeoSPARQL query functions

@@ -4,4 +4,5 @@
 pub mod capacity_lease_state;
 pub mod problems;
 pub mod reservation_tombstone;
+pub mod stored_query_owner;
 mod stored_rows;
