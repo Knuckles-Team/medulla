@@ -983,7 +983,7 @@ fn validate_dispatch_carrier(
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
     use medulla_work_types::agent_turn::{DispatchCarrier, DISPATCH_CARRIER_METADATA_KEY};
-    if request.kind != "agent_turn" {
+    if request.kind != medulla_work_types::work_item_kind::WorkItemKind::AgentTurn.as_str() {
         return Ok(());
     }
     let Some(raw) = request.metadata.get(DISPATCH_CARRIER_METADATA_KEY) else {
@@ -1119,7 +1119,7 @@ mod tests {
         assert!(check_work_item_kind("").is_err());
     }
 
-    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind a caller submits. Each
+    /// MEDULLA-UNIFIED-DATA-PLANE-R766: one test per kind that arbora, a lane or the indexer submits. Each
     /// names its wire string literally, so a rename or a dropped kind fails here
     /// and not only in a derived loop.
     macro_rules! admitted_kind_test {
@@ -1153,6 +1153,9 @@ mod tests {
     admitted_kind_test!(ingest_submission, "arbora.ingest.submission");
     admitted_kind_test!(lane_lifecycle, "lane.lifecycle");
     admitted_kind_test!(lane_cleanup, "lane.cleanup");
+    admitted_kind_test!(enrichment_classical, "enrichment.classical");
+    admitted_kind_test!(enrichment_embed, "enrichment.embed");
+    admitted_kind_test!(enrichment_llm, "enrichment.llm");
 
     /// MEDULLA-UNIFIED-DATA-PLANE-R766: a near miss of an admitted kind is still
     /// refused, and the registry has no duplicate wire string.

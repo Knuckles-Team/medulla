@@ -13,6 +13,7 @@ use medulla_ingestion_types::ingestion_wire::{
     ExtractedEdge, IndexFileOutcome, IndexFileVerdict, NativeRungEvidence, ParseResult,
 };
 use medulla_result_types::epistemic_operations::RequestContext;
+use medulla_work_types::work_item_kind::WorkItemKind;
 use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemsRequest, native_control::MAX_SUBMIT_BATCH,
@@ -42,10 +43,11 @@ pub enum EnrichmentStage {
 impl EnrichmentStage {
     pub fn work_kind(self) -> &'static str {
         match self {
-            Self::Classical => "enrichment.classical",
-            Self::Embedding => "enrichment.embed",
-            Self::Llm => "enrichment.llm",
+            Self::Classical => WorkItemKind::EnrichmentClassical,
+            Self::Embedding => WorkItemKind::EnrichmentEmbed,
+            Self::Llm => WorkItemKind::EnrichmentLlm,
         }
+        .as_str()
     }
 
     /// The stage after abstention through `rung`: rung 2 is the initial stage and each later
