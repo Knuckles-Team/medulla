@@ -4,6 +4,7 @@ use medulla_graph_core::graph::GraphView;
 use medulla_protocol_types::protocol::Method;
 use medulla_types::materialization_status_machine::{MaterializationEvent, MaterializationStatus};
 
+use super::materializations::OutgoingEdges;
 use super::{
     opaque_identity, refused, IncrementalDelta, IncrementalReasoningIndex,
     ProjectionInvalidationKind, ProjectionPosition,
@@ -16,8 +17,9 @@ impl IncrementalReasoningIndex {
     /// while registering a materialization fails the bootstrap.
     pub fn from_graph_view(view: &GraphView) -> Result<Self, String> {
         let mut index = Self::default();
+        let outgoing = OutgoingEdges::of(view, |_| true);
         for node_id in view.node_properties.keys() {
-            index.register_from_graph_view(view, node_id)?;
+            index.register_from_graph_view(view, &outgoing, node_id)?;
         }
         // A `(source, target)` pair may carry several parallel property entries —
         // e.g. a provenance `GENERATED_BY` edge AND a separate epistemic `SUPPORTS`
