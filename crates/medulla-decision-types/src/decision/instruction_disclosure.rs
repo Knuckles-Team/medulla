@@ -334,7 +334,7 @@ mod tests {
     use super::*;
 
     /// A stored version as its node holds it: the record plus the marker.
-    fn node_properties(version: &InstructionVersion) -> serde_json::Value {
+    pub(super) fn node_properties(version: &InstructionVersion) -> serde_json::Value {
         let mut value = serde_json::to_value(version).unwrap();
         value[INSTRUCTION_VERSION_MARKER] = true.into();
         value
@@ -444,6 +444,7 @@ mod tests {
 
 #[cfg(test)]
 mod version_tests {
+    use super::tests::node_properties;
     use super::*;
     use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 
