@@ -137,15 +137,14 @@ pub fn authorized_named_graph_read(
     ),
     String,
 > {
-    if state.registry.loaded(graph)?.is_none() {
-        return Err(medulla_server_auth::access::absent_graph_refusal(
-            &state.isolation,
-            Some(verified.agent_id()),
-            graph,
-            AccessLevel::Read,
-        ));
-    }
-    authorized_graph_read(state, graph, verified, "GRAPH_NOT_FOUND")
+    let core = medulla_server_auth::access::named_graph(
+        state,
+        Some(verified.agent_id()),
+        graph,
+        AccessLevel::Read,
+    )?;
+    let authority = GraphReadAuthority::from_verified(verified, &state.isolation)?;
+    Ok((core, authority))
 }
 
 /// Encode a typed method result while preserving both operation and codec errors.

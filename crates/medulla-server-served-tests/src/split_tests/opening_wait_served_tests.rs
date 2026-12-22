@@ -317,3 +317,43 @@ async fn the_wait_ends_with_the_server_a_failed_load_and_a_refused_caller() {
         assert!(!stored(&state, id).await, "{id}");
     }
 }
+
+// spec: MEDULLA-IDENTITY-R779
+#[cfg(feature = "streaming")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_feed_of_a_graph_that_is_not_loaded_is_never_answered_as_absent() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, gate, _release) = evicted().await;
+    let connection = Connection::new(&state);
+    let feed = |graph: &str| Method::CdcRead {
+        graph: graph.into(),
+        from_seq: 0,
+        limit: 1,
+    };
+    let code = |response: Response| response.error;
+
+    let denied = connection.send(STRANGER, OTHER, feed(GRAPH)).await.unwrap();
+    assert_eq!(code(denied).as_deref(), Some("ACCESS_DENIED"));
+    let cold = !state.read().await.registry.is_resident(GRAPH);
+    assert!(cold, "a refused call loads nothing");
+    let opening = connection.send(ROOT, OTHER, feed(GRAPH)).await.unwrap();
+    assert_eq!(code(opening).as_deref(), Some("PARTIAL_MATERIALIZATION"));
+
+    gate.fails.store(true, Ordering::SeqCst);
+    gate.set(true);
+    let unreadable = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let answer = connection.send(ROOT, OTHER, feed(GRAPH)).await.unwrap();
+            if answer.error.as_deref() != Some("PARTIAL_MATERIALIZATION") {
+                return answer;
+            }
+            tokio::task::yield_now().await;
+        }
+    });
+    let unreadable = unreadable.await.expect("the load ends");
+    assert_eq!(code(unreadable).as_deref(), Some("GRAPH_UNREADABLE"));
+    let denied = connection.send(STRANGER, OTHER, feed(GRAPH)).await.unwrap();
+    assert_eq!(code(denied).as_deref(), Some("ACCESS_DENIED"));
+    let absent = connection.send(ROOT, OTHER, feed("never")).await.unwrap();
+    assert_eq!(code(absent).as_deref(), Some("GRAPH_NOT_FOUND"));
+}
