@@ -1467,6 +1467,22 @@ pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
              Give the engine more memory or split the graph"
         );
     }
+    give_back_freed_memory().await;
+}
+
+/// Return memory that the allocator kept after a large load to the system
+/// (MEDULLA-DURABLE-KERNEL-R086.15). It runs in the sweep, never in a request.
+async fn give_back_freed_memory() {
+    let given = tokio::task::spawn_blocking(|| medulla_observe::give_back().when_due()).await;
+    if let Ok(Some(given)) = given {
+        medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());
+        tracing::info!(
+            resident_before = given.before,
+            resident_after = given.after,
+            took_ms = given.took.as_millis() as u64,
+            "gave memory that was free back to the system"
+        );
+    }
 }
 
 #[cfg(feature = "cost")]

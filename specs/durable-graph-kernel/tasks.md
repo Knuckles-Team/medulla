@@ -1491,3 +1491,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: GRAPH_UNREADABLE.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_unreadable_rows_named_served.py -q`.
+- [ ] T3339 [US1] MEDULLA-DURABLE-KERNEL-R086.15 Return freed memory to the system in the memory sweep.
+  - Files: new: `crates/medulla-observe/src/memory.rs`, `crates/medulla-server/src/server_startup.rs`.
+  - Outcome: The test must free many small blocks behind one that stays, and must find the resident memory smaller afterwards and no second step.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-observe memory`.
