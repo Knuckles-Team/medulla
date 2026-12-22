@@ -2,78 +2,34 @@
 //!
 //! A handler that meets such a row while it plans a write goes on as if the row were absent.
 //! [`note`] records it for the request that runs, and the commit asks [`refuse_commit`] before
-//! it writes: a request that took an unreadable row for an absent one changes nothing.
+//! it writes: a request that took an unreadable row for an absent one changes nothing. The notes
+//! live in the scope of `medulla_semantic_index::unreadable`, and the durable commit asks again.
 
-use std::cell::RefCell;
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::task::{Context, Poll};
-
-/// The refusal of a write that met an unreadable row. It names no row: the caller may not be
-/// allowed to know it. The log names it.
-pub const REFUSAL: &str =
-    "GRAPH_UNREADABLE: a stored record this change depends on can not be read; nothing was changed";
-
-thread_local! {
-    static CURRENT: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
-}
-
-/// One request, whose notes are its own.
-struct Scoped<F> {
-    work: Pin<Box<F>>,
-    noted: Arc<AtomicBool>,
-}
-
-/// Puts the scope that was current before back, also when the work panics.
-struct Restore(Option<Arc<AtomicBool>>);
-
-impl Drop for Restore {
-    fn drop(&mut self) {
-        CURRENT.with(|current| *current.borrow_mut() = self.0.take());
-    }
-}
-
-impl<F: Future> Future for Scoped<F> {
-    type Output = F::Output;
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
-        let noted = Arc::clone(&self.noted);
-        let _restore = Restore(CURRENT.with(|current| current.borrow_mut().replace(noted)));
-        self.work.as_mut().poll(context)
-    }
-}
-
-/// Run one request. A request inside another one shares its notes.
-pub fn scope<F: Future>(work: F) -> impl Future<Output = F::Output> {
-    let noted = CURRENT
-        .with(|current| current.borrow().clone())
-        .unwrap_or_default();
-    Scoped {
-        work: Box::pin(work),
-        noted,
-    }
-}
-
-/// `work` with the notes of the request that hands it over, for work on another thread.
-pub fn carry<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
-    let noted = CURRENT.with(|current| current.borrow().clone());
-    move || {
-        let _restore =
-            Restore(CURRENT.with(|current| std::mem::replace(&mut *current.borrow_mut(), noted)));
-        work()
-    }
-}
+use medulla_semantic_index::unreadable::{admit_rows, note_row, RowFault};
 
 /// Record that the stored row `id` is there and can not be read.
 pub fn note(id: &str, reason: impl std::fmt::Display) {
-    tracing::warn!("the stored row {id:?} can not be read: {reason}");
-    CURRENT.with(|current| {
-        if let Some(noted) = current.borrow().as_ref() {
-            noted.store(true, Ordering::Relaxed);
-        }
-    });
+    record(id, RowFault::Damaged, &reason);
+}
+
+/// Record that the store did not give the row `id`. A row the store itself can not read stays
+/// so; every other failure may pass.
+pub fn unavailable(id: &str, reason: &str) {
+    let fault = if reason.contains("NODE_UNREADABLE") {
+        RowFault::Damaged
+    } else {
+        RowFault::Unavailable
+    };
+    record(id, fault, &reason);
+}
+
+/// Work without a scope may only read: its commit would not be refused, so the log says it.
+fn record(id: &str, fault: RowFault, reason: &dyn std::fmt::Display) {
+    if note_row(fault) {
+        tracing::warn!("the stored row {id:?} can not be read: {reason}");
+    } else {
+        tracing::error!("the stored row {id:?} can not be read, outside a request: {reason}");
+    }
 }
 
 /// The value of the stored row `id`, or `None` with a note when it does not decode. The error is
@@ -115,32 +71,17 @@ pub fn own_row<T>(
 
 /// Refuse the write of a request that met an unreadable row.
 pub fn refuse_commit() -> Result<(), String> {
-    let noted = CURRENT.with(|current| {
-        current
-            .borrow()
-            .as_ref()
-            .is_some_and(|noted| noted.load(Ordering::Relaxed))
-    });
-    if noted {
-        Err(REFUSAL.to_string())
-    } else {
-        Ok(())
-    }
+    admit_rows()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn run<F: Future>(work: F) -> F::Output {
-        let mut work = Box::pin(work);
-        let mut context = Context::from_waker(std::task::Waker::noop());
-        loop {
-            if let Poll::Ready(output) = work.as_mut().poll(&mut context) {
-                return output;
-            }
-        }
-    }
+    use medulla_semantic_index::unreadable::{
+        carry, refuse_if_read, Watched, ROW_DAMAGED, ROW_UNAVAILABLE,
+    };
+    use std::future::Future;
+    use std::task::{Context, Poll};
 
     /// Pending once, so that a scope is left and entered again.
     async fn pause() {
@@ -158,27 +99,33 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
     #[test]
     fn a_request_that_met_an_unreadable_row_commits_nothing() {
-        run(scope(async {
+        let _ = refuse_if_read(|| {
             assert!(refuse_commit().is_ok());
             assert_eq!(decoded::<u8, _>("row", Ok::<_, String>(1)), Some(1));
             assert!(refuse_commit().is_ok());
-            // A request inside this one tells it.
-            scope(async { assert_eq!(decoded::<u8, _>("row", Err("cut off")), None) }).await;
-            pause().await;
-            assert_eq!(refuse_commit(), Err(REFUSAL.to_string()));
-        }));
+            // Work on another thread tells the request that waits for it.
+            let work = carry(|| assert_eq!(decoded::<u8, _>("row", Err("cut off")), None));
+            std::thread::spawn(work).join().unwrap();
+            assert_eq!(refuse_commit(), Err(ROW_DAMAGED.to_string()));
+        });
         assert!(refuse_commit().is_ok(), "nothing is left on the thread");
-        run(scope(async { assert!(refuse_commit().is_ok()) }));
+        let _ = refuse_if_read(|| assert!(refuse_commit().is_ok()));
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
     #[test]
-    fn work_on_another_thread_tells_the_request_that_waits_for_it() {
-        run(scope(async {
-            let work = carry(|| note("row", "cut off"));
-            std::thread::spawn(work).join().unwrap();
-            assert!(refuse_commit().is_err());
-        }));
+    fn a_store_that_does_not_answer_is_busy_and_a_damaged_row_is_not() {
+        let after = |reason: &str| {
+            refuse_if_read(|| {
+                unavailable("row", reason);
+                refuse_commit()
+            })
+        };
+        assert_eq!(after("writer gone"), Ok(Err(ROW_UNAVAILABLE.to_string())));
+        assert_eq!(
+            after("NODE_UNREADABLE: wrong key"),
+            Ok(Err(ROW_DAMAGED.to_string()))
+        );
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
@@ -188,37 +135,40 @@ mod tests {
             rmp_serde::to_vec_named(&serde_json::json!({"tenant_id": tenant})).unwrap()
         };
         let read = |blob: &[u8]| own_row("row", blob, ("tenant_id", "a"), |_| None::<u8>);
-        run(scope(async {
+        let _ = refuse_if_read(|| {
             assert_eq!(read(&row("b")), None);
             assert!(refuse_commit().is_ok());
             assert_eq!(read(&row("a")), None);
             assert!(refuse_commit().is_err());
-        }));
-        run(scope(async {
+        });
+        let _ = refuse_if_read(|| {
             assert_eq!(read(&[0xc1]), None);
             assert!(refuse_commit().is_err());
-        }));
+        });
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
     #[test]
     fn requests_that_take_turns_on_a_thread_keep_their_own_notes() {
         let mut context = Context::from_waker(std::task::Waker::noop());
-        let mut met = Box::pin(scope(async {
+        let mut met = Box::pin(Watched::new(async {
             note("row", "cut off");
             pause().await;
             refuse_commit()
         }));
-        let mut other = Box::pin(scope(async {
+        let mut other = Box::pin(Watched::new(async {
             pause().await;
             refuse_commit()
         }));
         assert!(met.as_mut().poll(&mut context).is_pending());
         assert!(other.as_mut().poll(&mut context).is_pending());
-        assert_eq!(other.as_mut().poll(&mut context), Poll::Ready(Ok(())));
+        assert_eq!(
+            other.as_mut().poll(&mut context),
+            Poll::Ready((Ok(()), false))
+        );
         assert_eq!(
             met.as_mut().poll(&mut context),
-            Poll::Ready(Err(REFUSAL.to_string()))
+            Poll::Ready((Err(ROW_DAMAGED.to_string()), false))
         );
     }
 }

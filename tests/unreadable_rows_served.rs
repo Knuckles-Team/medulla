@@ -23,6 +23,20 @@ async fn accept(state: &test_support::SharedState, id: u64, method: Method) {
     assert!(response.error.is_none(), "{:?}", response.refusal_text());
 }
 
+fn file_defect(source: &str, text: &str) -> Method {
+    Method::FileDefect {
+        request: medulla_source_types::lifecycle::FileDefectRequest {
+            repo: "repo".into(),
+            intake: medulla_source_types::lifecycle::DefectIntake::Direct,
+            title: text.into(),
+            severity: None,
+            source_record_id: source.into(),
+            observed_at: 1,
+            text: text.into(),
+        },
+    }
+}
+
 /// Every stored row of the graph with its content.
 async fn rows(
     state: &test_support::SharedState,
@@ -116,5 +130,69 @@ async fn a_write_never_takes_an_unreadable_row_for_an_absent_one() {
             publish(),
         )
         .await;
+    }
+}
+
+/// A row that only carries the type of a defect stops no filing, and no filing changes it.
+// spec: MEDULLA-DURABLE-KERNEL-R086.13
+#[tokio::test(flavor = "multi_thread")]
+async fn a_planted_defect_row_refuses_no_filing_and_is_never_overwritten() {
+    let (_dir, _backend, state) = test_support::durable_graph_state(
+        SECRET,
+        ENCRYPTION_KEY,
+        "planted-defect",
+        common::current_isolation(),
+        GRAPH,
+    )
+    .await;
+    let planted = ["defect:repo/def-0001", "defect:repo/def-0003", "note"];
+    for (id, node_id) in (10..).zip(planted) {
+        accept(
+            &state,
+            id,
+            Method::AddNode {
+                node_id: node_id.into(),
+                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                    "type": "Defect"
+                }))
+                .unwrap(),
+            },
+        )
+        .await;
+    }
+    let before = rows(&state).await;
+    accept(&state, 20, file_defect("one", "the disk is full")).await;
+    accept(&state, 21, file_defect("two", "the network is down")).await;
+    accept(&state, 22, file_defect("three", "the disk is full")).await;
+    // The trace of a failed run is stored with its defect.
+    accept(
+        &state,
+        23,
+        Method::AddNode {
+            node_id: "trace-1".into(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "node_type": "RunTrace",
+                "repo": "repo",
+                "terminationReason": "step_budget",
+            }))
+            .unwrap(),
+        },
+    )
+    .await;
+    let after = rows(&state).await;
+    let new: Vec<&str> = after
+        .keys()
+        .filter(|id| !before.contains_key(*id))
+        .map(String::as_str)
+        .collect();
+    let expected = [
+        "defect:repo/def-0002",
+        "defect:repo/def-0004",
+        "defect:repo/def-0005",
+        "trace-1",
+    ];
+    assert_eq!(new, expected);
+    for id in planted {
+        assert_eq!(after[id], before[id]);
     }
 }

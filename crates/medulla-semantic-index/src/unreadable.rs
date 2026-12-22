@@ -1,6 +1,9 @@
-//! A vector store whose stored bytes can not be read (MEDULLA-DURABLE-KERNEL-R895.1).
+//! Stored data that is there and can not be read: what one request, job or worker pass met.
 //!
-//! The graph of such a store opens. The store is marked, so it refuses a write and it does not
+//! A row (MEDULLA-DURABLE-KERNEL-R086.13): [`note_row`] keeps that the work took a row for
+//! absent which is there. From then on [`admit_commit`] refuses every commit of that work.
+//!
+//! A vector store (MEDULLA-DURABLE-KERNEL-R895.1): the graph of such a store opens. The store is marked, so it refuses a write and it does not
 //! serialize, and no image of it can replace the stored bytes. A read of it returns nothing,
 //! which a caller could take for "nothing found". So a request runs in a [`Watched`] scope that
 //! keeps a note of such a read: the request answers [`REFUSAL`] in place of its result, and
@@ -9,7 +12,7 @@
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
@@ -17,16 +20,63 @@ use std::task::{Context, Poll};
 pub const REFUSAL: &str = "ENGINE_UNAVAILABLE: the stored vectors of this graph can not be read; \
      they are kept as they are, and no vector of this graph is searched or written";
 
+/// The refusal of a write that met a damaged row. It names no row: the caller may not be
+/// allowed to know it. The log names it.
+pub const ROW_DAMAGED: &str =
+    "GRAPH_UNREADABLE: a stored record this change depends on can not be read; nothing was changed";
+
+/// The refusal of a write that met a row the store did not give.
+pub const ROW_UNAVAILABLE: &str = "BUSY: the store did not give a record this change depends on; \
+     nothing was changed, try again";
+
 static FOUND: AtomicU64 = AtomicU64::new(0);
+
+/// How a stored row could not be read. The stronger one is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum RowFault {
+    /// The store failed. The same read may pass later.
+    Unavailable = 1,
+    /// The row does not decode. Only a removal or a replacement helps.
+    Damaged = 2,
+}
+
+/// The rows one piece of work could not read. Work inside it shares them.
+#[derive(Default)]
+struct Rows {
+    fault: AtomicU8,
+    refused: AtomicBool,
+}
+
+impl Rows {
+    fn refusal(&self) -> Option<&'static str> {
+        match self.fault.load(Ordering::Acquire) {
+            0 => None,
+            fault if fault == RowFault::Unavailable as u8 => Some(ROW_UNAVAILABLE),
+            _ => Some(ROW_DAMAGED),
+        }
+    }
+}
 
 /// What one request did so far.
 #[derive(Default)]
 struct Notes {
     read: AtomicBool,
     committed: AtomicBool,
+    rows: Arc<Rows>,
 }
 
 impl Notes {
+    /// The notes of work that starts inside the current one: vectors of its own, the same rows.
+    fn inner() -> Arc<Self> {
+        Arc::new(Self {
+            rows: current()
+                .map(|outer| Arc::clone(&outer.rows))
+                .unwrap_or_default(),
+            ..Self::default()
+        })
+    }
+
     /// A request that committed before it read keeps its answer: the commit stands.
     fn refuses(&self) -> bool {
         self.read.load(Ordering::Acquire) && !self.committed.load(Ordering::Acquire)
@@ -73,9 +123,41 @@ pub fn note() {
     }
 }
 
+/// Note that the running work met a stored row it can not read. False outside a scope: then
+/// nothing stops a commit of that work.
+pub fn note_row(fault: RowFault) -> bool {
+    let Some(notes) = current() else {
+        return false;
+    };
+    notes.rows.fault.fetch_max(fault as u8, Ordering::AcqRel);
+    true
+}
+
+/// Refuse a commit of the running work when it met a row it can not read.
+pub fn admit_rows() -> Result<(), String> {
+    let Some(notes) = current() else {
+        return Ok(());
+    };
+    let Some(refusal) = notes.rows.refusal() else {
+        return Ok(());
+    };
+    notes.rows.refused.store(true, Ordering::Release);
+    Err(refusal.to_string())
+}
+
+/// The refusal a commit of the running work got for its rows, if one did. A handler may have
+/// wrapped that error, so the request answers with this one.
+pub fn refused_for_rows() -> Option<&'static str> {
+    let rows = Arc::clone(&current()?.rows);
+    rows.refusal()
+        .filter(|_| rows.refused.load(Ordering::Acquire))
+}
+
 /// Admit one durable commit of the running request, or refuse it because the request read an
-/// unreadable store and would store what it derived without the vectors.
+/// unreadable store and would store what it derived without the vectors, or because it met an
+/// unreadable row.
 pub fn admit_commit() -> Result<(), String> {
+    admit_rows()?;
     let Some(notes) = current() else {
         return Ok(());
     };
@@ -88,7 +170,7 @@ pub fn admit_commit() -> Result<(), String> {
 
 /// Run `work` on this thread, and refuse its result if it read an unreadable store.
 pub fn refuse_if_read<T>(work: impl FnOnce() -> T) -> Result<T, String> {
-    let notes = Arc::new(Notes::default());
+    let notes = Notes::inner();
     let output = within(Some(Arc::clone(&notes)), work);
     if notes.refuses() {
         note();
@@ -111,11 +193,11 @@ pub struct Watched<F> {
 }
 
 impl<F: Future> Watched<F> {
-    /// Run `request` in a scope of its own.
+    /// Run `request` in a scope of its own. Inside another one it shares the notes about rows.
     pub fn new(request: F) -> Self {
         Self {
             request: Box::pin(request),
-            notes: Some(Arc::default()),
+            notes: Some(Notes::inner()),
         }
     }
 
@@ -188,5 +270,28 @@ mod tests {
         assert_eq!(commit_then_read, Ok(Ok(())));
         note();
         assert_eq!(admit_commit(), Ok(()), "no scope, no note");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.13
+    #[test]
+    fn an_unreadable_row_refuses_every_later_commit_of_its_work_and_of_the_work_around_it() {
+        let commits = refuse_if_read(|| {
+            let first = admit_commit();
+            assert_eq!(refused_for_rows(), None);
+            let inner = refuse_if_read(|| {
+                assert!(note_row(RowFault::Unavailable));
+                admit_commit()
+            });
+            let outer = admit_commit();
+            assert!(note_row(RowFault::Damaged));
+            assert!(note_row(RowFault::Unavailable));
+            assert_eq!(admit_commit(), Err(ROW_DAMAGED.to_string()));
+            assert_eq!(refused_for_rows(), Some(ROW_DAMAGED));
+            (first, inner, outer)
+        });
+        let busy = Err(ROW_UNAVAILABLE.to_string());
+        assert_eq!(commits, Ok((Ok(()), Ok(busy.clone()), busy)));
+        assert!(!note_row(RowFault::Damaged), "no scope keeps it");
+        assert_eq!(admit_commit(), Ok(()));
     }
 }
