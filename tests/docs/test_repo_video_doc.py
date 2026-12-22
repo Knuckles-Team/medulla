@@ -108,7 +108,22 @@ def test_the_pages_deploy_carries_no_video_input() -> None:
         assert "repo_video_enabled" not in job["with"]
 
 
-def test_the_readme_links_the_rendered_video() -> None:
+def _served_addresses() -> set[str]:
+    """The site root, the two Canopy views and one redirect for each page."""
+    served = {"", "spec-delivery/", "architecture/"}
+    for page in (ROOT / "docs").rglob("*.md"):
+        path = page.relative_to(ROOT / "docs").with_suffix("")
+        parts = path.parts[:-1] if path.name == "index" else path.parts
+        served.add("".join(f"{part}/" for part in parts))
+    return served
+
+
+def test_the_readme_links_no_video_and_only_served_addresses() -> None:
     text = README.read_text(encoding="utf-8")
-    assert "knuckles-team.github.io/medulla/video/poster.png" in text
-    assert "knuckles-team.github.io/medulla/video/final.mp4" in text
+    assert not re.search(r"\.(mp4|webm|mov)\b", text)
+    site = r"https://knuckles-team\.github\.io/medulla/"
+    linked = re.findall(site + r"([^\s\"')#>]*)", text)
+    assert linked, "the README links no page of the site"
+    served = _served_addresses()
+    dead = [address for address in linked if address not in served]
+    assert dead == []

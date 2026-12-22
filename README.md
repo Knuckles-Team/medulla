@@ -40,13 +40,7 @@ The repository is `medulla`. Package, CLI and API identifiers remain unchanged.
 <p align="center">
   <a href="https://knuckles-team.github.io/medulla/">Documentation</a> ·
   <a href="https://knuckles-team.github.io/medulla/capabilities/">Capabilities</a> ·
-  <a href="https://knuckles-team.github.io/medulla/interfaces/">Interfaces</a> ·
-  <a href="https://knuckles-team.github.io/medulla/status/">Status</a>
-</p>
-
-<p align="center">
-  <a href="https://knuckles-team.github.io/medulla/video/final.mp4">Narrated overview (about a minute)</a> ·
-  <img src="https://knuckles-team.github.io/medulla/video/poster.png" alt="Poster frame of the narrated Medulla overview" width="360">
+  <a href="https://knuckles-team.github.io/medulla/interfaces/">Interfaces</a>
 </p>
 
 ## Overview
@@ -76,7 +70,6 @@ their respective ecosystem projects.
 | Distributed deployment | Single-node operation and an optional cluster build with replication and coordinated placement |
 
 Check the [capability matrix](https://knuckles-team.github.io/medulla/capabilities/)
-and [generated method ledger](https://knuckles-team.github.io/medulla/capabilities.generated/)
 for the current behavior of each operation.
 
 ## Packages
