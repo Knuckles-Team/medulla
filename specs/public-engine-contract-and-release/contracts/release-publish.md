@@ -6,7 +6,7 @@ Consumer: medulla MEDULLA-CONTRACT-R070.15
 
 ## Wire shape
 
-`scripts/release_candidate_set.py` writes `candidate.json` and `SHA256SUMS` beside the wheels and the source archive. The provider's contract `release-publish.md` states both shapes. `candidate.json` holds `commit`, `version`, `latest`, `images`, `github_release` and `starts`; a start proof holds `name`, `digest`, `by` and `steps`; an entry of `follows` holds `name`, `decided` and `reason`.
+`scripts/release_candidate_set.py` writes `candidate.json` and `SHA256SUMS` beside the wheels, the source archive and the OCI archive of the server images. The provider's contract `release-publish.md` states both shapes. `candidate.json` holds `commit`, `version`, `latest`, `images`, `github_release` and `starts`; a start proof holds `name`, `digest`, `by` and `steps`; an entry of `follows` holds `name`, `decided` and `reason`.
 
 ## Refusal codes
 

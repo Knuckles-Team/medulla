@@ -205,7 +205,7 @@ def test_every_supported_release_target_uses_one_full_wheel_pipeline() -> None:
     workflow = yaml.safe_load(raw)
     matrix = [
         leg
-        for job in ("build", "build-macos")
+        for job in ("build", "build-linux", "build-macos")
         for leg in workflow["jobs"][job]["strategy"]["matrix"]["include"]
     ]
     targets = {entry["name"]: entry["target"] for entry in matrix}
@@ -345,8 +345,10 @@ def test_incomplete_fallback_artifacts_cannot_be_published() -> None:
     assert "xtask wheel-completeness --require-engine-kernel dist/" in gate
     assert set(frozen["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
         "server-manifest",
     }
@@ -712,8 +714,10 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "guard",
         "method-codec",
         "server-binary",
+        "server-binary-linux",
         "server-binary-macos",
         "build",
+        "build-linux",
         "build-macos",
         "build-x86",
         "build-sdist",
@@ -725,10 +729,12 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "follow-set",
         "symbols-gate",
         "github-release",
+        "draft-from-candidate",
     }
     for name in (
         "method-codec",
         "server-binary",
+        "server-binary-linux",
         "server-binary-macos",
         "build-x86",
         "build-sdist",
@@ -758,7 +764,7 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "schedule",
         "workflow_dispatch",
     }
-    assert ci_triggers["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert ci_triggers["push"] == {"branches": ["main"], "tags": ["v*", "!v*-rc.*"]}
     assert {"gates", "feature-matrix", "benchmarks", "engine-main-wheel"} <= set(
         ci["jobs"]
     )
@@ -864,8 +870,10 @@ def test_source_distribution_joins_the_candidate_set_with_every_wheel():
     frozen = jobs["candidate-set"]
     assert set(frozen["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
         "server-manifest",
     }

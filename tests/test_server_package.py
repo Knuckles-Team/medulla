@@ -110,8 +110,10 @@ def test_release_builds_and_freezes_only_medulla() -> None:
     assert "build-server" not in jobs
     assert set(jobs["candidate-set"]["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
         "server-manifest",
     }
@@ -151,8 +153,8 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
     assert "USER 10001:10001" in dockerfile
     jobs = _yaml(RELEASE)["jobs"]
     image = jobs["server-image"]
-    assert image["needs"] == ["guard", "build", "build-x86", "verify-release-set"]
-    assert "startsWith(github.ref, 'refs/tags/v')" in image["if"]
+    assert image["needs"] == ["guard", "build-linux", "build-x86"]
+    assert "needs.build-linux.result == 'success'" in image["if"]
     legs = {
         leg["platform"]: leg["wheel"] for leg in image["strategy"]["matrix"]["include"]
     }
@@ -160,14 +162,22 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
         "linux/amd64": "wheel-linux-x86_64",
         "linux/arm64": "wheel-linux-aarch64",
     }
-    assert "push-by-digest=true" in _script(image)
+    build = _script(image)
+    assert (
+        "type=oci,dest=${archive}" in build and 'docker pull --quiet "$tested"' in build
+    )
+    # The only registry of the job lives on its own machine.
+    assert "localhost:5000/medulla-server" in str(image["steps"])
+    assert set(image["services"]) == {"registry"}
     manifest = jobs["server-manifest"]
     assert manifest["needs"] == ["server-image", "release-fixed-point"]
     script = _script(manifest)
-    assert "docker buildx imagetools create" in script
-    # The tag run sets no public tag: those follow the sign-off (R070.13).
-    assert 'candidate="${IMAGE}:candidate-${version}"' in script
-    assert ":latest" not in script and ':${version}"' not in script
+    assert "release_image_archive.py join images/medulla-server.oci.tar" in script
+    # The run signs in to no registry and sets no tag; the sign-off comes first.
+    text = RELEASE.read_text()
+    for forbidden in ("login-action", "docker login", "docker push", "imagetools"):
+        assert forbidden not in text, forbidden
+    assert "DOCKER_PASSWORD" not in text and text.count("push=true") == 1
     assert "medulla-server" in str(manifest["steps"])
 
 
@@ -191,7 +201,7 @@ def test_one_version_and_a_build_only_dispatch() -> None:
         for step in job.get("steps", []):
             body = str(step.get("run", "")) + str(step.get("uses", ""))
             assert "publish-distribution" not in body and "twine upload" not in body
-    assert tag_push in doc["jobs"]["server-image"]["if"]
+    assert tag_push in doc["jobs"]["server-manifest"]["if"]
 
 
 def test_tag_release_creates_the_github_release_after_the_candidate_set() -> None:
@@ -202,8 +212,9 @@ def test_tag_release_creates_the_github_release_after_the_candidate_set() -> Non
         "method-codec",
         "release-fixed-point",
         "symbols-gate",
+        "guard",
     ]
-    assert job["permissions"] == {"contents": "write"}
+    assert job["permissions"] == {"actions": "read", "contents": "write"}
     script = _script(job)
     assert "https://pypi.org/project/medulla/$version/" in script
     assert 'pip install \\"medulla==$version\\"' in script

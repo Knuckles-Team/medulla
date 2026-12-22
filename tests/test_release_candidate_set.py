@@ -61,7 +61,7 @@ def staged(tmp_path: Path) -> Path:
         (tmp_path / "dist" / name).write_bytes(name.encode())
         programs[name] = _digest(name.encode())
     (tmp_path / "dist/medulla-1.2.3.tar.gz").write_bytes(b"source")
-    images = {"image": "team/server", "tag": "candidate-1.2.3", "index": "x"}
+    images = {"image": "team/server", "file": "server.oci.tar", "index": "x"}
     (tmp_path / "images.json").write_text(
         json.dumps({**images, "platforms": PLATFORMS})
     )
@@ -187,8 +187,11 @@ def test_macos_holds_up_nothing_only_while_its_wheel_is_announced() -> None:
         assert not needs(name) & apart, name
     assert apart < needs("follow-set") and "candidate-set" in needs("follow-set")
     for name in ("server-binary", "build"):
-        assert jobs[name]["steps"] == jobs[f"{name}-macos"]["steps"]
-        assert jobs[name]["env"] == jobs[f"{name}-macos"]["env"]
+        for other in (f"{name}-macos", f"{name}-linux"):
+            assert jobs[name]["steps"] == jobs[other]["steps"]
+            assert jobs[name]["env"] == jobs[other]["env"]
+    # The images wait for Linux only.
+    assert not needs("server-image") & {"server-binary", "build"}
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R070.15")
@@ -212,6 +215,36 @@ def test_only_the_announced_files_may_be_absent(tmp_path: Path) -> None:
         (tmp_path / name).unlink()
         assert "RELEASE_WHEEL_SET_INCOMPLETE" in gate().stderr
         (tmp_path / name).write_bytes(b"wheel")
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.16")
+@pytest.mark.parametrize("wrong", ["", "commit", "version", "release", "digests"])
+def test_a_release_is_drafted_only_from_the_set_of_its_tag(
+    staged: Path, wrong: str
+) -> None:
+    assert _run(staged).returncode == 0
+    dist = staged / "dist"
+    candidate = json.loads((dist / "candidate.json").read_text())
+    changes = {
+        "commit": {"commit": "b" * 40},
+        "version": {"version": "1.2.4"},
+        "release": {"github_release": {"repository": "other/demo", "tag": "v1.2.3"}},
+    }
+    if wrong == "digests":
+        (dist / WHEELS[0]).write_bytes(b"other")
+    elif wrong:
+        text = json.dumps(candidate | changes[wrong])
+        (dist / "candidate.json").write_text(text)
+        lines = (dist / "SHA256SUMS").read_text().splitlines()
+        lines = [x for x in lines if "candidate.json" not in x]
+        lines.append(f"{_digest(text.encode())[7:]}  candidate.json")
+        (dist / "SHA256SUMS").write_text("\n".join(lines) + "\n")
+    done = _run(staged, "--check", dist)
+    if wrong:
+        assert done.returncode != 0
+        assert f"CANDIDATE_SET_DIFFERS: {wrong}" in done.stderr
+    else:
+        assert done.returncode == 0 and "belongs to v1.2.3" in done.stdout, done.stderr
 
 
 def test_every_native_job_starts_what_it_built_and_hands_on_the_proof() -> None:

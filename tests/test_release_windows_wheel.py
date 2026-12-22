@@ -84,14 +84,18 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
 @pytest.mark.spec("MEDULLA-CONTRACT-R070.4")
 def test_every_platform_is_required_and_nothing_leaves_an_incomplete_run() -> None:
     jobs = WORKFLOW["jobs"]
-    for name in ("server-binary", "build"):
+    platforms = {"": "windows-x86_64", "-linux": "linux-aarch64"}
+    for name, platform in (
+        (f"{job}{suffix}", platform)
+        for job in ("server-binary", "build")
+        for suffix, platform in platforms.items()
+    ):
         job = jobs[name]
         assert "continue-on-error" not in job, name
         legs = job["strategy"]["matrix"]["include"]
-        assert {leg["name"] for leg in legs} == {"linux-aarch64", "windows-x86_64"}
+        assert [leg["name"] for leg in legs] == [platform]
         assert not any("optional" in leg for leg in legs), name
-        # One failed leg does not stop the others: their files stay for a repeat.
-        assert job["strategy"]["fail-fast"] is False, name
+        # Each platform is a job of its own, so a failed one leaves the others alone.
         for step in job["steps"]:
             retention = step.get("with", {}).get("retention-days")
             assert retention is None, (name, step.get("name"))
@@ -101,13 +105,22 @@ def test_every_platform_is_required_and_nothing_leaves_an_incomplete_run() -> No
         needs = [needs] if isinstance(needs, str) else needs
         return "verify-release-set" in needs or any(map(reaches, needs))
 
-    # Only these jobs send anything out of the run. A plain condition keeps the
-    # rule that a failed need skips the job.
-    for name in ("server-image", "server-manifest", "candidate-set", "github-release"):
+    # No image goes to a registry: only the frozen sets and the draft need every file.
+    for name in ("candidate-set", "follow-set", "github-release"):
         assert reaches(name), name
-    for name in ("server-image", "server-manifest", "github-release"):
-        condition = jobs[name].get("if", "")
-        assert "always()" not in condition and "cancelled()" not in condition, name
+    # Each of these jobs names the results it stands on. A failed one skips it.
+    for name, results in {
+        "server-image": ["build-linux"],
+        "server-manifest": ["server-image", "release-fixed-point"],
+        "candidate-set": ["verify-release-set", "server-manifest"],
+        "follow-set": ["candidate-set", "build-macos", "build-sdist"],
+        "github-release": ["candidate-set", "method-codec", "symbols-gate"],
+    }.items():
+        for needed in results:
+            condition = f"needs.{needed}.result == 'success'"
+            assert condition in jobs[name]["if"], (name, needed)
+            assert needed in jobs[name]["needs"], (name, needed)
+        assert "always()" not in jobs[name]["if"], name
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R070.3")
@@ -156,7 +169,13 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     # failed leg skips every downstream check but cannot skip this one, and it
     # runs on tags and dispatches alike (3.3.4/3.3.5 shipped partial sets).
     guard = WORKFLOW["jobs"]["verify-release-set"]
-    assert guard["needs"] == ["build", "build-x86", "build-sdist"]
+    assert guard["needs"] == [
+        "guard",
+        "build",
+        "build-linux",
+        "build-x86",
+        "build-sdist",
+    ]
     assert guard["if"].startswith("!cancelled()")
     assert "workflow_dispatch" in guard["if"]
     staged = [
@@ -178,8 +197,10 @@ def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absen
     assert "publish-sdist" not in WORKFLOW["jobs"]
     assert set(WORKFLOW["jobs"]["candidate-set"]["needs"]) == {
         "build",
+        "build-linux",
         "build-x86",
         "build-sdist",
+        "verify-release-set",
         "release-fixed-point",
         "server-manifest",
     }
