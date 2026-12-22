@@ -1,6 +1,7 @@
 use super::*;
 
 use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_server_api_knob_config::{read_scope::UnitReads, row_sight::RowReads};
 
 /// Intelligent overload backstop for the `GetNodes` full-graph dump
 /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation). Given the graph's node `count` and the configured `cap`,
@@ -42,13 +43,14 @@ pub(super) fn handle_get_node_properties_batch(
             ),
         );
     }
-    let units = medulla_server_api_knob_config::read_scope::UnitReads::new(core, read_authority);
+    let rows = RowReads::new(core, read_authority);
+    let units = UnitReads::new(&rows);
     let mut out: Vec<(&str, Option<medulla_types::types::PropertyBlob>)> =
         Vec::with_capacity(node_ids.len());
     for id in node_ids {
         let props = match core.get_node_properties_checked(id) {
             Ok(props) => props
-                .and_then(|props| read_authority.readable_row(core, id, props))
+                .and_then(|props| rows.readable(id, props))
                 .filter(|props| units.check(id, props).is_ok()),
             Err(error) => return durable_read_unavailable(req_id, &error),
         };
@@ -144,17 +146,16 @@ pub(super) fn handle_get_node_properties(
     read_authority: &GraphReadAuthority,
     node_id: &str,
 ) -> Response {
+    let rows = RowReads::new(core, read_authority);
     let props = match core.get_node_properties_checked(node_id) {
-        Ok(props) => props.and_then(|props| read_authority.readable_row(core, node_id, props)),
+        Ok(props) => props.and_then(|props| rows.readable(node_id, props)),
         Err(error) => return durable_read_unavailable(req_id, &error),
     };
     // MEDULLA-IDENTITY-R023.4: a unit another principal keeps to itself is absent above, like
     // every row the caller may not see. Of the units it may see, a superseded version refuses
     // with the unit id only.
     if let Some(blob) = props.as_ref() {
-        let units =
-            medulla_server_api_knob_config::read_scope::UnitReads::new(core, read_authority);
-        if let Err(refusal) = units.check(node_id, blob) {
+        if let Err(refusal) = UnitReads::new(&rows).check(node_id, blob) {
             return Response::err(req_id, refusal.to_string());
         }
     }

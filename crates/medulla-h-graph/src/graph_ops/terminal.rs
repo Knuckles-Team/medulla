@@ -152,10 +152,9 @@ pub async fn try_handle(
             );
         }
         Method::HasNodesBatch { node_ids } if node_ids.len() <= MAX_BATCH_IDS => {
-            let out: Vec<bool> = node_ids
-                .iter()
-                .map(|id| read_authority.row_exists(&core, id))
-                .collect();
+            let rows =
+                medulla_server_api_knob_config::row_sight::RowReads::new(&core, read_authority);
+            let out: Vec<bool> = node_ids.iter().map(|id| rows.exists(id)).collect();
             return Response::ok(
                 req_id,
                 ResultPayload::of_ref::<

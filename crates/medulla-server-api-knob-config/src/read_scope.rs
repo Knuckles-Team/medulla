@@ -27,6 +27,7 @@ use {
 };
 
 use crate::carrier::GraphReadAuthority;
+use crate::row_sight::RowReads;
 
 pub use medulla_graph_core::rls::{MARKINGS_KEY, MARKING_SCOPE_PREFIX, REDACTED_KEY};
 use medulla_isolation::isolation::principal_rows::{
@@ -424,8 +425,7 @@ pub fn scope_view(
 /// depends on the others (a newer version supersedes one), so the first unit reads the unit rows
 /// of the graph, and nothing else of it; every later one of the same read uses that answer.
 pub struct UnitReads<'a> {
-    core: &'a GraphCore,
-    authority: &'a GraphReadAuthority,
+    reads: &'a RowReads<'a>,
     caller: ReadCaller,
     units: OnceCell<UnitRows>,
 }
@@ -437,12 +437,12 @@ struct UnitRows {
 }
 
 impl UnitRows {
-    fn read(core: &GraphCore, authority: &GraphReadAuthority, caller: &ReadCaller) -> Self {
+    fn read(reads: &RowReads<'_>, caller: &ReadCaller) -> Self {
         let rows: BTreeMap<String, Vec<u8>> =
-            crate::rights_rows::rows_of_label(core, KNOWLEDGE_UNIT_LABEL)
+            crate::rights_rows::rows_of_label(reads.core, KNOWLEDGE_UNIT_LABEL)
                 .into_iter()
                 .filter_map(|(id, blob)| {
-                    let read = authority.readable_row(core, &id, blob)?;
+                    let read = reads.readable(&id, blob)?;
                     Some((id, read))
                 })
                 .collect();
@@ -471,12 +471,11 @@ impl UnitRows {
 }
 
 impl<'a> UnitReads<'a> {
-    /// The check for one read of `core`.
-    pub fn new(core: &'a GraphCore, authority: &'a GraphReadAuthority) -> Self {
+    /// The check for the rows of `reads`.
+    pub fn new(reads: &'a RowReads<'a>) -> Self {
         Self {
-            core,
-            authority,
-            caller: ReadCaller::from_authority(Some(authority), ""),
+            reads,
+            caller: ReadCaller::from_authority(Some(reads.authority), ""),
             units: OnceCell::new(),
         }
     }
@@ -491,7 +490,7 @@ impl<'a> UnitReads<'a> {
         };
         let units = self
             .units
-            .get_or_init(|| UnitRows::read(self.core, self.authority, &self.caller));
+            .get_or_init(|| UnitRows::read(self.reads, &self.caller));
         if units.hides(id, blob, map, &self.caller) {
             Err(UnitOutOfScope(id.to_owned()))
         } else {
@@ -634,7 +633,7 @@ mod tests {
             &medulla_isolation::isolation::IsolationLayer::new(),
         )
         .unwrap();
-        let refused = UnitReads::new(&core, &reader)
+        let refused = UnitReads::new(&RowReads::new(&core, &reader))
             .check("private", &blob)
             .unwrap_err();
         assert_eq!(refused.to_string(), "UNIT_OUT_OF_SCOPE: private");

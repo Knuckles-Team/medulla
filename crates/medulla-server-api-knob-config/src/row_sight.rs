@@ -60,32 +60,7 @@ impl GraphReadAuthority {
     /// rows that hold rights (tenant links, source groups, stewardships) are read from it only
     /// when this row asks for them.
     pub fn row_sight(&self, core: &GraphCore, id: &str, blob: &[u8]) -> RowSight {
-        if let Some(piece) = piece_of(blob) {
-            let open = piece.document_id().is_some_and(|document| {
-                core.get_node_properties(document).is_some_and(|row| {
-                    piece.is_current(&row) && self.row_sight(core, document, &row) == RowSight::Full
-                })
-            });
-            return if open {
-                RowSight::Full
-            } else {
-                RowSight::Hidden
-            };
-        }
-        if !self.row_admitted(core, id, blob) {
-            return RowSight::Hidden;
-        }
-        missing_markings(blob, &self.held_markings()).map_or(RowSight::Full, RowSight::IdOnly)
-    }
-
-    /// The content of the row `id` as the request reads it: the row, the notice that its content
-    /// is withheld, or `None` as for an absent row.
-    pub fn readable_row(&self, core: &GraphCore, id: &str, blob: Vec<u8>) -> Option<Vec<u8>> {
-        match self.row_sight(core, id, &blob) {
-            RowSight::Full => Some(blob),
-            RowSight::IdOnly(withheld) => Some(withheld.notice()),
-            RowSight::Hidden => None,
-        }
+        RowReads::new(core, self).sight(id, blob)
     }
 
     /// The millisecond from which time alone changes what a request sees of the row stored as
@@ -102,6 +77,71 @@ impl GraphReadAuthority {
     /// does not hold, and keep of its edges only what says how the two rows are related.
     pub(crate) fn withhold_marked_rows(&self, view: &mut GraphView) {
         withhold_marked_rows(view, &self.held_markings());
+    }
+}
+
+/// The rows one request reads by their ids. The rows that hold rights are read from the graph once,
+/// with the first row that asks for them, and count for every later row of the same request.
+pub struct RowReads<'a> {
+    pub(crate) core: &'a GraphCore,
+    pub(crate) authority: &'a GraphReadAuthority,
+    rights: crate::rights_rows::Rights,
+}
+
+impl<'a> RowReads<'a> {
+    /// The rows of `core`, the complete graph, as `authority` reads them.
+    pub fn new(core: &'a GraphCore, authority: &'a GraphReadAuthority) -> Self {
+        Self {
+            core,
+            authority,
+            rights: Default::default(),
+        }
+    }
+
+    /// [`GraphReadAuthority::row_sight`].
+    pub fn sight(&self, id: &str, blob: &[u8]) -> RowSight {
+        if let Some(piece) = piece_of(blob) {
+            let open = piece.document_id().is_some_and(|document| {
+                self.core.get_node_properties(document).is_some_and(|row| {
+                    piece.is_current(&row) && self.sight(document, &row) == RowSight::Full
+                })
+            });
+            return if open {
+                RowSight::Full
+            } else {
+                RowSight::Hidden
+            };
+        }
+        let authority = self.authority;
+        if !authority.row_admitted(self.core, &self.rights, id, blob) {
+            return RowSight::Hidden;
+        }
+        missing_markings(blob, &authority.held_markings()).map_or(RowSight::Full, RowSight::IdOnly)
+    }
+
+    /// The content of the row `id` as the request reads it: the row, the notice that its content
+    /// is withheld, or `None` as for an absent row.
+    pub fn readable(&self, id: &str, blob: Vec<u8>) -> Option<Vec<u8>> {
+        match self.sight(id, &blob) {
+            RowSight::Full => Some(blob),
+            RowSight::IdOnly(withheld) => Some(withheld.notice()),
+            RowSight::Hidden => None,
+        }
+    }
+
+    /// Whether the row `id` is there for the caller ([`GraphReadAuthority::row_exists`]).
+    pub fn exists(&self, id: &str) -> bool {
+        self.sight_of(id)
+            .is_some_and(|sight| sight != RowSight::Hidden)
+    }
+
+    /// What the caller sees of the row `id`; `None` when the graph has none. A row without
+    /// properties holds no content and is judged as the bulk filter judges it.
+    pub(crate) fn sight_of(&self, id: &str) -> Option<RowSight> {
+        if let Some(blob) = self.core.get_node_properties(id) {
+            return Some(self.sight(id, &blob));
+        }
+        self.core.has_node(id).then_some(RowSight::Full)
     }
 }
 
