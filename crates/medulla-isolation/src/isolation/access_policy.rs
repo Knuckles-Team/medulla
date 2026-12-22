@@ -353,6 +353,22 @@ impl IsolationLayer {
             .any(|grant| super::grant_admits(grant, agent_id, teams))
     }
 
+    /// Whether `agent_id` may save over the memory document whose head has `visibility`: its
+    /// owner, `System`, or a member of a team the document names. Every other reader only reads
+    /// it (MEDULLA-DURABLE-KERNEL-R085.12).
+    #[cfg(feature = "security")]
+    pub fn may_save_document(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
+        let teams: Vec<String> = visibility
+            .grants
+            .iter()
+            .filter(|grant| grant.starts_with(super::TEAM_GRANT_PREFIX))
+            .cloned()
+            .collect();
+        self.is_system(agent_id)
+            || visibility.owner.as_deref() == Some(agent_id)
+            || self.grants_admit(agent_id, &teams)
+    }
+
     fn is_manager_of(&self, agent_id: &str, subordinate_id: &str) -> bool {
         self.agents.get(agent_id).is_some_and(|identity| {
             matches!(

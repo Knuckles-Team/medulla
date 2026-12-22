@@ -15,8 +15,8 @@ use crate::violation_rows::{is_record, ViolationLog};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
 use medulla_graph_core::rls::{
-    markings_of_scopes, required_markings, source_access, RequiredMarkings, MARKINGS_KEY,
-    SOURCE_ACCESS_MARKINGS_KEY,
+    markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
+    MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
 };
 use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
@@ -43,19 +43,6 @@ const USAGE_COUNTER_PREFIX: &str = "memory-quota:";
 
 /// The id prefix of the marker node every RDF load writes; the graph name follows it.
 const GRAPH_MARKER_PREFIX: &str = "__named_graph__:";
-
-/// The keys of a stored row that say whose it is and who may read it. A statement in a language
-/// that has no word for them leaves them as they are.
-const HELD_KEYS: [&str; 8] = [
-    "_owner_id",
-    "_owner",
-    "_shared_scope",
-    "_grants",
-    "_visibility",
-    NODE_TENANT_PROPERTY,
-    MARKINGS_KEY,
-    SOURCE_ACCESS_MARKINGS_KEY,
-];
 
 /// The rows of the engine itself a write may touch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

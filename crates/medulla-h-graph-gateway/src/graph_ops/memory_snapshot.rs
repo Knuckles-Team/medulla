@@ -36,6 +36,10 @@ use medulla_work_types::memory::{validate_search_state, MemoryError, SearchState
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 200;
 
+/// The answer to a save of a document its caller may only read.
+const READ_ONLY: &str = "ACCESS_DENIED: the document may be read but not saved: only its owner \
+                         and the team it is shared with save it";
+
 fn refuse(req_id: u64, code: MemorySyncRefusal) -> Response {
     Response::err(req_id, code.as_str())
 }
@@ -205,12 +209,13 @@ fn owned_by_its_writer(_authority: &GraphReadAuthority, _blob: &[u8]) -> Option<
     None
 }
 
-/// Refuse a sync of a document the caller may not read, before anything is compared or stored
+/// Refuse a sync of a document the caller may not read, and every sync but an observation of one
+/// the caller may read and not save, before anything is compared or stored
 /// (MEDULLA-DURABLE-KERNEL-R085.12). A save that expects no document answers
 /// `MEMSYNC_NAME_IN_USE`; every other action answers what it answers for a name nobody uses.
 /// Neither tells anything of the document. A stored head that does not decode is not an absent
 /// one: a caller who may read it gets a refusal that names the document.
-pub fn check_document_readable(
+pub fn check_document_rights(
     core: &GraphCore,
     authority: &GraphReadAuthority,
     request: &SyncRequest,
@@ -231,6 +236,11 @@ pub fn check_document_readable(
             } => MemorySyncRefusal::NameInUse,
             _ => MemorySyncRefusal::NotAvailable,
         });
+    }
+    let saves =
+        authority.may_save_document(&blob) || owned_by_its_writer(authority, &blob).is_some();
+    if !saves && !matches!(request.action, SyncAction::ObserveFile { .. }) {
+        return Err(READ_ONLY.to_string());
     }
     require_decodable(&blob, request)
 }
@@ -521,7 +531,7 @@ fn plan_acknowledge(
 
 /// Decide `request` against the stored rows and return the outcome with the rows
 /// it writes, bound to the pre-image it was decided against. A reply or refusal
-/// plans no row.
+/// plans no row. The rows of a stored document keep its owner, sharing and markings.
 /// `head_content_held` is the router's pre-commit CAS answer for the head's
 /// content: when it is false a standing reading is `Unavailable`
 /// (MEDULLA-DURABLE-KERNEL-R085.4, R875.1). `withheld` names the candidates that
@@ -624,6 +634,7 @@ pub fn decide_sync(
             withheld,
         ),
     };
+    let writes = store::with_stored_access(core, &request.doc_id, writes);
     (
         outcome,
         SnapshotPlan {
@@ -743,7 +754,8 @@ pub enum ContentChange {
 /// ran the receipt gate before it named `SyncMemorySnapshotStore`. The plan
 /// applies only over the pre-image it was decided against, so a head that moved
 /// between plan and commit answers `BUSY` and the router plans again. So does a
-/// document the caller may no longer read (MEDULLA-DURABLE-KERNEL-R085.12).
+/// document whose sharing changed, or that the caller may no longer read or save
+/// (MEDULLA-DURABLE-KERNEL-R085.12).
 pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -> Response {
     let Method::SyncMemorySnapshotStore {
         request,
@@ -758,14 +770,14 @@ pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -
     let doc = request.doc_id.clone();
     let snapshot = (**snapshot).clone();
     commit_gateway(ctx, plan, method, |core| {
-        let readable = match ctx.read_authority {
-            Some(authority) => check_document_readable(core, authority, request),
+        let permitted = match ctx.read_authority {
+            Some(authority) => check_document_rights(core, authority, request),
             None => core
                 .get_node_properties(&store::head_node_id(&request.doc_id))
                 .map_or(Ok(()), |blob| require_decodable(&blob, request)),
         }
         .is_ok();
-        if !readable || !store::plan_is_current(core, &doc, &snapshot) {
+        if !permitted || !store::plan_is_current(core, &doc, &snapshot) {
             return Err("BUSY: the memory snapshot moved between plan and commit".to_string());
         }
         store::apply_plan(core, &snapshot);

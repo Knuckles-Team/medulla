@@ -976,6 +976,20 @@ impl GraphReadAuthority {
         true
     }
 
+    /// Whether the caller may save over the memory document whose stored head is
+    /// `properties_msgpack` (MEDULLA-DURABLE-KERNEL-R085.12).
+    #[cfg(feature = "security")]
+    pub fn may_save_document(&self, properties_msgpack: &[u8]) -> bool {
+        self.isolation
+            .may_save_document(&self.actor, &row_visibility(properties_msgpack))
+    }
+
+    /// Without `security` every caller writes every document.
+    #[cfg(not(feature = "security"))]
+    pub fn may_save_document(&self, _properties_msgpack: &[u8]) -> bool {
+        true
+    }
+
     /// The source access gate of one row read by point (MEDULLA-IDENTITY-R706): a governed
     /// source record is visible only to a caller its access properties admit, decided in place
     /// of the row rules exactly as the bulk filter decides it. `None` when the row is not a
