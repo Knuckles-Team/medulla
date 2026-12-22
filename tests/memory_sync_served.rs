@@ -1036,6 +1036,26 @@ fn named(mut method: Method, doc: &str) -> Method {
     method
 }
 
+/// The open conflicts whose author is not known, as the engine's own identity counts them.
+#[cfg(all(feature = "security", feature = "cypher"))]
+async fn conflicts_without_author(state: &test_support::SharedState, id: u64) -> i64 {
+    let count = Method::CypherQuery {
+        query: "MATCH (c {label: 'MemoryCandidate'}) \
+                WHERE c.author IS NULL AND c.resolved = false RETURN count(c)"
+            .into(),
+        mode: medulla_protocol_types::protocol::CypherMode::Read,
+        view: None,
+    };
+    let answer = send_as(state, "root", id, GRAPH, count).await;
+    let Some(ResultPayload::Raw(bytes)) = answer.result else {
+        panic!("not rows: {answer:?}");
+    };
+    let rows: medulla_protocol_types_result_contract::support_01::QueryResult =
+        rmp_serde::from_slice(&bytes).unwrap();
+    let cells: Vec<serde_json::Value> = rmp_serde::from_slice(&rows.rows[0]).unwrap();
+    cells[0].as_i64().expect("a count")
+}
+
 /// One request of every kind that is not a first save.
 #[cfg(feature = "security")]
 fn later_requests() -> [(&'static str, Method); 5] {
@@ -1209,6 +1229,9 @@ async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
         panic!("a reader's competing save is retained: {rival:?}");
     };
     assert_eq!(candidate_revision, 3);
+    // Only the row of the earlier version has no author; each new conflict names its own.
+    #[cfg(feature = "cypher")]
+    assert_eq!(conflicts_without_author(&state, 60).await, 1);
     let take = SyncAction::Resolve {
         candidate_revision,
         expected_head_revision: 1,
