@@ -17,9 +17,6 @@ pub(crate) async fn handle_txn_uql(
         req_id,
         txn_id: &txn_id,
         read_authority: ctx.read_authority,
-        caller: ctx.caller,
-        #[cfg(feature = "security")]
-        rls: ctx.rls,
     };
     let (stmt, binding) = match bind_served_statement(req_id, &text, &params, ctx.now_secs) {
         Ok(bound) => bound,

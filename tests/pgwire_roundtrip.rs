@@ -2440,6 +2440,134 @@ async fn a_sql_transaction_changes_only_what_its_login_may() {
     assert_eq!(own["_owner_id"], "rls-a");
 }
 
+/// The rows (column names and values) and the row counts that `statements` answer inside one
+/// transaction that is rolled back, or the first error.
+async fn read_in_transaction(
+    client: &tokio_postgres::Client,
+    statements: &[&str],
+) -> Result<Vec<String>, String> {
+    client.simple_query("BEGIN").await.expect("BEGIN");
+    let mut seen = Vec::new();
+    let mut failure = None;
+    for text in statements {
+        match client.simple_query(text).await {
+            Ok(messages) => seen.extend(messages.iter().filter_map(|message| match message {
+                tokio_postgres::SimpleQueryMessage::Row(row) => {
+                    let cells = row.columns().iter().enumerate();
+                    let cells =
+                        cells.map(|(at, column)| format!("{}={:?}", column.name(), row.get(at)));
+                    Some(cells.collect::<Vec<_>>().join(" "))
+                }
+                tokio_postgres::SimpleQueryMessage::CommandComplete(rows) => {
+                    Some(format!("{rows} rows"))
+                }
+                _ => None,
+            })),
+            Err(error) => {
+                failure = Some(error_chain(&error));
+                break;
+            }
+        }
+    }
+    client.simple_query("ROLLBACK").await.expect("ROLLBACK");
+    failure.map_or(Ok(seen), Err)
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+// spec: MEDULLA-IDENTITY-R727.1
+/// Rows, counts, column names and links that a statement of a SQL transaction answers come from
+/// the rows its login may read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sql_transaction_answers_only_from_the_rows_of_its_login() {
+    const THEIRS: &str = "note-rls-b";
+    const OWN: &str = "note-rls-a";
+    let state = login_state_over(&["rls-a", "rls-b"], default_persistence());
+    let addr = spawn_listener_mode(state.clone(), pgwire::PgWireAuthMode::Scram).await;
+    register_password_login(&state, "bi-rls-a", "rls-a", common::TEST_TENANT).await;
+    let client = connect_scram(&addr, "bi-rls-a", LOGIN_PASSWORD, "__commons__")
+        .await
+        .expect("wire login");
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    let pack = |row: serde_json::Value| rmp_serde::to_vec_named(&row).unwrap();
+    for (id, owner, column) in [
+        (THEIRS, "rls-b", "their_column"),
+        (OWN, "rls-a", "own_column"),
+    ] {
+        let row = serde_json::json!({
+            "type": "Note", "_visibility": "private", "_owner": owner, column: "text",
+        });
+        core.add_node(id.into(), pack(row));
+    }
+    let link = pack(serde_json::json!({"relationship": "ABOUT"}));
+    core.add_edge(THEIRS.into(), OWN.into(), link).unwrap();
+    let foreign = serde_json::json!({
+        "type": "Note", "tenant": "tenant-other", "_shared_scope": "org",
+    });
+    core.add_node("note-foreign".into(), pack(foreign));
+
+    let own = read_in_transaction(
+        &client,
+        &["UPDATE nodes SET type = 'Seen' WHERE type = 'Note' RETURNING *"],
+    )
+    .await
+    .unwrap();
+    assert!(
+        own[0].contains(OWN) && own[0].contains("own_column"),
+        "{own:?}"
+    );
+    let own = own.join("; ");
+    for hidden in [THEIRS, "their_column", "note-foreign"] {
+        assert!(!own.contains(hidden), "{hidden}: {own}");
+    }
+
+    // The description of a prepared statement names the same columns.
+    let described = client
+        .prepare("UPDATE nodes SET type = 'Seen' WHERE id = $1 RETURNING *")
+        .await
+        .expect("prepare");
+    let described: Vec<_> = described
+        .columns()
+        .iter()
+        .map(|column| column.name())
+        .collect();
+    assert!(described.contains(&"own_column"), "{described:?}");
+    assert!(!described.contains(&"their_column"), "{described:?}");
+
+    let insert = "INSERT INTO nodes (id, type, _shared_scope) VALUES ('{id}', 'Note', 'org')";
+    for statements in [
+        vec!["UPDATE nodes SET type = 'Seen' WHERE id = '{id}' RETURNING *"],
+        vec!["DELETE FROM nodes WHERE id = '{id}' RETURNING *"],
+        vec!["DELETE FROM nodes WHERE id = '{id}'"],
+        vec!["SELECT * FROM nodes ORDER BY id"],
+        vec!["SELECT count(*) FROM nodes WHERE id = '{id}'"],
+        vec!["UQL MATCH (:Note)"],
+        vec![insert, "SELECT count(*) FROM edges"],
+    ] {
+        let run = |id: &str| {
+            let statements: Vec<_> = statements
+                .iter()
+                .map(|text| text.replace("{id}", id))
+                .collect();
+            let client = &client;
+            async move {
+                let statements: Vec<_> = statements.iter().map(String::as_str).collect();
+                read_in_transaction(client, &statements).await
+            }
+        };
+        let theirs = run(THEIRS).await;
+        assert!(theirs.is_ok(), "{statements:?}: {theirs:?}");
+        assert_eq!(theirs, run("note-none").await, "{statements:?}");
+        let text = theirs.unwrap().join("; ");
+        assert!(
+            !text.contains(THEIRS) && !text.contains("note-foreign"),
+            "{text}"
+        );
+    }
+}
+
 // spec: MEDULLA-ENGINE-PARITY-R007.2
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn wire_login_of_another_tenant_refuses_plan_scope_unverified() {

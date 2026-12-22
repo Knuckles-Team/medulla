@@ -1950,14 +1950,32 @@ impl WireSession {
             })
     }
 
-    #[cfg(feature = "security")]
-    async fn filter_view_for_verified_actor(
+    /// The rows of `core` the verified actor may read, with the uncommitted writes `overlay` lays
+    /// over them inside an open transaction.
+    async fn readable_view(
         &self,
-        view: &mut medulla_graph_core::graph::GraphView,
-    ) -> WireResult<()> {
-        let actor = self.verified_actor()?;
-        self.state.read().await.isolation.filter_view(&actor, view);
-        Ok(())
+        core: &medulla_graph_core::graph::GraphCore,
+        overlay: Option<impl FnOnce(&mut medulla_graph_core::graph::GraphView)>,
+    ) -> WireResult<medulla_graph_core::graph::GraphView> {
+        self.verified_actor()?;
+        let mut view = core.analysis_snapshot();
+        #[cfg(feature = "security")]
+        {
+            let carrier = self.carrier_authority()?;
+            let state = self.state.read().await;
+            let narrow = carrier.row_filter(&state.isolation, &view);
+            match overlay {
+                Some(overlay) => medulla_server_api_knob_config::read_scope::overlay_own_writes(
+                    &mut view, narrow, overlay,
+                ),
+                None => narrow(&mut view),
+            }
+        }
+        #[cfg(not(feature = "security"))]
+        if let Some(overlay) = overlay {
+            overlay(&mut view);
+        }
+        Ok(view)
     }
 
     /// The verified carrier authority plus the configured persistence directory —
@@ -2383,18 +2401,18 @@ impl WireSession {
             medulla_sql::sql::require_single_read(&sql).map_err(user_err)?;
         }
         let core = self.graph_core(graph).await?;
-        let mut snap = core.analysis_snapshot();
         let in_txn = self.in_txn();
         // CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned — read-your-own-writes: overlay this connection's buffered
         // graph-node ops onto the snapshot so a SELECT (or a candidate-id / RETURNING
         // read) issued INSIDE an open transaction observes the transaction's own
         // uncommitted inserts/updates/deletes. Off-txn reads are byte-for-byte
         // unchanged (the buffer is empty).
-        if in_txn {
-            self.apply_node_buffer(&mut snap);
-        }
-        #[cfg(feature = "security")]
-        self.filter_view_for_verified_actor(&mut snap).await?;
+        let snap = self
+            .readable_view(
+                &core,
+                in_txn.then_some(|view: &mut _| self.apply_node_buffer(view)),
+            )
+            .await?;
         // CONCEPT:NE-046 (MEDULLA-WIRE-CATALOG) / CONCEPT:MEDULLA-KG.query.register-user-tables-alongside —
         // register the CALLER'S AUTHORIZED user tables alongside the graph
         // projection so a SELECT can read a user table, JOIN it to `nodes`/`edges`,
@@ -2505,11 +2523,8 @@ impl WireSession {
         graph: &str,
     ) -> WireResult<medulla_graph_core::graph::GraphView> {
         let core = self.graph_core(graph).await?;
-        let mut view = core.analysis_snapshot();
-        self.apply_node_buffer(&mut view);
-        #[cfg(feature = "security")]
-        self.filter_view_for_verified_actor(&mut view).await?;
-        Ok(view)
+        self.readable_view(&core, Some(|view: &mut _| self.apply_node_buffer(view)))
+            .await
     }
 
     /// Buffer the ordinary user-table statements whose complete write-set is
@@ -5149,12 +5164,13 @@ impl WireSession {
         &self,
         graph: &str,
     ) -> WireResult<std::collections::HashMap<String, PgColType>> {
-        let core = self.graph_core(graph).await?;
+        // The names and types of columns are data of the rows: only readable rows name them.
+        let view = self.overlaid_snapshot(graph).await?;
         let mut map: std::collections::HashMap<String, PgColType> =
             std::collections::HashMap::new();
         map.insert("id".to_string(), PgColType::Text);
-        for (_, blob) in core.get_nodes() {
-            let Ok(obj) = medulla_types::msgpack::decode_property_object(&blob) else {
+        for blob in view.node_properties.values() {
+            let Ok(obj) = medulla_types::msgpack::decode_property_object(blob) else {
                 continue;
             };
             for (k, v) in obj {
@@ -5371,18 +5387,8 @@ impl WireSession {
             #[cfg(feature = "sparql")]
             XmodalStmt::SparqlConstruct(query) => {
                 let core = self.graph_core(graph).await?;
-                let mut view = core.analysis_snapshot();
-                #[cfg(feature = "security")]
-                {
-                    let actor = self.actor().ok_or_else(|| {
-                        user_err("SPARQL transaction derivation requires an authenticated actor")
-                    })?;
-                    self.state
-                        .read()
-                        .await
-                        .isolation
-                        .filter_view(&actor, &mut view);
-                }
+                let committed = None::<fn(&mut medulla_graph_core::graph::GraphView)>;
+                let view = self.readable_view(&core, committed).await?;
                 let (methods, schema_refs) =
                     medulla_server_ops::api::query_txn::txn_support::construct_view_to_methods(
                         &view, &query,
@@ -5485,7 +5491,6 @@ impl WireSession {
                 None
             };
         let core = self.graph_core(graph).await?;
-        let mut view = core.analysis_snapshot();
         let (overlay_methods, vectors) = if in_txn {
             let mut methods = Self::node_ops_to_methods(&self.graph_txn.lock().ops)?;
             let xmodal = self.xmodal.lock();
@@ -5506,12 +5511,13 @@ impl WireSession {
             }
             staged
         };
-        medulla_server_ops::api::query_txn::query_support::overlay_write_set(
-            &mut view,
-            &overlay_methods,
-        );
-        #[cfg(feature = "security")]
-        self.filter_view_for_verified_actor(&mut view).await?;
+        let overlay = |view: &mut _| {
+            medulla_server_ops::api::query_txn::query_support::overlay_write_set(
+                view,
+                &overlay_methods,
+            )
+        };
+        let view = self.readable_view(&core, in_txn.then_some(overlay)).await?;
         #[cfg(feature = "tsdb")]
         let tsdb = self.state.read().await.tsdb_store.clone();
         #[cfg(feature = "tsdb")]

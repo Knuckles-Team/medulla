@@ -641,6 +641,26 @@ async fn a_graphql_mutation_changes_only_what_its_caller_may() {
         );
         assert_eq!(core.get_node_properties("theirs"), before, "{mutation}");
     }
+
+    // Inside an open transaction a query and a derived write read the rows of the caller.
+    let begun = gql_as(&state, "gql-a", "mutation { beginTransaction { txnId } }").await;
+    let begun = begun.unwrap();
+    let txn = begun["beginTransaction"]["txnId"].as_str().unwrap();
+    let notes = format!(
+        "mutation {{ unifiedQuery(txnId: \"{txn}\", uql: \"MATCH (:Note)\") {{ rows {{ id }} }} }}"
+    );
+    let construct = format!(
+        "mutation {{ sparqlConstruct(txnId: \"{txn}\", query: \"CONSTRUCT {{ ?s <urn:copy> ?o }} WHERE {{ ?s ?p ?o }}\") {{ staged }} }}"
+    );
+    let seen = gql_as(&state, "gql-a", &notes).await.unwrap().to_string();
+    assert!(seen.contains("mine") && !seen.contains("theirs"), "{seen}");
+    gql_as(&state, "gql-a", &construct).await.unwrap();
+    let again = gql_as(&state, "gql-a", &notes).await.unwrap().to_string();
+    assert!(
+        again.contains("mine") && !again.contains("theirs"),
+        "{again}"
+    );
+
     let create = "mutation { createNode(label: \"Note\", id: \"created\", props: {}) { id } }";
     gql_as(&state, "gql-a", create).await.unwrap();
     let created = core.get_node_properties("created").expect("the own row");

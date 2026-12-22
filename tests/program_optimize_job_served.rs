@@ -74,9 +74,8 @@ async fn every_published_row_reads_back(state: &test_support::SharedState, revis
     };
     let snapshot = core.snapshot();
     let mut read = std::collections::BTreeSet::new();
-    for id in snapshot.node_properties.keys() {
-        let blob = core.get_node_properties(id).expect("a listed row");
-        let row = medulla_types::msgpack::decode_property_value(&blob).expect("a property map");
+    for (_, blob) in &snapshot.nodes {
+        let row = medulla_types::msgpack::decode_property_value(blob).expect("a property map");
         if row["_owner"] != medulla_test_agent() {
             continue;
         }

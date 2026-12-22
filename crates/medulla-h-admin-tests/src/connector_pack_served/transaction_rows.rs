@@ -34,6 +34,11 @@ fn add(id: &str, row: Value) -> Method {
 
 /// Two members of one tenant, each with a private row.
 async fn seeded(served: &Served) {
+    seeded_with(served, &[(MEMBER, PRIVATE), (SECOND_MEMBER, MINE)]).await;
+}
+
+/// A graph that holds one private row for each writer and id of `rows`.
+async fn seeded_with(served: &Served, rows: &[(&str, &str)]) {
     register(served, MEMBER, vec![member_role()]).await;
     register(served, SECOND_MEMBER, vec![member_role()]).await;
     let create = Method::CreateGraph {
@@ -41,7 +46,7 @@ async fn seeded(served: &Served) {
         graph_type: GraphType::Tenant,
     };
     accepted("create", &served.call("create", create).await);
-    for (agent, id) in [(MEMBER, PRIVATE), (SECOND_MEMBER, MINE)] {
+    for (agent, id) in rows.iter().copied() {
         let row = json!({"type": "Note", "_shared_scope": "private", "text": id});
         let written = direct(served, agent, &format!("seed:{id}"), add(id, row)).await;
         accepted(id, &written);
@@ -52,9 +57,11 @@ fn accepted(label: &str, response: &Response) {
     assert!(response.error.is_none(), "{label}: {response:?}");
 }
 
+/// An idempotency key holds no space, so the ones of `key` are replaced.
 async fn direct(served: &Served, agent: &str, key: &str, method: Method) -> Response {
+    let key = key.replace(' ', "-");
     served
-        .call_as_on(&tenant_graph(), agent, SCOPES, key, method)
+        .call_as_on(&tenant_graph(), agent, SCOPES, &key, method)
         .await
 }
 
@@ -85,7 +92,7 @@ async fn transact(
     }
     let commit = Method::Commit {
         txn_id,
-        idempotency_key: Some(key.to_string()),
+        idempotency_key: Some(key.replace(' ', "-")),
     };
     direct(served, agent, &format!("{key}:commit"), commit).await
 }
@@ -421,4 +428,97 @@ async fn a_session_commit_takes_no_row_of_another_member() {
     assert!(!core.has_node("forged"));
     let own = core.get_node_properties("own").expect("the own row");
     assert_eq!(unpack(&own)["_owner_id"], SECOND_MEMBER);
+}
+
+/// What a plan write-back and a belief anchored at `anchor` answer to the second member, in a
+/// graph that holds `rows`.
+async fn derived_from(anchor: &str, rows: &[(&str, &str)]) -> Vec<Response> {
+    let served = Served::new();
+    served.with_sealed_graph_persistence().await;
+    seeded_with(&served, rows).await;
+    let begin = Method::BeginTxn {
+        graph: Some(tenant_graph()),
+        isolation: None,
+    };
+    let begun = direct(&served, SECOND_MEMBER, "derive:begin", begin).await;
+    let Some(ResultPayload::String(txn)) = begun.result else {
+        panic!("{begun:?}");
+    };
+    let notes = medulla_query_types::wire::Op::Scan {
+        label: "Note".into(),
+    };
+    let writeback = Method::TxnPlanWriteback {
+        txn_id: txn.clone(),
+        plan: medulla_query_types::wire::Plan::new(vec![notes]),
+        anchor_id: anchor.to_string(),
+        relationship: "ABOUT".into(),
+        graph: None,
+    };
+    let belief = Method::TxnMaterializeBelief {
+        txn_id: txn,
+        node_id: anchor.to_string(),
+        graph: None,
+    };
+    vec![
+        direct(&served, SECOND_MEMBER, "derive:plan", writeback).await,
+        direct(&served, SECOND_MEMBER, "derive:belief", belief).await,
+    ]
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+/// A derived write anchored at a row the caller may not read answers as in a graph without it.
+#[tokio::test]
+async fn a_derived_write_answers_for_an_unreadable_anchor_as_for_a_missing_one() {
+    let own = (SECOND_MEMBER, MINE);
+    for answer in derived_from(MINE, &[own]).await {
+        accepted("own anchor", &answer);
+    }
+    let hidden = derived_from(PRIVATE, &[(MEMBER, PRIVATE), own]).await;
+    let missing = derived_from(PRIVATE, &[own]).await;
+    for (hidden, missing) in hidden.into_iter().zip(missing) {
+        assert_eq!(missing.error.as_deref(), Some("NODE_NOT_FOUND"));
+        assert_eq!(
+            (hidden.error, hidden.error_detail),
+            (missing.error, missing.error_detail)
+        );
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+/// A read inside an open transaction sees the rows its caller may read.
+#[tokio::test]
+async fn an_open_transaction_reads_only_the_rows_of_its_caller() {
+    let served = Served::new();
+    served.with_sealed_graph_persistence().await;
+    seeded(&served).await;
+    let begin = Method::BeginTxn {
+        graph: Some(tenant_graph()),
+        isolation: None,
+    };
+    let begun = direct(&served, SECOND_MEMBER, "read:begin", begin).await;
+    let Some(ResultPayload::String(txn)) = begun.result else {
+        panic!("{begun:?}");
+    };
+    let calls = std::sync::atomic::AtomicU64::new(0);
+    let send = |method: Method| {
+        let call = calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let served = &served;
+        async move { direct(served, SECOND_MEMBER, &format!("read:{call}"), method).await }
+    };
+    let notes = || Method::TxnUql {
+        txn_id: txn.clone(),
+        text: "MATCH (:Note)".into(),
+        params: Default::default(),
+    };
+    let ids = |answer: &Response| medulla_server::decode_uql_ids(answer);
+
+    assert_eq!(ids(&send(notes()).await), [MINE]);
+
+    // A row laid over a hidden one shows nothing, neither itself nor what the hidden one holds.
+    let shared = json!({"type": "Note", "_shared_scope": "org"});
+    accepted("own", &send(node(&txn, "staged", shared.clone())).await);
+    accepted("over", &send(node(&txn, PRIVATE, shared)).await);
+    let mut seen = ids(&send(notes()).await);
+    seen.sort();
+    assert_eq!(seen, [MINE, "staged"]);
 }

@@ -263,6 +263,26 @@ impl CarrierAuthority {
         String::new()
     }
 
+    /// The row filter of a session of this carrier: the rule of [`GraphReadAuthority::filter_view`].
+    /// The tenants the session reaches are read from `complete`, the view before any row is hidden.
+    #[cfg(feature = "security")]
+    pub fn row_filter<'a>(
+        &'a self,
+        isolation: &'a IsolationLayer,
+        complete: &GraphView,
+    ) -> impl Fn(&mut GraphView) + 'a {
+        let tenant = self.log_owner().0;
+        let reach = (!isolation.is_system(&self.agent_id))
+            .then(|| crate::read_scope::tenant_reach(complete, tenant));
+        move |view: &mut GraphView| {
+            isolation.filter_view(&self.agent_id, view);
+            if let Some(reach) = reach.as_ref() {
+                let foreign = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
+                crate::read_scope::remove_nodes(view, &foreign);
+            }
+        }
+    }
+
     /// The verified identity actor, for the identity store's own check.
     #[cfg(feature = "security")]
     pub fn identity_actor(&self) -> &medulla_identity_core_types::identity::IdentityActor {
