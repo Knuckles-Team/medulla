@@ -198,3 +198,20 @@ fn two_workers_and_a_killed_one_deliver_every_row_once_and_in_order() {
         .unwrap_err();
     assert!(late.contains("STALE_OUTBOX_LEASE"), "{late}");
 }
+
+/// A sweep over one tenant's stream takes its whole limit in one claim; a sweep that several
+/// tenants share gives one claim a quarter (MEDULLA-DURABLE-KERNEL-R004.6).
+#[test]
+fn a_sweep_of_one_tenant_takes_its_whole_limit_in_one_claim() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner) = stream(&path, "incarnation:outbox:one-tenant", 12);
+    let mut alone = OutboxClaimBudget::one_tenant(8, 60_000, 10).unwrap();
+    let mut claim = |sweep: &mut OutboxClaimBudget| {
+        let outcome = fixture.mutations.outbox_claim(&owner, CONSUMER, sweep);
+        outcome.unwrap().claims.len()
+    };
+    assert_eq!(claim(&mut alone), 8);
+    assert_eq!(alone.remaining(), 0);
+    assert_eq!(claim(&mut budget(8, 10)), 2);
+}

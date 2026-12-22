@@ -40,6 +40,6 @@ impl AgentLibraryStore {
         owner_write.finish_owner()?;
         self.mutations
             .finish(&txn, &batch, None, 0, source_version)?;
-        self.mutations.commit(txn, &batch)
+        self.commit_batch(txn, &batch)
     }
 }

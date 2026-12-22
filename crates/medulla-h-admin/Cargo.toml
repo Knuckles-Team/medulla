@@ -26,6 +26,7 @@ medulla-persistence = { path = "../medulla-persistence" }
 medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-resource = { path = "../medulla-resource" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
