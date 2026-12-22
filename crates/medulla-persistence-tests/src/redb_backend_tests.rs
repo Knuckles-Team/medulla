@@ -934,6 +934,51 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A store of several files that was filled without a key refuses a new key, says what to do, and
+/// serves every row as before once the key is gone. Files without a graph stay free of the key too.
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R798.3
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_new_key_changes_nothing_in_a_store_of_several_files() {
+    let dir = tempfile::tempdir().expect("directory");
+    let dir_s = dir.path().to_string_lossy().to_string();
+    let without = at_rest(None, "warn");
+    let payload = props(serde_json::json!({"type": "Task", "n": 1}));
+    let backend =
+        RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 64, 4, &without).expect("open");
+    let write = Method::AddNode {
+        node_id: "a".into(),
+        properties_msgpack: payload.clone(),
+    };
+    backend.record_durable("g1", &write).await.expect("write");
+    assert_eq!(backend.close(), Ok(()));
+
+    let key = at_rest(Some("a-brand-new-key"), "warn");
+    let refusal = RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 64, 4, &key)
+        .err()
+        .expect("a new key is refused");
+    let remedy = format!(
+        "remove {} from the configuration",
+        medulla_kernel::crypto::ENCRYPTION_KEY_ENV
+    );
+    assert!(refusal.contains(&remedy), "{refusal}");
+    assert!(refusal.contains("Nothing was changed"), "{refusal}");
+
+    // A file that took the key would refuse to open without it.
+    let backend = RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 64, 4, &without)
+        .expect("the store opens without the key");
+    let state = new_state(Some(dir_s));
+    backend.load_all(&state).await.expect("load");
+    let core = {
+        let state = state.read().await;
+        state.registry.get("g1").map(|entry| entry.core.clone())
+    }
+    .expect("the graph is loaded");
+    assert_eq!(core.node_count(), 1);
+    assert_eq!(core.get_node_properties("a"), Some(payload));
+    assert_eq!(backend.close(), Ok(()));
+}
+
 /// BUG-PE-055 known-bad proof, direction 2: an ENCRYPTED store must not open with
 /// NO key at all.
 ///

@@ -24,7 +24,7 @@ services:
       # REQUIRED for a new volume — the data key of the store. Keep it: without it the data can not
       # be read. Media records need it, and it can not be added once the store holds data. For a
       # volume that was filled without a key, remove this line.
-      - MEDULLA_ENCRYPTION_KEY=${MEDULLA_ENCRYPTION_KEY:?set and keep a data key, e.g. openssl rand -hex 32}
+      - MEDULLA_ENCRYPTION_KEY=${MEDULLA_ENCRYPTION_KEY:?new installation - set a data key, e.g. openssl rand -hex 32, and keep a copy of it; volume filled without a key - remove this line}
       # This recipe publishes the RPC port on host loopback only. Routable
       # deployments must replace this compatibility acknowledgement with
       # GRAPH_SERVICE_TLS_CERT / _KEY (and optional _CLIENT_CA).
