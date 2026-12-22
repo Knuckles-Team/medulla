@@ -649,7 +649,7 @@ Planned test names do not claim passing results. Each path is the post-split loc
 - `MEDULLA-DURABLE-KERNEL-R086.12`: `crates/medulla-server-served-tests/src/split_tests/opening_wait_served_tests.rs::a_graph_that_opens_too_slowly_refuses_after_the_longest_wait` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.12`: `crates/medulla-server-served-tests/src/split_tests/opening_wait_served_tests.rs::waiting_calls_leave_the_places_of_other_graphs_free` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.12`: `crates/medulla-server-served-tests/src/split_tests/opening_wait_served_tests.rs::the_wait_ends_with_the_server_a_failed_load_and_a_refused_caller` (L3).
-- `MEDULLA-DURABLE-KERNEL-R086.12`: `tests/test_opening_wait_served.py::test_a_call_sent_once_is_answered_after_an_eviction` (L3).
+- `MEDULLA-DURABLE-KERNEL-R086.12`: `tests/test_opening_wait_served.py::test_a_write_sent_once_is_stored_once` (L3).
 - `MEDULLA-DURABLE-KERNEL-R095.1000`: Planned: `crates/medulla-work-types/src/agent_bus.rs::tests::participant_round_trips_and_bounds` (L1).
 - `MEDULLA-DURABLE-KERNEL-R095.1000`: Planned: `tests/agent_bus_served.rs::roster_survives_restart` (L3).
 - `MEDULLA-DURABLE-KERNEL-R095.1001`: Planned: `tests/agent_bus_served.rs::register_heartbeat_and_roster_mark_liveness` (L3).
