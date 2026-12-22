@@ -1440,6 +1440,10 @@ async fn spawn_federation_remote() -> (Arc<RwLock<ServerState>>, String) {
     build_unified_fixture(&remote).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let remote_addr = listener.local_addr().unwrap().to_string();
+    // The operator names the port of a remote engine (MEDULLA-FEDERATED-QUERY-R043.3).
+    medulla_server_api_knob_config::knob_config::install_remote_engine_ports(
+        std::collections::BTreeSet::from([listener.local_addr().unwrap().port()]),
+    );
     let remote_for_serve = remote.clone();
     tokio::spawn(async move {
         // UNBOUNDED accept loop: a by-name federation proof issues SEVERAL foreign

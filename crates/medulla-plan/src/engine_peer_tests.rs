@@ -174,6 +174,7 @@ fn write_response(stream: &mut TcpStream, response: &Response) {
 impl Peer {
     fn spawn(policy: Policy) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind peer");
+        allow_port_of(&listener);
         let endpoint = listener.local_addr().expect("peer address").to_string();
         let secret = policy.secret.clone();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -445,6 +446,12 @@ fn a_peer_without_the_capability_falls_back_to_the_bounded_base_statement() {
     );
 }
 
+/// Name the port of a test peer, as the operator does for a remote engine.
+fn allow_port_of(listener: &std::net::TcpListener) {
+    let port = listener.local_addr().expect("the peer's address").port();
+    medulla_catalog_source_types::remote_engine_ports::allow([port]);
+}
+
 mod engine_remote_tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -538,6 +545,7 @@ mod engine_remote_tests {
         use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        super::allow_port_of(&listener);
         let endpoint = listener.local_addr().unwrap().to_string();
         let (done, served_counts) = std::sync::mpsc::sync_channel(1);
         let ForeignSourceSpec::RemoteEngine {

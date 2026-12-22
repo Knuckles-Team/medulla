@@ -21,6 +21,11 @@ the source and the setting, and `Health` counts registered sources whose connect
   without TLS. `sslmode=prefer`, `sslmode=allow` and
   `sslmode=verify-ca` are refused. See
   [Certificates of SQL servers](docs/interfaces/connecting.md#sql-certificates).
+- **Remote engines: the operator names the ports.** Until now a remote engine source could name any
+  port of the host. Set `foreign.engine.allowed_ports` (environment:
+  `MEDULLA_FOREIGN_ENGINE_ALLOWED_PORTS`) to the ports of your engines, for example `7001,7002`.
+  Without it every remote engine is refused with `OUTBOUND_TARGET_DENIED`. See
+  [Ports of remote engines](docs/interfaces/connecting.md#remote-engine-ports).
 
 ---
 

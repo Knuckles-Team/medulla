@@ -466,6 +466,14 @@ file. A PostgreSQL address without a user means the user `postgres`. While `PGSS
 `PGSSLCERT`, `PGSSLKEY` or `PGOPTIONS` is set for the engine, it refuses PostgreSQL sources and
 names the variable.
 
+#### Ports of remote engines {#remote-engine-ports}
+
+Another engine is reached on this host only, where other services listen too. So the operator names
+the ports: `foreign.engine.allowed_ports`, or `MEDULLA_FOREIGN_ENGINE_ALLOWED_PORTS`, holds up to 64
+ports with `,` between them, for example `7001,7002`. The list is empty by default, and then no
+remote engine is reached. Every other port is refused with `OUTBOUND_TARGET_DENIED` before a
+connection is opened. A value that is no list of ports stops the start with `KNOB_INVALID`.
+
 #### Certificates of SQL servers {#sql-certificates}
 
 **The engine checks the certificate of every SQL server.** A server without TLS, or without a valid

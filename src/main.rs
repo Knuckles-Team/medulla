@@ -367,6 +367,19 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
             }
         }
     }
+    // MEDULLA-FEDERATED-QUERY-R043.3: the ports a remote engine may be reached on.
+    match medulla_server_api_knob_config::knob_config::load_remote_engine_ports(
+        &args.knob,
+        |name| std::env::var(name).ok(),
+    ) {
+        Ok(ports) => {
+            medulla_server_api_knob_config::knob_config::install_remote_engine_ports(ports)
+        }
+        Err(refusal) => {
+            eprintln!("error: {refusal}");
+            std::process::exit(2);
+        }
+    }
     // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
     for key in medulla_server_api_knob_config::knob_config::USAGE_TEXT_KEYS {
         match medulla_server_api_knob_config::knob_config::load_usage_text(
