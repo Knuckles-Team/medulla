@@ -1604,7 +1604,8 @@ mod tests {
     }
 
     /// The table of a time series has no owner, and the series belongs to one person. For
-    /// an ordinary reader it does not exist. An administrator reads it.
+    /// an ordinary reader it does not exist. The listener admits no token with `kg:admin`, the
+    /// one right that would show it.
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R039
     #[test]
     fn a_table_without_an_owner_is_hidden_from_every_ordinary_reader() {

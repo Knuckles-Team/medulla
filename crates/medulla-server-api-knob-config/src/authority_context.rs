@@ -1028,7 +1028,7 @@ mod job_context_tests {
 /// * an empty claim (missing entirely, or present but empty) denies —
 ///   a bearer's own issuer choosing to grant it nothing is not this
 ///   deployment's cue to grant it `kg:read`+`kg:write` anyway;
-/// * a claim containing ANY token outside `{kg:read, kg:write, kg:admin}` denies the
+/// * a claim containing ANY token outside `{kg:read, kg:write}` denies the
 ///   WHOLE bearer rather than silently dropping the unrecognized token and
 ///   granting whatever recognized remainder is left — an issuer minting a
 ///   scope this deployment does not understand needs a hard failure it can
@@ -1036,8 +1036,7 @@ mod job_context_tests {
 ///   posture).
 #[cfg(feature = "oidc")]
 pub fn iceberg_bearer_scopes(claimed: &HashSet<String>) -> Result<Vec<String>, String> {
-    // `kg:admin` reads the tables without an owner (MEDULLA-UNIFIED-DATA-PLANE-R039).
-    const RECOGNIZED: [&str; 3] = ["kg:read", "kg:write", "kg:admin"];
+    const RECOGNIZED: [&str; 2] = ["kg:read", "kg:write"];
     if claimed.is_empty() {
         return Err("scope claim is missing or empty".to_string());
     }
