@@ -52,7 +52,12 @@ pub struct SqlSourceCheckpointInspectionOptions {
     staging_root: PathBuf,
     max_bytes: u64,
     row_cipher: Option<Arc<dyn StoredRowCipher>>,
+    content_check: Option<ContentCheck>,
 }
+
+/// A check of the caller over the rows of the recovered scratch copy. Its refusal refuses the
+/// inspection.
+pub type ContentCheck = fn(&ReadTransaction) -> Result<(), String>;
 
 impl SqlSourceCheckpointInspectionOptions {
     pub fn new(staging_root: PathBuf, max_bytes: u64) -> Result<Self, String> {
@@ -61,7 +66,18 @@ impl SqlSourceCheckpointInspectionOptions {
             staging_root,
             max_bytes,
             row_cipher: None,
+            content_check: None,
         })
+    }
+
+    /// Also run `check` over the store's content before the upgrade is admitted.
+    pub fn with_content_check(mut self, check: ContentCheck) -> Self {
+        self.content_check = Some(check);
+        self
+    }
+
+    pub(super) fn check_content(&self, read: &ReadTransaction) -> Result<(), String> {
+        self.content_check.map_or(Ok(()), |check| check(read))
     }
 
     /// Supply the at-rest cipher that opens and re-seals sealed row values an upgrade rewrites
@@ -622,6 +638,16 @@ pub(crate) fn validate_same_descriptor(_expected: &File, _actual: &File) -> Resu
     Err("SQL checkpoint descriptor identity is unsupported on this platform".to_string())
 }
 
+/// Stage the successor layout in the recovered scratch copy and drop it again: the refusals of
+/// [`stage_checkpoint_layout`] come before the upgrade is admitted (MEDULLA-DURABLE-KERNEL-R070.1).
+fn rehearse_checkpoint_layout(database: &Database, old: &OwnerManifest) -> Result<(), String> {
+    let current = contract::successor(old)?;
+    let write = database.begin_write().map_err(|error| error.to_string())?;
+    let staged = stage_checkpoint_layout(&write, &current, |_| {});
+    write.abort().map_err(|error| error.to_string())?;
+    staged
+}
+
 fn commit_checkpoint_layout(
     database: &Database,
     token: &ValidatedSqlSourceCheckpointUpgrade,
@@ -630,7 +656,11 @@ fn commit_checkpoint_layout(
     let write = begin_checkpoint_write(database, token, opened_file)?;
     let old = unchanged_predecessor(&write, token)?;
     let current = contract::successor(&old)?;
-    stage_checkpoint_layout(&write, &current)?;
+    #[cfg(any(test, feature = "test-support"))]
+    let stage = crash_at;
+    #[cfg(not(any(test, feature = "test-support")))]
+    let stage = |_: &str| {};
+    stage_checkpoint_layout(&write, &current, stage)?;
     // Recheck both the actual database descriptor and its published path after
     // all staging, immediately before the only durable commit.
     validate_upgrade_descriptor(token, opened_file)?;
@@ -678,13 +708,13 @@ fn unchanged_predecessor(
 }
 
 /// Create the empty checkpoint table and publish the successor manifest, then
-/// validate the staged manifest and declared tables.
+/// validate the staged manifest and declared tables. `stage` is called at each stage.
 fn stage_checkpoint_layout(
     write: &WriteTransaction,
     current: &OwnerManifest,
+    stage: fn(&str),
 ) -> Result<(), String> {
-    #[cfg(any(test, feature = "test-support"))]
-    crash_at("before_table");
+    stage("before_table");
     write
         .open_table(SQL_SOURCE_CHECKPOINTS)
         .map_err(|error| error.to_string())?;
@@ -710,11 +740,9 @@ fn stage_checkpoint_layout(
     write
         .open_table(SQL_MATVIEWS)
         .map_err(|error| error.to_string())?;
-    #[cfg(any(test, feature = "test-support"))]
-    crash_at("after_table");
+    stage("after_table");
     stage_upgrade_manifest(write, current, "SQL checkpoint upgraded owner manifest")?;
-    #[cfg(any(test, feature = "test-support"))]
-    crash_at("after_manifest");
+    stage("after_manifest");
     super::validate_manifest_write(write, &current.physical_identity, OwnerLayout::Sql)?;
     validate_declared_tables_write(write, OwnerLayout::Sql)
 }

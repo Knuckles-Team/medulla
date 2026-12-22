@@ -47,6 +47,11 @@ pub(super) fn identity(name: &str) -> PhysicalStoreIdentity {
     PhysicalStoreIdentity::new(name).unwrap()
 }
 
+/// The check with the default staging directory and budget.
+pub(super) fn inspect(dir: &Path) -> Report {
+    super::inspect(dir, &ApplyOptions::default())
+}
+
 pub(super) fn file_digest(path: &Path) -> Vec<u8> {
     Sha256::digest(std::fs::read(path).unwrap()).to_vec()
 }
@@ -415,8 +420,9 @@ fn a_format_with_no_upgrade_is_reported_and_never_modified() {
     assert_eq!(before, (file_digest(&unknown), file_digest(&retired)));
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
 #[test]
-fn apply_stops_at_the_first_failure_and_touches_no_later_store() {
+fn apply_changes_no_store_while_one_has_a_problem() {
     let dir = data_dir();
     let shard = old_graph_shard(dir.path());
     put(&shard, STRAY, "planted", b"x");
@@ -426,19 +432,22 @@ fn apply_stops_at_the_first_failure_and_touches_no_later_store() {
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_FAILED, "{}", report.render());
-    assert_eq!(statuses(&report), [("graph-0.redb", StoreStatus::Failed)]);
-    assert_eq!(report.not_processed, 1);
-    assert_eq!(summary(&report)["not_processed"], 1);
+    let expected = [
+        ("graph-0.redb", StoreStatus::Failed),
+        (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable),
+    ];
+    assert_eq!(statuses(&report), expected);
+    assert!(report
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("no store was upgraded"));
     assert_eq!(before, (file_digest(&shard), file_digest(&library)));
     // Both files are still exactly the predecessor generation they were.
     assert_eq!(get(&shard, NODES, ("graph-a", "node-a")), b"kept node");
-    assert_eq!(
-        statuses(&inspect(dir.path())),
-        [
-            ("graph-0.redb", StoreStatus::UpgradeAvailable),
-            (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)
-        ]
-    );
+    let inspected = inspect(dir.path());
+    assert_eq!(statuses(&inspected), expected);
+    assert_eq!(inspected.exit_code, EXIT_FAILED);
 }
 
 // spec: MEDULLA-TYPED-PACKS-R011
@@ -525,19 +534,18 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     leave_unclean(&library);
     let before = file_digest(&library);
 
-    // Read-only, the manifest of such a file cannot be read at all.
+    // The manifest of such a file cannot be read read-only; the check recovers a private copy.
     let inspected = inspect(dir.path());
     assert_eq!(
         statuses(&inspected),
-        [(AGENT_LIBRARY_FILE, StoreStatus::NotInspectable)]
+        [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
     assert_eq!(
         inspected.exit_code,
-        EXIT_UNDETERMINED,
+        EXIT_UPGRADE_AVAILABLE,
         "{}",
         inspected.render()
     );
-    assert_eq!(inspected.outcome, "undetermined");
     assert_eq!(file_digest(&library), before);
 
     let report = apply(dir.path(), &confirmed());

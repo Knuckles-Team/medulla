@@ -148,7 +148,11 @@ medulla-server migrate-shards --persist-dir "${GRAPH_SERVICE_PERSIST_DIR:?}" --s
 
 The engine migrates a store that an earlier build wrote, when a registered upgrade
 applies to it. The migration runs when the engine opens the data directory. The engine
-takes its exclusive lock first. Then it writes a journal under
+takes its exclusive lock first. It then checks every store, on a private scratch copy, for
+everything that can refuse an upgrade. If one store has a problem, the start stops with
+`STORE_UPGRADE_REFUSED` or the code of the problem, names every problem of every store, and
+upgrades no store. The release that wrote the directory still opens it. Without a problem the
+engine writes a journal under
 `<data-dir>/.store-upgrade-staging`. It runs each upgrade as one atomic commit. The
 engine logs every step as `store migration: ...`. It counts every step in
 `medulla_store_migration_steps_total{step,outcome}`. An interrupted migration
@@ -173,13 +177,27 @@ medulla-server store-upgrade inspect "${GRAPH_SERVICE_PERSIST_DIR:?}"
 medulla-server store-upgrade apply "${GRAPH_SERVICE_PERSIST_DIR:?}" --confirm
 ```
 
-`inspect` writes nothing and exits `0` (nothing to do), `10` (upgrade available),
-`20` (a store this build neither opens nor upgrades) or `30` (a store can not be
-read, as after an unclean shutdown). `apply` is safe to run on every deployment: with
+`inspect` runs the same check and changes no store. Run it before the first start of a new
+release, on the stopped data directory or on a copy of it (run `store-upgrade rebind` on a
+copy first). It exits `0` (nothing to do), `10` (upgrade available, no problem),
+`20` (a store this build neither opens nor upgrades), `30` (a store can not be
+read) or `1` (a store has a problem that refuses its upgrade). `apply` upgrades no
+store while one has a problem. It is safe to run on every deployment: with
 nothing to upgrade it changes no store and exits `0`. The upgrades and the full
 procedure are printed by
 `cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the
 layout lineage registry in `crates/medulla-storage/src/owner/lineage.rs`.
+
+A graph whose name begins with `tenant__` but does not end in `__default` or
+`____commons__`, such as `tenant__local`, records no owning tenant. The upgrade names it.
+Its stored grants still decide who reads it. An administrator gives a role access to it with
+one call of the Python client:
+
+```python
+client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")
+```
+
+Use `"Write"` for write access. A row in the graph keeps its own owner and visibility.
 
 Restore validates all aggregate counts against the copied stores. Coordinator
 receipt/idempotency/child links must remain internally bound, and private prepared

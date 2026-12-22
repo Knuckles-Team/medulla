@@ -20,11 +20,11 @@
 //! Caller chain: operator runs `store-upgrade` (`crates/medulla-persistence-ops/src/store_upgrade.rs`)
 //! → `offline_upgrade` for the predecessor → `commit_upgrade` → `reservation_tombstone::convert`.
 
-use super::stored_rows::rewrite_rows;
+use super::stored_rows::{check_rows, rewrite_rows, RowConversion};
 use crate::owner::graph_shard::RESOURCE_RESERVATIONS;
 use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
-use redb::WriteTransaction;
+use redb::{ReadTransaction, WriteTransaction};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -74,17 +74,25 @@ fn convert_row(graph: &str, reservation_id: &str, row: &mut Value) -> Result<boo
     Ok(true)
 }
 
+const CONVERSION: RowConversion = RowConversion {
+    table: RESOURCE_RESERVATIONS,
+    convert: convert_row,
+    unreadable,
+};
+
 /// Rewrite every row of `resource_reservations` in the current shape. Any row that disagrees or
 /// cannot be read fails the call, and the caller's transaction is not committed.
 pub(crate) fn convert(
     write: &WriteTransaction,
     cipher: Option<&dyn StoredRowCipher>,
 ) -> Result<(), String> {
-    rewrite_rows(
-        write,
-        RESOURCE_RESERVATIONS,
-        cipher,
-        convert_row,
-        unreadable,
-    )
+    rewrite_rows(write, &CONVERSION, cipher)
+}
+
+/// The refusal [`convert`] would give, read from the scratch copy of an inspection.
+pub(crate) fn check(
+    read: &ReadTransaction,
+    cipher: Option<&dyn StoredRowCipher>,
+) -> Result<(), String> {
+    check_rows(read, &CONVERSION, cipher)
 }

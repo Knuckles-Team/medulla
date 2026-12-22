@@ -440,6 +440,13 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   (`tenant__<slug>__default`, `tenant__<slug>____commons__`) records its owning tenant. A graph
   whose name begins with `tenant__` in another form, such as the `tenant__local` of an install
   without sign-in, keeps its record and its stored grants, and the upgrade names it in the log.
+  An administrator gives a role access to such a graph with
+  `client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")`.
+- **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
+  checks all of them for everything that can refuse an upgrade. If one has a problem, the start
+  stops, names every problem and changes nothing, and the earlier release still opens the data
+  directory. `medulla-server store-upgrade inspect <data-dir>` runs the same check on a stopped
+  data directory; `store-upgrade apply` follows the same rule.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than

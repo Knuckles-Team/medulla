@@ -11,6 +11,7 @@
 //! tenant scope the file has served, with its high mark seeded from the old
 //! counter so the next insert continues above the old high mark.
 
+use super::super::offline_upgrade::problems::Problems;
 use super::super::registry::{
     sequence_row_key, serial_sequence_name, SERIAL_SEQUENCE_CACHE, SERIAL_SEQUENCE_INCREMENT,
     SERIAL_SEQUENCE_START, SQL_BOOTSTRAP_RESOURCE, SQL_CATALOG, SQL_SEQ, SQL_SEQUENCES,
@@ -98,6 +99,7 @@ fn create_serial_sequences(write: &WriteTransaction) -> Result<(), String> {
     }
     let counters = write.open_table(SQL_SEQ).map_err(err)?;
     let mut sequences = write.open_table(SQL_SEQUENCES).map_err(err)?;
+    let mut problems = Problems::default();
     for (table, column) in &serial_columns {
         // The old serial value was `rowid + 1` and the counter is the next
         // rowid, so the first value never issued is `counter + 1`.
@@ -106,9 +108,10 @@ fn create_serial_sequences(write: &WriteTransaction) -> Result<(), String> {
             .map_err(err)?
             .map(|value| value.value())
             .unwrap_or(0);
-        let high_mark = counter
-            .checked_add(SERIAL_SEQUENCE_START)
-            .ok_or_else(|| format!("serial counter of `{table}` is exhausted"))?;
+        let Some(high_mark) = counter.checked_add(SERIAL_SEQUENCE_START) else {
+            problems.add(format!("serial counter of `{table}` is exhausted"));
+            continue;
+        };
         let name = serial_sequence_name(table, column);
         for scope in &scopes {
             for (field, value) in [
@@ -124,20 +127,28 @@ fn create_serial_sequences(write: &WriteTransaction) -> Result<(), String> {
         }
     }
     drop(counters);
-    Ok(())
+    problems.into_result()
 }
 
 /// Every `(table, column)` of the catalog whose column is `SERIAL`.
 fn serial_columns(write: &WriteTransaction) -> Result<Vec<(String, String)>, String> {
     let catalog = write.open_table(SQL_CATALOG).map_err(err)?;
     let mut found = Vec::new();
+    let mut problems = Problems::default();
     for entry in catalog.iter().map_err(err)? {
-        let (_, bytes) = entry.map_err(err)?;
-        let table: CatalogEntry = rmp_serde::from_slice(bytes.value())
-            .map_err(|error| format!("SQL catalog entry is unreadable: {error}"))?;
+        let (key, bytes) = entry.map_err(err)?;
+        let table: CatalogEntry = match rmp_serde::from_slice(bytes.value()) {
+            Ok(table) => table,
+            Err(error) => {
+                let key = key.value();
+                problems.add(format!("SQL catalog entry `{key}` is unreadable: {error}"));
+                continue;
+            }
+        };
         for column in table.columns.iter().filter(|column| column.serial) {
             found.push((table.name.clone(), column.name.clone()));
         }
     }
+    problems.into_result()?;
     Ok(found)
 }

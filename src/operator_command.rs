@@ -60,17 +60,26 @@ pub(super) enum IdentityModeVerb {
 
 #[derive(clap::Subcommand, Debug)]
 pub(super) enum StoreUpgradeVerb {
-    /// List every store, its format, and whether a registered upgrade applies.
-    /// Read-only. Exit status: 0 nothing to do, 10 upgrade available, 20 a
-    /// store is in a format this build neither opens nor upgrades, 30 a store
-    /// could not be read, 1 refused.
+    /// Check every store as the upgrade does before its first write, and list
+    /// all problems. Changes no store. The engine must be stopped; a copied data
+    /// directory needs `rebind` first. Exit status: 0 nothing to do, 10 an
+    /// upgrade is available and no store has a problem, 20 a store is in a
+    /// format this build neither opens nor upgrades, 30 a store could not be
+    /// read, 1 refused, or a store has a problem that refuses its upgrade.
     Inspect {
         /// The engine's persistence directory.
         #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
         data_dir: PathBuf,
+        /// Private local directory for the scratch copy; see `apply`.
+        #[arg(long, value_name = "DIRECTORY")]
+        staging_dir: Option<PathBuf>,
+        /// Disk budget of one store's scratch copy; see `apply`.
+        #[arg(long, value_name = "BYTES")]
+        max_store_bytes: Option<u64>,
     },
     /// Run every applicable registered upgrade in place. The engine must be
-    /// stopped. Exit status: 0 done or nothing to do, 20 a store remains that
+    /// stopped. Every store is checked first; while one has a problem, no store
+    /// is changed. Exit status: 0 done or nothing to do, 20 a store remains that
     /// this build neither opens nor upgrades, 30 a store could not be read and
     /// no upgrade admitted it, 1 refused or an upgrade failed.
     Apply {
@@ -157,7 +166,18 @@ impl OperatorCommand {
             return store_upgrade::EXIT_NOTHING_TO_DO;
         }
         let report = match verb {
-            StoreUpgradeVerb::Inspect { data_dir } => store_upgrade::inspect(&data_dir),
+            StoreUpgradeVerb::Inspect {
+                data_dir,
+                staging_dir,
+                max_store_bytes,
+            } => store_upgrade::inspect(
+                &data_dir,
+                &ApplyOptions {
+                    confirm: false,
+                    staging_dir,
+                    max_store_bytes,
+                },
+            ),
             StoreUpgradeVerb::Apply {
                 data_dir,
                 confirm,
