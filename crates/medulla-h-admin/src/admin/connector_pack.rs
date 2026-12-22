@@ -524,12 +524,13 @@ fn replay_or_unchanged(
         .as_ref()
         .is_some_and(|head| head.pack_digest == request.index.pack_digest)
     {
-        if let (Some(expected), Some(receipt), Some(head)) = (
-            request.expected_head.as_ref(),
-            status.last_receipt.clone(),
-            status.head.as_ref(),
-        ) {
-            if expected.binding_revision.checked_add(1) == Some(head.binding_revision)
+        // A first import expects no head: its repeat finds the head at revision 1.
+        let expected = request
+            .expected_head
+            .as_ref()
+            .map_or(0, |head| head.binding_revision);
+        if let (Some(receipt), Some(head)) = (status.last_receipt.clone(), status.head.as_ref()) {
+            if expected.checked_add(1) == Some(head.binding_revision)
                 && receipt.pack_digest == request.index.pack_digest
             {
                 return Ok(Some(
