@@ -160,18 +160,16 @@ pub(super) async fn commit_with_owner(
         },
     };
 
-    // A transaction resumed from its receipt was not open above. Its receipt stays prepared when a
-    // graph can not be opened, so the caller may retry.
-    if open_cores.is_empty() {
-        open_cores = match medulla_server_api::api::reentry::open_graphs(
-            state,
-            txn.touched_graphs(),
-        )
-        .await
-        {
-            Ok(cores) => cores,
+    // A transaction resumed from its receipt was not open above, and one that was open may have
+    // staged a write to another graph since. The receipt stays prepared when a graph can not be
+    // opened, so the caller may retry.
+    let mut missing = txn.touched_graphs();
+    missing.retain(|graph| !open_cores.iter().any(|(name, _)| name == graph));
+    if !missing.is_empty() {
+        match medulla_server_api::api::reentry::open_graphs(state, missing).await {
+            Ok(cores) => open_cores.extend(cores),
             Err(refusal) => return Response::err(req_id, super::receipts::as_sent(refusal)),
-        };
+        }
     }
     let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
     drop(open_cores);
