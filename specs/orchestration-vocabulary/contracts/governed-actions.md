@@ -14,9 +14,9 @@ Consumer: arbora ARBORA-OPS-R945.6
 Consumer: arbora ARBORA-OPS-R901
 Consumer: arbora ARBORA-OPS-R918.12
 Consumer: arbora ARBORA-FLEET-R135.2
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R944
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948
-Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R948.1
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R955
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R958
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R958.1
 
 ## Wire shape
 
