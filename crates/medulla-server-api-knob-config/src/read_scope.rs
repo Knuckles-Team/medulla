@@ -153,7 +153,7 @@ fn redacted_nodes(view: &GraphView, caller: &ReadCaller) -> Vec<String> {
     view.node_properties
         .iter()
         .filter(|(_, blob)| {
-            crate::row_sight::withheld_by_markings(blob, &caller.held_markings).is_some()
+            crate::row_sight::missing_markings(blob, &caller.held_markings).is_some()
         })
         .map(|(id, _)| id.clone())
         .collect()

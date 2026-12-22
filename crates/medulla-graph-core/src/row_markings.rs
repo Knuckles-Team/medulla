@@ -18,6 +18,8 @@ pub enum Withheld {
     Missing(BTreeSet<String>),
     /// The stored markings are not a list of names, so nobody holds them.
     Unreadable,
+    /// The row is a piece of a document's text, and the document is not at hand to be asked.
+    Document,
 }
 
 impl Withheld {
@@ -30,14 +32,73 @@ impl Withheld {
             Self::Unreadable => {
                 serde_json::json!({ (REDACTED_KEY): true, (MARKINGS_UNREADABLE_KEY): true })
             }
+            Self::Document => serde_json::json!({ (REDACTED_KEY): true }),
         };
         rmp_serde::to_vec_named(&notice).unwrap_or_default()
     }
 }
 
-/// What the markings of a row withhold from a reader that holds `held`; `None` when it reads
-/// the content.
+/// The document a text piece was cut from: a property of the piece.
+pub const PIECE_OF_KEY: &str = "piece_of";
+/// The version of the document's text the piece was cut from: a property of the piece.
+pub const PIECE_VERSION_KEY: &str = "piece_version";
+/// The version of the text a document holds now: a property of the document.
+pub const TEXT_VERSION_KEY: &str = "text_version";
+/// The type of a text piece, and the property only a piece of a document has.
+const PIECE_MARKS: (&str, &str) = ("KnowledgeAtom", "chunk");
+
+/// A piece of the text of a document. An ingest stores it, and it says nothing of its own about
+/// who may read it: only a request that reads the document in full, at the version the piece was
+/// cut from, reads the piece. `System` is not exempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece {
+    document: Option<String>,
+    version: Option<String>,
+}
+
+impl Piece {
+    /// The id of the document.
+    pub fn document_id(&self) -> Option<&str> {
+        self.document.as_deref()
+    }
+
+    /// Whether the row `document` holds the version of the text the piece was cut from.
+    pub fn is_current(&self, document: &[u8]) -> bool {
+        let held = medulla_types::msgpack::decode_property_object(document).unwrap_or_default();
+        self.version.is_some()
+            && held.get(TEXT_VERSION_KEY).and_then(|v| v.as_str()) == self.version.as_deref()
+            && piece_of(document).is_none()
+    }
+}
+
+/// The document of the row `blob` when the row is a piece of a document's text. A row with an
+/// owner was not stored by an ingest; the row rules decide it.
+pub fn piece_of(blob: &[u8]) -> Option<Piece> {
+    let (label, only) = PIECE_MARKS;
+    if !blob.windows(label.len()).any(|at| at == label.as_bytes()) {
+        return None;
+    }
+    let row = medulla_types::msgpack::decode_property_object(blob).ok()?;
+    let text = |key: &str| {
+        row.get(key)
+            .and_then(|value| value.as_str())
+            .map(str::to_owned)
+    };
+    let owned = row.contains_key("_owner_id") || row.contains_key("_owner");
+    (!owned && text("type").as_deref() == Some(label) && row.contains_key(only)).then(|| Piece {
+        document: text(PIECE_OF_KEY),
+        version: text(PIECE_VERSION_KEY),
+    })
+}
+
+/// What the row alone withholds from a reader that holds `held`; `None` when it reads the
+/// content. A text piece is always withheld here: who has the graph asks its document.
 pub fn withheld_by_markings(blob: &[u8], held: &BTreeSet<String>) -> Option<Withheld> {
+    missing_markings(blob, held).or_else(|| piece_of(blob).map(|_| Withheld::Document))
+}
+
+/// What the markings of the row itself withhold from a reader that holds `held`.
+pub fn missing_markings(blob: &[u8], held: &BTreeSet<String>) -> Option<Withheld> {
     match required_markings(blob) {
         RequiredMarkings::Unreadable => Some(Withheld::Unreadable),
         RequiredMarkings::Names(names) => {
@@ -59,15 +120,42 @@ const RELATION_KEYS: [&str; 7] = [
     "tx_to",
 ];
 
-/// Put the notice in place of the content of every row of `view` whose markings `held` lacks.
+/// Put the notice in place of the content of every row of `view` whose markings `held` lacks,
+/// and take out every text piece whose document the view does not show in full.
 pub fn withhold_marked_rows(view: &mut GraphView, held: &BTreeSet<String>) {
     let withheld: std::collections::BTreeMap<String, Withheld> = view
         .node_properties
         .iter()
         .filter_map(|(id, blob)| {
-            withheld_by_markings(blob, held).map(|withheld| (id.clone(), withheld))
+            missing_markings(blob, held).map(|withheld| (id.clone(), withheld))
         })
         .collect();
+    let closed: BTreeSet<String> = view
+        .node_properties
+        .iter()
+        .filter(|(_, blob)| {
+            piece_of(blob).is_some_and(|piece| {
+                !piece.document_id().is_some_and(|document| {
+                    !withheld.contains_key(document)
+                        && view
+                            .node_properties
+                            .get(document)
+                            .is_some_and(|row| piece.is_current(row))
+                })
+            })
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    if !closed.is_empty() {
+        for id in &closed {
+            if let Some(index) = view.node_map.remove(id) {
+                view.graph.remove_node(index);
+            }
+            view.node_properties.remove(id);
+        }
+        view.edge_properties
+            .retain(|(source, target), _| !closed.contains(source) && !closed.contains(target));
+    }
     if withheld.is_empty() {
         return;
     }

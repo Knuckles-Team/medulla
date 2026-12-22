@@ -234,11 +234,11 @@ fn resolves(principal_id: &str, caller: &MetadataCaller<'_>) -> bool {
 /// label, the provenance keys and the keys the admission step stamps.
 fn typed_body(label: &str, props: &Map<String, Value>) -> Result<TypedMetadata, MetadataRefusal> {
     let mut body = props.clone();
+    // The write chokepoints stamp the tenant, the time and the owner before this admission.
+    super::node_stamp::remove_writer_stamps(&mut body);
     for key in [
         "type",
         "node_type",
-        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
-        medulla_protocol_types::mutation_batch::NODE_TX_FROM,
         "supersedes",
         "source_digest",
         "mapping_version",

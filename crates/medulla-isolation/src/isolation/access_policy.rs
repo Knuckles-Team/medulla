@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(feature = "security")]
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// One graph-access question, as the chokepoint receives it. `now_ms` is the
 /// clock an elevation's hard expiry is checked against; `graph_owner` decides
@@ -57,6 +57,37 @@ pub(crate) struct SourceGroupMemo {
     groups: std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>,
     /// The first millisecond at which time alone closes a record the pass admitted.
     pub(crate) ends_at_ms: std::cell::Cell<Option<u64>>,
+    /// The documents of text pieces the pass has decided.
+    documents: std::cell::RefCell<HashMap<String, bool>>,
+}
+
+#[cfg(feature = "security")]
+impl SourceGroupMemo {
+    /// Whether the reader sees the row `id` when it is a text piece: `sees` decides its document,
+    /// once per pass. `None` when the row is no piece. The markings are asked after the pass.
+    pub(crate) fn sees_piece(
+        &self,
+        view: &medulla_graph_core::graph::GraphView,
+        id: &str,
+        sees: impl FnOnce(&str) -> bool,
+    ) -> Option<bool> {
+        let piece = medulla_graph_core::row_markings::piece_of(view.node_properties.get(id)?)?;
+        let current = piece.document_id().filter(|document| {
+            view.node_properties
+                .get(*document)
+                .is_some_and(|row| piece.is_current(row))
+        });
+        Some(current.is_some_and(|document| {
+            let known = self.documents.borrow().get(document).copied();
+            known.unwrap_or_else(|| {
+                let seen = sees(document);
+                self.documents
+                    .borrow_mut()
+                    .insert(document.to_string(), seen);
+                seen
+            })
+        }))
+    }
 }
 
 /// The one source access decision (MEDULLA-IDENTITY-R706), shared by the layer's own
@@ -448,6 +479,11 @@ impl IsolationLayer {
         groups: &SourceGroupMemo,
         stewards: &StewardMemo,
     ) -> bool {
+        if let Some(seen) = groups.sees_piece(view, id, |document| {
+            self.can_see_node_with_groups(agent_id, view, document, groups, stewards)
+        }) {
+            return seen;
+        }
         let mut visibility = view
             .visibility_index
             .get(id)

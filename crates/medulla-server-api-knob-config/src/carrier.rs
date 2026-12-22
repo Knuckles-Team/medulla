@@ -729,6 +729,13 @@ impl GraphReadAuthority {
         )
     }
 
+    /// The part of the id of a kept stored-query result that names its reader: the digest of
+    /// [`Self::view_cache_key`]. Only a request with the same rights has the same one.
+    #[cfg(feature = "security")]
+    pub fn result_reader(&self) -> String {
+        Digest256::sha256(self.view_cache_key().as_bytes()).to_hex()
+    }
+
     /// perf/row-visibility-index (B-sweep) — the `FilteredViewCache`-aware
     /// equivalent of a caller's own `core.analysis_snapshot()` + `self.filter_view(&mut
     /// view)` pair, for a call site that wants a PLAIN (no write-set overlay)
@@ -1128,9 +1135,8 @@ impl GraphReadAuthority {
             // none here, so no neighbour and no score comes from it.
             let held = self.held_markings();
             let withheld = |id: &str| {
-                core.get_node_properties(id).is_some_and(|blob| {
-                    crate::row_sight::withheld_by_markings(&blob, &held).is_some()
-                })
+                core.get_node_properties(id)
+                    .is_some_and(|blob| crate::row_sight::missing_markings(&blob, &held).is_some())
             };
             for node_id in node_ids
                 .iter()
