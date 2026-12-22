@@ -81,6 +81,17 @@ pub async fn resolve(
                 }
                 _ => unreachable!("resolver selected only semantic pack members"),
             };
+            let text = match body.kind {
+                medulla_catalog_types::connector_pack::PackEntryKind::Shapes
+                | medulla_catalog_types::connector_pack::PackEntryKind::Ontology => {
+                    crate::admin::connector_pack::admitted::admitted_text(&text)
+                        .map_err(|error| {
+                            format!("ATTACH_PACK_SCHEMA_INVALID: {}: {error}", body.uri)
+                        })?
+                        .into_owned()
+                }
+                _ => text,
+            };
             documents.push(super::PackSchemaDocument {
                 uri: body.uri,
                 body: Arc::from(text),

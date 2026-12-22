@@ -1,3 +1,5 @@
+#[cfg(feature = "rdf")]
+pub mod admitted;
 #[cfg(feature = "shacl")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod contract_diff;

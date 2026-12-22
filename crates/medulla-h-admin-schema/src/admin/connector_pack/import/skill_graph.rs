@@ -186,6 +186,9 @@ pub fn bind_layers(
                     "the skill graph layer ontology is not readable text",
                 )
             })?;
+        let admitted = crate::admin::connector_pack::admitted::admitted_text(text)
+            .unwrap_or(std::borrow::Cow::Borrowed(text));
+        let text = admitted.as_ref();
         // MEDULLA-TYPED-PACKS-R105.1.1: the orphan computation parses this entry
         // once and fails closed. Running it before the layer-IRI check refuses an
         // unparseable layer with ONTOLOGY_INVALID against this entry, instead of
