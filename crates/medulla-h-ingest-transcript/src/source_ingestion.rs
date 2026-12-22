@@ -1593,7 +1593,7 @@ pub fn admit_relationships(
                     stream: record.stream.clone(),
                     record_id: record.record_id.clone(),
                 },
-                mapping.schema_mapping.ontology_class.clone(),
+                normalize_label(stored_class(&mapping.schema_mapping.ontology_class)),
             ))
         })
         .collect::<Result<_, String>>()?;
@@ -1804,13 +1804,15 @@ fn validate_relationship_endpoint(
     validate_relationship_endpoint_type(actual_type, expected_type, entity)
 }
 
+/// Compare the node label of an endpoint with the class its relation declares. Both sides are
+/// labels, so an endpoint of the same batch and a stored one are judged alike.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_relationship_endpoint_type(
     actual_type: &str,
     expected_type: &str,
     entity: &SourceEntityRef,
 ) -> Result<(), String> {
-    if actual_type == expected_type {
+    if actual_type == normalize_label(expected_type) {
         Ok(())
     } else {
         Err(format!(
@@ -3215,6 +3217,13 @@ fn relationship_mapping_digest(
     Digest256::framed(b"eg/connector-relationship-mapping/v1", &[&bytes])
 }
 
+/// The class a record is stored under: a proposed class (`proposal:<id>#<name>`) keeps only
+/// its own class name.
+#[cfg(all(feature = "redb", feature = "blob"))]
+fn stored_class(ontology_class: &str) -> &str {
+    proposals::proposal_class(ontology_class).map_or(ontology_class, |(_, class_name)| class_name)
+}
+
 /// The node properties of a record mapped through its connector mapping.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn mapped_properties(
@@ -3229,10 +3238,7 @@ pub fn mapped_properties(
     if ontology_class.is_empty() {
         return Err("CONNECTOR_SCHEMA_MAPPING_INVALID: ontology_class is empty".into());
     }
-    // A proposed class (`proposal:<id>#<name>`) is stored under its own class name.
-    let ontology_class = proposals::proposal_class(ontology_class)
-        .map(|(_, class_name)| class_name)
-        .unwrap_or(ontology_class);
+    let ontology_class = stored_class(ontology_class);
     let payload = record.payload.value()?;
     let source = payload
         .as_object()
@@ -3916,6 +3922,34 @@ mod tests {
     /// identity field so callers can read either relation independently.
     #[test]
     fn hydration_projects_parallel_relations_as_independent_typed_edges() {
+        assert_parallel_relations("Document", "Document");
+    }
+
+    /// An endpoint of the same batch is judged by its node label, like a stored endpoint: a
+    /// class of the connector's own ontology, a proposed class and a class whose name needs
+    /// normalization all match the relation that declares them.
+    // spec: MEDULLA-INGEST-WORKER-R606.2
+    #[test]
+    fn endpoints_of_the_same_batch_match_by_node_label() {
+        assert_parallel_relations("https://example.org/ontology/demo#Document", "Document");
+        assert_parallel_relations("proposal:p-1#Document", "Document");
+        assert_parallel_relations("https://example.org/ontology/demo#edge-site", "edge-site");
+    }
+
+    #[test]
+    fn an_endpoint_of_another_class_is_refused() {
+        let entity = SourceEntityRef {
+            stream: ResourceId::new("items").unwrap(),
+            record_id: "source".into(),
+        };
+        let error = validate_relationship_endpoint_type("Person", "Document", &entity).unwrap_err();
+        assert!(
+            error.starts_with("SOURCE_RELATIONSHIP_ENDPOINT_TYPE_MISMATCH"),
+            "{error}"
+        );
+    }
+
+    fn assert_parallel_relations(ontology_class: &str, declared_class: &str) {
         use medulla_catalog_types::{
             connector_pack::ConnectorRelationshipMapping, connector_pack::ConnectorSchemaMapping,
         };
@@ -4003,7 +4037,7 @@ mod tests {
                 medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorSchemaMapping {
                     mapping_reference: "connector:demo-connector#mappings/item".into(),
                     schema_mapping: ConnectorSchemaMapping {
-                        ontology_class: "Document".into(),
+                        ontology_class: ontology_class.into(),
                         fields: BTreeMap::new(),
                         datatypes: BTreeMap::new(),
                         entity_iri_prefix: None,
@@ -4025,9 +4059,9 @@ mod tests {
                         "connector:demo-connector#relations/Document/{relation_type}"
                     ),
                     relation: ConnectorRelationshipMapping {
-                        source_resource: "Document".into(),
+                        source_resource: declared_class.into(),
                         relationship: relation_type.into(),
-                        target_resource: "Document".into(),
+                        target_resource: declared_class.into(),
                         lpg_rel_type: relation_type.into(),
                     },
                     body_sha256: Digest256::from_bytes([6; 32]),
