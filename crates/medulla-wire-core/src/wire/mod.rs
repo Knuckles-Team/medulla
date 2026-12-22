@@ -2203,6 +2203,7 @@ impl WireSession {
             "statement_timeout",
             "lock_timeout",
             "idle_in_transaction_session_timeout",
+            "transaction_timeout",
             "row_security",
             "client_encoding",
             // MEDULLA-DURABLE-KERNEL-R035.2: the remaining session GUCs a PG 16
@@ -6297,6 +6298,7 @@ mod session_parameter_tests {
             "default_tablespace",
             "client_encoding",
             "row_security",
+            "transaction_timeout",
         ] {
             let set = format!("SET {name} = on");
             assert!(
