@@ -5,6 +5,21 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 ## Tasks
 
 - [ ] T001 [US1] MEDULLA-IDENTITY-R001 Multi-issuer OIDC trust list with per-issuer kind limits
+- [ ] T3190 [US1] MEDULLA-IDENTITY-R001.1 An identity token names its issuer and this server
+  - Files: `crates/medulla-server-api-knob-config/src/oidc.rs`, `crates/medulla-server-auth/src/auth.rs`, `tests/test_token_audience_served.py`.
+  - Types: `check_token_settings`, `refusal_reason`, `SURFACE_SETTINGS`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: AUTH_UNKNOWN_PRINCIPAL: the token names no audience, no issuer, or not this server.
+  - Machine: n/a: a check without state.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Flags: cargo feature `oidc`; no knob.
+  - Semantics: the same token gets the same answer until it expires.
+  - Limits: clock tolerance 60 s for `exp` and `nbf`.
+  - Observability: a log line with the reason, the expected issuer and the expected audience.
+  - Security: no entry opens for a token that was issued for another service.
+  - Out of scope: wires that take a password derived from the shared secret; they take no token.
+  - Docs: `docs/deployment.md`, `CHANGELOG.md`.
+  - Accept: `pytest tests/test_token_audience_served.py`.
 - [ ] T002 [US1] MEDULLA-IDENTITY-R002 Identity and RBAC writes recompute roles and audit atomically
 - [ ] T003 [US3] MEDULLA-IDENTITY-R003.1 Explicit isolated anonymous store authority (native TCP qualification)
 - [ ] T004 [US3] MEDULLA-IDENTITY-R003.2 Measured anonymous admission budget
