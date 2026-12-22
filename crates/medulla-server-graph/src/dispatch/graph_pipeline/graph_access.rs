@@ -285,7 +285,7 @@ fn unreadable_graph_refusal(
             return Some(denied);
         }
     }
-    Some(medulla_server_api::state::unreadable_graph(op.graph_name))
+    Some(medulla_core::registry::unreadable_graph(op.graph_name))
 }
 
 /// MultiRaft is the sole clustered authority: a replicated apply proposes

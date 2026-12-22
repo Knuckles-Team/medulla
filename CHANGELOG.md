@@ -905,7 +905,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   opens again, with its media records.
 - **A graph that can not be loaded is no longer "not found".** Requests on it, and a create with its
   name, are refused with `GRAPH_UNREADABLE`. Its rows stay in the store and the server log names
-  the cause. Do not delete such a graph: a delete removes the rows.
+  the cause. A delete removes the rows, so only an administrator of the engine may delete it.
+- **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
+  it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**

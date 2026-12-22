@@ -257,6 +257,153 @@ async fn a_graph_out_of_memory_refuses_what_it_refuses_in_memory() {
     }
 }
 
+/// The stored rows of every graph, whose pages after the first can not be read while `fails` is set.
+struct FailsLate {
+    rows: BackendGraphMaterializer,
+    fails: std::sync::atomic::AtomicBool,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+impl medulla_core::registry::GraphMaterializer for FailsLate {
+    fn materialize(&self, graph_name: &str) -> Option<medulla_core::registry::GraphMaterial> {
+        self.rows.materialize(graph_name)
+    }
+
+    fn materialize_page(
+        &self,
+        graph_name: &str,
+        cursor: Option<medulla_core::registry::MaterializeCursor>,
+        page_size: usize,
+    ) -> Option<medulla_core::registry::MaterialPage> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if cursor.is_some() && self.fails.load(SeqCst) {
+            self.failed.store(true, SeqCst);
+            return None;
+        }
+        let page = self.rows.materialize_page(graph_name, cursor, page_size)?;
+        if page.next_cursor.is_none() {
+            self.failed.store(false, SeqCst);
+        }
+        Some(page)
+    }
+
+    fn load_failed(&self, graph_name: &str) -> bool {
+        graph_name == GRAPH && self.failed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// [`seeded`], with [`GRAPH`] out of memory and unreadable from its second page on.
+async fn unreadable_from_the_second_page() -> (Shared, Arc<FailsLate>) {
+    let state = seeded().await;
+    evict(&state, GRAPH).await;
+    let source = {
+        let mut s = state.write().await;
+        let source = Arc::new(FailsLate {
+            rows: BackendGraphMaterializer::new(s.persistence.clone().unwrap()),
+            fails: true.into(),
+            failed: false.into(),
+        });
+        s.registry.set_materializer(source.clone());
+        s.lazy_open_page_size = Some(5);
+        source
+    };
+    (state, source)
+}
+
+/// Send `method` until the graph is no longer opening, and answer the last response.
+async fn settled(state: &Shared, who: &str, method: impl Fn() -> Method) -> Response {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let response = send(state, who, GRAPH, method()).await;
+        if response.error.as_deref() != Some("PARTIAL_MATERIALIZATION") {
+            return response;
+        }
+        assert!(std::time::Instant::now() < deadline, "still opening");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+fn create_graph() -> Method {
+    Method::CreateGraph {
+        graph_name: GRAPH.into(),
+        graph_type: GraphType::Global,
+    }
+}
+
+fn delete_graph() -> Method {
+    Method::DeleteGraph {
+        graph_name: GRAPH.into(),
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.14
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_unreadable_from_a_later_page_is_named_until_it_loads_whole() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, source) = unreadable_from_the_second_page().await;
+    for (what, response) in [
+        ("read", settled(&state, ROOT, || Method::NodeCount).await),
+        (
+            "write",
+            settled(&state, BOB, || node("new", json!({}))).await,
+        ),
+        ("create", settled(&state, ROOT, create_graph).await),
+    ] {
+        assert_eq!(
+            response.error.as_deref(),
+            Some("GRAPH_UNREADABLE"),
+            "{what}: {:?}",
+            response.refusal_text()
+        );
+    }
+    let opened =
+        medulla_server_api::api::reentry::open_graphs(&state, vec![GRAPH.to_string()]).await;
+    let refused = opened.err().expect("a second graph is named the same way");
+    assert!(refused.starts_with("GRAPH_UNREADABLE"), "{refused}");
+
+    source
+        .fails
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while send(&state, ROOT, GRAPH, Method::NodeCount)
+        .await
+        .error
+        .is_some()
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the graph loads again"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(total(&state, GRAPH).await, ROWS);
+}
+
+/// The first request after the graph left memory is the delete: nothing has tried the load before.
+// spec: MEDULLA-DURABLE-KERNEL-R862.14
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_administrator_deletes_an_unreadable_graph() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, _source) = unreadable_from_the_second_page().await;
+    for method in [delete_graph as fn() -> Method, || Method::ClearGraph] {
+        let refused = settled(&state, BOB, method).await;
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("GRAPH_UNREADABLE"),
+            "{:?}",
+            refused.refusal_text()
+        );
+        for id in ["a", "m", "n19"] {
+            assert!(stored(&state, GRAPH, id).await.is_some(), "{id} is kept");
+        }
+    }
+    accept(&state, ROOT, GRAPH, delete_graph()).await;
+    assert!(!state.read().await.registry.exists(GRAPH));
+    for id in ["a", "m", "n19"] {
+        assert!(stored(&state, GRAPH, id).await.is_none(), "{id} is gone");
+    }
+}
+
 /// An envelope that writes the document `doc:1` and then does `method`.
 fn envelope(method: Method) -> Method {
     let mut draft =
