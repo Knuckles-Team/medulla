@@ -1703,6 +1703,53 @@ pub fn validate_deployment_profile(args: &ServerArgs) -> Result<(), BoxError> {
     }
 }
 
+/// The settings that ask for a replicated deployment. A single server reads none of them.
+pub const REPLICATION_SETTINGS: [&str; 10] = [
+    "MEDULLA_RAFT_NODE_ID",
+    "MEDULLA_RAFT_PEERS",
+    "MEDULLA_RAFT_BIND_ADDR",
+    "MEDULLA_RAFT_GROUPS",
+    "MEDULLA_RAFT_CLUSTER_ID",
+    "MEDULLA_RAFT_FAILURE_DOMAINS",
+    "MEDULLA_RAFT_AUTH_SECRET",
+    "MEDULLA_RAFT_AUTH_SECRET_FILE",
+    REPLICA_PRIMARY_ENV,
+    REPLICATE_ENV,
+];
+
+/// The setting that makes this server a read replica of another one.
+const REPLICA_PRIMARY_ENV: &str = "MEDULLA_REPLICA_PRIMARY";
+/// The switch that makes this server ship its changes to read replicas.
+const REPLICATE_ENV: &str = "MEDULLA_REPLICATE";
+
+/// Whether the value of a replication setting asks for replication. A switch that is off does not.
+fn asks_for_replication(name: &str, value: &std::ffi::OsStr) -> bool {
+    let value = value.to_string_lossy().trim().to_ascii_lowercase();
+    if name == REPLICATE_ENV {
+        return !matches!(value.as_str(), "" | "0" | "false" | "off" | "no");
+    }
+    !value.is_empty()
+}
+
+/// Refuse to start with a setting of a replicated deployment (MEDULLA-DURABLE-KERNEL-R897).
+/// The message names the settings and never their values.
+pub fn refuse_replicated_start(
+    setting: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<(), BoxError> {
+    let present: Vec<&str> = REPLICATION_SETTINGS
+        .into_iter()
+        .filter(|name| setting(name).is_some_and(|value| asks_for_replication(name, &value)))
+        .collect();
+    if present.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "this version runs as one server and has no replication; remove {}",
+        present.join(", ")
+    )
+    .into())
+}
+
 /// Narrow opt-in consumed from Arbora's local admission mode (MEDULLA-IDENTITY-R003.1).
 /// Never infer anonymous authority from an absent secret.
 pub fn validate_auth_mode(args: &ServerArgs, socket_mode: u32) -> Result<(), BoxError> {
@@ -1811,6 +1858,48 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
     file.sync_all()?;
     medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod replication_settings_tests {
+    use super::{refuse_replicated_start, REPLICATION_SETTINGS};
+    use std::collections::BTreeSet;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R897
+    #[test]
+    fn every_setting_the_replication_reads_is_in_the_list() {
+        let sources = [
+            include_str!("../../medulla-raft/src/raft/config.rs"),
+            include_str!("replica.rs"),
+        ];
+        // These tune a read replica and ask for none.
+        let tuning = [
+            "RING",
+            "POLL_SECS",
+            "TIMEOUT_SECS",
+            "FAIL_THRESHOLD",
+            "COOLDOWN_SECS",
+        ];
+        let read: BTreeSet<&str> = sources
+            .into_iter()
+            .flat_map(|source| {
+                source.split(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            })
+            .filter(|word| word.starts_with("MEDULLA_RAFT_") || word.starts_with("MEDULLA_REPLICA"))
+            .filter(|word| !tuning.iter().any(|suffix| word.ends_with(suffix)))
+            .collect();
+        assert_eq!(read, REPLICATION_SETTINGS.into_iter().collect());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R897
+    #[test]
+    fn a_blank_or_disabled_replication_setting_counts_as_absent() {
+        refuse_replicated_start(|_| None).expect("no setting");
+        refuse_replicated_start(|_| Some(" ".into())).expect("blank settings");
+        let off =
+            |name: &str| (name == "MEDULLA_REPLICATE").then(|| std::ffi::OsString::from("off"));
+        refuse_replicated_start(off).expect("a switch that is off");
+    }
 }
 
 #[cfg(test)]

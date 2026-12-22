@@ -1,5 +1,8 @@
 # Multi-node Raft cluster — deployment & data migration (CONCEPT:AU-KG.backend.authority-has-already-acked)
 
+> **This version runs as one server.** With any `MEDULLA_RAFT_*` setting the server stops at
+> the start and names the setting. This page describes the design and cannot be carried out yet.
+
 > How to run the Medulla engine as a highly-available **Raft cluster** across
 > four runtime-selected nodes, and how to convert the **current authoritative node** (which
 > already holds the authoritative redb data) into the SEED of that cluster **without
