@@ -46,6 +46,7 @@ use std::sync::{Arc, RwLock};
 use std::sync::{Barrier, OnceLock};
 
 #[cfg(feature = "raft")]
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::COMPILED_BATCH_INCARNATION;
 use medulla_mutation_types::{
@@ -1412,6 +1413,8 @@ pub struct DrainCommit {
 pub struct ShardWrite<'g> {
     control: AdmittedOwnerWrite<'g, GraphShardOwner>,
     graphs: BTreeMap<String, AdmittedOwnerWrite<'g, GraphShardOwner>>,
+    /// The graphs whose batch may write governance records (MEDULLA-IDENTITY-R760.8).
+    record_writers: std::collections::BTreeSet<String>,
 }
 
 impl<'g> ShardWrite<'g> {
@@ -1433,7 +1436,11 @@ impl<'g> ShardWrite<'g> {
         }
         let control = group.control().owner_rows(shard.control(), &batches[0])?;
         let mut graphs = BTreeMap::new();
+        let mut record_writers = std::collections::BTreeSet::new();
         for (index, (graph, handle)) in members.iter().enumerate() {
+            if batches[index + 1].record_writes().admitted() {
+                record_writers.insert(graph.clone());
+            }
             let write = group
                 .member(index + 1)?
                 .owner_rows(handle, &batches[index + 1])?;
@@ -1441,7 +1448,17 @@ impl<'g> ShardWrite<'g> {
                 return Err("an admitted scope group may not repeat a graph".to_string());
             }
         }
-        Ok(Self { control, graphs })
+        Ok(Self {
+            control,
+            graphs,
+            record_writers,
+        })
+    }
+
+    /// Whether the batch admitted on `graph_fname` may write governance records
+    /// (MEDULLA-IDENTITY-R760.8).
+    pub fn record_writes(&self, graph_fname: &str) -> RecordWrites {
+        RecordWrites::of_system(self.record_writers.contains(graph_fname))
     }
 
     /// The control member's owner-row write: the 12 file-wide shard tables.

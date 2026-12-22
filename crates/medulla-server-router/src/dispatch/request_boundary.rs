@@ -1,5 +1,6 @@
 use super::router::dispatch_request_method;
 use crate::dispatch::*;
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_server_auth::auth::RequestAuthorityExt;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
@@ -228,6 +229,34 @@ async fn dispatch_inner(
     #[cfg(not(feature = "raft"))]
     let state_machine_authorized = false;
 
+    // MEDULLA-IDENTITY-R760.8: whether the writer may write governance records is decided here,
+    // once, from the verified identity. A replicated apply keeps what its leader decided.
+    let records = if state_machine_authorized {
+        medulla_kernel::kernel::dispatch_support::record_writes()
+    } else {
+        let current = timed_read(state).await;
+        RecordWrites::of_system(medulla_server_mutation::mutation::writer_is_system(
+            &current.isolation,
+            req.agent_id.as_deref(),
+            current.local_anonymous,
+        ))
+    };
+    medulla_kernel::kernel::dispatch_support::with_record_writes(
+        records,
+        medulla_server_api::request_scope::hop(|| {
+            dispatch_authorized(state, req, &verified_context, state_machine_authorized)
+        }),
+    )
+    .await
+}
+
+/// Check the scope of a verified request and serve it.
+async fn dispatch_authorized(
+    state: &Arc<RwLock<ServerState>>,
+    req: Request,
+    verified_context: &VerifiedRequestContext,
+    state_machine_authorized: bool,
+) -> Response {
     // ── Scope + admin enforcement (CONCEPT:MEDULLA-KG.compute.feature, MEDULLA-P0-6) ────────────────
     // A verified context must carry the capability ledger's action scope.
     // Additionally gates EVERY method whose policy declares a system-wide
@@ -239,18 +268,22 @@ async fn dispatch_inner(
     // every current AND future admin-tier method is covered without a dispatch.rs
     // edit. Runs only when the `server` feature (which pulls in `medulla-capabilities`)
     // is active -- always true for this binary.
-    let (req, authority) =
-        match dispatch_preamble_checks(state, req, &verified_context, state_machine_authorized)
-            .await
-        {
-            Ok(v) => v,
-            Err(resp) => return *resp,
-        };
+    let (req, authority) = match dispatch_preamble_checks(
+        state,
+        req,
+        verified_context,
+        state_machine_authorized,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(resp) => return *resp,
+    };
     // The caller is authorized for the method: the request machine moves on.
     medulla_observe::registry::requests::advance(
         medulla_observe::machine::request::RequestEvent::Authorize,
     );
-    dispatch_admitted_request(state, req, &verified_context, authority).await
+    dispatch_admitted_request(state, req, verified_context, authority).await
 }
 
 async fn dispatch_admitted_request(

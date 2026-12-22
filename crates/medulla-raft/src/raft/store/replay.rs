@@ -414,6 +414,7 @@ mod tests {
                 fencing_token: None,
                 created_at_ms: 11,
                 write_principal: None,
+                admits_records: Some(false),
             },
         };
         (record, request, principal)

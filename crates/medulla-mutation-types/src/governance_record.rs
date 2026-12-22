@@ -2,13 +2,13 @@
 //! (MEDULLA-IDENTITY-R760.8).
 //!
 //! An approval receipt, an order confirmation, a re-authentication, a spent mark, an approval
-//! rule, a rule seed marker and a playbook run are stored as ordinary graph nodes, so every
-//! generic node writer can reach them. A caller that could create or change one would forge
-//! the approval it stands for: a ready receipt, a rule naming a role the caller holds. They
-//! are therefore a closed, typed list. A row belongs to a kind by what it IS: its `type`,
-//! `node_type`, `label` or one of its `labels`, or its node id prefix. Free text never
-//! classifies a row. Only a registered System identity writes one; the commit chokepoint
-//! judges every path against this list.
+//! rule, a rule seed marker, a playbook run, a server registration and a governance rule are
+//! stored as ordinary graph nodes, so every generic node writer can reach them. A caller that
+//! could create or change one would forge the decision it stands for: a ready receipt, a rule
+//! naming a role the caller holds. They are therefore a closed, typed list. A row belongs to
+//! a kind by what it IS: its `type`, `node_type`, `label` or one of its `labels`, or its node
+//! id prefix. Free text never classifies a row. Only a registered System identity writes one;
+//! the commit chokepoint judges every path against this list.
 
 use serde_json::{Map, Value};
 
@@ -17,41 +17,83 @@ use serde_json::{Map, Value};
 pub struct GovernanceKind {
     /// The row label (`type`, `node_type`, `label` or an entry of `labels`).
     pub label: &'static str,
-    /// The node id prefix every record of the kind carries.
-    pub id_prefix: &'static str,
+    /// The node id prefix every record of the kind carries, when the kind has one. A kind
+    /// without one is recognised by its label alone.
+    pub id_prefix: Option<&'static str>,
 }
 
 /// The governance record kinds. To govern a kind, add it here.
 pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
     GovernanceKind {
         label: "ApprovalReceipt",
-        id_prefix: "approval-receipt:",
+        id_prefix: Some("approval-receipt:"),
     },
     GovernanceKind {
         label: "OrderConfirmation",
-        id_prefix: "order-confirmation:",
+        id_prefix: Some("order-confirmation:"),
     },
     GovernanceKind {
         label: "ApprovalReauth",
-        id_prefix: "approval-reauth:",
+        id_prefix: Some("approval-reauth:"),
     },
     GovernanceKind {
         label: "ApprovalSpend",
-        id_prefix: "approval-spent:",
+        id_prefix: Some("approval-spent:"),
     },
     GovernanceKind {
         label: "ApprovalRuleSeed",
-        id_prefix: "approval-rule-seeded:",
+        id_prefix: Some("approval-rule-seeded:"),
     },
     GovernanceKind {
         label: "ApprovalRule",
-        id_prefix: "approval-rule:",
+        id_prefix: Some("approval-rule:"),
     },
     GovernanceKind {
         label: "PlaybookRun",
-        id_prefix: "playbook-run:",
+        id_prefix: Some("playbook-run:"),
+    },
+    GovernanceKind {
+        label: "FleetServerRegistration",
+        id_prefix: Some("fleet-server:"),
+    },
+    GovernanceKind {
+        label: "FleetServerRegistrationEvent",
+        id_prefix: Some("fleet-server-event:"),
+    },
+    GovernanceKind {
+        label: "governance_rule",
+        id_prefix: None,
     },
 ];
+
+/// Whether one commit may write governance records.
+///
+/// The engine sets it from the verified identity of the writer and carries it beside the
+/// commit. No request can state it, and a commit that does not carry it is refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RecordWrites {
+    /// The commit writes no governance record.
+    #[default]
+    Refused,
+    /// The System identity, or the owner of a store that has no callers, writes the commit.
+    Admitted,
+}
+
+impl RecordWrites {
+    /// The verdict for a writer that is, or is not, the System identity.
+    pub fn of_system(system: bool) -> Self {
+        if system {
+            Self::Admitted
+        } else {
+            Self::Refused
+        }
+    }
+
+    /// Whether the commit may write governance records.
+    pub fn admitted(self) -> bool {
+        self == Self::Admitted
+    }
+}
 
 /// The kind a node id belongs to, by its prefix.
 ///
@@ -61,8 +103,10 @@ pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
 pub fn governance_kind_of_id(node_id: &str) -> Option<&'static GovernanceKind> {
     let bare = node_id.trim().trim_start_matches('<');
     GOVERNANCE_RECORD_KINDS.iter().find(|kind| {
-        bare.get(..kind.id_prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(kind.id_prefix))
+        kind.id_prefix.is_some_and(|prefix| {
+            bare.get(..prefix.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        })
     })
 }
 

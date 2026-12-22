@@ -22,7 +22,10 @@ impl MedullaStore {
     ) -> std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<RaftResponse, String>> + Send + 'a>,
     > {
-        Box::pin(async move {
+        // Every write of the entry is made under what its proposer was admitted to write
+        // (MEDULLA-IDENTITY-R760.8), on every replica alike.
+        let records = req.mutation.record_writes();
+        let apply = async move {
             req.validate()?;
             let server_secret = self.ctx.state.read().await.auth_secret.clone();
 
@@ -56,7 +59,8 @@ impl MedullaStore {
                 }
                 None => apply.await,
             }
-        })
+        };
+        Box::pin(medulla_kernel::kernel::dispatch_support::with_record_writes(records, apply))
     }
 
     /// Phase 2 of `apply_request` (CX WB1-MEDULLA-01 CCN reduction): resolve the

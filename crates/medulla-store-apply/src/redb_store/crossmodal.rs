@@ -236,6 +236,11 @@ pub(crate) fn apply_crossmodal_blob_and_vector_rows(
         let mut nodes = member.open_scoped_table(NODES)?;
         let native_work_items =
             member.open_scoped_table(work_item_capability::NATIVE_WORK_ITEMS)?;
+        let records = write.record_writes(graph);
+        for (node_id, _) in blob_refs {
+            // A blob reference is a property of the node it is written on.
+            sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))?;
+        }
         apply_crossmodal_blob_refs(graph, blob_refs, &mut nodes, &native_work_items, crypto)?;
     }
     if !vectors.is_empty() {
@@ -321,7 +326,13 @@ pub(crate) fn apply_crossmodal_methods(
         )?;
     }
     for method in methods {
-        apply_method_rows(graph, method, &mut tables, crypto)?;
+        apply_method_rows(
+            graph,
+            method,
+            &mut tables,
+            crypto,
+            write.record_writes(graph),
+        )?;
         #[cfg(feature = "security")]
         append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
     }

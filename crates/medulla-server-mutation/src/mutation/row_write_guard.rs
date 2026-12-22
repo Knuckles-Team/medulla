@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, RowWriter, StatementCaller,
@@ -119,20 +120,17 @@ pub(super) fn statement_rows<'a>(
 /// Every write that is not a routed row method (a query or SPARQL update, an RDF load, an
 /// ingest, a graph import, a handler-applied node) commits as the row delta between the
 /// base and the staged image, so judging the delta judges what is written, whatever syntax
-/// produced it. A replicated apply was authorised on the leader and is not judged again; a
-/// write with no verified caller is judged as a writer that is not System.
+/// produced it. A replica judges an entry by what the leader admitted; a write with no
+/// verified caller is judged as a writer that is not System.
 pub(super) fn refuse_staged_governance_writes(
     ctx: &MutationCtx<'_>,
     base: &medulla_graph_core::graph::GraphSnapshot,
     operations: &[Method],
 ) -> Result<(), String> {
-    if super::consensus_apply_is_authorized() {
-        return Ok(());
-    }
     medulla_kernel::governance_guard::refuse_governance_delta(
         base,
         operations,
-        writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous),
+        record_writes(ctx).admitted(),
     )
 }
 
@@ -146,6 +144,16 @@ pub(super) fn staged_owner(
         OwnerStamp::Never
     } else {
         OwnerStamp::WithTenant
+    }
+}
+
+/// Whether the commit of `ctx` may write governance records (MEDULLA-IDENTITY-R760.8): its
+/// writer is the System identity, or the leader admitted the entry a replica applies.
+pub(super) fn record_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
+    if super::consensus_apply_is_authorized() {
+        medulla_kernel::kernel::dispatch_support::record_writes()
+    } else {
+        RecordWrites::of_system(writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous))
     }
 }
 

@@ -708,7 +708,11 @@ fn apply_one_native_operation_row(
                 semantic: &mut tables.graph.semantic,
                 native_work_items: &mut tables.graph.native_work_items,
             };
-            apply_method_rows_ref(graph_fname, method, &mut tables, crypto)
+            let origin = RowOrigin {
+                method: None,
+                records: batch.record_writes(),
+            };
+            apply_method_rows_ref(graph_fname, method, &mut tables, crypto, origin)
         }
     }
 }

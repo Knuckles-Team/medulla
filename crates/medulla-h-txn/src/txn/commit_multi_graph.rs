@@ -295,6 +295,9 @@ pub(super) async fn commit_cross_shard(
             methods: s.methods,
             placement_epoch: route.epoch,
             fencing_token: route.placed.then_some(route.fencing_token()),
+            admits_records: Some(
+                medulla_kernel::kernel::dispatch_support::record_writes().admitted(),
+            ),
         });
     }
     let coord = CrossShardCoordinator::new(multi, backend.clone());
@@ -355,6 +358,7 @@ async fn apply_authorized_slices(
     let Some(backend) = backend else {
         return Response::err(req_id, "multi-graph commit requires durable persistence");
     };
+    let records = medulla_kernel::kernel::dispatch_support::record_writes().admitted();
     for slice in slices {
         let core = {
             let s = state.read().await;
@@ -397,8 +401,7 @@ async fn apply_authorized_slices(
                     Some(agent) => RowOwner::Agent(agent),
                     None => RowOwner::Principal,
                 })
-                // Judged in `commit_recoverable_slices`, the only route here.
-                .with_governance_writer(true),
+                .with_governance_writer(records),
             )
             .await
         {

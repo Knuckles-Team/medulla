@@ -106,6 +106,12 @@ pub struct RaftMutationContext {
     /// scope on the state-machine task. `None` for a write that is not counted.
     #[serde(default)]
     pub write_principal: Option<String>,
+    /// Whether the leader admitted governance records in this entry
+    /// (MEDULLA-IDENTITY-R760.8). The proposer fills it from the verified writer and every
+    /// replica applies the entry under it. An entry an older leader proposed names nothing and
+    /// was judged there, so every replica applies it as it is.
+    #[serde(default)]
+    pub admits_records: Option<bool>,
 }
 
 /// The timing and placement fence attached to an already verified mutation.
@@ -143,6 +149,9 @@ impl RaftMutationContext {
             fencing_token: timing.fencing_token,
             created_at_ms: timing.created_at_ms,
             write_principal: None,
+            admits_records: Some(
+                medulla_kernel::kernel::dispatch_support::record_writes().admitted(),
+            ),
         };
         context.validate()?;
         if context.tenant_scope == Self::internal_tenant_scope() {
@@ -178,7 +187,22 @@ impl RaftMutationContext {
             fencing_token: None,
             created_at_ms,
             write_principal: None,
+            admits_records: Some(false),
         }
+    }
+
+    /// The same authority for an engine-owned entry whose writer the engine has judged:
+    /// `None` keeps an entry that was planned before writers were named.
+    pub fn with_admitted_records(mut self, admits_records: Option<bool>) -> Self {
+        self.admits_records = admits_records;
+        self
+    }
+
+    /// Whether this entry may write governance records (MEDULLA-IDENTITY-R760.8).
+    pub fn record_writes(&self) -> medulla_mutation_types::governance_record::RecordWrites {
+        medulla_mutation_types::governance_record::RecordWrites::of_system(
+            self.admits_records.unwrap_or(true),
+        )
     }
 
     /// The same authority naming `principal` as the counted writer the replicas record.

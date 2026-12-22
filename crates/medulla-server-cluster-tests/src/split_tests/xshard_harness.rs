@@ -287,6 +287,7 @@ fn writer_plus_readonly_txn(txn_id: &str, a_node: &str) -> CrossShardTxn {
         methods: vec![], // EMPTY write-set → read-only participant.
         placement_epoch: 0,
         fencing_token: None,
+        admits_records: Some(false),
     };
     CrossShardTxn {
         owners: Vec::new(),

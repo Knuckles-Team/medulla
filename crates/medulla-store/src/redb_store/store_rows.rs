@@ -1,5 +1,7 @@
+use super::sealed_rows::edge_end_exists;
 use super::store_prelude::*;
 use super::*;
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_storage::ScopedOwnerTableMut;
 
 /// `Method::CompareAndSetNodeFields` row effect.  Evaluates and merges the CAS
@@ -40,8 +42,9 @@ pub fn apply_cas_node_fields_row(
     Ok(())
 }
 
-/// `Method::AddEdge` row effect: both endpoints must already be durable, then the
-/// edge is appended at the next ordinal for the pair.
+/// `Method::AddEdge` row effect: both endpoints must already be durable and may not be a
+/// governance record unless the commit admits it, then the edge is appended at the next
+/// ordinal for the pair.
 pub fn apply_add_edge_row(
     graph: &str,
     source_id: &str,
@@ -49,16 +52,10 @@ pub fn apply_add_edge_row(
     properties_msgpack: &[u8],
     nodes: &ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    guard: (DurableCrypto<'_>, RecordWrites),
 ) -> Result<(), String> {
-    let source_exists = nodes
-        .get((graph, source_id))
-        .map_err(|e| e.to_string())?
-        .is_some();
-    let target_exists = nodes
-        .get((graph, target_id))
-        .map_err(|e| e.to_string())?
-        .is_some();
+    let source_exists = edge_end_exists(graph, source_id, nodes, guard)?;
+    let target_exists = edge_end_exists(graph, target_id, nodes, guard)?;
     if !source_exists || !target_exists {
         return Err(format!(
             "AddEdge requires durable endpoints: source '{}' present={}, target '{}' present={}",
@@ -66,7 +63,7 @@ pub fn apply_add_edge_row(
         ));
     }
     let ord = next_edge_ordinal(edges, graph, source_id, target_id)?;
-    let blob = crypto.seal(properties_msgpack);
+    let blob = guard.0.seal(properties_msgpack);
     edges
         .insert((graph, source_id, target_id, ord), blob.as_ref())
         .map_err(|e| e.to_string())?;
@@ -341,7 +338,7 @@ pub fn apply_batch_add_edge_row(
     input: BatchEdgeRow<'_>,
     nodes: &ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    guard: (DurableCrypto<'_>, RecordWrites),
 ) -> Result<(), String> {
     let BatchEdgeRow {
         graph,
@@ -351,14 +348,8 @@ pub fn apply_batch_add_edge_row(
         properties_msgpack,
         upsert,
     } = input;
-    let source_exists = nodes
-        .get((graph, source))
-        .map_err(|error| error.to_string())?
-        .is_some();
-    let target_exists = nodes
-        .get((graph, target))
-        .map_err(|error| error.to_string())?
-        .is_some();
+    let source_exists = edge_end_exists(graph, source, nodes, guard)?;
+    let target_exists = edge_end_exists(graph, target, nodes, guard)?;
     if !source_exists || !target_exists {
         return Err(format!(
             "BatchUpdate op[{index}] edge endpoints must exist at that point in the batch"
@@ -368,7 +359,7 @@ pub fn apply_batch_add_edge_row(
         remove_durable_edge_pair(graph, source, target, edges)?;
     }
     let ordinal = next_edge_ordinal(edges, graph, source, target)?;
-    let sealed = crypto.seal(properties_msgpack);
+    let sealed = guard.0.seal(properties_msgpack);
     edges
         .insert((graph, source, target, ordinal), sealed.as_ref())
         .map_err(|error| error.to_string())?;
@@ -416,9 +407,11 @@ pub fn apply_batch_rows(
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
     semantic: &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
-    crypto: DurableCrypto<'_>,
+    guard: (DurableCrypto<'_>, RecordWrites),
 ) -> Result<(), String> {
     use medulla_graph_algos::algorithms::BatchOperation;
+
+    let (crypto, _) = guard;
 
     // The compute crate owns the public schema. Decode it here too instead of
     // maintaining a second set of field aliases at the durability boundary.
@@ -479,7 +472,7 @@ pub fn apply_batch_rows(
                     },
                     nodes,
                     edges,
-                    crypto,
+                    guard,
                 )?;
             }
             BatchOperation::RemoveEdge {
@@ -487,6 +480,9 @@ pub fn apply_batch_rows(
                 target,
                 relationship,
             } => {
+                for end in [&source, &target] {
+                    edge_end_exists(graph, end, nodes, guard)?;
+                }
                 remove_durable_edge_scoped(
                     graph,
                     &source,

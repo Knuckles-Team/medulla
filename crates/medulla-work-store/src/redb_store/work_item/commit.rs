@@ -523,6 +523,12 @@ fn ensure_receipt_rows_absent(
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
 ) -> Result<(), String> {
     for receipt in receipt_nodes {
+        // The caller names the node and its content, so neither may be a governance record
+        // (MEDULLA-IDENTITY-R760.8).
+        medulla_kernel::governance_guard::refuse_governance_row(
+            &receipt.node_id,
+            Some(&receipt.properties_msgpack),
+        )?;
         if nodes.get((graph, receipt.node_id.as_str()))?.is_some() {
             return Err(format!(
                 "terminal receipt node '{}' already exists",

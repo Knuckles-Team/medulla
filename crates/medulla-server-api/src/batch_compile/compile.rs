@@ -757,7 +757,7 @@ fn finish_batch(
         ctx.batch_id,
     )?;
     let envelope = compiled_envelope(&ctx, &identity, &actor, &principal, &operations, &outbox)?;
-    let batch = MutationBatch {
+    let mut batch = MutationBatch {
         graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: ctx.batch_id.to_string(),
@@ -772,6 +772,7 @@ fn finish_batch(
         created_at_ms: ctx.created_at_ms,
     };
     batch.validate()?;
+    batch.mark_record_writes(medulla_kernel::kernel::dispatch_support::record_writes());
     Ok(batch)
 }
 
