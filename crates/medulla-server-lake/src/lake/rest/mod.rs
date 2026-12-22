@@ -1121,8 +1121,10 @@ mod tests {
         let (mgr, store) = seed();
         let alice = carrier_for("asof-alice", "tenant-shared");
         let bob = carrier_for("asof-bob", "tenant-shared");
+        // The seeded table has no owner, so an administrator reads it.
+        let admin = carrier_for_scopes("asof-admin", "tenant-shared", &["kg:admin"]);
         let current_path = "/v1/namespaces/engine/tables/rest_series1";
-        let (status, body) = handle(&mgr, &store, &req("GET", current_path), Some(&alice));
+        let (status, body) = handle(&mgr, &store, &req("GET", current_path), Some(&admin));
         assert_eq!(status, "200 OK");
         let current: serde_json::Value = serde_json::from_str(&body).unwrap();
         let current_lsn = current["metadata"]["current-snapshot-id"]
@@ -1131,7 +1133,7 @@ mod tests {
 
         for unavailable in [current_lsn + 1, u64::MAX] {
             let target = format!("{current_path}?as_of={unavailable}");
-            let (status, body) = handle(&mgr, &store, &req("GET", &target), Some(&alice));
+            let (status, body) = handle(&mgr, &store, &req("GET", &target), Some(&admin));
             assert_eq!(status, "400 Bad Request");
             let error: serde_json::Value = serde_json::from_str(&body).unwrap();
             assert_eq!(error["error"]["type"], "InvalidSnapshotException");
@@ -1145,7 +1147,7 @@ mod tests {
             &mgr,
             &store,
             &req("GET", &format!("{current_path}?as_of=not-a-number")),
-            Some(&alice),
+            Some(&admin),
         );
         assert_eq!(status, "400 Bad Request");
         let error: serde_json::Value = serde_json::from_str(&body).unwrap();
@@ -1601,21 +1603,23 @@ mod tests {
         assert_eq!(status, "200 OK");
     }
 
-    /// Engine-internal (untagged) tables stay visible to every authenticated
-    /// caller (the "system table" carve-out) — proven against the seeded
-    /// `engine.rest_series1` table, which was drained (not REST-created), so it
-    /// carries no owner tag.
+    /// The table of a time series has no owner, and the series belongs to one person. For
+    /// an ordinary reader it does not exist. The listener admits no token with `kg:admin`, the
+    /// one right that would show it.
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R039
     #[test]
-    fn engine_internal_tables_remain_visible_to_every_authenticated_owner() {
+    fn a_table_without_an_owner_is_hidden_from_every_ordinary_reader() {
         let (mgr, store) = seed();
         let alice = carrier_for("alice", "tenant-shared");
-        let (status, _) = handle(
-            &mgr,
-            &store,
-            &req("GET", "/v1/namespaces/engine/tables/rest_series1"),
-            Some(&alice),
-        );
-        assert_eq!(status, "200 OK");
+        let admin = carrier_for_scopes("root", "tenant-shared", &["kg:admin"]);
+        let table = "/v1/namespaces/engine/tables/rest_series1";
+        let missing = "/v1/namespaces/engine/tables/missing";
+        let read = |path: &str, carrier| handle(&mgr, &store, &req("GET", path), Some(carrier));
+        assert_eq!(read(table, &admin).0, "200 OK");
+        assert_eq!(read(table, &alice), read(missing, &alice));
+        assert_eq!(read(table, &alice).0, "404 Not Found");
+        let (_, namespaces) = read("/v1/namespaces", &alice);
+        assert!(!namespaces.contains("engine"), "{namespaces}");
     }
 
     // ── W05: audit trail + rate limiting ────────────────────────────────────────

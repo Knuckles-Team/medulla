@@ -623,13 +623,18 @@ async fn admit_envelope_rows(
     if state_machine_authorized {
         return Ok(ends);
     }
+    // The envelopes of one request are for one graph, the one of `core`.
+    let graph = envelopes
+        .first()
+        .and_then(|envelope| envelope.mutation.identity.scope().graph_name())
+        .map(|name| name.as_str().to_string())
+        .unwrap_or_default();
     let (owner, anonymous, system, isolation) = {
         let current = state.read().await;
         (
-            // The envelopes of one request are for one graph, the one of `core`.
-            envelopes
-                .first()
-                .and_then(|envelope| current.registry.get(&envelope.mutation.graph))
+            current
+                .registry
+                .get(&graph)
                 .and_then(|entry| entry.owner.clone()),
             current.local_anonymous,
             medulla_server_mutation::mutation::writer_is_system(
@@ -671,7 +676,7 @@ async fn admit_envelope_rows(
             if let (Some(writer), false) = (writer, judged) {
                 writer.refuse(core, &operation.method)?;
                 if matches!(operation.method, Method::ClearGraph) {
-                    writer.admit_clear(core, &envelope.mutation.graph, owner.as_deref())?;
+                    writer.admit_clear(core, &graph, owner.as_deref())?;
                 }
             }
         }

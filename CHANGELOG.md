@@ -36,12 +36,49 @@ and the store has every row. The next request opens it again.
 
 ---
 
+## Upgrade note (3.3.6): reading over HTTP with an identity token
+
+This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET` or `HEAD` on
+`/rdf-graphs`. It is off by default and serves the local host only.
+
+- **An identity token now has the rights of its person.** Until 3.3.5 every accepted token read every
+  graph and every row. Now the graph rights, row rules and markings of that person apply.
+- **What to do:** register each person who reads this way, grant the graphs, and put the tenant and
+  the scope `kg:read` into the token (claim `scope` or `scp`; a role is not enough). Without them the answer
+  is 403. A graph without a right answers as a missing one.
+- **The shared token** of `MEDULLA_SPARQL_BEARER_TOKEN` names nobody. Until 3.3.5 its holder read every
+  record. Now the holder of this token reads in every graph the records that are shared with the whole
+  organization. Private and marked records, records stamped with another tenant and records with neither an
+  owner nor a sharing scope are left out. Use identity tokens for people. The server logs a warning at start.
+- **If a reader of the shared token misses records:** give the reader an identity token of a person or
+  service that may read them. Or share a record with the organization, as its owner or as the
+  `System` identity: `client.nodes.compare_and_set(node_id, {}, {"_shared_scope": "org"})`. Everybody who may
+  read the graph then reads it. Cypher, SQL and SPARQL leave this key as it is.
+- **Records that connectors brought in:** a source record without an access list has no owner and no share,
+  so only the `System` identity sees it. Over HTTP it was visible until 3.3.5. Now it is missing for an
+  identity token of a person and for the shared token. In a store that connectors filled, that can be most of
+  the graph.
+- **Limit:** a read over this listener writes no read-audit record.
+
+---
+
+## Upgrade note (3.3.6): time series in the Iceberg catalog
+
+- **Who is affected:** a server with both `MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS` and `--iceberg-addr` set.
+- **What changes:** the catalog no longer shows the tables the engine makes from time series. Until 3.3.5
+  every accepted token could read them, although a series belongs to one person.
+- **What you see:** a reader does not find these tables. In this version nobody reads them over this listener.
+- **What to do:** read a series with the time series calls (`TsRange` and the others), as its owner.
+
+---
+
 ## Upgrade note (3.3.6): a SPARQL query over many graphs
 
 One query reads at most `sparql.dataset_max_graphs` graphs, 64 by default. 3.3.5 had no
 limit, but a query over HTTP left out every graph that was not in memory, without saying so.
 
-- **What counts:** over HTTP, `GRAPH ?g` without `FROM NAMED` counts every graph of the server.
+- **What counts:** `GRAPH ?g` without `FROM NAMED` over HTTP counts every graph the reader may read; for
+  the shared token that is every graph of the server.
 - **Who is affected:** a query over HTTP with `GRAPH ?g` and no `FROM NAMED`, on a store with more than
   64 graphs, and an HTTP query that names more than 64 graphs.
 - **What you see:** status 400 with `SPARQL_DATASET_LIMIT_EXCEEDED`, the number of graphs and the limit.
@@ -427,6 +464,16 @@ Rows shared with named persons are readable only by them and their owner. The na
 - An approved access request of a data product shares its datasets with that person only. A dataset
   that everybody could read before is then readable only by its owner, its stewards and the persons
   named (MEDULLA-IDENTITY-R760.15).
+
+---
+
+## Upgrade note (3.3.6): how a source names the roles that may read a record
+
+An entry in `access_read_roles` is compared exactly with the caller's agent id and roles. Roles of
+people from the identity store are written as `idm:<role>`; a role registered with `RbacAdmin` has
+no prefix. An entry `auditor` therefore does not admit a person whose role `auditor` comes from the
+identity store: write `idm:auditor` and import the record again. A group is written `group:<id>`.
+An email address admits nobody unless it is the agent id (MEDULLA-IDENTITY-R706).
 
 ---
 
