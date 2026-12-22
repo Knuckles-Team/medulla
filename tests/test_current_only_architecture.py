@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import shutil
 from pathlib import Path
@@ -185,6 +186,34 @@ def test_live_protocol_rejects_a_new_serde_default(gate) -> None:
     assert count == 1
     with pytest.raises(SystemExit, match="CreateNodeIfAbsent.node_id accepts"):
         gate.check_protocol(broken, wire)
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R081.3")
+def test_one_field_is_left_out_as_the_previous_release_does(gate) -> None:
+    """The acknowledgement without a clock, as the released client signs it."""
+    assert gate.OMITTED_BY_THE_PREVIOUS_RELEASE == {
+        ("BrokerAckTag", "now_ms"): "MEDULLA-CONTRACT-R081.3"
+    }
+    recorded = json.loads(
+        (ROOT / "tests/fixtures/previous_release/requests.json").read_text("utf-8")
+    )
+    assert (
+        '"method": "BrokerAckTag", "params": {"consumer": "", "delivery_tag": 0}'
+        in (json.dumps(recorded, sort_keys=True))
+    )
+    protocol = gate.protocol_source()
+    wire = gate.tree("crates/medulla-query-types/src/wire.rs")
+    start = protocol.index("BrokerAckTag {\n        delivery_tag: i64")
+    head, body = protocol[:start], protocol[start:]
+    for old, new in (
+        ("default, skip_serializing_if", 'default = "now", skip_serializing_if'),
+        ('#[serde(default, skip_serializing_if = "Option::is_none")]', ""),
+        ("now_ms: Option<u64>", "now_ms: u64"),
+    ):
+        broken = head + body.replace(old, new, 1)
+        assert broken != protocol
+        with pytest.raises(SystemExit, match="BrokerAckTag.now_ms is not left out"):
+            gate.check_protocol(broken, wire)
 
 
 def test_causal_mode_default_derive_is_rejected(gate) -> None:
