@@ -291,5 +291,7 @@ ureq = { version = "3.4.2", optional = true }
 
 medulla-federation-engine = { path = "../medulla-federation-engine" }
 [dev-dependencies]
+medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
+medulla-tsdb = { path = "../medulla-tsdb", features = ["dev-scope-grant"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["query", "test-support"] }
 proptest = "1"

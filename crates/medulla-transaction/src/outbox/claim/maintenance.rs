@@ -14,7 +14,9 @@ use medulla_mutation_types::{
     mutation_scope::MutationOutboxLease, mutation_scope::MutationScopeIdentity,
     mutation_scope::MUTATION_BATCH_VERSION,
 };
-use medulla_storage::{ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain};
+use medulla_storage::{
+    ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedRead,
+};
 
 const EXPIRY_CURSOR_PREFIX: &str = "\u{1}kernel-outbox-expiry/";
 const PRUNE_CURSOR_PREFIX: &str = "\u{1}kernel-outbox-prune/";
@@ -419,6 +421,31 @@ fn read_prune_cursor<D: OwnerDomain>(
             .map_err(|error| format!("CORRUPT_OUTBOX_PRUNE: {error}"))?;
     }
     Ok(cursor)
+}
+
+/// Whether the last claim already pruned everything before `boundary`, so a
+/// claim that resolves nothing new has no delivery row left to reclaim.
+pub(super) fn prune_is_complete_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    scope: &str,
+    consumer: &str,
+    boundary: Option<&OutboxPosition>,
+) -> Result<bool, String> {
+    let Some(boundary) = boundary else {
+        return Ok(true);
+    };
+    let key = prune_cursor_key(consumer);
+    let stored = read
+        .scoped_table(OUTBOX_CLAIM_CURSORS)?
+        .get((scope, key.as_str()))?
+        .map(|value| decode_row::<PruneCursor>(value.value()))
+        .transpose()?;
+    Ok(stored.is_some_and(|cursor| {
+        cursor.complete
+            && cursor
+                .boundary
+                .is_some_and(|completed| *boundary <= completed)
+    }))
 }
 
 fn write_prune_cursor<D: OwnerDomain>(

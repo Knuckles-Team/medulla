@@ -70,7 +70,7 @@ impl Sequence {
 
 /// Where the SQL sequence functions get their values. The table store is the
 /// production implementation.
-pub trait SequenceSource: Send + Sync {
+pub trait SequenceSource: std::fmt::Debug + Send + Sync {
     /// Issue the next value of `name`; `SEQUENCE_UNKNOWN` when absent.
     fn sequence_next(&self, name: &str) -> Result<i64, String>;
     /// Set `name` so the next value follows `value`. Refuses `SEQUENCE_REWIND`

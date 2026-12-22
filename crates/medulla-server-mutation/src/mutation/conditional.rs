@@ -298,7 +298,7 @@ where
     }
 
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    match commit_conditional_stage_and_diff(ctx, persistence, &fname, apply).await {
+    match commit_conditional_stage_and_diff(ctx, method, persistence, &fname, apply).await {
         Ok(staged) => {
             commit_conditional_commit_staged(
                 ctx,
@@ -423,6 +423,7 @@ pub(super) async fn commit_conditional_replay_check(
 #[allow(clippy::result_large_err)]
 pub(super) async fn commit_conditional_stage_and_diff<F, Fut>(
     ctx: &MutationCtx<'_>,
+    method: &Method,
     persistence: &Arc<dyn PersistenceBackend>,
     fname: &str,
     apply: F,
@@ -443,7 +444,9 @@ where
             ));
         }
     };
-    let payload = match apply(Arc::clone(&staged)).await {
+    let rows = super::row_write_guard::statement_rows(ctx, method, staged)
+        .map_err(|error| Response::err(ctx.req_id, error))?;
+    let payload = match apply(Arc::clone(rows.core())).await {
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),
     };
@@ -453,15 +456,25 @@ where
     // enforces via `check_before_write` inside its own handler before the staged
     // mutation lands, so this call is a fast no-op for those (no diff to find);
     // for a native Cypher write it is the ONLY enforcement point.
+    // The statement's own rows are checked, so a refusal names nothing it could not read.
     #[cfg(feature = "shacl")]
-    if let Err(rejection) =
-        medulla_server_api::icv_guard::check_native_write(ctx.graph_name, ctx.core, &staged)
-    {
-        return Err(Response::err(
-            ctx.req_id,
-            format!("mutation rejected by integrity policy: {rejection}"),
-        ));
+    if medulla_server_api::icv_guard::native_write_gate_enabled() {
+        let before = rows
+            .before(ctx.core)
+            .map_err(|error| Response::err(ctx.req_id, error))?;
+        if let Err(rejection) =
+            medulla_server_api::icv_guard::check_native_write(ctx.graph_name, &before, rows.core())
+        {
+            return Err(Response::err(
+                ctx.req_id,
+                format!("mutation rejected by integrity policy: {rejection}"),
+            ));
+        }
+        rows.keep_log(&before);
     }
+    let staged = rows
+        .settle()
+        .map_err(|error| Response::err(ctx.req_id, error))?;
     // MEDULLA-IDENTITY-R760.6, staged residual: this is the path `CypherQuery` writes
     // actually take, so a Cypher-created node never meets the method stamp — stamp what
     // the write creates here, before the image is diffed. The created set is

@@ -402,11 +402,7 @@ impl StorageKernel {
     pub fn scope_binding_exists(&self, identity: &MutationScopeIdentity) -> Result<bool, String> {
         identity.validate_digest()?;
         self.store.validate_physical_root()?;
-        let read = self
-            .store
-            .database()?
-            .begin_read()
-            .map_err(|error| error.to_string())?;
+        let read = self.store.begin_read()?;
         let manifest = validate_manifest_read(
             &read,
             &self.store.manifest().physical_identity,
@@ -488,6 +484,15 @@ impl StorageKernel {
 }
 
 impl MutationOwnerAuthority {
+    /// Read the scope this authority is about to write. A caller that can prove
+    /// from the snapshot that its write would change nothing skips the write.
+    pub fn read_scope<D: OwnerDomain>(
+        &self,
+        owner: &OwnedStoreHandle<D>,
+    ) -> Result<ScopedRead<'_, D>, String> {
+        ScopedRead::open(&self.store, owner)
+    }
+
     /// Mint the one physical write capability for one bound serving scope.
     pub fn write_capability<D: OwnerDomain>(
         &self,

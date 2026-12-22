@@ -252,6 +252,34 @@ fn persisted_root_digest_tampering_is_rejected_on_read() {
     assert!(read_binding_error(&store, &identity).contains("digest mismatch"));
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R086.9
+#[test]
+fn a_scoped_read_proves_the_table_authority_once_until_a_raw_write_can_change_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let identity = native_identity("tenant-a", "incarnation:blob:1");
+    let store = open_store(&dir.path().join("native.redb"), &identity);
+    let read = |store: &PhysicalStore| {
+        let transaction = store.begin_read().unwrap();
+        binding_for_read(store, &transaction, &identity).map(|_| ())
+    };
+    assert!(!store.table_authority_is_proven());
+    read(&store).unwrap();
+    assert!(store.table_authority_is_proven());
+    // A validated write proves the authority itself and cannot change it.
+    store.begin_write().unwrap().commit().unwrap();
+    assert!(store.table_authority_is_proven());
+    read(&store).unwrap();
+
+    // The raw database can change it, so every later read proves it again.
+    let raw = store.database().unwrap().begin_write().unwrap();
+    assert!(!store.table_authority_is_proven());
+    read(&store).unwrap();
+    let undeclared: TableDefinition<&str, &str> = TableDefinition::new("undeclared");
+    raw.open_table(undeclared).unwrap();
+    raw.commit().unwrap();
+    assert!(read(&store).unwrap_err().contains("table census differs"));
+}
+
 #[test]
 fn extra_root_rows_are_rejected_by_every_store_entry_path() {
     let dir = tempfile::tempdir().unwrap();

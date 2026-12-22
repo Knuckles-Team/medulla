@@ -5,8 +5,8 @@ separate pgrx go/no-go decision is `MEDULLA-UNIFIED-DATA-PLANE-R025`)
 
 ## Context
 
-[`specs/unified-data-plane/spec.md`](../../specs/unified-data-plane/spec.md) and
-[`plan.md`](../../specs/unified-data-plane/plan.md) already state the load-bearing
+[`specs/unified-data-plane/spec.md`](https://github.com/Knuckles-Team/medulla/blob/main/specs/unified-data-plane/spec.md) and
+[`plan.md`](https://github.com/Knuckles-Team/medulla/blob/main/specs/unified-data-plane/plan.md) already state the load-bearing
 architecture decisions in prose, scattered across "Outcome and boundaries," the
 query contract and the native-path dependency section. `MEDULLA-UNIFIED-DATA-PLANE-R001`
 asks that these be recorded as reviewed architecture decision records, not that they

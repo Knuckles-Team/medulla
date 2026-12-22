@@ -1945,8 +1945,7 @@ fn alter_table_add_constraint_sql_path_lands_a_validated_pk() {
     );
     // `NOT VALID` is refused at classification: the engine always validates.
     let err = classify("ALTER TABLE pk_t ADD CONSTRAINT pk_u UNIQUE (id) NOT VALID")
-        .err()
-        .expect("NOT VALID must refuse");
+        .expect_err("NOT VALID must refuse");
     assert!(err.contains("NOT VALID"), "{err}");
 }
 

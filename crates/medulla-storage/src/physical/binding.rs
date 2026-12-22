@@ -201,20 +201,10 @@ pub fn binding_for_read(
 ) -> Result<ScopeBinding, String> {
     store.validate_physical_root()?;
     let handle = &store.handle;
-    let cached = store.manifest();
-    validate_cached_manifest_read(rtx, cached, store.validated_manifest_bytes())?;
-    validate_declared_owner_tables(rtx, cached.layout)?;
-    reject_prototype_names(
-        rtx.list_tables()
-            .map_err(|error| error.to_string())?
-            .map(|table| table.name().to_string()),
-    )?;
-    let table = rtx
-        .open_table(STORE_ROOT)
-        .map_err(|error| error.to_string())?;
-    let stored = require_persisted_root(&table)?;
-    if stored != handle.incarnation {
-        return Err("mutation store handle does not match persisted root".to_string());
+    validate_cached_manifest_read(rtx, store.manifest(), store.validated_manifest_bytes())?;
+    if !store.table_authority_is_proven() {
+        prove_table_authority_read(store, rtx)?;
+        store.table_authority_proved();
     }
     identity.validate_digest()?;
     let key = identity.binding_digest().to_hex();
@@ -226,6 +216,23 @@ pub fn binding_for_read(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "mutation scope is not bound to this store".to_string())?;
     validate_binding(decode_binding(bytes.value())?, handle, identity)
+}
+
+/// Prove the declared table census and the persisted root from `rtx`'s snapshot.
+fn prove_table_authority_read(store: &PhysicalStore, rtx: &ReadTransaction) -> Result<(), String> {
+    validate_declared_owner_tables(rtx, store.manifest().layout)?;
+    reject_prototype_names(
+        rtx.list_tables()
+            .map_err(|error| error.to_string())?
+            .map(|table| table.name().to_string()),
+    )?;
+    let table = rtx
+        .open_table(STORE_ROOT)
+        .map_err(|error| error.to_string())?;
+    if require_persisted_root(&table)? != store.handle.incarnation {
+        return Err("mutation store handle does not match persisted root".to_string());
+    }
+    Ok(())
 }
 
 fn validate_binding(

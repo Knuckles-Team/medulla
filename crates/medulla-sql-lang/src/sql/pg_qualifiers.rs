@@ -73,6 +73,78 @@ pub fn strip_pg_catalog_fn_qualifier(sql: &str) -> String {
     bare
 }
 
+/// The list columns of the system catalog the engine never fills: no event trigger, no
+/// attribute option, no published column list and no row policy exists to list a value.
+const ELEMENTLESS_CATALOG_LISTS: [&str; 4] = ["evttags", "attoptions", "prattrs", "polroles"];
+
+/// The SQL the planner reads for `sql`: [`strip_pg_catalog_fn_qualifier`], then every walk over
+/// a catalog list column that never holds an element becomes a walk over no rows
+/// (MEDULLA-DURABLE-KERNEL-R035.2). `unnest(a.attoptions) o` names a column of the outer query,
+/// and the planner has no lateral form for it; `(SELECT '' WHERE false) AS o(o)` answers the
+/// same rows. `= ANY(pol.polroles)` compares with OID 0, which no catalog row carries.
+pub fn plannable_catalog_sql(sql: &str) -> String {
+    let bare = strip_pg_catalog_fn_qualifier(sql);
+    if !reads_system_catalog(&bare) {
+        return bare;
+    }
+    let spans = quoted_spans(&bare);
+    let walked = replace_elementless_calls(&bare, &spans, "unnest(", |column| {
+        let element = if column == "prattrs" { "0" } else { "''" };
+        format!("(SELECT {element} WHERE false)")
+    });
+    let spans = quoted_spans(&walked);
+    replace_elementless_calls(&walked, &spans, "any(", |_| "ANY(array[0])".to_string())
+}
+
+/// Replace every `<call><column>)` whose argument is one [`ELEMENTLESS_CATALOG_LISTS`] column,
+/// bare or qualified by a table alias. A walk aliased by a bare name (`unnest(..) o`) names its
+/// column too, as PostgreSQL does for a function in `FROM`.
+fn replace_elementless_calls(
+    sql: &str,
+    spans: &[(usize, usize)],
+    call: &str,
+    replacement: impl Fn(&str) -> String,
+) -> String {
+    let lower = sql.to_ascii_lowercase();
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(sql.len());
+    let mut copied_until = 0usize;
+    for (at, _) in lower.match_indices(call) {
+        if inside_span(spans, at) || lower[..at].ends_with(is_word) {
+            continue;
+        }
+        let argument_at = at + call.len();
+        let Some(length) = lower[argument_at..].find(')') else {
+            continue;
+        };
+        let column = lower[argument_at..argument_at + length].trim();
+        let column = column.rsplit('.').next().unwrap_or(column);
+        if !ELEMENTLESS_CATALOG_LISTS.contains(&column) {
+            continue;
+        }
+        out.push_str(&sql[copied_until..at]);
+        out.push_str(&replacement(column));
+        copied_until = argument_at + length + 1;
+        if call != "unnest(" {
+            continue;
+        }
+        let after = &sql[copied_until..];
+        let alias_at = after.len() - after.trim_start().len();
+        let alias: String = after[alias_at..]
+            .chars()
+            .take_while(|c| is_word(*c))
+            .collect();
+        let keyword = ["as", "where", "join", "on", "order", "group", "limit"]
+            .contains(&alias.to_ascii_lowercase().as_str());
+        if alias_at > 0 && !alias.is_empty() && !keyword {
+            out.push_str(&format!(" AS {alias}({alias})"));
+            copied_until += alias_at + alias.len();
+        }
+    }
+    out.push_str(&sql[copied_until..]);
+    out
+}
+
 /// Whether `sql` names `pg_catalog`, or reads a `pg_*` relation by its bare name (the
 /// spelling `pg_dump` uses once it has cleared its search path). PostgreSQL reserves the
 /// `pg_` prefix for the system, so a user relation never matches.
@@ -215,6 +287,15 @@ fn integer_list(text: &str) -> Option<Vec<i64>> {
         .collect()
 }
 
+/// Whether `text` is a braced list that holds no element: `{}`, or the `{,,}` the dump client
+/// builds by joining the OIDs of rows that carry none.
+fn is_elementless_list(text: &str) -> bool {
+    text.trim()
+        .strip_prefix('{')
+        .and_then(|t| t.strip_suffix('}'))
+        .is_some_and(|inner| inner.split(',').all(|element| element.trim().is_empty()))
+}
+
 /// `unnest('<integer list>'::<type>[])` → `unnest(array[<elements>])`: the dump
 /// client's OID-list shape. Only the exact shape the client sends is rewritten — a
 /// quoted literal argument with an optional pg-qualified type cast — so any other
@@ -276,7 +357,8 @@ fn rewrite_unnest_array_literals(sql: &str, spans: &[(usize, usize)]) -> String 
 
 /// The `unnest(...)` argument text → its `unnest(array[...])` replacement, when the
 /// argument is exactly `'<integer list>'` with an optional `::[pg_catalog.]<type>[]`
-/// cast and nothing else.
+/// cast and nothing else. A list with no element (`'{}'`, `'{,}'`) becomes a derived table
+/// with no rows.
 fn unnest_content_replacement(content: &str) -> Option<String> {
     let trimmed = content.trim();
     if trimmed.len() < 2 || !trimmed.starts_with('\'') {
@@ -313,6 +395,11 @@ fn unnest_content_replacement(content: &str) -> Option<String> {
             return None;
         }
     }
+    // An empty list walks no rows; the planner cannot type `array[]`, so it reads as a
+    // derived table with no rows, which takes the same alias.
+    if is_elementless_list(elements_text) {
+        return Some("(SELECT 0 WHERE false)".to_string());
+    }
     let elements = integer_list(elements_text)?;
     let joined: Vec<String> = elements.iter().map(i64::to_string).collect();
     Some(format!("unnest(array[{}])", joined.join(",")))
@@ -337,7 +424,9 @@ fn rewrite_array_comparisons(sql: &str, spans: &[(usize, usize)]) -> String {
             if bytes[j] == b'\'' {
                 if let Some(&(_, end)) = spans.iter().find(|&&(s, _)| s == j) {
                     let literal = &sql[j + 1..end - 1];
-                    if let Some(elements) = integer_list(literal) {
+                    // Only a braced literal is a list: `objoid = '16400'` stays a scalar.
+                    let braced = literal.trim_start().starts_with('{');
+                    if let Some(elements) = integer_list(literal).filter(|_| braced) {
                         let joined: Vec<String> = elements.iter().map(i64::to_string).collect();
                         out.push_str(&sql[copied_until..j]);
                         out.push_str(&format!("array[{}]", joined.join(",")));
@@ -356,7 +445,8 @@ fn rewrite_array_comparisons(sql: &str, spans: &[(usize, usize)]) -> String {
 
 /// Drop every cast to a pg-only type name: `::oid`, `::pg_catalog.regclass`,
 /// `::"char"`, `::oid[]`, … A numeric string literal cast to `oid` becomes the bare
-/// number; every other operand keeps its value and loses the cast.
+/// number, a namespace name cast to `regnamespace` becomes its OID; every other operand
+/// keeps its value and loses the cast.
 fn strip_pg_only_casts(sql: &str, spans: &[(usize, usize)]) -> String {
     let bytes = sql.as_bytes();
     let lower = sql.to_ascii_lowercase();
@@ -428,6 +518,17 @@ fn strip_pg_only_casts(sql: &str, spans: &[(usize, usize)]) -> String {
                         i = j;
                         continue;
                     }
+                }
+                // A namespace name reads as the OID its catalog row carries, because the
+                // client compares it with an integer `*namespace` column.
+                if type_name == "regnamespace" {
+                    out.push_str(&sql[copied_until..start]);
+                    out.push_str(&format!(
+                        "(SELECT max(oid) FROM pg_catalog.pg_namespace WHERE nspname = '{literal}')"
+                    ));
+                    copied_until = j;
+                    i = j;
+                    continue;
                 }
                 // Keep the literal, drop the cast.
                 out.push_str(&sql[copied_until..end]);
@@ -886,6 +987,76 @@ mod tests {
             normalize_pg_dump_literals("unnest('{1,2,3}')"),
             "unnest(array[1,2,3])"
         );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn an_empty_oid_list_walks_no_rows() {
+        assert_eq!(
+            normalize_pg_dump_literals("FROM unnest('{}'::pg_catalog.oid[]) AS src(tbloid)"),
+            "FROM (SELECT 0 WHERE false) AS src(tbloid)"
+        );
+        assert_eq!(
+            normalize_pg_dump_literals("FROM unnest('{,,}'::pg_catalog.oid[]) AS src(tbloid)"),
+            "FROM (SELECT 0 WHERE false) AS src(tbloid)"
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_quoted_oid_without_braces_stays_a_scalar() {
+        for (sql, planned) in [
+            ("WHERE objoid = '16400'", "WHERE objoid = '16400'"),
+            (
+                "WHERE setdatabase = '16400'::oid",
+                "WHERE setdatabase = 16400",
+            ),
+        ] {
+            assert_eq!(normalize_pg_dump_literals(sql), planned);
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_namespace_name_cast_reads_as_its_oid() {
+        assert_eq!(
+            normalize_pg_dump_literals("opcnamespace = 'pg_catalog'::regnamespace"),
+            "opcnamespace = (SELECT max(oid) FROM pg_catalog.pg_namespace \
+             WHERE nspname = 'pg_catalog')"
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_walk_over_an_unfilled_catalog_list_reads_no_rows() {
+        assert_eq!(
+            plannable_catalog_sql(
+                "SELECT (SELECT substr(o, 11) FROM unnest(a.attoptions) o WHERE o <> '') \
+                 FROM pg_catalog.pg_attribute a"
+            ),
+            "SELECT (SELECT substr(o, 11) FROM (SELECT '' WHERE false) AS o(o) WHERE o <> '') \
+             FROM pg_catalog.pg_attribute a"
+        );
+        assert_eq!(
+            plannable_catalog_sql(
+                "SELECT array(select quote_literal(x) from unnest(evttags) as t(x)) \
+                 FROM pg_event_trigger e"
+            ),
+            "SELECT (SELECT array_agg(quote_literal(x)) FROM (SELECT '' WHERE false) as t(x)) \
+             FROM pg_event_trigger e"
+        );
+        assert_eq!(
+            plannable_catalog_sql("SELECT 1 FROM pg_policy pol WHERE 10 = ANY(pol.polroles)"),
+            "SELECT 1 FROM pg_policy pol WHERE 10 = ANY(array[0])"
+        );
+        // A user table with a column of the same name, and any other catalog list, is untouched.
+        for own in [
+            "SELECT o FROM unnest(attoptions) o",
+            "SELECT 1 FROM pg_class c WHERE 'x' = ANY(c.reloptions)",
+            "SELECT 'unnest(attoptions)' FROM pg_class",
+        ] {
+            assert_eq!(plannable_catalog_sql(own), own);
+        }
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R035.2

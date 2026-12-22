@@ -470,7 +470,7 @@ def test_internal_graph_commit_carries_state_msgpack_to_authority() -> None:
     sources = module.mutation_inventory_sources()
     body = module._function(sources["mutation_batch"], "commit_prepared_internal_graph")
     assert "state_msgpack,\n        descriptor," in body
-    assert "commit_mutation_batch_state(\n" in body
+    assert "commit_mutation_batch_state(StagedStateCommit {\n" in body
     module._check_internal_graph_state_payload(sources["mutation_batch"])
 
     broken = body.replace(

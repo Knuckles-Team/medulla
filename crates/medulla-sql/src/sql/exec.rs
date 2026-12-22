@@ -28,7 +28,7 @@ use super::providers::{infer_nodes, EdgesTableProvider, NodesTableProvider, SqlC
 use super::spill::CancellationToken;
 use super::store_catalog::{reads_index_status, reads_view_status, StoreCatalog};
 use super::vector_advice::{reads_vector_advice, record_text_search_usage};
-use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
+use medulla_sql_lang::sql::pg_qualifiers::plannable_catalog_sql;
 use medulla_sql_lang::{
     sql::typed_result::PgColType, sql::typed_result::TypedColumn,
     sql::typed_result::TypedQueryResult,
@@ -67,7 +67,7 @@ enum UserTable {
     /// a `SERIAL`-column equality down to a redb point-get instead of a full
     /// table scan (see that type's own module doc for exactly what still falls
     /// back to a scan). Every table starts here.
-    Lazy(String, TableSchema, TableStore),
+    Lazy(String, TableSchema, Box<TableStore>),
 }
 
 /// Register the CONCEPT:MEDULLA-KG.query.greatest-least-int4range-tsrange Postgres common-function surface — `greatest`/`least`,
@@ -282,7 +282,7 @@ fn materialize_user_tables(store: &TableStore) -> Result<Vec<UserTable>, String>
     let mut out = Vec::new();
     for name in store.list_tables()? {
         if let Some(schema) = store.get_schema(&name)? {
-            out.push(UserTable::Lazy(name, schema, store.clone()));
+            out.push(UserTable::Lazy(name, schema, Box::new(store.clone())));
         }
     }
     Ok(out)
@@ -910,7 +910,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
     // Same pre-plan SQL-text transforms `run_typed` applies, in the same order —
     // strip the `pg_catalog.` function qualifier, expand stored SQL functions, then
     // desugar the pgvector operators. None of these depend on the epoch.
-    let sql_text = strip_pg_catalog_fn_qualifier(sql);
+    let sql_text = plannable_catalog_sql(sql);
     let sql_text = medulla_sql_lang::sql::funcs::expand_functions(&sql_text, &functions)?;
     let sql_text = medulla_sql_lang::sql::classify::desugar_vector_ops(&sql_text);
     let snap = Arc::new(view.clone());
@@ -1075,7 +1075,7 @@ fn build_ctx_with(
                         )
                         .map_err(|e| format!("project user table `{name}`: {e}"))?,
                 );
-                let table = crate::provider::UserTableProvider::new(store, schema);
+                let table = crate::provider::UserTableProvider::new(*store, schema);
                 ctx.register_table(name.as_str(), Arc::new(table))
                     .map_err(|e| format!("register user table `{name}`: {e}"))?;
                 user_relations.push((name, arrow_schema));
@@ -1244,7 +1244,7 @@ fn collect_sql_batches_with(
     // CONCEPT:MEDULLA-KG.query.route-create-view-create — strip the `pg_catalog.` qualifier off catalog FUNCTION calls
     // (psql `\d`/ORMs emit `pg_catalog.format_type(...)`) so the bare-name UDFs resolve;
     // schema-qualified TABLE refs (`pg_catalog.pg_class`) are untouched.
-    let sql = strip_pg_catalog_fn_qualifier(sql);
+    let sql = plannable_catalog_sql(sql);
     // CONCEPT:MEDULLA-KG.query.create-drop-function — expand SQL stored-function calls into inline SQL (scalar subquery /
     // parameterized-view subquery) BEFORE the pgvector desugar + planning, so an inlined
     // body is itself desugared and planned. A no-op when there are no functions.

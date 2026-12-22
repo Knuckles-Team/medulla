@@ -138,21 +138,37 @@ pub(crate) fn ensure_not_graft_fenced<D: OwnerDomain>(
     let table = write.scoped_table(FENCES)?;
     let fence = table
         .get(scope.as_str())?
-        .map(|value| {
-            decode_ledger_record::<medulla_storage_recovery::tables::ScopeFence>(value.value())
-        })
+        .map(|value| graft_fenced(value.value(), identity))
         .transpose()?;
-    if let Some(fence) = fence {
-        if fence.identity != *identity {
-            return Err("mutation fence row is not stamped with this scope identity".to_string());
-        }
-        if fence.placement_epoch == crate::graft::GRAFT_FENCE
-            && fence.fencing_token == crate::graft::GRAFT_FENCE
-        {
-            return Err("STALE_FENCE: scope is under graft".to_string());
-        }
+    if fence == Some(true) {
+        return Err("STALE_FENCE: scope is under graft".to_string());
     }
     Ok(())
+}
+
+/// The same question asked of a snapshot, for a caller that is about to skip a
+/// write it has proven empty.
+pub(crate) fn graft_fenced_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    identity: &MutationScopeIdentity,
+) -> Result<bool, String> {
+    let scope = ledger_scope_key(identity);
+    let table = read.scoped_table(FENCES)?;
+    let fence = table
+        .get(scope.as_str())?
+        .map(|value| graft_fenced(value.value(), identity))
+        .transpose()?;
+    Ok(fence == Some(true))
+}
+
+/// Whether one stored fence row holds the graft marker.
+fn graft_fenced(row: &[u8], identity: &MutationScopeIdentity) -> Result<bool, String> {
+    let fence = decode_ledger_record::<medulla_storage_recovery::tables::ScopeFence>(row)?;
+    if fence.identity != *identity {
+        return Err("mutation fence row is not stamped with this scope identity".to_string());
+    }
+    Ok(fence.placement_epoch == crate::graft::GRAFT_FENCE
+        && fence.fencing_token == crate::graft::GRAFT_FENCE)
 }
 
 /// How many times one row is leased before it is dead-lettered.

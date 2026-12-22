@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
-use medulla_query_types::wire::Op;
+use medulla_query_types::wire::{Op, Pred};
 
 use super::accel::CopyKnobs;
 use super::budget::BudgetMeter;
@@ -33,6 +33,9 @@ struct SessionState {
     /// The text of the `RankText` branch each search-source `ForeignScan` is fused with.
     search_texts: Vec<(Op, String)>,
     cache_scope: Option<Arc<FragmentCacheScope>>,
+    /// The predicates each scan's source evaluates, or why it cannot
+    /// (MEDULLA-FEDERATED-QUERY-R069.1).
+    source_filters: Vec<(Op, Result<Vec<Pred>, String>)>,
     /// How many foreign fragments of each source spec the prepared plan holds.
     source_counts: Vec<(ForeignSourceSpec, usize)>,
     /// One snapshot per source, opened by the first fragment and dropped with the session.
@@ -69,6 +72,7 @@ impl FederationSession {
                 hints: Vec::new(),
                 search_texts: Vec::new(),
                 cache_scope: None,
+                source_filters: Vec::new(),
                 source_counts: Vec::new(),
                 snapshots: HashMap::new(),
                 bound: SnapshotBound::default(),
@@ -236,6 +240,35 @@ impl FederationSession {
         state.source_counts = counts;
     }
 
+    /// Record what the source of `scan` filters by its own columns. One statement may plan its
+    /// scans more than once; a second plan that filters the same scan otherwise is refused,
+    /// because a scan is known here by its source alone.
+    pub fn set_source_filter(&self, scan: &Op, filter: Result<Vec<Pred>, String>) {
+        let mut state = self.lock();
+        match state
+            .source_filters
+            .iter_mut()
+            .find(|(known, _)| known == scan)
+        {
+            Some((_, held)) if *held != filter => {
+                *held = Err(
+                    "federation: one statement filters the same source in two ways".to_string(),
+                );
+            }
+            Some(_) => {}
+            None => state.source_filters.push((scan.clone(), filter)),
+        }
+    }
+
+    /// The predicates the source of `scan` evaluates; empty when the statement names none.
+    pub fn source_filter(&self, scan: &Op) -> Result<Vec<Pred>, String> {
+        self.lock()
+            .source_filters
+            .iter()
+            .find(|(known, _)| known == scan)
+            .map_or_else(|| Ok(Vec::new()), |(_, filter)| filter.clone())
+    }
+
     /// The limit that may be pushed into `op`'s source.
     pub fn limit_hint(&self, op: &Op) -> Option<usize> {
         self.lock()
@@ -292,6 +325,16 @@ fn nested_branches(op: &Op) -> &[Vec<Op>] {
 }
 
 /// Count every foreign fragment of `ops` (and of every nested branch) by source spec.
+/// How many foreign fragments of `source` the plan `ops` holds, nested branches included.
+pub fn scans_of(ops: &[Op], source: &ForeignSourceSpec) -> usize {
+    let mut counts = Vec::new();
+    count_sources(ops, &mut counts);
+    counts
+        .iter()
+        .find(|(known, _)| known == source)
+        .map_or(0, |(_, n)| *n)
+}
+
 fn count_sources(ops: &[Op], counts: &mut Vec<(ForeignSourceSpec, usize)>) {
     for op in ops {
         for branch in nested_branches(op) {

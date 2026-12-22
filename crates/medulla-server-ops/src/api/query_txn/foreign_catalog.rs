@@ -238,6 +238,8 @@ impl GraphViewCatalog {
 /// revocations or re-registrations.
 pub struct OwnedForeignRegistry {
     owner_scope: String,
+    /// The owner scope and the agent this registry was resolved for ([`plan_owner_key`]).
+    plan_owner: String,
     cache_salt: String,
     registry: ForeignSourceRegistry,
     /// The source names this registry bound a completed execution record for,
@@ -250,7 +252,8 @@ pub struct OwnedForeignRegistry {
 }
 
 impl OwnedForeignRegistry {
-    /// Install the EH-400 freshness proof for this query's named sources.
+    /// Install the verified owner of this query's fragments with the EH-400 freshness proof of
+    /// its named sources. A source `sources` leaves out is read live and never kept.
     #[cfg(feature = "result-cache")]
     pub fn install_fragment_cache(
         &mut self,
@@ -263,7 +266,8 @@ impl OwnedForeignRegistry {
             medulla_federation_engine::federation_opt::FragmentCacheScope::new(
                 self.cache_salt.clone(),
                 sources,
-            ),
+            )
+            .with_plan_owner(self.plan_owner.clone()),
         ));
     }
     /// Make every name in `names` that this query cannot read resolve to an
@@ -329,6 +333,11 @@ impl OwnedForeignRegistry {
     /// The verified owner (tenant+principal) scope this registry was built for.
     pub fn owner_scope(&self) -> &str {
         &self.owner_scope
+    }
+
+    /// The principal and agent whose plan observations and kept plans this registry reads.
+    pub fn plan_owner(&self) -> &str {
+        &self.plan_owner
     }
 
     /// Digest of `(owner scope, every resolved (name, spec))`, for result-cache keys.
@@ -517,40 +526,25 @@ impl ForeignSourceCatalog {
         }
         OwnedForeignRegistry {
             owner_scope: owner_scope.to_string(),
+            plan_owner: plan_owner_key(owner_scope, agent_id),
             cache_salt,
             registry,
             bound_executions: None,
         }
     }
 
-    /// The registry whose resolved sources carry the served-query cache salt `cache_salt`, or
-    /// `None` when no owner resolves to it any more: a registration, a grant or a revocation
-    /// since the salt was issued changes it. A plan-evolution run replays a recorded fragment
-    /// under this registry only, so a fragment whose authority moved is never replayed
+    /// The current registry of the plan owner `plan_owner` ([`plan_owner_key`]), or `None` for
+    /// a key of another form. A plan-evolution run replays a recorded fragment under the
+    /// registry of the principal and agent that recorded it, so a source that agent lost, or
+    /// one shared with another agent of the same principal, is never replayed
     /// (MEDULLA-FEDERATED-QUERY-R091.3).
-    pub fn registry_for_cache_salt(
+    pub fn registry_of_plan_owner(
         &self,
-        cache_salt: &str,
+        plan_owner: &str,
         isolation: &IsolationLayer,
     ) -> Option<OwnedForeignRegistry> {
-        let mut owners: Vec<(String, String)> = self
-            .entries
-            .iter()
-            .map(|entry| {
-                (
-                    entry.key().owner_scope.clone(),
-                    entry.value().owner_agent.clone(),
-                )
-            })
-            .collect();
-        owners.sort();
-        owners.dedup();
-        owners
-            .into_iter()
-            .map(|(owner_scope, agent_id)| {
-                self.registry_for_scope(&owner_scope, &agent_id, isolation)
-            })
-            .find(|owned| owned.cache_salt == cache_salt)
+        let (owner_scope, agent_id) = plan_owner.split_once('\n')?;
+        Some(self.registry_for_scope(owner_scope, agent_id, isolation))
     }
 
     /// Build a request-scoped registry with one already-admitted driver bound.
@@ -853,8 +847,8 @@ impl ForeignSourceCatalog {
         &self,
         caller: &CarrierAuthority,
         isolation: &IsolationLayer,
-    ) -> Vec<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView> {
-        use medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView;
+    ) -> Vec<medulla_source_types::foreign_source_catalog::ForeignSourceView> {
+        use medulla_source_types::foreign_source_catalog::ForeignSourceView;
         let mut views: Vec<ForeignSourceView> = self
             .entries
             .iter()
@@ -894,7 +888,7 @@ impl ForeignSourceCatalog {
         caller: &CarrierAuthority,
         isolation: &IsolationLayer,
         name: &str,
-    ) -> Option<medulla_catalog_source_types::foreign_source_catalog::ForeignSourceView> {
+    ) -> Option<medulla_source_types::foreign_source_catalog::ForeignSourceView> {
         self.visible_sources(caller, isolation)
             .into_iter()
             .find(|view| view.name == name)
@@ -1313,6 +1307,13 @@ fn approved_operation_matches(
     }
 }
 
+/// The key of one owner's plan observations and kept plans: the owner scope (tenant and
+/// principal) and the agent, whose share grants decide which shared sources resolve. The scope
+/// is a hex digest, so the first newline ends it.
+fn plan_owner_key(owner_scope: &str, agent_id: &str) -> String {
+    format!("{owner_scope}\n{agent_id}")
+}
+
 /// Length-prefixed SHA-256 over the owner scope and every resolved `(name, spec)`.
 fn resolved_digest<'a>(
     owner_scope: &str,
@@ -1386,6 +1387,36 @@ mod tests {
                 columns: Default::default(),
             },
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R091.3
+    #[test]
+    fn an_unrelated_registration_changes_the_cache_salt_and_not_the_plan_owner() {
+        let catalog = ForeignSourceCatalog::default();
+        let isolation = IsolationLayer::new();
+        let owner = carrier("agent-a");
+        let register = |name: &str| {
+            catalog
+                .register(
+                    &owner,
+                    name.into(),
+                    http_spec("https://a.example/x"),
+                    quota(),
+                    None,
+                )
+                .unwrap();
+        };
+        register("first");
+        let before = catalog.registry_for(&owner, &isolation);
+        register("second");
+        let after = catalog.registry_for(&owner, &isolation);
+        assert_ne!(before.cache_salt(), after.cache_salt());
+        assert_eq!(before.plan_owner(), after.plan_owner());
+        // The replay registry of the owner that observed under `before` still holds the source.
+        let replay = catalog
+            .registry_of_plan_owner(before.plan_owner(), &isolation)
+            .expect("a plan owner names its registry");
+        assert!(replay.registry().spec("first").is_some());
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R174.9.3.1

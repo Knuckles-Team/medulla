@@ -536,6 +536,45 @@ impl GraphReadAuthority {
         }
     }
 
+    /// The verified caller as a writer of node rows; `None` when it carries no tenant.
+    pub fn row_writer(&self) -> Option<crate::caller_rows::RowWriter<'_>> {
+        #[cfg(feature = "security")]
+        {
+            self.carrier
+                .as_ref()
+                .map(|carrier| crate::caller_rows::RowWriter {
+                    isolation: &self.isolation,
+                    agent: &self.actor,
+                    tenant: &carrier.log_owner().0,
+                })
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            None
+        }
+    }
+
+    /// The ids of the rows of `core` a write statement of this caller does not see: the ones a
+    /// query hides, and the ones a query answers without their content.
+    pub fn hidden_rows(
+        &self,
+        core: &GraphCore,
+        graph_name: &str,
+    ) -> std::collections::HashSet<String> {
+        let mut view = core.analysis_snapshot();
+        let all: Vec<String> = view.node_map.keys().cloned().collect();
+        self.filter_view(&mut view);
+        let mut hidden: std::collections::HashSet<String> = all
+            .into_iter()
+            .filter(|id| !view.node_map.contains_key(id))
+            .collect();
+        hidden.extend(crate::read_scope::withheld_rows(
+            &view,
+            &crate::read_scope::ReadCaller::from_authority(Some(self), graph_name),
+        ));
+        hidden
+    }
+
     /// Apply the same lowest-level visibility predicate used by SQL/Cypher/RDF.
     pub fn filter_view(&self, view: &mut GraphView) {
         #[cfg(feature = "security")]

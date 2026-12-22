@@ -171,7 +171,8 @@ pub const DURABLE_STORES: &[DurableStore] = &[
     ),
     excluded(
         "sql_tables.redb",
-        "embedded-mode SQL table store; never present beside a served engine's shards",
+        "embedded-mode SQL table store; never present beside a served engine's shards, whose \
+         SQL tables live in the bundled `sql-catalog/` files",
     ),
     excluded(
         "path_index.redb",
@@ -211,6 +212,12 @@ pub const DURABLE_STORES: &[DurableStore] = &[
 pub fn bundled_store_authority(
     file_name: &str,
 ) -> Option<(&'static str, medulla_storage::OwnerLayout)> {
+    if medulla_storage::is_sql_catalog_file(file_name) {
+        return Some((
+            medulla_storage::SQL_PHYSICAL_STORE,
+            medulla_storage::OwnerLayout::Sql,
+        ));
+    }
     match file_name {
         "admin-mutations.redb" => Some((
             ADMIN_MUTATIONS_STORE,
@@ -308,6 +315,14 @@ pub fn lookup(file_name: &str) -> Option<&'static DurableStore> {
     DURABLE_STORES
         .iter()
         .find(|store| store.file_name == file_name)
+}
+
+/// Whether a bundle carries `name`: a registered [`BackupScope::Bundled`] store, or one of
+/// the served SQL catalog files. Those are one file pair per tenant, so they are admitted by
+/// the form of their name and not listed one by one.
+pub fn is_bundled(name: &str) -> bool {
+    medulla_storage::is_sql_catalog_file(name)
+        || lookup(name).is_some_and(|store| store.scope == BackupScope::Bundled)
 }
 
 /// The durable engine store a record class names (MEDULLA-ENGINE-PARITY-R019.2): the
@@ -408,6 +423,27 @@ pub mod tests {
                 "bundled store {} declares no restore authority",
                 store.file_name
             );
+        }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+    #[test]
+    fn a_bundle_admits_sql_catalog_files_by_their_exact_form() {
+        let digest = "0a".repeat(32);
+        for name in ["tables", "acl"] {
+            let file = format!("sql-catalog/{digest}.{name}.redb");
+            assert!(is_bundled(&file), "{file}");
+            assert!(bundled_store_authority(&file).is_some(), "{file}");
+        }
+        for name in [
+            format!("sql-catalog/{digest}.tables.redb.clean"),
+            format!("sql-catalog/../{digest}.tables.redb"),
+            format!("sql-catalog/{digest}./x.redb"),
+            format!("{digest}.tables.redb"),
+            "sql-catalog/short.tables.redb".to_string(),
+            "jobs.redb".to_string(),
+        ] {
+            assert!(!is_bundled(&name), "{name}");
         }
     }
 

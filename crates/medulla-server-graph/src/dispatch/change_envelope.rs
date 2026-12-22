@@ -599,34 +599,55 @@ fn harness_boundary_envelope(
 }
 
 /// Refuse an envelope whose mutation writes a governance record, unless a System identity
-/// applies it (MEDULLA-IDENTITY-R760.8). The mutation is judged operation by operation
+/// applies it (MEDULLA-IDENTITY-R760.8), or a node row its caller may not write
+/// (MEDULLA-IDENTITY-R760.4, R760.5). The mutation is judged operation by operation
 /// against the stored rows, exactly as a routed row write is. A replicated apply was judged
 /// on the leader that accepted the request.
-async fn refuse_governance_envelope(
+async fn refuse_envelope_rows(
     state: &Arc<RwLock<ServerState>>,
-    caller: Option<&str>,
+    (caller, tenant): (Option<&str>, &str),
     state_machine_authorized: bool,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+    lowered: &LoweredEnvelopes,
 ) -> Result<(), String> {
     if state_machine_authorized {
         return Ok(());
     }
-    let system = {
+    let (system, isolation) = {
         let current = state.read().await;
-        medulla_server_mutation::mutation::writer_is_system(
-            &current.isolation,
-            caller,
-            current.local_anonymous,
+        (
+            medulla_server_mutation::mutation::writer_is_system(
+                &current.isolation,
+                caller,
+                current.local_anonymous,
+            ),
+            current.isolation.clone(),
         )
     };
-    for envelope in envelopes {
+    let writer = match caller {
+        _ if system => None,
+        Some(agent) => Some(medulla_server_api_knob_config::caller_rows::RowWriter {
+            isolation: &isolation,
+            agent,
+            tenant,
+        }),
+        None => {
+            return Err("ACCESS_DENIED: a change envelope requires a verified caller".to_string())
+        }
+    };
+    for (index, envelope) in envelopes.iter().enumerate() {
+        // The rows of an RDF envelope passed the rule when they were written.
+        let judged = lowered.contains(&index);
         for operation in &envelope.mutation.operations {
             medulla_kernel::governance_guard::refuse_governance_write(
                 &operation.method,
                 core.as_ref(),
                 system,
             )?;
+            if let (Some(writer), false) = (writer, judged) {
+                writer.refuse(core, &operation.method)?;
+            }
         }
     }
     Ok(())
@@ -741,11 +762,13 @@ async fn apply_one_change_envelope_inner(
     // An envelope whose version is stale keeps its RDF operations; the version check below
     // refuses it.
     #[cfg(feature = "shacl")]
-    if let Err((_, error)) =
-        lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false).await
+    let lowered = match lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false).await
     {
-        return Response::err(req_id, error);
-    }
+        Ok(lowered) => lowered,
+        Err((_, error)) => return Response::err(req_id, error),
+    };
+    #[cfg(not(feature = "shacl"))]
+    let lowered = LoweredEnvelopes::new();
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
     // graph-relative (a supersession must name the CURRENT version, a
     // published version must not mutate), so they are verified under the
@@ -755,12 +778,13 @@ async fn apply_one_change_envelope_inner(
     }
     // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
     // writes, so it is judged as the writes it commits.
-    if let Err(error) = refuse_governance_envelope(
+    if let Err(error) = refuse_envelope_rows(
         ctx.state,
-        ctx.caller,
+        (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         core,
         std::slice::from_ref(&envelope),
+        &lowered,
     )
     .await
     {
@@ -1131,6 +1155,9 @@ pub fn resolve_envelope_conflict(
     ))
 }
 
+/// The positions of the envelopes that carry the rows of their RDF operations.
+type LoweredEnvelopes = std::collections::HashSet<usize>;
+
 /// Rewrite the RDF operations of `envelopes`, one commit in order, as rows. The caller holds
 /// the graph lock and the access check has passed. A stale envelope is refused here when
 /// `refuse_stale` is set and left to the caller's version check otherwise. A refusal names the
@@ -1140,9 +1167,9 @@ async fn lower_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     refuse_stale: bool,
-) -> Result<(), (usize, String)> {
+) -> Result<LoweredEnvelopes, (usize, String)> {
     let Some(backend) = ctx.persistence.as_ref() else {
-        return Ok(());
+        return Ok(LoweredEnvelopes::new());
     };
     let write = medulla_h_sparql::rdf::EnvelopeRdfWrite {
         state: ctx.state,
@@ -1151,20 +1178,25 @@ async fn lower_rdf_envelopes(
         read_authority: ctx.read_authority.as_ref(),
         backend: backend.as_ref(),
     };
+    use medulla_h_sparql::rdf::EnvelopeLowering;
+    let mut lowered = LoweredEnvelopes::new();
     let mut stage = medulla_h_sparql::rdf::RdfRowStage::default();
     for (index, envelope) in envelopes.iter_mut().enumerate() {
         let version = ctx.core.version().saturating_add(index as u64);
-        let ready = medulla_h_sparql::rdf::lower_envelope(write, &mut stage, envelope, version)
+        let lowering = medulla_h_sparql::rdf::lower_envelope(write, &mut stage, envelope, version)
             .await
             .map_err(|error| (index, error))?;
-        if !ready && refuse_stale {
+        if lowering == EnvelopeLowering::Rows {
+            lowered.insert(index);
+        }
+        if lowering == EnvelopeLowering::Stale && refuse_stale {
             return Err((
                 index,
                 format!("WRITE_CONFLICT: the envelope does not expect graph version {version}"),
             ));
         }
     }
-    Ok(())
+    Ok(lowered)
 }
 
 async fn apply_change_envelope_batch(
@@ -1198,16 +1230,21 @@ async fn apply_change_envelope_batch(
     #[cfg(feature = "shacl")]
     let mut envelopes = envelopes;
     #[cfg(feature = "shacl")]
-    if let Err((index, error)) = lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
-        return Response::ok(
-            req_id,
-            ResultPayload::of::<txn_results::ApplyChangeEnvelopes>(
-                txn_results::ChangeEnvelopeBatch {
-                    results: change_envelope_abort_entries(&envelopes, index, &error),
-                },
-            ),
-        );
-    }
+    let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
+        Ok(lowered) => lowered,
+        Err((index, error)) => {
+            return Response::ok(
+                req_id,
+                ResultPayload::of::<txn_results::ApplyChangeEnvelopes>(
+                    txn_results::ChangeEnvelopeBatch {
+                        results: change_envelope_abort_entries(&envelopes, index, &error),
+                    },
+                ),
+            );
+        }
+    };
+    #[cfg(not(feature = "shacl"))]
+    let lowered = LoweredEnvelopes::new();
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of the batch are
     // graph-relative, so they are verified under the write lock, before the
     // atomic commit. ONE boundary state spans the batch, in envelope order,
@@ -1228,12 +1265,13 @@ async fn apply_change_envelope_batch(
         }
     }
     // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
-    if let Err(error) = refuse_governance_envelope(
+    if let Err(error) = refuse_envelope_rows(
         ctx.state,
-        ctx.caller,
+        (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         &core,
         &envelopes,
+        &lowered,
     )
     .await
     {

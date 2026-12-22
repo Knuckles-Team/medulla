@@ -29,6 +29,7 @@ use super::enrichment_admission::{record_native_evidence, record_resolved_facts}
 use super::resolve::resolve;
 use super::tree_sitter::parse_files_with_outcomes;
 use {
+    medulla_compute_assemble::parser::blob_unit::unit_name,
     medulla_compute_assemble::parser::branch_scope::blob_node_id,
     medulla_compute_assemble::parser::branch_scope::content_digest,
     medulla_compute_assemble::parser::branch_scope::file_version_id,
@@ -105,14 +106,6 @@ impl ParseUnits {
             }
         }
     }
-}
-
-/// `blob/<hex>.<suffix>`: the grammar table keys on the text after the last
-/// '.', so keeping exactly that suffix classifies the unit like its path.
-fn unit_name(digest: &str, path: &str) -> String {
-    let hex = digest.trim_start_matches("sha256:");
-    let suffix = path.rsplit('.').next().unwrap_or(path);
-    format!("blob/{hex}.{suffix}")
 }
 
 /// Parse each submitted unique blob once, resolve, and project the scope.

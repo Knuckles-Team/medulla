@@ -1113,6 +1113,9 @@ impl SimpleQueryHandler for EngineBackend {
         // On the first query, adopt the libpq `database` startup parameter as the
         // target graph (priority 1) — readable only now that startup has completed.
         self.bind_startup_from_client(client).await?;
+        if medulla_sql_lang::sql::plpgsql::is_empty_statement(query) {
+            return Ok(vec![Response::EmptyQuery]);
+        }
         // MEDULLA-DURABLE-KERNEL-R035.5: the statement's cancellation scope. pgwire
         // drops this future when a cancel request fires; the scope then stops the read.
         let statement = cancel::StatementCancel::begin(&self.session);
@@ -1704,9 +1707,9 @@ impl QueryParser for EngineQueryParser {
     {
         // pgwire 0.43's contract: an empty query yields `Ok(None)` and is stored
         // as an empty statement (it binds/describes/executes as an
-        // `EmptyQueryResponse`, like PostgreSQL). Syntactically empty queries
-        // (semicolons, whitespace) are filtered upstream and never arrive here.
-        if sql.trim().is_empty() {
+        // `EmptyQueryResponse`, like PostgreSQL). Queries of semicolons and white space
+        // are filtered upstream; a query of comments arrives here.
+        if medulla_sql_lang::sql::plpgsql::is_empty_statement(sql) {
             return Ok(None);
         }
         Ok(Some(PreparedStatement {

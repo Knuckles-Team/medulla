@@ -949,9 +949,10 @@ impl ServedPlanLegs {
                 &declared_cache_s,
             );
             self.watermarks = watermarks;
-            if let Some(sources) = fragments {
-                foreign.install_fragment_cache(sources);
-            }
+            // The scope also names the verified owner a plan-evolution run observes and keeps
+            // plans under (MEDULLA-FEDERATED-QUERY-R091.3), so every registry gets one. A
+            // source without an entry in it stores and serves no copy.
+            foreign.install_fragment_cache(fragments.unwrap_or_default());
         }
         self
     }

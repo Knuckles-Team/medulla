@@ -22,6 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import suite_executables
 import tomllib
 import yaml
 from test_ci_change_scope import native_acceptance_steps
@@ -188,10 +189,42 @@ def test_parallel_preparation_is_exact_revision_and_same_run() -> None:
     assert all(set(s["with"]) == {"name", "path"} for s in downloads)
     runs = "\n".join(s.get("run", "") for s in consumer["steps"])
     assert "cargo build" not in runs
+    assert "MEDULLA_SUITE_EXECUTABLES=" in _test_step(consumer)["run"]
+    producer = jobs["python-server"]["steps"]
+    prepare = next(
+        s for s in producer if s.get("run") == "python3 scripts/suite_executables.py"
+    )
+    pack = next(s for s in producer if "pack server" in s.get("run", ""))
+    assert producer.index(prepare) < producer.index(pack)
     assert "unpack kernels" in runs and "unpack server" in runs
     assert "assert e.__engine__ == 'medulla-pyengine'" in runs
     assert "maturin pep517 write-dist-info" in runs
     assert "if" not in _test_step(consumer)
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R009")
+def test_no_suite_test_compiles_a_crate() -> None:
+    """A test that runs `cargo test`, `run` or `build` on a crate compiles it inside the
+    suite's time budget; `scripts/suite_executables.py` builds what the tests run.
+    Two kinds are excepted: the engine-binary fallback of an unprepared checkout, and
+    the build-host gates, which skip where their cargo tool or target is not installed
+    (the suite's runner installs neither; their own jobs do)."""
+    fallbacks = {
+        "conftest.py",
+        "test_epi_gapfill_roundtrip.py",
+        "test_graceful_shutdown.py",
+        "test_viz_client.py",
+        "test_workspace_hack.py",
+    }
+    compiles = re.compile(
+        r'subprocess\.\w+\(\s*\[\s*(?:"cargo"|cargo),\s*"(?:test|run|build)"'
+    )
+    offenders = sorted(
+        path.relative_to(REPO).as_posix()
+        for path in (REPO / "tests").rglob("*.py")
+        if path.name not in fallbacks and compiles.search(path.read_text("utf-8"))
+    )
+    assert offenders == []
 
 
 def test_validation_profile_is_warmed_without_affecting_release_wheels() -> None:
@@ -395,7 +428,13 @@ def test_native_artifact_roundtrip_fails_closed(
     paths = (
         ["medulla/numeric.test.so", "medulla/engine.test.so"]
         if kind == "kernels"
-        else ["target-isolated/debug/medulla-server"]
+        else [
+            "target-isolated/debug/medulla-server",
+            *(
+                f"target-isolated/debug/suite-executables/{name}"
+                for name in suite_executables.EXECUTABLES
+            ),
+        ]
     )
     for name in paths:
         path = root / name

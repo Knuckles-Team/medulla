@@ -141,6 +141,7 @@ fn commit_ctx<'a>(ctx: &'a MutationCtx<'_>, key: &'a str, nonce: Option<Nonce>) 
         req_id: ctx.req_id,
         caller: ctx.caller,
         principal: ctx.principal,
+        read_authority: ctx.read_authority,
         attempt_nonce: nonce,
         idempotency_key: key,
         tenant_scope: ctx.tenant_scope,

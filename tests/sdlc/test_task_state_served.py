@@ -12,12 +12,11 @@ test and asserts the state follows the checkbox and the blockers.
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
+from _suite_executables import crate_unit_test
 
 pytestmark = (
     pytest.mark.no_engine
@@ -32,32 +31,8 @@ DERIVE_TEST = "lifecycle::status::tests::task_state_follows_checkbox_and_blocker
 
 def _run_engine_derivation() -> dict[str, str]:
     """Run the engine's task-state derivation and read back the states it reports."""
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "-p",
-            "medulla-core-lifecycle",
-            "--lib",
-            "--",
-            "--exact",
-            DERIVE_TEST,
-            "--nocapture",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
-        capture_output=True,
-        text=True,
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"engine task-state derivation test failed:\n{proc.stdout}\n{proc.stderr}"
-        )
-    states = dict(
-        re.findall(r"^TASK_STATE\t(\S+)\t(\S+)$", proc.stdout, flags=re.MULTILINE)
-    )
+    out = crate_unit_test("medulla-core-lifecycle", DERIVE_TEST)
+    states = dict(re.findall(r"^TASK_STATE\t(\S+)\t(\S+)$", out, flags=re.MULTILINE))
     if len(states) != 6:
         raise AssertionError(f"expected 6 task states, engine reported: {states}")
     return states

@@ -13,6 +13,7 @@ from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
     bootstrap_context,
+    second_tenant_engine,
     spawn_one_engine,
     tenant_request_context,
 )
@@ -118,7 +119,7 @@ def test_unembeddable_types_refuse_without_side_effects(advice_graph):
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R077.6.6")
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R077.6")
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R077.6.2")
-def test_workload_changes_advice(advice_graph):
+def test_workload_changes_advice(advice_graph, tmp_path):
     """MEDULLA-FEDERATED-QUERY-R077.6.2: the ranking follows the traffic, not the
     statistics."""
     client = advice_graph.client
@@ -153,15 +154,23 @@ def test_workload_changes_advice(advice_graph):
     assert "COLUMN_TYPE_UNSUPPORTED" in str(unsupported.value)
     assert _advice(client, table)["body"]["eligibility"] == "eligible"
 
-    # tenant isolation: another tenant's table of the same name starts from no
-    # observations, its traffic never moves this tenant's counters, and this
-    # tenant's traffic never reaches it
+    # tenant isolation: a deployment serves one tenant, so another tenant's traffic
+    # is refused here before it reaches a counter, and on its own deployment a table
+    # of the same name starts from no observations and counts only its own
     ours = int(_advice(client, table)["body"]["sample_count"])
-    other = SyncMedullaClient.connect(
+    with SyncMedullaClient.connect(
         socket_path=advice_graph.socket_path,
         verified_context=tenant_request_context(OTHER_TENANT),
-    )
-    try:
+    ) as stranger:
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            stranger.query.sql(f"SELECT id FROM {table} WHERE body LIKE '%long%'")
+    with (
+        second_tenant_engine(tmp_path / "o", OTHER_TENANT) as other_engine,
+        SyncMedullaClient.connect(
+            socket_path=other_engine.socket_path,
+            verified_context=tenant_request_context(OTHER_TENANT),
+        ) as other,
+    ):
         other.query.sql(
             f"CREATE TABLE {table} (id BIGINT PRIMARY KEY, title TEXT, body TEXT, qty "
             f"BIGINT)"
@@ -174,8 +183,6 @@ def test_workload_changes_advice(advice_graph):
             other.query.sql(f"SELECT id FROM {table} WHERE body LIKE '%long%'")
         assert int(_advice(other, table)["body"]["sample_count"]) == 5
         assert int(_advice(client, table)["body"]["sample_count"]) == ours
-    finally:
-        other.close()
 
     # zero automatic bindings: no amount of traffic created or queued a binding
     assert _index_names(client) == indexes_before

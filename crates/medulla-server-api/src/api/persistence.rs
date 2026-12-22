@@ -45,9 +45,9 @@ use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome};
 /// restore. The hand-rolled table-by-table stream this replaced produced a plain redb
 /// file with no physical root or owner manifest, which a restore could not adopt.
 pub trait BundledStoreSource: Send + Sync {
-    /// Bundle-local file name — MUST be a `BackupScope::Bundled` entry in
-    /// `DURABLE_STORES`.
-    fn file_name(&self) -> &'static str;
+    /// Name relative to the persistence directory and to the bundle — MUST be a
+    /// `BackupScope::Bundled` entry in `DURABLE_STORES` or a served SQL catalog file.
+    fn file_name(&self) -> &str;
 
     /// Copy the store's latest committed state verbatim into a FRESH file at
     /// `destination`, returning the number of rows copied. Must refuse to overwrite.

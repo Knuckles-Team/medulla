@@ -347,15 +347,23 @@ impl ActorRows {
         &self,
         core: &medulla_graph_core::graph::GraphCore,
     ) -> medulla_graph_core::graph::GraphView {
+        self.restrict(core.analysis_snapshot())
+    }
+
+    /// `view` with every row the actor may not read removed.
+    pub(super) fn restrict(
+        &self,
+        view: medulla_graph_core::graph::GraphView,
+    ) -> medulla_graph_core::graph::GraphView {
         #[cfg(feature = "security")]
         {
-            let mut view = core.analysis_snapshot();
+            let mut view = view;
             self.isolation.filter_view(&self.actor, &mut view);
             view
         }
         #[cfg(not(feature = "security"))]
         {
-            core.analysis_snapshot()
+            view
         }
     }
 }

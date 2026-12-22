@@ -13,11 +13,12 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import register_commons_agents, request_context
 
 from medulla.client import EngineResponseError, MedullaClient
 from medulla.generated.rdf_report import ShaclValidationReport
 
+OUTSIDER = "shacl-outsider"
 SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix ex: <http://example/> .
 ex:Named a sh:NodeShape ; sh:targetClass ex:Person ;
@@ -80,7 +81,9 @@ def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
         data = await _stored(admin, "data", DATA)
         shapes = await _stored(admin, "shapes", SHAPES)
         caller = await _connect(data, request_context())
-        foreign = await _connect(data, tenant_request_context("tenant:foreign"))
+        # A principal that reads the shapes graph and holds no grant on the data graph.
+        await asyncio.to_thread(register_commons_agents, OUTSIDER, graph=shapes)
+        outsider = await _connect(shapes, request_context(agent_id=OUTSIDER))
         try:
             inline = await caller.rdf.validate_shacl(SHAPES, DATA)
             by_name = await caller.rdf.validate_shacl(
@@ -101,8 +104,10 @@ def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
 
             # An unreadable graph and an unknown one answer alike, and neither is named.
             unreadable = "a named graph is not readable"
-            with pytest.raises(EngineResponseError, match=unreadable):
-                await foreign.rdf.validate_shacl(SHAPES, data_graph_name=data)
+            with pytest.raises(
+                EngineResponseError, match="ACCESS_DENIED.*" + unreadable
+            ):
+                await outsider.rdf.validate_shacl(SHAPES, data_graph_name=data)
             with pytest.raises(
                 EngineResponseError, match="ACCESS_DENIED.*" + unreadable
             ):
@@ -110,7 +115,7 @@ def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
                     SHAPES, data_graph_name=f"absent-{uuid.uuid4().hex[:8]}"
                 )
         finally:
-            await foreign.close()
+            await outsider.close()
             await caller.close()
             for graph in (data, shapes):
                 await admin.tenants.delete(graph)

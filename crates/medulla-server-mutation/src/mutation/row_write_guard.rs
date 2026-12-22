@@ -6,16 +6,15 @@
 //! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
 //! absent node does, so existence does not leak.
 
-use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
-use medulla_isolation::isolation::row_write::WriteShape;
-use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
-use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
-use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
+use std::sync::Arc;
+
+use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
+use medulla_server_api_knob_config::caller_rows::{
+    AccessKeys, CallerRows, RowWriter, StatementCaller,
+};
 
 use super::MutationCtx;
-
-const ASSIGNMENT_PAGE: usize = 100_000;
 
 /// Refuse a generic node write that forges authority or changes a node the caller cannot see.
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
@@ -28,89 +27,88 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     let Some(caller) = ctx.caller else {
         return Ok(());
     };
-    let privileged = ctx.isolation.is_system(caller) || ctx.isolation.has_admin_capability(caller);
-    if privileged {
-        return Ok(());
+    RowWriter {
+        isolation: ctx.isolation,
+        agent: caller,
+        tenant: ctx.tenant_scope,
     }
-    let core = ctx.core.as_ref();
-    let assignments = || {
-        core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
-            .into_iter()
-            .map(|(_, blob)| blob)
-            .collect::<Vec<_>>()
-    };
-    let steward_may_change = |node_id: &str, keys: &[&str]| {
-        writes_only_approval_fields(keys.iter().copied())
-            && stewarded_assets(caller, assignments().iter().map(Vec::as_slice)).contains(node_id)
-    };
-    for (node_id, fields) in written_nodes(method)? {
-        let Some(stored) = core.get_node_properties(&node_id) else {
-            continue;
-        };
-        let names: Vec<&str> = fields.iter().flatten().map(String::as_str).collect();
-        let shape = match &fields {
-            Some(_) => WriteShape::Fields(&names),
-            None => WriteShape::Whole,
-        };
-        // The supplier captures only the shared core reference, so it is Copy:
-        // passing it by value copies it, and the steward rule's capture plus
-        // the next iteration still see `assignments`.
-        let sees = ctx
-            .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
-        if !sees || !tenant_admits_write(ctx, &stored) {
-            // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
-            // rows are refused ACCESS_DENIED, not as hidden nodes: housekeeping never
-            // writes a user row, and the refusal says so.
-            if medulla_isolation::isolation::maintenance::is_maintenance(caller) {
-                return Err(format!(
-                    "ACCESS_DENIED: engine:maintenance may not write the row '{node_id}'"
-                ));
-            }
-            return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
-        }
-    }
-    // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
-    medulla_kernel::authority_guard::refuse_forged_stamps(
-        method,
-        core as &dyn StoredNodeRows,
-        caller,
-        ctx.tenant_scope,
-        privileged,
-    )?;
-    // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
-    refuse_authority_forgery(
-        method,
-        core as &dyn StoredNodeRows,
-        WriteCaller {
-            agent_id: caller,
-            privileged,
-            steward_may_change: &steward_may_change,
-        },
-    )?;
-    Ok(())
+    .refuse(ctx.core.as_ref(), method)
 }
 
-/// A row stamped with another tenant is hidden unless the caller's tenant tree reaches it.
-fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
-    let stamp = medulla_types::msgpack::decode_property_value(stored)
-        .ok()
-        .and_then(|row| {
-            row.get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    let Some(stamp) = stamp else {
-        return true;
-    };
-    if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
-        return true;
+/// `method` as its caller may write it: an end of an edge the caller cannot read is replaced by
+/// a missing one (MEDULLA-IDENTITY-R760.9). The engine itself and a replicated apply the leader
+/// has judged write `method` as it is.
+pub fn with_readable_ends(
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+    caller: Option<&str>,
+    tenant: &str,
+    anonymous: bool,
+    core: &GraphCore,
+    method: Method,
+) -> Result<Method, String> {
+    match caller {
+        Some(agent)
+            if !super::consensus_apply_is_authorized()
+                && !writer_is_system(isolation, caller, anonymous) =>
+        {
+            RowWriter {
+                isolation,
+                agent,
+                tenant,
+            }
+            .with_readable_ends(core, method)
+        }
+        _ => Ok(method),
     }
-    let reach = medulla_server_api_knob_config::read_scope::tenant_reach(
-        &ctx.core.analysis_snapshot(),
-        ctx.tenant_scope,
-    );
-    medulla_server_api_knob_config::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+}
+
+/// Whether `method` is a write statement: text in a query language that reads before it writes.
+fn is_write_statement(method: &Method) -> bool {
+    matches!(method, Method::ApplyMutation { .. })
+        || super::is_query_gateway_method(method)
+        || super::is_rdf_gateway_method(method)
+}
+
+/// Whether the statement removes the whole content of its graph.
+fn clears_the_graph(method: &Method) -> bool {
+    match method {
+        Method::DropNamedGraph => true,
+        #[cfg(feature = "rdf")]
+        Method::ApplyMutation { query, .. } => medulla_rdf::update::parse_update(query)
+            .is_ok_and(|update| medulla_rdf::update::clears_graph(&update, None)),
+        _ => false,
+    }
+}
+
+/// The rows `method` runs on when it is a write statement: the ones its verified caller may
+/// read (MEDULLA-IDENTITY-R760.9). Any other method, the engine itself and a replicated apply
+/// the leader has judged run on the complete staged image.
+pub(super) fn statement_rows<'a>(
+    ctx: &MutationCtx<'a>,
+    method: &Method,
+    staged: Arc<GraphCore>,
+) -> Result<CallerRows<'a>, String> {
+    let system = !is_write_statement(method)
+        || super::consensus_apply_is_authorized()
+        || writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    let caller = if system {
+        StatementCaller::System
+    } else {
+        StatementCaller::of(ctx.read_authority, ctx.graph_name, ctx.owner)?
+    };
+    // RDF has no word for the access keys of a row.
+    let keys =
+        if matches!(method, Method::ApplyMutation { .. }) || super::is_rdf_gateway_method(method) {
+            AccessKeys::Held
+        } else {
+            AccessKeys::Judged
+        };
+    let graph = Arc::clone(&staged);
+    let rows = CallerRows::open(caller, keys, &graph, staged)?;
+    if clears_the_graph(method) {
+        rows.admit_clear()?;
+    }
+    Ok(rows)
 }
 
 /// Refuse a staged row delta that creates, changes or removes a governance record unless a

@@ -410,6 +410,25 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   forwards `SpawnDelegation.oidc_token` onto the envelope in `on`-mode delegation.
 
 ### Changed
+- **RDF rows written by an agent are readable in their graph.** A row that an agent creates
+  with an RDF write now carries that agent as its owner, like a row created with `nodes.add`.
+  The writer and the other readers of the same graph in the same tenant can read it. Rows
+  stored by an earlier version stay as they were. To keep a row private, create the node with
+  `_shared_scope: private` before you add its triples, or write to a graph that only you may
+  read.
+- **A write statement sees and changes only what its caller may.** This holds for SPARQL
+  updates, Cypher and GraphQL writes, RDF writes, the graph store protocol and change
+  envelopes. Clearing a graph that holds rows of others needs the graph's owner or an
+  administrator.
+- **Assembly decision records of an earlier version must be made again.** The digest that seals
+  an assembly decision record no longer covers the clock value `created_at_ms`, so the same
+  decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier
+  is refused with `DECISION_RECORD_RETIRED_DIGEST`. Run the decision again to get a new record.
+- **Filters on declared source columns go to the source.** When a foreign source is registered
+  with declared columns, a `WHERE` directly after the scan on a declared column is now
+  evaluated by the source, also when the column has the same name as a node property (`name`,
+  `type`). Such a query now filters on the source's column. Registrations without declared
+  columns do not change.
 - **Documentation points at the Medulla names.** Prose, links and deployment
   examples in `README.md`, `docs/`, `specs/README.md` and `docker/` now use the
   current repository, Pages, PyPI and container names: `Knuckles-Team/medulla`,

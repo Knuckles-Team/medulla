@@ -25,6 +25,10 @@ pub struct MutationCtx<'a> {
     /// the request. `None` where no verified request context is in hand.
     /// Ownership bindings key on it (MEDULLA-TYPED-PACKS-R103.3).
     pub principal: Option<&'a str>,
+    /// The verified read authority of the request, which decides the rows a write statement
+    /// sees (MEDULLA-IDENTITY-R760.9). `None` where no write statement is committed; a write
+    /// statement without it is refused.
+    pub read_authority: Option<&'a medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     /// Authenticated transport nonce; consumed by the mutation envelope's
     /// kernel replay ledger when this context commits a durable write.
     pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
@@ -569,6 +573,7 @@ mod response_dedup_scope_tests {
             req_id,
             caller: Some(caller),
             principal: None,
+            read_authority: None,
             attempt_nonce: None,
             idempotency_key: "same-client-key",
             tenant_scope,

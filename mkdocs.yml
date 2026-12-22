@@ -1,5 +1,3 @@
-INHERIT: .pipeline-theme/templates/mkdocs-theme/base.mkdocs.yml
-
 site_name: "Medulla"
 site_description: "The durable multimodal knowledge and reasoning engine for the Knuckles agent ecosystem."
 site_url: "https://knuckles-team.github.io/medulla/"
@@ -8,9 +6,10 @@ repo_url: "https://github.com/Knuckles-Team/medulla"
 edit_uri: "edit/main/docs/"
 copyright: "Copyright &copy; Knuckles-Team — MIT licensed"
 
+theme:
+  name: material
+
 extra:
-  ecosystem:
-    current: medulla
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/Knuckles-Team/medulla
@@ -19,6 +18,22 @@ extra:
 
 plugins:
   - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
 
 nav:
   - Home: index.md
@@ -64,14 +79,6 @@ nav:
       - Ontology package federation: architecture/ontology-federation.md
       - Epistemic Operations Protocol: architecture/epistemic-operations-protocol.md
       - AIF argumentation: architecture/aif-argumentation.md
-  - Components:
-      - Overview: components/index.md
-      - medulla.types: components/medulla-types.md
-      - medulla.core: components/medulla-core.md
-      - medulla.storage-transaction: components/medulla-storage-transaction.md
-      - medulla.query-reasoning: components/medulla-query-reasoning.md
-      - medulla.server-protocol: components/medulla-server-protocol.md
-      - medulla.composition: components/medulla-composition.md
   - Operate:
       - Deploy the engine: standalone_deployment.md
       - Deployment reference: deployment.md

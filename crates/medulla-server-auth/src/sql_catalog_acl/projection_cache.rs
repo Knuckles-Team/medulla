@@ -281,6 +281,82 @@ mod tests {
         assert_eq!((stats.reuses, stats.builds), (1, 1), "one build, one reuse");
     }
 
+    // spec: MEDULLA-ENGINE-PARITY-R008.2
+    #[test]
+    fn catalog_reads_share_one_projection_until_the_relations_or_rows_change() {
+        struct Fixed(&'static str);
+        impl ReadOnlyRelations for Fixed {
+            fn materialize(&self) -> Result<Vec<relations::Relation>, String> {
+                let id = medulla_tables::schema::Column::new(
+                    "id",
+                    medulla_tables::schema::ColumnType::Text,
+                    false,
+                    false,
+                );
+                let schema = medulla_tables::schema::TableSchema::new("decisions", vec![id]);
+                Ok(vec![(schema, vec![vec![self.0.into()]])])
+            }
+        }
+        let dir = test_persist_dir();
+        let alice = who("alice");
+        orders(&dir, &alice);
+        add_order(&dir, &alice, "1");
+        let read = |relation: &'static str| {
+            project_read_store(&alice, &dir, None, Some(&Fixed(relation)), None).unwrap()
+        };
+        let count =
+            |store: &AuthorizedReadStore, table: &str| store.store().scan(table).unwrap().len();
+        let first = read("a");
+        assert!(
+            Arc::ptr_eq(&first._file, &read("a")._file),
+            "same relations, one file"
+        );
+        assert!(
+            !Arc::ptr_eq(&first._file, &read("b")._file),
+            "a changed relation rebuilds"
+        );
+        drop(first);
+        add_order(&dir, &alice, "2");
+        let after = read("b");
+        assert_eq!(
+            (count(&after, "orders"), count(&after, "decisions")),
+            (2, 1)
+        );
+    }
+
+    // spec: MEDULLA-ENGINE-PARITY-R008.2
+    #[test]
+    fn a_dropped_projection_leaves_no_file_behind() {
+        let dir = test_persist_dir();
+        let alice = who("alice");
+        orders(&dir, &alice);
+        add_order(&dir, &alice, "1");
+        let base = projection(&dir, &alice, "SELECT id FROM orders");
+        let tenant = sql_tables::tenant_table_store(alice.tenant_scope(), &dir).unwrap();
+        let copy = copy_projection_file(&base._file, &tenant).unwrap();
+        // A committed write makes the close of a kept store scan it and stamp its marker.
+        let columns = vec![medulla_tables::schema::Column::new(
+            "id",
+            medulla_tables::schema::ColumnType::Text,
+            false,
+            true,
+        )];
+        let schemas = ["one", "two"]
+            .map(|name| medulla_tables::schema::TableSchema::new(name, columns.clone()));
+        copy.store().create_tables(&schemas).unwrap();
+        assert!(copy.store().list_tables().unwrap().len() >= 3);
+        let path = copy.path().to_path_buf();
+        assert!(path.exists());
+        drop(copy);
+        let mut marker = path.clone().into_os_string();
+        marker.push(".clean");
+        assert!(!path.exists());
+        assert!(
+            !Path::new(&marker).exists(),
+            "no marker outlives the projection"
+        );
+    }
+
     #[test]
     fn a_commit_advances_the_key_and_the_next_read_sees_the_new_rows() {
         let dir = test_persist_dir();

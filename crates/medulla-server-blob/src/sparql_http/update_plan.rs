@@ -1,5 +1,7 @@
 //! Detached SPARQL UPDATE planning shared by the HTTP adapter and dispatch.
 
+#[cfg(feature = "shacl")]
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -9,9 +11,10 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::caller_rows::StatementWriter;
 
 /// A snapshot of the caller-authorized graphs at plan time: each entry's
-/// `(type, core)` if the graph already exists live in the registry, or `None`
+/// `(type, core, owner)` if the graph already exists live in the registry, or `None`
 /// for a graph the update may create.
 #[cfg(feature = "shacl")]
 type LiveGraphSnapshot = Vec<(
@@ -19,20 +22,20 @@ type LiveGraphSnapshot = Vec<(
     Option<(
         medulla_protocol_types_result_contract::support_04::GraphType,
         Arc<GraphCore>,
+        Option<String>,
     )>,
 )>;
 
-/// Detached staging state threaded through one update's plan: pre-image bytes,
-/// the staged (post-update) core, whether the graph existed before, and its
-/// type -- each keyed by graph name.
+/// One graph of an update while it is planned.
 #[cfg(feature = "shacl")]
-type StagedGraphState = (
-    HashMap<String, Vec<u8>>,
-    HashMap<String, Arc<GraphCore>>,
-    HashMap<String, bool>,
-    HashMap<String, medulla_protocol_types_result_contract::support_04::GraphType>,
-    HashMap<String, u64>,
-);
+struct StagedGraph<'a> {
+    before_msgpack: Vec<u8>,
+    before_ids: std::collections::HashSet<String>,
+    rows: medulla_server_api_knob_config::caller_rows::CallerRows<'a>,
+    existed_before: bool,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    base_version: u64,
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,6 +76,7 @@ pub fn update_uses_variable_graph(update_text: &str) -> bool {
 /// this function never exposes or mutates a live registry core.
 pub async fn plan_update(
     state: &Arc<RwLock<ServerState>>,
+    writer: &StatementWriter,
     update_text: &str,
     default_graph: &str,
     authorized_graphs: &[String],
@@ -84,6 +88,8 @@ pub async fn plan_update(
     String,
 > {
     #[cfg(not(feature = "shacl"))]
+    let _ = writer;
+    #[cfg(not(feature = "shacl"))]
     return Err("SPARQL UPDATE requires the shacl integrity-guard feature".to_string());
 
     #[cfg(feature = "shacl")]
@@ -93,7 +99,7 @@ pub async fn plan_update(
         // (MEDULLA-UNIFIED-DATA-PLANE-R796.1); the guard never assumes it.
         let mut entailments = HashMap::new();
         for (name, existing) in &live {
-            if let Some((_, core)) = existing {
+            if let Some((_, core, _)) = existing {
                 let fresh =
                     medulla_server_api::icv_guard::resolve_entailments(state, core, name).await?;
                 entailments.insert(name.clone(), fresh);
@@ -104,8 +110,9 @@ pub async fn plan_update(
         }
         let update_text = update_text.to_owned();
         let default_graph = default_graph.to_owned();
+        let writer = writer.clone();
         tokio::task::spawn_blocking(move || {
-            plan_detached_update(&update_text, live, &default_graph, &entailments)
+            plan_detached_update(&update_text, live, &default_graph, &entailments, &writer)
         })
         .await
         .map_err(|error| format!("compute task failed: {error}"))?
@@ -125,7 +132,7 @@ async fn snapshot_authorized_graphs(
                 name.clone(),
                 s.registry
                     .get(name)
-                    .map(|entry| (entry.graph_type, entry.core.clone())),
+                    .map(|entry| (entry.graph_type, entry.core.clone(), entry.owner.clone())),
             )
         })
         .collect()
@@ -137,6 +144,7 @@ fn plan_detached_update(
     live: LiveGraphSnapshot,
     default_graph: &str,
     entailments: &HashMap<String, medulla_server_api::icv_guard::EntailmentFreshness>,
+    writer: &StatementWriter,
 ) -> Result<
     (
         Vec<PlannedGraphUpdate>,
@@ -145,13 +153,24 @@ fn plan_detached_update(
     String,
 > {
     let parsed = medulla_rdf::update::parse_update(update_text)?;
-    let (mut before, staged_by_name, mut existed, mut graph_types, mut base_versions) =
-        stage_graphs(live)?;
-    let default = staged_by_name
+    let mut staged = BTreeMap::new();
+    for (name, existing) in &live {
+        let graph = stage_graph(name, existing.as_ref(), writer)?;
+        if medulla_rdf::update::clears_graph(&parsed, Some(name))
+            || (name == default_graph && medulla_rdf::update::clears_graph(&parsed, None))
+        {
+            graph.rows.admit_clear()?;
+        }
+        staged.insert(name.clone(), graph);
+    }
+    let mut graphs: HashMap<String, Arc<GraphCore>> = staged
+        .iter()
+        .map(|(name, graph)| (name.clone(), Arc::clone(graph.rows.core())))
+        .collect();
+    let default = graphs
         .get(default_graph)
         .cloned()
         .ok_or_else(|| format!("Graph '{default_graph}' not found"))?;
-    let mut graphs = staged_by_name.clone();
     graphs.insert(String::new(), default);
     let store = EndpointStore { graphs };
     let mut guard = medulla_server_api::icv_guard::CoreIcvGuard::routed(&store.graphs);
@@ -160,87 +179,94 @@ fn plan_detached_update(
     }
     let counts = medulla_rdf::update::execute(&parsed, &store, &Projection::raw(), &guard)
         .map_err(|error| error.to_string())?;
-    let planned = collect_planned_updates(
-        staged_by_name,
-        &mut before,
-        &mut existed,
-        &mut graph_types,
-        &mut base_versions,
-    )?;
+    let mut planned = Vec::new();
+    for (name, graph) in staged {
+        planned.extend(settle_graph(name, graph, writer)?);
+    }
     Ok((planned, counts))
 }
 
+/// Stage one graph: its complete image, and the rows of it the writer sees.
 #[cfg(feature = "shacl")]
-fn stage_graphs(live: LiveGraphSnapshot) -> Result<StagedGraphState, String> {
-    let mut before = HashMap::new();
-    let mut staged_by_name = HashMap::new();
-    let mut existed = HashMap::new();
-    let mut graph_types = HashMap::new();
-    let mut base_versions = HashMap::new();
-    for (name, existing) in live {
-        let (graph_type, core, existed_before) = match existing {
-            Some((graph_type, core)) => (graph_type, core, true),
-            None => (
-                medulla_protocol_types_result_contract::support_04::GraphType::Global,
-                Arc::new(GraphCore::new()),
-                false,
-            ),
-        };
-        // The version is read BEFORE the image, so a write landing between the two leaves a
-        // base older than the image and the commit refuses; it never accepts a newer image on
-        // an older base the other way round.
-        base_versions.insert(
-            name.clone(),
-            if existed_before { core.version() } else { 0 },
-        );
-        let bytes = core.to_msgpack()?;
-        let staged = Arc::new(GraphCore::from_snapshot(core.snapshot(), core.version())?);
-        before.insert(name.clone(), bytes);
-        existed.insert(name.clone(), existed_before);
-        graph_types.insert(name.clone(), graph_type);
-        staged_by_name.insert(name, staged);
-    }
-    Ok((before, staged_by_name, existed, graph_types, base_versions))
+fn stage_graph<'a>(
+    name: &'a str,
+    existing: Option<&'a (
+        medulla_protocol_types_result_contract::support_04::GraphType,
+        Arc<GraphCore>,
+        Option<String>,
+    )>,
+    writer: &'a StatementWriter,
+) -> Result<StagedGraph<'a>, String> {
+    use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
+    let owner = existing.and_then(|(_, _, owner)| owner.as_deref());
+    let caller = writer.caller(name, owner)?;
+    let (graph_type, core) = match existing {
+        Some((graph_type, core, _)) => (*graph_type, Arc::clone(core)),
+        None => (
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            Arc::new(GraphCore::new()),
+        ),
+    };
+    // The version is read BEFORE the image, so a write landing between the two leaves a
+    // base older than the image and the commit refuses; it never accepts a newer image on
+    // an older base the other way round.
+    let base_version = existing.map_or(0, |(_, core, _)| core.version());
+    let image = Arc::new(GraphCore::from_snapshot(core.snapshot(), core.version())?);
+    Ok(StagedGraph {
+        before_msgpack: image.to_msgpack()?,
+        before_ids: image.node_ids().into_iter().collect(),
+        rows: CallerRows::open(caller, AccessKeys::Held, &image, Arc::clone(&image))?,
+        existed_before: existing.is_some(),
+        graph_type,
+        base_version,
+    })
 }
 
+/// The planned change of one graph, `None` when the update leaves it as it is. A node the
+/// update creates carries the stamps of its writer (MEDULLA-IDENTITY-R760.6).
 #[cfg(feature = "shacl")]
-fn collect_planned_updates(
-    staged_by_name: HashMap<String, Arc<GraphCore>>,
-    before: &mut HashMap<String, Vec<u8>>,
-    existed: &mut HashMap<String, bool>,
-    graph_types: &mut HashMap<
-        String,
-        medulla_protocol_types_result_contract::support_04::GraphType,
-    >,
-    base_versions: &mut HashMap<String, u64>,
-) -> Result<Vec<PlannedGraphUpdate>, String> {
-    let mut planned = Vec::new();
-    for (graph, core) in staged_by_name {
-        let after_msgpack = core.to_msgpack()?;
-        let before_msgpack = before
-            .remove(&graph)
-            .ok_or_else(|| "SPARQL planner lost a graph pre-image".to_string())?;
-        let existed_before = existed
-            .remove(&graph)
-            .ok_or_else(|| "SPARQL planner lost graph existence state".to_string())?;
-        let base_version = base_versions
-            .remove(&graph)
-            .ok_or_else(|| "SPARQL planner lost graph version".to_string())?;
-        if !existed_before || before_msgpack != after_msgpack {
-            planned.push(PlannedGraphUpdate {
-                base_version,
-                graph_type: graph_types
-                    .remove(&graph)
-                    .ok_or_else(|| "SPARQL planner lost graph type".to_string())?,
-                graph,
-                existed_before,
-                before_msgpack,
-                after_msgpack,
-            });
-        }
+fn settle_graph(
+    graph: String,
+    staged: StagedGraph<'_>,
+    writer: &StatementWriter,
+) -> Result<Option<PlannedGraphUpdate>, String> {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::{
+        stamp_staged_nodes, NodeWriter, OwnerStamp,
+    };
+    let StagedGraph {
+        before_msgpack,
+        before_ids,
+        rows,
+        existed_before,
+        graph_type,
+        base_version,
+    } = staged;
+    let image = rows.settle()?;
+    let carrier = writer
+        .authority
+        .carrier()
+        .ok_or_else(|| "ACCESS_DENIED: an update requires a verified caller".to_string())?;
+    stamp_staged_nodes(
+        &image,
+        &before_ids,
+        &NodeWriter {
+            principal: Some(carrier.agent_id()),
+            tenant: carrier.tenant_scope(),
+            owner: OwnerStamp::WithTenant,
+        },
+    )?;
+    let after_msgpack = image.to_msgpack()?;
+    if existed_before && before_msgpack == after_msgpack {
+        return Ok(None);
     }
-    planned.sort_by(|left, right| left.graph.cmp(&right.graph));
-    Ok(planned)
+    Ok(Some(PlannedGraphUpdate {
+        graph,
+        graph_type,
+        existed_before,
+        base_version,
+        before_msgpack,
+        after_msgpack,
+    }))
 }
 
 /// Registry-backed graph store used only against detached planner images.

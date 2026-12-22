@@ -175,7 +175,6 @@ fn pending_rows<D: OwnerDomain>(
         .as_ref()
         .and_then(|cursor| cursor.resolved_through.as_ref());
     let page = index::scan_in_read(read, scope, topic, from, MAX_CLAIM_SCAN_ROWS)?;
-    let table = read.scoped_table(OUTBOX_DELIVERIES)?;
     let acked_through = cursor_row
         .as_ref()
         .and_then(|cursor| cursor.acked_through.as_ref());
@@ -184,18 +183,15 @@ fn pending_rows<D: OwnerDomain>(
         ..Pending::default()
     };
     for entry in page.entries {
-        index::validate_position_in_read(read, scope, topic, read.scope(), &entry.position)
-            .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))?;
-        let delivery = delivery_at_position!(table, scope, consumer, entry.position)?;
-        let (resolved, attempt, leased) = fold_delivery(
-            delivery,
-            read.scope(),
+        let delivery = validated_delivery_in_read(
+            read,
+            scope,
+            topic,
             consumer,
             &entry.position,
             acked_through,
-            now_ms,
-            &mut pending,
         )?;
+        let (resolved, attempt, leased) = fold_delivery(delivery, now_ms, &mut pending);
         if resolved {
             continue;
         }
@@ -204,24 +200,39 @@ fn pending_rows<D: OwnerDomain>(
     Ok(pending)
 }
 
+/// One index entry's delivery row, if the consumer has one, with the entry and
+/// the row both proven to belong to this stream.
+pub(crate) fn validated_delivery_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    scope: &str,
+    topic: &str,
+    consumer: &str,
+    position: &OutboxPosition,
+    acked_through: Option<&OutboxPosition>,
+) -> Result<Option<OutboxDelivery>, String> {
+    index::validate_position_in_read(read, scope, topic, read.scope(), position)
+        .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))?;
+    let table = read.scoped_table(OUTBOX_DELIVERIES)?;
+    let delivery = delivery_at_position!(table, scope, consumer, position)?;
+    if let Some(row) = &delivery {
+        validate_stamp(&row.identity, read.scope())?;
+        validate_delivery_key(row, consumer, position)?;
+        validate_delivery_state(row, acked_through)?;
+    }
+    Ok(delivery)
+}
+
 /// One entry's delivery state, and the two inflight-related counter bumps a
 /// present row implies. Extracted so `pending_rows`'s loop stays a flat
 /// sequence of named steps instead of one long inline match.
 fn fold_delivery(
     delivery: Option<OutboxDelivery>,
-    identity: &MutationScopeIdentity,
-    consumer: &str,
-    position: &OutboxPosition,
-    acked_through: Option<&OutboxPosition>,
     now_ms: u64,
     pending: &mut Pending,
-) -> Result<(bool, u32, bool), String> {
+) -> (bool, u32, bool) {
     let Some(row) = delivery else {
-        return Ok((false, 0, false));
+        return (false, 0, false);
     };
-    validate_stamp(&row.identity, identity)?;
-    validate_delivery_key(&row, consumer, position)?;
-    validate_delivery_state(&row, acked_through)?;
     if !row.resolved() && row.lease_until_ms != 0 {
         pending.inflight_accounted = pending.inflight_accounted.saturating_add(1);
     }
@@ -229,7 +240,7 @@ fn fold_delivery(
     if leased {
         pending.inflight = pending.inflight.saturating_add(1);
     }
-    Ok((row.resolved(), row.attempt, leased))
+    (row.resolved(), row.attempt, leased)
 }
 
 /// Record one still-pending row: the stream head (the first one seen) and the
@@ -254,7 +265,7 @@ fn note_pending_entry(
     pending.oldest_age_ms = pending.oldest_age_ms.max(age_ms);
 }
 
-fn consumer_state<D: OwnerDomain>(
+pub(crate) fn consumer_state<D: OwnerDomain>(
     read: &ScopedRead<'_, D>,
     scope: &str,
     consumer: &str,

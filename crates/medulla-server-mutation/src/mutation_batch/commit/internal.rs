@@ -34,6 +34,18 @@ pub async fn lock_txn_coordinator(parent_id: &str) -> OwnedMutexGuard<()> {
     striped_lock(&LOCKS, parent_id).await
 }
 
+/// Who owns the nodes an internal commit creates (MEDULLA-IDENTITY-R760.6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RowOwner<'a> {
+    /// The principal the commit is attributed to.
+    #[default]
+    Principal,
+    /// The verified agent whose write-set this is.
+    Agent(&'a str),
+    /// The write-set is an image whose rows already carry their stamps.
+    Stamped,
+}
+
 /// Parameters for one internal graph write. Keeping the coordinator's options
 /// in one object makes the strict promotion path share exactly the same commit
 /// protocol as ordinary internal writes.
@@ -54,6 +66,7 @@ pub struct InternalGraphCommitRequest<'a> {
     /// internal commit is judged as any other write is: it writes one only when its
     /// request says the System identity is the writer, so the default writes none.
     governance_system: bool,
+    row_owner: RowOwner<'a>,
 }
 
 impl<'a> InternalGraphCommitRequest<'a> {
@@ -80,7 +93,14 @@ impl<'a> InternalGraphCommitRequest<'a> {
             tenant: scope.tenant,
             expected_source_version: None,
             governance_system: false,
+            row_owner: RowOwner::Principal,
         }
+    }
+
+    /// Name the owner of the nodes this commit creates.
+    pub fn with_row_owner(mut self, owner: RowOwner<'a>) -> Self {
+        self.row_owner = owner;
+        self
     }
 
     /// Name the writer of this commit as a System identity, which alone may write a
@@ -128,6 +148,7 @@ struct InternalGraphCommit<'a> {
     strict_promotion: bool,
     expected_source_version: Option<u64>,
     governance_system: bool,
+    row_owner: RowOwner<'a>,
     graph_fname: String,
 }
 
@@ -186,6 +207,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         strict_promotion: request.strict_promotion,
         expected_source_version: request.expected_source_version,
         governance_system: request.governance_system,
+        row_owner: request.row_owner,
         graph_fname,
     };
     match record {
@@ -394,6 +416,7 @@ async fn commit_fresh_internal_graph(
         strict_promotion,
         expected_source_version,
         governance_system,
+        row_owner,
         graph_fname,
     } = input;
     let (base_snapshot, source_version) = match persistence
@@ -416,15 +439,21 @@ async fn commit_fresh_internal_graph(
             ));
         }
     }
-    let staged_writer = (tenant != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT)
-        .then_some(
-        medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
-            principal: Some(principal),
-            tenant,
-            owner:
-                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
-        },
-    );
+    let owner = match row_owner {
+        RowOwner::Principal => Some(principal),
+        RowOwner::Agent(agent) => Some(agent),
+        RowOwner::Stamped => None,
+    };
+    let staged_writer = owner
+        .filter(|_| tenant != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT)
+        .map(
+            |owner| medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+                principal: Some(owner),
+                tenant,
+                owner:
+                    medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+            },
+        );
     let (row_delta, descriptor, methods, state_msgpack) = stage_internal_graph(
         base_snapshot,
         source_version,

@@ -50,6 +50,10 @@ pub struct FragmentTrace {
     pub keys_pushed: usize,
     /// The limit pushed into the source, if any.
     pub limit_pushed: Option<usize>,
+    /// The source's own columns the pushed statement filters by
+    /// (MEDULLA-FEDERATED-QUERY-R069.1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filter_pushed: Vec<String>,
     /// Round trips.
     pub requests: u32,
     /// Rows received from the source.
@@ -145,6 +149,7 @@ impl FragmentTrace {
             raw_scan: None,
             keys_pushed: 0,
             limit_pushed: None,
+            filter_pushed: Vec::new(),
             requests: 0,
             rows_fetched: 0,
             rows_kept: 0,

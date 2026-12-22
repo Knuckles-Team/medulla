@@ -233,10 +233,10 @@ Each row names a planned test at an exact path; the owning change adds it there.
   - Fixture: an `Extraction` envelope with `drain_id` of 64 hex characters and a `StagingTarget`, and a `Document` envelope.
   - Asserts: the extraction envelope round-trips through serde with its context equal; the `Document` envelope carries `extraction` None.
   - Negative: an `Extraction` envelope without the context refuses INGEST_JOB_INVALID; a `Document` envelope with a context refuses INGEST_JOB_INVALID; an envelope from before the change decodes with None and refuses INGEST_JOB_INVALID at claim.
-- `MEDULLA-INGEST-WORKER-R921.12`: `crates/medulla-h-ingest/tests/ontology_admission.rs::admitting_a_fact_never_reads_the_other_instances_of_its_class` (L3, planned) proves the Outcome.
-  - Fixture: the family ontology with 1 and then 1,000 held `ex:Woman` individuals.
-  - Asserts: one candidate typed `ex:Woman` reads the same held triples in both graphs.
-  - Negative: with a shape that reads the instances of a class, the read covers the whole graph.
+- `MEDULLA-INGEST-WORKER-R921.12`: `crates/medulla-h-ingest/tests/ontology_admission.rs::admitting_a_fact_never_reads_the_other_instances_of_its_class` (L3) proves the Outcome.
+  - Fixture: the family ontology, one married `ex:Woman`, and 1 and then 1,000 other held `ex:Woman` individuals.
+  - Asserts: a batch that names the married individual and her class reads the same number of held triples in both graphs.
+  - Negative: the held spouse is still read, so a second spouse in the batch is still rejected with `SHAPE_VIOLATION`.
 - `MEDULLA-INGEST-WORKER-R922.9`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs::a_listed_unit_answers_its_bytes_and_others_refuse` (L1, planned; new: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs`) proves the Outcome.
   - Tests: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs::a_listed_unit_answers_its_bytes_and_others_refuse`
   - Fixture: `scanned_pdf_document`, a stored scanned PDF of 2 pages whose `visual_units` lists page 1 and page 2, owned by tenant `a`, plus a second tenant `b`.

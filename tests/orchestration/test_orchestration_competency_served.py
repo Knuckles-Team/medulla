@@ -43,7 +43,8 @@ from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind, PackHeadRef
 from tests.federation.conftest import pg_source  # noqa: F401  (a fixture)
-from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine_env is a fixture)
+from tests.federation.test_plan_evolution_served import (
+    KNOBS,
     _explain_baseline,
     _explain_kept,
     _kept_digest,
@@ -51,11 +52,17 @@ from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine
     _provision_downtime,
     _register_table,
     _seed_locals,
-    engine_env,
 )
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"
 MAX_TOOLS = 32
+ALWAYS_ON = ("knowledge.flag", "skills.friction")
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    """The downtime questions need an engine whose idle window opens within a test."""
+    return dict(KNOBS)
 
 
 def _fixture_packs(suffix: str) -> list[tuple[str, list[ConnectorPackEntryContent]]]:
@@ -139,6 +146,10 @@ def test_q11_load_set() -> None:
                 await asyncio.sleep(0.5)
 
             tools = answer["tools"]
+            # The two always-on capabilities follow the ranked list, outside the bound
+            # (MEDULLA-DECISION-ENGINE-R715.1).
+            assert tuple(tools[-len(ALWAYS_ON) :]) == ALWAYS_ON, tools
+            tools = tools[: -len(ALWAYS_ON)]
             assert 0 < len(tools) <= MAX_TOOLS, tools
             facts = [premise["fact"] for premise in record["premises"]]
             for tool in tools:
@@ -681,14 +692,18 @@ def _lexical(value: str | None) -> str:
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R011.5")
 def test_q11_seed_changes() -> None:
-    query = (
-        "SELECT ?part ?outcome ?digest ?revision WHERE { "
-        f"?r a <{_SEED}SeedImportReceipt> ; <{_SEED}part> ?part ; <{_SEED}outcome> ?outcome ; "
-        f"<{_SEED}digest> ?digest ; <{_SEED}graphRevision> ?revision }} ORDER BY ?part"
-    )
-
-    async def receipt_rows(graph: str) -> dict[str, dict[str, str]]:
-        """Read the receipts of the pack graph once the projection has been applied."""
+    async def receipt_rows(graph: str, connector: str) -> dict[str, dict[str, str]]:
+        """Read the receipts of one connector once the projection has been applied. The
+        default graph also holds the other packs of the tenant, so the revision names
+        the connector."""
+        query = (
+            "SELECT ?part ?outcome ?digest ?revision WHERE { "
+            f"?r a <{_SEED}SeedImportReceipt> ; <{_SEED}part> ?part ; "
+            f"<{_SEED}outcome> ?outcome ; <{_SEED}digest> ?digest ; "
+            f"<{_SEED}graphRevision> ?revision "
+            f'FILTER(STRSTARTS(STR(?revision), "urn:medulla:seed:{connector}:")) }} '
+            "ORDER BY ?part"
+        )
         client = await connect(graph)
         try:
             rows = solution_values(await client.rdf.sparql(query))
@@ -734,7 +749,7 @@ def test_q11_seed_changes() -> None:
         finally:
             await admin.close()
 
-        rows = await receipt_rows(graph)
+        rows = await receipt_rows(graph, connector)
         assert {part: row["outcome"] for part, row in rows.items()} == {
             "catalog": "replaced",
             "identity": "unchanged",
@@ -948,7 +963,7 @@ def test_q11_best_plan(clean_graph, pg_source) -> None:  # noqa: F811
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R011.6")
 def test_q11_all_five_questions_after_connector_import(clean_graph, pg_source) -> None:  # noqa: F811
     """The five questions of R011.1 to R011.5, one session: each answer is non-empty and
-    carries its provenance, and another tenant reads empty answers."""
+    carries its provenance, and a caller of another tenant is refused."""
     test_q11_load_set()
     test_q11_usage_guidance(clean_graph)
     test_q11_downtime_next(clean_graph)
@@ -957,12 +972,15 @@ def test_q11_all_five_questions_after_connector_import(clean_graph, pg_source) -
 
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=f"q11-other-{uuid.uuid4().hex[:8]}",
         verified_context=tenant_request_context("tenant:q11-other"),
     )
     try:
-        # Downtime selections and kept plans belong to the tenant that produced them.
-        assert other.work_items.downtime_selections(limit=20)["selections"] == []
-        kept = other.query.uql("EXPLAIN MATCH (:PeDoc)")
-        assert kept.get("kept_plans", []) == []
+        # Downtime selections and kept plans belong to the tenant that produced them: a
+        # deployed engine admits one tenant (MEDULLA-IDENTITY-R727.2).
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            other.work_items.downtime_selections(limit=20)
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            other.query.uql("EXPLAIN MATCH (:PeDoc)")
     finally:
         other.close()

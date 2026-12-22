@@ -307,9 +307,9 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
     )
     workflow_id = f"workflow:{identity['workflow_id']}:{identity['version']}:{identity['content_digest']}"
     workflow_node = "urn:medulla:asset:workflow:" + workflow_id.replace(":", "%3A")
-    assert _rows(admin, workflow_node, RDF_TYPE) == [
-        f"{CATALOG}WorkflowDefinitionAsset"
-    ]
+    assert sorted(_rows(admin, workflow_node, RDF_TYPE)) == sorted(
+        [f"{CATALOG}WorkflowDefinitionAsset", ASSET]
+    )
     assert _rows(admin, workflow_node, SOURCE_RECORD) == [workflow_id]
 
     # A graph creation writes no catalog node: the registry is the record of the graph.

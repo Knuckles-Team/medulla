@@ -17,12 +17,24 @@ fn collect_parsed<T, E: std::fmt::Display>(
 
 /// Parse Turtle with fresh blank-node identities for this document.
 pub fn parse_turtle(doc: &str) -> Result<Vec<Triple>, String> {
+    parse_turtle_for_composition(doc).map(scope_document)
+}
+
+/// [`parse_turtle`] for a document that may use relative IRIs (`<#Map>`): they resolve
+/// against `base` until the document declares its own `@base`.
+pub fn parse_turtle_with_base(doc: &str, base: &str) -> Result<Vec<Triple>, String> {
+    let parser = TurtleParser::new()
+        .with_base_iri(base)
+        .map_err(|error| format!("turtle base IRI: {error}"))?;
+    collect_parsed("turtle", parser.for_reader(doc.as_bytes())).map(scope_document)
+}
+
+fn scope_document(triples: Vec<Triple>) -> Vec<Triple> {
     let scope = oxrdf::BlankNode::default();
-    let triples = parse_turtle_for_composition(doc)?;
-    Ok(triples
+    triples
         .into_iter()
         .map(|triple| scope_turtle_triple(triple, scope.as_str()))
-        .collect())
+        .collect()
 }
 
 /// Read one member before the caller applies its own document-local namespace.

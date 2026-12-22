@@ -346,7 +346,8 @@ pub fn stamp_staged_nodes(
         return Ok(());
     };
     for node_id in staged.node_ids() {
-        if base_ids.contains(&node_id) {
+        // A record of the violation log is the engine's own row and stays without an owner.
+        if base_ids.contains(&node_id) || crate::violation_rows::is_record(&node_id) {
             continue;
         }
         let Some(blob) = staged.get_node_properties(&node_id) else {

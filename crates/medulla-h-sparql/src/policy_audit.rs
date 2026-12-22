@@ -64,7 +64,15 @@ pub fn append_policy_evaluation(
     medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {
         use medulla_persistence::AsRedb;
         match persistence.as_redb() {
-            Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
+            Some(redb) => {
+                // An outcome links to the reservation it closes.
+                let reservation = medulla_store::redb_store::OperationAuditEvent {
+                    status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
+                    ..event.clone()
+                };
+                redb.audit_append(&chain, reservation).await?;
+                redb.audit_append(&chain, event).await.map(|_| ())
+            }
             None => Ok(()),
         }
     }))

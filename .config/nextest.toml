@@ -88,3 +88,12 @@ test-group = 'heavy-engine'
 
 [test-groups.heavy-engine]
 max-threads = 4
+
+# --- Wall-clock budget: the only test running ---
+#
+# MEDULLA-DURABLE-KERNEL-R006.2 measures the startup open beside its own load (16 fsync
+# writers and 32 CPU threads). Sibling tests would add an unknown second load on the same
+# disk and cores, so the budget test takes every slot of the run.
+[[profile.default.overrides]]
+filter = 'test(/^shard_open_budget::/)'
+threads-required = "num-test-threads"

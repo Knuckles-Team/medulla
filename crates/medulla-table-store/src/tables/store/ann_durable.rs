@@ -109,16 +109,13 @@ pub(crate) fn table_change_epoch(dirty: &DirtyReadTable, table: &str) -> Result<
         .map_or(0, |epoch| epoch.value()))
 }
 
-/// Stamp one changed row of `table` in the changed-row log, when `table` has an
-/// ANN registration. Called from the one row-write chokepoint.
+/// Stamp one changed row of `table`, which has an ANN registration, in the
+/// changed-row log. Called from the one row-write chokepoint.
 pub(super) fn record_ann_change_in(
     wtx: &SqlWrite<'_>,
     table: &str,
     rowid: u64,
 ) -> Result<(), String> {
-    if !has_registration_in(wtx, table)? {
-        return Ok(());
-    }
     let epoch = super::authority::staged_source_epoch(wtx)?;
     let key = ann_table_key(table);
     let mut dirty = wtx.open_table(SQL_ANN_DIRTY)?;
@@ -131,7 +128,8 @@ pub(super) fn record_ann_change_in(
     Ok(())
 }
 
-fn has_registration_in(wtx: &SqlWrite<'_>, table: &str) -> Result<bool, String> {
+/// Whether `table` has an ANN registration.
+pub(super) fn has_registration_in(wtx: &SqlWrite<'_>, table: &str) -> Result<bool, String> {
     let prefix = registration_prefix(table);
     let indexes = wtx.open_table(ANN_INDEXES)?;
     let first = indexes

@@ -28,10 +28,8 @@ use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
 use medulla_graph_schema_sources::IcvMode;
 
-/// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
-pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
-/// Id prefix of a violation-log node: engine bookkeeping, never exported as RDF.
-pub const ICV_VIOLATION_ID_PREFIX: &str = "__icv_violation__:";
+pub use medulla_server_api_knob_config::violation_rows::ViolationLog;
+use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
 
 /// The mode of the graph's operator policy; `Enforce` when none is configured.
 pub fn icv_mode(core: &GraphCore) -> IcvMode {
@@ -40,10 +38,6 @@ pub fn icv_mode(core: &GraphCore) -> IcvMode {
         .get(OPERATOR_SOURCE_ID)
         .map(|source| source.icv_mode)
         .unwrap_or_default()
-}
-
-fn violation_seq(id: &str) -> Option<u64> {
-    id.strip_prefix(ICV_VIOLATION_ID_PREFIX)?.parse().ok()
 }
 
 /// The shape a violation names. A property shape is an anonymous node of the shapes graph, so
@@ -70,33 +64,6 @@ fn declared_shape(policy: &IcvPolicy, shape: &str) -> String {
     current
 }
 
-/// The change one accepted write makes to the graph's violation log
-/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
-#[derive(Debug, Default)]
-pub struct ViolationLog {
-    /// The records to write: node id and properties.
-    pub added: Vec<(String, Vec<u8>)>,
-    /// The oldest records, dropped beyond the log's bound.
-    pub dropped: Vec<String>,
-}
-
-impl ViolationLog {
-    /// Write the change to `core`: committed one-shot writes, because the log is read back by
-    /// label and the label index must not serve a stale answer.
-    pub fn apply(self, core: &GraphCore) {
-        for (id, record) in self.added {
-            core.put_node(id, record);
-        }
-        if self.dropped.is_empty() {
-            return;
-        }
-        for id in self.dropped {
-            core.remove_node(id);
-        }
-        core.mark_dirty();
-    }
-}
-
 /// The log change that appends the introduced violations to the one log the cores of `held` hold
 /// together and drops the oldest records beyond the bound (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 fn violation_log(
@@ -104,19 +71,7 @@ fn violation_log(
     policy: &IcvPolicy,
     introduced: &[medulla_shacl::icv::IcvViolation],
 ) -> ViolationLog {
-    let mut log = ViolationLog::default();
-    if introduced.is_empty() {
-        return log;
-    }
-    let max =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
-            .unwrap_or(usize::MAX);
-    let mut seqs: std::collections::BTreeSet<u64> = held
-        .iter()
-        .flat_map(|core| core.get_nodes_by_label(ICV_VIOLATION_LABEL, 0))
-        .filter_map(|(id, _)| violation_seq(&id))
-        .collect();
-    let mut next = seqs.last().map_or(0, |last| last + 1);
+    let mut records = Vec::with_capacity(introduced.len());
     for violation in introduced {
         let result = &violation.result;
         let message = result
@@ -125,29 +80,14 @@ fn violation_log(
             .unwrap_or_else(|| result.constraint_component.clone());
         let record = serde_json::json!({
             "type": ICV_VIOLATION_LABEL,
-            "seq": next,
             "focus_node": result.focus_node,
             "shape": declared_shape(policy, &result.source_shape),
             "message": message,
             "batch_id": "",
         });
-        if let Ok(blob) = rmp_serde::to_vec_named(&record) {
-            log.added
-                .push((format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob));
-            seqs.insert(next);
-            next += 1;
-        }
+        records.extend(rmp_serde::to_vec_named(&record));
     }
-    let excess = seqs.len().saturating_sub(max.max(1));
-    for seq in seqs.into_iter().take(excess) {
-        let id = format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}");
-        // One write can introduce more records than the log holds.
-        match log.added.iter().position(|(added, _)| *added == id) {
-            Some(position) => drop(log.added.remove(position)),
-            None => log.dropped.push(id),
-        }
-    }
-    log
+    ViolationLog::append(held, records)
 }
 
 /// The newest `limit` records of the graph's violation log, newest first
@@ -161,7 +101,7 @@ pub fn icv_violations(
         .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
         .into_iter()
         .filter_map(|(id, blob)| {
-            let seq = violation_seq(&id)?;
+            let seq = violation_rows::sequence(&id)?;
             let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
             let text = |key: &str| {
                 value
@@ -437,6 +377,7 @@ impl CoreIcvGuard<'_> {
                     None => rejection,
                 })
             })
+            .map_err(|rejection| name_first_violation(rejection, additions, removals))
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -811,6 +752,50 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
+/// Name the first violation of an integrity refusal in its message, so a caller can act on it
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.3): the declared shape, the property path and the constraint
+/// component, and the focus node when the write itself names it. A stored node the write does not
+/// name, and every offending value, stay out of the message. A refusal that already leads with a
+/// typed code, or lists no violation, passes through unchanged.
+fn name_first_violation(
+    mut rejection: GuardRejection,
+    additions: &[Triple],
+    removals: &[Triple],
+) -> GuardRejection {
+    let Some(violation) = rejection.details.as_array().and_then(|all| all.first()) else {
+        return rejection;
+    };
+    if violation.get("code").is_some() {
+        return rejection;
+    }
+    let text = |key: &str| violation.get(key).and_then(serde_json::Value::as_str);
+    let Some(shape) = text("source_shape") else {
+        return rejection;
+    };
+    let mut named = format!(": shape {}", shape.trim_matches(['<', '>']));
+    if let Some(path) = text("path") {
+        named.push_str(&format!(" on property {}", path.trim_matches(['<', '>'])));
+    }
+    if let Some(component) = text("constraint_component") {
+        let component = component.trim_matches(['<', '>']);
+        let local = component
+            .rsplit_once('#')
+            .map_or(component, |(_, name)| name);
+        named.push_str(&format!(" ({local})"));
+    }
+    let written = |node: &str| {
+        additions
+            .iter()
+            .chain(removals)
+            .any(|triple| triple.subject.to_string() == node)
+    };
+    if let Some(node) = text("focus_node").filter(|node| written(node)) {
+        named.push_str(&format!(" for node {}", node.trim_matches(['<', '>'])));
+    }
+    rejection.message.push_str(&named);
+    rejection
+}
+
 /// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
@@ -1008,7 +993,7 @@ pub fn check_before_write_logged(
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
 /// but `rdf:type`: a class a write only types a node with is one of [`write_classes`].
-fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+pub fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
     let mut focus = std::collections::BTreeSet::new();
     for triple in additions.iter().chain(removals) {
         match &triple.subject {
@@ -1024,7 +1009,7 @@ fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
 }
 
 /// The node ids of the classes a write types a node with.
-fn write_classes(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+pub fn write_classes(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
     additions
         .iter()
         .chain(removals)
@@ -1047,7 +1032,7 @@ fn resource_id(term: &Term) -> Option<String> {
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
 /// process. `1`/`true`/`yes`/`on` (case-sensitive, trimmed) enable it; anything
 /// else — including unset — leaves native writes unenforced.
-fn native_write_gate_enabled() -> bool {
+pub fn native_write_gate_enabled() -> bool {
     static GATE: OnceLock<bool> = OnceLock::new();
     *GATE.get_or_init(|| {
         std::env::var("MEDULLA_ICV_NATIVE_WRITES")
@@ -1450,6 +1435,61 @@ ex:PersonShape a sh:NodeShape ;
         assert!(error.details.to_string().contains("witness"));
     }
 
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+    #[test]
+    fn a_refusal_names_the_shape_the_property_and_the_written_node() {
+        let core = Arc::new(GraphCore::new());
+        let pack = "https://knuckles-team.github.io/ontology/connector-pack#";
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let tool = "tool://widget-mcp/list_widgets";
+        // The component id of a surface tool is the engine's own stamp
+        // (MEDULLA-TYPED-PACKS-R102.8): a raw triple write of an unstamped tool is refused.
+        let add = vec![
+            triple(tool, rdf_type, &format!("{pack}SurfaceTool")),
+            triple(
+                tool,
+                &format!("{pack}operatesOn"),
+                "http://example.org/Widget",
+            ),
+        ];
+        let error = check(&core, "graph", &add).unwrap_err();
+        assert!(
+            error.message.ends_with(&format!(
+                "change introduces 1 integrity constraint violation(s): shape {pack}ToolShape on \
+                 property {pack}componentId (MinCountConstraintComponent) for node {tool}"
+            )),
+            "{}",
+            error.message
+        );
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+    #[test]
+    fn a_refusal_never_names_a_stored_node_the_write_does_not_name() {
+        let violation = serde_json::json!([{
+            "focus_node": "<http://example.org/stored>",
+            "path": "<http://example.org/manager>",
+            "value": "\"private\"",
+            "source_shape": "<http://example.org/PersonShape>",
+            "constraint_component": "http://www.w3.org/ns/shacl#MaxCountConstraintComponent",
+        }]);
+        let rejection = GuardRejection {
+            graph: None,
+            message: "refused".to_string(),
+            details: violation,
+        };
+        let removal = [triple(
+            "http://example.org/other",
+            "http://example.org/manager",
+            "http://example.org/stored",
+        )];
+        assert_eq!(
+            name_first_violation(rejection, &[], &removal).message,
+            "refused: shape http://example.org/PersonShape on property \
+             http://example.org/manager (MaxCountConstraintComponent)"
+        );
+    }
+
     #[test]
     fn enforce_accepts_a_clean_change() {
         let core = Arc::new(GraphCore::new());
@@ -1580,10 +1620,13 @@ ex:PersonShape a sh:NodeShape ;
         };
         let records = judge(&staged);
         assert_eq!(records.added.len(), 1);
-        assert_eq!(violation_seq(&records.added[0].0), Some(1));
+        assert_eq!(violation_rows::sequence(&records.added[0].0), Some(1));
         assert!(icv_violations(fresh.as_ref(), 10).is_empty());
         records.apply(&staged);
-        assert_eq!(violation_seq(&judge(&staged).added[0].0), Some(2));
+        assert_eq!(
+            violation_rows::sequence(&judge(&staged).added[0].0),
+            Some(2)
+        );
     }
 
     const CLASS_SHAPES: &str = r#"

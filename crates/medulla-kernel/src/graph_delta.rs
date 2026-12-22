@@ -274,6 +274,13 @@ impl GraphRowDelta {
         self.replaces_existing_node
     }
 
+    /// This delta with `operations` in place of its own; its ledger and schema parts stay.
+    pub fn with_operations(mut self, operations: Vec<Method>) -> Result<Self, String> {
+        self.operations = operations;
+        self.validate()?;
+        Ok(self)
+    }
+
     /// The mutations this delta replays.
     pub fn operations(&self) -> &[Method] {
         &self.operations

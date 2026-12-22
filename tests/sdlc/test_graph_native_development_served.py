@@ -20,6 +20,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from _suite_executables import crate_unit_test
 from conftest import (
     TEST_AGENT_ID,
     TEST_TENANT,
@@ -51,33 +52,6 @@ REFUSAL_TEST = (
 )
 
 
-def _run_engine_test(name: str) -> str:
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "-p",
-            "medulla-h-ingest",
-            "--lib",
-            "--",
-            "--exact",
-            name,
-            "--nocapture",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
-        capture_output=True,
-        text=True,
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"engine projection test {name} failed:\n{proc.stdout}\n{proc.stderr}"
-        )
-    return proc.stdout
-
-
 @pytest.mark.no_engine
 @pytest.mark.spec("MEDULLA-SDLC-R012.2")
 def test_spec_rows_become_requirement_nodes_with_edges() -> None:
@@ -85,7 +59,7 @@ def test_spec_rows_become_requirement_nodes_with_edges() -> None:
     assert "pub fn project_requirements" in source
     assert "REQUIREMENT_UNRESOLVED" in source
 
-    out = _run_engine_test(PROJECT_TEST)
+    out = crate_unit_test("medulla-h-ingest", PROJECT_TEST)
     nodes = {
         row_id: (repo, title, state)
         for row_id, repo, title, state in re.findall(
@@ -113,7 +87,7 @@ def test_spec_rows_become_requirement_nodes_with_edges() -> None:
 @pytest.mark.no_engine
 def test_unresolved_requirement_id_refuses() -> None:
     # spec: MEDULLA-SDLC-R012.2
-    _run_engine_test(REFUSAL_TEST)
+    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)
 
 
 _GIT_ENV = {

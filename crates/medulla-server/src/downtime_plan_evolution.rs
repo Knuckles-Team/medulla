@@ -101,7 +101,7 @@ impl DowntimeBody for PlanEvolutionBody {
                 .into_iter()
                 .map(|tenant| {
                     let registry = catalog
-                        .registry_for_cache_salt(&tenant, &current.isolation)
+                        .registry_of_plan_owner(&tenant, &current.isolation)
                         .map(|owned| owned.into_registry());
                     (tenant, registry)
                 })
@@ -182,7 +182,7 @@ fn evolve_one(
     // Both plans replay the same recorded input, so their results are comparable.
     let input = &work.observed.replay;
     let Some(remote) =
-        registry.and_then(|registry| plan_evolution::resolve_replay(&input.source, registry))
+        registry.and_then(|registry| plan_evolution::resolve_replay(input, shape, registry))
     else {
         plan_evolution::clear(tenant, shape);
         return receipt(

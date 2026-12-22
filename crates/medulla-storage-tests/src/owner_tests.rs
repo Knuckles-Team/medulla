@@ -3,7 +3,8 @@ use medulla_storage::owner::domain::SqlOwner;
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
 use medulla_storage::owner::registry::{
-    declared_table_names, is_known_mutation_table, owner_layouts, owner_table_names, KV,
+    declared_table_names, is_declared_table_name, is_known_mutation_table, owner_layouts,
+    owner_table_names, KV,
 };
 use medulla_storage::physical::manifest::{
     OwnerManifest, TableContract, TableOwnership, TableScope,
@@ -57,6 +58,10 @@ fn public_declared_table_projection_is_exact_and_sorted() {
     for layout in owner_layouts() {
         let names = declared_table_names(layout);
         assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(names
+            .iter()
+            .all(|name| is_declared_table_name(layout, name)));
+        assert!(!is_declared_table_name(layout, "undeclared"));
         assert_eq!(
             names.len(),
             ledger_table_names().len() + owner_table_names(layout).len()

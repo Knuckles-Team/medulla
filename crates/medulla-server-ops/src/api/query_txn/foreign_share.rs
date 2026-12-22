@@ -311,4 +311,74 @@ mod tests {
         assert!(!found, "revocation stops use");
         assert_eq!(before, revoked);
     }
+
+    /// The carrier of `agent` acting for the one principal `service`.
+    fn agent_of_service(agent: &str) -> CarrierAuthority {
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(
+            medulla_identity_core_types::acl::RequestContextClaims {
+                principal: "principal:service".into(),
+                tenant: "tenant-shared".into(),
+                agent_id: agent.into(),
+                audience: "medulla".into(),
+                policy_version: "policy-test".into(),
+                ..Default::default()
+            },
+            format!("test:{agent}"),
+        ))
+        .expect("verified carrier")
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R091.3
+    #[test]
+    fn a_plan_replay_never_reaches_a_source_shared_with_another_agent_of_the_principal() {
+        let mut isolation = medulla_server_api::state::ServerState::test_isolation("share-admin");
+        let catalog = ForeignSourceCatalog::default();
+        let register = |owner: &CarrierAuthority, name: &str| {
+            catalog
+                .register(
+                    owner,
+                    name.into(),
+                    spec(),
+                    medulla_catalog_source_types::consolidation_isolation::SourceQuota {
+                        max_concurrent: 8,
+                        max_rows: 250_000,
+                        max_wall_ms: 60_000,
+                    },
+                    None,
+                )
+                .expect("registering a source succeeds");
+        };
+        register(&carrier("agent-a"), "src");
+        provision_share_role(&mut isolation, "agent-a", "src").unwrap();
+        let (granted, other) = (agent_of_service("agent-b"), agent_of_service("agent-c"));
+        assert_eq!(granted.owner_scope(), other.owner_scope());
+        // The granted agent registers a source, so the principal's only entry is that agent's.
+        register(&granted, "own");
+        set_roles(
+            &mut isolation,
+            "agent-b",
+            vec![share_role("agent-a", "src")],
+        );
+        set_roles(&mut isolation, "agent-c", Vec::new());
+
+        let shared = shared_name("agent-a", "src");
+        let replays = |isolation: &IsolationLayer, agent: &CarrierAuthority| {
+            let served = catalog.registry_for(agent, isolation);
+            catalog
+                .registry_of_plan_owner(served.plan_owner(), isolation)
+                .is_some_and(|replay| replay.registry().get(&shared).is_some())
+        };
+        assert!(
+            replays(&isolation, &granted),
+            "the granted agent replays it"
+        );
+        assert!(
+            !replays(&isolation, &other),
+            "another agent of the principal never reaches it"
+        );
+        // A revocation stops the granted agent's replays too.
+        set_roles(&mut isolation, "agent-b", Vec::new());
+        assert!(!replays(&isolation, &granted));
+    }
 }

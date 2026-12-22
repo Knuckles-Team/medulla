@@ -6,6 +6,7 @@ use super::*;
 use medulla_persistence::AsRedb;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
+use medulla_server_mutation::mutation_batch::RowOwner;
 
 pub(super) struct CommitSlice {
     graph_name: String,
@@ -21,6 +22,8 @@ pub(super) struct CommitSlice {
     /// The verified tenant scope that owns the child commit. Ownership is never inferred from
     /// the graph name, which an absolute-IRI graph name cannot be (MEDULLA-FEDERATED-QUERY-R750).
     tenant: String,
+    /// Whether the slice is an image whose rows already carry their stamps.
+    stamped: bool,
 }
 
 /// One graph's write-set of a coordinated commit, with the version it was planned on.
@@ -90,6 +93,7 @@ pub(super) async fn commit_multi_graph(
                 methods,
                 expected_version: None,
                 tenant: txn.tenant_scope.clone(),
+                stamped: false,
             });
         }
     }
@@ -145,6 +149,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
                 methods,
                 expected_version,
                 tenant: tenant_scope.to_string(),
+                stamped: true,
             });
         }
     }
@@ -327,7 +332,7 @@ pub(super) async fn apply_slices_locally(
     apply_authorized_slices(
         state,
         req_id,
-        &principal,
+        (&principal, caller),
         coordinator_id,
         slices,
         attempt_nonce,
@@ -338,7 +343,7 @@ pub(super) async fn apply_slices_locally(
 async fn apply_authorized_slices(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    principal: &str,
+    (principal, caller): (&str, Option<&str>),
     coordinator_id: &str,
     slices: &[CommitSlice],
     attempt_nonce: Option<Nonce>,
@@ -387,6 +392,11 @@ async fn apply_authorized_slices(
                 )
                 .with_attempt_nonce(attempt_nonce)
                 .with_expected_source_version(slice.expected_version)
+                .with_row_owner(match caller {
+                    _ if slice.stamped => RowOwner::Stamped,
+                    Some(agent) => RowOwner::Agent(agent),
+                    None => RowOwner::Principal,
+                })
                 // Judged in `commit_recoverable_slices`, the only route here.
                 .with_governance_writer(true),
             )

@@ -23,7 +23,7 @@ use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use medulla_query_types::wire::ForeignSourceSpec;
+use medulla_query_types::wire::{ForeignSourceSpec, Pred};
 
 use medulla_federation_engine::federation_opt::cache::FragmentCacheScope;
 use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
@@ -80,6 +80,8 @@ pub struct PlanObservation {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReplayInput {
     pub source: ForeignSourceSpec,
+    /// The predicates on its own columns the source evaluates.
+    pub filter: Vec<Pred>,
     pub hint: Option<usize>,
     pub keys: Vec<String>,
 }
@@ -90,6 +92,7 @@ impl Default for ReplayInput {
             source: ForeignSourceSpec::Named {
                 name: String::new(),
             },
+            filter: Vec::new(),
             hint: None,
             keys: Vec::new(),
         }
@@ -839,12 +842,20 @@ pub fn clear(tenant: &str, shape_digest: &str) {
 }
 
 /// Resolve a recorded fragment's source under `registry`, the replaying tenant's own. `None`
-/// when the source no longer resolves there (MEDULLA-FEDERATED-QUERY-R091.3).
+/// when the source no longer resolves there, or its name now holds another registration than
+/// the one the shape was recorded on (MEDULLA-FEDERATED-QUERY-R091.3).
 pub fn resolve_replay<'a>(
-    source: &'a ForeignSourceSpec,
+    input: &'a ReplayInput,
+    shape_digest: &str,
     registry: &'a ForeignSourceRegistry,
 ) -> Option<Box<dyn RemoteFetch + 'a>> {
-    super::remote::resolve(source, Some(registry), registry.allow())
+    let (source, registry, allow) = (&input.source, Some(registry), registry.allow());
+    let remote = if input.filter.is_empty() {
+        super::remote::resolve(source, registry, allow)
+    } else {
+        super::remote::resolve_filtered(source, &input.filter, registry, allow).ok()
+    };
+    remote.filter(|remote| shape_digest_of(&remote.label()) == shape_digest)
 }
 
 /// The tenants that hold plan observations, in order.
@@ -900,6 +911,34 @@ pub fn recorded_count(tenant: &str, source_label: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R091.3
+    #[test]
+    fn a_name_registered_again_with_another_statement_is_not_replayed() {
+        let sql = |query: &str| ForeignSourceSpec::Sql {
+            dsn: "postgres://h/db".into(),
+            query: query.into(),
+            id_field: "id".into(),
+            score_field: None,
+            columns: Vec::new(),
+        };
+        let input = ReplayInput {
+            source: ForeignSourceSpec::Named {
+                name: "items".into(),
+            },
+            ..ReplayInput::default()
+        };
+        let mut registry = ForeignSourceRegistry::default();
+        registry.register_spec("items".to_string(), sql("SELECT id FROM a"));
+        let shape = shape_digest_of(
+            &super::super::remote::resolve(&input.source, Some(&registry), registry.allow())
+                .expect("a registered name resolves")
+                .label(),
+        );
+        assert!(resolve_replay(&input, &shape, &registry).is_some());
+        registry.register_spec("items".to_string(), sql("SELECT id FROM b"));
+        assert!(resolve_replay(&input, &shape, &registry).is_none());
+    }
 
     // spec: MEDULLA-FEDERATED-QUERY-R091.4
     #[test]

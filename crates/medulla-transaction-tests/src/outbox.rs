@@ -441,6 +441,143 @@ fn a_released_lease_is_reclaimable_and_can_never_be_acknowledged() {
     assert_eq!(reclaimed[0].lease_epoch, 2);
 }
 
+/// How many write transactions `work` opened on the fixture's store.
+fn write_transactions(fixture: &Fixture, work: impl FnOnce()) -> u64 {
+    let before = fixture.kernel.write_validation_counts().store_authority;
+    work();
+    fixture.kernel.write_validation_counts().store_authority - before
+}
+
+/// An engine polls every projection for as long as it runs. A poll with nothing
+/// to do, and the subscription a worker repeats before it, open no write
+/// transaction; work that arrives, or a lease that expires, is still claimed.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn an_idle_poll_writes_nothing_and_new_work_is_still_claimed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner, claimed) = seeded_and_claimed(&path, "incarnation:outbox:idle", 2);
+
+    let poll = |now_ms: u64| {
+        fixture
+            .mutations
+            .outbox_subscribe(&owner, "projection", TOPIC)
+            .unwrap();
+        // One claim takes a quarter of its budget, so both rows need eight.
+        claim_once(&fixture, &owner, "projection", &mut budget(8, now_ms))
+    };
+
+    // Both rows are held by live leases: nothing to lease, nothing to write.
+    let held = write_transactions(&fixture, || {
+        let outcome = poll(20);
+        assert!(outcome.claims.is_empty() && outcome.deferred.is_none());
+    });
+    assert_eq!(
+        held, 0,
+        "a poll over live leases opened a write transaction"
+    );
+
+    // The lease clock ran out: the same poll claims both rows again.
+    let expired = poll(60_000);
+    assert_eq!(batch_ids(&expired.claims), batch_ids(&claimed));
+    for lease in &expired.claims {
+        fixture.mutations.outbox_ack(&owner, lease, 60_001).unwrap();
+    }
+
+    // The first polls advance the resolved prefix and prune behind it; then the
+    // consumer is idle and stays write-free.
+    poll(60_002);
+    poll(60_003);
+    let idle = write_transactions(&fixture, || {
+        for tick in 0..5 {
+            assert!(poll(60_004 + tick).claims.is_empty());
+        }
+    });
+    assert_eq!(idle, 0, "an idle poll opened a write transaction");
+
+    // Retention ran before the stream went idle: the delivered row behind the
+    // resolved prefix is gone.
+    let read = fixture.kernel.read_scope(&owner).unwrap();
+    let pruned = read_delivery_row(&read, owner.identity(), "projection", "batch-0", 0);
+    assert!(pruned.is_none(), "{pruned:?}");
+    drop(read);
+
+    // A row committed just after an empty poll belongs to the very next one.
+    let batch = event_batch(owner.identity(), "batch-new", 2, 1);
+    apply_batch(&fixture, &owner, &batch);
+    assert_eq!(batch_ids(&poll(60_010).claims), ["batch-new"]);
+}
+
+/// A lost worker leaves one leased row on an otherwise idle stream. Polls between
+/// the lease deadlines write nothing, each deadline still spends an attempt, and the
+/// spent row is dead-lettered by a poll alone.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn polls_alone_expire_and_dead_letter_the_one_row_of_an_idle_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner, claimed) = seeded_and_claimed(&path, "incarnation:outbox:idle-dead", 1);
+    let poll = |now_ms: u64| claim_once(&fixture, &owner, "projection", &mut budget(4, now_ms));
+
+    let mut now_ms = claimed[0].lease_until_ms;
+    let mut attempt = claimed[0].attempt;
+    let dead = loop {
+        let held = write_transactions(&fixture, || {
+            assert!(poll(now_ms - 1).claims.is_empty());
+        });
+        assert_eq!(
+            held, 0,
+            "a poll under a live lease opened a write transaction"
+        );
+        let outcome = poll(now_ms);
+        let Some(lease) = outcome.claims.first() else {
+            break outcome.dead_lettered;
+        };
+        assert_eq!(lease.attempt, attempt + 1);
+        attempt = lease.attempt;
+        now_ms = lease.lease_until_ms;
+    };
+    assert_eq!(dead.len(), 1);
+    assert_eq!(dead[0].batch_id, "batch-0");
+}
+
+/// Commits race the polls of a stream that keeps running dry: every row is claimed
+/// once and in order, whichever side of an empty snapshot its commit falls on.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn a_commit_racing_an_empty_poll_is_never_lost() {
+    const ROWS: u64 = 40;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let identity = native_identity("tenant-a", "incarnation:outbox:idle-race");
+    let (fixture, owner) = ledger_fixture(&path, identity);
+    fixture
+        .mutations
+        .outbox_subscribe(&owner, "projection", TOPIC)
+        .unwrap();
+    let mut claimed = Vec::new();
+    std::thread::scope(|scope| {
+        let producer = scope.spawn(|| emit(&fixture, &owner, ROWS));
+        loop {
+            let finished = producer.is_finished();
+            let round = claim_once(&fixture, &owner, "projection", &mut budget(8, 10));
+            for lease in &round.claims {
+                fixture.mutations.outbox_ack(&owner, lease, 11).unwrap();
+            }
+            let empty = round.claims.is_empty();
+            claimed.extend(round.claims);
+            // Only a poll that began after the last commit may end the loop.
+            if finished && empty {
+                break;
+            }
+        }
+    });
+    let expected: Vec<String> = (0..ROWS)
+        .map(|version| format!("batch-{version}"))
+        .collect();
+    assert_eq!(batch_ids(&claimed), expected);
+}
+
 #[test]
 fn expiring_a_lease_reports_it_and_makes_the_row_claimable() {
     let dir = tempfile::tempdir().unwrap();

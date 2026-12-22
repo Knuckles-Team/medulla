@@ -77,7 +77,9 @@ async fn refresh_cards(
             req_id,
             Some(verified.agent_id()),
             verified,
-            Method::BatchUpdate { operations_msgpack },
+            medulla_protocol_types::mutation_batch::planned_from_stored_rows(
+                Method::BatchUpdate { operations_msgpack },
+            )?,
         )
         .await;
         if let Some(refusal) = response.refusal_text() {

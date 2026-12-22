@@ -30,17 +30,11 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::{
     ledger_scope_key, OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, SqlOwner,
-    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
+    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_PHYSICAL_STORE, SQL_SOURCE_AUTHORITY,
 };
 use medulla_table_catalog::layout::{SqlRead, SqlWrite};
 use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use redb::ReadableTable;
-
-/// Operator-facing identity of the ONE physical SQL owner file. It names the
-/// physical authority boundary the storage kernel stamps into the owner
-/// manifest, so a file created for another owner can never be opened as this
-/// one.
-pub(crate) const SQL_PHYSICAL_STORE: &str = "eg-query:sql-user-tables";
 
 const SQL_SOURCE_AUTHORITY_KEY: &str = "current";
 const SQL_SOURCE_AUTHORITY_RECORD_BYTES: usize = 32 + 8;
@@ -247,6 +241,12 @@ impl SqlAuthority {
             bootstrap,
             scopes: RwLock::new(BTreeMap::new()),
         })
+    }
+
+    /// Copy this store's committed image into the fresh file `destination`, returning the
+    /// number of ledger batches copied.
+    pub(crate) fn backup_into(&self, destination: &Path) -> Result<u64, String> {
+        medulla_storage::backup_recovery_store(&self.kernel, destination).map(|kept| kept.batches)
     }
 
     /// The bound handle for one served scope and principal, binding it on first

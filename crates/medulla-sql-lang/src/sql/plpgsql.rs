@@ -278,6 +278,22 @@ fn skip_tokenize_trivia(b: &[u8], i: usize) -> Option<usize> {
     None
 }
 
+/// Whether `sql` holds only comments, white space and `;`: PostgreSQL answers such a query
+/// with an empty-query response (the restore client replays the archive's comment entries
+/// this way, MEDULLA-DURABLE-KERNEL-R035.2).
+pub fn is_empty_statement(sql: &str) -> bool {
+    let bytes = sql.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        at = match skip_tokenize_trivia(bytes, at) {
+            Some(after) => after,
+            None if bytes[at] == b';' => at + 1,
+            None => return false,
+        };
+    }
+    true
+}
+
 /// Tokenize a single-quoted string literal (Postgres `''` escape) starting
 /// at `i`, kept as one token including quotes. Split out of `tokenize`
 /// (extract-method, cx/wD8) — same terms, same order as before. `Ok(None)`
@@ -1462,6 +1478,28 @@ fn substitute_vars(sql: &str, env: &HashMap<String, Val>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    #[test]
+    fn a_query_of_comments_is_empty() {
+        for empty in [
+            "",
+            " ;\n",
+            "--\n-- PostgreSQL database dump\n--\n\n",
+            "/* a */ ; -- b",
+        ] {
+            assert!(is_empty_statement(empty), "{empty:?}");
+        }
+        for statement in [
+            "SELECT 1",
+            "-- a\nSELECT 1",
+            "/* a */ COMMIT",
+            "- 1",
+            "'--'",
+        ] {
+            assert!(!is_empty_statement(statement), "{statement:?}");
+        }
+    }
 
     #[test]
     fn parses_for_loop_and_if() {

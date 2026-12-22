@@ -29,6 +29,7 @@ from medulla import decision_stat as ds
 from medulla.client import MedullaClient
 
 SIGNATURE = "summarize-report"
+PARAPHRASE_SIGNATURE = "summarize-report-by-phrase"
 WEEKLY_SIGNATURE = "summarize-weekly"
 WEEKLY_PHRASING = "summarize the weekly report"
 
@@ -263,7 +264,10 @@ async def _paraphrase_journey(schema: dict[str, Any], graph: str) -> dict[str, A
         decision = dc.DecisionClient(client=client)
         await decision.log(
             _phrased_record_op(
-                _trace("run-p", "succeeded", 3), graph, "trace:run-p", 500_000
+                _trace("run-p", "succeeded", 3, PARAPHRASE_SIGNATURE),
+                graph,
+                "trace:run-p",
+                500_000,
             )
         )
         # A phrasing with no placeholder: the engine's embedder is the hash
@@ -281,10 +285,12 @@ async def _paraphrase_journey(schema: dict[str, Any], graph: str) -> dict[str, A
                 _text_lookup(schema, graph, "another-task", WEEKLY_PHRASING)
             ),
             "exact": await decision.decide(
-                _text_lookup(schema, graph, SIGNATURE, "summarize the monthly report")
+                _text_lookup(
+                    schema, graph, PARAPHRASE_SIGNATURE, "summarize the monthly report"
+                )
             ),
             "unbound": await decision.decide(
-                _text_lookup(schema, graph, SIGNATURE, "what is my report")
+                _text_lookup(schema, graph, PARAPHRASE_SIGNATURE, "what is my report")
             ),
         }
     finally:
@@ -295,7 +301,10 @@ async def _paraphrase_journey(schema: dict[str, Any], graph: str) -> dict[str, A
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R135.16.6")
 def test_paraphrase_reuses_program(clean_graph):
     _write_trace_node(
-        clean_graph, "r135-16-6:trace", "trace:run-p", _trace("run-p", "succeeded", 3)
+        clean_graph,
+        "r135-16-6:trace",
+        "trace:run-p",
+        _trace("run-p", "succeeded", 3, PARAPHRASE_SIGNATURE),
     )
     _write_trace_node(
         clean_graph,

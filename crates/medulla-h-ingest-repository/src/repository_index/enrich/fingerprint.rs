@@ -10,8 +10,9 @@
 //! The fingerprint of a file is stored as its own node, never on the symbol or file
 //! rows: the index envelope is the only writer of those.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_compute_assemble::parser::blob_unit::unit_digest;
 use medulla_enrich::fingerprint::{fingerprint, StructuralFingerprint};
 use medulla_enrich::Id;
 use medulla_protocol_types::protocol::Method;
@@ -28,8 +29,48 @@ const FINGERPRINT_DOMAIN: &[u8] = b"eg/repository-fingerprint/v1";
 /// The symbols of one file: each node id with its stored properties.
 type FileSymbols<'a> = Vec<(&'a str, &'a BTreeMap<String, String>)>;
 
-/// The fingerprint of every file that has committed `SYMBOL` rows, in path order.
-pub(super) fn file_fingerprints(rows: &[Row]) -> Vec<StructuralFingerprint> {
+/// One committed file: the name its symbols carry as `file_path`, and its fingerprint.
+///
+/// A scoped index parses a blob once and names its symbols after the blob, so `unit` changes
+/// with every edit. The fingerprint is keyed by the repository path, which does not.
+pub(super) struct FilePrint {
+    pub(super) unit: String,
+    pub(super) print: StructuralFingerprint,
+}
+
+/// The repository paths a live ref binds to each blob digest of the batch.
+fn live_paths(rows: &[Row]) -> BTreeMap<&str, BTreeSet<&str>> {
+    let live: BTreeSet<&str> = rows
+        .iter()
+        .filter_map(|row| match row {
+            Row::Edge {
+                target,
+                relationship,
+                ..
+            } if relationship == "hasFileVersion" => Some(target.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut paths: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for row in rows {
+        let Row::Node { id, properties } = row else {
+            continue;
+        };
+        if !live.contains(id.as_str()) {
+            continue;
+        }
+        if let (Some(path), Some(digest)) =
+            (properties.get("path"), properties.get("content_digest"))
+        {
+            paths.entry(digest).or_default().insert(path);
+        }
+    }
+    paths
+}
+
+/// The fingerprint of every file that has committed `SYMBOL` rows, in the order of the
+/// names their symbols carry. A blob bound to several paths has one entry per path.
+pub(super) fn file_fingerprints(rows: &[Row]) -> Vec<FilePrint> {
     let mut files: BTreeMap<&str, FileSymbols<'_>> = BTreeMap::new();
     for row in rows {
         let Row::Node { id, properties } = row else {
@@ -46,12 +87,21 @@ pub(super) fn file_fingerprints(rows: &[Row]) -> Vec<StructuralFingerprint> {
             .or_default()
             .push((id.as_str(), properties));
     }
+    let live = live_paths(rows);
     let mut fingerprints = Vec::with_capacity(files.len());
-    for (path, symbols) in files {
-        let Ok(path_id) = Id::new(path) else {
-            continue;
-        };
-        fingerprints.push(symbol_fingerprint(path_id, symbols));
+    for (unit, symbols) in files {
+        let bound = unit_digest(unit).and_then(|digest| live.get(digest.as_str()));
+        let paths: Vec<&str> =
+            bound.map_or_else(|| vec![unit], |paths| paths.iter().copied().collect());
+        for path in paths {
+            let Ok(path_id) = Id::new(path) else {
+                continue;
+            };
+            fingerprints.push(FilePrint {
+                unit: unit.to_string(),
+                print: symbol_fingerprint(path_id, symbols.clone()),
+            });
+        }
     }
     fingerprints
 }
@@ -162,7 +212,7 @@ mod tests {
     fn only(rows: &[Row]) -> StructuralFingerprint {
         let mut prints = file_fingerprints(rows);
         assert_eq!(prints.len(), 1);
-        prints.remove(0)
+        prints.remove(0).print
     }
 
     // spec: MEDULLA-REPO-INGEST-R603.3
@@ -210,5 +260,52 @@ mod tests {
         assert_eq!(node_id, fingerprint_node_id("repo-1", "src/a.py").unwrap());
         let value: serde_json::Value = rmp_serde::from_slice(&properties_msgpack).unwrap();
         assert_eq!(stored_fingerprint(&value), Some(before));
+    }
+
+    // spec: MEDULLA-REPO-INGEST-R603.3
+    #[test]
+    fn an_edited_blob_is_compared_under_its_repository_path() {
+        use medulla_compute_assemble::parser::blob_unit::unit_name;
+
+        let commit = |fill: &str, symbol_id: &str, live: bool| {
+            let digest = format!("sha256:{}", fill.repeat(64));
+            let version = Row::Node {
+                id: "fv".into(),
+                properties: [
+                    ("type", "FileVersion"),
+                    ("path", "src/a.py"),
+                    ("content_digest", digest.as_str()),
+                ]
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .into(),
+            };
+            let membership = Row::Edge {
+                source: "branch".into(),
+                target: "fv".into(),
+                relationship: if live {
+                    "hasFileVersion"
+                } else {
+                    "removesFileVersion"
+                }
+                .into(),
+            };
+            let unit = unit_name(&digest, "src/a.py");
+            let mut prints = file_fingerprints(&[
+                symbol(symbol_id, &unit, "a.run", fill, (0, 40)),
+                version,
+                membership,
+            ]);
+            assert_eq!(prints.len(), 1);
+            let file = prints.remove(0);
+            assert_eq!(file.unit, unit);
+            file.print
+        };
+        let (before, after) = (commit("a", "s1", true), commit("b", "s2", true));
+        assert_eq!(before.path.as_str(), "src/a.py");
+        assert_eq!(before.path, after.path);
+        assert_ne!(before.content_hash, after.content_hash);
+        assert_eq!(before.structure_hash, after.structure_hash);
+        // A path the batch only removes is not a live binding.
+        assert_ne!(commit("a", "s1", false).path.as_str(), "src/a.py");
     }
 }

@@ -80,7 +80,7 @@ The engine binary never links a Python extension. The release action folds the
 compiled numeric and engine extensions into the same wheel while preserving the
 server binary's no-PyO3 boundary. The source-build backend also builds and folds
 both extensions through its shared PEP 517/660 composition path; see
-[the build and package boundaries](../../specs/public-engine-contract-and-release/plan.md#behavior-builds-packages-and-deployments).
+[the build and package boundaries](https://github.com/Knuckles-Team/medulla/blob/main/specs/public-engine-contract-and-release/plan.md#behavior-builds-packages-and-deployments).
 
 ## Cargo `full` and Python `[full]`
 

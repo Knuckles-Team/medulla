@@ -388,6 +388,18 @@ async fn handle_backup(
             Err(error) => return Ok(Response::err(req_id, error)),
         }
     };
+    // The SQL tables and grants of every tenant, each in files of its own.
+    #[cfg(feature = "query")]
+    let sql_catalogs = {
+        let persist_dir = state.read().await.persist_dir.clone();
+        match persist_dir.map(|dir| {
+            medulla_server_auth::sql_tables::bundled_catalogs(std::path::Path::new(&dir))
+        }) {
+            Some(Err(error)) => return Ok(Response::err(req_id, error)),
+            Some(Ok(catalogs)) => catalogs,
+            None => Vec::new(),
+        }
+    };
     let mut extra_stores: Vec<&dyn medulla_server_api::api::persistence::BundledStoreSource> =
         Vec::new();
     #[cfg(feature = "security")]
@@ -405,6 +417,10 @@ async fn handle_backup(
     #[cfg(feature = "redb")]
     if let Some(branch_registry) = branch_registry.as_deref() {
         extra_stores.push(branch_registry);
+    }
+    #[cfg(feature = "query")]
+    for catalog in &sql_catalogs {
+        extra_stores.push(catalog);
     }
     match backend.backup(
         &stage,

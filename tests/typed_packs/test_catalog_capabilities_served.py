@@ -17,7 +17,7 @@ import uuid
 import pytest
 import stewardship_support as support
 from _sparql_solutions import solution_values
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, request_context, tenant_request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -749,7 +749,9 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
             "<urn:medulla:class:invoices> .\n"
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
             f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
-            f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
+            # An article id is no minted asset IRI, so the writer states its ownership.
+            '  cat:flag "owner_missing" ;\n'
+            f'  cat:author "usr:writer" ; cat:articleVersion "{version}"^^<http://www.w3.org/2001/XMLSchema#nonNegativeInteger> ;\n'
             f'  cat:articleStatus "{status}" ;\n'
             f"  cat:aboutAsset <{asset}> ; cat:inBusinessDomain <{domain}> .\n"
         )
@@ -1001,7 +1003,13 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         assert [c["text"] for c in detail["comments"]] == ["check the totals"]
 
         # A caller who may read none of it sees no row and no count, and an asset it cannot
-        # read answers like an unknown one.
+        # read answers like an unknown one. A row its owner marks private is read by its
+        # owner only.
+        for asset in (tool, skill, prompt):
+            owner.nodes.add(
+                f"<{asset}>",
+                {**owner.nodes.properties(f"<{asset}>"), "_shared_scope": "private"},
+            )
         hidden = _read(stranger, graph, {"op": "browse"})
         assert hidden["rows"] == [] and all(
             e["count"] == 0 for e in hidden["kind_counts"]
@@ -1019,6 +1027,20 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
             str(unreadable.value).split("ASSET_NOT_FOUND")[1]
             == str(unknown.value).split("ASSET_NOT_FOUND")[1]
         )
+
+        # A caller of another tenant is refused before any row is read.
+        foreign = SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            graph_name=graph,
+            verified_context=tenant_request_context(
+                "tenant-catalog-other", agent_id=owner_id
+            ),
+        )
+        try:
+            with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+                _read(foreign, graph, {"op": "browse"})
+        finally:
+            foreign.close()
 
         # The refusals: unknown kind, bad cursor, page size out of bounds, text over the knob.
         for op in (
