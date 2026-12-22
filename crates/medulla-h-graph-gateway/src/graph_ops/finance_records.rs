@@ -108,8 +108,12 @@ fn stored_props(
     core: &GraphCore,
     node_id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
-    core.get_node_properties(node_id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+    core.get_node_properties(node_id).and_then(|blob| {
+        medulla_graph_core::unreadable::decoded(
+            node_id,
+            medulla_types::msgpack::decode_property_object(&blob),
+        )
+    })
 }
 
 /// Admit one `FinanceRecordPut` and return the `AddNode` upsert it commits as,

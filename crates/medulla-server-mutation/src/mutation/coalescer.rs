@@ -372,6 +372,10 @@ where
         is_coalescable_structural_write(method),
         "commit_coalescable_mutation called with a non-coalescable method"
     );
+    // The worker runs outside this request, so its notes are asked here.
+    if let Err(refusal) = medulla_graph_core::unreadable::refuse_commit() {
+        return Response::err(ctx.req_id, refusal);
+    }
     let Some(coalescer) = ctx.write_coalescer else {
         // No coalescer configured: identical to the ordinary path.
         return commit_mutation(ctx, plan, method, apply).await;

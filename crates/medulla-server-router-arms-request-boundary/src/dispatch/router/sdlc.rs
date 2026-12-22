@@ -365,7 +365,10 @@ async fn record_gate_verdict(
             if !authority.can_see_node(&blob, core.is_schema_node(id)) {
                 return None;
             }
-            medulla_types::msgpack::decode_property_value(&blob).ok()
+            medulla_graph_core::unreadable::decoded(
+                id,
+                medulla_types::msgpack::decode_property_value(&blob),
+            )
         };
         let changeset_node = read(&commit_node_id(&request.changeset)).filter(|node| {
             node.get("type").and_then(Value::as_str) == Some(COMMIT_TYPE)
@@ -381,10 +384,9 @@ async fn record_gate_verdict(
             .and_then(|node| node.get("repo").and_then(Value::as_str))
             .unwrap_or(target.graph)
             .to_string();
-        let stored: Option<GateVerdictRecord> =
-            read(&gate_verdict_node_id(&request.changeset, &request.gate_id)).and_then(|node| {
-                serde_json::from_str(node.get(GATE_VERDICT_RECORD_PROPERTY)?.as_str()?).ok()
-            });
+        let verdict_id = gate_verdict_node_id(&request.changeset, &request.gate_id);
+        let stored: Option<GateVerdictRecord> = read(&verdict_id)
+            .and_then(|node| stored_record(&verdict_id, &node, GATE_VERDICT_RECORD_PROPERTY));
         let tree_digest = if changeset_known {
             changeset_tree_digest(state, &target, &branch, &request.changeset).await?
         } else {
@@ -932,9 +934,11 @@ async fn load_defects(
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
         .filter(|(node_id, blob)| authority.can_see_node(blob, core.is_schema_node(node_id)))
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            medulla_source_types::lifecycle::defect_from_node(&node, tenant)
+        .filter_map(|(id, blob)| {
+            medulla_graph_core::unreadable::own_row(&id, &blob, ("tenant_id", tenant), |blob| {
+                let node = medulla_types::msgpack::decode_property_value(blob).ok()?;
+                defect_from_node(&node, tenant)
+            })
         })
         .filter(|defect| defect.repo == repo)
         .collect();
@@ -971,18 +975,13 @@ async fn landing_policy_put(
         if target.verified.tenant().trim().is_empty() {
             return Err("TENANT_SCOPE_REQUIRED".to_string());
         }
-        let stored: Option<LandingPolicy> = visible_node(
-            state,
-            &target,
-            &medulla_source_types::gate_verdict::landing_policy_node_id(
-                &request.policy.repo,
-                &request.policy.branch,
-            ),
-        )
-        .await?
-        .and_then(|node| {
-            serde_json::from_str(node.get(LANDING_POLICY_RECORD_PROPERTY)?.as_str()?).ok()
-        });
+        let policy_id = medulla_source_types::gate_verdict::landing_policy_node_id(
+            &request.policy.repo,
+            &request.policy.branch,
+        );
+        let stored: Option<LandingPolicy> = visible_node(state, &target, &policy_id)
+            .await?
+            .and_then(|node| stored_record(&policy_id, &node, LANDING_POLICY_RECORD_PROPERTY));
         let write =
             handle_landing_policy_put(request, stored.as_ref()).map_err(|e| e.to_string())?;
         let body = serde_json::to_string(&write.request.policy)
@@ -1049,9 +1048,7 @@ async fn put_observation(
         let node_id = observation.node_id();
         let stored: Option<VisualObservation> = visible_node(state, &target, &node_id)
             .await?
-            .and_then(|node| {
-                serde_json::from_str(node.get(VISUAL_OBSERVATION_RECORD_PROPERTY)?.as_str()?).ok()
-            });
+            .and_then(|node| stored_record(&node_id, &node, VISUAL_OBSERVATION_RECORD_PROPERTY));
         let replayed = match &stored {
             Some(existing) if *existing == observation => true,
             Some(existing) if existing.content_digest != observation.content_digest => {
@@ -1090,6 +1087,18 @@ async fn put_observation(
 
 /// The stored node `id` of the request graph, decoded, when the caller can see it and it
 /// belongs to the verified tenant.
+/// The record that the node `id` holds as text under `property`. One that does not decode is
+/// noted, so no write takes it for absent (MEDULLA-DURABLE-KERNEL-R086.13).
+fn stored_record<T: serde::de::DeserializeOwned>(
+    id: &str,
+    node: &Value,
+    property: &str,
+) -> Option<T> {
+    use medulla_graph_core::unreadable::{decoded, required};
+    let text = required(id, node.get(property).and_then(Value::as_str))?;
+    decoded(id, serde_json::from_str(text))
+}
+
 async fn visible_node(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
@@ -1111,13 +1120,15 @@ async fn visible_node(
     if !authority.can_see_node(&blob, core.is_schema_node(id)) {
         return Ok(None);
     }
-    Ok(medulla_types::msgpack::decode_property_value(&blob)
-        .ok()
-        .filter(|node| {
-            node.get("tenant_id")
-                .and_then(Value::as_str)
-                .is_none_or(|owner| owner == target.verified.tenant())
-        }))
+    Ok(medulla_graph_core::unreadable::decoded(
+        id,
+        medulla_types::msgpack::decode_property_value(&blob),
+    )
+    .filter(|node| {
+        node.get("tenant_id")
+            .and_then(Value::as_str)
+            .is_none_or(|owner| owner == target.verified.tenant())
+    }))
 }
 
 /// The digest of the canonical tree listing of `changeset` on the chain of `branch`; `None`
@@ -1945,7 +1956,10 @@ async fn stored_project_mode_node(
     if !authority.can_see_node(&properties, core.is_schema_node(&node_id)) {
         return Ok(None);
     }
-    let Ok(node) = medulla_types::msgpack::decode_property_value(&properties) else {
+    let Some(node) = medulla_graph_core::unreadable::decoded(
+        &node_id,
+        medulla_types::msgpack::decode_property_value(&properties),
+    ) else {
         return Ok(None);
     };
     if node.get("tenant_id").and_then(Value::as_str) != Some(target.verified.tenant()) {

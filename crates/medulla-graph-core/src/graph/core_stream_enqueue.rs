@@ -206,10 +206,7 @@ impl GraphCore {
         for q in queues {
             let seq_id = crate::broker_keys::queue_seq_node_id(q);
             // Current counter (missing ⇒ start at 0), then persist the bump.
-            let next = txn
-                .node_row_map(&seq_id)
-                .and_then(|m| m.get("next_seq").and_then(|s| s.as_i64()))
-                .unwrap_or(0);
+            let next = txn.stored_counter(&seq_id, "next_seq");
             let seq_props = serde_json::json!({
                 "type": "BrokerQueueSeq",
                 "queue": q,
@@ -276,10 +273,7 @@ impl GraphCore {
     pub fn stream_append(&self, stream: &str, payload_hex: &str, now_ms: u64) -> i64 {
         let mut txn = self.txn();
         let off_id = crate::broker_keys::stream_offset_node_id(stream);
-        let offset = txn
-            .node_row_map(&off_id)
-            .and_then(|m| m.get("next_offset").and_then(|s| s.as_i64()))
-            .unwrap_or(0);
+        let offset = txn.stored_counter(&off_id, "next_offset");
         let off_props = serde_json::json!({
             "type": crate::broker_keys::STREAM_OFFSET_TYPE,
             "stream": stream,
@@ -333,10 +327,7 @@ impl GraphCore {
     #[cfg(feature = "broker")]
     pub fn broker_next_counter(&self, node_id: &str, type_str: &str) -> i64 {
         let mut txn = self.txn();
-        let last = txn
-            .node_row_map(node_id)
-            .and_then(|m| m.get("last_tag").and_then(|s| s.as_i64()))
-            .unwrap_or(0);
+        let last = txn.stored_counter(node_id, "last_tag");
         let issued = last + 1;
         let props = serde_json::json!({
             "type": type_str,

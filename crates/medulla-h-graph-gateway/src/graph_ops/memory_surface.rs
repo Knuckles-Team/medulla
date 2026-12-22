@@ -252,9 +252,12 @@ fn decode(blob: &[u8], tenant: &str) -> Option<Stored> {
 }
 
 fn read_stored(core: &GraphCore, tenant: &str, memory_id: &str) -> Option<Stored> {
-    decode(
-        &core.get_node_properties(&node_id(tenant, memory_id))?,
-        tenant,
+    let id = node_id(tenant, memory_id);
+    medulla_graph_core::unreadable::own_row(
+        &id,
+        &core.get_node_properties(&id)?,
+        (TENANT_KEY, tenant),
+        |blob| decode(blob, tenant),
     )
 }
 
@@ -287,9 +290,12 @@ fn decode_episode(blob: &[u8], tenant: &str) -> Option<Episode> {
 }
 
 fn read_episode(core: &GraphCore, tenant: &str, episode_id: &str) -> Option<Episode> {
-    decode_episode(
-        &core.get_node_properties(&episode_node_id(tenant, episode_id))?,
-        tenant,
+    let id = episode_node_id(tenant, episode_id);
+    medulla_graph_core::unreadable::own_row(
+        &id,
+        &core.get_node_properties(&id)?,
+        (TENANT_KEY, tenant),
+        |blob| decode_episode(blob, tenant),
     )
 }
 

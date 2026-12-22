@@ -392,11 +392,19 @@ fn current_stored_trust_mark(
     use medulla_virtual_graph::source_selection::{StoredTrustMark, TrustMark};
     let props = core
         .get_node_properties(node_id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .and_then(|blob| {
+            medulla_graph_core::unreadable::decoded(
+                node_id,
+                medulla_types::msgpack::decode_property_object(&blob),
+            )
+        })
         .unwrap_or_default();
-    let stored = props
-        .get(TRUST_MARK_KEY)
-        .and_then(|value| serde_json::from_value::<TrustMark>(value.clone()).ok());
+    let stored = props.get(TRUST_MARK_KEY).and_then(|value| {
+        medulla_graph_core::unreadable::decoded(
+            node_id,
+            serde_json::from_value::<TrustMark>(value.clone()),
+        )
+    });
     let pinned = props
         .get(TRUST_MARK_KEY)
         .cloned()

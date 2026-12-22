@@ -68,8 +68,12 @@ type Props = serde_json::Map<String, serde_json::Value>;
 
 #[cfg(feature = "finance")]
 fn stored(core: &GraphCore, node_id: &str) -> Option<Props> {
-    core.get_node_properties(node_id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+    core.get_node_properties(node_id).and_then(|blob| {
+        medulla_graph_core::unreadable::decoded(
+            node_id,
+            medulla_types::msgpack::decode_property_object(&blob),
+        )
+    })
 }
 
 /// A stored node of another tenant is never read or overwritten.
