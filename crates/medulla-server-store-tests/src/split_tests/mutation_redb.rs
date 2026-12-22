@@ -1278,6 +1278,9 @@ struct WrittenGraph {
     persistence: Arc<dyn PersistenceBackend>,
     manifest: Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
     writes: std::cell::Cell<u64>,
+    isolation: IsolationLayer,
+    #[cfg(feature = "streaming")]
+    changes: Arc<medulla_server_cdc::cdc::CdcHub>,
 }
 
 #[cfg(feature = "redb")]
@@ -1300,20 +1303,66 @@ impl WrittenGraph {
             persistence: Arc::new(backend),
             manifest: complete.then(|| Arc::new(std::sync::RwLock::new(manifest))),
             writes: std::cell::Cell::new(0),
+            isolation: isolation_with_system_agent(),
+            #[cfg(feature = "streaming")]
+            changes: Arc::new(medulla_server_cdc::cdc::CdcHub::new()),
         }
+    }
+
+    /// Let `person`, an agent without a System identity, read and write the graph.
+    #[cfg(feature = "security")]
+    fn admit(&mut self, person: &str) {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("{person}-writes");
+        self.isolation.add_role(Role::new(&role));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            self.isolation.add_grant(Grant {
+                role: role.clone(),
+                resource: ResourceSelector::Graph(Self::NAME.to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        self.isolation.register_agent(AgentIdentity {
+            agent_id: person.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![role],
+        });
+    }
+
+    /// Take the graph out of memory and load it from the store again.
+    #[cfg(feature = "security")]
+    async fn reopen(&mut self) {
+        let (stored, version) = self
+            .persistence
+            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(Self::NAME))
+            .await
+            .expect("read the store")
+            .expect("the graph is stored");
+        self.core = Arc::new(GraphCore::from_snapshot(stored, version).expect("load the graph"));
     }
 
     /// The answer of `method`: the text of its result or of its refusal.
     async fn write(&self, method: Method) -> Result<String, String> {
+        self.write_as("system-agent", method).await
+    }
+
+    /// [`Self::write`] as `agent`.
+    async fn write_as(&self, agent: &str, method: Method) -> Result<String, String> {
         let number = self.writes.get() + 1;
         self.writes.set(number);
         let key = format!("write-{number}");
-        let isolation = isolation_with_system_agent();
         let ctx = MutationCtx {
             req_id: number,
+            caller: Some(agent),
+            #[cfg(feature = "streaming")]
+            cdc: Some(&self.changes),
             idempotency_key: &key,
             materialization_manifest: self.manifest.as_ref(),
-            ..durable_replay_context(Self::NAME, &self.core, &isolation, &self.persistence)
+            ..durable_replay_context(Self::NAME, &self.core, &self.isolation, &self.persistence)
         };
         let applied = method.clone();
         let response = commit_mutation(
@@ -1466,4 +1515,134 @@ async fn the_small_image_and_the_whole_image_answer_alike() {
     assert_eq!(memory, stored);
     assert_eq!(memory, expected);
     assert!(whole.core.whole_copies() > small.core.whole_copies() + 100);
+}
+
+/// MEDULLA-DURABLE-KERNEL-R064.4: also for persons, on rows that are private to one of them or
+/// that carry a marking nobody here holds, and on a graph that was taken out of memory and loaded
+/// again, the small image and the whole image give the same answers, rows and change records.
+#[cfg(all(feature = "redb", feature = "security"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_small_image_and_the_whole_image_judge_persons_alike() {
+    const PERSONS: [&str; 3] = ["system-agent", "ann", "bob"];
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let mut graphs = [
+        WrittenGraph::open("named-rows-persons-small", true),
+        WrittenGraph::open("named-rows-persons-whole", false),
+    ];
+    let mut rows = vec![(
+        "marking:sealed".to_string(),
+        serde_json::json!({"type": "Marking"}),
+    )];
+    for number in 0..4 {
+        for (kind, row) in [
+            (
+                "ann",
+                serde_json::json!({"_owner_id": "ann", "_shared_scope": "private"}),
+            ),
+            (
+                "bob",
+                serde_json::json!({"_owner_id": "bob", "_shared_scope": "private"}),
+            ),
+            (
+                "org",
+                serde_json::json!({"_owner_id": "ann", "_shared_scope": "org"}),
+            ),
+            (
+                "sealed",
+                serde_json::json!({"_shared_scope": "org", "_markings": ["sealed"]}),
+            ),
+        ] {
+            let mut row = row;
+            row["state"] = serde_json::json!(0);
+            rows.push((format!("{kind}{number}"), row));
+        }
+    }
+    for graph in &mut graphs {
+        graph.admit("ann");
+        graph.admit("bob");
+        for (node_id, row) in &rows {
+            graph
+                .write(Method::AddNode {
+                    node_id: node_id.clone(),
+                    properties_msgpack: packed(row.clone()),
+                })
+                .await
+                .expect("add a row");
+        }
+    }
+    let mut state = 0xD1B5_4A32_D192_ED03_u64;
+    let mut draw = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % below as u64) as usize
+    };
+    // Per person: changes that were made, and writes that were refused or changed nothing.
+    let mut made = [0; 3];
+    let mut not_made = [0; 3];
+    for step in 0..400 {
+        if step % 100 == 50 {
+            for graph in &mut graphs {
+                graph.reopen().await;
+            }
+        }
+        let writer = draw(3);
+        let kind = ["ann", "bob", "org", "sealed", "new"][draw(5)];
+        let node_id = format!("{kind}{}", draw(6));
+        let method = if draw(3) == 0 {
+            Method::CreateNodeIfAbsent {
+                node_id,
+                properties_msgpack: packed(serde_json::json!({"state": 0, "step": step})),
+            }
+        } else {
+            let mut updates = serde_json::json!({"state": draw(2), "step": step});
+            match draw(8) {
+                0 => updates["_shared_scope"] = serde_json::json!("private"),
+                1 => updates["_owner_id"] = serde_json::json!("bob"),
+                2 => updates["_markings"] = serde_json::json!(["sealed"]),
+                _ => {}
+            }
+            Method::CompareAndSetNodeFields {
+                node_id,
+                conditions_msgpack: packed(serde_json::json!({"state": draw(2)})),
+                updates_msgpack: packed(updates),
+            }
+        };
+        let answer = graphs[0].write_as(PERSONS[writer], method.clone()).await;
+        assert_eq!(
+            answer,
+            graphs[1].write_as(PERSONS[writer], method.clone()).await,
+            "{step}: {} {method:?}",
+            PERSONS[writer]
+        );
+        if answer.is_err() || answer.as_deref() == Ok("Some(Bool(false))") {
+            not_made[writer] += 1;
+        } else {
+            made[writer] += 1;
+        }
+    }
+    assert!(
+        made.iter().chain(&not_made).all(|count| *count > 5),
+        "{made:?} {not_made:?}"
+    );
+    let ([memory, stored], [expected, _]) = (graphs[0].rows().await, graphs[1].rows().await);
+    assert_eq!(memory, stored);
+    assert_eq!(memory, expected);
+    #[cfg(feature = "streaming")]
+    {
+        let changes = |graph: &WrittenGraph| {
+            let events = graph.changes.read(WrittenGraph::NAME, 0, 10_000).events;
+            events
+                .iter()
+                .map(|event| {
+                    let mut event = event.clone();
+                    // The clock is the one thing the two graphs do not share.
+                    event.committed_at_ms = 0;
+                    format!("{event:?}")
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(!changes(&graphs[0]).is_empty());
+        assert_eq!(changes(&graphs[0]), changes(&graphs[1]));
+    }
 }
