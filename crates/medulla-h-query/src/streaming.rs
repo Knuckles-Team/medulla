@@ -31,7 +31,7 @@ use medulla_query_types::wire::WatchBatch;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_auth::access::{absent_graph_refusal, check_graph_access};
+use medulla_server_auth::access::open_named_graph;
 
 /// Pull the CDC hub, or an ERROR response if the engine booted without one (only if a
 /// future build path leaves it `None` — `streaming` builds always construct it).
@@ -95,19 +95,9 @@ async fn authorize_graph(
     graph: &str,
     access: AccessLevel,
 ) -> Result<(), String> {
-    let s = state.read().await;
-    let entry = s.registry.get(graph).ok_or_else(|| {
-        absent_graph_refusal(&s.isolation, Some(authority.agent_id()), graph, access)
-    })?;
-    check_graph_access(
-        &s.isolation,
-        Some(authority.agent_id()),
-        graph,
-        entry.graph_type,
-        entry.owner.as_deref(),
-        entry.importing.as_deref(),
-        access,
-    )
+    open_named_graph(state, Some(authority.agent_id()), graph, access)
+        .await
+        .map(drop)
 }
 
 fn unknown_continuous_query(name: &str) -> String {

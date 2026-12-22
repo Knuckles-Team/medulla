@@ -91,6 +91,17 @@ pub async fn try_handle(
         Method::MiningPipelineServe { name, version } => {
             let (name, version) = (name.clone(), *version);
             let req_id = ctx.req_id;
+            // No version 0 is ever stored, so 0 is refused as an absent model.
+            if version > 0 {
+                if let Err(refusal) = super::super::pipeline::check_model_readable(
+                    ctx.core,
+                    ctx.read_authority,
+                    &name,
+                    version,
+                ) {
+                    return Some(Response::err(req_id, refusal));
+                }
+            }
             mutation::commit_conditional_mutation(ctx, plan, method, true, move |core| {
                 let resp = super::super::pipeline::handle_serve(req_id, core, name, version);
                 super::gateway::mining_response_to_gateway_result(resp)
@@ -113,6 +124,16 @@ pub async fn try_handle(
                 *writeback,
             );
             let req_id = ctx.req_id;
+            if writeback {
+                if let Err(refusal) = super::super::pipeline::check_model_readable(
+                    ctx.core,
+                    ctx.read_authority,
+                    &name,
+                    version,
+                ) {
+                    return Some(Response::err(req_id, refusal));
+                }
+            }
             mutation::commit_conditional_mutation(ctx, plan, method, writeback, move |core| {
                 let resp = super::super::pipeline::handle_predict(
                     req_id, core, name, version, source, x, writeback,

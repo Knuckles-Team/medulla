@@ -1461,3 +1461,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: none.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-store-apply-development-lane-tests graph_delete_tests`.
+- [ ] T3196 [US1] MEDULLA-DURABLE-KERNEL-R085.12 Judge the right to the document before the synchronization decides.
+  - Files: `crates/medulla-h-graph-gateway/src/graph_ops/memory_snapshot.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/memory_change.rs`, `crates/medulla-mutation-types/src/memory_sync.rs`, `tests/memory_sync_served.rs`.
+  - Outcome: The test must send each kind of request as a second ordinary person of the same tenant, must find only the code in the answer, and must compare the store before and after, content included.
+  - Refusal triggers: ACCESS_DENIED, MEMSYNC_NAME_IN_USE, MEMSYNC_NOT_AVAILABLE, MEMSYNC_STORAGE_UNAVAILABLE.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run --test integration memory_sync_served`.

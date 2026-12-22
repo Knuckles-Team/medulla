@@ -57,7 +57,8 @@ fn coded(code: RefusalCode, detail: impl std::fmt::Display) -> String {
 /// The stored head revision of the memory record a rewrite names, read from
 /// the proposal's graph behind the caller's read access. An unknown record, an
 /// unreadable graph and a head of another revision all answer
-/// `MEMORY_REVISION_STALE`, so a refusal never confirms that a record exists.
+/// `MEMORY_REVISION_STALE`. The row itself is not judged: a caller of the graph
+/// who names the stored revision learns that the record exists.
 pub(super) async fn stored_head_revision(
     state: &SharedState,
     verified: &VerifiedRequestContext,
