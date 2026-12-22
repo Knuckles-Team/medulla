@@ -5,10 +5,7 @@ use super::{
 };
 use medulla_resource_store::redb_store::resource::resource_decode;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHoldState;
-use medulla_storage::{
-    GraphShardOwner, OwnerRowScope, OwnerRowScopeStart, PhysicalWriteCapability, ScopedOwnerTable,
-    ScopedOwnerTableMut,
-};
+use medulla_storage::{OwnerRowScope, OwnerRowScopeStart, ScopedOwnerTable, ScopedOwnerTableMut};
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
 use medulla_store::redb_store::DurableCrypto;
@@ -437,47 +434,6 @@ pub fn clear_native_graph_rows_in_wtx_with_lane_tables(
         counters,
         pressure_index,
         policies,
-        &mut invocations,
-    )
-}
-
-/// Retire this module's rows for the capability's own graph scope.
-///
-/// The payload half of a scope retirement (`OwnerPayloadRetirement`): the scope
-/// comes from the capability, never from an argument, so one graph's handle can
-/// never sweep another's rows in the file they share.
-///
-/// The row work is [`clear_lane_graph_rows`], the same sweep the graph
-/// lifecycle performs, reached through the capability's own scoped tables
-/// instead of an admitted group member.  It carries no drained-hold guard:
-/// retirement ends a generation the caller has already decided to end -- a
-/// graft has copied it, a purge has authorized it -- while ClearGraph/
-/// DeleteGraph must fail closed while a live hold is still an authority.
-pub fn retire_graph_rows(
-    write: &PhysicalWriteCapability<'_, GraphShardOwner>,
-) -> Result<(), String> {
-    let mut holds = write.scoped_owner_table_mut(HOLDS)?;
-    let graph = holds.scope_key().to_string();
-    let mut tenant_index = write.scoped_owner_table_mut(TENANT_INDEX)?;
-    let mut lane_index = write.scoped_owner_table_mut(LANE_INDEX)?;
-    let mut branch_index = write.scoped_owner_table_mut(REPOSITORY_BRANCH_INDEX)?;
-    let mut worktree_index = write.scoped_owner_table_mut(WORKTREE_INDEX)?;
-    let mut work_item_index = write.scoped_owner_table_mut(WORK_ITEM_INDEX)?;
-    let mut counters = write.scoped_owner_table_mut(COUNTERS)?;
-    let mut pressure_index = write.scoped_owner_table_mut(PRESSURE_INDEX)?;
-    let mut policies = write.scoped_owner_table_mut(POLICIES)?;
-    let mut invocations = write.scoped_owner_table_mut(INVOCATIONS)?;
-    clear_lane_graph_rows(
-        &graph,
-        &mut holds,
-        &mut tenant_index,
-        &mut lane_index,
-        &mut branch_index,
-        &mut worktree_index,
-        &mut work_item_index,
-        &mut counters,
-        &mut pressure_index,
-        &mut policies,
         &mut invocations,
     )
 }

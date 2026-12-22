@@ -496,6 +496,31 @@ impl ElevationLedger {
         Ok(lease)
     }
 
+    /// Revoke every live elevation whose scopes name `graph`, when the graph is deleted
+    /// (MEDULLA-IDENTITY-R778). Returns how many ended.
+    pub fn revoke_graph(&mut self, graph: &str, now_ms: u64) -> usize {
+        self.settle(now_ms);
+        let named: Vec<String> = self
+            .leases
+            .values()
+            .filter(|lease| lease.status.is_live())
+            .filter(|lease| lease.scopes.iter().any(|scope| scope.graph == graph))
+            .map(|lease| lease.elevation_id.clone())
+            .collect();
+        let mut ended = 0;
+        for elevation_id in named {
+            let Some(lease) = self.leases.get_mut(&elevation_id) else {
+                continue;
+            };
+            if lease.move_to(ElevationStatus::Revoked, now_ms).is_ok() {
+                let lease = lease.clone();
+                self.record(&lease, ElevationEvent::Revoked, "engine", now_ms);
+                ended += 1;
+            }
+        }
+        ended
+    }
+
     fn live_count(&self, grantee: &str) -> usize {
         self.leases
             .values()

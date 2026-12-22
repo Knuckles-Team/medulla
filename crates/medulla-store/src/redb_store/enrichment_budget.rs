@@ -12,7 +12,7 @@
 //! ACK away the remaining eligible units. This module deliberately exposes no
 //! public top-up method or implicit budget replenishment.
 
-use medulla_storage::{GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTableMut};
+use medulla_storage::{GraphShardOwner, ScopedOwnerTableMut};
 use redb::TableDefinition;
 
 use medulla_work_types_orchestration::{
@@ -557,19 +557,6 @@ pub fn clear_graph_rows(write: &ShardWrite<'_>, graph: &str) -> Result<(), Strin
         .graph(graph)?
         .open_scoped_table(BUDGETS)?
         .purge_scope_rows()
-}
-
-pub fn retire_graph_rows(
-    write: &PhysicalWriteCapability<'_, GraphShardOwner>,
-) -> Result<(), String> {
-    write
-        .scoped_owner_table_mut(POLICY_REVISIONS)?
-        .purge_scope_rows()?;
-    write
-        .scoped_owner_table_mut(SUPERSESSIONS)?
-        .purge_scope_rows()?;
-    write.scoped_owner_table_mut(PARKS)?.purge_scope_rows()?;
-    write.scoped_owner_table_mut(BUDGETS)?.purge_scope_rows()
 }
 
 #[cfg(test)]

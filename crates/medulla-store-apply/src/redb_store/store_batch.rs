@@ -31,7 +31,7 @@ pub(crate) fn apply_post_row_cleanup(
         semantic.remove(graph_fname).map_err(|e| e.to_string())?;
     }
     if matches!(lifecycle, Some((false, _, _))) {
-        clear_change_material_rows(write, graph_fname)?;
+        graph_scope_rows::empty_deleted_graph(write, graph_fname)?;
         // D-P0-U04, restored: the deleted generation's mutation authority goes
         // with it, atomically, in this same transaction and BEFORE the delete
         // writes its own receipt.

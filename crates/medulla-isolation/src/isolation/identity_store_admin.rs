@@ -344,7 +344,7 @@ impl IsolationLayer {
     /// authorization digest are staged as a pending annotation that the
     /// write's own save commits before it writes the image; the fields sit
     /// outside the chain link, so annotating never disturbs a successor.
-    fn audited(
+    pub(super) fn audited(
         &mut self,
         actor: AuditActor<'_>,
         event: IdentityEvent,

@@ -16,3 +16,5 @@
 mod development_lane_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod restore_round_trip_tests;
+
+mod graph_delete_tests;

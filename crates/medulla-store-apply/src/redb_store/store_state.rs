@@ -134,6 +134,11 @@ pub(crate) fn stage_rows_in(
 
     run_mutation_batch_crashpoint(batch, crashpoint, MutationBatchCrashpoint::BeforeRows)?;
 
+    let deletes_graph = matches!(plan.lifecycle, Some((false, _, _)));
+    if matches!(plan.lifecycle, Some((true, _, _))) {
+        graph_scope_rows::empty_leftovers_of_a_deleted_graph(write, graph_fname)?;
+    }
+
     let generated_result = apply_state_dispatch_rows(StateDispatchInput {
         write,
         graph_fname,
@@ -200,8 +205,9 @@ pub(crate) fn stage_rows_in(
         plan.schema_sources_update,
     )?;
 
-    // The write-day count rides this same transaction (MEDULLA-IDENTITY-R700.7).
-    if let Some(count) = write_count {
+    // The write-day count rides this same transaction (MEDULLA-IDENTITY-R700.7). A deleted graph
+    // keeps no count, not even of its own deletion.
+    if let Some(count) = write_count.filter(|_| !deletes_graph) {
         medulla_store::redb_store::write_ledger::bump_write_day(
             write,
             &count.graph,

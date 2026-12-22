@@ -145,15 +145,3 @@ pub fn clear_graph_rows(write: &ShardWrite<'_>, graph: &str) -> Result<(), Strin
         .open_scoped_table(GRAPH_CREATOR)?
         .purge_scope_rows()
 }
-
-/// Remove both ledgers of the graph a retired scope bound.
-pub fn retire_graph_rows(
-    write: &medulla_storage::PhysicalWriteCapability<'_, medulla_storage::GraphShardOwner>,
-) -> Result<(), String> {
-    write
-        .scoped_owner_table_mut(WRITE_DAYS)?
-        .purge_scope_rows()?;
-    write
-        .scoped_owner_table_mut(GRAPH_CREATOR)?
-        .purge_scope_rows()
-}
