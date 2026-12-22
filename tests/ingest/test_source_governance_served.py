@@ -220,3 +220,32 @@ async def test_only_who_brought_a_record_in_opens_it(
         for each in (keeper, intruder, system):
             await each.close()
         await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.parametrize("governance", [None, OPEN, MARKED, CLOSED])
+@pytest.mark.asyncio
+async def test_an_ordinary_identity_sends_its_records_again(
+    governance: dict[str, Any] | None,
+) -> None:
+    """A connector is seldom the system identity; its next page must still land."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    agent = f"usr:connector-{uuid.uuid4().hex}"
+    register_commons_agents(agent, graph=graph)
+    source = await _connect(graph, {"agent_id": agent, "scopes": ["*"]})
+    system = await _connect(graph, HOLDER)
+    try:
+        first = _governed(connector, 2, None, [_record(connector, "r", governance)])
+        await _submit(source, first, "first")
+        changed = _record(connector, "r", governance)
+        changed["payload"]["name"] = "changed"
+        page = [changed, _record(connector, "new", governance)]
+        await _submit(source, _governed(connector, 3, 2, page), "second")
+        found = await _documents(system)
+        assert {"r", "new"} <= set(found)
+        assert "changed" in found["r"].values()
+    finally:
+        for each in (source, system):
+            await each.close()
+        await _close(client, graph)

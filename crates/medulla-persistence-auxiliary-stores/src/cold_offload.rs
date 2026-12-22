@@ -281,7 +281,7 @@ pub async fn take_out_of_memory(
         s.persistence.clone()?
     };
     let confirmed = stored_version(&handle.core, &persistence, &handle.name)?;
-    retire(&mut *state.write().await, handle, confirmed)
+    retire(&mut state.write().await, handle, confirmed)
 }
 
 /// The version at which loading `graph_name` gives back what `core` holds: the store has every row
