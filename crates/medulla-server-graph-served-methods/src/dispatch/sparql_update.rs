@@ -1320,6 +1320,7 @@ pub async fn coordinated_dataset_add_triples(
     verified_context: &VerifiedRequestContext,
     graph: &str,
     texts: [&str; 4],
+    replace_named: bool,
 ) -> Option<Response> {
     use medulla_rdf::oxrdf::{GraphName, Triple};
     use medulla_types_contract::contract::ServerErrorCode as Code;
@@ -1351,6 +1352,12 @@ pub async fn coordinated_dataset_add_triples(
     }
     if groups.keys().all(Option::is_none) {
         return None;
+    }
+    if replace_named {
+        return Some(Response::err(
+            req_id,
+            "INVALID_ARGUMENT: AddTriples: replace_named writes the request graph only",
+        ));
     }
     let total: usize = groups.values().map(Vec::len).sum();
     if total > medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES {
@@ -1456,6 +1463,7 @@ pub async fn coordinated_dataset_add_triples(
     let report = medulla_query_types::rdf_report::LoadReport {
         triples: total,
         multivalue: 0,
+        removed: None,
     };
     Some(Response::ok(
         req_id,

@@ -326,19 +326,81 @@ pub fn load_triples(
     Ok(LoadReport {
         triples: lowered.triples,
         multivalue: lowered.multivalue,
+        removed: None,
     })
 }
 
-/// The blob one lowered node commits as: its properties laid over the properties
+/// Add `cell` to the values `map` holds under `key`, the one join rule of an RDF write
+/// (MEDULLA-FEDERATED-QUERY-R752.4): the first value stays at its key, every further value
+/// joins [`RDF_MULTI_VALUE_KEY`], and a held value is not added again. Answers whether `map`
+/// changed.
+pub(crate) fn join_cell(
+    map: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    cell: serde_json::Value,
+) -> bool {
+    match map.get(key) {
+        None => {
+            map.insert(key.to_string(), cell);
+            return true;
+        }
+        Some(held) if *held == cell => return false,
+        Some(_) => {}
+    }
+    let values = map
+        .entry(RDF_MULTI_VALUE_KEY.to_string())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .and_then(|extras| {
+            extras
+                .entry(key.to_string())
+                .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+                .as_array_mut()
+        });
+    match values {
+        Some(values) if !values.contains(&cell) => {
+            values.push(cell);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Join every value of one lowered node into the properties the node holds. The held node
+/// type stays, as it does when one stream names two types.
+fn join_lowered(
+    held: &mut serde_json::Map<String, serde_json::Value>,
+    lowered: serde_json::Map<String, serde_json::Value>,
+) {
+    let mut further = None;
+    for (key, value) in lowered {
+        if key == RDF_MULTI_VALUE_KEY {
+            further = Some(value);
+        } else if key == "type" {
+            held.entry(key).or_insert(value);
+        } else {
+            join_cell(held, &key, value);
+        }
+    }
+    let Some(serde_json::Value::Object(further)) = further else {
+        return;
+    };
+    for (key, values) in further {
+        if let serde_json::Value::Array(values) = values {
+            for value in values {
+                join_cell(held, &key, value);
+            }
+        }
+    }
+}
+
+/// The blob one lowered node commits as: its values joined into the properties
 /// the node already holds. `medulla_graph_core::graph::GraphTxn::add_node` writes a node WHOLE, so a batch
-/// that only references a node it does not describe — an IRI object such as a
-/// `prov:used` target, or a second batch over one subject — must not drop what
-/// the first write held. This is the contract [`triples_to_methods`] states for
-/// the ingest path (MEDULLA-INGEST-WORKER-R921.4: "a write never drops a
-/// property the node already holds"), upheld here for the served AddTriples
-/// path: the lowered properties win a key collision, every other held key
-/// survives, and a node the store does not hold yet commits the lowered blob
-/// unchanged.
+/// that only references a node it does not describe (an IRI object such as a
+/// `prov:used` target, or a second batch over one subject) must not drop what
+/// the first write held. An addition never removes a value (MEDULLA-FEDERATED-QUERY-R752.4):
+/// only the stored row of the written node is read, and a node the store does not hold yet
+/// commits the lowered blob unchanged.
 fn laid_over(core: &GraphCore, id: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
     let Some(held) = core.get_node_properties(id) else {
         return Ok(blob.to_vec());
@@ -353,7 +415,7 @@ fn laid_over(core: &GraphCore, id: &str, blob: &[u8]) -> Result<Vec<u8>, String>
     else {
         return Err(format!("lowered node {id} is not an object"));
     };
-    merged.extend(lowered_properties);
+    join_lowered(&mut merged, lowered_properties);
     rmp_serde::to_vec_named(&serde_json::Value::Object(merged))
         .map_err(|error| format!("encode node {id}: {error}"))
 }

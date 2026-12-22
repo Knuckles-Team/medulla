@@ -15654,9 +15654,17 @@ class RdfClient:
         ntriples: str | None = None,
         nquads: str | None = None,
         trig: str | None = None,
+        *,
+        replace_named: bool = False,
     ) -> dict[str, int]:
         """Parse Turtle, N-Triples, N-Quads OR TriG (exactly one) into the connection's
         graph.
+
+        An addition never removes a value: a second value of a predicate joins the
+        first. With ``replace_named`` the same commit first removes the held values
+        of every ``(subject, predicate)`` pair the body names, so all values of a
+        pair must be in one body; other pairs and the node stay. The report then
+        also carries ``removed``. A server older than 3.3.6 refuses the flag.
 
         N-Quads and TriG may name the default graph or the connection's own graph;
         a quad that names another graph refuses the whole body with
@@ -15678,11 +15686,13 @@ class RdfClient:
                 "add_triples: provide exactly one of `turtle`, `ntriples`, "
                 "`nquads` or `trig`"
             )
-        params = {"turtle": turtle or "", "ntriples": ntriples or ""}
+        params: dict[str, Any] = {"turtle": turtle or "", "ntriples": ntriples or ""}
         if nquads is not None:
             params["nquads"] = nquads
         if trig is not None:
             params["trig"] = trig
+        if replace_named:
+            params["replace_named"] = True
         return (await _gen.graph.send_add_triples(self._client, params)).payload
 
     async def add_triples_chunked(

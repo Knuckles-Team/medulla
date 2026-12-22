@@ -305,6 +305,7 @@ async fn commit_plan(
                 ntriples: graph.ntriples.clone(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             };
             medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }

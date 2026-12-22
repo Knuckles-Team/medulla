@@ -151,6 +151,7 @@ async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
                 ntriples: String::new(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             },
         ),
         (
@@ -161,6 +162,7 @@ async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
                 ntriples: String::new(),
                 nquads: over.clone(),
                 trig: String::new(),
+                replace_named: false,
             },
         ),
         (
@@ -171,6 +173,7 @@ async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
                 ntriples: String::new(),
                 nquads: String::new(),
                 trig: over.clone(),
+                replace_named: false,
             },
         ),
         (

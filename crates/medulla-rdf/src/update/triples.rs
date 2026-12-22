@@ -1,6 +1,11 @@
+use std::collections::{BTreeSet, HashSet};
+
 use medulla_graph_core::graph::GraphCore;
 
-use crate::mapping::{cell_lexical, literal_to_cell, TBOX_SCHEMA_PREDICATES, TBOX_TYPE_OBJECTS};
+use crate::mapping::{
+    cell_lexical, export_focus_triples, literal_to_cell, Focus, TBOX_SCHEMA_PREDICATES,
+    TBOX_TYPE_OBJECTS,
+};
 use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 use super::terms::{obj_from_term, ObjTerm};
@@ -30,6 +35,65 @@ pub fn remove_triples(core: &GraphCore, triples: &[oxrdf::Triple]) -> usize {
         }
     }
     removed
+}
+
+/// The held values a replacing addition removes (MEDULLA-FEDERATED-QUERY-R752.5): every held
+/// triple whose `(subject, predicate)` the body names and whose value the body does not write
+/// again. Reads only the rows of the named subjects.
+pub fn replaced_triples(
+    core: &GraphCore,
+    additions: &[oxrdf::Triple],
+) -> Result<Vec<oxrdf::Triple>, String> {
+    let subjects: BTreeSet<String> = additions
+        .iter()
+        .map(|triple| subject_id_of(&triple.subject))
+        .collect();
+    let pairs: HashSet<(&oxrdf::NamedOrBlankNode, &oxrdf::NamedNode)> = additions
+        .iter()
+        .map(|triple| (&triple.subject, &triple.predicate))
+        .collect();
+    let written: HashSet<&oxrdf::Triple> = additions.iter().collect();
+    let focus: Vec<String> = subjects.into_iter().collect();
+    Ok(export_focus_triples(core, &Focus::of_nodes(&focus))?
+        .into_iter()
+        .filter(|held| pairs.contains(&(&held.subject, &held.predicate)))
+        .filter(|held| !written.contains(held))
+        .collect())
+}
+
+/// Remove what [`replaced_triples`] answered, before the body is added. A literal pair loses
+/// every value it holds, so that the body's values are all of it afterwards; an edge is removed
+/// one by one.
+pub fn remove_replaced(core: &GraphCore, replaced: &[oxrdf::Triple]) {
+    for triple in replaced {
+        let subject = subject_id_of(&triple.subject);
+        let predicate = triple.predicate.as_str();
+        match obj_from_term(&triple.object) {
+            Some(ObjTerm::Literal(_)) => clear_property(core, &subject, predicate),
+            Some(resource) => {
+                delete_triple(core, &subject, predicate, &resource);
+            }
+            None => {}
+        }
+    }
+}
+
+/// Drop every value the node holds under `key`.
+fn clear_property(core: &GraphCore, id: &str, key: &str) {
+    let mut map = read_node_obj(core, id);
+    let mut changed = map.remove(key).is_some();
+    if let Some(extras) = map
+        .get_mut(RDF_MULTI_VALUE_KEY)
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        changed |= extras.remove(key).is_some();
+        if extras.is_empty() {
+            map.remove(RDF_MULTI_VALUE_KEY);
+        }
+    }
+    if changed {
+        write_node_obj(core, id, map);
+    }
 }
 
 /// Physically INSERT a set of RDF triples into a graph core, merge-aware (the same
@@ -196,28 +260,8 @@ fn ensure_node(core: &GraphCore, id: &str) {
 /// Merge a property cell into the node blob. Returns `true` if it added/changed the key.
 fn merge_property(core: &GraphCore, id: &str, key: &str, cell: serde_json::Value) -> bool {
     let mut map = read_node_obj(core, id);
-    if map.get(key) == Some(&cell) {
+    if !crate::mapping::join_cell(&mut map, key, cell) {
         return false;
-    }
-    if map.contains_key(key) {
-        let extras = map
-            .entry(RDF_MULTI_VALUE_KEY.to_string())
-            .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
-        let Some(extras) = extras.as_object_mut() else {
-            return false;
-        };
-        let values = extras
-            .entry(key.to_string())
-            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-        let Some(values) = values.as_array_mut() else {
-            return false;
-        };
-        if values.contains(&cell) {
-            return false;
-        }
-        values.push(cell);
-    } else {
-        map.insert(key.to_string(), cell);
     }
     write_node_obj(core, id, map);
     true

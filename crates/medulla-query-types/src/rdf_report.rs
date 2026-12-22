@@ -16,6 +16,10 @@ pub struct LoadReport {
     pub triples: usize,
     /// Multi-valued literal extras encountered (second+ literal per `(s,p)`).
     pub multivalue: usize,
+    /// The held values a replacing addition removed; absent unless the request asked to
+    /// replace (MEDULLA-FEDERATED-QUERY-R752.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<usize>,
 }
 
 /// What one staged chunk of a bulk RDF write left held (MEDULLA-FEDERATED-QUERY-R747.2).

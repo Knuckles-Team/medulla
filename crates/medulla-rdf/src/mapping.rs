@@ -201,6 +201,7 @@ mod parsing;
 mod serialization;
 
 pub use canonical::{quad_set_key, triple_set_key};
+pub(crate) use lowering::join_cell;
 pub use lowering::{
     load_triples, lower_triples, register_named_graph, triples_to_methods, LoweredTripleGraph,
 };

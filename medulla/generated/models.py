@@ -13591,6 +13591,7 @@ class LoadReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     multivalue: Annotated[int, Field(ge=0)]
+    removed: Annotated[int | None, Field(ge=0)] = None
     triples: Annotated[int, Field(ge=0)]
 
 
@@ -20791,6 +20792,7 @@ class MethodAddTriplesParams(BaseModel):
 
     nquads: str | None = None
     ntriples: str | None = None
+    replace_named: bool | None = None
     trig: str | None = None
     turtle: str | None = None
 

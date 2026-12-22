@@ -345,6 +345,7 @@ async fn import_and_export(native: &mut Native, graph: &str) -> String {
                     ntriples: batch,
                     nquads: String::new(),
                     trig: String::new(),
+                    replace_named: false,
                 },
             )
             .await;
@@ -1072,6 +1073,7 @@ async fn p4_restore_and_p5_schema() {
                     ntriples: batch,
                     nquads: String::new(),
                     trig: String::new(),
+                    replace_named: false,
                 },
             )
             .await;
@@ -1086,6 +1088,7 @@ async fn p4_restore_and_p5_schema() {
                 ntriples: last.clone(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             },
             None,
         )
@@ -1117,6 +1120,7 @@ async fn p4_restore_and_p5_schema() {
                 ntriples: last,
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             },
         )
         .await;

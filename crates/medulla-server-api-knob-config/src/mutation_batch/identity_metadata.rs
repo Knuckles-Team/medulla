@@ -148,6 +148,7 @@ pub(crate) fn statement_text(method: &Method) -> Option<Vec<&str>> {
             ntriples,
             nquads,
             trig,
+            ..
         } => Some(vec![
             turtle.as_str(),
             ntriples.as_str(),

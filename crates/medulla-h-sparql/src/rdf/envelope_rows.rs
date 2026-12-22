@@ -56,12 +56,14 @@ pub struct EnvelopeRdfWrite<'a> {
 enum RdfOperation {
     Add(Vec<Triple>),
     Remove(Vec<Triple>),
+    /// The values a replacing addition removes, before its `Add`.
+    Replaced(Vec<Triple>),
 }
 
 impl RdfOperation {
     fn triples(&self) -> &[Triple] {
         match self {
-            Self::Add(triples) | Self::Remove(triples) => triples,
+            Self::Add(triples) | Self::Remove(triples) | Self::Replaced(triples) => triples,
         }
     }
 }
@@ -209,10 +211,12 @@ impl RdfRowStage {
                 visible
             }
         };
-        let operations = operations
-            .iter()
-            .map(|operation| parse(write, &visible, &operation.method))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut parsed = Vec::with_capacity(operations.len());
+        for operation in operations {
+            let next = parse(write, &visible, &operation.method, &parsed, &self.added)?;
+            parsed.extend(next);
+        }
+        let operations = parsed;
         let marker = format!("__named_graph__:{}", write.graph);
         self.load(write.core, &marker, &operations)?;
         let log = self.check(write, &visible, entailments, &operations)?;
@@ -240,6 +244,9 @@ impl RdfRowStage {
                 }
                 RdfOperation::Remove(triples) => {
                     medulla_rdf::update::remove_triples(rows.core(), &triples);
+                }
+                RdfOperation::Replaced(triples) => {
+                    medulla_rdf::update::remove_replaced(rows.core(), &triples);
                 }
             }
         }
@@ -310,7 +317,9 @@ impl RdfRowStage {
                 let key = triple.to_string();
                 let (into, out_of) = match operation {
                     RdfOperation::Add(_) => (&mut self.added, &mut self.removed),
-                    RdfOperation::Remove(_) => (&mut self.removed, &mut self.added),
+                    RdfOperation::Remove(_) | RdfOperation::Replaced(_) => {
+                        (&mut self.removed, &mut self.added)
+                    }
                 };
                 out_of.remove(&key);
                 into.insert(key, triple.clone());
@@ -354,25 +363,49 @@ impl RdfRowStage {
     }
 }
 
-/// Parse one RDF operation and run the catalog guard of an addition.
+/// Parse one RDF operation and run the catalog guard of an addition. A replacing addition is
+/// two operations: the removal of the values it replaces, then the addition.
 fn parse(
     write: EnvelopeRdfWrite<'_>,
     visible: &GraphCore,
     method: &Method,
-) -> Result<RdfOperation, String> {
+    earlier: &[RdfOperation],
+    pending: &BTreeMap<String, Triple>,
+) -> Result<Vec<RdfOperation>, String> {
     match method {
         Method::AddTriples {
             turtle,
             ntriples,
             nquads,
             trig,
+            replace_named,
         } => {
             let mut triples = parse_one_of(write.graph, turtle, ntriples, nquads, trig)?;
             super::catalog_guard::guard_graph_write(&mut triples, visible, write.read_authority)?;
-            Ok(RdfOperation::Add(triples))
+            if !replace_named {
+                return Ok(vec![RdfOperation::Add(triples)]);
+            }
+            // The values held by the serving graph, and the ones this commit added before.
+            let mut replaced = medulla_rdf::update::replaced_triples(visible, &triples)?;
+            let added = earlier.iter().filter_map(|operation| match operation {
+                RdfOperation::Add(added) => Some(added),
+                _ => None,
+            });
+            for held in pending.values().chain(added.flatten()) {
+                let named = triples.iter().any(|triple| {
+                    triple.subject == held.subject && triple.predicate == held.predicate
+                });
+                if named && !triples.contains(held) && !replaced.contains(held) {
+                    replaced.push(held.clone());
+                }
+            }
+            Ok(vec![
+                RdfOperation::Replaced(replaced),
+                RdfOperation::Add(triples),
+            ])
         }
         Method::RemoveTriples { turtle, ntriples } => {
-            parse_either(turtle, ntriples).map(RdfOperation::Remove)
+            parse_either(turtle, ntriples).map(|triples| vec![RdfOperation::Remove(triples)])
         }
         _ => Err("INVALID_ARGUMENT: the operation is not an RDF write".to_string()),
     }

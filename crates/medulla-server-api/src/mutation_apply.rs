@@ -222,8 +222,14 @@ pub fn apply(
             ntriples,
             nquads,
             trig,
+            replace_named,
         } => {
             if let Ok(triples) = parse_replayed_dataset(turtle, ntriples, nquads, trig) {
+                if *replace_named {
+                    if let Ok(replaced) = medulla_rdf::update::replaced_triples(core, &triples) {
+                        medulla_rdf::update::remove_replaced(core, &replaced);
+                    }
+                }
                 let mut iris = medulla_rdf::mapping::IriStore::default();
                 // Rebuild the canonical property-graph RDF projection.
                 let _ = medulla_rdf::mapping::load_triples(core, &mut iris, "", triples);

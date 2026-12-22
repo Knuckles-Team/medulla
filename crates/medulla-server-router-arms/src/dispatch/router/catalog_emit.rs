@@ -34,30 +34,42 @@ pub async fn commit_asset(
     };
     let triples =
         medulla_catalog::emit::emit_asset(record, &links).map_err(|error| error.to_string())?;
-    // MEDULLA-TYPED-PACKS-R822: the emit is the engine-issued follow-up of
-    // the record's own durable commit — it carries its own derived attempt
-    // identity, so the replay ledger's one-nonce rule refuses no follow-up
-    // write of the one served call.
-    let emit = Method::AddTriples {
-        turtle: String::new(),
-        ntriples: medulla_catalog::emit::to_ntriples(&triples),
-        nquads: String::new(),
-        trig: String::new(),
-    };
-    let derived = verified_context.with_derived_attempt(&write_attempt_purpose(&emit));
-    let response = dispatch_graph_op(
-        state,
-        graph,
-        req.id,
-        req.agent_id.as_deref(),
-        &derived,
-        emit,
-    )
-    .await;
-    match response.refusal_text() {
-        Some(refusal) => Err(format!("CATALOG_EMIT_FAILED: {refusal}")),
-        None => Ok(()),
+    // MEDULLA-FEDERATED-QUERY-R752.5: the record's own nodes replace their old values; a link
+    // from a term or an upstream asset only adds, their other links are not this record's to
+    // replace. The links go first: a lineage edge node needs its direct edge.
+    let (links, own): (Vec<_>, Vec<_>) = triples.into_iter().partition(|triple| {
+        medulla_catalog::emit::LINKS_FROM_OTHERS.contains(&triple.predicate.as_str())
+    });
+    for (triples, replace_named) in [(links, false), (own, true)] {
+        if triples.is_empty() {
+            continue;
+        }
+        // MEDULLA-TYPED-PACKS-R822: the emit is the engine-issued follow-up of
+        // the record's own durable commit — it carries its own derived attempt
+        // identity, so the replay ledger's one-nonce rule refuses no follow-up
+        // write of the one served call.
+        let emit = Method::AddTriples {
+            turtle: String::new(),
+            ntriples: medulla_catalog::emit::to_ntriples(&triples),
+            nquads: String::new(),
+            trig: String::new(),
+            replace_named,
+        };
+        let derived = verified_context.with_derived_attempt(&write_attempt_purpose(&emit));
+        let response = dispatch_graph_op(
+            state,
+            graph,
+            req.id,
+            req.agent_id.as_deref(),
+            &derived,
+            emit,
+        )
+        .await;
+        if let Some(refusal) = response.refusal_text() {
+            return Err(format!("CATALOG_EMIT_FAILED: {refusal}"));
+        }
     }
+    Ok(())
 }
 
 /// How many catalog emits failed after their record committed, read from the registered

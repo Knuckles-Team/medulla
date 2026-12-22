@@ -16,6 +16,8 @@ pub(super) struct AddTriplesBodies<'a> {
     pub(super) ntriples: &'a str,
     pub(super) nquads: &'a str,
     pub(super) trig: &'a str,
+    /// Replace the held values of the pairs the body names.
+    pub replace_named: bool,
 }
 
 /// Parse Turtle/N-Triples and store into the target graph; route multi-valued
@@ -54,6 +56,17 @@ pub(super) async fn handle_add_triples(
         return Response::err(req_id, refusal);
     }
 
+    // MEDULLA-FEDERATED-QUERY-R752.5: the old values are read here, on the staged image the
+    // gateway publishes once, so the removal and the addition are one commit.
+    let replaced = if bodies.replace_named {
+        match medulla_rdf::update::replaced_triples(core, &triples) {
+            Ok(replaced) => replaced,
+            Err(error) => return Response::err(req_id, error),
+        }
+    } else {
+        Vec::new()
+    };
+
     // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): reject BEFORE the write
     // lands. Missing feature, policy, or invalid policy all fail closed.
     #[cfg(feature = "shacl")]
@@ -61,7 +74,7 @@ pub(super) async fn handle_add_triples(
         core,
         graph_name,
         &triples,
-        &[],
+        &replaced,
         entailments,
     ) {
         return Response::err(req_id, guard_refusal("AddTriples", rej));
@@ -70,8 +83,14 @@ pub(super) async fn handle_add_triples(
     // Record the named-graph marker linking this RDF dataset to its registry graph.
     medulla_rdf::mapping::register_named_graph(core, graph_name);
 
+    medulla_rdf::update::remove_replaced(core, &replaced);
     let mut iris = medulla_rdf::mapping::IriStore::default();
-    let report = medulla_rdf::mapping::load_triples(core, &mut iris, graph_name, triples);
+    let report = medulla_rdf::mapping::load_triples(core, &mut iris, graph_name, triples).map(
+        |mut report| {
+            report.removed = bodies.replace_named.then_some(replaced.len());
+            report
+        },
+    );
     match report {
         Ok(r) => Response::ok(
             req_id,

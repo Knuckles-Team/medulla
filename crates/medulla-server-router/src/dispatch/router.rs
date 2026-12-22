@@ -420,6 +420,7 @@ async fn dispatch_request_method_inner(
         ntriples,
         nquads,
         trig,
+        replace_named,
     } = &method
     {
         if let Some(response) =
@@ -434,6 +435,7 @@ async fn dispatch_request_method_inner(
                     nquads.as_str(),
                     trig.as_str(),
                 ],
+                *replace_named,
             )
             .await
         {
