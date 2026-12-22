@@ -1134,8 +1134,10 @@
   "the answer can be IdentityReplyLoginStateSealed",
   "the answer can be IdentityReplyMfaChallenge",
   "the answer can be IdentityReplyMfaProvisioning",
+  "the answer can be IdentityReplyPolicyCompiled",
   "the answer can be IdentityReplyScimClient",
   "the answer can be IdentityReplyScimClients",
+  "the answer can be IdentityReplySessionLiveness",
   "the answer can be IdentityReplyWireLoginGranted",
   "the answer can be IdentityReplyWireLoginRevoked"
  ],
