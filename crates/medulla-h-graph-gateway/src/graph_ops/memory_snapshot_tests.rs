@@ -75,6 +75,58 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
     assert_eq!(planned_content(&plan, &doc, &refused), None);
 }
 
+/// Set `keys` on the stored head.
+fn mark_head(core: &GraphCore, doc: &DocId, keys: &serde_json::Value) {
+    let id = store::head_node_id(doc);
+    let blob = core.get_node_properties(&id).unwrap();
+    let mut row = medulla_types::msgpack::decode_property_object(&blob).unwrap();
+    row.extend(keys.as_object().unwrap().clone());
+    core.add_node(id, store::encode_row(&row));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[test]
+fn a_save_writes_every_row_with_the_stored_access() {
+    let core = GraphCore::new();
+    let doc = DocId::new(DOC).unwrap();
+    let plan_of =
+        |request: &SyncRequest| decide_sync(&core, request, &stamp(), true, &Default::default()).1;
+    store::apply_plan(&core, &plan_of(&submit("k1", None, "one")));
+    let keys = medulla_graph_core::rls::HELD_KEYS;
+    let check = |plan: &medulla_mutation_types::memory_sync::SnapshotPlan,
+                 access: &serde_json::Value| {
+        assert!(!plan.writes.is_empty());
+        for write in &plan.writes {
+            let row =
+                medulla_types::msgpack::decode_property_object(&write.properties_msgpack).unwrap();
+            for key in keys {
+                assert_eq!(row.get(key), access.get(key), "{} {key}", write.node_id);
+            }
+        }
+    };
+
+    // A head of an earlier version names no owner: it belongs to its writer and is private.
+    let save = submit("k2", Some(1), "two");
+    let of_writer = serde_json::json!({"_owner_id": "writer", "_shared_scope": "private"});
+    check(&plan_of(&save), &of_writer);
+
+    let access = serde_json::json!({
+        "_owner_id": "owner", "_owner": "owner", "_shared_scope": "org", "_visibility": "private",
+        "_grants": ["team:one", "reader"], "tenant": "t", "_markings": ["closed"],
+        "source_access_markings": ["secret"],
+    });
+    mark_head(&core, &doc, &access);
+    let plan = plan_of(&save);
+    check(&plan, &access);
+    // A conflict is kept with the same access.
+    check(&plan_of(&submit("k3", None, "three")), &access);
+
+    // The sharing changed after the plan was made: the plan is not applied.
+    assert!(store::plan_is_current(&core, &doc, &plan));
+    mark_head(&core, &doc, &serde_json::json!({"_grants": []}));
+    assert!(!store::plan_is_current(&core, &doc, &plan));
+}
+
 // spec: MEDULLA-DURABLE-KERNEL-R085.4
 #[test]
 fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {

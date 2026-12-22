@@ -1129,6 +1129,117 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
     assert_eq!(memory_rows(&state).await, before);
 }
 
+/// The keys of the stored head that say whose it is and who may read it.
+#[cfg(feature = "security")]
+async fn head_access(state: &test_support::SharedState) -> Vec<Option<serde_json::Value>> {
+    let rows = memory_rows(state).await;
+    let head: serde_json::Value = rmp_serde::from_slice(&rows[&format!("memsnap:{DOC}")]).unwrap();
+    medulla_graph_core::rls::HELD_KEYS
+        .iter()
+        .map(|key| head.get(*key).cloned())
+        .collect()
+}
+
+/// Save `content` over head `head` as `agent`, with the receipts a rewrite needs.
+#[cfg(feature = "security")]
+async fn rewrite_as(
+    state: &test_support::SharedState,
+    agent: &str,
+    id: u64,
+    head: u64,
+    content: &str,
+) -> Response {
+    let method = admitted(
+        state,
+        submit(&format!("w{id}"), Some(head), content),
+        content,
+        head,
+        medulla_decision_statistical_types::decision::memory_benchmark::ChangeKind::Rewrite,
+    )
+    .await;
+    send_as(state, agent, id, GRAPH, method).await
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_keeps_the_owner_and_the_sharing_and_a_reader_does_not_save() {
+    let mut isolation = journey_isolation();
+    isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+        agent_id: "root".to_string(),
+        role: medulla_identity_core_types::acl::AgentRole::System,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-owner",
+        isolation,
+        GRAPH,
+    )
+    .await;
+    let first = submit("a1", None, "alpha text");
+    let _: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 2, GRAPH, first).await);
+    let team = serde_json::json!([format!("team:{SYNC_GROUP}"), CLIENT_OUTSIDE]);
+    change_head(&state, |row| {
+        row.insert("_shared_scope".into(), "org".into());
+        row.insert("_grants".into(), team);
+    })
+    .await;
+    let access = head_access(&state).await;
+
+    // The owner, a member of the team and the engine's own identity save; the document stays
+    // the owner's and shared as it was.
+    for (head, agent) in (1..).zip([CLIENT_ALPHA, CLIENT_BETA, "root", CLIENT_ALPHA]) {
+        let saved = rewrite_as(&state, agent, 10 + head, head, &format!("text {head}")).await;
+        let saved: SyncOutcome = json_of(saved);
+        assert!(
+            matches!(saved, SyncOutcome::Accepted { ref head } if head.revision > 1),
+            "{agent}: {saved:?}"
+        );
+        assert_eq!(head_access(&state).await, access, "{agent}");
+    }
+
+    // A named person reads the document and saves nothing, with any kind of request.
+    let reader_reads = Method::ReadMemorySnapshot {
+        doc_id: DOC.to_string(),
+        revision: None,
+    };
+    let read = send_as(&state, CLIENT_OUTSIDE, 20, GRAPH, reader_reads).await;
+    assert_eq!(json_of::<MemorySnapshotRead>(read).content, "text 4");
+    let before = memory_rows(&state).await;
+    let refused = rewrite_as(&state, CLIENT_OUTSIDE, 21, 5, "outside text").await;
+    assert_eq!(refused.error.as_deref(), Some("ACCESS_DENIED"));
+    let first_save = ("first save", submit("p1", None, "outside text"));
+    for (id, (kind, request)) in (30..).zip(later_requests().into_iter().chain([first_save])) {
+        let answer = send_as(&state, CLIENT_OUTSIDE, id, GRAPH, request).await;
+        if kind == "observe" {
+            assert!(answer.error.is_none(), "{answer:?}");
+        } else {
+            assert_eq!(answer.error.as_deref(), Some("ACCESS_DENIED"), "{kind}");
+        }
+    }
+    assert_eq!(memory_rows(&state).await, before);
+    // The same for a document every member of the tenant reads.
+    change_head(&state, |row| {
+        row.remove("_grants");
+    })
+    .await;
+    let before = memory_rows(&state).await;
+    let refused = rewrite_as(&state, CLIENT_OUTSIDE, 40, 5, "outside text").await;
+    assert_eq!(refused.error.as_deref(), Some("ACCESS_DENIED"));
+
+    // A person of another tenant saves nothing.
+    let mut foreign = common::context_for(CLIENT_OUTSIDE);
+    foreign.tenant = "tenant-foreign".to_string();
+    let save = submit("f1", Some(5), "foreign text");
+    let foreign = common::signed_request_with_context(SECRET, 41, GRAPH, foreign, save);
+    let foreign = test_support::dispatch(&state, foreign).await;
+    assert!(foreign.error.is_some(), "{foreign:?}");
+    assert_eq!(memory_rows(&state).await, before);
+}
+
 /// The open conflicts whose author is not known, as the engine's own identity counts them.
 #[cfg(all(feature = "security", feature = "cypher"))]
 async fn conflicts_without_author(state: &test_support::SharedState, id: u64) -> i64 {
