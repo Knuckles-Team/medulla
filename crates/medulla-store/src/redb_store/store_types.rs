@@ -438,6 +438,21 @@ mod payload_tests {
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
     #[test]
+    fn a_payload_above_the_size_of_a_stored_row_is_refused() {
+        // Zeroed pages that nothing touches: the length alone decides.
+        let payload = vec![0u8; super::MAX_DURABLE_MSGPACK_BYTES + 1];
+        let cipher = ValueCipher::from_key_material(b"payload-test-key");
+        for crypto in [DurableCrypto::none(), DurableCrypto::new(Some(&cipher))] {
+            assert_eq!(
+                crypto.seal_node("a", &payload).unwrap_err(),
+                "INVALID_ARGUMENT: the properties of node 'a' are above the size limit of a stored row"
+            );
+            assert!(crypto.seal_edge("a", "b", &payload).is_err());
+        }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
+    #[test]
     fn a_store_seals_only_a_payload_it_opens_again() {
         let sealed = sealed_framing();
         let map = rmp_serde::to_vec_named(&serde_json::json!({"name": "a"})).unwrap();

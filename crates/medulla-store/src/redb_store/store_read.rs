@@ -86,7 +86,7 @@ pub fn write_work_item_props(
         serde_json::Value::from(lifecycle),
     );
     let bytes = rmp_serde::to_vec_named(props).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&bytes);
+    let sealed = crypto.seal_node(node_id, &bytes)?;
     nodes
         .insert((graph, node_id), sealed.as_ref())
         .map_err(|e| e.to_string())?;
