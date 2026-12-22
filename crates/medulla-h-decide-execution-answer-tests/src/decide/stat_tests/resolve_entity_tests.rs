@@ -258,6 +258,25 @@ fn abstains_insufficient(record: &StatisticalDecisionRecord) {
     assert_eq!(reasons.as_slice(), [AbstainReason::InsufficientConfidence]);
 }
 
+// spec: MEDULLA-CONTRACT-R055
+#[tokio::test]
+async fn a_record_limit_past_the_stated_bound_is_refused() {
+    let h = Harness::new().await;
+    let (schema, _) = publish_schema(&h);
+    for max_records in [0, 257] {
+        let mut request = pair_request(&schema, None, DecisionPolicyRef::Default, two_pairs());
+        request.max_records = Some(max_records);
+        let refused = decide(&h, request).await.unwrap_err();
+        assert!(
+            refused.contains("max_records must be 1 to 256"),
+            "{refused}"
+        );
+    }
+    let mut request = pair_request(&schema, None, DecisionPolicyRef::Default, two_pairs());
+    request.max_records = Some(256);
+    decide(&h, request).await.unwrap();
+}
+
 // spec: MEDULLA-DECISION-ENGINE-R032.2.2
 #[tokio::test]
 async fn pairs_act_only_inside_the_conformal_set() {
