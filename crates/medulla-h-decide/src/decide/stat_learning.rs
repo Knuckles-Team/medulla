@@ -532,11 +532,7 @@ impl Serving<'_> {
                     .visible_properties(id)
                     .and_then(|props| props.get("type")?.as_str().map(str::to_string))
                     .unwrap_or_default();
-                let tokens: Vec<String> = graph
-                    .node_text(id)
-                    .split_whitespace()
-                    .map(str::to_lowercase)
-                    .collect();
+                let tokens = medulla_retrieval::discover_signals::written_words(graph.core(), id);
                 RefreshObservation {
                     shard: *shard,
                     node_id: id.clone(),
