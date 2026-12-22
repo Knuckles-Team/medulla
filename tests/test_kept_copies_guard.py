@@ -119,6 +119,7 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-protocol-types-result-contract/support_04:UNCLASSIFIED_LOG",
         "medulla-raft-xshard/trace_capture:REGISTRY",
         "medulla-server/downtime:MEMORY",
+        "medulla-server/registry_reaper:NAMED",
         "medulla-server/retention_cleanup:CURSORS",
         "medulla-server/semantic_stage_worker:GATE",
         "medulla-server-api/downtime:BODIES",
