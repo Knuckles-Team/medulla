@@ -175,7 +175,7 @@ pub fn cell_to_literal(cell: &serde_json::Value) -> Option<Literal> {
 }
 
 /// Canonical node id for a subject (IRI or blank node).
-fn subject_id(s: &NamedOrBlankNode) -> String {
+pub fn subject_id(s: &NamedOrBlankNode) -> String {
     match s {
         NamedOrBlankNode::NamedNode(n) => format!("<{}>", n.as_str()),
         NamedOrBlankNode::BlankNode(b) => format!("_:{}", b.as_str()),
@@ -185,7 +185,7 @@ fn subject_id(s: &NamedOrBlankNode) -> String {
 }
 
 /// Canonical node id for an IRI/bnode term (a resource object); `None` for a literal.
-fn term_node_id(t: &Term) -> Option<String> {
+pub fn term_node_id(t: &Term) -> Option<String> {
     match t {
         Term::NamedNode(n) => Some(format!("<{}>", n.as_str())),
         Term::BlankNode(b) => Some(format!("_:{}", b.as_str())),

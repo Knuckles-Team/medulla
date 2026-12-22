@@ -26,6 +26,7 @@ use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_termi
 
 mod finish_helpers;
 mod graph_source_dirty;
+mod relower;
 use finish_helpers::{
     compiled_outbox, compiled_scope_identity, finance_alert_intents, memory_event_intents,
     memory_snapshot_intents, trust_flag_intents,
@@ -248,6 +249,9 @@ pub fn compile_methods_with_outbox(
 }
 
 pub use graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis};
+pub use relower::{
+    lowered_from, replace_with_committed, replace_with_rows, submitted_payload_digest,
+};
 
 /// [`compile_methods_with_outbox`] with the commit's node row delta named, so the
 /// graph-source dirty wakeup is derived from the rows the commit writes rather than from the
