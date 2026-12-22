@@ -599,14 +599,6 @@ def test_case_abstains(
         client = await _connect()
         try:
             digests = await _prepare(client, case)
-            executions = []
-            for source in case.sources:
-                if source != victim:
-                    executions.append(
-                        await _read(
-                            client, fixtures, case, tmp_path, source, run, digests
-                        )
-                    )
             if variant == "held":
                 with pytest.raises(Exception) as held:
                     await _read(
@@ -637,6 +629,13 @@ def test_case_abstains(
                 None,
                 idempotency_key=f"competency-detach:{case.id}:{run}:{victim}",
             )
+            # The other sources are read last: an execution lives for its read's
+            # deadline, which covers the query and not the victim's refusals.
+            executions = [
+                await _read(client, fixtures, case, tmp_path, source, run, digests)
+                for source in case.sources
+                if source != victim
+            ]
             try:
                 outcomes.append(
                     await client.query.uql(case.uql, foreign_executions=executions)

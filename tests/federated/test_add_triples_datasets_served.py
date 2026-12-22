@@ -144,6 +144,7 @@ def _article(version: int) -> str:
         f"<{EX}Invoice> a <http://www.w3.org/2002/07/owl#Class> .\n"
         f"<{asset}> a <{CATALOG}DataResource> ;\n"
         f"  <{CONNECTOR_PACK}ofConnector> <{connector}> ;\n"
+        f"  <{CONNECTOR_PACK}servesClass> <{EX}Invoice> ;\n"
         f'  <{CONNECTOR_PACK}digest> "{"ab" * 32}" ;\n'
         f'  <{CATALOG}flag> "owner_missing" ; <{SKOS}prefLabel> "invoices" .\n'
         f"<{domain}> a <{CATALOG}BusinessDomain> .\n"
