@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::GraphView;
+use crate::graph::{GraphCore, GraphView};
 use crate::rls::{
     required_markings, RequiredMarkings, MARKINGS_UNREADABLE_KEY, MISSING_MARKINGS_KEY,
     REDACTED_KEY,
@@ -111,6 +111,21 @@ pub fn missing_markings(blob: &[u8], held: &BTreeSet<String>) -> Option<Withheld
             (!missing.is_empty()).then_some(Withheld::Missing(missing))
         }
     }
+}
+
+/// Whether the row `node_id`, or the document it is a piece of, asks for a marking of its reader.
+/// A row that cannot be read and a piece whose document is unknown count as marked.
+pub fn is_marked(core: &GraphCore, node_id: &str) -> bool {
+    let marked = |row: &[u8]| missing_markings(row, &BTreeSet::new()).is_some();
+    core.get_node_properties(node_id).is_some_and(|row| {
+        marked(&row)
+            || piece_of(&row).is_some_and(|piece| {
+                piece
+                    .document_id()
+                    .and_then(|document| core.get_node_properties(document))
+                    .is_none_or(|document| marked(&document))
+            })
+    })
 }
 
 /// The keys of an edge that name the relation of its two ends and say when it holds. Without

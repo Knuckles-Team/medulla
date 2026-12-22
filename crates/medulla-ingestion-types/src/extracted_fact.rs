@@ -482,6 +482,14 @@ pub struct FactReport {
     /// `Grounded` batch.
     #[serde(default, skip_serializing_if = "AdmissionReport::is_empty")]
     pub admission: AdmissionReport,
+    /// Facts not extracted because they were read from a document with markings
+    /// (MEDULLA-IDENTITY-R944); left out when there are none.
+    #[serde(default, skip_serializing_if = "no_facts")]
+    pub marked_document: u64,
+}
+
+fn no_facts(count: &u64) -> bool {
+    *count == 0
 }
 
 /// The admission outcomes of an `Ontology` batch (MEDULLA-INGEST-WORKER-R921.8).
