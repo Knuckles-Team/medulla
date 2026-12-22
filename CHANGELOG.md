@@ -499,8 +499,10 @@ sends both under one identity, or the groups as `System`.
 
 A piece of a document's text is read by whoever reads the document in full, at the version the piece
 was cut from, and by nobody else; `System` is not exempt. Pieces stored by an earlier version are
-closed until their source sends the document again. The outgoing change feed carries no text of a
-piece. A record sent again with other readers takes them at once, also at an unchanged row version.
+closed until their source sends the document again: after the upgrade, read every document source
+again in full, or its documents are not found by their text. The outgoing change feed carries no
+text of a piece. A record sent again with other readers takes them at once, also at an unchanged row
+version, unless an access batch has set its readers since.
 (MEDULLA-IDENTITY-R944, MEDULLA-INGEST-WORKER-R901.2)
 
 Whoever sends a source group first under a connector holds it. The group of another identity under

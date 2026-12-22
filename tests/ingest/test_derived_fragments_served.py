@@ -30,8 +30,10 @@ PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
-async def _ingest_visual(client: Any, connector: str) -> Any:
-    batch = _batch(connector, 2, None, "unused")
+async def _ingest_visual(
+    client: Any, connector: str, page: int = 2, previous: int | None = None
+) -> Any:
+    batch = _batch(connector, page, previous, "unused")
     template = batch["records"][0]
     records = []
     for index, (name, media) in enumerate(
@@ -165,14 +167,23 @@ async def test_scanned_page_and_figure_become_derived_atoms() -> None:
         assert (await client.nodes.properties(document_id) or {})[
             "text_state"
         ] == "derived"
-        derived = []
-        for atom, _ in await client.nodes.list_by_label("KnowledgeAtom", 0):
-            props = await client.nodes.properties(atom) or {}
-            if props.get("derived") and await client.edges.properties(
-                atom, document_id
-            ):
-                derived.append(props)
+
+        async def _derived() -> list[dict[str, Any]]:
+            found = []
+            for atom, _ in await client.nodes.list_by_label("KnowledgeAtom", 0):
+                props = await client.nodes.properties(atom) or {}
+                if props.get("derived") and await client.edges.properties(
+                    atom, document_id
+                ):
+                    found.append(props)
+            return found
+
+        derived = await _derived()
         assert derived
         assert all(props["model_id"] and props["derived_blob"] for props in derived)
+
+        # The unchanged document sent again keeps them.
+        await _ingest_visual(client, connector, 3, 2)
+        assert len(await _derived()) == len(derived)
     finally:
         await _close(client, graph)

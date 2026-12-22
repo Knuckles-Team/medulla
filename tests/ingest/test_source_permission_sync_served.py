@@ -280,6 +280,39 @@ async def test_stale_restricted_record_fails_closed() -> None:
         await _close(owner, graph)
 
 
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R901.2")
+@pytest.mark.asyncio
+async def test_a_row_sent_again_does_not_undo_an_access_batch() -> None:
+    connector = _connector()
+    owner, graph = await _ingest_client(connector)
+    client = await _connector_client(connector, graph)
+    row = _record(
+        connector,
+        "guarded",
+        {
+            "classification": "internal",
+            "access_public": False,
+            "access_read_roles": [MEMBER, OUTSIDER],
+        },
+    )
+    row["payload"]["_row_version"] = {"table": "orders", "version": 5}
+    try:
+        await _submit(client, _governed(connector, 2, None, [row]), "first")
+        _grant_graph_read(graph)
+        assert _visible_source_ids(OUTSIDER, graph)
+        taken = _access_batch(connector, 1, "guarded", int(time.time() * 1000))
+        await _submit(client, taken, "taken")
+        assert not _visible_source_ids(OUTSIDER, graph)
+
+        again = await _submit(client, _governed(connector, 3, 2, [row]), "again")
+        assert again.affected_count == 0
+        assert not _visible_source_ids(OUTSIDER, graph)
+        assert _visible_source_ids(MEMBER, graph)
+    finally:
+        await client.close()
+        await _close(owner, graph)
+
+
 @pytest.mark.spec("MEDULLA-IDENTITY-R944")
 @pytest.mark.asyncio
 async def test_a_group_opens_only_the_records_of_who_sent_it() -> None:
