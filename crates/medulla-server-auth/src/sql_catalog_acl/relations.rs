@@ -38,14 +38,14 @@ pub fn wants_read_only_relations(query: &str) -> bool {
 }
 
 /// Copy `relations` into the caller's ephemeral projection `store`.
-pub(super) fn add_relations(store: &TableStore, relations: Vec<Relation>) -> Result<(), String> {
+pub(super) fn add_relations(store: &TableStore, relations: &[Relation]) -> Result<(), String> {
     store.create_tables(relations.iter().map(|(schema, _)| schema))?;
     for (schema, rows) in relations {
         if rows.is_empty() {
             continue;
         }
         let columns: Vec<String> = schema.columns().iter().map(|c| c.name.clone()).collect();
-        store.insert_rows(&schema.name, &columns, &rows)?;
+        store.insert_rows(&schema.name, &columns, rows)?;
     }
     Ok(())
 }

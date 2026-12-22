@@ -2133,9 +2133,50 @@ pub(crate) fn authorized_property_graph_records(
 pub(crate) struct ProjectionFile {
     store: Option<TableStore>,
     path: std::path::PathBuf,
+    /// This projection with the caller's read-only relations added, as the last catalog read
+    /// left it. It is reused while the relations hold the same rows.
+    related: std::sync::Mutex<Option<RelatedProjection>>,
 }
 
+/// The read-only relations of one catalog read and the projection that carries them.
+struct RelatedProjection {
+    relations: Vec<relations::Relation>,
+    file: std::sync::Arc<ProjectionFile>,
+}
+
+/// The most relation rows a kept [`RelatedProjection`] holds; a larger set is built per read.
+const MAX_KEPT_RELATION_ROWS: usize = 1_000;
+
 impl ProjectionFile {
+    fn new(store: TableStore, path: std::path::PathBuf) -> Self {
+        Self {
+            store: Some(store),
+            path,
+            related: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// This projection plus `relations`, built once and shared until the relations change.
+    fn with_relations(
+        &self,
+        relations: Vec<relations::Relation>,
+        tenant: &TableStore,
+    ) -> Result<std::sync::Arc<Self>, String> {
+        let mut related = self.related.lock().map_err(|error| error.to_string())?;
+        if let Some(kept) = related.as_ref().filter(|kept| kept.relations == relations) {
+            return Ok(std::sync::Arc::clone(&kept.file));
+        }
+        let overlay = copy_projection_file(self, tenant)?;
+        relations::add_relations(overlay.store(), &relations)?;
+        let file = std::sync::Arc::new(overlay);
+        let rows: usize = relations.iter().map(|(_, rows)| rows.len()).sum();
+        *related = (rows <= MAX_KEPT_RELATION_ROWS).then(|| RelatedProjection {
+            relations,
+            file: std::sync::Arc::clone(&file),
+        });
+        Ok(file)
+    }
+
     pub(crate) fn store(&self) -> &TableStore {
         self.store
             .as_ref()
@@ -2295,10 +2336,10 @@ fn build_projection_file(
     let (store, path) = medulla_kernel::store_authority::open_ephemeral_sql_store()?;
     // The projection records text-search usage into its tenant's counters
     // (MEDULLA-FEDERATED-QUERY-R077.6.3); counters are per tenant, never shared.
-    let file = ProjectionFile {
-        store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
+    let file = ProjectionFile::new(
+        store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())),
         path,
-    };
+    );
     let mut ranking = None;
     for name in names {
         let (schema, rows, ranked) = table_rows(authority, persist_dir, &name, narrowing, nearest)?;
@@ -2365,6 +2406,8 @@ fn advance_projection(
         Err(shared) => copy_projection_file(&shared, tenant)?,
     };
     if !visible.is_empty() {
+        // The kept copy with relations holds the rows from before this change.
+        *file.related.lock().map_err(|error| error.to_string())? = None;
         file.store().apply_copied_rows(&visible)?;
     }
     Ok(Some(file))
@@ -2376,10 +2419,10 @@ fn copy_projection_file(
     tenant: &TableStore,
 ) -> Result<ProjectionFile, String> {
     let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
-    Ok(ProjectionFile {
-        store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
+    Ok(ProjectionFile::new(
+        store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())),
         path,
-    })
+    ))
 }
 
 /// The base projection layered with this request's own parts: the one table a maintained-ANN
@@ -2431,7 +2474,7 @@ fn overlay_projection(
         fill_table(overlay.store(), tenant, &present, &schema, rows)?;
     }
     if let Some(read_only) = read_only {
-        relations::add_relations(overlay.store(), read_only.materialize()?)?;
+        relations::add_relations(overlay.store(), &read_only.materialize()?)?;
     }
     Ok((overlay, ranking))
 }
@@ -2458,10 +2501,13 @@ fn project_read_store(
         |held, since| advance_projection(held, since, authority, persist_dir, &tenant),
         || build_projection_file(authority, persist_dir, &tenant, None, None).map(|(file, _)| file),
     )?;
-    let (file, ranking) = if narrowing.is_none() && nearest.is_none() && read_only.is_none() {
-        (base, None)
-    } else {
-        match overlay_projection(
+    let layered = match read_only {
+        None if narrowing.is_none() && nearest.is_none() => Ok((base, None)),
+        Some(read_only) if narrowing.is_none() && nearest.is_none() => read_only
+            .materialize()
+            .and_then(|relations| base.with_relations(relations, &tenant))
+            .map(|file| (file, None)),
+        _ => overlay_projection(
             &base,
             authority,
             persist_dir,
@@ -2469,20 +2515,22 @@ fn project_read_store(
             narrowing,
             read_only,
             nearest,
-        ) {
-            Ok((overlay, ranking)) => (std::sync::Arc::new(overlay), ranking),
-            Err(reason) => {
-                // A narrowed table another relation depends on cannot be replaced in a
-                // copy; the same builder then makes this request a projection of its own.
-                tracing::debug!(%reason, "projection overlay declined; building a request projection");
-                projection_cache::note_fallback_build(persist_dir);
-                let (file, ranking) =
-                    build_projection_file(authority, persist_dir, &tenant, narrowing, nearest)?;
-                if let Some(read_only) = read_only {
-                    relations::add_relations(file.store(), read_only.materialize()?)?;
-                }
-                (std::sync::Arc::new(file), ranking)
+        )
+        .map(|(overlay, ranking)| (std::sync::Arc::new(overlay), ranking)),
+    };
+    let (file, ranking) = match layered {
+        Ok(layered) => layered,
+        Err(reason) => {
+            // A narrowed table another relation depends on cannot be replaced in a
+            // copy; the same builder then makes this request a projection of its own.
+            tracing::debug!(%reason, "projection overlay declined; building a request projection");
+            projection_cache::note_fallback_build(persist_dir);
+            let (file, ranking) =
+                build_projection_file(authority, persist_dir, &tenant, narrowing, nearest)?;
+            if let Some(read_only) = read_only {
+                relations::add_relations(file.store(), &read_only.materialize()?)?;
             }
+            (std::sync::Arc::new(file), ranking)
         }
     };
     let mut store = file.store().per_call_view();

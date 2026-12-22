@@ -283,6 +283,49 @@ mod tests {
 
     // spec: MEDULLA-ENGINE-PARITY-R008.2
     #[test]
+    fn catalog_reads_share_one_projection_until_the_relations_or_rows_change() {
+        struct Fixed(&'static str);
+        impl ReadOnlyRelations for Fixed {
+            fn materialize(&self) -> Result<Vec<relations::Relation>, String> {
+                let id = medulla_tables::schema::Column::new(
+                    "id",
+                    medulla_tables::schema::ColumnType::Text,
+                    false,
+                    false,
+                );
+                let schema = medulla_tables::schema::TableSchema::new("decisions", vec![id]);
+                Ok(vec![(schema, vec![vec![self.0.into()]])])
+            }
+        }
+        let dir = test_persist_dir();
+        let alice = who("alice");
+        orders(&dir, &alice);
+        add_order(&dir, &alice, "1");
+        let read = |relation: &'static str| {
+            project_read_store(&alice, &dir, None, Some(&Fixed(relation)), None).unwrap()
+        };
+        let count =
+            |store: &AuthorizedReadStore, table: &str| store.store().scan(table).unwrap().len();
+        let first = read("a");
+        assert!(
+            Arc::ptr_eq(&first._file, &read("a")._file),
+            "same relations, one file"
+        );
+        assert!(
+            !Arc::ptr_eq(&first._file, &read("b")._file),
+            "a changed relation rebuilds"
+        );
+        drop(first);
+        add_order(&dir, &alice, "2");
+        let after = read("b");
+        assert_eq!(
+            (count(&after, "orders"), count(&after, "decisions")),
+            (2, 1)
+        );
+    }
+
+    // spec: MEDULLA-ENGINE-PARITY-R008.2
+    #[test]
     fn a_dropped_projection_leaves_no_file_behind() {
         let dir = test_persist_dir();
         let alice = who("alice");
