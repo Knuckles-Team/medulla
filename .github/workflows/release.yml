@@ -15,9 +15,12 @@ name: Release
 #         -> build-sdist         -> the source distribution artifact
 #   build + build-x86 + build-sdist -> verify-release-set fails the release when
 #           any expected platform wheel or the sdist is absent from the artifacts
-#   build + build-x86 -> server-image -> per-arch image from the Linux wheels, one multi-arch manifest
+#   build + build-x86 -> server-image -> per-arch image from the Linux wheels, both
+#           started and joined into one archive; no job sends an image to a registry
 #   every builder -> candidate-set (the set is complete; one manifest of names
 #           and sha256; the `candidate-set` artifact is what candidate intake takes)
+#   server-binary-macos -> build-macos -> follow-set (the files that
+#           .github/release-follows.json names; they hold up nothing above)
 #
 # ONE distribution, `medulla` (spec MEDULLA-CONTRACT-R053): each platform wheel
 # carries the two PyO3 extension modules and the `medulla-server` executable for
@@ -25,6 +28,10 @@ name: Release
 # Each platform's wheel is built, completeness-checked and smoke-tested on its own
 # leg. The server container image is built from the Linux wheels. The rolling `engine-main` prerelease asset is
 # published by ci.yml on every main push.
+#
+# A candidate tag `v<version>-rc.<n>` runs all of this on the final commit before the
+# version tag exists. The version tag on the same commit then finds that candidate set,
+# builds nothing and drafts the GitHub release (MEDULLA-CONTRACT-R070.16).
 #
 # A manual dispatch builds every wheel (primary plus a byte-identical
 # reproduction pass) and the sdist; verify-release-set
@@ -80,7 +87,12 @@ jobs:
       statuses: read
     outputs:
       sha: ${{ steps.guard.outputs.sha }}
+      built: ${{ steps.built.outputs.run }}
+      version: ${{ steps.built.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify ci.yml concluded success for the tagged commit
         id: guard
         env:
@@ -119,6 +131,13 @@ jobs:
           fi
           echo "::error::REFUSING to publish: ci.yml has no successful main or tag run and no local-gate attestation for ${SHA}. Wait for main CI, attest it with the local gate, or start it by hand with force_untested, which builds without publishing."
           exit 1
+      # MEDULLA-CONTRACT-R070.16: a candidate tag builds the set of its commit; the version tag
+      # on that commit takes the set over and builds nothing, or refuses.
+      - name: Decide what this tag may do
+        id: built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/release_candidate_lookup.py
 
   # MEDULLA-CONTRACT-R006.2: every tag requalifies the embedded method codec --
   # two independent canonical builds must be byte-identical and within the
@@ -127,7 +146,7 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
     needs: guard
     if: >-
-      github.repository == 'Knuckles-Team/medulla'
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
       && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
@@ -159,11 +178,10 @@ jobs:
     name: server-binary ${{ matrix.name }}
     needs: guard
     if: >-
-      github.repository == 'Knuckles-Team/medulla'
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
       && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.optional || false }}
-    env:
+    env: &server-env
       MEDULLA_WHEEL_TARGET: ${{ matrix.target }}
       MEDULLA_WHEEL_JOBS_ARG: ${{ matrix.jobs && format('--jobs {0}', matrix.jobs) || '' }}
       MEDULLA_WHEEL_MANYLINUX: ${{ startsWith(matrix.target, 'aarch64-unknown-linux') && '2_28' || 'auto' }}
@@ -172,21 +190,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: linux-aarch64
-            runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            jobs: 1
           - name: windows-x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             jobs: 2
             timeout: 300
-          - name: macos-aarch64
-            runner: macos-15
-            target: aarch64-apple-darwin
-            jobs: 2
-            optional: true
-    steps:
+    steps: &server-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -257,15 +266,57 @@ jobs:
           path: dist-symbols/*
           if-no-files-found: error
 
+  # MEDULLA-CONTRACT-R070.15: macOS builds in jobs of its own, so it holds up no other
+  # platform. The steps are the same ones.
+  server-binary-macos:
+    timeout-minutes: 360
+    name: server-binary ${{ matrix.name }}
+    needs: guard
+    if: >-
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ matrix.runner }}
+    env: *server-env
+    strategy:
+      matrix:
+        include:
+          - name: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            jobs: 2
+    steps: *server-steps
+
+  # The images need only the Linux wheels, so Linux arm64 does not wait for Windows.
+  server-binary-linux:
+    timeout-minutes: 360
+    name: server-binary ${{ matrix.name }}
+    needs: guard
+    if: >-
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ matrix.runner }}
+    env: *server-env
+    strategy:
+      matrix:
+        include:
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            jobs: 1
+    steps: *server-steps
+
   # A release whose upload set lacks a required symbol artifact fails here, before
-  # publication. Required legs are the non-optional legs of server-binary plus the
+  # publication. Required legs are the legs of server-binary plus the
   # linux-x86_64 leg built inside the folded wheel of build-x86.
   symbols-gate:
     timeout-minutes: 5
     name: Every required platform uploaded its symbols
-    needs: [server-binary, build-x86]
+    needs: [server-binary, server-binary-linux, build-x86]
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: >-
+      !cancelled() && needs.server-binary.result == 'success'
+      && needs.server-binary-linux.result == 'success'
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -274,7 +325,7 @@ jobs:
       - name: Download every symbol artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: symbols-*
+          pattern: symbols-{linux,windows}-*
           path: dist-symbols
           merge-multiple: true
 
@@ -290,13 +341,12 @@ jobs:
     # Hosted platform legs; x86 is isolated in the immutable reusable job below.
     # A failed server leg fails only its own platform's download step.
     if: >-
-      !cancelled() && needs.guard.result == 'success'
+      !cancelled() && needs.guard.result == 'success' && needs.guard.outputs.built == ''
       && github.repository == 'Knuckles-Team/medulla'
       && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.optional || false }}
     # Read by .github/actions/folded-wheel, which cannot see the matrix.
-    env:
+    env: &wheel-env
       MEDULLA_WHEEL_TARGET: ${{ matrix.target }}
       MEDULLA_WHEEL_MATURIN_ARGS: ${{ matrix.maturin_args }}
       # Release rustc processes (thin LTO, codegen-units = 1) are memory-heavy:
@@ -314,31 +364,15 @@ jobs:
       # a ~17h projected matrix for ~3h of critical path. Legs run concurrently.
       matrix:
         include:
-          # Native ARM runner: the qemu-emulated cross build on an x86 host ran
-          # past two hours and lost its runner mid-build.
-          - name: linux-aarch64
-            runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            maturin_args: ""   # manylinux is set via the action's `manylinux:` input below — do NOT also pass --manylinux here (maturin rejects two platform tags)
-            # The two-job server compile was SIGKILLed on the 16 GiB runner.
-            # Keep full features/LTO; bound Cargo concurrency to one job.
-            jobs: 1
+          # Every leg is required: a release without one platform is not released.
+          # When a leg fails, or no hosted machine takes it, repeat the failed jobs
+          # of the run (MEDULLA-CONTRACT-R070.4).
           - name: windows-x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             maturin_args: ""
             jobs: 2
-          # macOS is best-effort: a runner-image or toolchain regression on a
-          # platform nothing in this fleet deploys to must not withhold the
-          # Linux and Windows wheels, which ARE the supported install targets.
-          # `continue-on-error` keeps the leg reported but non-blocking.
-          - name: macos-aarch64
-            runner: macos-15
-            target: aarch64-apple-darwin
-            maturin_args: ""
-            jobs: 2
-            optional: true
-    steps:
+    steps: &wheel-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -445,14 +479,68 @@ jobs:
       - name: Smoke test (packaged server --version + import medulla.{numeric,engine})
         shell: bash
         env:
-          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && needs.guard.outputs.version || '' }}
+          START_PROOF: ${{ runner.temp }}/start-proof/wheel-${{ matrix.name }}.json
         run: bash scripts/release_wheel_smoke.sh
+
+      - name: Upload the start proof of the wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: start-proof-wheel-${{ matrix.name }}
+          path: ${{ runner.temp }}/start-proof/*.json
+          if-no-files-found: error
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.name }}
           path: dist/*.whl
+
+  # MEDULLA-CONTRACT-R070.15: the macOS wheel; see server-binary-macos.
+  build-macos:
+    timeout-minutes: 360
+    name: wheel ${{ matrix.name }}
+    needs: [guard, server-binary-macos]
+    if: >-
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ matrix.runner }}
+    env: *wheel-env
+    strategy:
+      matrix:
+        include:
+          - name: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            maturin_args: ""
+            # One job, like linux-aarch64, although the runner has less memory. With two jobs
+            # the wait at `medulla-storage` took 195 minutes here and 14 minutes on
+            # linux-aarch64 with one job (dispatch run 48540875498, cancelled at six hours).
+            jobs: 1
+    steps: *wheel-steps
+
+  build-linux:
+    timeout-minutes: 360
+    name: wheel ${{ matrix.name }}
+    needs: [guard, server-binary-linux]
+    if: >-
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ matrix.runner }}
+    env: *wheel-env
+    strategy:
+      matrix:
+        include:
+          # Native ARM runner: the qemu-emulated cross build on an x86 host ran
+          # past two hours and lost its runner mid-build.
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            maturin_args: ""   # manylinux is set via the action's `manylinux:` input below — do NOT also pass --manylinux here (maturin rejects two platform tags)
+            # The two-job server compile was SIGKILLed on the 16 GiB runner.
+            # Keep full features/LTO; bound Cargo concurrency to one job.
+            jobs: 1
+    steps: *wheel-steps
 
   # NOTE (CONCEPT:MEDULLA-371): the old pi/pi-max tier wheels (`wheels-pi`) and the
   # size-optimized "contains-all" tier wheels (`wheels-full-tiny`) are GONE. Those legs
@@ -474,7 +562,7 @@ jobs:
     name: wheel linux-x86_64
     needs: guard
     if: >-
-      github.repository == 'Knuckles-Team/medulla'
+      needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
       && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
@@ -486,7 +574,7 @@ jobs:
   build-sdist:
     name: Build and validate source distribution
     needs: guard
-    if: github.repository == 'Knuckles-Team/medulla'
+    if: needs.guard.outputs.built == '' && github.repository == 'Knuckles-Team/medulla'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -526,14 +614,27 @@ jobs:
   # wheel carries the server executable), pushed by digest.
   server-image:
     name: server image linux-${{ matrix.arch }}
-    needs: [guard, build, build-x86]
+    # The images need the Linux wheels only. The candidate set needs every platform, and
+    # nothing is published without it.
+    # A manual dispatch builds and tests both images too, and pushes nothing
+    # (MEDULLA-CONTRACT-R053.14).
+    needs: [guard, build-linux, build-x86]
+    # The x86_64 wheel has two builders. One hosted builder without enough memory must not
+    # hide the finished wheel of the other, so this job and the ones after it do not ask for
+    # the result of build-x86. Without the wheel the download below fails.
     if: >-
-      github.repository == 'Knuckles-Team/medulla'
-      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      !cancelled() && github.repository == 'Knuckles-Team/medulla'
+      && needs.build-linux.result == 'success' && needs.build-x86.result != 'skipped'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     permissions:
       contents: read
+    # The image goes into an archive and into this registry on the machine of the job. No
+    # job of this workflow signs in to a public registry (MEDULLA-CONTRACT-R070.13).
+    services:
+      registry:
+        image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+        ports: ['5000:5000']
     strategy:
       fail-fast: false
       matrix:
@@ -549,40 +650,68 @@ jobs:
           name: ${{ matrix.wheel }}
           path: docker/wheels
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
-          registry: ${{ secrets.DOCKER_REGISTRY }}
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Build and push the image by digest
-        id: push
+          driver-opts: network=host
+      - name: Build the image twice
+        id: image
         env:
-          IMAGE: ${{ secrets.DOCKER_USERNAME }}/medulla-server
+          IMAGE: localhost:5000/medulla-server
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
           version="$(python3 -c "import re,sys;print(re.search(r'^medulla-([0-9][^-]*)-', sys.argv[1]).group(1))" "$(basename docker/wheels/medulla-*.whl)")"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/digests" "$RUNNER_TEMP/digests-reproduction"
+          archive="$RUNNER_TEMP/image/${{ matrix.arch }}.oci.tar"
           # Pinned time and rewritten layer timestamps make the image a function
           # of its inputs (MEDULLA-CONTRACT-R053.14).
           docker buildx build --provenance=false --file docker/Dockerfile --target runtime \
             --platform "$PLATFORM" --build-arg "EGS_VERSION=${version}" \
             --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
-            --metadata-file "$RUNNER_TEMP/meta.json" \
-            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true" .
-          # Reproduction build from empty cache; computed by digest, never pushed.
+            --output "type=oci,dest=${archive},rewrite-timestamp=true" \
+            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true,registry.insecure=true,oci-mediatypes=true,rewrite-timestamp=true" .
+          # Reproduction build from empty cache; only its digest is kept.
           docker buildx build --provenance=false --no-cache --file docker/Dockerfile --target runtime \
             --platform "$PLATFORM" --build-arg "EGS_VERSION=${version}" \
             --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
-            --metadata-file "$RUNNER_TEMP/meta-reproduction.json" \
-            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=false,rewrite-timestamp=true" .
-          mkdir -p "$RUNNER_TEMP/digests" "$RUNNER_TEMP/digests-reproduction"
-          for pass in "" "-reproduction"; do
-            python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['containerimage.digest'])" \
-              "$RUNNER_TEMP/meta${pass}.json" > "$RUNNER_TEMP/digests${pass}/${{ matrix.arch }}"
-          done
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+            --output "type=oci,dest=$RUNNER_TEMP/reproduction.oci.tar,rewrite-timestamp=true" .
+          python3 -I scripts/release_image_archive.py digest "$archive" > "$RUNNER_TEMP/digests/${{ matrix.arch }}"
+          python3 -I scripts/release_image_archive.py digest "$RUNNER_TEMP/reproduction.oci.tar" > "$RUNNER_TEMP/digests-reproduction/${{ matrix.arch }}"
+          # The pull by this digest works only when the registry holds the image of the archive.
+          tested="${IMAGE}@$(cat "$RUNNER_TEMP/digests/${{ matrix.arch }}")"
+          docker pull --quiet "$tested"
+          echo "tested=${tested}" >> "$GITHUB_OUTPUT"
+      # The image starts as it declares itself, writes, stops, starts again and
+      # reads (MEDULLA-CONTRACT-R066.3.3). Only then does it leave the job.
+      - name: Start the image, write, restart, read
+        env:
+          TESTED: ${{ steps.image.outputs.tested }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          PROOFS: ${{ runner.temp }}/start-proof
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/roundtrip"
+          "$RUNNER_TEMP/roundtrip/bin/python" -m pip install --quiet docker/wheels/medulla-*.whl
+          roundtrip() { "$RUNNER_TEMP/roundtrip/bin/python" -I scripts/release_server_roundtrip.py "$@"; }
+          roundtrip --image "$TESTED"
+          roundtrip --image "$TESTED" --hard-kill --proof "$PROOFS/image-$ARCH.json" --subject "$PLATFORM"
+          # The x86_64 wheel comes from a reusable job without a proof; the other wheels bring theirs.
+          if [ "$ARCH" = x86_64 ]; then
+            roundtrip --hard-kill --proof "$PROOFS/wheel-linux-x86_64.json" --subject "$(ls docker/wheels/medulla-*.whl)"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-archive-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image/${{ matrix.arch }}.oci.tar
+          if-no-files-found: error
+      - name: Upload the start proofs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: start-proof-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/start-proof/*.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-digest-${{ matrix.arch }}
@@ -600,6 +729,9 @@ jobs:
   release-fixed-point:
     name: Release fixed point
     needs: [build-sdist, server-image]
+    if: >-
+      !cancelled() && needs.build-sdist.result == 'success'
+      && needs.server-image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
     permissions:
@@ -637,38 +769,45 @@ jobs:
           python3 scripts/compare_release_artifacts.py primary reproduction \
             --primary-images images-primary.txt --reproduction-images images-reproduction.txt
 
-  # One tag list for linux/amd64 + linux/arm64 under the medulla-server image name.
+  # One archive with the images for linux/amd64 and linux/arm64. It lies in the candidate
+  # set. The version tag and `latest` are set when the release is published after the smoke
+  # test and the sign-off (MEDULLA-CONTRACT-R070.13).
   server-manifest:
     name: server image manifest
     needs: [server-image, release-fixed-point]
+    if: >-
+      !cancelled() && needs.server-image.result == 'success'
+      && needs.release-fixed-point.result == 'success'
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: wheel-linux-x86_64
-          path: wheels
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: server-digest-*
+          pattern: server-archive-*
           merge-multiple: true
-          path: digests
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ${{ secrets.DOCKER_REGISTRY }}
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Create and push the multi-architecture manifest
+          path: archives
+      # The name is where the sign-off publishes the image. Nothing is sent there now.
+      - name: Join both platforms into one archive
         env:
           IMAGE: ${{ secrets.DOCKER_USERNAME }}/medulla-server
         run: |
           set -euo pipefail
-          version="$(python3 -c "import re,sys;print(re.search(r'^medulla-([0-9][^-]*)-', sys.argv[1]).group(1))" "$(basename "$(ls wheels/medulla-*.whl | head -n1)")")"
-          docker buildx imagetools create -t "${IMAGE}:${version}" -t "${IMAGE}:latest" \
-            "${IMAGE}@$(cat digests/x86_64)" "${IMAGE}@$(cat digests/aarch64)"
-          docker buildx imagetools inspect "${IMAGE}:${version}"
+          mkdir images
+          python3 -I scripts/release_image_archive.py join images/medulla-server.oci.tar "$IMAGE" \
+            linux/amd64=archives/x86_64.oci.tar linux/arm64=archives/aarch64.oci.tar > images.json
+          cat images.json
+          mv images.json images/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-images
+          path: images/*
+          if-no-files-found: error
 
   # ── Release-set guard (MEDULLA-CONTRACT-R070.4): the artifact set IS the
   # release. Runs after the wheel matrix whatever the legs concluded — the
@@ -676,15 +815,15 @@ jobs:
   # shape a failed leg cannot skip past — on tags and on manual dispatches, and
   # fails the release when any expected platform wheel (linux-x86_64,
   # linux-aarch64, macos-aarch64, windows-x86_64) or the source archive is
-  # absent. 3.3.4 and 3.3.5 shipped without the Windows wheel and without the
+  # absent and .github/release-follows.json does not name it. 3.3.4 and 3.3.5 shipped without the Windows wheel and without the
   # sdist because every downstream check sat behind a skipped chain.
   verify-release-set:
     timeout-minutes: 15
     name: The release artifact set is complete
-    needs: [build, build-x86, build-sdist]
+    needs: [guard, build, build-linux, build-x86, build-sdist]
     runs-on: ubuntu-latest
     if: >-
-      !cancelled()
+      !cancelled() && needs.guard.outputs.built == ''
       && github.repository == 'Knuckles-Team/medulla'
       && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     permissions:
@@ -721,9 +860,12 @@ jobs:
   candidate-set:
     timeout-minutes: 60
     name: Freeze the candidate set
-    needs: [build, build-x86, build-sdist, release-fixed-point]
+    needs: [build, build-linux, build-x86, build-sdist, verify-release-set, release-fixed-point, server-manifest]
     runs-on: ubuntu-latest
-    if: ${{ always() && needs.release-fixed-point.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: >-
+      !cancelled() && needs.verify-release-set.result == 'success'
+      && needs.release-fixed-point.result == 'success' && needs.server-manifest.result == 'success'
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
     steps:
@@ -732,15 +874,25 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: wheel-*
+          pattern: wheel-{linux,windows}-*
           merge-multiple: true
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: source-distribution
-          path: dist
-      # The supported install targets: a release missing one fails loudly.
-      - name: Require the Linux and Windows wheels
+          name: server-images
+          path: image-digests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: start-proof-{image,wheel-linux,wheel-windows}-*
+          merge-multiple: true
+          path: start-proofs
+      - name: Read the package version
+        run: python3 -I scripts/release_candidate_set.py --version >> "$GITHUB_ENV"
+      # The supported install targets. A wheel or a source archive that is neither here nor
+      # named in .github/release-follows.json refuses the set (MEDULLA-CONTRACT-R070.15).
+      - name: Require every file that is not announced for later
+        run: python3 scripts/check_release_artifact_set.py dist
+      - name: Require the wheel of every platform
         shell: bash
         run: |
           set -euo pipefail
@@ -755,12 +907,12 @@ jobs:
           fi
           echo "required wheels present:"; ls -1 dist/*.whl
       # MEDULLA-CONTRACT-R070.1: the same set check as one named, tested gate.
-      # A set without the Windows wheel refuses RELEASE_WHEEL_SET_INCOMPLETE and
-      # nothing is handed to intake; the macOS wheel stays optional with its leg.
+      # A set without a Linux or Windows wheel refuses RELEASE_WHEEL_SET_INCOMPLETE
+      # and nothing is handed to intake.
       - name: Refuse a release wheel set without every required platform
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/xtask-target
-        run: cargo --locked xtask verify-release-wheels dist "${GITHUB_REF_NAME#v}"
+        run: cargo --locked xtask verify-release-wheels dist "$RELEASE_VERSION"
       - name: Require a complete Linux x86_64 wheel
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/xtask-target
@@ -786,37 +938,105 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
           python -I .pipeline-contract/.github/actions/wheel-readiness/publication.py preflight \
-            --directory dist --package medulla --version "${GITHUB_REF_NAME#v}" \
+            --directory dist --package medulla --version "$RELEASE_VERSION" \
             --manifest "$RUNNER_TEMP/publication.json"
           cp "$RUNNER_TEMP/publication.json" dist/publication.json
-          (cd dist && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
+          mv image-digests/*.oci.tar dist/
+          python -I scripts/release_candidate_set.py dist image-digests/images.json start-proofs
       - name: Upload the candidate set
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-set
           path: |
             dist/*.whl
-            dist/*.tar.gz
+            dist/*.oci.tar
             dist/publication.json
+            dist/candidate.json
             dist/SHA256SUMS
           if-no-files-found: error
-  # The GitHub release for the tag, created once the candidate set is frozen. The
-  # packages reach PyPI from the release host after their smoke test.
-  github-release:
-    timeout-minutes: 5
-    name: GitHub release with PyPI links
-    needs: [candidate-set, method-codec, release-fixed-point, symbols-gate]
+          retention-days: 90
+
+  # The files that .github/release-follows.json names: a second candidate set of the same
+  # tag, with its own smoke test, sign-off and publication (MEDULLA-CONTRACT-R070.15).
+  follow-set:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
+    name: Freeze the files that follow
+    needs: [candidate-set, build-macos, build-sdist]
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: >-
+      !cancelled() && needs.candidate-set.result == 'success'
+      && needs.build-macos.result == 'success' && needs.build-sdist.result == 'success'
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
-      contents: write
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-macos-aarch64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: source-distribution
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: start-proof-wheel-macos-aarch64
+          path: start-proofs
+      - name: Freeze exactly the files that follow
+        run: python3 -I scripts/release_candidate_set.py --follow dist start-proofs
+      - name: Upload the set
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: follow-set
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 90
+
+  # The GitHub release for the tag, drafted once the candidate set is frozen. The
+  # packages reach PyPI from the release host after their smoke test; the same
+  # publication makes this draft public.
+  github-release:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
+    name: GitHub release with PyPI links
+    needs: [candidate-set, method-codec, release-fixed-point, symbols-gate, guard]
+    runs-on: ubuntu-latest
+    if: >-
+      !cancelled() && needs.candidate-set.result == 'success' && needs.method-codec.result == 'success'
+      && needs.release-fixed-point.result == 'success' && needs.symbols-gate.result == 'success'
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-rc.')
+    permissions:
+      actions: read
+      contents: write
+    steps: &draft-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download the symbol artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: symbols-*
+          pattern: symbols-{linux,windows}-*
           path: dist-symbols
           merge-multiple: true
+          run-id: ${{ needs.guard.outputs.built || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the candidate set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-set
+          path: dist
+          run-id: ${{ needs.guard.outputs.built || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # Commit, version, tag and every digest agree, or no release is drafted.
+      - name: Check the candidate set against this tag
+        run: |
+          python3 -I scripts/release_candidate_set.py --check dist
+          python3 -I scripts/check_symbol_upload_set.py dist-symbols linux-aarch64 linux-x86_64 windows-x86_64
 
       - name: Create or update the release
         env:
@@ -841,11 +1061,27 @@ jobs:
             echo "pip install \"medulla==$version\""
             echo '```'
             echo
+            python3 -I scripts/release_candidate_set.py --notes
             echo "Commit: $SHA"
           } > "$notes"
-          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release edit "$TAG" -R "$REPO" --title "Release $TAG" --notes-file "$notes" --latest
-          else
-            gh release create "$TAG" -R "$REPO" --verify-tag --title "Release $TAG" --notes-file "$notes" --latest
-          fi
+          # A draft: only the publication after the sign-off makes it public and latest.
+          draft="$(gh release view "$TAG" -R "$REPO" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "$draft" in
+            none) gh release create "$TAG" -R "$REPO" --verify-tag --draft --title "Release $TAG" --notes-file "$notes" ;;
+            true) gh release edit "$TAG" -R "$REPO" --title "Release $TAG" --notes-file "$notes" ;;
+            *) echo "::error::the release $TAG is already public; its files stay as they are"; exit 1 ;;
+          esac
           gh release upload "$TAG" -R "$REPO" --clobber dist-symbols/symbols-*
+
+  # MEDULLA-CONTRACT-R070.16: the version tag on a commit whose candidate set exists. No
+  # other job of this run does anything.
+  draft-from-candidate:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
+    name: GitHub release of the finished candidate set
+    needs: guard
+    runs-on: ubuntu-latest
+    if: needs.guard.outputs.built != ''
+    permissions:
+      actions: read
+      contents: write
+    steps: *draft-steps

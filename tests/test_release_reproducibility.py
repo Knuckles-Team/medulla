@@ -90,10 +90,32 @@ def test_publish_jobs_need_the_release_fixed_point_job() -> None:
     )
     image = "\n".join(step.get("run", "") for step in jobs["server-image"]["steps"])
     assert image.count("docker buildx build") == 2
-    assert image.count("rewrite-timestamp=true") == 2
+    # The archive, the copy that is started, and the reproduction.
+    assert image.count("rewrite-timestamp=true") == 3
     assert "SOURCE_DATE_EPOCH" in image
     sdist = "\n".join(step.get("run", "") for step in jobs["build-sdist"]["steps"])
     assert "SOURCE_DATE_EPOCH" in sdist and "dist-sdist-reproduction" in sdist
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R053.14", "MEDULLA-CONTRACT-R066.3.3")
+def test_every_run_builds_and_starts_both_images_and_pushes_nothing() -> None:
+    jobs = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]
+    image = jobs["server-image"]
+    # A manual start builds and starts them too; only a tag joins them to an archive.
+    assert "github.event_name" not in image["if"]
+    assert "github.event_name" not in jobs["release-fixed-point"]["if"]
+    assert "github.event_name == 'push'" in jobs["server-manifest"]["if"]
+    build = next(s for s in image["steps"] if s.get("id") == "image")
+    assert build["env"]["IMAGE"] == "localhost:5000/medulla-server"
+    trial = next(s for s in image["steps"] if "roundtrip --image" in s.get("run", ""))
+    assert "if" not in trial and trial["run"].count("--hard-kill") == 2
+    order = [image["steps"].index(step) for step in (build, trial)]
+    archive = next(
+        i
+        for i, step in enumerate(image["steps"])
+        if step.get("with", {}).get("name", "").startswith("server-archive-")
+    )
+    assert order == sorted(order) and archive > order[-1]
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.14")

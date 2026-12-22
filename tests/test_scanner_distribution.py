@@ -151,9 +151,8 @@ def _assert_security_and_build_jobs(jobs):
     assert len(advisory_steps) == 1
     assert "continue-on-error" not in advisory_steps[0]
     release_jobs = _workflow("release.yml")["jobs"]
-    assert (
-        release_jobs["build"]["continue-on-error"] == "${{ matrix.optional || false }}"
-    )
+    # Every platform is required (MEDULLA-CONTRACT-R070.4).
+    assert "continue-on-error" not in release_jobs["build"]
 
     return security
 

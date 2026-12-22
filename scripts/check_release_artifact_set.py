@@ -14,9 +14,10 @@ be skipped by a leg.
 The wheel platform patterns are the tested ones of
 ``release_publication_recovery.check_wheel_set`` (the Python twin of
 ``cargo xtask verify-release-wheels``), reused rather than copied. The macOS
-wheel is REQUIRED here: unlike the publish-time xtask default, which mirrors
-the ``optional: true`` macOS leg, a release that proceeds must hold all four
-platform wheels plus the source archive (MEDULLA-CONTRACT-R070 rollup).
+wheel is REQUIRED here: a release that proceeds must hold all four platform
+wheels plus the source archive (MEDULLA-CONTRACT-R070 rollup). A file that
+``.github/release-follows.json`` names counts as announced for this one version
+(MEDULLA-CONTRACT-R070.15); every other absent file is still refused.
 """
 
 from __future__ import annotations
@@ -50,16 +51,20 @@ def main(argv: list[str] | None = None) -> int:
     # Python puts this script's own directory on sys.path[0], so the sibling
     # module imports by its bare name exactly like a hook's `python3
     # scripts/foo.py` invocation.
+    from release_candidate_set import follows
     from release_publication_recovery import check_wheel_set
 
+    later = [item["name"] for item in follows()]
+    for name in later:
+        print(f"  follows later: {name}")
     try:
-        check_wheel_set(names, require_macos=True)
+        check_wheel_set(names + later, require_macos=True)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
     sdists = [
         name
-        for name in names
+        for name in names + later
         if name.startswith("medulla-") and name.endswith(".tar.gz")
     ]
     if not sdists:

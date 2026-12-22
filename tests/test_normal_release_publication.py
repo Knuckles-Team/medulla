@@ -36,7 +36,7 @@ class ReleasePublication(unittest.TestCase):
         legs = jobs["build"]["strategy"]["matrix"]["include"]
         self.assertEqual(
             {leg["name"] for leg in legs},
-            {"linux-aarch64", "windows-x86_64", "macos-aarch64"},
+            {"windows-x86_64"},
         )
         self.assertTrue(all(leg["runner"] != "self-hosted" for leg in legs))
         # The tag pipeline builds only: ci.yml already ran every gate, and
@@ -59,7 +59,15 @@ class ReleasePublication(unittest.TestCase):
         self.assertNotIn("verify-pypi", jobs)
         self.assertEqual(
             jobs["candidate-set"]["needs"],
-            ["build", "build-x86", "build-sdist", "release-fixed-point"],
+            [
+                "build",
+                "build-linux",
+                "build-x86",
+                "build-sdist",
+                "verify-release-set",
+                "release-fixed-point",
+                "server-manifest",
+            ],
         )
 
     def test_source_archive_is_validated_before_upload(self):
@@ -171,7 +179,7 @@ class ReleasePublication(unittest.TestCase):
             "manylinux_2_28_aarch64",
             "win_amd64",
             "publication.py preflight",
-            "sha256sum",
+            "scripts/release_candidate_set.py dist",
             "--require-engine-kernel",
             "xtask verify-release-tag",
         ):
