@@ -455,6 +455,11 @@ New rows differ in the third line: 3.3.6 gives a row its writer as owner on thes
 writer and the readers of the graph see it. To give an older row an owner, the system identity
 sets `_owner_id` on it with `CompareAndSetNodeFields`.
 
+**A save keeps the owner, the sharing and the markings of a memory document.** Before, the next save
+of its owner reset the sharing. The owner, a member of a team that the document is shared with, and
+the System identity save it. Everybody else who may read it, also a person whom it names, gets
+`ACCESS_DENIED` for a save. The general right to write nodes of a graph is not narrowed by this.
+
 **Settle open memory conflicts before the upgrade.** 3.3.5 did not store who wrote a conflicting
 save. 3.3.6 keeps these saves and counts them against the capacity, but does not offer them any
 more.
