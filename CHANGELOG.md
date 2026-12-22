@@ -438,6 +438,13 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   series.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
+- **A backup says what it leaves out.** The answer of `Backup` names in `excluded_stores` each
+  store on disk that the bundle does not carry, with the reason: time series, jobs, statecharts
+  and blobs among them. For a full copy, stop the engine and copy the data directory.
+- **A copy of a store that was not closed cleanly can be rebound.** `store-upgrade rebind`
+  recovers such a copy first when it holds the bytes of its source; the source is not written.
+- **The Python lease client reads the whole answer.** `capacity_leases.acquire` returns
+  `queue_position`, `.status` returns `transitions`, and both accept build slots.
 - **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
   not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
   write reads the RDF resources of the graph and leaves the other rows out.
