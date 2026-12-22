@@ -34,6 +34,7 @@ the archives: no git, no network, no bump tool.
 from __future__ import annotations
 
 import io
+import re
 import subprocess
 import sys
 import zipfile
@@ -594,3 +595,14 @@ def test_the_weekly_caller_adopts_the_shared_train() -> None:
     assert (ROOT / ".github" / "workflows" / "stable-release.yml").exists()
     text = weekly.read_text(encoding="utf-8")
     assert "secrets.PYPI_API_TOKEN" not in text
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R081.6")
+def test_the_smoke_test_checks_what_the_installed_client_signs() -> None:
+    """It runs on the installed wheel: isolated, after the change of directory."""
+    script = SMOKE.read_text(encoding="utf-8")
+    neutral = script.index('cd "${RUNNER_TEMP:-/tmp}"')
+    assert script.index("pip install --force-reinstall") < neutral
+    assert neutral < script.index('python -I "$signing"')
+    source = (ROOT / "scripts" / "release_client_signing.py").read_text("utf-8")
+    assert len(set(re.findall(r'"([0-9a-f]{64})"', source))) == 4
