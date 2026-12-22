@@ -127,19 +127,22 @@ fn can_see_row_for_identities(
     let is_system = identities
         .get(agent_id)
         .is_some_and(|identity| identity.role == AgentRole::System);
+    let named = || {
+        let teams = identities
+            .get(agent_id)
+            .map_or(&[][..], |identity| identity.teams.as_slice());
+        vis.grants
+            .iter()
+            .any(|grant| super::grant_admits(grant, agent_id, teams))
+    };
     let Some(owner) = vis.owner.as_deref() else {
-        return is_system || vis.schema || (vis.tagged && vis.public);
+        return is_system || vis.schema || (vis.tagged && vis.public) || named();
     };
     is_system
         || vis.schema
         || vis.public
         || owner == agent_id
-        || vis.grants.iter().any(|grant| {
-            let teams = identities
-                .get(agent_id)
-                .map_or(&[][..], |identity| identity.teams.as_slice());
-            super::grant_admits(grant, agent_id, teams)
-        })
+        || named()
         || is_manager_of_for_identities(identities, agent_id, owner)
 }
 

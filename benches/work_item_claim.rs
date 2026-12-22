@@ -59,6 +59,7 @@ fn claim(index: usize) -> Method {
             worker_ref: "bench-worker".to_string(),
             now_ms: 10_000,
             lease_ms: 60_000,
+            expected_submitter: None,
             max_tenant_in_flight: 4_096,
         },
     }

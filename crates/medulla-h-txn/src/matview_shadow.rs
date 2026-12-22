@@ -55,7 +55,7 @@ fn comparable(rows: &[(String, Option<f32>)]) -> Vec<(String, Option<u32>)> {
 /// view's check. Otherwise a difference demotes the view with `SHADOW_MISMATCH`.
 pub async fn check_view(state: &Arc<RwLock<ServerState>>, def: &PlanMatView) -> ShadowOutcome {
     let core = crate::dist_compute::resolve_core(state, &def.graph).await;
-    let Some(core) = core else {
+    let Ok(Some(core)) = core else {
         return ShadowOutcome::Skipped;
     };
     let manager = matview::manager();

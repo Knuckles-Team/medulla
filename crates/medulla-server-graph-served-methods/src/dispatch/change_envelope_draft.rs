@@ -117,16 +117,16 @@ fn is_draft(method: &Method) -> bool {
     )
 }
 
-/// The request graph's authoritative version, read from durable authority.
-async fn current_graph_version(
+/// The request graph and its authoritative version, read from durable authority.
+async fn current_graph(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
-) -> Result<u64, String> {
+) -> Result<(Arc<medulla_graph_core::graph::GraphCore>, u64), String> {
     let (core, persistence) = {
         let s = timed_read(state).await;
         let core = s
             .registry
-            .get(graph)
+            .loaded(graph)?
             .map(|entry| entry.core.clone())
             .ok_or_else(|| format!("unknown graph '{graph}'"))?;
         let persistence = s
@@ -139,12 +139,13 @@ async fn current_graph_version(
     // under the graph lock, never between a writer's durable commit and its publication.
     // The guard is released before the draft is dispatched.
     let _held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
-    medulla_server_api::batch_compile::authoritative_graph_version(
+    let version = medulla_server_api::batch_compile::authoritative_graph_version(
         &persistence,
         &medulla_kernel::persist::sanitize(graph),
         &core,
     )
-    .await
+    .await?;
+    Ok((core, version))
 }
 
 /// Replace a draft method with the governed method its drafts compile to;
@@ -157,18 +158,16 @@ pub async fn compile_change_envelope_drafts(
     if !is_draft(&req.method) {
         return Ok(req);
     }
-    let current_version = current_graph_version(state, &req.graph)
+    let (core, current_version) = current_graph(state, &req.graph)
         .await
         .map_err(|error| Box::new(Response::err(req.id, error)))?;
-    let (core, system) = {
+    let system = {
         let state = timed_read(state).await;
-        let system = medulla_server_mutation::mutation::writer_is_system(
+        medulla_server_mutation::mutation::writer_is_system(
             &state.isolation,
             Some(verified.agent_id()),
             state.local_anonymous,
-        );
-        let entry = state.registry.get(&req.graph);
-        (entry.map(|entry| entry.core.clone()), system)
+        )
     };
     let authority = DraftAuthority {
         req_id: req.id,
@@ -176,7 +175,7 @@ pub async fn compile_change_envelope_drafts(
         current_version,
         graph: &req.graph,
         principal: verified.principal_persistence_id(),
-        core,
+        core: Some(core),
         system,
         verified,
         created_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),

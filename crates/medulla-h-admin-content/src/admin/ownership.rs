@@ -43,7 +43,7 @@ pub async fn handle_plan(
     graph: &str,
     _verified_context: &VerifiedRequestContext,
 ) -> Response {
-    let (backend, resident, applied) = {
+    let (backend, exists, applied) = {
         let guard = state.read().await;
         let applied = guard
             .isolation
@@ -58,11 +58,11 @@ pub async fn handle_plan(
             });
         (
             guard.persistence.clone(),
-            guard.registry.get(graph).is_some(),
+            guard.registry.exists(graph),
             applied,
         )
     };
-    if !resident {
+    if !exists {
         return Response::err(
             req_id,
             format!("INVALID_ARGUMENT: graph '{graph}' does not exist"),

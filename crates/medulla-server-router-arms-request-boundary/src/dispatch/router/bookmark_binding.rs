@@ -62,14 +62,9 @@ pub async fn author_on_pack_activation(
     };
     let authority = CarrierAuthority::from_verified(verified)?;
     // The binding head names the graph's version now (MEDULLA-FEDERATED-QUERY-R756.2).
-    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(state, graph)
-        .await;
-    let graph_version = state
-        .read()
-        .await
-        .registry
-        .get(graph)
-        .map_or(0, |entry| entry.core.version());
+    let open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
+    let graph_version = open.first().map_or(0, |(_, core)| core.version());
     let inputs = BookmarkBindingInputs {
         graph_id: graph.to_string(),
         space: medulla_server_ops::api::query_txn::query_support::pin_embedding_space(&identity)?,

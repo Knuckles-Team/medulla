@@ -20,7 +20,7 @@ pub struct FeedRequest {
 
 pub async fn handle_freshness_feed(ctx: &QueryHandlerCtx<'_>, request: FeedRequest) -> Response {
     let core = Arc::clone(ctx.core);
-    let visible = row_filter(ctx);
+    let visible = row_filter(ctx, &core);
     let built = compute_off_lock(ctx.req_id, move || build_feed(&core, request, visible)).await;
     match built.map(
         ResultPayload::of::<
@@ -33,21 +33,29 @@ pub async fn handle_freshness_feed(ctx: &QueryHandlerCtx<'_>, request: FeedReque
     }
 }
 
-/// The caller's row-security check over a node blob: a foreign-source watermark node is ordinary
-/// graph data, so the feed reports only the ones the caller's view would contain.
+/// Whether the caller reads the whole row: a foreign-source watermark node is ordinary graph data,
+/// so the feed reports only the ones the caller's view would contain with their content. Without
+/// a verified authority it reports none.
 #[cfg(feature = "security")]
-fn row_filter(ctx: &QueryHandlerCtx<'_>) -> impl Fn(&[u8]) -> bool + Send + 'static {
-    let (rls, caller) = (Arc::clone(ctx.rls), ctx.caller.to_string());
-    let held = ctx
-        .read_authority
-        .map(|authority| authority.held_markings())
-        .unwrap_or_default();
-    move |blob: &[u8]| rls.reads_content(&caller, blob, &held)
+fn row_filter(
+    ctx: &QueryHandlerCtx<'_>,
+    core: &Arc<GraphCore>,
+) -> impl Fn(&str, &[u8]) -> bool + Send + 'static {
+    use medulla_server_api_knob_config::row_sight::RowSight;
+    let (authority, core) = (ctx.read_authority.cloned(), Arc::clone(core));
+    move |id: &str, blob: &[u8]| {
+        authority
+            .as_ref()
+            .is_some_and(|authority| authority.row_sight(&core, id, blob) == RowSight::Full)
+    }
 }
 
 #[cfg(not(feature = "security"))]
-fn row_filter(_ctx: &QueryHandlerCtx<'_>) -> impl Fn(&[u8]) -> bool + Send + 'static {
-    |_blob: &[u8]| true
+fn row_filter(
+    _ctx: &QueryHandlerCtx<'_>,
+    _core: &Arc<GraphCore>,
+) -> impl Fn(&str, &[u8]) -> bool + Send + 'static {
+    |_id: &str, _blob: &[u8]| true
 }
 
 /// Assemble one feed page. The policy is re-derived only when its version moved past what the
@@ -55,7 +63,7 @@ fn row_filter(_ctx: &QueryHandlerCtx<'_>) -> impl Fn(&[u8]) -> bool + Send + 'st
 pub fn build_feed(
     core: &GraphCore,
     request: FeedRequest,
-    visible: impl Fn(&[u8]) -> bool,
+    visible: impl Fn(&str, &[u8]) -> bool,
 ) -> FreshnessFeed {
     let page = core
         .dep_clock()
@@ -132,7 +140,7 @@ mod tests {
             serde_json::json!({ VOLATILITY_CLASS_KEY: "slow" }),
         );
         commit_node(&core, "d1", serde_json::json!({"type": "Doc"}));
-        let first = build_feed(&core, request(0, None), |_| true);
+        let first = build_feed(&core, request(0, None), |_, _| true);
         assert_eq!(first.events.len(), 2);
         assert_eq!(first.events[1].classes, vec!["Doc".to_string()]);
         assert_eq!(first.events[1].scope, InvalidationScope::Classes);
@@ -141,7 +149,11 @@ mod tests {
 
         let cursor = first.head_version;
         commit_node(&core, "d2", serde_json::json!({"type": "Doc"}));
-        let next = build_feed(&core, request(cursor, Some(first.policy_version)), |_| true);
+        let next = build_feed(
+            &core,
+            request(cursor, Some(first.policy_version)),
+            |_, _| true,
+        );
         assert_eq!(next.events.len(), 1, "only the commit after the cursor");
         assert!(next.policy.is_none(), "an unchanged policy is not resent");
 
@@ -150,7 +162,7 @@ mod tests {
             "Doc",
             serde_json::json!({ VOLATILITY_CLASS_KEY: "fast" }),
         );
-        let moved = build_feed(&core, request(0, Some(first.policy_version)), |_| true);
+        let moved = build_feed(&core, request(0, Some(first.policy_version)), |_, _| true);
         assert_eq!(
             moved.policy.unwrap()[0].volatility,
             VolatilityClass::Fast,

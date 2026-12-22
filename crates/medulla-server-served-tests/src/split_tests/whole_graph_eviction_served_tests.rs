@@ -61,6 +61,23 @@ fn isolation() -> IsolationLayer {
     isolation
 }
 
+/// `ROOT` holds the marking of the marked row; `ALICE` and `BOB` do not.
+fn verified(who: &str) -> VerifiedRequestContext {
+    let scopes: &[&str] = if who == ROOT {
+        &["*", "marking:sealed"]
+    } else {
+        &["*"]
+    };
+    VerifiedRequestContext::verified_for_test_with_scopes_unique(who, TENANT, scopes)
+}
+
+/// Bring one row of `graph` into memory, as while its first page is loaded and the second is not.
+async fn half_open(state: &Shared, graph: &str) {
+    evict(state, graph).await;
+    let first = state.write().await.registry.open_lazy_paged(graph, 1);
+    assert!(first.resident && first.cursor.is_some());
+}
+
 async fn send(state: &Shared, who: &str, graph: &str, method: Method) -> Response {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -72,7 +89,7 @@ async fn send(state: &Shared, who: &str, graph: &str, method: Method) -> Respons
         method,
         trace_id: None,
     };
-    let verified = VerifiedRequestContext::verified_for_test_with_roles_unique(who, TENANT, &[]);
+    let verified = verified(who);
     Box::pin(
         medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
             state, request, verified,
@@ -660,9 +677,7 @@ async fn a_second_graph_answers_the_same_in_and_out_of_memory() {
         );
 
         // One row of the other graph is loaded: no answer from a part of it.
-        evict(&state, OTHER).await;
-        let first = state.write().await.registry.open_lazy_paged(OTHER, 1);
-        assert!(first.resident && first.cursor.is_some());
+        half_open(&state, OTHER).await;
         let partial = send(&state, ROOT, GRAPH, method).await;
         let text = partial.refusal_text().unwrap_or_default();
         assert!(text.contains("PARTIAL_MATERIALIZATION"), "{tag}: {text}");
@@ -692,4 +707,101 @@ async fn a_sparql_update_judges_a_named_graph_that_is_not_in_memory() {
         assert_eq!(before, stored(&state, OTHER, "a").await);
     }
     assert_eq!(answers[0], answers[1]);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.11, MEDULLA-BRANCH-MERGE-R009
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
+    use medulla_h_graph::graph_ops::branch::landing_policy;
+    use medulla_source_types::gate_verdict::{
+        landing_policy_node_id, LandingPolicy, LANDING_POLICY_RECORD_PROPERTY,
+    };
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let policy = |branch: &str| {
+        let record = LandingPolicy {
+            repo: GRAPH.into(),
+            branch: branch.into(),
+            required_gates: vec!["tests".into()],
+        };
+        serde_json::to_string(&record).unwrap()
+    };
+    for (branch, record, scope) in [
+        ("main", policy("main"), "tenant"),
+        ("hidden", policy("hidden"), "private"),
+        ("broken", "no policy".to_string(), "tenant"),
+    ] {
+        let row = json!({
+            "type": "LandingPolicy",
+            "_shared_scope": scope,
+            LANDING_POLICY_RECORD_PROPERTY: record,
+        });
+        let id = landing_policy_node_id(GRAPH, branch);
+        accept(&state, ALICE, GRAPH, node(&id, row)).await;
+    }
+    let check = |branch: &'static str| {
+        let state = &state;
+        async move {
+            landing_policy::check(state, &verified(BOB), GRAPH, branch, &[], "head")
+                .await
+                .map_err(|error| format!("{error:?}"))
+        }
+    };
+    assert_eq!(check("free").await, Ok(()), "a branch without a policy");
+    for branch in ["main", "hidden", "broken"] {
+        assert!(check(branch).await.is_err(), "{branch} in memory");
+    }
+    evict(&state, GRAPH).await;
+    assert!(check("main").await.is_err(), "the policy is read back");
+
+    half_open(&state, GRAPH).await;
+    for branch in ["main", "free"] {
+        let refusal = check(branch).await.unwrap_err();
+        assert!(refusal.contains("PARTIAL_MATERIALIZATION"), "{refusal}");
+    }
+}
+
+/// The reads of a branch and the texts of a merge conflict judge a row by the same two graphs.
+// spec: MEDULLA-DURABLE-KERNEL-R086.11
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflict_is_not_shown_while_a_graph_that_judges_it_is_half_open() {
+    use medulla_h_graph::graph_ops::branch::time_travel::withhold_conflicts;
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let receipt = || -> medulla_mutation_types::branch::BranchMergeReceipt {
+        serde_json::from_value(json!({
+            "outcome": "conflict",
+            "merge_base": "b",
+            "source_head": "s",
+            "target_head": "t",
+            "merged_parent": null,
+            "conflicts": [{
+                "entity": format!("node({TENANT},Row,m)"),
+                "candidate_a": {"text": "one"},
+                "candidate_b": {"text": "two"},
+                "outcome": {"state": "open", "code": "MERGE_CONFLICT"},
+                "policy_digest": null,
+            }],
+        }))
+        .unwrap()
+    };
+    let bob = verified(BOB);
+    for cold in [false, true] {
+        if cold {
+            evict(&state, OTHER).await;
+        }
+        let mut shown = receipt();
+        withhold_conflicts(&state, &bob, [GRAPH, OTHER], &mut shown)
+            .await
+            .unwrap();
+        assert!(
+            !shown.conflicts[0].candidate_a.contains_key("text"),
+            "cold: {cold}"
+        );
+    }
+    half_open(&state, OTHER).await;
+    let refusal = withhold_conflicts(&state, &bob, [GRAPH, OTHER], &mut receipt())
+        .await
+        .unwrap_err();
+    assert!(refusal.contains("PARTIAL_MATERIALIZATION"), "{refusal}");
 }
