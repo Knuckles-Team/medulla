@@ -543,6 +543,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T538 MEDULLA-FEDERATED-QUERY-R752 AddTriples accepts N-Quads and TriG (rollup).
 - [ ] T539 MEDULLA-FEDERATED-QUERY-R752.1 Behavior: the two new formats parse through the existing parsers.
 - [ ] T540 MEDULLA-FEDERATED-QUERY-R752.2 Hot-path proof: one TriG body fills two graphs.
+- [ ] T629 MEDULLA-FEDERATED-QUERY-R752.3 A graph is a set: a triple is stored and answered once.
 - [ ] T541 MEDULLA-FEDERATED-QUERY-R753 ShaclValidate validates stored graphs by name (rollup).
 - [ ] T542 MEDULLA-FEDERATED-QUERY-R753.1 Behavior: stored graphs are exported and validated on the engine.
 - [ ] T543 MEDULLA-FEDERATED-QUERY-R753.2 Hot-path proof: validation by name equals inline validation.

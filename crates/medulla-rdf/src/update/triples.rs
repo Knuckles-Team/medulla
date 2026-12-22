@@ -15,7 +15,7 @@ const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
 /// Physically RETRACT a set of RDF triples from a graph core (CONCEPT:MEDULLA-KG.query.named-graph-support). Surgical:
 /// a literal triple drops one property key (matched by lexical value); a resource triple
-/// removes the one matching typed edge, preserving any others between the same pair; a
+/// removes the matching typed edge, preserving any others between the same pair; a
 /// folded `rdf:type` also clears the node `type` label. Returns the count removed. This
 /// is the reusable retract op behind the `RemoveTriples` wire method + ontology unload.
 pub fn remove_triples(core: &GraphCore, triples: &[oxrdf::Triple]) -> usize {
@@ -146,24 +146,26 @@ pub(super) fn delete_triple(core: &GraphCore, s: &str, p: &str, obj: &ObjTerm) -
     match obj {
         ObjTerm::Literal(lit) => delete_property(core, s, p, lit.value()),
         ObjTerm::Resource(o) => {
-            // BUG A3 (2026-08-12): `edge_removed` (not the combined `removed`
-            // below, which also folds in the denormalized `type` property)
-            // is the authoritative "was THIS triple genuinely removed" signal
-            // -- symmetric with `insert_triple`'s `edge_added` gate above, so
-            // the live schema refcount this releases exactly balances what
-            // that function incremented for the SAME triple.
-            let edge_removed = remove_typed_edge(core, s, o, p);
-            let mut removed = edge_removed;
-            if p == RDF_TYPE {
-                if let Some(iri) = o.strip_prefix('<').and_then(|x| x.strip_suffix('>')) {
-                    removed |= clear_type_property(core, s, iri);
-                    if edge_removed && TBOX_TYPE_OBJECTS.contains(&iri) {
-                        core.unmark_schema_ref(s);
+            // BUG A3 (2026-08-12): the removed edges (not the combined `removed` below, which
+            // also folds in the denormalized `type` property) are the authoritative "was THIS
+            // triple genuinely removed" signal. Each stored copy took one schema reference when
+            // it was added, so each removed copy releases one.
+            let copies = remove_relation(core, s, o, p);
+            let mut removed = copies > 0;
+            let schema_subject = if p == RDF_TYPE {
+                let class = o.strip_prefix('<').and_then(|x| x.strip_suffix('>'));
+                removed |= class.is_some_and(|iri| clear_type_property(core, s, iri));
+                class.is_some_and(|iri| TBOX_TYPE_OBJECTS.contains(&iri))
+            } else {
+                TBOX_SCHEMA_PREDICATES.contains(&p)
+            };
+            for _ in 0..copies {
+                if schema_subject {
+                    core.unmark_schema_ref(s);
+                    if p != RDF_TYPE {
+                        core.unmark_schema_ref(o);
                     }
                 }
-            } else if edge_removed && TBOX_SCHEMA_PREDICATES.contains(&p) {
-                core.unmark_schema_ref(s);
-                core.unmark_schema_ref(o);
             }
             removed
         }
@@ -306,11 +308,7 @@ fn clear_type_property(core: &GraphCore, id: &str, type_iri: &str) -> bool {
 
 /// Add a typed edge `s --p--> o` unless one already exists. Returns `true` if added.
 fn add_edge_if_absent(core: &GraphCore, s: &str, o: &str, p: &str) -> Result<bool, String> {
-    let exists = core
-        .get_edge_properties(s, o)
-        .iter()
-        .any(|blob| medulla_types::msgpack::decode_edge_relationship(blob).as_deref() == Some(p));
-    if exists {
+    if core.holds_relationship(s, o, p) {
         return Ok(false);
     }
     let blob = rmp_serde::to_vec_named(&serde_json::json!({ "relationship": p }))
@@ -319,25 +317,26 @@ fn add_edge_if_absent(core: &GraphCore, s: &str, o: &str, p: &str) -> Result<boo
     Ok(true)
 }
 
-/// Remove the one `s --p--> o` edge, preserving any OTHER typed edges between the pair.
-fn remove_typed_edge(core: &GraphCore, s: &str, o: &str, p: &str) -> bool {
+/// Remove every stored copy of the `s --p--> o` edge, preserving any OTHER typed edges between
+/// the pair. Returns how many copies there were: a store written before loads were a set can
+/// hold more than one.
+fn remove_relation(core: &GraphCore, s: &str, o: &str, p: &str) -> usize {
     let existing = core.get_edge_properties(s, o);
     let mut survivors = Vec::new();
-    let mut removed = false;
+    let mut removed = 0;
     for blob in existing {
-        if !removed && medulla_types::msgpack::decode_edge_relationship(&blob).as_deref() == Some(p)
-        {
-            removed = true; // drop exactly one matching edge
+        if medulla_types::msgpack::decode_edge_relationship(&blob).as_deref() == Some(p) {
+            removed += 1;
         } else {
             survivors.push(blob);
         }
     }
-    if !removed {
-        return false;
+    if removed == 0 {
+        return 0;
     }
     core.remove_edge(s.to_string(), o.to_string());
     for blob in survivors {
         let _ = core.add_edge(s.to_string(), o.to_string(), blob);
     }
-    true
+    removed
 }
