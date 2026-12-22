@@ -762,6 +762,30 @@ mod tests {
                 "{owner}"
             );
         }
+        // A Deny in one of the two forms holds for a member in the other.
+        member(&mut layer, "plain", &["tenant:Acme Works"]);
+        let reads = |layer: &IsolationLayer, agent: &str| {
+            let owner = Some(tenant);
+            layer.check_access(agent, "shut", GraphType::Tenant, owner, AccessLevel::Read)
+        };
+        assert!(reads(&layer, "plain") && reads(&layer, "member"));
+        for denied in ["tenant:Acme Works", role.as_str()] {
+            let mut layer = IsolationLayer::new();
+            member(&mut layer, "member", &[&role]);
+            member(&mut layer, "plain", &["tenant:Acme Works"]);
+            layer
+                .try_add_grant(Grant {
+                    role: denied.to_string(),
+                    resource: ResourceSelector::Graph("shut".to_string()),
+                    action: RbacAction::Read,
+                    effect: GrantEffect::Deny,
+                })
+                .unwrap();
+            assert!(
+                !reads(&layer, "plain") && !reads(&layer, "member"),
+                "{denied}"
+            );
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R765.3
