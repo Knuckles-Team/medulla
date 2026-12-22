@@ -50,6 +50,8 @@ TEST_SIGNER_ALLOWED_ROLES = [
     "lease-writer",
     # Per-test roles of served tests that register a second principal.
     "suite:*",
+    # MEDULLA-IDENTITY-R765.3: the membership role of a tenant, `tenant:<tenant>`.
+    "tenant:*",
     # The typed_packs served fixtures (glossary R801, stewardship R802,
     # dashboard R109, classification R652) register each test agent under
     # `graph-access:<graph>` for the graph the fixture creates. The graph
