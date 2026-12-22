@@ -62,18 +62,30 @@ async fn capture_graph_dispatch<'a>(
     let mut s = timed_read(state).await;
     #[cfg(not(feature = "redb"))]
     let s = timed_read(state).await;
-    #[cfg(feature = "redb")]
-    if !s.registry.is_resident(graph_name) {
-        drop(s);
-        lazy_open_graph(state, graph_name).await;
-        s = timed_read(state).await;
-    }
 
     let access = graph_op_access_level(method);
     #[cfg(feature = "raft")]
     let state_machine_authorized = medulla_kernel::kernel::dispatch_support::is_replicated_apply();
     #[cfg(not(feature = "raft"))]
     let state_machine_authorized = false;
+    #[cfg(feature = "redb")]
+    if !s.registry.is_resident(graph_name)
+        && caller_passes(
+            &s,
+            &GraphOpAccess {
+                req_id,
+                caller,
+                graph_name,
+                method,
+                access,
+            },
+            state_machine_authorized,
+        )
+    {
+        drop(s);
+        lazy_open_graph(state, graph_name).await;
+        s = timed_read(state).await;
+    }
     let gate = gate_graph_op_under_lock(
         &s,
         GraphOpContext {
