@@ -2059,8 +2059,18 @@ mod tests {
         req_id: u64,
         text: &str,
     ) {
+        write_note_to(state, context, req_id, LOG_IRI, text).await;
+    }
+
+    async fn write_note_to(
+        state: &Arc<RwLock<ServerState>>,
+        context: &VerifiedRequestContext,
+        req_id: u64,
+        graph: &str,
+        text: &str,
+    ) {
         let update = format!(
-            "INSERT DATA {{ GRAPH <{LOG_IRI}> {{ <http://ex/{text}> <http://ex/says> \"{text}\" }} }}"
+            "INSERT DATA {{ GRAPH <{graph}> {{ <http://ex/{text}> <http://ex/says> \"{text}\" }} }}"
         );
         let answer = coordinated_sparql_http_update(
             state,
@@ -2110,22 +2120,28 @@ mod tests {
         texts.iter().map(|text| holds(text)).collect()
     }
 
-    /// Write the notes of `plan` only, as a commit does that is cut off between its two graphs.
-    async fn cut_after_log(coord: &SparqlUpdateCoordination<'_>, plan: &SparqlRecoveryPlan) {
-        let log = log_update(plan);
+    /// Write every graph of `plan` but the release pointer, as a commit does that is cut off before
+    /// its last graph.
+    async fn cut_before_pointer(coord: &SparqlUpdateCoordination<'_>, plan: &SparqlRecoveryPlan) {
+        let writes = plan
+            .graphs
+            .iter()
+            .filter(|update| update.graph != GRAPH)
+            .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+                graph_name: update.graph.clone(),
+                graph_type: update.graph_type,
+                methods: vec![Method::FromMsgpack {
+                    msgpack: update.after_msgpack.clone(),
+                }],
+                expected_version: Some(update.base_version),
+            })
+            .collect();
         let answer = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
             coord.state,
             coord.req_id,
             Some(ACTOR),
             coord.parent_id,
-            vec![medulla_h_txn::txn::CoordinatedGraphWrite {
-                graph_name: log.graph.clone(),
-                graph_type: log.graph_type,
-                methods: vec![Method::FromMsgpack {
-                    msgpack: log.after_msgpack.clone(),
-                }],
-                expected_version: Some(log.base_version),
-            }],
+            writes,
             "tenant",
             coord.verified_context.attempt_nonce(),
         )
@@ -2206,7 +2222,7 @@ mod tests {
                 .map_err(|r| r.error)
                 .unwrap();
         let log = log_update(&plan).graph.clone();
-        cut_after_log(&update, &plan).await;
+        cut_before_pointer(&update, &plan).await;
         assert_eq!(notes(&state, &log, &["second-note"]).await, [true]);
 
         let (code, _) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
@@ -2236,7 +2252,7 @@ mod tests {
             .map_err(|r| r.error)
             .unwrap();
         let log = log_update(&plan).graph.clone();
-        cut_after_log(&update, &plan).await;
+        cut_before_pointer(&update, &plan).await;
         write_note(&state, &context, 13, "foreign-note").await;
 
         let (code, detail) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
@@ -2250,6 +2266,63 @@ mod tests {
         let repeated = run_coordinated_sparql_http_update(&update, &text, GRAPH).await;
         assert_eq!(repeated.error, Some(code));
         assert_eq!(repeated.error_detail, Some(detail));
+    }
+
+    /// A crash between two restores: the repeat restores the graph that is missing and leaves the one
+    /// that is restored, which another writer has changed since.
+    // spec: MEDULLA-FEDERATED-QUERY-R749.3
+    #[tokio::test]
+    async fn a_restore_that_was_cut_off_is_finished_and_not_repeated() {
+        const ARCHIVE_IRI: &str = "http://ex/archive";
+        let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, context) = state_with_pointer(dir.path()).await;
+        write_note_to(&state, &context, 2, ARCHIVE_IRI, "first-entry").await;
+        write_note(&state, &context, 3, "first-note").await;
+        let backend = state.read().await.persistence.clone().unwrap();
+        let redb = backend.as_redb().unwrap();
+        let update = coordination(&state, &context, redb, ("parent-b", "comp-b"), 12);
+        let text = guarded_with_note("v3", "second-note").replace(
+            "INSERT {",
+            &format!(
+                "INSERT {{ GRAPH <{ARCHIVE_IRI}> {{ <http://ex/e> <http://ex/says> \"second-entry\" }}"
+            ),
+        );
+        let (saga, plan) = build_sparql_update_plan(&update, &text, GRAPH)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        cut_before_pointer(&update, &plan).await;
+        let written: Vec<_> = plan.graphs.iter().filter(|g| g.graph != GRAPH).collect();
+        let [archive, log] = written[..] else {
+            panic!("the update writes two graphs before the pointer");
+        };
+        let version = written_version(&update, update.parent_id, &archive.graph)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        let first = SparqlRecoveryPlan {
+            graphs: vec![archive.clone()],
+            ..plan.clone()
+        };
+        assert!(apply_sparql_rollback(&update, &first, version)
+            .await
+            .map_err(|r| r.error)
+            .unwrap());
+        write_note_to(&state, &context, 13, ARCHIVE_IRI, "foreign-entry").await;
+
+        let (code, _) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
+
+        assert_eq!(code, "SPARQL_UPDATE_BASE_STALE");
+        let entries = ["first-entry", "second-entry", "foreign-entry"];
+        assert_eq!(
+            notes(&state, &archive.graph, &entries).await,
+            [true, false, true]
+        );
+        assert_eq!(
+            notes(&state, &log.graph, &["first-note", "second-note"]).await,
+            [true, false]
+        );
     }
 
     /// The compensation of a failed commit does not touch a graph that was never written.
