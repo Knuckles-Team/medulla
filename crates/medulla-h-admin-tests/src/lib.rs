@@ -10,6 +10,7 @@
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod component_content_tests;
+#[cfg(all(feature = "redb", feature = "blob"))]
 mod connector_pack_served;
 #[cfg(feature = "redb")]
 mod package_validation_tests;
