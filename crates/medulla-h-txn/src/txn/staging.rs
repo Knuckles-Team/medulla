@@ -165,7 +165,7 @@ pub(super) async fn stage(
     // of every node the op references at staging time.
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("unknown transaction '{}'", txn_id)),
+        None => return Response::err(req_id, TRANSACTION_NOT_OF_CALLER),
     };
     let default_graph = entry.value().lock().graph.clone();
     let target = target_graph.unwrap_or(&default_graph).to_string();
@@ -197,7 +197,7 @@ pub(super) async fn stage_vector(
     let s = state.read().await;
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("unknown transaction '{}'", txn_id)),
+        None => return Response::err(req_id, TRANSACTION_NOT_OF_CALLER),
     };
     let default_graph = entry.value().lock().graph.clone();
     if let Some(g) = target_graph {
@@ -232,7 +232,7 @@ pub(super) async fn stage_blob_ref(
     let s = state.read().await;
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("unknown transaction '{}'", txn_id)),
+        None => return Response::err(req_id, TRANSACTION_NOT_OF_CALLER),
     };
     let default_graph = entry.value().lock().graph.clone();
     if let Some(g) = target_graph {
@@ -283,7 +283,7 @@ pub(super) async fn stage_measurement(
     let s = state.read().await;
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("unknown transaction '{}'", txn_id)),
+        None => return Response::err(req_id, TRANSACTION_NOT_OF_CALLER),
     };
     let default_graph = entry.value().lock().graph.clone();
     if let Some(g) = target_graph {
@@ -346,10 +346,7 @@ pub(super) fn resolve_txn_default_core(
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
         None => {
-            return Err(Box::new(Response::err(
-                req_id,
-                format!("unknown transaction '{}'", txn_id),
-            )));
+            return Err(Box::new(Response::err(req_id, TRANSACTION_NOT_OF_CALLER)));
         }
     };
     let default_graph = entry.value().lock().graph.clone();
@@ -630,7 +627,7 @@ pub(super) async fn stage_materialize_belief(
     let s = state.read().await;
     let entry = match s.open_txns.get(txn_id) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("unknown transaction '{}'", txn_id)),
+        None => return Response::err(req_id, TRANSACTION_NOT_OF_CALLER),
     };
     let default_graph = entry.value().lock().graph.clone();
     if let Some(g) = target_graph {

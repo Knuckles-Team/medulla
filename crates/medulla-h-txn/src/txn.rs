@@ -30,7 +30,7 @@ use medulla_server_api::txn::{now_ms, parse_isolation, GraphTxnState, NewTxnArgs
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::access::{check_graph_access, TRANSACTION_NOT_OF_CALLER};
 use medulla_types_contract::contract::Nonce;
 
 const MAX_TXN_RESULT_BYTES: usize = 1024 * 1024;

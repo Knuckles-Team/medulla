@@ -26,7 +26,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::{
-    authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
+    authorized_graph_read, authorized_named_graph_read, ensure_graph_resident, timed_read,
+    typed_response,
 };
 use medulla_source_types::config_layers::{
     config_layer_node_id, config_layer_record, ConfigLayerKind, ConfigLayersAnswer,
@@ -530,12 +531,7 @@ async fn spec_question(
         ensure_graph_resident(state, target.graph).await;
         let (core, authority) = {
             let current = timed_read(state).await;
-            authorized_graph_read(
-                &current,
-                target.graph,
-                target.verified,
-                &format!("GRAPH_NOT_FOUND: {}", target.graph),
-            )?
+            authorized_named_graph_read(&current, target.graph, target.verified)?
         };
         let view = spec_graph_view(&core, &authority, tenant);
         medulla_sdlc::spec_artifact_questions::answer(question, subject.as_deref(), &view)
@@ -707,12 +703,7 @@ async fn spec_status(
         ensure_graph_resident(state, target.graph).await;
         let (core, authority) = {
             let current = timed_read(state).await;
-            authorized_graph_read(
-                &current,
-                target.graph,
-                target.verified,
-                &format!("GRAPH_NOT_FOUND: {}", target.graph),
-            )?
+            authorized_named_graph_read(&current, target.graph, target.verified)?
         };
         let view = medulla_h_ingest::lifecycle_status::spec_status_view(
             &core,

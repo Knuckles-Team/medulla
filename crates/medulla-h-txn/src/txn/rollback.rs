@@ -11,7 +11,7 @@ pub(super) async fn rollback(
     if s.open_txns.remove(txn_id).is_some() {
         Response::ok(req_id, ResultPayload::Bool(true))
     } else {
-        Response::err(req_id, format!("unknown transaction '{}'", txn_id))
+        Response::err(req_id, TRANSACTION_NOT_OF_CALLER)
     }
 }
 

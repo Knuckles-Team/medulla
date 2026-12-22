@@ -74,10 +74,14 @@ async fn open_graph(
 ) -> Result<(Arc<GraphCore>, medulla_isolation::isolation::IsolationLayer), String> {
     medulla_server_api::api::reentry::ensure_graph_resident(state, graph).await;
     let guard = state.read().await;
-    let entry = guard
-        .registry
-        .get(graph)
-        .ok_or_else(|| refusal("PARAMETER_INVALID", format!("unknown graph {graph}")))?;
+    let entry = guard.registry.get(graph).ok_or_else(|| {
+        medulla_server_auth::access::absent_graph_refusal(
+            &guard.isolation,
+            Some(agent_id),
+            graph,
+            level,
+        )
+    })?;
     medulla_server_auth::access::check_graph_access(
         &guard.isolation,
         Some(agent_id),
@@ -855,7 +859,7 @@ mod tests {
         .await
         .err()
         .unwrap();
-        assert!(error.starts_with("PARAMETER_INVALID"), "{error}");
+        assert!(error.starts_with("GRAPH_NOT_FOUND"), "{error}");
         let many: Vec<String> = (0..=BUNDLE_GRAPHS_MAX).map(|n| format!("g{n}")).collect();
         let error = export_bundle(&state, &verified(), many, false, false)
             .await

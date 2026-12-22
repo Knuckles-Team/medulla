@@ -31,7 +31,7 @@ use medulla_query_types::wire::WatchBatch;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::access::{absent_graph_refusal, check_graph_access};
 
 /// Pull the CDC hub, or an ERROR response if the engine booted without one (only if a
 /// future build path leaves it `None` — `streaming` builds always construct it).
@@ -96,10 +96,9 @@ async fn authorize_graph(
     access: AccessLevel,
 ) -> Result<(), String> {
     let s = state.read().await;
-    let entry = s
-        .registry
-        .get(graph)
-        .ok_or_else(|| format!("Graph '{graph}' not found"))?;
+    let entry = s.registry.get(graph).ok_or_else(|| {
+        absent_graph_refusal(&s.isolation, Some(authority.agent_id()), graph, access)
+    })?;
     check_graph_access(
         &s.isolation,
         Some(authority.agent_id()),
@@ -109,6 +108,10 @@ async fn authorize_graph(
         entry.importing.as_deref(),
         access,
     )
+}
+
+fn unknown_continuous_query(name: &str) -> String {
+    format!("CONTINUOUS_QUERY_NOT_FOUND: continuous query '{name}' not found")
 }
 
 fn owned_name(authority: &CarrierAuthority, domain: &str, name: &str) -> String {
@@ -300,7 +303,7 @@ impl<'a> StreamingRequest<'a> {
         };
         let storage_name = owned_name(self.carrier, "cq", &name);
         let Some(spec) = hub.query_spec(&storage_name) else {
-            return Response::err(self.req_id, format!("continuous query '{name}' not found"));
+            return Response::err(self.req_id, unknown_continuous_query(&name));
         };
         if let Err(error) =
             authorize_graph(self.state, self.carrier, &spec.graph, AccessLevel::Read).await
@@ -320,7 +323,7 @@ impl<'a> StreamingRequest<'a> {
                     ResultPayload::of_ref::<results::ReadContinuousQuery>(&result),
                 )
             }
-            None => Response::err(self.req_id, format!("continuous query '{name}' not found")),
+            None => Response::err(self.req_id, unknown_continuous_query(&name)),
         }
     }
 

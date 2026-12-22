@@ -89,7 +89,7 @@ async fn prepare_graphql_cross_modal(
         None => {
             let staged = registry
                 .take(authority.owner_scope(), txn_id)
-                .ok_or_else(|| format!("unknown transaction '{txn_id}'"))?;
+                .ok_or_else(|| TRANSACTION_NOT_OF_CALLER.to_string())?;
             let txn = build_graphql_txn(core, graph_name, authority, staged);
 
             let (receipt, replayed) = begin_txn_receipt(
