@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a `Decide` record limit above 256 is refused
+
+`Decide` refuses `max_records` above 256 with `PARAMETER_INVALID`; 3.3.5 accepted any value and did
+not use it. Send 1 to 256, or leave the field out.
+
+---
+
 ## Changed (3.3.6): a graph is in memory whole or not at all
 
 `MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
