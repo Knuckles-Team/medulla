@@ -19,6 +19,8 @@ use medulla_transaction::{
 };
 use std::collections::BTreeMap;
 
+mod batch;
+
 pub(super) const TOPIC: &str = "engine.projection.rebuild";
 
 pub(super) fn bind_scope(

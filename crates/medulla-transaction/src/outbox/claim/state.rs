@@ -2,6 +2,7 @@
 
 use crate::admitted::AdmittedMutation;
 use crate::outbox::index;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_delivery_key, validate_delivery_state, validate_stamp,
     OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPosition, OUTBOX_QUEUE_CAPACITY,
@@ -160,10 +161,25 @@ pub(crate) fn validate_claim_cursor<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     cursor: &OutboxClaimCursor,
 ) -> Result<(), String> {
+    let proven = ProvenRows::default();
+    validate_proven_claim_cursor(write, scope, topic, identity, cursor, &proven)
+}
+
+/// [`validate_claim_cursor`] with the boundary records prepared in a snapshot.
+pub(crate) fn validate_proven_claim_cursor<D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    scope: &str,
+    topic: &str,
+    identity: &MutationScopeIdentity,
+    cursor: &OutboxClaimCursor,
+    proven: &ProvenRows,
+) -> Result<(), String> {
     validate_claim_cursor_boundaries(
         identity,
         cursor,
-        |position| index::validate_position_in_write(write, scope, topic, identity, position),
+        |position| {
+            index::proven_record_in_write(write, scope, topic, identity, position, proven).map(drop)
+        },
         |position| load_resolved_boundary!(write, scope, cursor, position),
     )
 }
@@ -189,13 +205,13 @@ fn validate_claim_cursor_boundaries(
     mut validate_position: impl FnMut(&OutboxPosition) -> Result<(), String>,
     mut read_delivery: impl FnMut(&OutboxPosition) -> Result<OutboxDelivery, String>,
 ) -> Result<(), String> {
-    for position in [
-        cursor.resolved_through.as_ref(),
-        cursor.acked_through.as_ref(),
-    ]
-    .into_iter()
-    .flatten()
-    {
+    let resolved = cursor.resolved_through.as_ref();
+    // Both boundaries name the same row while nothing was rejected; one check covers it.
+    let acked = cursor
+        .acked_through
+        .as_ref()
+        .filter(|acked| Some(*acked) != resolved);
+    for position in [resolved, acked].into_iter().flatten() {
         validate_position(position).map_err(|error| format!("CORRUPT_OUTBOX_CURSOR: {error}"))?;
     }
     if let Some(position) = cursor.resolved_through.as_ref() {

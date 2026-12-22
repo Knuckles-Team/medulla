@@ -17,20 +17,23 @@
 //! number of resolved delivery rows behind the resolved prefix, so the delivery
 //! table does not grow for the life of the scope.
 
+use std::borrow::Cow;
+
 use crate::admitted::AdmittedMutation;
+use crate::outbox::proven::ProvenRows;
 use crate::outbox::rows::{
     decode_row, encode_row, validate_consumer, validate_delivery_key, validate_delivery_state,
     validate_stamp, OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPosition,
     MAX_CLAIM_SCAN_ROWS, MAX_DELIVERY_ATTEMPTS, OUTBOX_QUEUE_CAPACITY,
 };
-use crate::outbox::stream::{read_outbox_row_in_write, subscribed_topic};
+use crate::outbox::stream::subscribed_topic;
 use crate::outbox::{
     ensure_not_graft_fenced, index, OutboxClaimBudget, OutboxClaimOutcome, OutboxDeferral,
 };
 use crate::tables::OUTBOX_DELIVERIES;
 use medulla_mutation_types::{
-    mutation_scope::MutationOutboxLease, mutation_scope::MutationScopeIdentity,
-    mutation_scope::MUTATION_BATCH_VERSION,
+    mutation_scope::MutationOutboxLease, mutation_scope::MutationOutboxRecord,
+    mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
 use medulla_storage::{
     ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedTableMut,
@@ -46,7 +49,8 @@ use state::accrue;
 pub(crate) use state::{
     adjust_inflight, read_claim_cursor, read_claim_cursor_in_read,
     read_claim_cursor_optional_in_read, read_consumer_state, record_delivered,
-    validate_claim_cursor, validate_claim_cursor_in_read, write_claim_cursor, write_consumer_state,
+    validate_claim_cursor, validate_claim_cursor_in_read, validate_proven_claim_cursor,
+    write_claim_cursor, write_consumer_state,
 };
 use support::mark_resolved_if_prefix_intact;
 
@@ -67,20 +71,24 @@ pub(crate) fn claim<D: OwnerDomain>(
 ) -> Result<OutboxClaimOutcome, String> {
     validate_consumer(consumer)?;
     let tenant = owner.identity().tenant().as_str().to_string();
+    let mut proven = ProvenRows::default();
     if budget.remaining() > 0 {
         // A snapshot that cannot be read proves nothing; the admitted claim
         // below reads the same rows and gives the one refusal.
-        let idle = authority
-            .read_scope(owner)
-            .and_then(|read| idle::nothing_to_claim(&read, consumer, budget.now_ms()))
-            .unwrap_or(false);
-        if idle {
-            budget.record(&tenant, 0);
-            return Ok(OutboxClaimOutcome::claimed(Vec::new(), false, Vec::new()));
+        if let Ok(read) = authority.read_scope(owner) {
+            // An exhausted allowance still lets one retry through.
+            let room = budget.allowance(&tenant).max(1);
+            match idle::poll(&read, consumer, room, budget.now_ms()) {
+                idle::Poll::Idle => {
+                    budget.record(&tenant, 0);
+                    return Ok(OutboxClaimOutcome::claimed(Vec::new(), false, Vec::new()));
+                }
+                idle::Poll::Work(prepared) => proven = prepared,
+            }
         }
     }
     let write = AdmittedMutation::open(authority, owner)?;
-    match claim_in(&write, owner.identity(), consumer, budget) {
+    match claim_in(&write, owner.identity(), consumer, budget, &proven) {
         Ok(outcome) => {
             write.commit()?;
             budget.record(&tenant, outcome.claims.len() as u32);
@@ -98,11 +106,12 @@ fn claim_in<D: OwnerDomain>(
     identity: &MutationScopeIdentity,
     consumer: &str,
     budget: &mut OutboxClaimBudget,
+    proven: &ProvenRows,
 ) -> Result<OutboxClaimOutcome, String> {
     ensure_not_graft_fenced(write, identity)?;
     let scope = ledger_scope_key(identity);
     let topic = subscribed_topic(write, &scope, consumer)?;
-    crate::outbox::cursor::read_cursor_in_write(write, &scope, consumer, identity)?;
+    crate::outbox::cursor::read_proven_cursor(write, &scope, consumer, identity, proven)?;
     if index::backfill_pending_in_write(write, identity)? {
         return Ok(OutboxClaimOutcome::deferred(
             OutboxDeferral::IndexBackfillPending,
@@ -117,17 +126,20 @@ fn claim_in<D: OwnerDomain>(
         return Ok(OutboxClaimOutcome::deferred(OutboxDeferral::BudgetSpent));
     }
     let cursor = read_claim_cursor(write, &scope, consumer, identity)?;
-    validate_claim_cursor(write, &scope, &topic, identity, &cursor)?;
-    let page = scan_validated_page(
+    validate_proven_claim_cursor(write, &scope, &topic, identity, &cursor, proven)?;
+    // The page is not checked as a whole: every row is checked right before this claim leases
+    // it, writes to it or passes it, and the rows behind those cost nothing.
+    let page = index::scan_in_write(
         write,
         &scope,
         &topic,
-        identity,
         cursor.resolved_through.as_ref(),
         MAX_CLAIM_SCAN_ROWS,
     )?;
     let at_page = ClaimPage {
         scope: &scope,
+        topic: &topic,
+        proven,
         consumer,
         identity,
         cursor: &cursor,
@@ -143,6 +155,8 @@ fn claim_in<D: OwnerDomain>(
     };
     let at = Claiming {
         scope: &scope,
+        topic: &topic,
+        proven,
         consumer,
         identity,
         budget,
@@ -163,6 +177,7 @@ fn claim_in<D: OwnerDomain>(
         identity,
         cursor.acked_through.as_ref(),
         resolved_through.as_ref(),
+        proven,
     )?;
     write_claim_cursor(
         write,
@@ -186,10 +201,9 @@ fn claim_in<D: OwnerDomain>(
 /// still names a live, correctly stamped primary row before the caller
 /// decides what to do with it.
 ///
-/// Shared by a claim's own selection scan, pruning, expiry and rewind's
-/// delete walk: each walks the same commit-ordered index in bounded,
-/// resumable pages and would otherwise repeat this exact scan-then-validate
-/// loop a fourth time.
+/// Shared by expiry and rewind's delete walk, which use every row of their page.
+/// A claim, an acknowledgement and pruning stop inside the page and check each
+/// row as they reach it.
 pub(crate) fn scan_validated_page<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
     scope: &str,
@@ -218,10 +232,44 @@ enum ClaimGate {
 /// step, so a gate call site passes one reference instead of four.
 struct ClaimPage<'c> {
     scope: &'c str,
+    topic: &'c str,
+    proven: &'c ProvenRows,
     consumer: &'c str,
     identity: &'c MutationScopeIdentity,
     cursor: &'c OutboxClaimCursor,
     page: &'c index::IndexPage,
+}
+
+impl ClaimPage<'_> {
+    /// Prove that `position` names a live, correctly stamped primary row.
+    fn prove<D: OwnerDomain>(
+        &self,
+        write: &AdmittedMutation<'_, D>,
+        position: &OutboxPosition,
+    ) -> Result<(), String> {
+        prove_row(
+            write,
+            self.scope,
+            self.topic,
+            self.identity,
+            position,
+            self.proven,
+        )
+        .map(drop)
+    }
+}
+
+/// The checked primary record behind one index position.
+fn prove_row<'r, D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    scope: &str,
+    topic: &str,
+    identity: &MutationScopeIdentity,
+    position: &OutboxPosition,
+    proven: &'r ProvenRows,
+) -> Result<Cow<'r, MutationOutboxRecord>, String> {
+    index::proven_record_in_write(write, scope, topic, identity, position, proven)
+        .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))
 }
 
 /// Reclaim expired leases in the bounded page, then decide how much of the
@@ -236,15 +284,7 @@ fn reclaim_room<D: OwnerDomain>(
     // permanently unreachable. Reclaim the bounded index page before applying
     // queue pressure; install_leases will then immediately claim the released
     // rows with a greater epoch.
-    let reclaimed = reclaim_expired_page(
-        write,
-        at.scope,
-        at.consumer,
-        at.identity,
-        at.cursor.acked_through.as_ref(),
-        at.page,
-        now_ms,
-    )?;
+    let reclaimed = reclaim_expired_page(write, at, now_ms)?;
     state.inflight = state.inflight.checked_sub(reclaimed).ok_or_else(|| {
         "CORRUPT_OUTBOX_FAIRNESS: reclaimed leases exceed in-flight counter".to_string()
     })?;
@@ -283,26 +323,16 @@ fn decide_claim_room<D: OwnerDomain>(
     if allowance != 0 {
         return Ok(ClaimGate::Room(allowance.min(room)));
     }
-    Ok(
-        match fairness_candidate(
-            write,
-            at.scope,
-            at.consumer,
-            at.identity,
-            at.cursor.acked_through.as_ref(),
-            at.page,
-            budget.now_ms(),
-        )? {
-            FairnessCandidate::Fresh => ClaimGate::Deferred(OutboxClaimOutcome::deferred(
-                OutboxDeferral::FairnessCapped {
-                    consecutive: budget.consecutive(),
-                    cap: budget.consecutive_cap(),
-                },
-            )),
-            FairnessCandidate::Retry => ClaimGate::Room(1),
-            FairnessCandidate::None => ClaimGate::Room(0),
-        },
-    )
+    Ok(match fairness_candidate(write, at, budget.now_ms())? {
+        FairnessCandidate::Fresh => ClaimGate::Deferred(OutboxClaimOutcome::deferred(
+            OutboxDeferral::FairnessCapped {
+                consecutive: budget.consecutive(),
+                cap: budget.consecutive_cap(),
+            },
+        )),
+        FairnessCandidate::Retry => ClaimGate::Room(1),
+        FairnessCandidate::None => ClaimGate::Room(0),
+    })
 }
 
 /// Zero expired delivery leases from the bounded, commit-ordered claim page.
@@ -313,16 +343,14 @@ fn decide_claim_room<D: OwnerDomain>(
 /// expired row to remain hidden behind an unrelated delivery-table prefix.
 fn reclaim_expired_page<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
-    scope: &str,
-    consumer: &str,
-    identity: &MutationScopeIdentity,
-    acked_through: Option<&OutboxPosition>,
-    page: &index::IndexPage,
+    at: &ClaimPage<'_>,
     now_ms: u64,
 ) -> Result<u32, String> {
+    let (scope, consumer, identity) = (at.scope, at.consumer, at.identity);
+    let acked_through = at.cursor.acked_through.as_ref();
     let mut expired = Vec::new();
     let mut deliveries = write.scoped_table(OUTBOX_DELIVERIES)?;
-    for entry in &page.entries {
+    for entry in &at.page.entries {
         let position = &entry.position;
         let key = (
             scope,
@@ -342,6 +370,7 @@ fn reclaim_expired_page<D: OwnerDomain>(
         validate_delivery_state(&delivery, acked_through)?;
         if !delivery.resolved() && delivery.lease_until_ms != 0 && delivery.lease_until_ms <= now_ms
         {
+            at.prove(write, position)?;
             expired.push((key, delivery));
         }
     }
@@ -371,16 +400,15 @@ enum FairnessCandidate {
 /// unseen rows are conservatively treated as fresh work.
 fn fairness_candidate<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
-    scope: &str,
-    consumer: &str,
-    identity: &MutationScopeIdentity,
-    acked_through: Option<&OutboxPosition>,
-    page: &index::IndexPage,
+    at: &ClaimPage<'_>,
     now_ms: u64,
 ) -> Result<FairnessCandidate, String> {
+    let (scope, consumer, identity) = (at.scope, at.consumer, at.identity);
+    let acked_through = at.cursor.acked_through.as_ref();
     let deliveries = write.scoped_table(OUTBOX_DELIVERIES)?;
-    for entry in &page.entries {
+    for entry in &at.page.entries {
         let position = &entry.position;
+        at.prove(write, position)?;
         let current = delivery_at_position!(deliveries, scope, consumer, position)?;
         let Some(existing) = current else {
             return Ok(FairnessCandidate::Fresh);
@@ -393,7 +421,7 @@ fn fairness_candidate<D: OwnerDomain>(
         }
         return Ok(FairnessCandidate::Retry);
     }
-    Ok(if page.truncated {
+    Ok(if at.page.truncated {
         FairnessCandidate::Fresh
     } else {
         FairnessCandidate::None
@@ -408,6 +436,8 @@ fn fairness_candidate<D: OwnerDomain>(
 /// pass a caller-supplied scope instead.
 struct Claiming<'c> {
     scope: &'c str,
+    topic: &'c str,
+    proven: &'c ProvenRows,
     consumer: &'c str,
     identity: &'c MutationScopeIdentity,
     budget: &'c OutboxClaimBudget,
@@ -466,7 +496,13 @@ fn install_leases<D: OwnerDomain>(
     let mut prefix_intact = true;
     let mut deliveries = write.scoped_table(OUTBOX_DELIVERIES)?;
     for entry in entries {
+        if !prefix_intact && claimed.len() as u32 >= room {
+            // The allowance is spent. Every row from here on stays pending,
+            // which is the deferral this bound exists to produce.
+            break;
+        }
         let position = &entry.position;
+        let record = prove_row(write, scope, at.topic, identity, position, at.proven)?;
         let key = (
             scope,
             consumer,
@@ -489,7 +525,6 @@ fn install_leases<D: OwnerDomain>(
             existing.lease_until_ms != 0 && !existing.leased_at(budget.now_ms())
         });
         let at_row = LeaseAt {
-            scope,
             identity,
             consumer,
             position,
@@ -510,8 +545,6 @@ fn install_leases<D: OwnerDomain>(
         }
         prefix_intact = false;
         if claimed.len() as u32 >= room {
-            // The allowance is spent. Every row from here on stays pending,
-            // which is the deferral this bound exists to produce.
             break;
         }
         if current
@@ -520,7 +553,7 @@ fn install_leases<D: OwnerDomain>(
         {
             continue;
         }
-        let (bytes, lease) = lease_row(write, &at_row, current, expired, state)?;
+        let (bytes, lease) = lease_row(&at_row, record, current, expired, state)?;
         deliveries.insert(key, bytes.as_slice())?;
         claimed.push(lease);
     }
@@ -531,11 +564,10 @@ fn install_leases<D: OwnerDomain>(
     })
 }
 
-/// The scope, consumer, identity, position, budget and head status one row's
+/// The consumer, identity, position, budget and head status one row's
 /// lease decision needs -- bundled so `build_lease` and `lease_row` each take
-/// one reference instead of six positional parameters.
+/// one reference instead of five positional parameters.
 struct LeaseAt<'c> {
-    scope: &'c str,
     identity: &'c MutationScopeIdentity,
     consumer: &'c str,
     position: &'c OutboxPosition,
@@ -574,9 +606,9 @@ fn try_dead_letter_head(
 /// half; claim must remain correct when it is the first sweep after a worker
 /// disappears), build the next lease, and account for the new hold. Returns
 /// the encoded row to write and the lease to hand the caller.
-fn lease_row<D: OwnerDomain>(
-    write: &AdmittedMutation<'_, D>,
+fn lease_row(
     at: &LeaseAt<'_>,
+    record: Cow<'_, MutationOutboxRecord>,
     current: Option<OutboxDelivery>,
     expired: bool,
     state: &mut OutboxConsumerState,
@@ -586,7 +618,7 @@ fn lease_row<D: OwnerDomain>(
             "CORRUPT_OUTBOX_FAIRNESS: retried lease is absent from in-flight counter".to_string()
         })?;
     }
-    let (delivery, lease) = build_lease(write, at, current)?;
+    let (delivery, lease) = build_lease(at, record, current);
     let bytes = encode_row(&delivery, "outbox delivery row")?;
     state.inflight = state
         .inflight
@@ -609,14 +641,13 @@ fn apply_dead_letter(
     encode_row(&dead, "outbox delivery row")
 }
 
-/// Read the primary row and build the next lease over it, packaged as both
-/// the durable delivery row to write and the lease to hand the caller.
-fn build_lease<D: OwnerDomain>(
-    write: &AdmittedMutation<'_, D>,
+/// Build the next lease over one checked primary record, packaged as both the
+/// durable delivery row to write and the lease to hand the caller.
+fn build_lease(
     at: &LeaseAt<'_>,
+    record: Cow<'_, MutationOutboxRecord>,
     current: Option<OutboxDelivery>,
-) -> Result<(OutboxDelivery, MutationOutboxLease), String> {
-    let record = read_outbox_row_in_write(write, at.scope, at.position)?;
+) -> (OutboxDelivery, MutationOutboxLease) {
     let delivery = next_lease(
         current,
         at.identity,
@@ -626,13 +657,13 @@ fn build_lease<D: OwnerDomain>(
         at.is_head,
     );
     let lease = MutationOutboxLease {
-        record,
+        record: record.into_owned(),
         consumer: delivery.consumer.clone(),
         lease_epoch: delivery.lease_epoch,
         lease_until_ms: delivery.lease_until_ms,
         attempt: delivery.attempt,
     };
-    Ok((delivery, lease))
+    (delivery, lease)
 }
 
 /// Record one head row's terminal dead-letter outcome in the durable fairness

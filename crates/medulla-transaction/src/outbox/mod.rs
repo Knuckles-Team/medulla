@@ -80,6 +80,7 @@ mod cursor;
 mod dead_letters;
 mod index;
 mod operator;
+mod proven;
 mod rewind;
 mod rows;
 mod status;
@@ -93,7 +94,7 @@ pub use rows::{OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPos
 pub use status::{OutboxHead, OutboxStatus};
 
 pub(crate) use claim::{claim, expire, release};
-pub(crate) use cursor::{ack, ack_in_transaction, reject, reject_in, validate_in};
+pub(crate) use cursor::{ack, ack_all, ack_in_transaction, reject, reject_in, validate_in};
 pub(crate) use dead_letters::dead_letters;
 pub use dead_letters::OutboxDeadLetterPage;
 pub use index::OutboxBackfillOutcome;
