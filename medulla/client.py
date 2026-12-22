@@ -17930,8 +17930,11 @@ class JobsClient:
         """Resume a paused schedule; windows that passed while paused do not fire.
 
         Idempotent; owner only. It also confirms a schedule of an earlier release,
-        which reads as paused until then. An administrator may confirm one of
-        somebody else; it then belongs to the administrator and runs as it.
+        which reads as paused until then.
+
+        An administrator who resumes such a schedule of somebody else TAKES IT OVER:
+        it then belongs to the administrator and runs with the administrator's rights.
+        The answer names the new owner. An ``agent_run`` schedule is refused there.
         """
         return (
             await _gen.coordination.send_analytics_job(
