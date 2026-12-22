@@ -1312,8 +1312,16 @@ pub fn validate_verified_context_startup(
              local/dev use"
             .to_string());
     }
+    if validator.is_none() {
+        tracing::warn!("{SECRET_ONLY_POSTURE}");
+    }
     Ok(())
 }
+
+/// What an operator reads at the start of an engine that verifies no token.
+const SECRET_ONLY_POSTURE: &str = "MEDULLA_REQUIRE_OIDC is off and no OIDC verifier is \
+    configured: whoever holds the engine secret acts as any principal. This is for local use; \
+    elsewhere give the secret to one trusted process only, or turn MEDULLA_REQUIRE_OIDC on";
 
 // ── Detached identity / multisig verification (NE-065 / NE-066) ───────────
 //
