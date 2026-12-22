@@ -62,6 +62,9 @@ impl GraphCore {
             node_history: NodeHistory::default(),
             version_commits: VersionCommitLog::default(),
             ledger_dropped_total: std::sync::atomic::AtomicU64::new(0),
+            evictions: std::sync::atomic::AtomicU64::new(0),
+            evictions_reloaded: std::sync::atomic::AtomicU64::new(0),
+            whole_copies: std::sync::atomic::AtomicU64::new(0),
             index_policy: IndexPolicy::from_env(),
         }
     }

@@ -114,6 +114,12 @@ impl KernelMetrics {
             .inc();
     }
 
+    /// Count one write that names its rows and was staged on the whole graph
+    /// (MEDULLA-DURABLE-KERNEL-R064.4).
+    pub fn whole_image_write(&self, reason: &str) {
+        self.whole_image_writes.with_label_values(&[reason]).inc();
+    }
+
     /// Record a QoS-admitted request finishing dispatch after `seconds` (W2.4): observes
     /// the per-class latency histogram and releases the per-class in-flight gauge.
     pub fn qos_dispatch_finished(&self, class: &str, seconds: f64) {

@@ -1,10 +1,19 @@
 use super::*;
 
 impl GraphCore {
+    /// Every row leaves memory. The graph counts as incomplete until [`Self::note_reload`] or a
+    /// whole load: this call does not know whether the durable tier still holds the rows.
     pub fn clear(&self) {
+        self.clear_noting();
+    }
+
+    /// [`Self::clear`], with the count to give to [`Self::note_reload`] once the durable tier
+    /// holds no row either, or every row is back.
+    pub fn clear_noting(&self) -> u64 {
         // One write txn freezes structure; properties cleared under it so no reader
         // sees a half-cleared graph.
         let mut topo = self.topo.write();
+        let noted = self.note_eviction();
         topo.graph.clear();
         topo.node_map.clear();
         self.node_properties.clear();

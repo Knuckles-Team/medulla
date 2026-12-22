@@ -274,7 +274,8 @@ pub(crate) async fn publish_committed_row_delta(
     delta: &medulla_kernel::graph_delta::GraphRowDelta,
     source_version: u64,
 ) -> Result<(), String> {
-    if core.version() == source_version && delta.apply_to(core).is_ok() {
+    let published = source_version.saturating_add(1);
+    if core.version() == source_version && delta.publish_to(core, published).is_ok() {
         return Ok(());
     }
     // A bypass writer or an unexpected projection error cannot undo the already
