@@ -423,6 +423,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   envelopes and transactions. Clearing a graph that holds rows of others needs the graph's owner
   or an administrator. In a replicated deployment a refused transaction names the row as not
   existing.
+- **Eleven kinds of records are written only by the server's own identity.** They are
+  `ApprovalReceipt`, `ApprovalReauth`, `ApprovalRule`, `ApprovalRuleSeed`, `ApprovalSpend`,
+  `OrderConfirmation`, `PlaybookRun`, `FleetServerRegistration`, `FleetServerRegistrationEvent`,
+  `WalletEffectReservation` and `governance_rule`; `Introspect` lists them as `protected_kinds`.
+  Any other identity, an administrator too, is refused when it creates, changes or removes such a
+  record, also when the write would change nothing; when it writes an edge to or from one; and
+  when it clears or deletes a graph that holds one. One such row refuses the whole batch, change
+  envelope or transaction. Reading is unchanged. A program that wrote these records itself must
+  use the operation of arbora that owns them.
 - **Import connector packs again after the upgrade.** A connector pack stored by an earlier
   version is not visible until it is imported again: queries do not see its ontology, and
   `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
