@@ -1,18 +1,22 @@
 //! Generic writers may not forge a node that confers authority (MEDULLA-IDENTITY-R760.4).
 //!
-//! Two kinds of stored row are read as access: a `cat:StewardshipAssignment` node (the
-//! stewardship row rule turns it into read access to the asset it names) and the row keys
-//! `_owner_id`, `_shared_scope` and `_grants` of any node. A write that creates, changes or
+//! Three kinds of stored row are read as access: a `cat:StewardshipAssignment` node (the
+//! stewardship row rule turns it into read access to the asset it names), a `TenantParent` node
+//! (it lets one tenant read the shared rows of another) and the row keys `_owner_id`,
+//! `_shared_scope` and `_grants` of any node. A write that creates, changes or
 //! removes an assignment, or changes those keys on a stored row, is judged here against the
 //! CURRENT stored rows, at the same chokepoint and in the same places as the sealed-row guard.
 //! It is allowed only for the owner of the asset the assignment names (the stored
 //! `_owner_id` of that asset), for the owner of the row whose keys change, and for a caller
-//! that holds the governance admin capability or is `System`. Creating a new row is not a
+//! that holds the governance admin capability or is `System`. A tenant link has no such owner:
+//! only an administrator or `System` writes one. Creating any other new row is not a
 //! change to an existing one, so a new row may carry any keys.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+use medulla_graph_core::graph::props_carry_label;
 
 use crate::protocol::Method;
 use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
@@ -55,6 +59,30 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         .find(|key| SHARING.contains(key) || OTHERS.contains(key))
 }
 
+/// The label of a link between two tenants, which widens what the first one reads.
+pub const TENANT_PARENT_LABEL: &str = "TenantParent";
+
+/// `method` as the rules here judge it: a create that leaves a stored row alone is the write of
+/// its row when the graph holds none, and no write otherwise.
+fn as_written<'a>(
+    method: &'a Method,
+    rows: &dyn StoredNodeRows,
+) -> Result<Option<Cow<'a, Method>>, String> {
+    let Method::CreateNodeIfAbsent {
+        node_id,
+        properties_msgpack,
+    } = method
+    else {
+        return Ok(Some(Cow::Borrowed(method)));
+    };
+    Ok(rows.stored(node_id)?.is_none().then(|| {
+        Cow::Owned(Method::AddNode {
+            node_id: node_id.clone(),
+            properties_msgpack: properties_msgpack.clone(),
+        })
+    }))
+}
+
 /// Who is writing, as the commit chokepoint knows it.
 #[derive(Clone, Copy)]
 pub struct WriteCaller<'a> {
@@ -76,7 +104,10 @@ pub fn refuse_authority_forgery(
     if caller.privileged {
         return Ok(());
     }
-    for write in node_writes(method)? {
+    let Some(method) = as_written(method, rows)? else {
+        return Ok(());
+    };
+    for write in node_writes(&method)? {
         let stored = rows.stored(write.node_id())?;
         let current = stored.as_deref().and_then(decode_row);
         let after = match stored.as_deref() {
@@ -89,6 +120,13 @@ pub fn refuse_authority_forgery(
                 write.node_id()
             ))
         };
+        if [&current, &after]
+            .into_iter()
+            .flatten()
+            .any(|row| props_carry_label(row, TENANT_PARENT_LABEL))
+        {
+            return denied("only an administrator writes a link between tenants");
+        }
         let assets = assignment_assets([current.as_ref(), after.as_ref()]);
         if !assets.is_empty() {
             for asset in assets {
@@ -135,7 +173,10 @@ pub fn refuse_forged_stamps(
     if privileged {
         return Ok(());
     }
-    for write in node_writes(method)? {
+    let Some(method) = as_written(method, rows)? else {
+        return Ok(());
+    };
+    for write in node_writes(&method)? {
         if rows.stored(write.node_id())?.is_some() {
             continue;
         }
@@ -174,7 +215,7 @@ type Row = serde_json::Map<String, serde_json::Value>;
 fn assignment_assets(rows: [Option<&Row>; 2]) -> BTreeSet<String> {
     rows.into_iter()
         .flatten()
-        .filter(|row| row.get("type").and_then(|v| v.as_str()) == Some(ASSIGNMENT_LABEL))
+        .filter(|row| props_carry_label(row, ASSIGNMENT_LABEL))
         .map(|row| {
             row.get("scope_id")
                 .and_then(|v| v.as_str())
@@ -278,6 +319,51 @@ mod tests {
         assert!(refuse_authority_forgery(&confer, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&confer, &rows(), caller("owner", false)).unwrap();
         refuse_authority_forgery(&confer, &rows(), caller("root", true)).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn a_row_that_gives_access_is_judged_under_every_label_key_and_create() {
+        let labelled = |label: &str| {
+            [
+                serde_json::json!({"type": label}),
+                serde_json::json!({"node_type": label}),
+                serde_json::json!({"label": label}),
+                serde_json::json!({"labels": [label]}),
+            ]
+        };
+        for row in labelled(TENANT_PARENT_LABEL)
+            .into_iter()
+            .chain(labelled(ASSIGNMENT_LABEL))
+        {
+            let mut row = row;
+            row["scope_id"] = serde_json::json!("ds");
+            for method in [
+                Method::AddNode {
+                    node_id: "fresh".into(),
+                    properties_msgpack: blob(row.clone()),
+                },
+                Method::CreateNodeIfAbsent {
+                    node_id: "fresh".into(),
+                    properties_msgpack: blob(row.clone()),
+                },
+            ] {
+                let judge = |who| refuse_authority_forgery(&method, &rows(), who);
+                let refused = judge(caller("mallory", false)).unwrap_err();
+                assert!(refused.starts_with("ACCESS_DENIED"), "{row}: {refused}");
+                judge(caller("root", true)).unwrap();
+            }
+        }
+        let foreign = Method::CreateNodeIfAbsent {
+            node_id: "fresh".into(),
+            properties_msgpack: blob(serde_json::json!({"_owner_id": "owner"})),
+        };
+        assert!(refuse_forged_stamps(&foreign, &rows(), "mallory", "t", false).is_err());
+        let taken = Method::CreateNodeIfAbsent {
+            node_id: "ds".into(),
+            properties_msgpack: blob(serde_json::json!({"type": TENANT_PARENT_LABEL})),
+        };
+        refuse_authority_forgery(&taken, &rows(), caller("mallory", false)).unwrap();
     }
 
     // spec: MEDULLA-IDENTITY-R760.4
