@@ -573,6 +573,23 @@ impl TableStore {
             })
     }
 
+    /// Create every table of `schemas`, or none, in one commit.
+    pub fn create_tables<'a>(
+        &self,
+        schemas: impl IntoIterator<Item = &'a TableSchema>,
+    ) -> Result<(), String> {
+        let mut schemas = schemas.into_iter().peekable();
+        let Some(first) = schemas.peek().map(|schema| schema.name.clone()) else {
+            return Ok(());
+        };
+        self.authority.maintain("create-tables", &first, |wtx| {
+            for schema in schemas {
+                create_in(wtx, self.index_scope(), schema, false, true)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Record an already-validated `schema` in the catalog without re-validating its
     /// foreign-key targets. For internal copies of a store's own schemas into an
     /// ephemeral store (the served-read projection): the copy keeps every constraint,

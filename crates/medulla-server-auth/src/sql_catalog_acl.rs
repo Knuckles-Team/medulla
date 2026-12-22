@@ -2127,8 +2127,9 @@ pub(crate) fn authorized_property_graph_records(
 }
 
 /// One physical projection file: the ephemeral store holding the rows and graph metadata
-/// one caller may see. It is removed from disk when its last holder drops, after the redb
-/// handle is closed.
+/// one caller may see. It is removed from disk when its last holder drops, before the redb
+/// handle closes: no later open reads it, so its close has nothing to scan and leaves no
+/// clean-shutdown marker beside it.
 pub(crate) struct ProjectionFile {
     store: Option<TableStore>,
     path: std::path::PathBuf,
@@ -2148,8 +2149,12 @@ impl ProjectionFile {
 
 impl Drop for ProjectionFile {
     fn drop(&mut self) {
+        let removed = std::fs::remove_file(&self.path);
         self.store.take();
-        let _ = std::fs::remove_file(&self.path);
+        // A platform that keeps an open file refuses the first removal.
+        if removed.is_err() {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
