@@ -143,9 +143,11 @@ def dataset(matrix):
 
 
 def job_requests(schema, data, artifact=None):
+    # The key names the job, and the job is defined by the schema it reads.
+    job = "fit" if artifact is None else "eval"
     common = dict(
         tenant_id=TEST_TENANT,
-        idempotency_key="resident-fit" if artifact is None else "resident-eval",
+        idempotency_key=f"resident-{job}:{schema['component_id']}",
         policy={"policy": "default"},
         window={"from_ms": 0, "to_ms": (1 << 64) - 1},
         source={"source": "inline", "dataset": data},

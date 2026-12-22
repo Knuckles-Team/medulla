@@ -692,14 +692,18 @@ def _lexical(value: str | None) -> str:
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R011.5")
 def test_q11_seed_changes() -> None:
-    query = (
-        "SELECT ?part ?outcome ?digest ?revision WHERE { "
-        f"?r a <{_SEED}SeedImportReceipt> ; <{_SEED}part> ?part ; <{_SEED}outcome> ?outcome ; "
-        f"<{_SEED}digest> ?digest ; <{_SEED}graphRevision> ?revision }} ORDER BY ?part"
-    )
-
-    async def receipt_rows(graph: str) -> dict[str, dict[str, str]]:
-        """Read the receipts of the pack graph once the projection has been applied."""
+    async def receipt_rows(graph: str, connector: str) -> dict[str, dict[str, str]]:
+        """Read the receipts of one connector once the projection has been applied. The
+        default graph also holds the other packs of the tenant, so the revision names
+        the connector."""
+        query = (
+            "SELECT ?part ?outcome ?digest ?revision WHERE { "
+            f"?r a <{_SEED}SeedImportReceipt> ; <{_SEED}part> ?part ; "
+            f"<{_SEED}outcome> ?outcome ; <{_SEED}digest> ?digest ; "
+            f"<{_SEED}graphRevision> ?revision "
+            f'FILTER(STRSTARTS(STR(?revision), "urn:medulla:seed:{connector}:")) }} '
+            "ORDER BY ?part"
+        )
         client = await connect(graph)
         try:
             rows = solution_values(await client.rdf.sparql(query))
@@ -745,7 +749,7 @@ def test_q11_seed_changes() -> None:
         finally:
             await admin.close()
 
-        rows = await receipt_rows(graph)
+        rows = await receipt_rows(graph, connector)
         assert {part: row["outcome"] for part, row in rows.items()} == {
             "catalog": "replaced",
             "identity": "unchanged",
@@ -959,7 +963,7 @@ def test_q11_best_plan(clean_graph, pg_source) -> None:  # noqa: F811
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R011.6")
 def test_q11_all_five_questions_after_connector_import(clean_graph, pg_source) -> None:  # noqa: F811
     """The five questions of R011.1 to R011.5, one session: each answer is non-empty and
-    carries its provenance, and another tenant reads empty answers."""
+    carries its provenance, and a caller of another tenant is refused."""
     test_q11_load_set()
     test_q11_usage_guidance(clean_graph)
     test_q11_downtime_next(clean_graph)
@@ -972,10 +976,11 @@ def test_q11_all_five_questions_after_connector_import(clean_graph, pg_source) -
         verified_context=tenant_request_context("tenant:q11-other"),
     )
     try:
-        other.tenants.create(other._client._graph_name)
-        # Downtime selections and kept plans belong to the tenant that produced them.
-        assert other.work_items.downtime_selections(limit=20)["selections"] == []
-        kept = other.query.uql("EXPLAIN MATCH (:PeDoc)")
-        assert kept.get("kept_plans", []) == []
+        # Downtime selections and kept plans belong to the tenant that produced them: a
+        # deployed engine admits one tenant (MEDULLA-IDENTITY-R727.2).
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            other.work_items.downtime_selections(limit=20)
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            other.query.uql("EXPLAIN MATCH (:PeDoc)")
     finally:
         other.close()

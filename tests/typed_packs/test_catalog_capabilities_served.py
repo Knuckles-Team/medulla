@@ -17,7 +17,7 @@ import uuid
 import pytest
 import stewardship_support as support
 from _sparql_solutions import solution_values
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, request_context, tenant_request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -1003,8 +1003,8 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         assert [c["text"] for c in detail["comments"]] == ["check the totals"]
 
         # A caller who may read none of it sees no row and no count, and an asset it cannot
-        # read answers like an unknown one. A stored row is open to every reader of its
-        # graph until its owner makes it private.
+        # read answers like an unknown one. A row its owner marks private is read by its
+        # owner only.
         for asset in (tool, skill, prompt):
             owner.nodes.add(
                 f"<{asset}>",
@@ -1027,6 +1027,20 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
             str(unreadable.value).split("ASSET_NOT_FOUND")[1]
             == str(unknown.value).split("ASSET_NOT_FOUND")[1]
         )
+
+        # A caller of another tenant is refused before any row is read.
+        foreign = SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            graph_name=graph,
+            verified_context=tenant_request_context(
+                "tenant-catalog-other", agent_id=owner_id
+            ),
+        )
+        try:
+            with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+                _read(foreign, graph, {"op": "browse"})
+        finally:
+            foreign.close()
 
         # The refusals: unknown kind, bad cursor, page size out of bounds, text over the knob.
         for op in (
