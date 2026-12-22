@@ -119,6 +119,7 @@ pub(super) async fn finalize_local_publish(
     job_id: &str,
     req_id: u64,
 ) -> Response {
+    let lease = job.state.lease().cloned();
     match publish_staged_result(state, store, job, worker_ref, lease_epoch).await {
         Ok(()) => match store.get(job_id) {
             Ok(job) => job_response::<
@@ -126,7 +127,12 @@ pub(super) async fn finalize_local_publish(
             >(req_id, &job),
             Err(error) => Response::err(req_id, job_refusal(&error)),
         },
-        Err(error) => Response::err(req_id, error),
+        Err(error) => {
+            if let Some(lease) = lease {
+                fail_refused_publication(store, job_id, &lease, &error);
+            }
+            Response::err(req_id, error)
+        }
     }
 }
 

@@ -471,6 +471,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
   each store and then migrates it, in the same start. A store file that can not be recovered
   stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
+- **Let running calls and jobs finish before the upgrade.** A call that is repeated after it with
+  the same idempotency key is refused with `IDEMPOTENCY_CONFLICT` and is not applied again. A job
+  of an earlier version that has not finished ends as failed with the reason
+  `JOB_AUTHORITY_REVOKED`, because it does not record who started it. Its result may already be
+  stored: look at the graph before you start the job again.
+- **A job whose result can not be stored no longer blocks other jobs.** It waits, at most a
+  minute at a time, before it runs again. It succeeds when it finds its own result in the graph.
+  When the graph holds another operation in its place, it fails with the reason
+  `publication_conflict`.
 - **This version runs as one server.** The server now refuses to start with any `MEDULLA_RAFT_*`
   setting, `MEDULLA_REPLICA_PRIMARY` or `MEDULLA_REPLICATE`, because this build has no
   replication, and it names the setting. Version 3.3.5 had no replicated deployment either: the

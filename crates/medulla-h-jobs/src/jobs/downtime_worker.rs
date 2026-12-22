@@ -62,7 +62,7 @@ pub(super) async fn downtime_worker_loop(
                 let step_deadline_ms = medulla_server_api_knob_config::knob_config::knobs()
                     .downtime_preempt_deadline_ms
                     / 2;
-                if run_downtime_claim(
+                if let Err(error) = run_downtime_claim(
                     &store,
                     claim,
                     timing.lease_ms,
@@ -71,9 +71,8 @@ pub(super) async fn downtime_worker_loop(
                     &monotonic_ms,
                 )
                 .await
-                .is_err()
                 {
-                    settle_failed_claim(&store, &job_id, &lease);
+                    settle_failed_claim(&store, &job_id, &lease, &error);
                 }
             }
             Ok(None) | Err(_) => tokio::time::sleep(Duration::from_millis(timing.poll_ms)).await,

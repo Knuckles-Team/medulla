@@ -116,6 +116,89 @@ pub async fn commit_publication_write(
     .await
 }
 
+/// Whether the graph already holds the publication of `job`, written in another form: the
+/// receipt under `batch_id` was committed for the actor of the job with exactly `result`, and
+/// the rows of the job are in the graph.
+async fn holds_publication(
+    persistence: Option<&Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
+    core: &medulla_graph_core::graph::GraphCore,
+    graph: &str,
+    batch_id: &str,
+    job: &medulla_jobs::AnalyticsJob,
+    result: &ResultPayload,
+) -> Result<bool, String> {
+    let Some(persistence) = persistence else {
+        return Ok(false);
+    };
+    let Some(receipt) = persistence
+        .read_mutation_batch(&medulla_kernel::persist::sanitize(graph), batch_id)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let expected = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
+    let actor = medulla_server_api::batch_compile::principal_fingerprint(&job.policy.actor)?;
+    if receipt.status != medulla_protocol_types::mutation_batch::MutationBatchStatus::Committed
+        || receipt.result_msgpack != Some(expected)
+        || receipt.committing_actor()? != actor
+        || receipt.committing_tenant()?
+            != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT
+    {
+        return Ok(false);
+    }
+    holds_job_rows(core, job)
+}
+
+/// Whether every row and relation of the publication of `job` is in `core`. The evidence names
+/// its job, tenant, actor and owner, and the dataset names its content.
+fn holds_job_rows(
+    core: &medulla_graph_core::graph::GraphCore,
+    job: &medulla_jobs::AnalyticsJob,
+) -> Result<bool, String> {
+    let Some(output) = &job.output else {
+        return Ok(false);
+    };
+    let (confidence, calibration) = result_quality(job);
+    let plan = medulla_jobs::plan_result_claim(job, confidence, calibration)?;
+    let result_ref = job.result_ref();
+    let evidence_id = medulla_jobs::claim::evidence_node_id(&result_ref, &job.job_id);
+    let dataset_id = medulla_jobs::claim::dataset_node_id(&result_ref);
+    for method in &plan.methods {
+        let held = match method {
+            Method::AddNode { node_id, .. } => {
+                let Some(raw) = core
+                    .get_node_properties_checked(node_id)
+                    .map_err(|error| error.to_string())?
+                else {
+                    return Ok(false);
+                };
+                let stored = medulla_types::msgpack::decode_property_object(&raw)
+                    .map_err(|error| format!("job node properties are not decodable: {error:?}"))?;
+                let text = |key: &str| stored.get(key).and_then(serde_json::Value::as_str);
+                if *node_id == evidence_id {
+                    text("job_id") == Some(job.job_id.as_str())
+                        && text("tenant") == Some(job.policy.tenant.as_str())
+                        && text("actor") == Some(job.policy.actor.as_str())
+                        && text("_owner") == output.owner_agent.as_deref()
+                } else {
+                    *node_id != dataset_id
+                        || text("content_digest") == Some(output.content_digest.as_str())
+                }
+            }
+            Method::AddEdge {
+                source_id,
+                target_id,
+                ..
+            } => core.has_edge(source_id, target_id),
+            _ => false,
+        };
+        if !held {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 pub async fn publish_staged_result(
     state: &Arc<RwLock<ServerState>>,
     store: &JobStore,
@@ -161,7 +244,7 @@ pub async fn publish_staged_result(
         #[cfg(not(feature = "program-optimization"))]
         None,
     );
-    commit_publication_write(PublicationWrite {
+    let committed = commit_publication_write(PublicationWrite {
         persistence: persistence.as_ref(),
         core: &core,
         origin: medulla_server_mutation::mutation_batch::CommitOrigin {
@@ -177,7 +260,21 @@ pub async fn publish_staged_result(
         #[cfg(feature = "program-optimization")]
         promotion: promotion_identity.as_ref(),
     })
-    .await?;
+    .await;
+    if let Err(error) = committed {
+        let published = holds_publication(
+            persistence.as_ref(),
+            &core,
+            &target_graph,
+            &batch_id,
+            &job,
+            &result,
+        )
+        .await?;
+        if !published {
+            return Err(error);
+        }
+    }
     let completed = store
         .complete_publication_fenced(&job.job_id, worker_ref, epoch, unix_ms())
         .map_err(|error| error.to_string())?;
