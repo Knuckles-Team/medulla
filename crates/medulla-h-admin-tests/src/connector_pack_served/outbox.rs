@@ -883,6 +883,135 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
     .remove(failing);
 }
 
+/// Three ontology documents, each under the bound of one body and together over the bound of
+/// a graph's schema.
+fn ontologies_over_the_bound(schema: &str) -> Vec<Content> {
+    ["one", "two", "three"]
+        .into_iter()
+        .map(|name| Content {
+            uri: format!("ontology://{schema}/{name}.ttl"),
+            name: format!("{name}.ttl"),
+            body: format!(
+                "<https://example.org/{name}> a <http://www.w3.org/2002/07/owl#Class> ; \
+                 <http://www.w3.org/2000/01/rdf-schema#subClassOf> \
+                 <https://knuckles-team.github.io/ontology/core#DomainEntity> ; \
+                 <http://www.w3.org/2000/01/rdf-schema#comment> \"{}\" .\n",
+                name.repeat(300_000)
+            )
+            .into_bytes(),
+            ..ontology_entry(schema)
+        })
+        .collect()
+}
+
+/// Import `entries` over the current head and run the worker until its outbox is empty.
+async fn import_and_project(
+    served: &Served,
+    schema: &str,
+    entries: &[Content],
+) -> medulla_catalog_types::connector_pack::PackProjectionState {
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let connector = ResourceId::new(schema).unwrap();
+    let status = || store.connector_pack_status(TENANT, &connector).unwrap();
+    let expected = status()
+        .head
+        .map(|head| medulla_catalog_types::connector_pack::PackHeadRef {
+            binding_revision: head.binding_revision,
+            pack_digest: head.pack_digest,
+        });
+    imported(served, &build_pack(schema, entries), expected).await;
+    let subscribed = AtomicBool::new(false);
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+    status().projection
+}
+
+// spec: MEDULLA-TYPED-PACKS-R009
+/// A pack whose schema is too large for its graph keeps its tools: they are found, the status
+/// names the code, the size and the bound, and attach still refuses with that code. The next
+/// pack with a schema that fits gets its projection.
+#[tokio::test]
+async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "schema-pack-large";
+    bind(&served, schema, ADMIN).await;
+    let mut entries = vec![tool(schema, "b", "Tool b.")];
+    entries.extend(ontologies_over_the_bound(schema));
+    let projection = import_and_project(&served, schema, &entries).await;
+    let (code, detail) = match projection {
+        PackProjectionState::Failed { code, detail } => (code, detail),
+        other => panic!("the schema is over the bound: {other:?}"),
+    };
+    assert_eq!(code, "SCHEMA_SOURCES_TOO_LARGE");
+    let detail = detail.unwrap();
+    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    assert!(
+        detail.contains(&format!("maximum is {bound}")) && detail.contains("bytes"),
+        "{detail}"
+    );
+    let tool_b = format!("mcp:{schema}/tool/b");
+    assert!(searchable_ids(&served).await.contains(&tool_b));
+
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let connector = ResourceId::new(schema).unwrap();
+    let refused = store
+        .resolve_visible_connector_schema_head(TENANT, &connector)
+        .unwrap_err();
+    assert!(
+        refused.starts_with("SCHEMA_SOURCES_TOO_LARGE: "),
+        "what needs the schema refuses with the same code: {refused}"
+    );
+
+    let fitting = [tool(schema, "b", "Tool b."), ontology_entry(schema)];
+    let projection = import_and_project(&served, schema, &fitting).await;
+    assert!(
+        matches!(projection, PackProjectionState::Applied { .. }),
+        "{projection:?}"
+    );
+    assert!(searchable_ids(&served).await.contains(&tool_b));
+    store
+        .resolve_visible_connector_schema_head(TENANT, &connector)
+        .unwrap();
+}
+
+// spec: MEDULLA-TYPED-PACKS-R009, MEDULLA-DECISION-ENGINE-R814.4
+/// The size of a schema hides no other fault: a system prompt that names no class or
+/// capability is judged first, and its pack stays hidden.
+#[tokio::test]
+async fn a_schema_over_its_bound_does_not_show_an_unbound_system_prompt() {
+    use medulla_catalog_types::connector_pack::{PackProjectionState, PackPromptRole};
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "schema-pack-unbound";
+    bind(&served, schema, ADMIN).await;
+    let prompt = Content {
+        kind: PackEntryKind::Prompt,
+        uri: format!("prompt://{schema}/unbound"),
+        name: "unbound".to_string(),
+        media_type: "text/plain",
+        body: b"Answer the question.".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations {
+            prompt_role: Some(PackPromptRole::System),
+            ..PackAnnotations::default()
+        },
+        references: Vec::new(),
+    };
+    let mut entries = vec![tool(schema, "b", "Tool b."), prompt];
+    entries.extend(ontologies_over_the_bound(schema));
+    let projection = import_and_project(&served, schema, &entries).await;
+    assert!(
+        matches!(&projection, PackProjectionState::Failed { code, .. } if code == "PROMPT_UNBOUND"),
+        "{projection:?}"
+    );
+    assert!(!searchable_ids(&served)
+        .await
+        .contains(&format!("mcp:{schema}/tool/b")));
+}
+
 /// Publish `draft` as the admin through the served component operation.
 async fn publish_native(
     served: &Served,

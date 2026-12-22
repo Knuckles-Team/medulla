@@ -115,6 +115,11 @@ pub(crate) async fn project_head(
         let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
         return Err(record_projection_failure(store, &context, plan, &error));
     }
+    // Judged before the schema is read: a pack whose schema is too large still shows its
+    // components, and must not show an unbound system prompt with them.
+    if let Err(error) = check_prompts_bound(store, plan) {
+        return Err(record_projection_failure(store, &context, plan, &error));
+    }
     let documents = match materialize_current_projection(state, plan).await {
         Ok(documents) => documents,
         Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
@@ -123,9 +128,6 @@ pub(crate) async fn project_head(
         Ok(facts) => facts,
         Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
     };
-    if let Err(error) = check_prompts_bound(store, plan) {
-        return Err(record_projection_failure(store, &context, plan, &error));
-    }
     let committed = match commit_schema_projection(state, req_id, verified, plan, documents).await {
         Ok(committed) => committed,
         Err(error) => return Err(record_projection_failure(store, &context, plan, &error)),
@@ -433,7 +435,10 @@ fn push_schema_document(
         .checked_add(document.len())
         .ok_or_else(|| "SCHEMA_SOURCES_TOO_LARGE: pack schema length overflow".to_string())?;
     if length > bound {
-        return Err("SCHEMA_SOURCES_TOO_LARGE: pack schema exceeds source bound".into());
+        return Err(format!(
+            "SCHEMA_SOURCES_TOO_LARGE: pack schema has at least {length} bytes with '{uri}'; \
+             maximum is {bound}"
+        ));
     }
     target.push(medulla_h_admin_schema::graph_schema::PackSchemaDocument {
         uri: uri.to_string(),

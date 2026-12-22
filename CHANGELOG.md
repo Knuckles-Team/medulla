@@ -527,6 +527,16 @@ rewritten once at the first start; one that matches no known user or agent refus
 `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until it is bound again. Change the setting together with
 the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
 
+## Changed (3.3.6): a connector keeps its tools when its schema is too large
+
+A connector pack that was imported, but whose schema is over a size or step bound, used to
+disappear with all its tools. Its tools, prompts and skills are now visible. What needs the
+schema, attaching it, mapping records and typed queries, refuses until a schema that fits is
+projected. The pack status shows `ATTACH_PACK_SCHEMA_TOO_LARGE`, `SCHEMA_SOURCES_TOO_LARGE` or
+`VALIDATION_BUDGET_EXCEEDED` with the bound. The same pack fails again with the same bound, so
+import a pack with a smaller schema. A pack that the import refuses stays out, and an earlier
+version of it stays in place (MEDULLA-TYPED-PACKS-R009).
+
 ## Known limitation (3.3.6): a catalog placement moves no data
 
 `CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only. For a graph
