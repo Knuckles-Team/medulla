@@ -47,8 +47,13 @@ that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
   by the age of its source synchronization.
 - A named graph projection (`gds.graph.project`) belongs to the reader that made it. Another
   caller makes its own, also under the same name. A read inside an open transaction makes none.
-- A SPARQL read leaves out the private knowledge units and the principal metadata of others, as
-  UQL, SQL and Cypher do (MEDULLA-IDENTITY-R023.3).
+- Every read leaves out the private knowledge units and the principal metadata of others, also
+  when one agent carries several principals (MEDULLA-IDENTITY-R023.3). A read by id answers for
+  such a row as for one that does not exist; `UNIT_OUT_OF_SCOPE` stands for a superseded version
+  only. A knowledge unit without a readable `owner` or `share_scope` is open to the owner of the
+  row only. Statistics, learned artefacts and skill telemetry read no private unit.
+- The engine keeps one filtered copy of a graph per principal, no longer per agent. An agent that
+  carries many principals needs more memory and more first reads.
 - A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
   `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
 

@@ -1,8 +1,8 @@
 """Everything kept in memory says for whom it is kept (MEDULLA-IDENTITY-R943).
 
 What is made from the rows a caller may see is kept under one key: `view_cache_key` of
-the read authority (the caller with its rights, its tenant and its markings), or
-`answer_cache_key`, which adds the principal. It is kept no longer than `kept_until_ms`.
+the read authority (the caller with its rights, its tenant, its markings and its
+principal). It is kept no longer than `kept_until_ms`.
 Everything else that stays in memory between requests is listed with the reason why no
 caller belongs in its key, so a new cache has to be placed here before it lands.
 """
@@ -23,7 +23,7 @@ LOCK_ONLY = re.compile(r"(?:Mutex|RwLock)<\(\)>")
 TESTS = re.compile(r"\n#\[cfg\((?:all\()?test\b[^\n]*\n(?:#\[[^\n]*\]\n)*mod \w+ \{")
 
 KEPT: dict[str, tuple[str, ...]] = {
-    "rows of one reader: view_cache_key or answer_cache_key, and the closing time": (
+    "rows of one reader: view_cache_key, and the closing time": (
         "medulla-graph-core/per_actor_cache:PerActorCache",
         "medulla-query-cache/result_cache:ResultCache",
         "medulla-h-query-read-explain-handlers/sql_read:CacheSlot",
@@ -138,10 +138,10 @@ KEPT: dict[str, tuple[str, ...]] = {
 KEYED = {
     "crates/medulla-server-api-knob-config/src/carrier.rs": "view_cache_key",
     "crates/medulla-h-query-read-explain-handlers/src/query/sql_catalog.rs": (
-        "answer_cache_key"
+        "view_cache_key"
     ),
-    "crates/medulla-h-sparql/src/rdf/sparql.rs": "answer_cache_key",
-    "crates/medulla-h-query/src/query/catalog_glossary.rs": "answer_cache_key",
+    "crates/medulla-h-sparql/src/rdf/sparql.rs": "view_cache_key",
+    "crates/medulla-h-query/src/query/catalog_glossary.rs": "view_cache_key",
     "crates/medulla-sql/src/sql/exec.rs": "view.owned_name(caller)",
     "crates/medulla-cypher/src/cypher/gds.rs": "view.owned_name(name)",
 }

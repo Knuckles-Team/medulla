@@ -1,9 +1,9 @@
 """One place decides what a request sees of a row (MEDULLA-IDENTITY-R944).
 
 `row_sight` of the read authority and the copies its `filter_view` narrows take the
-row rules, the tenant and the markings together. A direct call of the rules of the
-isolation layer knows no request, so it can hold no marking. Every place that makes
-one is named here with the reason why it is right.
+row rules, the principal, the tenant and the markings together. A direct call of the
+rules of the isolation layer knows no request, so it can hold no marking and name no
+principal. Every place that makes one is named here with the reason why it is right.
 """
 
 from __future__ import annotations
@@ -21,18 +21,16 @@ DIRECT = re.compile(
 #: The rule itself.
 RULE = "crates/medulla-isolation/"
 CLOSED = (
-    "it reads without marked rows, for a holder too: its result outlives the request"
+    "it reads without marked rows, for a holder too, and without the rows a principal "
+    "keeps to itself: its result outlives the request"
 )
 PLACES: dict[str, str] = {
     "crates/medulla-server-api-knob-config/src/carrier.rs": "the one authority",
     "crates/medulla-server-api-knob-config/src/row_sight.rs": "without an authority",
-    "crates/medulla-h-admin-content/src/knowledge_bundle.rs": CLOSED,
     "crates/medulla-h-decide-base/src/decide/stat_support.rs": CLOSED,
-    "crates/medulla-h-decide/src/decide/execution_answer.rs": CLOSED,
     "crates/medulla-h-jobs-executor-quality/src/jobs/executor_quality.rs": CLOSED,
     "crates/medulla-h-decide-base/src/decide/stat_vectors.rs": CLOSED,
     "crates/medulla-h-decide/src/decide/skill_telemetry.rs": CLOSED,
-    "crates/medulla-h-graph-ops/src/graph_ops/retrieval_feedback.rs": CLOSED,
     "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/"
     "submit_changeset.rs": CLOSED,
     "crates/medulla-h-query-read/src/query/freshness_feed.rs": "with the markings held",

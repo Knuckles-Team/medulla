@@ -647,7 +647,8 @@ impl GraphCore {
             #[cfg(feature = "security")]
             visibility_index: HashMap::new(),
             reader: String::new(),
-            kept_until_ms: None,
+            kept_until_ms: self.kept_until_ms,
+            hidden_units: self.hidden_units,
         }
     }
 
@@ -686,7 +687,8 @@ impl GraphCore {
             #[cfg(feature = "security")]
             visibility_index: self.live_visibility_index(),
             reader: String::new(),
-            kept_until_ms: None,
+            kept_until_ms: self.kept_until_ms,
+            hidden_units: self.hidden_units,
         }
     }
 
@@ -735,7 +737,8 @@ impl GraphCore {
             #[cfg(feature = "security")]
             visibility_index: self.live_visibility_index(),
             reader: String::new(),
-            kept_until_ms: None,
+            kept_until_ms: self.kept_until_ms,
+            hidden_units: self.hidden_units,
         };
         (view, version)
     }
