@@ -120,9 +120,10 @@ impl ReadyPlan {
 
 /// What the checks of a pack found that read its index and its archive and nothing stored.
 ///
-/// They cost most of an import and give the same answer whatever else is imported, so a caller
-/// can run them before it takes the lock of the tenant (MEDULLA-TYPED-PACKS-R041.5). They hold
-/// for exactly this index, archive and tenant.
+/// A caller can run them before it takes the lock of the tenant (MEDULLA-TYPED-PACKS-R041.5).
+/// They hold for exactly this index, archive and tenant. One of them asks something outside: a
+/// proof payload goes to the configured prover. Its verdict is bound to the digests of the
+/// theorem and of the toolchain, and without a verdict the justification is left out.
 pub struct CheckedPack {
     /// The violations of the index and of the vocabulary entries.
     violations: Vec<PackViolation>,

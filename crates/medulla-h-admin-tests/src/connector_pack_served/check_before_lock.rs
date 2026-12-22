@@ -12,21 +12,26 @@ use medulla_server_api::request_scope::{scope, RequestCancel};
 use medulla_types_contract::contract::ResourceId;
 
 use super::{
-    bind, build_pack, head_of, import, imported, ok, refused, tool, Response, Served, ADMIN, TENANT,
+    bind, build_pack, head_of, import, imported, ok, refused, tool, Response, Served, ServerState,
+    ADMIN, OTHER_PRINCIPAL, TENANT,
 };
 
 const CONNECTOR: &str = "pack-check-first";
 
 /// The answer of `work`, which runs while the tenant is locked until `checks` more packs were
 /// checked; `then` runs before the lock is given back.
-async fn behind_the_lock<T>(checks: u64, work: impl Future<Output = T>, then: impl FnOnce()) -> T {
+async fn behind_the_lock<T>(
+    checks: u64,
+    work: impl Future<Output = T>,
+    then: impl Future<Output = ()>,
+) -> T {
     let held = tenant_pack_lock(TENANT).await.expect("the free lock");
     let before = checked_before_lock();
     let release = async move {
         while checked_before_lock() < before + checks {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        then();
+        then.await;
         drop(held);
     };
     let both = async { tokio::join!(work, release) };
@@ -68,7 +73,7 @@ async fn a_pack_is_checked_while_its_tenant_is_locked() {
     let (left, right) = behind_the_lock(
         2,
         async { tokio::join!(import(&served, &left, None), import(&served, &right, None)) },
-        || (),
+        async {},
     )
     .await;
     assert_eq!(landed("the first pack", left).binding_revision, 1);
@@ -96,7 +101,7 @@ async fn the_same_pack_twice_at_once_commits_once() {
                 import(&served, &pack, head.clone())
             )
         },
-        || (),
+        async {},
     )
     .await;
     let (left, right) = (landed("one import", left), landed("its repeat", right));
@@ -128,7 +133,7 @@ async fn two_versions_at_once_have_one_winner() {
                 import(&served, &newest, head.clone())
             )
         },
-        || (),
+        async {},
     )
     .await;
     let (won, lost, pack) = if left.error.is_none() {
@@ -205,7 +210,7 @@ async fn two_packs_that_define_one_term_answer_as_one_after_the_other() {
                 import(&served, &packs[1], None)
             )
         },
-        || (),
+        async {},
     )
     .await;
     let at_once = [answer(left), answer(right)];
@@ -226,7 +231,7 @@ async fn an_import_cancelled_after_its_check_leaves_nothing() {
     let abandoned = behind_the_lock(
         1,
         scope(cancel.clone(), import(&served, &pack, None)),
-        || {
+        async {
             cancel.cancel();
         },
     )
@@ -234,4 +239,24 @@ async fn an_import_cancelled_after_its_check_leaves_nothing() {
     assert_eq!(refused("the abandoned import", abandoned), "CANCELLED");
     assert_eq!(stored(&served).await, before);
     assert_eq!(imported(&served, &pack, None).await.binding_revision, 1);
+}
+
+// spec: MEDULLA-TYPED-PACKS-R041.5
+#[tokio::test]
+async fn a_right_taken_after_the_check_refuses_the_import() {
+    let served = Served::new();
+    bind(&served, CONNECTOR, ADMIN).await;
+    let pack = build_pack(CONNECTOR, &[tool(CONNECTOR, "a", "Tool a.")]);
+    let before = stored(&served).await;
+    let answer = behind_the_lock(1, import(&served, &pack, None), async {
+        // The administrator is no registered identity any more.
+        served.state.write().await.isolation =
+            ServerState::test_isolation_for([OTHER_PRINCIPAL.to_string()]);
+    })
+    .await;
+    assert_eq!(
+        refused("the import without its right", answer),
+        "ACCESS_DENIED"
+    );
+    assert_eq!(stored(&served).await, before);
 }
