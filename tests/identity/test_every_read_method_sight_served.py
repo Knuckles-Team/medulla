@@ -241,6 +241,20 @@ def test_no_write_takes_a_marking_off_a_row() -> None:
         assert rows.author.nodes.properties(node)["word"] == "again"
 
 
+def test_who_may_delete_a_row_writes_it_again_without_the_marking() -> None:
+    """The way the refusal names; somebody without the marking cannot go it."""
+    with row_sight_setup() as rows:
+        node = rows.ids["marked"]
+        with pytest.raises(EngineResponseError):
+            rows.reader.nodes.remove(node)
+        assert _markings(rows.author, node) == [MARKING]
+        rows.author.nodes.remove(node)
+        rows.author.nodes.add(
+            node, {"type": rows.label, "word": "open", "_shared_scope": "org"}
+        )
+        assert rows.reader.nodes.properties(node)["word"] == "open"
+
+
 @pytest.mark.parametrize("stored", [True, False], ids=["stored", "new"])
 def test_a_marking_nobody_registered_is_refused(stored: bool) -> None:
     """It would close the row to its owner too; the refusal says where to go."""

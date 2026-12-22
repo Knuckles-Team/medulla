@@ -119,8 +119,8 @@ fn refuse_lost_markings(
     match markings_change(write, stored, key)? {
         Some((stored, written)) if !only_adds(&stored, &written) => Err(format!(
             "ACCESS_DENIED: node '{}' keeps its markings; its source takes back a marking by \
-             sending the record again without it, and any other goes when somebody who may \
-             delete the row writes it again",
+             sending the record again without it; to take off any other, delete the row and \
+             create it again without the marking",
             write.node_id()
         )),
         _ => Ok(()),
@@ -212,7 +212,12 @@ pub fn refuse_unregistered_markings(
                 .as_ref()
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|held| held.iter().any(|held| held.as_str() == Some(name)));
-            if !held && !registered(&node) && !writes.iter().any(|other| other.node_id() == node) {
+            // The last write of the same batch to that node decides, before the stored graph.
+            let known = || {
+                let last = writes.iter().rev().find(|other| other.node_id() == node);
+                last.map_or_else(|| registered(&node), |last| last.incoming().is_some())
+            };
+            if !held && !known() {
                 return Err(format!(
                     "INVALID_ARGUMENT: the marking '{name}' is not registered; register it as \
                      the node '{node}' of this graph first"
