@@ -388,6 +388,8 @@ struct BindingRun {
     service: Arc<SemanticIndexService>,
     binding: SemanticBinding,
     port: AuthorizedSqlSourceReadPort,
+    /// The graph version the pass read the source at.
+    source_version: u64,
     /// Source entity id to the entity's text at the snapshot the pass read.
     texts: HashMap<String, String>,
     embedder: Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>>,
@@ -421,9 +423,16 @@ async fn run_engine_stages(
     if runs.is_empty() {
         return outcome;
     }
+    #[cfg(any(test, feature = "test-support"))]
+    test_gate::source_read().await;
     // S1 admission: the wakeups of this graph into every binding built from it.
-    if let Err(reason) = admit_wakeups(&persistence, &target.graph, &runs).await {
-        refuse(STAGE_FAILED, &target.graph, &reason);
+    match admit_wakeups(&persistence, &target.graph, &runs).await {
+        Ok(true) => {}
+        // A commit landed after the source was read: the next pass reads it.
+        Ok(false) => {
+            let _ = retry_empty_source(wake);
+        }
+        Err(reason) => refuse(STAGE_FAILED, &target.graph, &reason),
     }
     // An admission can move a live head to the next generation at the observed revision
     // (MEDULLA-FEDERATED-QUERY-R756.2); the head the stages run under is the one now durable.
@@ -601,6 +610,7 @@ async fn prepare_binding(
             )
         })
         .collect();
+    let source_version = snapshot.graph_version;
     let port = AuthorizedSqlSourceReadPort::new(
         persist_dir.to_path_buf(),
         authority,
@@ -611,6 +621,7 @@ async fn prepare_binding(
         service,
         binding,
         port,
+        source_version,
         texts,
         embedder,
     }))
@@ -660,12 +671,14 @@ async fn read_snapshot(
 
 /// Claim the graph's source-dirty wakeups and admit each into every binding of the graph, a page
 /// at a time, then acknowledge it. A failure releases the wakeup and everything after it, so the
-/// outbox order the acknowledgements rely on is never skipped.
+/// outbox order the acknowledgements rely on is never skipped. A wakeup of a commit the pass did
+/// not read is released the same way, because admitting it would index the rows before that
+/// commit and lose the edit. Returns whether every claimed wakeup was admitted.
 async fn admit_wakeups(
     persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     graph: &str,
     runs: &[BindingRun],
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let fname = medulla_kernel::persist::sanitize(graph);
     persistence
         .subscribe_mutation_outbox(
@@ -683,8 +696,19 @@ async fn admit_wakeups(
     let claimed = persistence
         .claim_mutation_outbox(&fname, ENGINE_SEMANTIC_DIRTY_CONSUMER, &mut budget)
         .await?;
+    let source_version = runs.iter().map(|run| run.source_version).min().unwrap_or(0);
     let mut leases = claimed.claims.into_iter();
     while let Some(lease) = leases.next() {
+        if !source_holds(
+            source_version,
+            lease.record.committed_version.graph_target(),
+        ) {
+            persistence.release_mutation_outbox(&fname, &lease).await?;
+            for rest in leases {
+                persistence.release_mutation_outbox(&fname, &rest).await?;
+            }
+            return Ok(false);
+        }
         let admitted = admit_record(&lease, runs).await;
         match admitted {
             Ok(()) => {
@@ -701,7 +725,12 @@ async fn admit_wakeups(
             }
         }
     }
-    Ok(())
+    Ok(true)
+}
+
+/// Whether a source read at `source_version` holds the commit that made `committed`.
+fn source_holds(source_version: u64, committed: Option<u64>) -> bool {
+    committed.is_none_or(|committed| committed <= source_version)
 }
 
 async fn admit_record(lease: &MutationOutboxLease, runs: &[BindingRun]) -> Result<(), String> {
@@ -725,6 +754,34 @@ async fn admit_record(lease: &MutationOutboxLease, runs: &[BindingRun]) -> Resul
         }
     }
     Ok(())
+}
+
+/// Holds one pass between its read of the source and its claim of the wakeups, so a test can
+/// commit in that gap.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_gate {
+    use std::sync::{Mutex, PoisonError};
+    use tokio::sync::oneshot;
+
+    type Gate = (oneshot::Sender<()>, oneshot::Receiver<()>);
+    static GATE: Mutex<Option<Gate>> = Mutex::new(None);
+
+    /// Hold the next pass that has read its source: the receiver resolves when it is held, and
+    /// the pass goes on when the sender sends or is dropped.
+    pub fn hold_next_pass() -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (held, is_held) = oneshot::channel();
+        let (go_on, may_go_on) = oneshot::channel();
+        *GATE.lock().unwrap_or_else(PoisonError::into_inner) = Some((held, may_go_on));
+        (is_held, go_on)
+    }
+
+    pub(super) async fn source_read() {
+        let gate = GATE.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some((held, may_go_on)) = gate {
+            let _ = held.send(());
+            let _ = may_go_on.await;
+        }
+    }
 }
 
 /// The outcome of one round over the three queue classes.
@@ -1193,6 +1250,15 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R756.2
+    #[test]
+    fn a_wakeup_newer_than_the_source_read_is_not_admitted() {
+        assert!(super::source_holds(7, Some(6)));
+        assert!(super::source_holds(7, Some(7)));
+        assert!(!super::source_holds(7, Some(8)));
+        assert!(super::source_holds(7, None));
+    }
 
     /// Run `items` through `fan_out` at `cap`, recording the most that ran at once; returns the
     /// outputs of the items that ran, the items deferred and that peak.
