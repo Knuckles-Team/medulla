@@ -20,6 +20,8 @@ impl KernelMetrics {
     pub fn query_log_unparsed(&self, _count: u64) {}
     pub fn qos_admitted(&self, _class: &str) {}
     pub fn qos_shed(&self, _class: &str, _reason: &str) {}
+    pub fn whole_image_write(&self, _reason: &str) {}
+    pub fn stored_image_write(&self, _reason: &str) {}
     pub fn write_conflict(&self, _strategy: &str, _winner: &str) {}
     pub fn qos_dispatch_finished(&self, _class: &str, _seconds: f64) {}
     pub fn graph_op(&self, _graph: &str) {}

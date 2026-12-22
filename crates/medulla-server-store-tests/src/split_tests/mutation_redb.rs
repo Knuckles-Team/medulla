@@ -1517,6 +1517,60 @@ async fn the_small_image_and_the_whole_image_answer_alike() {
     assert!(whole.core.whole_copies() > small.core.whole_copies() + 100);
 }
 
+/// MEDULLA-DURABLE-KERNEL-R064.5: a write on a graph that is whole in memory at the stored version
+/// reads no rows back from the store. A graph that is not certain to be the stored one is read
+/// from the store, and a row that only memory holds is not committed with the write.
+#[cfg(all(feature = "redb", feature = "metrics"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_takes_its_base_from_memory_only_when_that_is_the_stored_graph() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let reads = |reason: &str| {
+        let series = format!("medulla_stored_image_writes_total{{reason=\"{reason}\"}} ");
+        let rendered = medulla_kernel::metrics::process().render();
+        rendered
+            .lines()
+            .find_map(|line| line.strip_prefix(&series)?.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let add = |node: &str| Method::AddNode {
+        node_id: node.to_string(),
+        properties_msgpack: packed(serde_json::json!({"type": "Seed"})),
+    };
+    let graph = WrittenGraph::open("base-from-memory", true);
+    let before = (reads("incomplete"), reads("version"));
+    for node in ["a", "b"] {
+        graph.write(add(node)).await.expect("add a node");
+    }
+    let edge = Method::AddEdge {
+        source_id: "a".to_string(),
+        target_id: "b".to_string(),
+        properties_msgpack: packed(serde_json::json!({"type": "next"})),
+    };
+    graph.write(edge).await.expect("add an edge");
+    assert_eq!((reads("incomplete"), reads("version")), before);
+    let [memory, stored] = graph.rows().await;
+    assert_eq!(memory, stored);
+
+    graph
+        .core
+        .add_node("only-in-memory".to_string(), packed(serde_json::json!({})));
+    let _ = graph.write(add("c")).await;
+    assert_eq!(reads("version"), before.1 + 1);
+    let fname = medulla_kernel::persist::sanitize(WrittenGraph::NAME);
+    let stored = |node: &'static str| graph.persistence.read_node(&fname, node);
+    assert!(stored("c").await.expect("read the store").is_some());
+    assert!(stored("only-in-memory")
+        .await
+        .expect("read the store")
+        .is_none());
+
+    let unsure = WrittenGraph::open("base-from-store", false);
+    for node in ["a", "b"] {
+        unsure.write(add(node)).await.expect("add a node");
+    }
+    assert!(reads("incomplete") > before.0);
+}
+
 /// MEDULLA-DURABLE-KERNEL-R064.4: also for persons, on rows that are private to one of them or
 /// that carry a marking nobody here holds, and on a graph that was taken out of memory and loaded
 /// again, the small image and the whole image give the same answers, rows and change records.
