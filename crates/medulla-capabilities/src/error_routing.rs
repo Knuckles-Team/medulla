@@ -385,6 +385,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // MEDULLA-FEDERATED-QUERY-R740.5: the delete of a named graph that does not exist.
+            "GRAPH_NOT_FOUND",
+            // MEDULLA-FEDERATED-QUERY-R749.1: an update of a graph its caller may not write.
+            "SPARQL_UPDATE_FORBIDDEN",
             // MEDULLA-FEDERATED-QUERY-R707.4: a `LOAD` the shared outbound guard refuses;
             // the guard's own text rides as the refusal's detail.
             "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
@@ -2935,7 +2939,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // reason that would let a caller tell the signer ids apart (NE-065).
     ("RegisterIdentity", &["SIGNER_TRUST_DENIED"]),
     ("RbacAdmin", &["RBAC_STALE_REVISION"]),
-    ("Identity", &["RBAC_STALE_REVISION"]),
+    (
+        "Identity",
+        &["MODE_TRANSITION_FORBIDDEN", "RBAC_STALE_REVISION"],
+    ),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a
     // store-managed principal in a plan meets the managed fence, and the three ownership
     // refusals are its own.
