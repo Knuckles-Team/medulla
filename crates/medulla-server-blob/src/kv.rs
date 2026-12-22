@@ -615,6 +615,19 @@ pub async fn try_handle(
     if !is_kv_method(&method) {
         return Err(method);
     }
+    // MEDULLA-DURABLE-KERNEL-R925: `handle` reads the namespace version and commits without
+    // an await, so the lane covers both and a cancelled request cannot leave it half done.
+    let _lane = if medulla_capabilities::policy(&method).mutates {
+        Some(
+            medulla_server_api_knob_config::routed_write_coalescer::lock_native_writes(
+                "kv",
+                authority.tenant_scope(),
+            )
+            .await,
+        )
+    } else {
+        None
+    };
     let call = dispatch_handlers::KvCall {
         req_id,
         store: &store,

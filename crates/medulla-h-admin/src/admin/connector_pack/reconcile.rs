@@ -132,6 +132,11 @@ pub(super) async fn reconcile_locked(
         .ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
     let authority =
         medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_native_writes(
+        "blob-cas",
+        authority.tenant_scope(),
+    )
+    .await;
     let (batch, now_ms) = medulla_server_ops::api::ingest::compile_blob_batch(
         blob.store.as_ref(),
         req_id,
@@ -140,6 +145,7 @@ pub(super) async fn reconcile_locked(
     )?;
     let tenant_id = verified.tenant().to_string();
     tokio::task::spawn_blocking(move || {
+        let _lane = lane;
         let held = store.connector_pack_held_bodies(&tenant_id)?;
         let request = live_holders(&tenant_id, &held)?;
         let stats = blob
