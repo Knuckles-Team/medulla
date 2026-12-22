@@ -846,6 +846,19 @@ fn name_first_violation(
     rejection
 }
 
+/// The wire refusal of a SPARQL update (MEDULLA-UNIFIED-DATA-PLANE-R794.3). A refusal of the
+/// integrity guard leads with the declared SHACL-violation code, also when the guard's own text
+/// names a narrower one; every other failure keeps its text.
+pub fn update_refusal(error: medulla_rdf::update::UpdateError) -> String {
+    match error {
+        medulla_rdf::update::UpdateError::Rejected(rejection) => format!(
+            "{}: ApplyMutation rejected: {rejection}",
+            medulla_types_contract::contract::ServerErrorCode::ShaclViolation.as_str()
+        ),
+        failed => failed.to_string(),
+    }
+}
+
 /// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
