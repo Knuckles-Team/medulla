@@ -463,6 +463,19 @@ async fn dispatch_request_method_inner(
             ControlFlow::Break(response) => return response,
             ControlFlow::Continue(method) => method,
         };
+        // MEDULLA-DURABLE-KERNEL-R086.12: a read, and an administrative call on one graph, wait
+        // here; a write has waited at the request boundary.
+        #[cfg(feature = "redb")]
+        if !authority.state_machine_authorized() {
+            medulla_server_graph::dispatch::graph_pipeline::wait_for_own_graph(
+                state,
+                &req.graph,
+                req.agent_id.as_deref(),
+                verified_context.tenant(),
+                &method,
+            )
+            .await;
+        }
         dispatch_boxed(dispatch_graph_op(
             state,
             &req.graph,

@@ -26,6 +26,10 @@ and the store has every row. The next request opens it again.
   server logs one warning. Add memory or divide the data over several graphs.
 - `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
+- A call on a graph that is not in memory opens it and waits up to 5 seconds for it. Only a graph
+  that needs longer is refused with `PARTIAL_MATERIALIZATION`; the detail then carries
+  `retry_after_ms`. At most a quarter of the in-flight slots wait at the same time; further calls get
+  the code at once.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
   itself, until its own time limit or for 30 seconds; an earlier client raises the error, and the
@@ -1045,6 +1049,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   copy is judged by its properties and not by its name. A refusal names the property that is missing.
 - **A backup and a move of a graph between shards no longer run together.** The one that starts second
   is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
+- **A move of a graph that was cut off can be finished.** When the server stopped after the graph got
+  its new shard and before its last step, the graph refused every write with `STALE_FENCE`, and the
+  same move again did nothing. The same move again now finishes it.
 - **After a restore every client must read again before it writes.** A version a client read before the
   restore can exist again with other content. The server does not check this.
 - **The server refuses node and edge properties that it could not read back.** The write is refused

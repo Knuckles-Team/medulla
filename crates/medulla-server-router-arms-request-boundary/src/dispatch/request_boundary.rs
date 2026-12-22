@@ -292,12 +292,23 @@ async fn stamp_work_item_actor(
     Ok(())
 }
 
+/// Whether a method writes rows of the graph its request names. The administrative methods create,
+/// delete or move graphs and answer without loading one.
+#[cfg(feature = "redb")]
+fn writes_its_graph(policy: &medulla_capabilities::MethodPolicy) -> bool {
+    policy.mutates
+        && policy.durability_domain == medulla_capabilities::DurabilityDomain::GraphRedb
+        && !policy.authz_action.starts_with("graph:admin")
+        && !policy.authz_action.starts_with("admin:")
+}
+
 pub async fn dispatch_preamble_checks(
     state: &Arc<RwLock<ServerState>>,
     mut req: Request,
     verified_context: &VerifiedRequestContext,
     state_machine_authorized: bool,
 ) -> Result<(Request, DispatchAuthority), Box<Response>> {
+    medulla_server_api::opening_wait::enter_boundary();
     // EH-404: who acts on an elevation comes from the verified context, never
     // the body, and is fixed here -- before consensus routing -- so a replica
     // applies exactly the actor this boundary authorized.
@@ -363,6 +374,20 @@ pub async fn dispatch_preamble_checks(
     // replicated command never carries one.
     #[cfg(feature = "security")]
     stamp_identity_request(state, &mut req, verified_context, state_machine_authorized).await?;
+
+    // MEDULLA-DURABLE-KERNEL-R086.12: a write waits for its graph here, before the first step
+    // that reads the graph, takes a lane or proposes a command.
+    #[cfg(feature = "redb")]
+    if !state_machine_authorized && writes_its_graph(&method_policy) {
+        medulla_server_graph::dispatch::graph_pipeline::wait_for_own_graph(
+            state,
+            &req.graph,
+            req.agent_id.as_deref(),
+            verified_context.tenant(),
+            &req.method,
+        )
+        .await;
+    }
 
     // A client change-envelope draft becomes its governed envelope here, after
     // authorization and before material preflight, consensus and dispatch.

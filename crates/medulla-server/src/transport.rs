@@ -29,6 +29,7 @@ use super::ServerState;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api::opening_wait::{self, OpeningWait};
 use medulla_server_api::request_scope::{self, RequestCancel};
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 
@@ -509,6 +510,7 @@ async fn dispatch_reserved_request(
     reservation: DispatchReservation,
     limits: ConnectionLimits,
     peer_gone: RequestCancel,
+    waiting_places: Arc<Semaphore>,
 ) {
     let dispatch_start = std::time::Instant::now();
     let qos_class = reservation.qos.permit.as_ref().map(|permit| permit.class());
@@ -521,8 +523,21 @@ async fn dispatch_reserved_request(
             &state, req,
         )),
     };
-    let response =
-        dispatch_within_deadline(boxed, limits.dispatch_deadline, req_id, &peer_gone).await;
+    // A call on the reserved read lane never waits for its graph: the lane is small.
+    let wait = reservation.global.as_ref().map(|_| {
+        OpeningWait::new(
+            limits.dispatch_deadline,
+            waiting_places,
+            medulla_observe::lifecycle::global().clone(),
+        )
+    });
+    let response = dispatch_within_deadline(
+        opening_wait::scope(wait, boxed),
+        limits.dispatch_deadline,
+        req_id,
+        &peer_gone,
+    )
+    .await;
     if let Some(class) = qos_class {
         medulla_kernel::metrics::process()
             .qos_dispatch_finished(class.label(), dispatch_start.elapsed().as_secs_f64());
@@ -573,6 +588,7 @@ where
     let limits = ConnectionLimits::configured();
     let conn_limit = per_connection_inflight_limit();
     let work = ConnectionWork::new(conn_limit);
+    let waiting_places = Arc::new(Semaphore::new(conn_limit / 4));
     let (mut reader, writer) = tokio::io::split(stream);
     let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(conn_limit + 64);
     let writer = tokio::spawn(write_responses(writer, rx, limits.io_timeout));
@@ -605,6 +621,7 @@ where
             reservation,
             limits,
             peer_gone.clone(),
+            waiting_places.clone(),
         ));
         if is_shutdown {
             break;
