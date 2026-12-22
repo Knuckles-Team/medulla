@@ -282,7 +282,13 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
         for way, read in ways.items():
             for _ in range(2):
                 assert unit in _text(read(owner)), way
-                assert unit not in _text(read(other)), way
+                try:
+                    answer = _text(read(other))
+                except EngineResponseError as refused:
+                    # SQL knows no column that no row of the reader has.
+                    assert "No field named" in str(refused), way
+                    continue
+                assert unit not in answer, way
     finally:
         for node in (unit, near):
             system.nodes.remove(node)

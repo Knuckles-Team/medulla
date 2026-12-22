@@ -18,7 +18,7 @@ use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, MARKINGS_KEY,
     SOURCE_ACCESS_MARKINGS_KEY,
 };
-use medulla_graph_core::row_markings::withheld_by_markings;
+use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
@@ -694,7 +694,11 @@ impl<'a> RowReader<'a> {
         let held = self
             .held
             .get_or_init(|| markings_of_scopes(self.writer.scopes));
-        withheld_by_markings(stored, held).is_some() && !self.writer.follows_the_source(stored)
+        // A text piece has the markings of its document.
+        let document =
+            piece_of(stored).and_then(|piece| self.core.get_node_properties(piece.document_id()?));
+        let judged = document.as_deref().unwrap_or(stored);
+        missing_markings(judged, held).is_some() && !self.writer.follows_the_source(judged)
     }
 
     /// What the source of the row says about the writer; `None` for a row no source governs. The
@@ -1312,6 +1316,8 @@ pub struct CallerRows<'a> {
     /// The copy the statement runs on; the image itself for `System`.
     seen: Arc<GraphCore>,
     before: Option<GraphSnapshot>,
+    /// The reader whose kept stored-query results the statement answers from and replaces.
+    results_of: Option<String>,
     cleared: AtomicBool,
     /// The records the integrity guard wrote for this statement outside its rows.
     log: Mutex<Vec<Vec<u8>>>,
@@ -1326,6 +1332,18 @@ impl<'a> CallerRows<'a> {
         graph: &GraphCore,
         image: Arc<GraphCore>,
     ) -> Result<Self, String> {
+        Self::open_with_results(caller, keys, graph, image, None)
+    }
+
+    /// [`Self::open`] for the call of a stored query: it also holds the results kept for
+    /// `results_of`, which no read shows, not even one of that reader.
+    pub fn open_with_results(
+        caller: StatementCaller<'a>,
+        keys: AccessKeys,
+        graph: &GraphCore,
+        image: Arc<GraphCore>,
+        results_of: Option<String>,
+    ) -> Result<Self, String> {
         let (seen, before) = match caller {
             StatementCaller::System => (Arc::clone(&image), None),
             StatementCaller::Verified {
@@ -1333,7 +1351,13 @@ impl<'a> CallerRows<'a> {
                 graph: name,
                 ..
             } => {
-                let hidden = authority.hidden_rows(graph, name);
+                let mut hidden = authority.hidden_rows(graph, name);
+                if let Some(reader) = &results_of {
+                    hidden.retain(|id| {
+                        let stored = image.get_node_properties(id).unwrap_or_default();
+                        !is_result_of(reader, id, &stored)
+                    });
+                }
                 let seen = Arc::new(GraphCore::from_snapshot(image.snapshot(), image.version())?);
                 hide(&seen, &hidden)?;
                 let before = seen.snapshot();
@@ -1346,6 +1370,7 @@ impl<'a> CallerRows<'a> {
             image,
             seen,
             before,
+            results_of,
             cleared: AtomicBool::new(false),
             log: Mutex::new(Vec::new()),
         })
@@ -1437,6 +1462,7 @@ impl<'a> CallerRows<'a> {
             image: &self.image,
             seen: &self.seen,
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
+            results_of: self.results_of.as_deref(),
             cleared,
             empty: GraphCore::new(),
         };
@@ -1479,6 +1505,18 @@ fn hide(seen: &GraphCore, hidden: &HashSet<String>) -> Result<(), String> {
     seen.replace_ledger_suffix(ledger, &[])
 }
 
+/// The start of the id of every kept stored-query result; the rest is
+/// `<name>:<version>:<reader>:<arguments>`.
+pub const RESULT_ID_PREFIX: &str = "stored_query_result:";
+
+/// Whether the row is a result the engine keeps for `reader`. Whoever else writes a row is named
+/// in it as its owner, so a row with an owner is none, whatever its id says.
+fn is_result_of(reader: &str, id: &str, stored: &[u8]) -> bool {
+    id.starts_with(RESULT_ID_PREFIX)
+        && id.rsplit(':').nth(1) == Some(reader)
+        && !names_an_owner(stored)
+}
+
 fn is_marker(id: &str, graph: &str) -> bool {
     id.strip_prefix(GRAPH_MARKER_PREFIX) == Some(graph)
 }
@@ -1511,6 +1549,7 @@ struct RowJudge<'a> {
     /// The rows as the statement left them.
     seen: &'a GraphCore,
     seen_before: HashSet<&'a str>,
+    results_of: Option<&'a str>,
     cleared: bool,
     /// The graph after a clear: a new row is judged against it.
     empty: GraphCore,
@@ -1660,6 +1699,13 @@ impl RowJudge<'_> {
                 return Ok(None);
             }
             return Err(absent(id));
+        }
+        if self.results_of.is_some_and(|reader| {
+            let stored = self.image.get_node_properties(id);
+            is_result_of(reader, id, blob)
+                && stored.is_none_or(|stored| is_result_of(reader, id, &stored))
+        }) {
+            return Ok(Some(blob.to_vec()));
         }
         let blob = if self.image.has_node(id) {
             let stored = self.image.get_node_properties(id).unwrap_or_default();
@@ -1813,6 +1859,47 @@ mod tests {
     }
 
     // spec: MEDULLA-IDENTITY-R760.9
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_stored_query_call_holds_the_results_kept_for_its_reader_only() {
+        let bob = authority("bob");
+        let reader = bob.result_reader();
+        let own = format!("{RESULT_ID_PREFIX}q:1:{reader}:args");
+        let other = format!(
+            "{RESULT_ID_PREFIX}q:1:{}:args",
+            authority("eve").result_reader()
+        );
+        let planted = format!("{RESULT_ID_PREFIX}q:2:{reader}:args");
+        let image = image();
+        image.add_node(own.clone(), blob(json!({"tenant": "acme", "n": 1})));
+        image.add_node(other.clone(), blob(json!({"tenant": "acme", "n": 1})));
+        image.add_node(
+            planted.clone(),
+            blob(json!({"tenant": "acme", "_owner_id": "eve"})),
+        );
+        let open = |results_of: Option<String>| {
+            CallerRows::open_with_results(
+                StatementCaller::Verified {
+                    authority: &bob,
+                    graph: "g",
+                    graph_owner: None,
+                },
+                AccessKeys::Judged,
+                &image,
+                Arc::new(GraphCore::from_snapshot(image.snapshot(), image.version()).unwrap()),
+                results_of,
+            )
+            .unwrap()
+        };
+        assert!(!open(None).core().has_node(&own));
+        let call = open(Some(reader));
+        assert!(call.core().has_node(&own));
+        assert!(!call.core().has_node(&other) && !call.core().has_node(&planted));
+        call.core()
+            .add_node(own.clone(), blob(json!({"tenant": "acme", "n": 2})));
+        assert_eq!(row(&call.settle().unwrap(), &own)["n"], 2);
+    }
+
     #[test]
     fn a_change_of_an_unreadable_row_answers_like_an_absent_one() {
         let (bob, core) = (authority("bob"), image());

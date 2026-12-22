@@ -498,6 +498,19 @@ A source group opens the records of the identity that sent the group, and every 
 identity is `System`. A connector that sends its groups under another identity than its records
 sends both under one identity, or the groups as `System`.
 
+A piece of a document's text is read by whoever reads the document in full, at the version the piece
+was cut from, and by nobody else; `System` is not exempt. Pieces stored by an earlier version are
+closed until their source sends the document again. The outgoing change feed carries no text of a
+piece. A record sent again with other readers takes them at once, also at an unchanged row version.
+(MEDULLA-IDENTITY-R944, MEDULLA-INGEST-WORKER-R901.2)
+
+Whoever sends a source group first under a connector holds it. The group of another identity under
+the same connector and id is refused; send both under one identity, or as `System`.
+
+GraphQL leaves out a type, a field or a relationship whose name it cannot express, such as an IRI,
+and serves the rest of the graph. Whoever holds the markings of a row changes and removes it by id.
+An ordinary identity writes its own `Preference`, `ClientMetadata` and `InteractionNetwork` records.
+
 A derived text or page of a document is sent by the identity that brought the document in, or by
 `System`. Source groups are written by an ingest only (MEDULLA-IDENTITY-R944).
 

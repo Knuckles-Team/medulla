@@ -51,15 +51,38 @@ impl RowVersionMember {
 pub struct HeldRowVersion {
     pub version: u64,
     pub evidence_digest: String,
+    /// The access the record holds now, in the order of [`ACCESS_PROPERTIES`].
+    pub access: [serde_json::Value; 4],
 }
 
+/// The properties that say who reads a record.
+const ACCESS_PROPERTIES: [&str; 4] = [
+    "source_access_public",
+    "source_access_read_roles",
+    "source_access_markings",
+    "source_classification",
+];
+
 impl HeldRowVersion {
+    /// Whether a source that sends the access `sent` changes who reads the record. It holds then,
+    /// also for a row whose version is the same.
+    pub fn access_differs(&self, sent: &[(&'static str, serde_json::Value)]) -> bool {
+        ACCESS_PROPERTIES
+            .iter()
+            .zip(&self.access)
+            .any(|(key, held)| {
+                sent.iter()
+                    .any(|(name, value)| name == key && value != held)
+            })
+    }
+
     /// The held row version of a record node's properties, or `None` when it holds none.
     pub fn of_properties(properties: &serde_json::Value) -> Option<Self> {
         let held = properties.get(ROW_VERSION_PROPERTY)?;
         Some(Self {
             version: held.get("version")?.as_u64()?,
             evidence_digest: held.get("evidence_digest")?.as_str()?.to_string(),
+            access: ACCESS_PROPERTIES.map(|key| properties.get(key).cloned().unwrap_or_default()),
         })
     }
 }
@@ -92,6 +115,19 @@ pub enum RowVersionOutcome {
     Supersedes(RowVersionWrite),
     /// The version is the held one: the record writes nothing.
     Replay,
+}
+
+impl RowVersionOutcome {
+    /// The outcome as one that replaces the evidence of `held`.
+    pub fn superseding(self, held: Option<&HeldRowVersion>) -> Self {
+        match (self, held) {
+            (Self::First(mut write), Some(held)) => {
+                write.superseded_digest = Some(held.evidence_digest.clone());
+                Self::Supersedes(write)
+            }
+            (other, _) => other,
+        }
+    }
 }
 
 fn table_ref(ids: &RowVersionIds<'_>, table: &str) -> Result<String, IngestRefusal> {
@@ -265,10 +301,30 @@ mod tests {
 
     // spec: MEDULLA-INGEST-WORKER-R901.2
     #[test]
+    fn a_held_record_tells_whether_the_sent_access_differs() {
+        let held = HeldRowVersion::of_properties(&serde_json::json!({
+            ROW_VERSION_PROPERTY: {"version": 1, "evidence_digest": "55"},
+            "source_access_public": false,
+            "source_access_read_roles": ["a"],
+        }))
+        .unwrap();
+        let sent = |readers: &[&str]| {
+            [
+                ("source_access_public", serde_json::json!(false)),
+                ("source_access_read_roles", serde_json::json!(readers)),
+            ]
+        };
+        assert!(!held.access_differs(&sent(&["a"])) && !held.access_differs(&[]));
+        assert!(held.access_differs(&sent(&["b"])) && held.access_differs(&sent(&[])));
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R901.2
+    #[test]
     fn invalid_versions_and_tables_are_refused() {
         let held = HeldRowVersion {
             version: 5,
             evidence_digest: "33".repeat(32),
+            access: Default::default(),
         };
         let digest = "44".repeat(32);
         for version in [

@@ -148,7 +148,8 @@ KEYED = {
     ),
     "crates/medulla-h-sparql/src/rdf/sparql.rs": "view_cache_key",
     "crates/medulla-h-query/src/query/catalog_glossary.rs": "view_cache_key",
-    "crates/medulla-h-query/src/query/stored_query.rs": "view_cache_key",
+    # The digest of the key, which names the reader in the id of a kept result.
+    "crates/medulla-h-query/src/query/stored_query.rs": "result_reader",
     "crates/medulla-sql/src/sql/exec.rs": "view.owned_name(caller)",
     "crates/medulla-cypher/src/cypher/gds.rs": "view.owned_name(name)",
 }

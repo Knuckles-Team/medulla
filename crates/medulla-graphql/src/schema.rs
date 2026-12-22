@@ -9,6 +9,9 @@
 //!   * each distinct outgoing-edge relationship type from a node of that type → an
 //!     OBJECT FIELD whose target is the connected node type (a `[Type]` traversal).
 //!
+//! A label, a property key or a relationship GraphQL has no name for (an IRI, a reserved type)
+//! is left out: the other types of the graph are served without it.
+//!
 //! The schema is descriptive (used for `to_sdl` introspection + validating a query's
 //! root type exists); the RESOLVER (`crate::resolver`) does the actual scan/traversal.
 
@@ -119,11 +122,12 @@ fn register_node_type(
         .as_object()
         .ok_or_else(|| format!("GraphQL schema: node `{id}` properties must be an object"))?;
     for label in node_labels(&val)? {
-        validate_type_name(&label)?;
+        if validate_type_name(&label).is_err() {
+            continue;
+        }
         let t = types.entry(label).or_default();
         for (k, _) in obj {
-            if !is_label_key(k) {
-                validate_field_name(k)?;
+            if !is_label_key(k) && validate_field_name(k).is_ok() {
                 t.scalar_fields.insert(k.clone());
             }
         }
@@ -158,11 +162,14 @@ fn register_edge_fields(
         let rel = relationship_name(edge)?.ok_or_else(|| {
             format!("GraphQL schema: edge `{source}` -> `{target}` has no relationship name")
         })?;
-        validate_field_name(rel)?;
+        if validate_field_name(rel).is_err() {
+            continue;
+        }
         for label in &src_labels {
-            let t = types.get_mut(label).ok_or_else(|| {
-                format!("GraphQL schema: source type `{label}` was not registered")
-            })?;
+            // A label without a GraphQL name has no type.
+            let Some(t) = types.get_mut(label) else {
+                continue;
+            };
             if t.scalar_fields.contains(rel) {
                 return Err(format!(
                     "GraphQL schema: type `{label}` defines `{rel}` as both a scalar and an edge field"
@@ -315,18 +322,34 @@ mod tests {
     }
 
     #[test]
-    fn schema_rejects_reserved_and_invalid_names() {
-        let reserved = GraphCore::new();
-        reserved.add_node("reserved".into(), encoded(json!({"type": "Query"})));
-        assert!(Schema::from_view(&reserved.analysis_snapshot()).is_err());
-
-        let invalid = GraphCore::new();
-        invalid.add_node(
-            "invalid".into(),
-            encoded(json!({"type": "Person", "bad-name": "value"})),
+    fn schema_leaves_out_reserved_and_invalid_names() {
+        let core = GraphCore::new();
+        core.add_node("reserved".into(), encoded(json!({"type": "Query"})));
+        core.add_node(
+            "iri".into(),
+            encoded(json!({"type": "https://example.org/core#Term", "name": "t"})),
         );
-        assert!(Schema::from_view(&invalid.analysis_snapshot()).is_err());
+        core.add_node(
+            "person".into(),
+            encoded(json!({"type": "Person", "bad-name": "value", "name": "p"})),
+        );
+        for (from, to, relationship) in [
+            ("person", "iri", "https://example.org/core#about"),
+            ("person", "iri", "ABOUT"),
+            ("iri", "person", "ABOUT"),
+        ] {
+            let edge = encoded(json!({"relationship": relationship}));
+            core.add_edge(from.into(), to.into(), edge).unwrap();
+        }
+        let schema = Schema::from_view(&core.analysis_snapshot()).unwrap();
+        assert_eq!(schema.types.keys().collect::<Vec<_>>(), ["Person"]);
+        let named = |name: &str| BTreeSet::from([name.to_string()]);
+        assert_eq!(schema.types["Person"].scalar_fields, named("name"));
+        assert_eq!(schema.types["Person"].edge_fields, named("ABOUT"));
+    }
 
+    #[test]
+    fn schema_rejects_contradictory_labels() {
         let contradictory_labels = GraphCore::new();
         contradictory_labels.add_node(
             "contradictory".into(),
