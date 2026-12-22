@@ -86,6 +86,10 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                     [1_u8; 32],
                 ))
                 .expect("a fixture batch reseals its envelope over its final body");
+            // Admitted, so the lane rules alone refuse the image.
+            batch.mark_record_writes(
+                medulla_mutation_types::governance_record::RecordWrites::Admitted,
+            );
             batch
         };
 
