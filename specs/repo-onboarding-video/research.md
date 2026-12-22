@@ -3,7 +3,7 @@
 ## Grounding
 
 - Existing row: none -- this is a new family; the nearest neighbours are the privacy surfaces of `MEDULLA-CONTRACT-R003` (the suite that will scan these two files) and the renderer of `PIPE-PAGES-R068` (pipelines, the only owner of encoding).
-- Caller: `.github/workflows/pages.yml:27` (the `uses: Knuckles-Team/pipelines/.github/workflows/pages_pipeline.yml@main` call whose `with:` block gains `repo_video_enabled: true`).
+- Caller: `.github/workflows/pages.yml:27` (the `uses: Knuckles-Team/pipelines/.github/workflows/pages_pipeline.yml@main` call, which passes `content_source` only).
 
 ## Assumptions
 

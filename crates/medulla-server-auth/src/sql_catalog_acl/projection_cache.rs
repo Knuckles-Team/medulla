@@ -4,8 +4,9 @@
 //! see at the committed state it reads. Building one copies every selectable table, so it is
 //! built once per [`ProjectionKey`] and shared by every read at that key: the key holds
 //! everything that decides what the projection contains, so a shared projection shows each
-//! reader exactly what a private one would. A commit moves the key, the next read builds a
-//! new projection, and that one replaces the older projections of the same caller.
+//! reader exactly what a private one would. A commit moves the key, and the next read replaces
+//! the caller's older projections: after a commit that changed only rows it advances the
+//! resident one by those rows (`advance_projection`), after any other commit it builds a new one.
 //!
 //! The key is: the persistence directory and the caller's visibility (tenant, actor,
 //! ownership, admin and scope claims, identity actor), the tenant store's
@@ -44,6 +45,19 @@ impl ProjectionKey {
     fn same_family(&self, other: &Self) -> bool {
         self.persist_dir == other.persist_dir && self.visibility == other.visibility
     }
+
+    /// Whether only the tenant store's committed state differs: the same caller under the same
+    /// grants and identities, so rows are all that can separate the two projections.
+    fn differs_by_commits(&self, other: &Self) -> bool {
+        self.same_family(other)
+            && self.acl_version == other.acl_version
+            && self.identity_generation == other.identity_generation
+    }
+
+    /// The SQL source epoch the projection was taken at.
+    fn source_epoch(&self) -> u64 {
+        self.version.1
+    }
 }
 
 /// What the shared base projections of one engine have cost so far.
@@ -51,9 +65,12 @@ impl ProjectionKey {
 pub struct ProjectionCacheStats {
     /// Reads that took a resident base projection.
     pub reuses: u64,
-    /// Base projections built (a first read, or the first after a commit, an identity write
-    /// or an eviction).
+    /// Base projections made for a new key (a first read, or the first after a commit, an
+    /// identity write or an eviction).
     pub builds: u64,
+    /// The `builds` that advanced the caller's previous projection by the rows committed since
+    /// it was taken, instead of copying every table.
+    pub advances: u64,
     /// Reads that could not layer their narrowed table over a copy of the base and built a
     /// projection of their own (see `project_read_store`). Zero unless a relation depends on
     /// the narrowed table: a foreign key from another table, or a property graph over it.
@@ -107,16 +124,18 @@ pub(super) fn note_fallback_build(persist_dir: &Path) {
 }
 
 /// The base projection for `authority` at the present committed state: the resident one when
-/// its key is unchanged, else the one `build` makes.
+/// its key is unchanged, else the caller's previous one brought up to date by `advance` (given
+/// that projection and the source epoch it was taken at), else the one `build` makes.
 pub(super) fn shared_base(
     authority: &CarrierAuthority,
     persist_dir: &Path,
     tenant: &TableStore,
+    advance: impl FnOnce(Arc<ProjectionFile>, u64) -> Result<Option<ProjectionFile>, String>,
     build: impl FnOnce() -> Result<ProjectionFile, String>,
 ) -> Result<Arc<ProjectionFile>, String> {
     // The key is read BEFORE the build: a commit landing during the build then leaves the
-    // entry under an older key than the state it holds, which only costs a rebuild, never
-    // serves older rows under a newer key.
+    // entry under an older key than the state it holds, which only costs the next read an
+    // advance over rows it already holds, never serves older rows under a newer key.
     let key = ProjectionKey {
         persist_dir: persist_dir.to_path_buf(),
         visibility: authority.visibility_key(),
@@ -128,7 +147,7 @@ pub(super) fn shared_base(
         .projection_version()?,
         identity_generation: identity_generation(persist_dir),
     };
-    {
+    let previous = {
         let mut cache = cache();
         if let Some(at) = cache.entries.iter().position(|(held, _)| *held == key) {
             let entry = cache.entries.remove(at);
@@ -141,14 +160,28 @@ pub(super) fn shared_base(
                 .reuses += 1;
             return Ok(file);
         }
-    }
-    let file = Arc::new(build()?);
+        // Taken out of the cache, so an advance finds out whether anyone else still reads it.
+        cache
+            .entries
+            .iter()
+            .position(|(held, _)| held.differs_by_commits(&key))
+            .map(|at| cache.entries.remove(at))
+    };
+    let advanced = previous.and_then(|(held, file)| {
+        advance(file, held.source_epoch()).unwrap_or_else(|reason| {
+            tracing::debug!(%reason, "projection advance declined; building it again");
+            None
+        })
+    });
+    let was_advanced = advanced.is_some();
+    let file = Arc::new(match advanced {
+        Some(file) => file,
+        None => build()?,
+    });
     let mut cache = cache();
-    cache
-        .stats
-        .entry(key.persist_dir.clone())
-        .or_default()
-        .builds += 1;
+    let stats = cache.stats.entry(key.persist_dir.clone()).or_default();
+    stats.builds += 1;
+    stats.advances += u64::from(was_advanced);
     cache.entries.retain(|(held, _)| !held.same_family(&key));
     cache.entries.push((key, Arc::clone(&file)));
     let limit = capacity();
@@ -266,6 +299,142 @@ mod tests {
         assert_eq!(rows(&dir, &alice, sql).len(), 2);
         let stats = projection_cache_stats(&dir);
         assert_eq!((stats.reuses, stats.builds), (1, 2));
+    }
+
+    /// One committed row statement, the way a served write lands.
+    fn commit(dir: &Path, who: &CarrierAuthority, batch: &str, op: medulla_table_catalog::TxnOp) {
+        let store = crate::sql_tables::tenant_table_store(who.tenant_scope(), dir).unwrap();
+        let mut txn = medulla_table_catalog::TableTxn::new();
+        txn.push(op);
+        let batch = super::super::tests::cross_resource_sql_batch(who, &store, "orders", batch);
+        store.commit_txn_batch(&txn, &batch, 18).unwrap();
+    }
+
+    fn by_id(id: &str) -> RowPredicate {
+        RowPredicate::Cmp {
+            col: "id".to_string(),
+            op: CmpOp::Eq,
+            value: Value::String(id.to_string()),
+        }
+    }
+
+    // spec: MEDULLA-ENGINE-PARITY-R008.2
+    #[test]
+    fn a_row_commit_advances_the_projection_and_ddl_builds_it_again() {
+        use medulla_table_catalog::TxnOp;
+        let dir = test_persist_dir();
+        let alice = who("alice");
+        orders(&dir, &alice);
+        for id in ["1", "2", "3"] {
+            add_order(&dir, &alice, id);
+        }
+        let sql = "SELECT id, item FROM orders ORDER BY id";
+        assert_eq!(rows(&dir, &alice, sql).len(), 3);
+        // A statement still running over the projection keeps the state it started on.
+        let running = projection(&dir, &alice, sql);
+        let insert = |id: &str| TxnOp::Insert {
+            table: "orders".to_string(),
+            col_order: vec!["id".to_string(), "item".to_string()],
+            rows: vec![vec![Value::from(id), Value::from("bolt")]],
+        };
+        commit(&dir, &alice, "insert", insert("4"));
+        let read = |sql: &str| rows(&dir, &alice, sql).concat().join(" ");
+        assert!(read(sql).contains("bolt"), "{}", read(sql));
+        assert_eq!(running.store().scan("orders").unwrap().len(), 3);
+        drop(running);
+        let set = serde_json::Map::from_iter([("item".to_string(), Value::from("nut"))]);
+        commit(
+            &dir,
+            &alice,
+            "update",
+            TxnOp::Update {
+                table: "orders".to_string(),
+                set,
+                selector: by_id("2"),
+            },
+        );
+        commit(
+            &dir,
+            &alice,
+            "delete",
+            TxnOp::Delete {
+                table: "orders".to_string(),
+                selector: by_id("1"),
+            },
+        );
+        let tenant = crate::sql_tables::tenant_table_store(alice.tenant_scope(), &dir).unwrap();
+        let after = projection(&dir, &alice, sql);
+        assert_eq!(
+            after.store().scan_rows("orders").unwrap(),
+            tenant.scan_rows("orders").unwrap(),
+            "the advanced projection holds the tenant's rows under their row ids"
+        );
+        drop(after);
+        let stats = projection_cache_stats(&dir);
+        assert_eq!((stats.builds, stats.advances), (3, 2));
+        commit(
+            &dir,
+            &alice,
+            "ddl",
+            TxnOp::AddColumn {
+                table: "orders".to_string(),
+                column: medulla_tables::schema::Column::new(
+                    "note",
+                    medulla_tables::schema::ColumnType::Text,
+                    true,
+                    false,
+                ),
+            },
+        );
+        assert_eq!(rows(&dir, &alice, "SELECT note FROM orders").len(), 3);
+        let stats = projection_cache_stats(&dir);
+        assert_eq!(
+            (stats.builds, stats.advances),
+            (4, 2),
+            "a schema change copies the tables again"
+        );
+    }
+
+    // spec: MEDULLA-ENGINE-PARITY-R008.2
+    #[test]
+    fn an_advanced_projection_keeps_hidden_rows_hidden() {
+        use medulla_table_catalog::TxnOp;
+        let dir = test_persist_dir();
+        let alice = who("alice");
+        orders(&dir, &alice);
+        set_row_level_column(&dir, &alice, "orders", Some("item"), uuid::Uuid::new_v4()).unwrap();
+        let sql = "SELECT id FROM orders ORDER BY id";
+        assert!(rows(&dir, &alice, sql).is_empty());
+        commit(
+            &dir,
+            &alice,
+            "two-owners",
+            TxnOp::Insert {
+                table: "orders".to_string(),
+                col_order: vec!["id".to_string(), "item".to_string()],
+                rows: vec![
+                    vec![Value::from("1"), Value::from("alice")],
+                    vec![Value::from("2"), Value::from("bob")],
+                ],
+            },
+        );
+        let seen = projection(&dir, &alice, sql);
+        assert_eq!(seen.store().scan("orders").unwrap().len(), 1);
+        drop(seen);
+        // A row that changes owner leaves the projection it was visible in.
+        let set = serde_json::Map::from_iter([("item".to_string(), Value::from("bob"))]);
+        commit(
+            &dir,
+            &alice,
+            "hand-over",
+            TxnOp::Update {
+                table: "orders".to_string(),
+                set,
+                selector: by_id("1"),
+            },
+        );
+        assert!(rows(&dir, &alice, sql).is_empty());
+        assert_eq!(projection_cache_stats(&dir).advances, 2);
     }
 
     #[cfg(feature = "security")]

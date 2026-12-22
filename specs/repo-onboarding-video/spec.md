@@ -19,7 +19,7 @@ in, and its words come only from this repository's own documents.
 
 **Acceptance Scenarios**:
 
-1. **Given** the default branch carries `docs/video/script.json` and `docs/video/scene.json`, **When** a version tag deploys GitHub Pages with the video opt-in on, **Then** the site serves the rendered video and its poster under `/video/` and the narration runs between 60 and 120 seconds.
+1. **Given** the default branch carries `docs/video/script.json` and `docs/video/scene.json`, **When** the video is rendered from them, **Then** the narration runs between 60 and 120 seconds.
 
 ### Edge Cases
 
@@ -34,8 +34,8 @@ in, and its words come only from this repository's own documents.
   beat) and `docs/video/scene.json` (title and palette) as the single source of
   the narrated video; a bound test validates their shape and the documentation
   privacy suite scans both as public surfaces.
-- **FR-002** (row `MEDULLA-VIDEO-R001.2`): The repository's Pages deploy opts into the shared renderer and the
-  README links the rendered video on the site.
+- **FR-002** (row `MEDULLA-VIDEO-R001.2`): The README links the video, and the repository's Pages deploy carries no
+  video input.
 
 ## Success Criteria
 
@@ -47,8 +47,7 @@ in, and its words come only from this repository's own documents.
 
 ## Assumptions
 
-- The offline voice model and the browser are cached by the Pages renderer,
-  which pipelines owns (PIPE-PAGES-R068); this repository owns the words, the
-  palette and the opt-in, never the encoder.
+- This repository owns the words and the palette, never the encoder or the
+  voice model.
 - A narration sentence states only what this repository's README, AGENTS.md or
   specs already state; the video adds no claim of its own.

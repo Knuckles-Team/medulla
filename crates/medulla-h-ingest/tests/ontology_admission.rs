@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ontology_support::{admit, apply, fact, NS};
+use crate::ontology_support::{admit, admit_counting, apply, fact, NS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_source::source_ingestion::facts::FactAdmission;
 use medulla_protocol_types::protocol::Method;
@@ -118,6 +118,44 @@ fn shape_and_consistency_conflicts_keep_existing_data() {
     assert_eq!(codes.get("INCONSISTENT"), Some(&1), "{codes:?}");
     assert_eq!(admission.admitted, 1, "{:?}", admission.report);
     assert_eq!(core.version(), before, "admission writes only methods");
+}
+
+// spec: MEDULLA-INGEST-WORKER-R921.12
+/// Verifies MEDULLA-INGEST-WORKER-R921.12: admission reads what is held on the entities a fact
+/// names, and the same number of triples however many instances its class has.
+#[test]
+fn admitting_a_fact_never_reads_the_other_instances_of_its_class() {
+    let read = |others: usize| {
+        let core = GraphCore::new();
+        let held: String = (0..others)
+            .map(|n| format!("ex:Other{n} a ex:Woman ; rdfs:label \"Other{n}\" . "))
+            .collect();
+        hold(
+            &core,
+            &format!("ex:Ada a ex:Woman ; rdfs:label \"Ada\" ; ex:marriedTo ex:Bob . {held}"),
+        );
+        let (admission, triples) = admit_counting(
+            &core,
+            vec![
+                fact(serde_json::json!({
+                    "subject": "Ada", "subject_class": "Woman",
+                    "predicate": "hasParent", "object": "Dora", "object_class": "Woman"
+                })),
+                fact(serde_json::json!({
+                    "subject": "Ada", "subject_class": "Woman",
+                    "predicate": "marriedTo", "object": "Carl", "object_class": "Man"
+                })),
+            ],
+        )
+        .unwrap();
+        // The held spouse is still read, so the second one is still refused.
+        assert_eq!(admission.admitted, 1, "{:?}", admission.report);
+        assert_eq!(rejected_codes(&admission).get("SHAPE_VIOLATION"), Some(&1));
+        triples
+    };
+    let few = read(1);
+    assert!(few > 0, "the held triples of Ada are read");
+    assert_eq!(read(1_000), few);
 }
 
 // spec: MEDULLA-INGEST-WORKER-R921.4

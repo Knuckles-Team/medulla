@@ -2664,7 +2664,7 @@ required-features = ["server"]
 name = "source_symbol_edit"
 path = "benches/source_symbol_edit.rs"
 harness = false
-required-features = ["server"]
+required-features = ["server", "blob"]
 
 [[bench]]
 name = "twin_capture"

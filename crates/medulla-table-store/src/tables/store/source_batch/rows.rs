@@ -38,7 +38,6 @@ pub(super) fn apply(
             tenant_scope: tenant,
             table: name,
             schema,
-            fk_check: true,
         },
         submitted.rows.as_slice(),
         |schema, row, alloc| build_source_cells(schema, &targets, row.as_slice(), alloc),

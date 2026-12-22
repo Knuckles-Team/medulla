@@ -1,5 +1,6 @@
 """Version-tag documentation must deploy without waiting for the release queue."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -55,3 +56,18 @@ def test_pages_preserves_tag_only_native_dashboard_deployment() -> None:
             "id-token": "write",
         },
     }
+
+
+def test_documentation_build_stands_alone() -> None:
+    root = WORKFLOWS.parents[1]
+    mkdocs = (root / "mkdocs.yml").read_text(encoding="utf-8")
+    # The build reads nothing that is checked out from another repository.
+    assert "\ntheme:\n  name: material\n" in mkdocs
+    assert "INHERIT:" not in mkdocs
+    assert ".pipeline-theme" not in mkdocs
+    pages = re.findall(r": (\S+\.md)$", mkdocs, re.MULTILINE)
+    assert "index.md" in pages
+    missing = [p for p in pages if "://" not in p and not (root / "docs" / p).is_file()]
+    assert missing == []
+    # The front site renders the pages and loads no project stylesheet.
+    assert not list((root / "docs").rglob("*.css"))

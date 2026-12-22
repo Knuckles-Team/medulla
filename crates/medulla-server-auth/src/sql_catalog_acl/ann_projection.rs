@@ -28,7 +28,7 @@ use medulla_sql::sql::UserAnnPushdown;
 
 use super::{
     open_authorized_table, project_read_store, selectable_tables, AuthorizedReadStore,
-    AuthorizedTable, SqlPrivilege, ACCESS_DENIED,
+    AuthorizedTable, CopyRows, SqlPrivilege, ACCESS_DENIED,
 };
 use medulla_graph_core::graph::GraphCore;
 
@@ -158,11 +158,17 @@ pub(super) fn visible_rows(
     authorized: &AuthorizedTable,
     table: &str,
     narrowing: Option<&UserAnnPushdown>,
-) -> Result<Vec<Vec<Cell>>, String> {
+) -> Result<CopyRows, String> {
     match narrowing.filter(|pushdown| pushdown.table().eq_ignore_ascii_case(table)) {
-        Some(pushdown) => authorized.ann_top_k(pushdown),
-        None => authorized.select(None),
+        Some(pushdown) => Ok(numbered(authorized.ann_top_k(pushdown)?)),
+        None => authorized.select_rows(None),
     }
+}
+
+/// Narrowed rows under row ids of their own: a narrowed table lives for one request, so its
+/// rows never have to be matched with the tenant's again.
+pub(super) fn numbered(rows: Vec<Vec<Cell>>) -> CopyRows {
+    (0..).zip(rows).collect()
 }
 
 impl AuthorizedTable {

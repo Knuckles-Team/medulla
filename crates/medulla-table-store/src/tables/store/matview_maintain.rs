@@ -180,7 +180,7 @@ fn write_result(
         }
     }
     if !rows.is_empty() {
-        insert_in(wtx, tenant_scope, view, &columns, &rows, true)?;
+        insert_in(wtx, tenant_scope, view, &columns, &rows)?;
     }
     Ok(changes)
 }

@@ -519,3 +519,72 @@ fn key_directory_keeps_the_whole_table_answers() {
     assert_eq!(store.scan("accounts").unwrap().len(), 1);
     let _ = std::fs::remove_file(&path);
 }
+
+// spec: MEDULLA-ENGINE-PARITY-R011.4
+#[test]
+fn a_write_by_key_reads_its_row_through_the_directory() {
+    // Past the 100,000-row scan bound a statement that reads the whole table refuses, so an
+    // UPDATE or DELETE that succeeds here found its row through the key directory.
+    let path = fresh_path("key_directory_dml");
+    let store = open(&path);
+    let mut code = Column::new("code", ColumnType::Text, false, false);
+    code.unique = true;
+    store
+        .create_table(
+            &TableSchema::new(
+                "big",
+                vec![
+                    Column::new("id", ColumnType::BigInt, false, true),
+                    code,
+                    Column::new("n", ColumnType::BigInt, true, false),
+                ],
+            ),
+            false,
+        )
+        .unwrap();
+    let cols: Vec<String> = ["id", "code", "n"].iter().map(|c| c.to_string()).collect();
+    for half in [0..50_001i64, 50_001..100_002] {
+        let rows: Vec<Vec<serde_json::Value>> = half
+            .map(|id| vec![json!(id), json!(format!("c{id}")), json!(0)])
+            .collect();
+        store.insert_rows("big", &cols, &rows).unwrap();
+    }
+    let mut set = serde_json::Map::new();
+    set.insert("n".to_string(), json!(7));
+    assert_eq!(
+        store
+            .update_where("big", &set, &key_eq("id", json!(99_999)))
+            .unwrap(),
+        1
+    );
+    // The rest of the predicate still decides the row the key names.
+    let both = |code: &str| {
+        medulla_result_types::row_predicate::RowPredicate::And(vec![
+            key_eq("n", json!(7)),
+            key_eq("code", json!(code)),
+        ])
+    };
+    assert_eq!(store.delete_where("big", &both("c5")).unwrap(), 0);
+    assert_eq!(store.delete_where("big", &both("c99999")).unwrap(), 1);
+    assert_eq!(
+        store
+            .delete_where("big", &key_eq("id", json!(99_999)))
+            .unwrap(),
+        0
+    );
+    // A value the predicate compares by converting is not one key: the table is read, and
+    // the same row is found while the table is inside the scan bound.
+    assert_eq!(
+        store
+            .delete_where("big", &key_eq("id", json!(100_001)))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .update_where("big", &set, &key_eq("id", json!("42")))
+            .unwrap(),
+        1
+    );
+    let _ = std::fs::remove_file(&path);
+}

@@ -86,11 +86,24 @@ pub fn resolve(_class: &str, name: &str) -> Option<String> {
 }
 
 pub fn admit(core: &GraphCore, facts: Vec<ExtractedFact>) -> Result<FactAdmission, String> {
+    admit_counting(core, facts).map(|(admission, _)| admission)
+}
+
+/// [`admit`], with the number of held triples the admission read.
+pub fn admit_counting(
+    core: &GraphCore,
+    facts: Vec<ExtractedFact>,
+) -> Result<(FactAdmission, usize), String> {
     let sources = sources();
     let inputs = ontology_inputs(&sources, None)?;
     let provenance = provenance();
     let radius = admission_radius(inputs.policy.as_ref());
-    let focus = |iris: &[String]| focus_reader(core, iris, radius);
+    let read = std::cell::Cell::new(0);
+    let focus = |additions: &[medulla_rdf::oxrdf::Triple]| {
+        let held = focus_reader(core, additions, radius)?;
+        read.set(read.get() + held.base.len());
+        Ok(held)
+    };
     let resolver = |class: &str, name: &str| resolve(class, name);
     let admit = OntologyAdmit {
         graph: "graph",
@@ -110,7 +123,7 @@ pub fn admit(core: &GraphCore, facts: Vec<ExtractedFact>) -> Result<FactAdmissio
     let cache = build_grounding_cache(&[FAMILY])?;
     let held = BTreeMap::new();
     let held_pairs = BTreeMap::new();
-    admit_ontology_facts(
+    let admission = admit_ontology_facts(
         "tenant",
         &decoded(facts),
         &admit,
@@ -121,7 +134,8 @@ pub fn admit(core: &GraphCore, facts: Vec<ExtractedFact>) -> Result<FactAdmissio
             min_shared: 3,
             chunk: None,
         },
-    )
+    )?;
+    Ok((admission, read.get()))
 }
 
 /// Apply the methods of an admission to `core`, as the committed envelope would.

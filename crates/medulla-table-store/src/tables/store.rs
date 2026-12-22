@@ -78,6 +78,7 @@ mod matview_maintain;
 mod occ;
 mod outbox;
 mod row_insert;
+mod row_log;
 mod secondary_ddl;
 mod sequence;
 mod source_batch;
@@ -89,6 +90,7 @@ pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
 pub use occ::{retry_on_conflict, OccLog, TXN_CONFLICT, TXN_RETRY_EXHAUSTED, TXN_SNAPSHOT_EXPIRED};
+pub use row_log::{CopiedRow, CopiedRows};
 pub use trigger::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
     TriggerMachineSource,
@@ -129,8 +131,7 @@ use medulla_table_catalog::secondary::{
 use medulla_table_catalog::{IndexCatalogTxnOp, PropertyGraphTxnOp, TableTxn, TxnOp};
 use medulla_table_constraints::checks::{
     force_pk_not_null, row_map, typed_cells_equal, validate_column_checks_in, validate_not_null_in,
-    validate_row_constraints_copy_in, validate_row_constraints_in,
-    validate_table_checks_over_existing_in,
+    validate_row_constraints_in, validate_table_checks_over_existing_in,
 };
 use medulla_table_constraints::coerce::coerce_cell;
 use medulla_table_constraints::foreign_key::{
@@ -338,6 +339,8 @@ pub struct TableStore {
     /// The commit sequence and the ring of recent write sets, shared by every
     /// clone of this store (R002.2).
     occ: Arc<occ::OccLog>,
+    /// The rows recent commits wrote, by source epoch (R008.2), shared by every clone.
+    row_log: Arc<row_log::RowLog>,
     /// Where the row changes of each durable commit go (R015.1); set once by
     /// the server, shared by every clone.
     row_sink: Arc<std::sync::OnceLock<Arc<dyn RowChangeSink>>>,
@@ -455,6 +458,7 @@ impl TableStore {
             ann: Arc::default(),
             sequence_blocks: Arc::default(),
             occ: Arc::default(),
+            row_log: Arc::default(),
             row_sink: Arc::default(),
             deferred_fk: Arc::default(),
             column_usage: Arc::default(),
@@ -1271,6 +1275,12 @@ impl TableStore {
     /// Every row of `table`, each a schema-aligned `Vec<Cell>` (NULL-padded to the
     /// current schema width). Errors if the table does not exist.
     pub fn scan(&self, table: &str) -> Result<Vec<Vec<Cell>>, String> {
+        let rows = self.scan_rows(table)?;
+        Ok(rows.into_iter().map(|(_, cells)| cells).collect())
+    }
+
+    /// [`Self::scan`] with each row's physical row id.
+    pub fn scan_rows(&self, table: &str) -> Result<Vec<(u64, Vec<Cell>)>, String> {
         let schema = self
             .get_schema(table)?
             .ok_or_else(|| format!("table `{table}` does not exist"))?;
@@ -1286,7 +1296,7 @@ impl TableStore {
             .range((table, 0u64)..=(table, u64::MAX))
             .map_err(map_err)?
         {
-            let (_, v) = r.map_err(map_err)?;
+            let (key, v) = r.map_err(map_err)?;
             encoded_bytes = encoded_bytes
                 .checked_add(v.value().len())
                 .filter(|bytes| *bytes <= MAX_SQL_SCAN_BYTES)
@@ -1298,7 +1308,7 @@ impl TableStore {
             if cells.len() < width {
                 cells.resize(width, Cell::Null);
             }
-            out.push(cells);
+            out.push((key.value().1, cells));
         }
         Ok(out)
     }
@@ -1357,28 +1367,11 @@ impl TableStore {
         rows: &[Vec<Value>],
     ) -> Result<Vec<Vec<Cell>>, String> {
         self.authority.maintain("insert-rows", table, |wtx| {
-            let inserted = insert_in(wtx, self.index_scope(), table, col_order, rows, true)?;
+            let inserted = insert_in(wtx, self.index_scope(), table, col_order, rows)?;
             let mut pending = deferred_fk::DeferredFkPending::default();
             pending.record_insert(&self.deferred_fk, wtx, table, &inserted)?;
             pending.finish(&self.deferred_fk, wtx, self.index_scope())?;
             Ok(inserted)
-        })
-    }
-
-    /// Record already-validated rows into an internal copy of a table (the
-    /// served-read projection, MEDULLA-ENGINE-PARITY-R008.2): the outgoing
-    /// FOREIGN KEY check is skipped — the tenant store that owns the constraint
-    /// validated these rows, and the copy may not hold the referenced table at
-    /// all (name-order copy, or a parent the caller may not read). The copy runs
-    /// no deferred-FK pass either: it enforces nothing.
-    pub fn insert_rows_copy(
-        &self,
-        table: &str,
-        col_order: &[String],
-        rows: &[Vec<Value>],
-    ) -> Result<usize, String> {
-        self.authority.maintain("insert-rows-copy", table, |wtx| {
-            Ok(insert_in(wtx, self.index_scope(), table, col_order, rows, false)?.len())
         })
     }
 
@@ -2188,7 +2181,9 @@ impl TableStore {
         let mut row_changes: Vec<RowChange> = Vec::new();
         let mut view_changes: Vec<ViewRowChange> = Vec::new();
         let mut newly_stale: Vec<String> = Vec::new();
-        let affected = match mutation.owner_rows(|wtx| {
+        let mut epoch = 0;
+        let apply = |wtx: &SqlWrite<'_>| -> Result<usize, String> {
+            epoch = authority::staged_source_epoch(wtx)?;
             let mut accum = occ::FootprintAccum::default();
             let affected = apply_mutation_txn_ops_with_crashpoints(
                 wtx,
@@ -2228,7 +2223,9 @@ impl TableStore {
             recorded = self.occ.record(accum.writes);
             row_changes = std::mem::take(&mut accum.changes);
             Ok(affected)
-        }) {
+        };
+        let (applied, written) = row_log::recording_rows(|| mutation.owner_rows(apply));
+        let affected = match applied {
             Ok(affected) => affected,
             Err(error) => {
                 mutation.abort()?;
@@ -2254,6 +2251,9 @@ impl TableStore {
             }
         }
         committed.map(|commit| {
+            if row_log::only_row_statements(txn) {
+                self.row_log.record(epoch, written);
+            }
             // MEDULLA-INCREMENTAL-VIEWS-R009.7: the status board's `stale` column follows the
             // catalog record, flipped only once the commit that marked it is durable.
             medulla_core::view_status::mark_stale(&newly_stale);
@@ -2515,7 +2515,7 @@ fn apply_txn_op_tracked(
             col_order,
             rows,
         } => {
-            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows, true)?;
+            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows)?;
             pending.record_insert(deferred_fk, wtx, table, &inserted)?;
             if let Some(schema) = get_schema_in(wtx, table)? {
                 accum.inserted(table, &schema, &inserted);
@@ -2567,7 +2567,7 @@ fn apply_txn_op_recording(
             col_order,
             rows,
         } => {
-            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows, true)?;
+            let inserted = insert_in(wtx, tenant_scope, table, col_order, rows)?;
             pending.record_insert(deferred_fk, wtx, table, &inserted)?;
             Ok(inserted.len())
         }
@@ -2650,7 +2650,7 @@ fn apply_txn_op(wtx: &SqlWrite<'_>, tenant_scope: &str, op: &TxnOp) -> Result<us
             table,
             col_order,
             rows,
-        } => Ok(insert_in(wtx, tenant_scope, table, col_order, rows, true)?.len()),
+        } => Ok(insert_in(wtx, tenant_scope, table, col_order, rows)?.len()),
         TxnOp::Update {
             table,
             set,
@@ -3155,6 +3155,7 @@ fn maintain_secondary_row_in(
     old: Option<&[Cell]>,
     new: Option<&[Cell]>,
 ) -> Result<(), String> {
+    row_log::note_row(table, rowid);
     ann_durable::record_ann_change_in(wtx, table, rowid)?;
     unique_keys::maintain_row_in(wtx, table, schema, rowid, old, new)?;
     let specs = list_secondary_indexes_write(wtx, tenant_scope, table)?;
@@ -4614,7 +4615,6 @@ fn insert_in(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
-    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     insert_in_at(
         wtx,
@@ -4623,7 +4623,6 @@ fn insert_in(
         table,
         col_order,
         rows,
-        fk_check,
     )
 }
 
@@ -4636,7 +4635,6 @@ fn insert_in_at(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
-    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     if rows.len() > MAX_SQL_SCAN_ROWS {
         return Err(format!(
@@ -4659,7 +4657,7 @@ fn insert_in_at(
             &schema,
         );
     }
-    insert_plain_in(wtx, tenant_scope, table, col_order, rows, fk_check)
+    insert_plain_in(wtx, tenant_scope, table, col_order, rows)
 }
 
 /// `INSERT` without trigger handling (MEDULLA-ENGINE-PARITY-R012.1 runs triggers
@@ -4670,7 +4668,6 @@ fn insert_plain_in(
     table: &str,
     col_order: &[String],
     rows: &[Vec<Value>],
-    fk_check: bool,
 ) -> Result<Vec<Vec<Cell>>, String> {
     if rows.len() > MAX_SQL_SCAN_ROWS {
         return Err(format!(
@@ -4690,7 +4687,6 @@ fn insert_plain_in(
             tenant_scope,
             table,
             schema,
-            fk_check,
         },
         rows,
         |schema, row, alloc| build_insert_cells(schema, col_order, &targets, row, alloc),
@@ -5578,32 +5574,15 @@ fn update_rows_in_at(
     let schema =
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
     let assigns = resolve_update_assignments(&schema, table, set)?;
-    let width = schema.columns().len();
     let mut updated: Vec<UpdatedRow> = Vec::new();
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — `(rowid, old_cells, new_cells)` for the parent-side
     // referential-action pass AFTER the write is staged.
     let mut changed: Vec<(u64, Vec<Cell>, Vec<Cell>)> = Vec::new();
     {
+        // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — the predicate is evaluated INSIDE
+        // the open redb write txn (a row cannot change before commit).
+        let hits = unique_keys::matching_rows_in(wtx, table, &schema, selector)?;
         let mut rows_t = wtx.open_table(ROWS)?;
-        let mut hits: Vec<(u64, Vec<Cell>)> = Vec::new();
-        let mut scanned_rows = 0usize;
-        let mut scanned_bytes = 0usize;
-        for r in rows_t
-            .range((table, 0u64)..=(table, u64::MAX))
-            .map_err(map_err)?
-        {
-            let (k, v) = r.map_err(map_err)?;
-            account_collection(&mut scanned_rows, &mut scanned_bytes, v.value().len())?;
-            let mut cells: Vec<Cell> = decode_stored(v.value(), "row")?;
-            if cells.len() < width {
-                cells.resize(width, Cell::Null);
-            }
-            // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — serializable per-row predicate eval INSIDE the open
-            // redb write txn (the row cannot change before commit).
-            if selector.eval(&row_map(&schema, &cells)) {
-                hits.push((k.value().1, cells));
-            }
-        }
         for (rowid, old_cells) in hits {
             let mut cells = old_cells.clone();
             for (idx, cell) in &assigns {
@@ -5648,29 +5627,12 @@ fn delete_in_at(
 ) -> Result<Vec<Vec<Cell>>, String> {
     let schema =
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
-    let width = schema.columns().len();
     // Capture the pre-removal cells (CONCEPT:MEDULLA-KG.query.delete-returning-sees-row — DELETE … RETURNING sees the row
     // as it was before deletion).
     let mut removed: Vec<Vec<Cell>> = Vec::new();
+    // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — evaluated inside the write txn.
+    let victims = unique_keys::matching_rows_in(wtx, table, &schema, selector)?;
     let mut rows_t = wtx.open_table(ROWS)?;
-    let mut victims: Vec<(u64, Vec<Cell>)> = Vec::new();
-    let mut scanned_rows = 0usize;
-    let mut scanned_bytes = 0usize;
-    for r in rows_t
-        .range((table, 0u64)..=(table, u64::MAX))
-        .map_err(map_err)?
-    {
-        let (k, v) = r.map_err(map_err)?;
-        account_collection(&mut scanned_rows, &mut scanned_bytes, v.value().len())?;
-        let mut cells: Vec<Cell> = decode_stored(v.value(), "row")?;
-        if cells.len() < width {
-            cells.resize(width, Cell::Null);
-        }
-        // CONCEPT:MEDULLA-KG.query.compound-predicate-decode — serializable per-row predicate eval inside the write txn.
-        if selector.eval(&row_map(&schema, &cells)) {
-            victims.push((k.value().1, cells));
-        }
-    }
     for (_, cells) in &victims {
         trigger::before_delete(wtx, tenant_scope, chain, &schema, cells)?;
     }

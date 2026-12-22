@@ -95,29 +95,6 @@ pub fn validate_row_constraints_in(
     validate_fk_out_for_row_in(wtx, schema, cells, true)
 }
 
-/// The per-row check of an internal copy (the served-read projection): the same
-/// column-level and table-level checks, without the outgoing FOREIGN KEY
-/// verification. The copy's rows were validated by the tenant store that owns
-/// the constraint, and the projection may hold a child whose parent is not part
-/// of the copy at all — copied in name order after it, or not visible to the
-/// caller — so a read-only copy enforces no foreign key.
-/// (MEDULLA-ENGINE-PARITY-R008.2)
-pub fn validate_row_constraints_copy_in(
-    schema: &TableSchema,
-    cells: &[Cell],
-) -> Result<(), String> {
-    validate_column_checks_in(schema, cells)?;
-    let checks: Vec<&TableConstraint> = schema
-        .constraints()
-        .iter()
-        .filter(|c| matches!(c, TableConstraint::Check { .. }))
-        .collect();
-    if !checks.is_empty() {
-        eval_table_checks(&schema.name, &checks, &row_map(schema, cells))?;
-    }
-    Ok(())
-}
-
 /// Check every column-level `CHECK` constraint against one row.
 pub fn validate_column_checks_in(schema: &TableSchema, cells: &[Cell]) -> Result<(), String> {
     for (ci, column) in schema.columns().iter().enumerate() {

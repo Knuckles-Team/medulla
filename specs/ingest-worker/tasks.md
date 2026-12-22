@@ -257,8 +257,8 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Out of scope: the worker's own model provenance fields (SCION-SOURCE-INGEST-R922.2 side), the drain page envelope (R605.2) and the extraction batch admission (MEDULLA-INGEST-WORKER-R921.4).
   - Accept: `cargo test -p medulla-source-types-machine --lib ingest_job::tests::an_extraction_envelope_carries_its_batch_context`.
   - Docs: n/a: the envelope shape is documented in the rustdoc of `ingest_job.rs`.
-- [ ] T189 MEDULLA-INGEST-WORKER-R921.12 Admitting a fact never reads the other instances of the class it names.
-  - Files: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs`, `crates/medulla-h-ingest-source/src/source_ingestion/ontology_admission.rs`, `crates/medulla-h-ingest/tests/ontology_admission.rs`.
+- [x] T189 MEDULLA-INGEST-WORKER-R921.12 Admitting a fact never reads the other instances of the class it names.
+  - Files: `crates/medulla-server-api/src/icv_guard.rs`, `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs`, `crates/medulla-h-ingest-source/src/source_ingestion/ontology_admission.rs`, `crates/medulla-h-ingest/src/source_ingestion.rs`, `crates/medulla-h-ingest/tests/ontology_admission.rs`.
   - Accept: `cargo test -p medulla-h-ingest --test ontology_admission`.
   - Depends: MEDULLA-INGEST-WORKER-R921.3.
 - [ ] T184 MEDULLA-INGEST-WORKER-R922.9 Served read: a visual unit's bytes reach the worker.

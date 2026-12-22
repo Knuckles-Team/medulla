@@ -3,13 +3,11 @@
 
 use super::*;
 
-/// The table a row insertion writes, and how its constraints are checked.
+/// The table a row insertion writes.
 pub(super) struct InsertTarget<'a> {
     pub tenant_scope: &'a str,
     pub table: &'a str,
     pub schema: TableSchema,
-    /// `false` for an internal copy whose rows the tenant store already validated.
-    pub fk_check: bool,
 }
 
 /// The one native row-insertion pipeline. Inputs are already bounded and their
@@ -30,7 +28,6 @@ where
         tenant_scope,
         table,
         schema,
-        fk_check,
     } = target;
     // Allocate the rowid block and every SERIAL column's sequence values up front
     // so the ids are stable and contiguous.
@@ -82,15 +79,8 @@ where
             .map(|(offset, cells)| (first_rowid + offset as u64, cells.as_slice())),
     )?;
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — table-level CHECK + outgoing FOREIGN KEY per inserted row.
-    // An internal copy (the served-read projection) skips the FOREIGN KEY leg:
-    // the rows were validated by the tenant store, and the copy may not hold the
-    // referenced table at all.
     for cells in &inserted {
-        if fk_check {
-            validate_row_constraints_in(wtx, &schema, cells)?;
-        } else {
-            validate_row_constraints_copy_in(&schema, cells)?;
-        }
+        validate_row_constraints_in(wtx, &schema, cells)?;
     }
     Ok(inserted)
 }

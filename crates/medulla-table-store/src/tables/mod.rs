@@ -31,5 +31,6 @@ pub use ann_authority::{
 pub use matview::{create_incremental_matview_txn, join_key_indexed};
 pub use store::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
-    retry_on_conflict, ConflictAction, TableStore, TriggerMachineSource, TXN_RETRY_EXHAUSTED,
+    retry_on_conflict, ConflictAction, CopiedRow, CopiedRows, TableStore, TriggerMachineSource,
+    TXN_RETRY_EXHAUSTED,
 };

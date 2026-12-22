@@ -67,7 +67,7 @@ enum UserTable {
     /// a `SERIAL`-column equality down to a redb point-get instead of a full
     /// table scan (see that type's own module doc for exactly what still falls
     /// back to a scan). Every table starts here.
-    Lazy(String, TableSchema, TableStore),
+    Lazy(String, TableSchema, Box<TableStore>),
 }
 
 /// Register the CONCEPT:MEDULLA-KG.query.greatest-least-int4range-tsrange Postgres common-function surface — `greatest`/`least`,
@@ -282,7 +282,7 @@ fn materialize_user_tables(store: &TableStore) -> Result<Vec<UserTable>, String>
     let mut out = Vec::new();
     for name in store.list_tables()? {
         if let Some(schema) = store.get_schema(&name)? {
-            out.push(UserTable::Lazy(name, schema, store.clone()));
+            out.push(UserTable::Lazy(name, schema, Box::new(store.clone())));
         }
     }
     Ok(out)
@@ -1075,7 +1075,7 @@ fn build_ctx_with(
                         )
                         .map_err(|e| format!("project user table `{name}`: {e}"))?,
                 );
-                let table = crate::provider::UserTableProvider::new(store, schema);
+                let table = crate::provider::UserTableProvider::new(*store, schema);
                 ctx.register_table(name.as_str(), Arc::new(table))
                     .map_err(|e| format!("register user table `{name}`: {e}"))?;
                 user_relations.push((name, arrow_schema));
