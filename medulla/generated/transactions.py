@@ -838,6 +838,7 @@ async def send_txn_plan_writeback(
         - IDEMPOTENCY_CONFLICT
         - REDIRECTED
         - READ_ONLY
+        - NODE_NOT_FOUND
     """
     models().MethodTxnPlanWritebackParams.model_validate(params or {})
     payload = await client._send(
@@ -878,6 +879,7 @@ async def send_txn_materialize_belief(
         - IDEMPOTENCY_CONFLICT
         - REDIRECTED
         - READ_ONLY
+        - NODE_NOT_FOUND
     """
     models().MethodTxnMaterializeBeliefParams.model_validate(params or {})
     payload = await client._send(
