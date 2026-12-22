@@ -320,8 +320,10 @@ pub enum DevelopmentLaneWorkItemKind {
     Cleanup,
 }
 
-pub const DEVELOPMENT_LANE_LIFECYCLE_KIND: &str = "lane.lifecycle";
-pub const DEVELOPMENT_LANE_CLEANUP_KIND: &str = "lane.cleanup";
+pub const DEVELOPMENT_LANE_LIFECYCLE_KIND: &str =
+    medulla_work_types::work_item_kind::WorkItemKind::LaneLifecycle.as_str();
+pub const DEVELOPMENT_LANE_CLEANUP_KIND: &str =
+    medulla_work_types::work_item_kind::WorkItemKind::LaneCleanup.as_str();
 
 // Lane request DTOs carry `now_ms` for deterministic replay and test vectors.
 // Dispatch must normalize/overwrite that field from the authoritative engine

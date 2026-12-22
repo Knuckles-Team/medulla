@@ -75,11 +75,20 @@ pub enum WorkItemKind {
     /// The cleanup of one development lane.
     #[serde(rename = "lane.cleanup")]
     LaneCleanup,
+    /// The classical stage of the enrichment after a repository was indexed.
+    #[serde(rename = "enrichment.classical")]
+    EnrichmentClassical,
+    /// The embedding stage of the same enrichment.
+    #[serde(rename = "enrichment.embed")]
+    EnrichmentEmbed,
+    /// The language model stage of the same enrichment.
+    #[serde(rename = "enrichment.llm")]
+    EnrichmentLlm,
 }
 
 impl WorkItemKind {
     /// Every admitted kind, in registry order.
-    pub const REGISTRY: [WorkItemKind; 22] = [
+    pub const REGISTRY: [WorkItemKind; 25] = [
         Self::BrowserControl,
         Self::FailureCluster,
         Self::GapRemediation,
@@ -102,6 +111,9 @@ impl WorkItemKind {
         Self::IngestSubmission,
         Self::LaneLifecycle,
         Self::LaneCleanup,
+        Self::EnrichmentClassical,
+        Self::EnrichmentEmbed,
+        Self::EnrichmentLlm,
     ];
 
     /// The wire string of this kind.
@@ -129,6 +141,9 @@ impl WorkItemKind {
             Self::IngestSubmission => "arbora.ingest.submission",
             Self::LaneLifecycle => "lane.lifecycle",
             Self::LaneCleanup => "lane.cleanup",
+            Self::EnrichmentClassical => "enrichment.classical",
+            Self::EnrichmentEmbed => "enrichment.embed",
+            Self::EnrichmentLlm => "enrichment.llm",
         }
     }
 
