@@ -60,7 +60,9 @@ impl From<RowsImageRefusal> for WholeImage {
 /// The one row `method` reads and writes, when the method names it.
 ///
 /// A method belongs here only when every guard of its commit and the closure that applies it
-/// read nothing but the rows it names: on the small image any other row looks absent.
+/// read nothing but the rows it names: on the small image any other row looks absent, and a
+/// check that takes an absent row for a harmless one would let the write through. A new guard or
+/// closure of these methods that needs another row reads it from the live graph (`ctx.core`).
 /// Other writes follow with MEDULLA-DURABLE-KERNEL-R926.
 fn named_row(method: &Method) -> Option<&str> {
     match method {
@@ -104,11 +106,7 @@ fn image_of(
     if medulla_server_api::icv_guard::native_write_gate_enabled() {
         return Err(WholeImage::Policy);
     }
-    let complete = ctx
-        .materialization_manifest
-        .and_then(|manifest| manifest.read().ok().map(|manifest| manifest.valid()))
-        .unwrap_or(false);
-    if !complete {
+    if !complete_in_memory(ctx) {
         return Err(WholeImage::Incomplete);
     }
     // One row, one ledger entry.
@@ -117,6 +115,55 @@ fn image_of(
         return Err(WholeImage::Version);
     }
     Ok((image, version))
+}
+
+fn complete_in_memory(ctx: &MutationCtx<'_>) -> bool {
+    ctx.materialization_manifest
+        .and_then(|manifest| manifest.read().ok().map(|manifest| manifest.valid()))
+        .unwrap_or(false)
+}
+
+/// The whole graph as it is in memory, with its version, as the base image of a write; `None`
+/// when only the stored rows are certain (MEDULLA-DURABLE-KERNEL-R064.5). The rows are shared
+/// with the graph, not read from the store and decoded again. The caller holds the graph's
+/// commit lock.
+pub(super) async fn resident_base(
+    ctx: &MutationCtx<'_>,
+    persistence: &Arc<dyn PersistenceBackend>,
+    fname: &str,
+) -> Result<Option<(GraphSnapshot, u64)>, String> {
+    // A failed version read fails the write, as a failed read of the stored rows does.
+    let Some(stored) = persistence.read_mutation_graph_version(fname).await? else {
+        return Ok(None);
+    };
+    match whole_of(ctx, stored) {
+        Ok(base) => Ok(Some(base)),
+        Err(doubt) => {
+            medulla_kernel::metrics::process().stored_image_write(doubt.reason());
+            Ok(None)
+        }
+    }
+}
+
+fn whole_of(ctx: &MutationCtx<'_>, stored: u64) -> Result<(GraphSnapshot, u64), WholeImage> {
+    if !complete_in_memory(ctx) {
+        return Err(WholeImage::Incomplete);
+    }
+    if ctx.core.version() != stored {
+        return Err(WholeImage::Version);
+    }
+    let (image, whole) = ctx.core.snapshot_to_install();
+    if !whole {
+        return Err(WholeImage::Evicted);
+    }
+    if image.semantic_store.is_unreadable() {
+        return Err(WholeImage::Vectors);
+    }
+    // Nothing may have changed the graph while it was copied.
+    if ctx.core.version() != stored {
+        return Err(WholeImage::Version);
+    }
+    Ok((image, stored))
 }
 
 #[cfg(test)]
@@ -131,5 +178,20 @@ mod tests {
         };
         assert_eq!(named_row(&create), Some("n"));
         assert_eq!(named_row(&Method::ClearGraph), None);
+        // A write that names further rows, or removes edges with its row, needs the whole image.
+        assert_eq!(
+            named_row(&Method::AddEdge {
+                source_id: "n".to_string(),
+                target_id: "m".to_string(),
+                properties_msgpack: Vec::new(),
+            }),
+            None
+        );
+        assert_eq!(
+            named_row(&Method::RemoveNode {
+                node_id: "n".to_string()
+            }),
+            None
+        );
     }
 }

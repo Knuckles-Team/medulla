@@ -105,6 +105,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3184 [US1] MEDULLA-DURABLE-KERNEL-R064.2 A write is checked by the shapes that read it, and nothing is read for the others
 - [ ] T3185 [US1] MEDULLA-DURABLE-KERNEL-R064.3 A shape that cannot be evaluated over the stored data is reported with its cause
 - [ ] T3186 [US1] MEDULLA-DURABLE-KERNEL-R064.4 A write that names its row is staged on that row, not on a copy of the graph
+- [ ] T3310 [US1] MEDULLA-DURABLE-KERNEL-R064.5 A write that needs the whole graph copies it from memory, not from the store
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise
@@ -295,6 +296,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-storage/src/owner/sql_checkpoint_upgrade/preview.rs`, `crates/medulla-storage-tests/src/offline_upgrade_tests.rs`, `docs/operations/runbook.md`
 - [x] T3304 [US3] MEDULLA-DURABLE-KERNEL-R862.10.1 A backup and an online move of a graph refuse each other
   - Files: `crates/medulla-persistence-shardops/src/move_or_backup.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-persistence-tests/src/shard_migrate_tests/contents.rs`
+- [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
+  - Files: `crates/medulla-persistence-shardops/src/online_reshard.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `docs/operations/runbook.md`
+- [x] T3306 [US3] MEDULLA-DURABLE-KERNEL-R086.12 A call waits a short time for its own graph
+  - Files: `crates/medulla-server-api/src/opening_wait.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/opening_wait.rs`, `crates/medulla-server/src/transport.rs`, `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay

@@ -294,6 +294,10 @@ pub struct ServerState {
     pub per_graph_inflight: Arc<DashMap<String, Arc<Semaphore>>>,
     /// Max concurrent in-flight requests any single graph may hold.
     pub per_graph_inflight_limit: usize,
+    /// How many calls may wait at the same time for a graph that is still being loaded.
+    pub opening_places: Arc<crate::opening_wait::OpeningPlaces>,
+    /// Woken each time the load of a graph ends, whatever its outcome.
+    pub graph_opened: Arc<tokio::sync::Notify>,
     /// Per-graph write coalescer (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer). Lazily creates one batching
     /// writer per graph name (same lazy-keyed pattern as `per_graph_inflight`), so
     /// concurrent single-op writes to ONE hot graph (the `__commons__` ingestion
@@ -708,6 +712,8 @@ impl ServerState {
             read_admission: Arc::new(Semaphore::new(16)),
             per_graph_inflight: Arc::default(),
             per_graph_inflight_limit: 8,
+            opening_places: Arc::new(crate::opening_wait::OpeningPlaces::quarter_of(16, 8)),
+            graph_opened: Arc::default(),
             write_coalescer: Arc::default(),
             routed_write_coalescer: Arc::default(),
             open_txns: Arc::default(),

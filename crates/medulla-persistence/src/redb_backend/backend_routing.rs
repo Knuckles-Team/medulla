@@ -4,6 +4,9 @@ use medulla_persistence_shardops::online_reshard::{
 };
 use medulla_persistence_shardops::writer_reply::await_writer_reply;
 
+#[cfg(test)]
+mod cut_move_tests;
+
 /// One shard writer thread's command channel, as an online move reaches it. This
 /// backend owns every [`Cmd`] the move sends: each call pushes one command with its
 /// own reply pair and waits for the writer's answer.
@@ -162,7 +165,8 @@ impl RedbBackend {
     /// never touched. See [`super::super::online_reshard`] for the verbatim copy + crash-ordering.
     ///
     /// `graph_fname` must already be `sanitize`d (the durable key). `dst_shard` is clamped
-    /// into `0..K`. A graph already on the target shard is a no-op.
+    /// into `0..K`. A graph already on the target shard is a no-op, unless the move that brought it
+    /// there was cut off: then this call finishes it.
     pub async fn reshard_graph(
         &self,
         graph_fname: &str,
@@ -176,16 +180,11 @@ impl RedbBackend {
         let k = self.shards.len().max(1);
         let dst_idx = (dst_shard as usize) % k;
         let src_idx = catalog.resolve_shard(graph_fname, k);
-        if src_idx == dst_idx {
-            return Ok(
-                medulla_persistence_shardops::online_reshard::ReshardReport::no_op(
-                    graph_fname,
-                    src_idx,
-                ),
-            );
-        }
         // The blocking tasks go on when the caller of this move leaves, so each holds the move.
         let moving = self.move_or_backup.start_move()?;
+        if src_idx == dst_idx {
+            return self.finish_cut_move(graph_fname, dst_idx, moving).await;
+        }
         let src_tx = self.shards[src_idx].tx.clone();
         let dst_tx = self.shards[dst_idx].tx.clone();
         let graph = graph_fname.to_string();
@@ -253,6 +252,47 @@ impl RedbBackend {
         })
         .await
         .map_err(|e| format!("reshard delta join error: {e}"))?
+    }
+
+    /// The graph is already routed to `dst_idx`: finish the move that brought it there when it was
+    /// cut off, else there is nothing to do.
+    async fn finish_cut_move(
+        &self,
+        graph_fname: &str,
+        dst_idx: usize,
+        moving: medulla_persistence_shardops::move_or_backup::RunningMove,
+    ) -> Result<medulla_persistence_shardops::online_reshard::ReshardReport, String> {
+        use medulla_persistence_shardops::online_reshard::{finish_cut_move, ReshardReport};
+        let shards = self
+            .shards
+            .iter()
+            .map(|writer| writer.shard.upgrade())
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        let graph = graph_fname.to_string();
+        let quiesce = self.routing_epoch.clone().write_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let _held = (quiesce, moving);
+            let others = shards
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != dst_idx)
+                .map(|(index, shard)| (index, shard.as_ref()));
+            let finished = finish_cut_move(shards[dst_idx].as_ref(), others, &graph)?;
+            let nothing_to_do = ReshardReport::no_op(&graph, dst_idx);
+            Ok(match finished {
+                None => nothing_to_do,
+                Some((from_shard, grafted)) => ReshardReport {
+                    from_shard,
+                    grafted_ledger_rows: grafted.rows,
+                    grafted_version: grafted.version,
+                    no_op: false,
+                    ..nothing_to_do
+                },
+            })
+        })
+        .await
+        .map_err(|e| format!("reshard finish join error: {e}"))?
     }
 
     /// Execute a rebalance PLAN move-by-move via online resharding (CONCEPT:MEDULLA-KG.backend.r3-plan-execution, R3

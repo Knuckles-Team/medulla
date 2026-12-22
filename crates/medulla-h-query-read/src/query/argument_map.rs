@@ -66,6 +66,7 @@ fn stored_map(ctx: &QueryHandlerCtx<'_>, map_id: &str) -> Result<ArgumentMap, St
     let blob = ctx
         .core
         .get_node_properties(&map_node(map_id))
+        .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
         .ok_or_else(|| format!("{NOT_FOUND}: no argument map `{map_id}`"))?;
     let props = decode_property_object(&blob)
         .map_err(|_| format!("{INVALID_ARGUMENT}: stored map node is not a property object"))?;

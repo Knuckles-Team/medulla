@@ -315,10 +315,13 @@ them runs. A backup does **not** notice a move that an earlier stop of the serve
 that holds one may not restore correctly. Before a backup, check whether the server stopped while a
 move ran, so that the move never got its report. If so:
 
-1. Send the same move again, with the same graph and the same shard, and wait for its report.
-2. If the report says `"no_op": true`, the graph is already routed to that shard, and the report does
-   not prove that the move ended. Keep the last bundle from before the move.
-3. Restore the new bundle into an empty directory and read the graph there before you rely on it.
+1. Send the same move again, with the same graph and the same shard, and wait for its report. It
+   finishes the move that was cut off. `"no_op": true` says that no move of this graph is open.
+2. Take the backup after that. Keep the last bundle from before the move until a restore of the new
+   one into an empty directory has shown the graph.
+
+A graph that refuses writes with `STALE_FENCE` after a move has an unfinished move. Its rows are
+complete and can be read. Repeat the same move, and do not rely on a new backup before that.
 
 **Restore** — two paths:
 

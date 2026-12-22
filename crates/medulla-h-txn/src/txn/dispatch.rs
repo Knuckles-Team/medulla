@@ -58,10 +58,7 @@ pub(super) async fn try_handle_prepare(
         if let Some(entry) = state_guard.open_txns.get(txn_id) {
             if entry.value().lock().agent != txn_owner {
                 medulla_kernel::metrics::process().access_denied();
-                return Err(Response::err(
-                    req_id,
-                    "ACCESS_DENIED: transaction is not owned by caller",
-                ));
+                return Err(Response::err(req_id, TRANSACTION_NOT_OF_CALLER));
             }
         };
     }

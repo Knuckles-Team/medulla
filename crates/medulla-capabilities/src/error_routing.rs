@@ -48,6 +48,8 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any graph operation can meet a graph whose stored rows could not be loaded
     // (MEDULLA-DURABLE-KERNEL-R862.14).
     "GRAPH_UNREADABLE",
+    // Any request can name a graph that does not exist (MEDULLA-IDENTITY-R779).
+    "GRAPH_NOT_FOUND",
     "AUTHENTICATION_REQUIRED",
     "BUSY",
     "CANCELLED",
@@ -84,7 +86,7 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
 const METHOD_PREFIXES: &[(&str, &[&str])] = &[
     // MEDULLA-PLACEMENT-R786.1.
     ("AcquireCapacity", &["PRIORITY_NOT_ALLOWED_FOR_RESOURCE"]),
-    ("ArgumentMap", &["AIF_"]),
+    ("ArgumentMap", &["AIF_", "ARGUMENT_MAP_"]),
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),
     // MEDULLA-FEDERATED-QUERY-R608.4.
     ("CausalVerify", &["CAUSAL_"]),
@@ -667,6 +669,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "GraphLearnPredictNary",
         &[
+            "MALFORMED_BODY",
             "NARY_ARITY_INVALID",
             "NARY_CONSTRAINT_INVALID",
             "NARY_REVISION_STALE",
@@ -762,7 +765,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &["CANDIDATE_PLAN_REFUSED", "PARAMETER_INVALID"],
     ),
     // MEDULLA-DURABLE-KERNEL-R877.3: the bundle refusals, all before the target changes.
-    ("BundleExport", &["BUNDLE_TOO_LARGE"]),
+    ("BundleExport", &["BUNDLE_TOO_LARGE", "PARAMETER_INVALID"]),
     (
         "BundleImport",
         &[
@@ -771,8 +774,33 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BUNDLE_GRAPH_EXISTS",
             "BUNDLE_TOO_LARGE",
             "BUNDLE_VERSION_UNSUPPORTED",
+            "BLOB_NOT_FOUND",
+            "PARAMETER_INVALID",
         ],
     ),
+    // MEDULLA-IDENTITY-R779: a request that names something the caller's view does not hold.
+    ("BlobFetchBegin", &["BLOB_NOT_FOUND"]),
+    ("BlobChunkGet", &["CURSOR_INVALID"]),
+    ("BlobChunkPut", &["CURSOR_INVALID"]),
+    ("BlobCommit", &["CURSOR_INVALID"]),
+    ("BlobFetchEnd", &["CURSOR_INVALID"]),
+    ("BlobRef", &["BLOB_NOT_FOUND"]),
+    ("BlobUnref", &["BLOB_NOT_FOUND"]),
+    ("CloseChannel", &["CHANNEL_NOT_FOUND"]),
+    ("EdgeIndex", &["EDGE_INDEX_NOT_FOUND"]),
+    ("EdgeSearch", &["EDGE_INDEX_NOT_FOUND"]),
+    ("GetChannelMembers", &["CHANNEL_NOT_FOUND"]),
+    ("GetChannelMessages", &["CHANNEL_NOT_FOUND"]),
+    ("JoinChannel", &["CHANNEL_NOT_FOUND"]),
+    ("LeaveChannel", &["CHANNEL_NOT_FOUND"]),
+    ("MiningPipelineCompare", &["MINING_MODEL_NOT_FOUND"]),
+    ("MiningPipelineEvaluate", &["MINING_MODEL_NOT_FOUND"]),
+    ("MiningPipelinePredict", &["MINING_MODEL_NOT_FOUND"]),
+    ("MiningPipelineServe", &["MINING_MODEL_NOT_FOUND"]),
+    ("PlanMatViewGet", &["MATVIEW_UNKNOWN"]),
+    ("PlanMatViewRefresh", &["MATVIEW_UNKNOWN"]),
+    ("ReadContinuousQuery", &["CONTINUOUS_QUERY_NOT_FOUND"]),
+    ("SendMessage", &["CHANNEL_NOT_FOUND"]),
     // MEDULLA-DECISION-ENGINE-R713.4: a malformed op and an unreadable graph.
     (
         "SkillTelemetry",
@@ -2993,7 +3021,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // An identity registration the signer is not trusted for answers one declared code, never a
     // reason that would let a caller tell the signer ids apart (NE-065).
     ("RegisterIdentity", &["SIGNER_TRUST_DENIED"]),
-    ("RbacAdmin", &["RBAC_STALE_REVISION"]),
+    ("RbacAdmin", &["RBAC_STALE_REVISION", "IDENTITY_INVALID"]),
     (
         "Identity",
         &["MODE_TRANSITION_FORBIDDEN", "RBAC_STALE_REVISION"],
@@ -3044,6 +3072,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query past its node budget.
     ("UnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
     ("TxnUnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
+    ("TxnUql", &["QUERY_BUDGET_EXCEEDED"]),
     // MEDULLA-FEDERATED-QUERY-R734: the ORDER and SKIP stage refusals.
     ("Uql", &["UQL_SKIP_LIMIT"]),
     ("UnifiedQuery", &["UQL_SKIP_LIMIT"]),
@@ -3206,7 +3235,14 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // verified tenant and audited.
     if matches!(
         id,
-        "Uql" | "UnifiedQuery" | "Sql" | "NlQuery" | "NlQueryExplain"
+        "Uql"
+            | "UnifiedQuery"
+            | "Sql"
+            | "NlQuery"
+            | "NlQueryExplain"
+            | "RetrievalRound"
+            | "TxnUnifiedQuery"
+            | "TxnUql"
     ) {
         codes.extend(["AUDIT_UNAVAILABLE", "QUERY_UNSCOPABLE"]);
     }
@@ -3472,7 +3508,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     }
     if matches!(
         id,
-        "Uql" | "NlQuery" | "NlQueryExplain" | "NlQueryPlan" | "KnowledgeStream"
+        "Uql" | "TxnUql" | "NlQuery" | "NlQueryExplain" | "NlQueryPlan" | "KnowledgeStream"
             // MEDULLA-FEDERATED-QUERY-R708.2: a stored query runs its UQL text, so the
             // parser's typed codes (a score channel this build lacks) reach its caller.
             | "StoredQueryCall"
@@ -3761,6 +3797,51 @@ mod tests {
             undeclared.is_empty(),
             "undeclared wire codes: {undeclared:?}"
         );
+    }
+
+    /// MEDULLA-IDENTITY-R779: a refusal of an absent name or a malformed argument is a code of
+    /// the method's own contract.
+    #[test]
+    fn a_refused_name_or_argument_is_in_the_contract_of_its_method() {
+        for (method, code) in [
+            ("ArgumentMapEvaluate", "ARGUMENT_MAP_INVALID_SEMANTICS"),
+            ("ArgumentMapEvaluate", "ARGUMENT_MAP_NOT_FOUND"),
+            ("ArgumentMapGet", "ARGUMENT_MAP_NOT_FOUND"),
+            ("BlobChunkGet", "CURSOR_INVALID"),
+            ("BlobFetchBegin", "BLOB_NOT_FOUND"),
+            ("BlobFetchEnd", "CURSOR_INVALID"),
+            ("BundleExport", "PARAMETER_INVALID"),
+            ("BundleImport", "BLOB_NOT_FOUND"),
+            ("CdcRead", "GRAPH_NOT_FOUND"),
+            ("CheckAccess", "GRAPH_NOT_FOUND"),
+            ("Decide", "UNSUPPORTED_PLACEMENT_TARGET"),
+            ("Decide", "EMPTY_PLACEMENT_CANDIDATES"),
+            ("DiffAgainst", "GRAPH_NOT_FOUND"),
+            ("EdgeSearch", "EDGE_INDEX_NOT_FOUND"),
+            ("FiredTriggers", "GRAPH_NOT_FOUND"),
+            ("GetChannelMembers", "CHANNEL_NOT_FOUND"),
+            ("GetChannelMessages", "CHANNEL_NOT_FOUND"),
+            ("GraphLearnPredictNary", "MALFORMED_BODY"),
+            ("ListTriggers", "GRAPH_NOT_FOUND"),
+            ("MineClassifyFit", "INVALID_ARGUMENT"),
+            ("MiningPipelineCompare", "MINING_MODEL_NOT_FOUND"),
+            ("MiningPipelineEvaluate", "MINING_MODEL_NOT_FOUND"),
+            ("PlanMatViewGet", "MATVIEW_UNKNOWN"),
+            ("RbacAdmin", "IDENTITY_INVALID"),
+            ("ReadContinuousQuery", "CONTINUOUS_QUERY_NOT_FOUND"),
+            ("RetrievalRound", "QUERY_UNSCOPABLE"),
+            ("Sparql", "INVALID_ARGUMENT"),
+            ("SparqlVirtual", "INVALID_ARGUMENT"),
+            ("SpecQuestion", "GRAPH_NOT_FOUND"),
+            ("SpecStatus", "GRAPH_NOT_FOUND"),
+            ("TsAsofJoin", "INVALID_ARGUMENT"),
+            ("TsWindow", "INVALID_ARGUMENT"),
+            ("TxnUnifiedQuery", "ACCESS_DENIED"),
+            ("TxnUql", "UQL_UNKNOWN_STAGE"),
+            ("Watch", "GRAPH_NOT_FOUND"),
+        ] {
+            assert!(method_allows_error(method, code), "{method} lacks {code}");
+        }
     }
 
     #[test]
