@@ -130,9 +130,15 @@ The spec itself lands first as PR 1.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
   - Accept: `cargo test -p medulla-server-cluster-tests a_multi_graph_change_keeps_the_verdict_on_its_writer`.
-- [ ] T064 [US1] MEDULLA-CLUSTER-R013.4 Carry the removed values in the logged operation and judge RDF writes before the proposal.
+- [ ] T064 [US1] MEDULLA-CLUSTER-R013.4 Carry the removed values in the logged operation.
   - Files: `crates/medulla-server-api/src/mutation_apply.rs`, `crates/medulla-raft/src/raft/store/commit.rs`, `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
   - Outcome: No replica must remove a value that one server would keep.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
   - Accept: `cargo test -p medulla-server-cluster-tests a_replacing_load_keeps_a_link_the_writer_cannot_see`.
+- [ ] T065 [US1] MEDULLA-CLUSTER-R013.5 Judge every durable write before it is replicated.
+  - Files: `crates/medulla-server-graph/src/dispatch/graph_pipeline/dispatch_helpers.rs`, `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: No write must take effect on a replica without the verdict of one server.
+  - Refusal triggers: POLICY_DENIED.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `cargo test -p medulla-server-cluster-tests no_durable_method_is_proposed_without_a_row_verdict`.
