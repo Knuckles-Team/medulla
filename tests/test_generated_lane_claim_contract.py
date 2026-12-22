@@ -185,7 +185,9 @@ def test_claim_boundary_values_and_wire_version_are_accepted(quota: int) -> None
     request = _request("ClaimWorkItem")
     request.update(lease_ms=1, max_tenant_in_flight=quota)
     parsed = models.ClaimWorkItemRequest.model_validate_json(json.dumps(request))
-    assert parsed.model_dump(mode="json") == request
+    # `expected_submitter` alone may be left out; a request without it stays without it.
+    assert parsed.model_dump(mode="json", exclude_unset=True) == request
+    assert parsed.model_dump(mode="json") == {**request, "expected_submitter": None}
 
 
 @pytest.mark.parametrize(

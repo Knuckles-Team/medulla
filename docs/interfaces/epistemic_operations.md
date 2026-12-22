@@ -71,6 +71,11 @@ Nullable does not mean optional presence. Claim selectors `work_item_id`,
 where the operation permits it. Generated models must preserve the Rust
 `deserialize_required_option` distinction between explicit null and omission.
 
+Two fields are optional and absent when unset: `ClaimWorkItemRequest.expected_submitter`
+and `ClaimWorkItemResult.submitter`, which the engine returns only for a claim that named
+`expected_submitter`. A request without the field is valid. The manifest lists them as
+`optional_fields`, and the gate refuses every other nullable field that can be left out.
+
 The protocol source gate remains an engine-owned check:
 
 ```bash
