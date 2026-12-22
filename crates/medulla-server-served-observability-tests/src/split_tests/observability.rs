@@ -762,6 +762,12 @@ async fn build_section_reports_version_sha_build_id_features() {
     assert_eq!(row["version"], info.version);
     assert_eq!(row["git_sha"], info.git_sha);
     assert_eq!(row["profile"], info.profile);
+    let kinds = medulla_mutation_types::governance_record::GOVERNANCE_RECORD_KINDS;
+    let protected = row["protected_kinds"].as_array().expect("protected kinds");
+    assert!(protected
+        .iter()
+        .map(|kind| kind.as_str().unwrap())
+        .eq(kinds.iter().map(|kind| kind.label)));
     assert_eq!(row["build_id"].as_str().map(str::to_string), info.build_id);
     let features: Vec<&str> = row["features"]
         .as_array()
