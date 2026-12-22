@@ -349,6 +349,34 @@ impl IsolationLayer {
             .is_some_and(|identity| identity.role == AgentRole::System)
     }
 
+    /// The key under which anything this layer filtered for `agent_id` may be kept: the caller
+    /// and a digest of the rights the row rules read of it (its role with the agents it manages,
+    /// its teams and its roles). The digest comes from the layer that filters, and a layer does
+    /// not change once a request holds it, so a copy built during a change of rights is kept
+    /// under the rights it was built with (MEDULLA-IDENTITY-R943).
+    #[cfg(feature = "security")]
+    pub fn read_key(&self, agent_id: &str) -> String {
+        use sha2::Digest as _;
+        let rights = self.agents.get(agent_id).map(|identity| {
+            let sorted = |names: &[String]| {
+                let mut names = names.to_vec();
+                names.sort_unstable();
+                names.dedup();
+                names
+            };
+            let role = match &identity.role {
+                AgentRole::Manager { subordinates } => AgentRole::Manager {
+                    subordinates: sorted(subordinates),
+                },
+                other => other.clone(),
+            };
+            (role, sorted(&identity.teams), sorted(&identity.roles))
+        });
+        // The Debug form names every field, so two different sets of rights never read alike.
+        let digest = sha2::Sha256::digest(format!("{rights:?}").as_bytes());
+        format!("{agent_id}\u{1f}{}", hex::encode(digest))
+    }
+
     #[cfg(feature = "security")]
     pub fn can_see_row(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
         // MEDULLA-IDENTITY-R760.3: the engine maintenance principal sees no user row. Its

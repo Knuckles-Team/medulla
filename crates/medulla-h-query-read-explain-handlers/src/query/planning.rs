@@ -40,6 +40,27 @@ pub fn plan_dependency_set(
         .then(|| medulla_query_cache::dep_scope::DepSet::new(walk.dims))
 }
 
+/// What a served answer depends on: [`plan_dependency_set`] plus the graph rows that carry
+/// rights. The tenant tree, the stewardship assignments and the members of a source group decide
+/// which rows a caller reads, so a write to one of them retires every kept answer
+/// (MEDULLA-IDENTITY-R943).
+#[cfg(feature = "result-cache")]
+pub fn served_dependency_set(
+    plan: &medulla_query_types::wire::Plan,
+    embedding_generation: Option<u64>,
+) -> Option<medulla_query_cache::dep_scope::DepSet> {
+    use medulla_query_cache::dep_scope::{DepSet, Dim};
+    let reads = plan_dependency_set(plan, embedding_generation)?;
+    let rights = [
+        Dim::Label(medulla_server_api_knob_config::read_scope::TENANT_PARENT_LABEL.into()),
+        Dim::Label(medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL.into()),
+        Dim::Key("members".into()),
+    ];
+    Some(DepSet::new(
+        reads.dims().iter().cloned().chain(rights).collect(),
+    ))
+}
+
 #[cfg(all(test, feature = "result-cache", feature = "query"))]
 mod plan_deps_tests;
 

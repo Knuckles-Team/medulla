@@ -469,7 +469,7 @@ fn uql_cache_key(
     let hash = served_cache_hash(ctx, "uql", payload, legs);
     let dep = match (&stmt.body, stmt.mode, stmt.annotations.any()) {
         (Body::Pipeline(plan), Mode::Run, false) => {
-            plan_dependency_set(plan, ctx.core.dep_probe().embedding_generation())
+            served_dependency_set(plan, ctx.core.dep_probe().embedding_generation())
         }
         _ => None,
     };

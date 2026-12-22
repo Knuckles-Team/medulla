@@ -623,13 +623,15 @@ impl GraphReadAuthority {
         let _ = view;
     }
 
-    /// The key a cached projection or filtered view is stored under: the actor and the tenant
-    /// it reads as, so two tenants never share one cached view.
+    /// The key a cached projection or filtered view is stored under: the actor with its rights
+    /// and the tenant it reads as, so two tenants never share one cached view and a view built
+    /// before a change of rights is not read after it.
     #[cfg(feature = "security")]
     pub fn view_cache_key(&self) -> String {
+        let reader = self.isolation.read_key(&self.actor);
         match self.carrier.as_ref() {
-            Some(carrier) => format!("{}\u{1f}{}", self.actor, carrier.tenant_scope()),
-            None => self.actor.clone(),
+            Some(carrier) => format!("{reader}\u{1f}{}", carrier.tenant_scope()),
+            None => reader,
         }
     }
 

@@ -309,6 +309,51 @@ mod tests {
         assert!(layer.get_identity("ghost").is_none());
     }
 
+    /// Verifies MEDULLA-IDENTITY-R943: the key changes with every right the row rules read of the
+    /// caller, and with nothing else: not with a repeated registration in another order, and not
+    /// with the rights of somebody else.
+    // spec: MEDULLA-IDENTITY-R943
+    #[cfg(feature = "security")]
+    #[test]
+    fn the_read_key_follows_the_rights_and_nothing_else() {
+        let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        let key = |role: AgentRole, teams: &[&str], roles: &[&str]| {
+            let mut layer = setup();
+            layer.register_agent(AgentIdentity {
+                agent_id: "reader".to_string(),
+                role,
+                teams: names(teams),
+                roles: names(roles),
+            });
+            (layer.read_key("reader"), layer)
+        };
+        let manager = |of: &[&str]| AgentRole::Manager {
+            subordinates: names(of),
+        };
+        let (base, mut layer) = key(AgentRole::Agent, &["a", "b"], &["r", "s"]);
+        assert_eq!(base, key(AgentRole::Agent, &["b", "a"], &["s", "r"]).0);
+        layer.register_agent(AgentIdentity {
+            agent_id: "somebody-else".to_string(),
+            role: AgentRole::System,
+            teams: vec![],
+            roles: vec![],
+        });
+        assert_eq!(base, layer.read_key("reader"));
+
+        let mut keys = std::collections::BTreeSet::from([base, setup().read_key("reader")]);
+        for (role, teams, roles) in [
+            (AgentRole::Agent, &["a"][..], &["r", "s"][..]),
+            (AgentRole::Agent, &["a", "b"], &["r"]),
+            (AgentRole::Agent, &["a", "b", "r"], &["s"]),
+            (AgentRole::System, &["a", "b"], &["r", "s"]),
+            (manager(&["worker1"]), &["a", "b"], &["r", "s"]),
+            (manager(&["worker1", "worker2"]), &["a", "b"], &["r", "s"]),
+        ] {
+            assert!(keys.insert(key(role, teams, roles).0));
+        }
+        assert_eq!(keys.len(), 8);
+    }
+
     /// BUG A3 diagnostic (2026-08-12): isolate the derive-from-live-reverse-
     /// index mechanism from the whole SPARQL/pgwire stack -- mark two nodes
     /// schema directly on a `GraphCore`, snapshot + `filter_view` for an

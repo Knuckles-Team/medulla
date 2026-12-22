@@ -277,7 +277,7 @@ pub(super) async fn handle_sparql(
     let hash = sparql_cache_hash(
         &cache_key,
         #[cfg(feature = "security")]
-        caller,
+        &read_view_key(rls, authority, caller),
     );
     // MEDULLA-FEDERATED-QUERY-R706.12: a request under shape policies is evaluated, so its
     // record is owed and its answer is never cached or served from the cache.
@@ -406,10 +406,10 @@ fn runtime_ontology_view(core: &GraphCore) -> Result<RuntimeOntology, String> {
 }
 
 #[cfg(feature = "result-cache")]
-fn sparql_cache_hash(cache_key: &str, #[cfg(feature = "security")] caller: &str) -> u128 {
+fn sparql_cache_hash(cache_key: &str, #[cfg(feature = "security")] reader: &str) -> u128 {
     #[cfg(feature = "security")]
     {
-        let kind = format!("rls:{caller}:sparql");
+        let kind = format!("rls:{reader}:sparql");
         medulla_query_cache::result_cache::ResultCache::hash_query(&kind, cache_key.as_bytes())
     }
     #[cfg(not(feature = "security"))]
@@ -442,7 +442,7 @@ fn sparql_snapshot(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        match core.cached_filtered_view(&read_view_key(authority, caller), probe_version) {
+        match core.cached_filtered_view(&read_view_key(rls, authority, caller), probe_version) {
             Some(cached) => (cached, probe_version),
             None => {
                 let generation = core.filtered_view_cache_generation();
@@ -450,7 +450,7 @@ fn sparql_snapshot(
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
                 core.put_cached_filtered_view(
-                    read_view_key(authority, caller),
+                    read_view_key(rls, authority, caller),
                     built_version,
                     generation,
                     snap.clone(),
@@ -476,7 +476,9 @@ fn sparql_snapshot_uncached(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        return match core.cached_filtered_view(&read_view_key(authority, caller), probe_version) {
+        return match core
+            .cached_filtered_view(&read_view_key(rls, authority, caller), probe_version)
+        {
             Some(cached) => cached,
             None => {
                 let generation = core.filtered_view_cache_generation();
@@ -484,7 +486,7 @@ fn sparql_snapshot_uncached(
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
                 core.put_cached_filtered_view(
-                    read_view_key(authority, caller),
+                    read_view_key(rls, authority, caller),
                     probe_version,
                     generation,
                     snap.clone(),
@@ -674,11 +676,13 @@ pub(super) fn rls_filter(
     }
 }
 
-/// The filtered-view cache key: actor plus tenant scope, so two tenants never share a view.
+/// The filtered-view cache key: actor with its rights plus tenant scope, so two tenants never
+/// share a view and no view outlives the rights it was built with.
 #[cfg(feature = "security")]
 pub(super) fn read_view_key(
+    rls: &medulla_isolation::isolation::IsolationLayer,
     authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     caller: &str,
 ) -> String {
-    authority.map_or_else(|| caller.to_string(), |a| a.view_cache_key())
+    authority.map_or_else(|| rls.read_key(caller), |a| a.view_cache_key())
 }
