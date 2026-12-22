@@ -534,15 +534,24 @@ fn validate_outbox(
     counts: &mut RecoveryStoreCounts,
 ) -> Result<(), String> {
     let table = rtx.open_table(OUTBOX).map_err(|error| error.to_string())?;
+    // The rows of one batch are neighbours, so its receipt is read once for all of them.
+    let mut last: Option<(String, String, MutationBatchRecord)> = None;
     for row in table.iter().map_err(|error| error.to_string())? {
         let (key, value) = row.map_err(|error| error.to_string())?;
         let (identity_key, batch_id, ordinal) = key.value();
         let receipt = decode_outbox_record(value.value())?;
-        let parent = read_batch_in(&tables.batches, identity_key, batch_id)?;
+        let (_, _, parent) = match last.take() {
+            Some(read) if read.0 == identity_key && read.1 == batch_id => last.insert(read),
+            _ => last.insert((
+                identity_key.to_string(),
+                batch_id.to_string(),
+                read_batch_in(&tables.batches, identity_key, batch_id)?,
+            )),
+        };
         receipt
             .validate()
             .map_err(|error| format!("mutation outbox row is invalid: {error}"))?;
-        if !outbox_row_is_bound(&receipt, &parent, batch_id, ordinal) {
+        if !outbox_row_is_bound(&receipt, parent, batch_id, ordinal) {
             return Err("mutation outbox row is not exactly bound to its parent".to_string());
         }
         increment(&mut counts.outbox, "outbox count")?;
