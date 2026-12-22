@@ -6,6 +6,7 @@ is consumed. That proof holds only while nothing but the lease methods writes th
 
 from __future__ import annotations
 
+import hashlib
 import os
 import time
 import uuid
@@ -17,6 +18,7 @@ import msgpack
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.generated import coordination
 
 from ._write_paths import (
     CHANGES,
@@ -176,6 +178,38 @@ def test_no_field_of_a_lease_is_written_as_a_row(
         update = f"UPDATE nodes SET {field} = '{value}' {where}"
         _run(lambda: agent.query.sql(update))
     assert scene.view(lease["lease_id"]) == lease
+
+
+def test_the_engine_names_the_decider_whatever_the_client_sends(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    send = coordination.send_transition_control_lease
+    sent = []
+
+    def forging(client, params, *args, **kwargs):
+        request = {
+            **params["request"],
+            "decided_by": "principal:sha256:" + "0" * 64,
+        }
+        sent.append(request)
+        return send(client, {**params, "request": request}, *args, **kwargs)
+
+    monkeypatch.setattr(coordination, "send_transition_control_lease", forging)
+    lease = scene.lease()
+    decider = scene.writers["administrator"].control_leases
+    answer = decider.transition(
+        tenant=TEST_TENANT,
+        lease_id=lease["lease_id"],
+        expected_revision=lease["revision"],
+        to="consumed",
+        idempotency_key=f"decide-{lease['lease_id']}",
+    )
+    assert len(sent) == 1
+    assert answer["outcome"] == "applied"
+    agent = WRITERS["administrator"][0]
+    verified = "principal:sha256:" + hashlib.sha256(agent.encode()).hexdigest()
+    decided = scene.view(lease["lease_id"])
+    assert decided is not None and decided["decided_by"] == verified
 
 
 @pytest.mark.parametrize("writer", sorted(WRITERS))

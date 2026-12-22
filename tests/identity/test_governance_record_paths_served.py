@@ -27,15 +27,30 @@ from ._write_paths import (
     MERGES,
     REMOVALS,
     TEXT,
+    UPDATE,
     RefusedInAnswer,
     Target,
     labelled,
 )
+from .test_share_restart_served import AUTH_SECRET
+from .test_share_restart_served import _engine as engine_on
 
 try:
-    from conftest import register_commons_agents, request_context
+    from conftest import (
+        TEST_AGENT_ID,
+        TEST_SIGNER_KEY,
+        bootstrap_context,
+        register_commons_agents,
+        request_context,
+    )
 except ModuleNotFoundError:  # package-root import
-    from tests.conftest import register_commons_agents, request_context
+    from tests.conftest import (
+        TEST_AGENT_ID,
+        TEST_SIGNER_KEY,
+        bootstrap_context,
+        register_commons_agents,
+        request_context,
+    )
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.8")
 
@@ -210,7 +225,7 @@ def test_the_system_identity_writes_and_removes_a_record(scene: Scene) -> None:
         assert not scene.system.nodes.has(target.node)
 
 
-def test_an_agent_deletes_no_graph_that_holds_a_record() -> None:
+def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
     graph = f"medulla-record-graph-{uuid.uuid4().hex}"
 
     def connect(**who: str) -> SyncMedullaClient:
@@ -223,8 +238,73 @@ def test_an_agent_deletes_no_graph_that_holds_a_record() -> None:
     with connect() as system, connect(agent_id=AGENT) as agent:
         system.tenants.create(graph, graph_type="Global")
         register_commons_agents(AGENT, graph=graph)
-        system.nodes.add("approval-receipt:one", {"type": "ApprovalReceipt"})
-        assert "POLICY_DENIED" in _refusal(lambda: agent.tenants.delete(graph))
-        assert system.nodes.has("approval-receipt:one")
-        system.nodes.remove("approval-receipt:one")
+        record = "approval-receipt:one"
+        system.nodes.add("note", {"type": "Note", "_shared_scope": "commons"})
+        without_the_record = system.lifecycle.to_msgpack()
+        system.nodes.add(record, {"type": "ApprovalReceipt"})
+        removals = {
+            "delete": lambda: agent.tenants.delete(graph),
+            "the same delete again": lambda: agent.tenants.delete(graph),
+            "clear": agent.graph.clear,
+            "SPARQL drop": lambda: agent.apply_mutation(UPDATE, "DROP ALL"),
+            "SPARQL clear": lambda: agent.apply_mutation(UPDATE, "CLEAR DEFAULT"),
+            "image": lambda: agent.lifecycle.from_msgpack(without_the_record),
+        }
+        for name, remove in removals.items():
+            # A SPARQL clear by nobody who owns the graph is refused before (R760.9).
+            refusal = _refusal(remove)
+            assert "POLICY_DENIED" in refusal or "holds rows of others" in refusal, name
+            assert system.nodes.has(record), name
+            assert agent.nodes.has("note"), name
+        # Without a record the graph is the administrator's to delete.
+        system.nodes.remove(record)
         agent.tenants.delete(graph)
+        # The System deletes a graph with its records.
+        system.tenants.create(graph, graph_type="Global")
+        system.nodes.add(record, {"type": "ApprovalReceipt"})
+        system.tenants.delete(graph)
+        system.tenants.create(graph, graph_type="Global")
+        assert not system.nodes.has(record)
+        system.tenants.delete(graph)
+
+
+def test_a_refused_delete_of_a_graph_leaves_it_whole_after_a_restart(
+    tmp_path: Path,
+) -> None:
+    graph, record = "record-restart", "approval-receipt:one"
+
+    def connect(socket: str, agent: str | None = None) -> SyncMedullaClient:
+        who = {} if agent is None else {"agent_id": agent}
+        return SyncMedullaClient.connect(
+            socket_path=socket,
+            auth_secret=AUTH_SECRET,
+            graph_name=graph,
+            verified_context=request_context(**who),
+        )
+
+    with engine_on(tmp_path) as socket:
+        with SyncMedullaClient.connect(
+            socket_path=socket,
+            auth_secret=AUTH_SECRET,
+            verified_context=bootstrap_context(),
+        ) as first:
+            first.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        with connect(socket) as system, connect(socket, AGENT) as agent:
+            system.tenants.create(graph, graph_type="Global")
+            register_commons_agents(
+                AGENT, graph=graph, socket_path=socket, auth_secret=AUTH_SECRET
+            )
+            system.nodes.add(record, {"type": "ApprovalReceipt"})
+            assert "POLICY_DENIED" in _refusal(lambda: agent.tenants.delete(graph))
+    with engine_on(tmp_path) as socket:
+        with connect(socket) as system, connect(socket, AGENT) as agent:
+            assert system.nodes.has(record)
+            assert "POLICY_DENIED" in _refusal(lambda: agent.tenants.delete(graph))
+            system.tenants.delete(graph)
+    with engine_on(tmp_path) as socket, connect(socket) as system:
+        system.tenants.create(graph, graph_type="Global")
+        assert not system.nodes.has(record)
