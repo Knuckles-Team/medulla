@@ -23,7 +23,8 @@ pub const OWNER_ID_KEY: &str = "_owner_id";
 
 /// The `_shared_scope` value of a node nobody else may read.
 pub const SCOPE_PRIVATE: &str = "private";
-/// The `_shared_scope` value of a node the owner's tenant may read.
+/// The `_shared_scope` value of a node shared inside the owner's tenant: with the readers it
+/// names, or with every member when it names no list.
 pub const SCOPE_ORG: &str = "org";
 /// The `_shared_scope` value of a node promoted to the commons.
 pub const SCOPE_COMMONS: &str = "commons";
@@ -54,6 +55,9 @@ pub struct ShareState {
     pub shared_scope: String,
     /// `_grants`: the named grantees, sorted.
     pub grants: Vec<String>,
+    /// The share is with [`Self::grants`] only. It stays so when the last name is withdrawn:
+    /// then only the owner reads the node.
+    pub named: bool,
 }
 
 impl ShareState {
@@ -64,7 +68,13 @@ impl ShareState {
             owner_id: owner_id.map(str::to_string),
             shared_scope: SCOPE_PRIVATE.to_string(),
             grants: Vec::new(),
+            named: false,
         }
+    }
+
+    /// Whether every member of the tenant reads the node.
+    pub fn open_to_tenant(&self) -> bool {
+        !self.named && (self.shared_scope == SCOPE_ORG || self.shared_scope == SCOPE_COMMONS)
     }
 }
 
@@ -173,8 +183,10 @@ impl std::fmt::Display for ShareRefusal {
 /// Decide the share state `op` leaves behind. A refusal changes nothing.
 ///
 /// A grant of `Private` scope clears the grantees; of `Tenant` scope writes
-/// `_shared_scope = org` with the named grantees (none means every member of the
-/// owner's tenant); with `commons` writes `_shared_scope = commons`. A revoke clears `_grants`
+/// `_shared_scope = org` with the named grantees, who are then its only readers beside the owner.
+/// No grantee means every member of the owner's tenant, except on a node shared with names: there
+/// it withdraws the last of them, and only a revoke makes the node one that can be opened again.
+/// With `commons` it writes `_shared_scope = commons`. A revoke clears `_grants`
 /// and sets `private`.
 pub fn share_transition(
     current: &ShareState,
@@ -190,6 +202,7 @@ pub fn share_transition(
     let mut next = ShareState {
         grants: Vec::new(),
         shared_scope: SCOPE_PRIVATE.to_string(),
+        named: false,
         ..current.clone()
     };
     if let ShareOp::Grant(grant) = op {
@@ -200,6 +213,7 @@ pub fn share_transition(
             (ShareScope::Tenant, false) => {
                 next.shared_scope = SCOPE_ORG.to_string();
                 next.grants = grant.grantees.clone();
+                next.named = current.named || !grant.grantees.is_empty();
             }
             // Private clears everything; Placement is refused when the payload
             // is built, so it never reaches here.
@@ -277,6 +291,25 @@ mod tests {
         let back = share_transition(&named, &grant(ShareScope::Private, &[]), &owner()).unwrap();
         assert_eq!(back.shared_scope, SCOPE_PRIVATE);
         assert!(back.grants.is_empty());
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.15
+    #[test]
+    fn withdrawing_the_last_name_never_opens_the_node() {
+        let to = |current: &ShareState, names: &[&str]| {
+            share_transition(current, &grant(ShareScope::Tenant, names), &owner()).unwrap()
+        };
+        let two = to(&state(), &["usr:a", "usr:b"]);
+        assert!(!two.open_to_tenant());
+        let one = to(&two, &["usr:b"]);
+        assert_eq!(one.grants, vec!["usr:b"]);
+        let none = to(&one, &[]);
+        let again = to(&none, &[]);
+        assert_eq!(none, again);
+        assert!(none.named && none.grants.is_empty() && !none.open_to_tenant());
+        // Opening it to everybody takes a revoke first.
+        let revoked = share_transition(&none, &revoke(), &owner()).unwrap();
+        assert!(to(&revoked, &[]).open_to_tenant());
     }
 
     // spec: MEDULLA-IDENTITY-R023.13.2

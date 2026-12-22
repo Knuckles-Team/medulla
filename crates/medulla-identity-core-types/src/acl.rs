@@ -519,7 +519,9 @@ struct ShareGrantWire {
     grantees: Vec<String>,
 }
 
-/// Share one node with a scope: private, the owner's tenant, or named grantees.
+/// Share one node: with nobody, with every member of the owner's tenant, or with the named
+/// `grantees` only. An empty list on a node shared with names withdraws the last of them and
+/// opens it to nobody.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, try_from = "ShareGrantWire")]

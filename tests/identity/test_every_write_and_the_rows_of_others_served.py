@@ -203,7 +203,7 @@ def _neutral(answer: str, *names: str) -> str:
     return re.sub(r"[0-9a-f]{12,}|cause-\w+|\d{10,}", "N", answer)
 
 
-HIDDEN = ("private", "marked", "sourced", "foreign")
+HIDDEN = ("private", "named", "marked", "sourced", "foreign")
 
 
 @pytest.mark.parametrize("kind", HIDDEN)
