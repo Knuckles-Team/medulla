@@ -482,6 +482,27 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-DECISION-ENGINE-R829.5
+    #[test]
+    fn a_mapping_stored_by_the_previous_release_reads() {
+        use crate::source_ingestion::{SourceMappingKind, SourceMappingReceipt};
+        let row = json!({
+            "kind": SourceMappingKind::Entity,
+            "mapping_reference": "connector:demo#mappings/item",
+            "mapping_digest": digest(6),
+            "connector_pack_digest": digest(7),
+            "catalog": {
+                "configuration_revision": 1,
+                "catalog_generation": 1,
+                "snapshot_digest": digest(8),
+                "child_connection_generation": 1,
+                "authorization_scope_digest": digest(9),
+            },
+        });
+        let receipt: SourceMappingReceipt = serde_json::from_value(row).unwrap();
+        assert_eq!(receipt.connector_pack_content_digest, digest(7));
+    }
+
     // spec: MEDULLA-CONTRACT-R081.5
     /// The form of release 3.3.5 names the pack digest only when the current pack has the content
     /// the batch was mapped with; without a current pack the content digest stays.

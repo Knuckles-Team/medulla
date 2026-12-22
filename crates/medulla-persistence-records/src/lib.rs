@@ -39,6 +39,8 @@ pub mod connector_pack_rows;
 pub mod decision_jobs;
 #[cfg(feature = "redb")]
 pub mod decision_retry_allowance;
+#[cfg(feature = "redb")]
+pub mod previous_decision_form;
 // EH-345: the fleet catalog's one read over the AgentComponent owner.
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
