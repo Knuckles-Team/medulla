@@ -3279,7 +3279,7 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // the SHACL_VIOLATION detail, never an unclassified internal error.
     if matches!(
         id,
-        "AddTriples" | "RemoveTriples" | "DropNamedGraph" | "ApplyMutation"
+        "AddTriples" | "RemoveTriples" | "DropNamedGraph" | "ApplyMutation" | "RdfStageCommit"
     ) {
         codes.insert("SHACL_VIOLATION");
     }
@@ -4134,6 +4134,7 @@ mod tests {
             "RemoveTriples",
             "DropNamedGraph",
             "ApplyMutation",
+            "RdfStageCommit",
         ] {
             assert!(method_allows_error(method, "SHACL_VIOLATION"), "{method}");
         }

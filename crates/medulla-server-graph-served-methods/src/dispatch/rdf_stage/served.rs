@@ -595,5 +595,7 @@ fn check_content(
     drop(held);
     medulla_server_api::icv_guard::CoreIcvGuard::single(base)
         .check_graph(Some(graph), &stored, &additions, &[])
-        .map_err(|rejection| format!("update rejected by constraint guard: {rejection}"))
+        .map_err(|rejection| {
+            medulla_server_api::icv_guard::shape_refusal("RdfStageCommit", &rejection)
+        })
 }
