@@ -48,10 +48,24 @@ fn main() {
         })
         .collect();
     let digest = Digest256::sha256(b"evidence").to_hex();
-    let held = HeldRowVersion {
-        version: 1,
-        evidence_digest: digest.clone(),
-    };
+    let access = [
+        ("source_access_public", serde_json::json!(false)),
+        (
+            "source_access_read_roles",
+            serde_json::json!(["audit", "finance", "group:ops", "group:eng"]),
+        ),
+        ("source_access_markings", serde_json::json!(["internal"])),
+        ("source_classification", serde_json::json!("restricted")),
+    ];
+    let mut stored: serde_json::Map<_, _> = access
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.clone()))
+        .collect();
+    stored.insert(
+        "row_version".into(),
+        serde_json::json!({ "version": 1, "evidence_digest": digest }),
+    );
+    let held = HeldRowVersion::of_properties(&stored.into()).expect("the record holds a version");
     let mut samples = Vec::with_capacity(BATCHES);
     for batch in 0..BATCHES {
         let started = Instant::now();
@@ -67,6 +81,7 @@ fn main() {
                 node_id,
             };
             let held = (row % 2 == 1).then_some(&held);
+            assert!(!held.is_some_and(|held| held.access_differs(&access)));
             admit_row_version(held, &member, &digest, &ids).expect("bench versions are valid");
         }
         samples.push(started.elapsed());

@@ -13,9 +13,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_graph_core::rls::{source_access, source_access_verdict, SourceGroups};
+use medulla_graph_core::rls::{
+    source_access, source_access_verdict, SourceAccessVerdict, SourceGroups,
+};
 
 const MEMBERS: usize = 100_000;
+/// Brings in the group and the record, so the group counts for the record.
+const BRINGER: &str = "connector:bench";
 const READS: usize = 10_000;
 const BUDGET_P99: Duration = Duration::from_micros(50);
 
@@ -23,14 +27,19 @@ fn main() {
     let members: Vec<String> = (0..MEMBERS).map(|i| format!("usr:{i}")).collect();
     let group_blob = rmp_serde::to_vec_named(&serde_json::json!({
         "type": "SourceGroup", "group_id": "eng", "members": members,
+        "_brought_in_by": BRINGER,
     }))
     .expect("group encodes");
-    let groups = Arc::new(SourceGroups::from_nodes([group_blob.as_slice()]));
+    let groups = Arc::new(SourceGroups::from_nodes(
+        [group_blob.as_slice()],
+        &|identity| identity == "system",
+    ));
     let record_blob = rmp_serde::to_vec_named(&serde_json::json!({
         "source_access_public": false,
         "source_access_read_roles": ["audit", "finance", "group:ops", "group:eng"],
         "source_classification": "restricted",
         "acl_synced_at_ms": 1_000u64,
+        "_brought_in_by": BRINGER,
     }))
     .expect("record encodes");
     let mut samples = Vec::with_capacity(READS);
@@ -48,7 +57,12 @@ fn main() {
             3_600,
         );
         samples.push(started.elapsed());
-        std::hint::black_box(verdict);
+        let member = (i * 7) % (MEMBERS * 2) < MEMBERS;
+        assert_eq!(
+            verdict == SourceAccessVerdict::Allowed,
+            member,
+            "{principal}"
+        );
     }
     samples.sort();
     let p99 = samples[(samples.len() * 99 / 100).min(samples.len() - 1)];
