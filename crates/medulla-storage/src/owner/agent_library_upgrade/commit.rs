@@ -89,6 +89,8 @@ fn retire_predecessor_tables(
     // (MEDULLA-PLACEMENT-R781.4).
     if matches!(target, UpgradeTarget::GraphShard(_)) {
         crate::owner::offline_upgrade::reservation_tombstone::convert(write, row_cipher)?;
+        // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
+        crate::owner::offline_upgrade::capacity_lease_state::convert(write, row_cipher)?;
     }
     Ok(())
 }

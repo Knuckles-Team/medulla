@@ -436,6 +436,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   holds chunks of both forms. Nothing needs to be done; a chunk takes the current form at its
   next append. A damaged chunk now refuses with `SERIES_CHUNK_UNREADABLE` and the name of the
   series.
+- **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
+  `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
   not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
   write reads the RDF resources of the graph and leaves the other rows out.

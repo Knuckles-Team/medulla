@@ -20,10 +20,11 @@
 //! Caller chain: operator runs `store-upgrade` (`crates/medulla-persistence-ops/src/store_upgrade.rs`)
 //! → `offline_upgrade` for the predecessor → `commit_upgrade` → `reservation_tombstone::convert`.
 
+use super::stored_rows::rewrite_rows;
 use crate::owner::graph_shard::RESOURCE_RESERVATIONS;
 use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
-use redb::{ReadableTable, WriteTransaction};
+use redb::WriteTransaction;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -54,33 +55,15 @@ fn unreadable(graph: &str, reservation_id: &str) -> String {
     format!("RESERVATION_ROW_UNREADABLE: {graph}/{reservation_id}")
 }
 
-/// Convert one stored row. `Ok(None)` is a row already in the current shape (no `tombstone`
-/// field), which is left untouched. With a `cipher` the stored value is a sealed blob: it is
-/// opened through the cipher and the converted row is sealed again before it is written.
-pub(crate) fn convert_row(
-    graph: &str,
-    reservation_id: &str,
-    stored: &[u8],
-    cipher: Option<&dyn StoredRowCipher>,
-) -> Result<Option<Vec<u8>>, String> {
-    let opened;
-    let plain: &[u8] = match cipher {
-        Some(cipher) => {
-            opened = cipher
-                .unseal(stored)
-                .map_err(|_| unreadable(graph, reservation_id))?;
-            &opened
-        }
-        None => stored,
-    };
-    let mut row: Value =
-        rmp_serde::from_slice(plain).map_err(|_| unreadable(graph, reservation_id))?;
+/// Drop `tombstone` from one stored row. `Ok(false)` is a row already in the current shape (no
+/// `tombstone` field), which is left untouched.
+fn convert_row(graph: &str, reservation_id: &str, row: &mut Value) -> Result<bool, String> {
     let record = row
         .get_mut("record")
         .and_then(Value::as_object_mut)
         .ok_or_else(|| unreadable(graph, reservation_id))?;
     if !record.contains_key("tombstone") {
-        return Ok(None);
+        return Ok(false);
     }
     let facts: OldRecordFacts = serde_json::from_value(Value::Object(record.clone()))
         .map_err(|_| unreadable(graph, reservation_id))?;
@@ -88,11 +71,7 @@ pub(crate) fn convert_row(
         return Err(disagrees(graph, reservation_id));
     }
     record.remove("tombstone");
-    let rewritten = rmp_serde::to_vec_named(&row).map_err(|_| unreadable(graph, reservation_id))?;
-    Ok(Some(match cipher {
-        Some(cipher) => cipher.seal(&rewritten),
-        None => rewritten,
-    }))
+    Ok(true)
 }
 
 /// Rewrite every row of `resource_reservations` in the current shape. Any row that disagrees or
@@ -101,21 +80,11 @@ pub(crate) fn convert(
     write: &WriteTransaction,
     cipher: Option<&dyn StoredRowCipher>,
 ) -> Result<(), String> {
-    let mut table = write
-        .open_table(RESOURCE_RESERVATIONS)
-        .map_err(|error| error.to_string())?;
-    let mut converted: Vec<(String, String, Vec<u8>)> = Vec::new();
-    for row in table.iter().map_err(|error| error.to_string())? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let (graph, reservation_id) = key.value();
-        if let Some(bytes) = convert_row(graph, reservation_id, value.value(), cipher)? {
-            converted.push((graph.to_string(), reservation_id.to_string(), bytes));
-        }
-    }
-    for (graph, reservation_id, bytes) in &converted {
-        table
-            .insert((graph.as_str(), reservation_id.as_str()), bytes.as_slice())
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    rewrite_rows(
+        write,
+        RESOURCE_RESERVATIONS,
+        cipher,
+        convert_row,
+        unreadable,
+    )
 }

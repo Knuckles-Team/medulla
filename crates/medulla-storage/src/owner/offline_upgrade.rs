@@ -559,4 +559,6 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
     out
 }
 
+pub mod capacity_lease_state;
 pub mod reservation_tombstone;
+mod stored_rows;

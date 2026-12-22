@@ -227,8 +227,8 @@ impl CapacityCell {
 /// Lifecycle state of one `CapacityLease` (MEDULLA-PLACEMENT-R786.2). A renewal is a
 /// count (`renewed_count`), not a state, and a deadline passed before the sweeper stored
 /// `Expired` is derived by [`CapacityLease::effective_status`]: a timestamp records a
-/// fact, not a state. The retired stored texts `active` and `reclaimed` are not read: a
-/// record carrying either is refused as an unknown state (hard cutover).
+/// fact, not a state. The offline upgrade of a graph store rewrites the earlier stored
+/// words `active` and `reclaimed` to `granted` and `expired`; no reader knows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]

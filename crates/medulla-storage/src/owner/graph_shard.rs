@@ -126,7 +126,7 @@ pub(crate) const MATVIEW_OPERATOR_STATE: TableDefinition<'static, &str, &[u8]> =
 // -- capacity leases ------------------------------------------------------
 pub(crate) const CAPACITY_CELLS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("capacity_cells");
-pub(crate) const CAPACITY_LEASES: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const CAPACITY_LEASES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("capacity_leases");
 pub(crate) const CAPACITY_USAGE: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("capacity_usage");
