@@ -13,6 +13,17 @@ not use it. Send 1 to 256, or leave the field out.
 
 ---
 
+## Upgrade note (3.3.6): open approval requests of 3.3.5
+
+A change that a second person approves (kind `governed.*`) now belongs to the tenant that proposed it.
+3.3.5 did not store the tenant.
+
+- **Before you upgrade:** approve and use open requests, or withdraw them.
+- **After the upgrade** an open request of 3.3.5 cannot be approved or used. Its proposer still sees it,
+  withdraws it and proposes it again under a new id. The server names such requests in its log at the start.
+
+---
+
 ## Changed (3.3.6): a graph is in memory whole or not at all
 
 `MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
