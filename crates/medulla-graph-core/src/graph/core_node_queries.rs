@@ -69,14 +69,8 @@ impl GraphCore {
         out
     }
 
-    /// The unlabeled-scan leg of [`Self::get_nodes_by_label`] (CONCEPT:MEDULLA-KG.query.unlabeled-scan-limit-pushdown):
-    /// every node in deterministic id order, honouring `limit` (`0` = uncapped).
-    /// Only ids are sorted; property blobs are cloned for the requested page.
-    pub(super) fn collect_unlabeled(
-        &self,
-        after: Option<&str>,
-        limit: usize,
-    ) -> Vec<(String, Vec<u8>)> {
+    /// Build the index of sorted ids unless it is there.
+    fn build_node_id_index(&self) {
         // Build and publish while holding the topology read guard. Every
         // structural writer takes the matching write guard, so it cannot slip a
         // node add/remove between this snapshot and publication; its later
@@ -96,6 +90,41 @@ impl GraphCore {
                 *cache = Some(ids);
             }
         }
+    }
+
+    /// Whether nodes were written and no version published since: a staged graph, or a write that
+    /// is being applied. The indexes of labels and ids can lack those nodes.
+    pub fn has_unpublished_nodes(&self) -> bool {
+        self.node_history.has_unstamped()
+    }
+
+    /// Every row whose id starts with `prefix`, in id order, from the index of sorted ids.
+    pub fn rows_with_prefix(&self, prefix: &str) -> Vec<(String, Vec<u8>)> {
+        self.build_node_id_index();
+        let cache = self.node_id_index.read();
+        let ids = cache.as_deref().unwrap_or_default();
+        let start = ids.partition_point(|id| id.as_str() < prefix);
+        ids.iter()
+            .skip(start)
+            .take_while(|id| id.starts_with(prefix))
+            .filter_map(|id| {
+                Some((
+                    id.clone(),
+                    (**self.node_properties.get(id)?.value()).clone(),
+                ))
+            })
+            .collect()
+    }
+
+    /// The unlabeled-scan leg of [`Self::get_nodes_by_label`] (CONCEPT:MEDULLA-KG.query.unlabeled-scan-limit-pushdown):
+    /// every node in deterministic id order, honouring `limit` (`0` = uncapped).
+    /// Only ids are sorted; property blobs are cloned for the requested page.
+    pub(super) fn collect_unlabeled(
+        &self,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Vec<(String, Vec<u8>)> {
+        self.build_node_id_index();
         let cache = self.node_id_index.read();
         let ids = cache.as_deref().unwrap_or_default();
         let start = after.map_or(0, |cursor| ids.partition_point(|id| id.as_str() <= cursor));

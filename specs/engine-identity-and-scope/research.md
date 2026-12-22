@@ -119,7 +119,7 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 - Identity store writes: `crates/medulla-isolation/src/isolation/identity_store_admin.rs:107` (`try_apply_identity`) applies every identity operation in one save.
 - Mode transition: `crates/medulla-identity-core-types-store/src/store/modes.rs` (`transition`) owns the epoch compare-and-set of `MEDULLA-IDENTITY-R003.4`.
 - Offline conversion: `crates/medulla-server/src/identity_mode_offline.rs:70` (`set_local`) serves `MEDULLA-IDENTITY-R003.7`.
-- Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`) and `crates/medulla-server-api-knob-config/src/read_scope.rs` (`check_unit_read`) are the read chokepoints of `MEDULLA-IDENTITY-R023.3` and `MEDULLA-IDENTITY-R023.4`.
+- Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`) and `crates/medulla-server-api-knob-config/src/read_scope.rs` (`UnitReads`) are the read chokepoints of `MEDULLA-IDENTITY-R023.3` and `MEDULLA-IDENTITY-R023.4`.
 - Unit visibility: `crates/medulla-identity-core-types-relations/src/segment.rs` (`visible_units`). Row MEDULLA-IDENTITY-R023.2 owns it.
 - Read audit: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `identity.read_audit_queue_depth` of `MEDULLA-IDENTITY-R610.5`.
 - Operation audit: `crates/medulla-store/src/redb_store/operation_audit.rs:442` (`operation_audit_list`) serves `MEDULLA-IDENTITY-R023.14`.
