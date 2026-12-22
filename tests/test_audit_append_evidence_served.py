@@ -16,12 +16,18 @@ _DIGEST = "ab" * 32
 _REFUSED = "INVALID_ARGUMENT|AUDIT_FIELDS_INVALID|invalid"
 
 
-async def _append(client: MedullaClient, graph: str, request_id: str, **extra: Any):
+async def _append(
+    client: MedullaClient,
+    graph: str,
+    request_id: str,
+    status: str = "reserved",
+    **extra: Any,
+):
     return await client.admin.audit_append(
         op="screen.verdict",
         surface="http",
         params_sha256=_DIGEST,
-        status="reserved",
+        status=status,
         request_id=request_id,
         audit_class="event",
         **extra,
@@ -55,6 +61,21 @@ async def _scenario(graph: str) -> None:
             await _append(
                 client, graph, "req-evidence", evidence={"screen_verdict": "fail"}
             )
+        # The outcome adds what the finished call knows, and keeps what was reserved.
+        await _append(client, graph, "req-late", evidence={"grant": "g1"})
+        for refused in (
+            {"grant": "g2", "redaction_count": "1"},
+            {"redaction_count": "1"},
+            {"grant": "g1", "approval": "given"},
+        ):
+            with pytest.raises(Exception, match="AUDIT_RESERVATION_MISMATCH"):
+                await _append(client, graph, "req-late", "ok", evidence=refused)
+        late = {"grant": "g1", "redaction_count": "1"}
+        closed = await _append(client, graph, "req-late", "ok", evidence=late)
+        assert closed["outcome_seq"] == closed["seq"]
+        assert (await _append(client, graph, "req-late", "ok", evidence=late))[
+            "replayed"
+        ] is True
         # An oversize map, or a value carrying a chain separator, writes nothing.
         with pytest.raises(Exception, match=_REFUSED):
             await _append(
