@@ -438,6 +438,11 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   behaviour are such warnings; they were refused before.
 - **`:contextWindow` is now `:contextWindowTokens`.** The ontology property has the name the
   model profile shape reads. Change queries that read the old name.
+- **Digests of a plan from an earlier `EXPLAIN` are not accepted for a foreign read.** The digest
+  of a plan no longer depends on the order in which its keys were written, so it differs from the
+  one 3.3.5 returned for the same plan. A query over a foreign read that was opened with the old
+  digest is refused with `FOREIGN_READ_QUERY_MISMATCH` or `FOREIGN_READ_PLAN_MISMATCH`. Run
+  `EXPLAIN` again and open the read with the digests it returns.
 - **Documentation points at the Medulla names.** Prose, links and deployment
   examples in `README.md`, `docs/`, `specs/README.md` and `docker/` now use the
   current repository, Pages, PyPI and container names: `Knuckles-Team/medulla`,

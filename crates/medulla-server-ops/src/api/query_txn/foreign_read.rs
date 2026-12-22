@@ -27,6 +27,7 @@ use medulla_catalog_types::{
 use medulla_types_contract::contract::Digest256;
 
 use super::foreign_catalog::{ForeignSourceCatalog, OwnedForeignRegistry};
+use super::query_support::STALE_PLAN_PIN;
 use super::session_machine::{SessionEvent, SessionState};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
@@ -508,7 +509,7 @@ impl ForeignReadSessions {
         let record_handle = self.record_for(caller, execution)?;
         let mut record = lock(&record_handle)?;
         if record.plan_digest != plan_digest {
-            return Err("FOREIGN_READ_PLAN_MISMATCH: query plan digest differs".into());
+            return Err(format!("FOREIGN_READ_PLAN_MISMATCH: {STALE_PLAN_PIN}"));
         }
         if record.state != SessionState::Complete {
             return Err("FOREIGN_READ_NOT_COMPLETE: source pages are not complete".into());
@@ -602,7 +603,7 @@ impl ForeignReadSessions {
         for (record, handle) in records.iter().zip(&handles) {
             self.check_expiry(record)?;
             if record.plan_digest != plan_digest {
-                return Err("FOREIGN_READ_PLAN_MISMATCH: query plan digest differs".into());
+                return Err(format!("FOREIGN_READ_PLAN_MISMATCH: {STALE_PLAN_PIN}"));
             }
             if record.state != SessionState::Complete {
                 return Err("FOREIGN_READ_NOT_COMPLETE: source pages are not complete".into());
