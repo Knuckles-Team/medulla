@@ -226,6 +226,8 @@ fn a_new_field_with_a_value_is_sent_and_kept() {
             json!(["r"]),
         ),
         ("BrokerAck", "/params", "consumer", json!("c")),
+        ("SourceIngest", "/params", "full", json!(true)),
+        ("ConnectorPack", "/params/op/request", "full", json!(true)),
         ("BrokerAck", "/params", "now_ms", json!(0)),
         ("BrokerAckTag", "/params", "now_ms", json!(0)),
     ] {

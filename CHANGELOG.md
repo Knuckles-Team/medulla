@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Upgrading to 3.3.6: what an older client can and cannot do
 
+The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
+records. They come with the connector's next release.
+
 A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
 them with the name of the field and the advice to upgrade the client. Some answers have changed
 too: a program that reads one of the old names needs the 3.3.6 client.
@@ -34,14 +37,55 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | Resource reservations | answer | `tombstone` | gone | Do not read it. |
 | `Backup` | answer | `aborted` | gone | Do not read it. |
 
-- Many answers have additional fields and some enums have new values. A program that checks an
-  answer against the closed models of 3.3.5 refuses them and needs the 3.3.6 client.
 - `IcvConfigure` from a 3.3.5 client does not know `inferences`: it switches off a check of
   entailed triples that a 3.3.6 client has switched on. Renew the shapes with the 3.3.6 client.
 - Stop the 3.3.5 server cleanly before you open its store with 3.3.6. A log entry that is not
   yet applied can hold one of the calls above in its old form.
 - A 3.3.6 client can talk to a 3.3.5 server as long as it uses no field, call or answer that is
   new or renamed in 3.3.6.
+- We did not measure what happens to the schema projection of a pack that a 3.3.5 server
+  imported. If the pack status shows no projection after the upgrade, import the pack again.
+
+### Answers the 3.3.5 client cannot read
+
+The typed readers of the 3.3.5 client refuse an answer with a field, a name or a value they do not
+know. A connector that was released before 3.3.6 keeps working: the server answers its pack status
+and its source ingest in the form of 3.3.5. The 3.3.6 client asks for the full form (request field
+`full`). In the form of 3.3.5 a batch that the server puts in quarantine is refused with
+`SOURCE_BATCH_QUARANTINED`: the batch is stored, so repair the source and do not send the same
+batch again.
+
+These readers need the 3.3.6 client. Without it, read the raw result.
+
+- Changed names, or fields that are new in most answers:
+  `decode_acquire_capacity`, `decode_apply_change_envelope_drafts`,
+  `decode_apply_change_envelopes`, `decode_apply_multisig_mutation`, `decode_apply_mutation`,
+  `decode_backup`, `decode_cancel_work_item`, `decode_capability_coverage`,
+  `decode_capacity_status`, `decode_cdc_read`, `decode_claim_work_item`,
+  `decode_commit_work_item_result`, `decode_community_detection`, `decode_decide`,
+  `decode_discover`, `decode_enrich_document`, `decode_get_change_envelope`,
+  `decode_get_control_lease`, `decode_get_run_checkpoint`, `decode_get_run_work_item`,
+  `decode_get_shortest_path`, `decode_get_subgraph`, `decode_get_work_item`,
+  `decode_get_work_item_outcome`, `decode_health`, `decode_issue_control_lease`,
+  `decode_issue_host_start_grant`, `decode_list_control_leases`, `decode_list_work_items`,
+  `decode_multi_graph_batch_update`, `decode_nl_query_explain`, `decode_page_rank`,
+  `decode_query_work_item_reservation`, `decode_rank_by_provenance`,
+  `decode_reclaim_work_item_resources`, `decode_reconcile_capacity`,
+  `decode_release_work_item_resources`, `decode_renew_work_item_lease`,
+  `decode_reserve_work_item_resources`, `decode_revision_proposal_list`,
+  `decode_select_web_pages`, `decode_sparql`, `decode_sparql_virtual`,
+  `decode_transition_control_lease`, `decode_ts_define_series`, `decode_txn_uql`, `decode_uql`,
+  `decode_watch`, `send_agent_assemble`, `send_connector_pack_import`, `send_fleet_catalog_list`,
+  `send_fleet_catalog_lookup`, `send_graph_schema_classes`, `send_policy_evolution_get`.
+- Only an answer that uses a new option or a new value is refused:
+  `decode_apply_change_envelope`, `decode_apply_change_envelope_draft`, `decode_decision_eval`,
+  `decode_decision_fit`, `decode_foreign_read_open`, `decode_get_current_plan`,
+  `decode_get_session_usage`, `decode_identity`, `decode_list_graphs`,
+  `decode_mine_risk_propagation`, `decode_nl_query_plan`, `decode_reclaim_expired_capacity`,
+  `decode_release_capacity`, `decode_renew_capacity`, `decode_throttle_capacity_cell`,
+  `decode_update_capacity_cell`, `send_agent_component_current`, `send_agent_component_search`,
+  `send_decision_commit`, `send_graph_schema`, `send_graph_schema_list`, `send_ontology_inspect`.
+- The call is gone: `send_evict_below`, `decode_feature_ledger`.
 
 ---
 

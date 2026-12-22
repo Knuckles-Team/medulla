@@ -298,6 +298,7 @@ mod why_chain {
                 &format!("action:{}", next_id()),
                 Method::SourceIngest {
                     request: Box::new(request),
+                    full: true,
                 },
             )
             .await;

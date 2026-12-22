@@ -21,6 +21,7 @@ pub mod batch_kind;
 pub mod column_profile;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
+pub mod previous_release;
 #[cfg(test)]
 mod tests;
 pub mod web_document;
