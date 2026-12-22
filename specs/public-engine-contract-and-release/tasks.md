@@ -640,6 +640,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Docs: the module doc of `tools/xtask/src/wheel_completeness.rs`, which already names this rule; no other document changes.
   - Accept: `cargo test -p medulla-xtask --lib wheel_completeness` and `cargo xtask wheel-completeness --require-engine-kernel --require-server-binary dist-*/*.whl` on a folded wheel.
 - [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged
+- [x] T291 [US5] MEDULLA-CONTRACT-R066.3.3 The server image carries the library beside the server and is built only when the server loads
 - [x] T227 [US1] MEDULLA-CONTRACT-R067.15 The eight members that failed the crate-isolation check carry feature edges, required-features and cfg gates matching each gated symbol, so every member compiles under its own default features
 - [ ] T245 [US4] MEDULLA-CONTRACT-R085 Crate and folder structure names the domain and follows the layer model, not the size cut (rollup)
 - [ ] T246 [US4] MEDULLA-CONTRACT-R085.1 A crate name states its domain, and one layer vocabulary names every crate's layer
