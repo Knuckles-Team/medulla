@@ -42,7 +42,8 @@ const TENANT: &str = "integration-test-tenant";
 
 pub(crate) type Shared = Arc<RwLock<ServerState>>;
 
-async fn make_state(dir: &str) -> Shared {
+/// A state that serves the request policy of the harness.
+async fn make_harness_state(dir: &str) -> Shared {
     let backend: Arc<dyn PersistenceBackend> = fixture::open_backend(dir).expect("open redb");
     backend
         .register_graph("__commons__", "__commons__", GraphType::Commons)
@@ -55,17 +56,14 @@ async fn make_state(dir: &str) -> Shared {
         SECRET,
     )
     .await;
-    // The harness state carries the policy of the harness; these requests are signed by `common`.
-    let policy = common::authority_config();
-    let lookup = |name: &str| {
-        let bound =
-            |(key, _): &&(&str, String)| *key == name && name != "MEDULLA_SECURITY_STATE_DIR";
-        policy.iter().find(bound).map(|(_, value)| value.clone())
-    };
-    let context =
-        medulla_server_api_knob_config::server_context::ServerContext::build(Some(dir), &lookup);
-    state.write().await.context = Arc::new(context);
     medulla_server::seams_install::install_seams_on(&state).await;
+    state
+}
+
+/// A state that serves the policy these requests are signed under.
+async fn make_state(dir: &str) -> Shared {
+    let state = make_harness_state(dir).await;
+    serve_the_test_policy(&state, dir).await;
     state
 }
 
@@ -172,7 +170,6 @@ pub(crate) async fn start_three_nodes(
         let dir = root.join(format!("node{id}"));
         std::fs::create_dir_all(&dir).unwrap();
         let state = make_state(&dir.to_string_lossy()).await;
-        serve_the_test_policy(&state, &dir.to_string_lossy()).await;
         let started = node::start(cluster_cfg(id, &ports), state.clone())
             .await
             .expect("start raft node");
@@ -257,7 +254,7 @@ async fn a_cluster_state_refuses_a_request_for_another_audience() {
     let root = std::env::temp_dir().join(format!("medulla-audience-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let dir = root.to_string_lossy().into_owned();
-    let state = make_state(&dir).await;
+    let state = make_harness_state(&dir).await;
     let read = |id: u64| test_support::request(SECRET, id, "__commons__", Method::NodeCount);
 
     let refused = test_support::dispatch(&state, read(1)).await;
