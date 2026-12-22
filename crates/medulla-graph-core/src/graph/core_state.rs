@@ -51,6 +51,7 @@ impl GraphCore {
             #[cfg(feature = "security")]
             rls_view_cache: crate::rls_view_cache::FilteredViewCache::default(),
             kept_until_ms: None,
+            hidden_units: 0,
             // perf/row-visibility-index — cold, like the other lazy node-derived
             // indexes above; built on first use.
             #[cfg(feature = "security")]

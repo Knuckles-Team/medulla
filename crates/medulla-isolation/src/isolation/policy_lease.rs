@@ -478,6 +478,17 @@ impl PolicyDecisionLease {
         self.reload_and_verify_fresh(store).map(|_| ())
     }
 
+    /// The principal the leased read is made for.
+    fn read_principal(&self) -> super::principal_rows::ReadPrincipal {
+        use sha2::{Digest, Sha256};
+        let hashed = hex::encode(Sha256::digest(self.originating_principal.as_bytes()));
+        super::principal_rows::ReadPrincipal::new(
+            &self.originating_principal,
+            format!("principal:sha256:{hashed}"),
+            &self.tenant,
+        )
+    }
+
     /// Filter a [`medulla_graph_core::graph::GraphView`] IN-PLACE down to only the rows
     /// this lease's effective actor may see, using a fresh reload of the durable store
     /// as the sole visibility authority for this call (contract §5/§6) — the
@@ -491,8 +502,18 @@ impl PolicyDecisionLease {
     ) -> Result<(), LeaseStaleError> {
         let authority = self.reload_and_verify_fresh(store)?;
         view.reader = format!(
-            "lease\0{}\0{}\0{}\0{:?}",
-            self.effective_actor, self.tenant, self.row_policy_identity_digest, self.held_markings
+            "lease\0{}\0{}\0{}\0{:?}\0{}",
+            self.effective_actor,
+            self.tenant,
+            self.row_policy_identity_digest,
+            self.held_markings,
+            self.originating_principal
+        );
+        // The rows other principals keep to themselves: no role is exempt.
+        super::principal_rows::remove_kept_rows(
+            view,
+            Some(&self.read_principal()),
+            &self.effective_actor,
         );
         if matches!(self.decision_basis, PolicyDecisionBasis::System) {
             // Mirrors `can_see_row`'s own unconditional System bypass
