@@ -39,6 +39,7 @@ use medulla_server_api_knob_config::http1::RequestLimits;
 
 mod graph_store;
 mod negotiation;
+mod reader;
 mod route;
 mod update_plan;
 
@@ -53,6 +54,7 @@ pub use graph_store::{
 use negotiation::{choose_ct, render_query_outcome};
 #[cfg(test)]
 use negotiation::{negotiate, SELECT_FORMS};
+use reader::{ReadableGraph, Reader};
 pub use update_plan::{plan_update, update_graphs, update_uses_variable_graph, PlannedGraphUpdate};
 
 /// Env var naming the default-graph the endpoint resolves a bare query against.
@@ -144,6 +146,13 @@ pub async fn serve_with_credential(
             None
         }
     };
+    if let Some(medulla_server_auth::auth::BearerCredential::Static(_)) = &bearer {
+        tracing::warn!(
+            "SPARQL over HTTP accepts the shared token of {SPARQL_BEARER_TOKEN_ENV}. The holder of \
+             this token reads in every graph the records that are shared with the whole \
+             organization. Use identity tokens for people."
+        );
+    }
     loop {
         let Ok((mut stream, _)) = listener.accept().await else {
             continue;
@@ -361,28 +370,11 @@ async fn run_query(
     bearer: Option<&medulla_server_auth::auth::BearerCredential>,
     authorization_header: &str,
 ) -> (&'static str, &'static str, String) {
-    // A18: a SPARQL SELECT/CONSTRUCT/ASK read can span multiple named graphs in
-    // one query (FROM/FROM NAMED), so it does not fit the single-graph, envelope-
-    // bound `Method::Sparql` RPC contract (the `eg2.` MAC binds the exact
-    // request id/graph/method/body — there is no way to verify a caller's
-    // envelope for a federated, HTTP-native query shape that has no matching
-    // `Method`). This leg instead authenticates the SAME way the KV-cache HTTP
-    // surface does — a configured bearer/JWT credential
-    // (`medulla_server::auth::BearerCredential`, resolved once at `serve()` startup)
-    // — and mints the SAME fixed-service-identity `CarrierAuthority` through
-    // the ONE shared helper every auxiliary HTTP surface uses
-    // (`medulla_server::auth::mint_fixed_service_carrier`, shared with the S3 SigV4
-    // and KV-cache bearer/JWT routes: one implementation, three routes). No
-    // configured credential, or an invalid one, still denies (fail closed) —
-    // see AGENTS.md (A18) for the before/after across every auxiliary surface.
+    // A query can read several graphs, so it carries no signed envelope for one of them. Its
+    // sender is the person an identity token names, or the holder of the shared token.
     let server = state.read().await.context.clone();
-    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
-        &server,
-        bearer.is_some_and(|credential| credential.verify(authorization_header)),
-        "sparql-http-client",
-        &["kg:read"],
-    );
-    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    let Some(reader) = Reader::of(&server, bearer, authorization_header, "sparql-http-client")
+    else {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -392,10 +384,9 @@ async fn run_query(
              MEDULLA_SPARQL_BEARER_TOKEN / MEDULLA_SPARQL_JWT_ISSUER"
                 .to_string(),
         );
-    }
-    // Gather cores under a brief read lock, then snapshot off-lock.
-    let (default_core, named_cores) = match query_cores(state, default_graph, query).await {
-        Ok(cores) => cores,
+    };
+    let graphs = match query_graphs(state, &reader, default_graph, query).await {
+        Ok(graphs) => graphs,
         Err(QueryRefusal::Request(refusal)) => return ("400 Bad Request", "text/plain", refusal),
         Err(QueryRefusal::Unavailable(refusal)) => {
             return ("503 Service Unavailable", "text/plain", refusal)
@@ -403,10 +394,14 @@ async fn run_query(
     };
     let query = query.to_string();
     let outcome = tokio::task::spawn_blocking(move || {
-        let default_view = default_core.analysis_snapshot();
-        let named_views: Vec<(String, medulla_graph_core::graph::GraphView)> = named_cores
+        let default_view = match graphs.default {
+            Some(graph) => graph.rows().analysis_snapshot(),
+            None => GraphCore::new().analysis_snapshot(),
+        };
+        let named_views: Vec<(String, medulla_graph_core::graph::GraphView)> = graphs
+            .named
             .iter()
-            .map(|(n, c)| (n.clone(), c.analysis_snapshot()))
+            .map(|(n, graph)| (n.clone(), graph.rows().analysis_snapshot()))
             .collect();
         let named_refs: Vec<(String, &medulla_graph_core::graph::GraphView)> =
             named_views.iter().map(|(n, v)| (n.clone(), v)).collect();
@@ -430,36 +425,44 @@ async fn run_query(
     }
 }
 
-/// The default graph's core (an empty graph if absent) and, by name, the cores of the graphs
-/// `query` reads. Only these are opened. A query over every graph (`GRAPH ?g` without
-/// `FROM NAMED`) is refused when there are more graphs than one dataset may hold. The credential
-/// of this route may read every graph, so every graph counts.
-async fn query_cores(
+/// The graphs one query reads.
+struct QueryGraphs {
+    /// `None` for a default graph that does not exist or that the reader may not read.
+    default: Option<ReadableGraph>,
+    named: Vec<(String, ReadableGraph)>,
+}
+
+/// The graphs `query` reads, as `reader` may see them. Only these are opened, and one the reader
+/// may not read is left out like one that does not exist. A query over every graph (`GRAPH ?g`
+/// without `FROM NAMED`) is refused when the reader may read more graphs than one dataset holds.
+async fn query_graphs(
     state: &Arc<RwLock<ServerState>>,
+    reader: &Reader,
     default_graph: &str,
     query: &str,
-) -> Result<(Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>), QueryRefusal> {
+) -> Result<QueryGraphs, QueryRefusal> {
     let clauses = medulla_rdf::sparql::query_graph_names(query)
         .map_err(|error| QueryRefusal::Request(format!("SPARQL error: {error}")))?;
     let mut names = vec![default_graph.to_string()];
-    let asked = if clauses.every_graph {
+    {
         let current = state.read().await;
-        current
-            .registry
-            .list()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
-    } else {
-        [clauses.from, clauses.from_named, clauses.graph_constants].concat()
-    };
-    for name in asked {
-        if !names.contains(&name) {
-            names.push(name);
+        let asked = if clauses.every_graph {
+            let all = current.registry.list();
+            all.into_iter().map(|(name, _)| name).collect()
+        } else {
+            [clauses.from, clauses.from_named, clauses.graph_constants].concat()
+        };
+        for name in asked {
+            if !names.contains(&name) && reader.may_read(&current, &name) {
+                names.push(name);
+            }
+        }
+        if !reader.may_read(&current, default_graph) {
+            names.remove(0);
         }
     }
     let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
-    let count = names.len() - 1;
+    let count = names.iter().filter(|name| *name != default_graph).count();
     if u64::try_from(count).unwrap_or(u64::MAX) > limit {
         return Err(QueryRefusal::Request(format!(
             "{}: the query reads {count} graphs and sparql.dataset_max_graphs allows {limit}; name the \
@@ -467,14 +470,22 @@ async fn query_cores(
             medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
         )));
     }
-    let named = medulla_server_api::api::reentry::open_graphs(state, names)
+    let open = medulla_server_api::api::reentry::open_graphs(state, names)
         .await
         .map_err(QueryRefusal::Unavailable)?;
-    let default_core = named
+    let current = state.read().await;
+    let mut named = Vec::with_capacity(open.len());
+    for (name, _) in &open {
+        let graph = reader.open(&current, name);
+        if let Some(graph) = graph.map_err(QueryRefusal::Unavailable)? {
+            named.push((name.clone(), graph));
+        }
+    }
+    let default = named
         .iter()
         .find(|(name, _)| name == default_graph)
-        .map_or_else(|| Arc::new(GraphCore::new()), |(_, core)| core.clone());
-    Ok((default_core, named))
+        .map(|(_, graph)| graph.clone());
+    Ok(QueryGraphs { default, named })
 }
 
 /// Why the graphs of a query are not read: the query itself, or a graph that is still opening.
@@ -993,15 +1004,16 @@ mod tests {
         }
         let other_graphs = server.registry.list().len() - 1;
         assert!(other_graphs > limit);
+        let reader = Arc::new(Reader::shared_token(&server.context, "test").unwrap());
         let state = Arc::new(RwLock::new(server));
         let read = |query: &'static str| {
-            let state = Arc::clone(&state);
+            let (state, reader) = (Arc::clone(&state), Arc::clone(&reader));
             async move {
-                query_cores(&state, "urn:g0", query)
+                query_graphs(&state, &reader, "urn:g0", query)
                     .await
-                    .map(|(_, named)| {
+                    .map(|graphs| {
                         let mut names: Vec<String> =
-                            named.into_iter().map(|(name, _)| name).collect();
+                            graphs.named.into_iter().map(|(name, _)| name).collect();
                         names.sort();
                         names
                     })
