@@ -17,6 +17,8 @@ pub mod carrier;
 
 /// The rows a write statement sees and changes (MEDULLA-IDENTITY-R760.9).
 pub mod caller_rows;
+/// The rows of the media runtime, which no other writer touches (MEDULLA-IDENTITY-R760.10).
+pub mod media_rows;
 pub mod violation_rows;
 
 pub mod client_session;

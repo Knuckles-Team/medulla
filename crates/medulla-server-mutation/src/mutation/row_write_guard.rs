@@ -25,6 +25,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     // admin capability does not stand for it, so this runs before the privileged shortcut,
     // and a write with no verified caller is not a System write: it fails closed.
     let system = writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
+    medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
     medulla_kernel::governance_guard::refuse_governance_write(method, ctx.core.as_ref(), system)?;
     medulla_kernel::governance_guard::refuse_governance_clear(method, ctx.core.as_ref(), system)?;
     let Some(caller) = ctx.caller else {
@@ -152,6 +153,11 @@ pub(super) fn refuse_staged_row_writes(
     method: &Method,
     operations: &[Method],
 ) -> Result<(), String> {
+    if !super::consensus_apply_is_authorized() && !may_change_media_rows(method) {
+        medulla_server_api_knob_config::media_rows::refuse_changed_media_rows(
+            ctx.core, operations,
+        )?;
+    }
     let Some(writer) = judged_writer(ctx) else {
         return Ok(());
     };
@@ -165,6 +171,16 @@ pub(super) fn refuse_staged_row_writes(
         counts_memory(ctx)
     };
     writer.refuse_changed_rows(ctx.core, operations, kept)
+}
+
+/// Whether `method` is the media runtime itself, or removes the whole content of its graph
+/// (MEDULLA-IDENTITY-R760.10).
+fn may_change_media_rows(method: &Method) -> bool {
+    #[cfg(feature = "modality-serving")]
+    if matches!(method, Method::ServedModality { .. }) {
+        return true;
+    }
+    matches!(method, Method::ClearGraph) || clears_the_graph(method)
 }
 
 /// Whether the statement removes the whole content of its graph.
