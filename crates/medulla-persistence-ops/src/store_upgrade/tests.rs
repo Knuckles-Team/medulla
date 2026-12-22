@@ -222,7 +222,8 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
     assert_eq!(report.stores[0].layout, Some("agent_library"));
-    assert_eq!(report.stores[0].closed_cleanly, Some(true));
+    // The fixture writes the file without the engine, so it has no marker.
+    assert_eq!(report.stores[0].closed, Some(Closed::WithoutMarker));
     assert!(report.stores[0]
         .detail
         .contains(OFFLINE_UPGRADE_APPLY_COMMAND));
@@ -523,6 +524,33 @@ pub(super) fn leave_unclean(path: &Path) {
     std::fs::write(path, never_closed).unwrap();
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R070
+#[test]
+fn the_check_says_what_the_next_start_does_with_each_store() {
+    let dir = data_dir();
+    let library = dir.path().join(AGENT_LIBRARY_FILE);
+    let created = StorageKernel::create_owner::<AgentLibraryOwner>(
+        &library,
+        identity(AGENT_LIBRARY_PHYSICAL_STORE),
+        None,
+    );
+    // The drop closes the store and writes its marker.
+    drop(created.unwrap());
+    let report = inspect(dir.path());
+    assert_eq!(report.stores[0].closed, Some(Closed::Cleanly));
+    assert!(report.render().contains("; closed cleanly"));
+
+    std::fs::remove_file(medulla_storage::physical::clean_marker::marker_path(
+        &library,
+    ))
+    .unwrap();
+    let report = inspect(dir.path());
+    assert_eq!(report.stores[0].closed, Some(Closed::WithoutMarker));
+    assert!(report
+        .render()
+        .contains("; complete, but the next start reads the whole store"));
+}
+
 #[test]
 fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     let dir = data_dir();
@@ -532,7 +560,7 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
 
     // The manifest of such a file cannot be read read-only; the check recovers a private copy.
     let inspected = inspect(dir.path());
-    assert_eq!(inspected.stores[0].closed_cleanly, Some(false));
+    assert_eq!(inspected.stores[0].closed, Some(Closed::NotCleanly));
     assert!(inspected.render().contains("; not closed cleanly"));
     assert_eq!(
         statuses(&inspected),

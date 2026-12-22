@@ -135,6 +135,21 @@ pub fn store_closed_cleanly(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// Whether the next open of the store at `path` skips the full recovery scan, because a valid
+/// clean-shutdown marker lies beside it. It opens the file read-only and writes nothing.
+pub fn store_open_skips_the_scan(path: &Path) -> bool {
+    let Ok((incarnation, _)) = StoreIncarnation::derive(path) else {
+        return false;
+    };
+    crate::owner::persisted_layout::read_persisted_manifest(path).is_ok_and(|manifest| {
+        crate::physical::clean_marker::is_valid(
+            path,
+            &incarnation,
+            manifest.physical_identity.name().as_str(),
+        )
+    })
+}
+
 /// Whether the file at `path` already carries the root derived from its own
 /// path. It opens the file read-only and writes nothing. A copied store that
 /// has not been rebound answers `false`; a store at its native path, or one
