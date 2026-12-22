@@ -76,7 +76,7 @@ async fn run(
             // Armed before the look at the graph, so a load that ends in between wakes the call.
             let mut wake = std::pin::pin!(opened.notified());
             wake.as_mut().enable();
-            let now = opening(&timed_read(state).await, graph);
+            let now = opening(&*timed_read(state).await, graph);
             match now {
                 Opening::Settled => return,
                 Opening::Loading => wake.await,
