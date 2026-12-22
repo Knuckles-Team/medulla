@@ -288,25 +288,35 @@ def test_a_person_keeps_control_of_the_schedule_it_made(people: People) -> None:
 
 
 @pytest.fixture
-def older_schedule(people: People) -> Iterator[tuple[str, str]]:
-    """The name and the node of a schedule of release 3.3.5: it names no agent."""
-    name = f"older-{uuid.uuid4().hex}"
-    every = {"interval": {"every_ms": 1_000, "start_ms": 0}}
-    people.clients["owner"].jobs.schedule_create(
-        GRAPH, name, every, "association.refresh"
-    )
-    (node,) = [
-        node
-        for node, row in people.system.nodes.list_by_label("Schedule")
-        if row.get("name") == name
-    ]
-    body = json.loads(people.system.nodes.properties(node)["schedule_body"])
-    assert body.pop("originator") == people.names["owner"]
-    people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+def make_older(people: People) -> Iterator[Callable[[str], tuple[str, str]]]:
+    """Store a schedule as release 3.3.5 did, naming no agent; answers name and node."""
+    nodes: list[str] = []
+
+    def make(task_kind: str) -> tuple[str, str]:
+        name = f"older-{uuid.uuid4().hex}"
+        every = {"interval": {"every_ms": 1_000, "start_ms": 0}}
+        people.clients["owner"].jobs.schedule_create(GRAPH, name, every, task_kind)
+        (node,) = [
+            node
+            for node, row in people.system.nodes.list_by_label("Schedule")
+            if row.get("name") == name
+        ]
+        nodes.append(node)
+        body = json.loads(people.system.nodes.properties(node)["schedule_body"])
+        assert body.pop("originator") == people.names["owner"]
+        people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+        return name, node
+
     try:
-        yield name, node
+        yield make
     finally:
-        people.system.nodes.remove(node)
+        for node in nodes:
+            people.system.nodes.remove(node)
+
+
+@pytest.fixture
+def older_schedule(make_older: Callable[[str], tuple[str, str]]) -> tuple[str, str]:
+    return make_older("association.refresh")
 
 
 def _outcomes(people: People, name: str) -> set[tuple[str, str]]:
@@ -354,8 +364,8 @@ def test_an_administrator_confirms_a_waiting_schedule_as_its_own(
     people: People, older_schedule: tuple[str, str]
 ) -> None:
     name, node = older_schedule
-    before = people.clients["owner"].jobs.schedule_get(GRAPH, name)
-    confirmed = people.system.jobs.schedule_resume(GRAPH, name)
+    before = people.system.jobs.schedule_get(GRAPH, name)
+    confirmed = people.system.jobs.schedule_resume(GRAPH, name, seen=before)
     assert confirmed["state"] == "enabled"
     assert confirmed["owner"] != before["owner"]
     body = json.loads(people.system.nodes.properties(node)["schedule_body"])
@@ -363,6 +373,64 @@ def test_an_administrator_confirms_a_waiting_schedule_as_its_own(
     # It is no longer the former owner's.
     with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
         people.clients["owner"].jobs.schedule_pause(GRAPH, name)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_an_administrator_takes_over_only_the_schedule_it_has_seen(
+    people: People, older_schedule: tuple[str, str]
+) -> None:
+    name, node = older_schedule
+    admin = people.system.jobs
+    seen = admin.schedule_get(GRAPH, name)
+    body = json.loads(people.system.nodes.properties(node)["schedule_body"])
+    body["min_spacing_s"] = 7
+    people.system.nodes.update(node, {"schedule_body": json.dumps(body)})
+    stored = people.system.nodes.properties(node)
+    # Neither what it saw before the change nor nothing at all is enough.
+    for named in (seen, None):
+        with pytest.raises(EngineResponseError, match="CONFLICT") as refused:
+            admin.schedule_resume(GRAPH, name, seen=named)
+        assert '"min_spacing_s":7' in str(refused.value)
+    assert people.system.nodes.properties(node) == stored
+    # The owner may name what it has seen too, and is held to it.
+    with pytest.raises(EngineResponseError, match="CONFLICT"):
+        people.clients["owner"].jobs.schedule_resume(GRAPH, name, seen=seen)
+    present = admin.schedule_get(GRAPH, name)
+    taken = admin.schedule_resume(GRAPH, name, seen=present)
+    assert taken["min_spacing_s"] == 7
+    assert taken["owner"] != present["owner"]
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_an_administrator_takes_over_no_agent_run(
+    people: People, make_older: Callable[[str], tuple[str, str]]
+) -> None:
+    name, node = make_older("agent_run")
+    before = people.system.nodes.properties(node)
+    seen = people.system.jobs.schedule_get(GRAPH, name)
+    with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
+        people.system.jobs.schedule_resume(GRAPH, name, seen=seen)
+    assert people.system.nodes.properties(node) == before
+    resumed = people.clients["owner"].jobs.schedule_resume(GRAPH, name)
+    assert resumed["state"] == "enabled"
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")
+def test_an_admin_scope_without_the_right_takes_no_schedule(
+    people: People, older_schedule: tuple[str, str]
+) -> None:
+    """The scope of a token is not enough: the identity must hold the right."""
+    name, node = older_schedule
+    before = people.system.nodes.properties(node)
+    seen = people.system.jobs.schedule_get(GRAPH, name)
+    claims = request_context(agent_id=people.names["b"], scopes=[*MEMBER, "kg:admin"])
+    claimant = people._connect(claims)
+    try:
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            claimant.jobs.schedule_resume(GRAPH, name, seen=seen)
+    finally:
+        claimant.close()
+    assert people.system.nodes.properties(node) == before
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R761.1.3")

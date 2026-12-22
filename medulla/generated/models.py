@@ -11612,6 +11612,7 @@ class JobOpScheduleResumeBody(BaseModel):
 
     graph: str
     name: str
+    seen: Any | None = None
 
 
 class JobOpScheduleUpdate(BaseModel):

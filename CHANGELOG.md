@@ -603,8 +603,14 @@ schedule runs as, so 3.3.6 runs none of them before its owner confirms it:
   windows as `refused` with `SCHEDULE_NO_ORIGINATOR`, and the engine logs the number for each graph
   once after it starts.
 - One `ScheduleResume` with the name of the schedule confirms it and changes nothing else. The owner
-  does this for its own. An administrator may do it for one of somebody else; the schedule then
-  belongs to the administrator and runs as that administrator.
+  does this for its own, one call for each schedule. A schedule made by a service or by an agent
+  run belongs to that identity; if it can not confirm it, an administrator must.
+- **An administrator who resumes such a schedule of somebody else takes it over:** it then belongs
+  to the administrator and runs with the administrator's rights. The administrator reads it with
+  `ScheduleGet` and passes that answer as `seen` (`schedule_resume(graph, name, seen=...)`). When
+  the schedule is another one by then, the call is refused with `CONFLICT` and the present schedule.
+  A client of an earlier release has no `seen` and can not take a schedule over. An `agent_run`
+  schedule can not be taken over; make it anew.
 - **Before you start 3.3.6**, list the schedules that already name an agent. 3.3.5 does not write
   that field, so review what this query finds and remove it. Run it on 3.3.5 as the System identity,
   once for each graph that holds schedules:

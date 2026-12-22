@@ -131,21 +131,35 @@ fn load(
     tenant: &str,
     name: &str,
 ) -> Result<ScheduleRecord, String> {
+    load_with_body(core, tenant, name).map(|(record, _)| record)
+}
+
+/// One stored schedule, and its body as the row holds it.
+fn load_with_body(
+    core: &medulla_graph_core::graph::GraphCore,
+    tenant: &str,
+    name: &str,
+) -> Result<(ScheduleRecord, String), String> {
     let not_found = || format!("{SCHEDULE_NOT_FOUND}: {name}");
     let raw = core
         .get_node_properties(&ScheduleRecord::node_id(tenant, name))
         .ok_or_else(not_found)?;
-    decode(&raw)
+    Ok((decode(&raw)?, stored_body(&raw)?))
 }
 
 fn decode(raw: &[u8]) -> Result<ScheduleRecord, String> {
+    serde_json::from_str(&stored_body(raw)?)
+        .map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))
+}
+
+/// The body of a stored schedule row, as the row holds it.
+fn stored_body(raw: &[u8]) -> Result<String, String> {
     let node = medulla_types::msgpack::decode_property_value(raw)
         .map_err(|e| format!("INTERNAL: schedule node unreadable: {e:?}"))?;
-    let body = node
-        .get(BODY)
+    node.get(BODY)
         .and_then(Value::as_str)
-        .ok_or_else(|| "INTERNAL: schedule node has no body".to_string())?;
-    serde_json::from_str(body).map_err(|e| format!("INTERNAL: schedule body invalid: {e}"))
+        .map(str::to_string)
+        .ok_or_else(|| "INTERNAL: schedule node has no body".to_string())
 }
 
 fn upsert_op(call: &ScheduleCall<'_>, record: &ScheduleRecord) -> Result<Value, String> {
@@ -182,20 +196,83 @@ pub fn schedule_node_operation(
 async fn commit(call: &ScheduleCall<'_>, graph: &str, op: Value) -> Result<(), String> {
     let operations_msgpack = rmp_serde::to_vec_named(&vec![op])
         .map_err(|_| "schedule batch encoding failed".to_string())?;
-    let response = medulla_server_api::api::reentry::dispatch_verified_request(
+    let response = send(call, graph, Method::BatchUpdate { operations_msgpack }).await;
+    response.refusal_text().map_or(Ok(()), Err)
+}
+
+/// Run one write of the caller through the served dispatch, under the caller's own context.
+async fn send(call: &ScheduleCall<'_>, graph: &str, method: Method) -> Response {
+    medulla_server_api::api::reentry::dispatch_verified_request(
         call.state,
         Request {
             id: call.req_id,
             graph: graph.to_string(),
             auth_token: String::new(),
             agent_id: Some(call.authority.agent_id().to_string()),
-            method: Method::BatchUpdate { operations_msgpack },
+            method,
             trace_id: None,
         },
         call.verified_context.clone(),
     )
-    .await;
-    response.refusal_text().map_or(Ok(()), Err)
+    .await
+}
+
+/// Store the confirmed `record` in place of the body `read` it was confirmed from. A schedule that
+/// changed since is refused: its caller confirmed another one.
+async fn commit_confirmed(
+    call: &ScheduleCall<'_>,
+    graph: &str,
+    record: &ScheduleRecord,
+    read: &str,
+) -> Result<(), String> {
+    let encoded = |fields: Value| {
+        rmp_serde::to_vec_named(&fields).map_err(|_| "schedule encoding failed".to_string())
+    };
+    let body = serde_json::to_string(record).map_err(|e| e.to_string())?;
+    let method = Method::CompareAndSetNodeFields {
+        node_id: ScheduleRecord::node_id(&record.tenant, &record.name),
+        conditions_msgpack: encoded(json!({ BODY: read }))?,
+        updates_msgpack: encoded(json!({ BODY: body, "_owner": call.authority.agent_id() }))?,
+    };
+    let response = send(call, graph, method).await;
+    if let Some(refusal) = response.refusal_text() {
+        return Err(refusal);
+    }
+    match response.result {
+        Some(ResultPayload::Bool(false)) | Some(ResultPayload::Json(Value::Bool(false))) => {
+            let core = core_of(call, graph).await?;
+            let present = load(&core, call.verified_context.tenant(), &record.name)?;
+            Err(changed(&view(call, present)?))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The refusal of a resume whose caller has not read the schedule as it is now.
+fn changed(present: &ScheduleView) -> String {
+    let present = serde_json::to_string(present).unwrap_or_default();
+    format!(
+        "CONFLICT: the schedule is not the one named in `seen`; read it and resume it again. It \
+         is now {present}"
+    )
+}
+
+/// Whether `seen` is the schedule as `present` shows it. A field without a value may be left out.
+fn is_present(seen: &Value, present: &ScheduleView) -> Result<bool, String> {
+    let present = serde_json::to_value(present).map_err(|e| e.to_string())?;
+    Ok(without_nulls(seen) == without_nulls(&present))
+}
+
+fn without_nulls(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => fields
+            .iter()
+            .filter(|(_, field)| !field.is_null())
+            .map(|(name, field)| (name.clone(), without_nulls(field)))
+            .collect(),
+        Value::Array(items) => items.iter().map(without_nulls).collect(),
+        other => other.clone(),
+    }
 }
 
 async fn core_of(
@@ -358,24 +435,40 @@ pub(super) async fn list(call: ScheduleCall<'_>, graph: String) -> Response {
 ///
 /// A resume also confirms a schedule that waits for its owner: from then on it runs as the agent
 /// of the caller. An administrator may confirm the one of somebody else, which makes it the
-/// administrator's own.
+/// administrator's own. An `agent_run` is only its owner's to confirm: its task names the text of
+/// the run by the schedule, and that text is the owner's.
+///
+/// `seen` is the schedule the caller has read. A resume of another one is refused, and an
+/// administrator must name it, so that nobody takes over what it has not seen.
 pub(super) async fn set_state(
     call: ScheduleCall<'_>,
     graph: String,
     name: String,
     event: ScheduleEvent,
+    seen: Option<Value>,
 ) -> Response {
     let result = async {
         let core = core_of(&call, &graph).await?;
-        let existing = load(&core, call.verified_context.tenant(), &name)?;
+        let (existing, read) = load_with_body(&core, call.verified_context.tenant(), &name)?;
         let confirms = event == ScheduleEvent::Resume && call.waits(&existing);
-        if !(confirms && call.authority.is_admin()) {
-            existing
-                .authorize_write(call.authority.actor_scope())
-                .map_err(refuse)?;
+        let owned = existing.authorize_write(call.authority.actor_scope());
+        let takes_over = owned.is_err()
+            && confirms
+            && call.authority.is_admin()
+            && existing.task_kind != medulla_jobs::schedule::AGENT_RUN_TASK_KIND;
+        if !takes_over {
+            owned.map_err(refuse)?;
+        }
+        let present = view(&call, existing.clone())?;
+        let known = match &seen {
+            Some(seen) => is_present(seen, &present)?,
+            None => !takes_over,
+        };
+        if !known {
+            return Err(changed(&present));
         }
         if existing.state == ScheduleState::target(event) && !confirms {
-            return view(&call, existing);
+            return Ok(present);
         }
         let mut record = existing;
         if confirms {
@@ -395,7 +488,11 @@ pub(super) async fn set_state(
         if event == ScheduleEvent::Resume {
             record.resumed_ms = unix_ms() as u64;
         }
-        commit(&call, &graph, upsert_op(&call, &record)?).await?;
+        if confirms {
+            commit_confirmed(&call, &graph, &record, &read).await?;
+        } else {
+            commit(&call, &graph, upsert_op(&call, &record)?).await?;
+        }
         view(&call, record)
     }
     .await;
