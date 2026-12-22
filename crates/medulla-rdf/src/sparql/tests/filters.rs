@@ -488,8 +488,7 @@ fn a_merge_of_graphs_answers_every_value_of_a_shared_subject() {
         let merged = merge_views(views.iter().copied());
         let ds = Dataset::new(&merged, Vec::new());
         let query = format!("SELECT ?o WHERE {{ <http://ex/a> <http://ex/{predicate}> ?o }}");
-        let QueryOutcome::Solutions(r) =
-            query_dataset(&ds, &query, &Projection::raw()).unwrap()
+        let QueryOutcome::Solutions(r) = query_dataset(&ds, &query, &Projection::raw()).unwrap()
         else {
             panic!()
         };
@@ -509,7 +508,10 @@ fn a_merge_of_graphs_answers_every_value_of_a_shared_subject() {
     assert_eq!(values(&[&own, &pack], "m"), ["new"]);
     let all = ["four", "one", "one", "three", "two"];
     assert_eq!(values(&[&own, &pack, &other_pack, &pack], "l"), all);
-    assert_eq!(values(&[&pack, &other_pack], "l"), ["four", "one", "three", "two"]);
+    assert_eq!(
+        values(&[&pack, &other_pack], "l"),
+        ["four", "one", "three", "two"]
+    );
     assert_eq!(values(&[&pack, &other_pack], "m"), ["new"]);
 }
 
