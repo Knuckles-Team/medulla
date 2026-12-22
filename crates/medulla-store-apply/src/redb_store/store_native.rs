@@ -212,6 +212,9 @@ pub(crate) fn apply_native_clear_or_delete_graph_rows(
     tables: &mut NativeOperationTables<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
+    // A delete or a clear removes every row in one call (MEDULLA-IDENTITY-R760.8).
+    let records = write.record_writes(graph_fname);
+    sealed_rows::refuse_record_clear(&tables.graph.nodes, crypto, records)?;
     clear_graph_rows(
         graph_fname,
         &mut tables.graph.nodes,
