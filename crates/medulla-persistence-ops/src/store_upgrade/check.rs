@@ -27,6 +27,9 @@ pub(super) enum Finding {
     Current(OwnerLayout, OwnerRecords),
     /// A registered upgrade admits the store.
     Admitted(&'static OfflineStoreUpgrade, InspectedStoreUpgrade),
+    /// An earlier start of this version checked the store, and its file is unchanged. It is
+    /// inspected again alone, right before its upgrade.
+    Remembered(&'static OfflineStoreUpgrade),
     /// No upgrade run may touch the store. Its line of the report, and the refusal.
     Refused(StoreReport, AutoMigrationError),
     /// The store holds bytes that show no format.
@@ -39,7 +42,7 @@ impl Finding {
     /// The store waits for a change that a run would make.
     pub(super) fn waits(&self) -> bool {
         match self {
-            Self::Admitted(..) => true,
+            Self::Admitted(..) | Self::Remembered(_) => true,
             Self::Current(_, records) => records.recorded > 0,
             Self::Refused(..) | Self::Unread(_) | Self::Empty => false,
         }
@@ -53,7 +56,7 @@ impl Finding {
                 file: store.name.clone(),
                 detail: detail.clone(),
             }),
-            Self::Admitted(..) | Self::Current(..) | Self::Empty => None,
+            Self::Admitted(..) | Self::Remembered(_) | Self::Current(..) | Self::Empty => None,
         }
     }
 
@@ -68,7 +71,7 @@ impl Finding {
                 }
                 records.annotate(report)
             }
-            Self::Admitted(upgrade, _) => {
+            Self::Admitted(upgrade, _) | Self::Remembered(upgrade) => {
                 let format = Ok(OwnerStoreFormat::UpgradeAvailable(upgrade));
                 let report = StoreReport::classified(&store.name, &format);
                 // The check of the upgrade read these records; a store that was not closed
@@ -205,7 +208,7 @@ pub(super) fn check_receipts(
 ) -> Result<Vec<String>, Finding> {
     let layout = match finding {
         Finding::Current(layout, _) => *layout,
-        Finding::Admitted(upgrade, _) => upgrade.predecessor.layout,
+        Finding::Admitted(upgrade, _) | Finding::Remembered(upgrade) => upgrade.predecessor.layout,
         Finding::Refused(..) | Finding::Unread(_) | Finding::Empty => return Ok(Vec::new()),
     };
     let name = &store.name;

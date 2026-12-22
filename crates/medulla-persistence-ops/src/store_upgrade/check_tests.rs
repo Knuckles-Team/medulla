@@ -304,3 +304,48 @@ fn the_check_ends_with_one_result_and_its_exit_status() {
         assert_eq!(rendered.contains("  a reason\n"), explained, "{rendered}");
     }
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn a_start_after_a_kill_during_the_check_checks_only_what_is_left() {
+    use super::auto_migrate::Step;
+    let dir = data_dir();
+    let library = old_agent_library(dir.path());
+    old_graph_shard(dir.path());
+    let held =
+        medulla_core_lifecycle::persist_lock::acquire(&dir.path().to_string_lossy()).unwrap();
+    let run = |stop: Option<Step>| {
+        let mut steps = Vec::new();
+        let migration = auto_migrate::migrate_with(dir.path(), &held, confirmed(), |step| {
+            steps.push(step);
+            if stop == Some(step) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        })
+        .unwrap();
+        (steps, migration.stores.len())
+    };
+    // Killed after the first store, then after the second one: no store is checked twice.
+    assert_eq!(run(Some(Step::CheckedOne)), (vec![Step::CheckedOne], 0));
+    assert_eq!(run(Some(Step::CheckedOne)), (vec![Step::CheckedOne], 0));
+    assert_eq!(run(Some(Step::Checked)), (vec![Step::Checked], 0));
+
+    // A store that changed since is checked again.
+    let key = ("tenant-a", "agent-b", 2);
+    put(
+        &library,
+        medulla_storage::AGENT_LIBRARY_REVISIONS,
+        key,
+        b"later",
+    );
+    let (steps, upgraded) = run(None);
+    assert_eq!(steps[..2], [Step::CheckedOne, Step::Checked]);
+    assert_eq!(upgraded, 2);
+    assert!(!dir
+        .path()
+        .join(DEFAULT_STAGING_DIRECTORY)
+        .join("auto-migrate.checked.json")
+        .exists());
+}

@@ -584,15 +584,12 @@ pub(super) fn upgrade_layout(
         &database,
         &token.source.manifest,
         "owner predecessor manifest changed after inspection",
+        // The fingerprint, taken under the exclusive lock, proves that every byte is the one
+        // the inspection read; the commit proves the evidence once more inside its write.
         |read| {
-            inspect_predecessor(
-                read,
-                &token.source.incarnation,
-                &token.source.manifest.physical_identity,
-                token.source.private_integrity.as_deref(),
-                target,
-            )
-            .map(|(manifest, _)| manifest)
+            let manifest = read_predecessor_manifest(read, &token.source.incarnation)?;
+            validate_predecessor(&manifest, target)?;
+            Ok(manifest)
         },
     )?;
     let current = commit::commit_upgrade(&database, &token, &opened_file, target)?;

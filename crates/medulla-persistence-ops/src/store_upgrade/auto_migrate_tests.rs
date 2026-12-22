@@ -241,6 +241,8 @@ fn a_run_stopped_after_any_step_is_finished_by_the_next_open() {
         seen,
         [
             Step::Recovered,
+            Step::CheckedOne,
+            Step::CheckedOne,
             Step::Checked,
             Step::Planned,
             Step::Upgraded,

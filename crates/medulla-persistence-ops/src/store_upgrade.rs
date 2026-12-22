@@ -39,6 +39,7 @@ pub mod graph_copy;
 mod owner_record;
 mod progress;
 mod rebind;
+mod remembered;
 mod report;
 
 pub use auto_migrate::{
@@ -196,9 +197,13 @@ fn apply_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Strin
     let staging = Staging::new(&data_dir, options);
     let stores = discover(&data_dir)?;
     let mut checks = auto_migrate::AutoMigration::default();
-    let checked = check_stores(&stores, &staging, &mut checks, &mut |_| {
-        ControlFlow::Continue(())
-    });
+    let checked = check_stores(
+        &stores,
+        &staging,
+        &mut checks,
+        &mut remembered::Remembered::default(),
+        &mut |_| ControlFlow::Continue(()),
+    );
     let ControlFlow::Continue(checked) = checked else {
         return Err("the check of the stores did not finish".to_string());
     };

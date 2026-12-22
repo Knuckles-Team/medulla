@@ -165,8 +165,24 @@ engine leaves that file as it is. Each upgrade
 inspects a scratch copy of its store. The check asks for the free space of the whole run
 before the first copy: the largest store plus a quarter and 64 MiB for its copy, and a quarter
 plus 1 MiB of every store that waits. The log names each store when its check or upgrade
-starts, repeats a line every 10 seconds, and gives the time at the end. Give the readiness
-check of the deployment that much time at the first start of a new release. The data directory must not be under `/tmp`. Set
+starts, repeats a line every 10 seconds, and gives the time at the end. The server
+listens only after the upgrade. A start that is killed before is safe: every store is upgraded
+in one commit, and the next start goes on with the stores that are left.
+
+Upgrade a large store as its own step, without a startup limit, so that nothing stops it:
+
+1. Take an online backup while the earlier release runs. If it refuses, do not stop that
+   release; its store would not open again.
+2. Stop the earlier release and wait until it has ended by itself.
+3. Copy the data directory byte for byte to another disk. This copy is the way back.
+4. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
+   copy. Go on only with `result: ready`.
+5. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
+   `store-upgrade inspect` again.
+6. Start the new release. It finds nothing to upgrade.
+
+If you let the first start do the upgrade instead, give the startup limit of the deployment
+enough time for it. The data directory must not be under `/tmp`. Set
 `MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another private local directory.
 
 Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run the upgrade by hand instead. The

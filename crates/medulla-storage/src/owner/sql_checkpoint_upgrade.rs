@@ -343,14 +343,12 @@ fn upgrade_opened_predecessor(
         &database,
         &token.source.manifest,
         "SQL checkpoint predecessor manifest changed after inspection",
+        // The fingerprint, taken under the exclusive lock, proves that every byte is the one
+        // the inspection read; the commit proves the evidence once more inside its write.
         |read| {
-            inspect_predecessor(
-                read,
-                &token.source.incarnation,
-                &token.source.manifest.physical_identity,
-                token.source.private_integrity.as_deref(),
-            )
-            .map(|(manifest, _)| manifest)
+            let manifest = read_predecessor_manifest(read, &token.source.incarnation)?;
+            contract::validate_predecessor(&manifest)?;
+            Ok(manifest)
         },
     )?;
     let current = commit_checkpoint_layout(&database, &token, &opened_file)?;
