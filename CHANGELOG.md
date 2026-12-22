@@ -190,7 +190,8 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   they see the id, kind, status, version and time; `input_ref` and `metadata` are empty. Only the
   submitter or an administrator cancels an item.
 - An administrator here is the System role or a stored Admin grant on `__control__` through a role
-  that is no tenant role. A stored Read grant opens the items for reading only.
+  that is no tenant role. A stored Read grant through such a role opens the items for reading
+  only. A grant on all graphs counts too, so give one to no ordinary role.
 - Items submitted before the upgrade have no submitter: only such an administrator, a holder of
   that Read grant, or the system identity sees them. So let running work finish, or give the right
   first.
