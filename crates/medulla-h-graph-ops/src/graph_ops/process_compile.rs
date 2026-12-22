@@ -649,7 +649,10 @@ fn node_properties(
     id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     let blob = core.get_node_properties(id)?;
-    medulla_types::msgpack::decode_property_object(&blob).ok()
+    medulla_graph_core::unreadable::decoded(
+        id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )
 }
 /// The version scope and the element writes that stored version `requested` (the latest when
 /// unset) of the model `model_iri`, read back from the graph; the model must be of the tenant

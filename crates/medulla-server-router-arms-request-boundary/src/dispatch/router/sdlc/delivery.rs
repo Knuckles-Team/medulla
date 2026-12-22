@@ -128,7 +128,10 @@ fn visible_object(
     if !authority.can_see_node(&blob, core.is_schema_node(id)) {
         return None;
     }
-    let Ok(Value::Object(node)) = medulla_types::msgpack::decode_property_value(&blob) else {
+    let Some(Value::Object(node)) = medulla_graph_core::unreadable::decoded(
+        id,
+        medulla_types::msgpack::decode_property_value(&blob),
+    ) else {
         return None;
     };
     if node
@@ -151,10 +154,14 @@ fn load_deliveries(
         .get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
         .into_iter()
         .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+        .filter_map(|(id, blob)| {
+            use medulla_graph_core::unreadable::decoded;
+            let node = decoded(&id, medulla_types::msgpack::decode_property_value(&blob))?;
             let record = node.get(DELIVERY_RECORD_PROPERTY)?.as_str()?;
-            let delivery = decode_delivery(serde_json::from_str(record).ok()?).ok()?;
+            let delivery = decoded(
+                &id,
+                decode_delivery(decoded(&id, serde_json::from_str(record))?),
+            )?;
             (delivery.tenant == tenant).then_some(delivery)
         })
         .collect();

@@ -117,10 +117,15 @@ pub fn declare_queue(core: &GraphCore, queue: &str, policy: &QueuePolicy) {
 /// Read a queue's policy (CONCEPT:MEDULLA-KG.compute.dead-letter-queues/277/278); an absent node ⇒ the default
 /// all-`None` policy (MEDULLA-275 behavior).
 pub fn load_queue_policy(core: &GraphCore, queue: &str) -> QueuePolicy {
-    match node_object(core, &queue_policy_node_id(queue)) {
-        Some(o) => serde_json::from_value(serde_json::Value::Object(o)).unwrap_or_default(),
-        None => QueuePolicy::default(),
-    }
+    let id = queue_policy_node_id(queue);
+    node_object(core, &id)
+        .and_then(|o| {
+            medulla_graph_core::unreadable::decoded(
+                &id,
+                serde_json::from_value(serde_json::Value::Object(o)),
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// Inputs for route + enqueue with resolved policy fields (CONCEPT:MEDULLA-KG.compute.message-ttl-expiry/278/279).
@@ -696,8 +701,12 @@ pub fn declare_stream(core: &GraphCore, stream: &str, retention: &StreamRetentio
 /// Read a stream's retention policy (CONCEPT:MEDULLA-KG.compute.replayable-append-log), or `None` if it was never
 /// declared (⇒ an unbounded append log).
 pub fn load_stream_retention(core: &GraphCore, stream: &str) -> Option<StreamRetention> {
-    let o = node_object(core, &stream_config_node_id(stream))?;
-    serde_json::from_value(serde_json::Value::Object(o)).ok()
+    let id = stream_config_node_id(stream);
+    let o = node_object(core, &id)?;
+    medulla_graph_core::unreadable::decoded(
+        &id,
+        serde_json::from_value(serde_json::Value::Object(o)),
+    )
 }
 
 /// The stream's current end offset — the value the NEXT publish will use, i.e. the

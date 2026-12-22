@@ -353,6 +353,9 @@ where
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,
     };
+    if let Err(refusal) = medulla_graph_core::unreadable::refuse_commit() {
+        return Response::err(ctx.req_id, refusal);
+    }
 
     if matches!(plan.durability_domain, DurabilityDomain::None) {
         let response = match apply(ctx.core) {

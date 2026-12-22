@@ -63,3 +63,4 @@ pub mod row_markings;
 /// (`add_scene_object`, `world_transform`, spatial relations) live in `graph`.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod scene;
+pub mod unreadable;

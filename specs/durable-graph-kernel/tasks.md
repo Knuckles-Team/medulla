@@ -1467,3 +1467,15 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: ACCESS_DENIED, MEMSYNC_NAME_IN_USE, MEMSYNC_NOT_AVAILABLE, MEMSYNC_STORAGE_UNAVAILABLE.
   - Release: 3.3.6.
   - Accept: `cargo nextest run --test integration memory_sync_served`.
+- [ ] T3330 [US1] MEDULLA-DURABLE-KERNEL-R086.13 Refuse the commit of a request that met an unreadable stored row.
+  - Files: `crates/medulla-graph-core/src/unreadable.rs`, `crates/medulla-server-router/src/dispatch/request_boundary.rs`, `crates/medulla-server-mutation/src/mutation/commit_entry.rs`, `crates/medulla-server-mutation/src/mutation/conditional.rs`, `tests/unreadable_rows_served.rs`.
+  - Outcome: The test must damage a stored row, must find only the code in the answer, and must compare every stored row before and after.
+  - Refusal triggers: GRAPH_UNREADABLE.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run --test integration unreadable_rows_served`.
+- [ ] T3331 [US1] MEDULLA-DURABLE-KERNEL-R086.14 Count the unreadable rows in the answer of a read.
+  - Files: `crates/medulla-graph-core/src/unreadable.rs`, `crates/medulla-graph-core/src/memory_snapshot.rs`, new: `tests/test_unreadable_rows_named_served.py`.
+  - Outcome: The test must damage one row of the caller and one of another tenant, and must find the count one.
+  - Refusal triggers: GRAPH_UNREADABLE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_unreadable_rows_named_served.py -q`.

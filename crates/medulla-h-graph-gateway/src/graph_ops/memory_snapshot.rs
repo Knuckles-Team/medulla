@@ -232,7 +232,12 @@ pub fn check_document_readable(
             _ => MemorySyncRefusal::NotAvailable,
         });
     }
-    if store::decode_row::<RevisionRow>(&blob).is_none() {
+    require_decodable(&blob, request)
+}
+
+/// Refuse a stored head that does not decode, with the name of the document.
+fn require_decodable(blob: &[u8], request: &SyncRequest) -> Result<(), String> {
+    if store::decode_row::<RevisionRow>(blob).is_none() {
         return Err(format!(
             "{}: the stored document {:?} is not readable",
             MemorySyncRefusal::StorageUnavailable.as_str(),
@@ -753,9 +758,13 @@ pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -
     let doc = request.doc_id.clone();
     let snapshot = (**snapshot).clone();
     commit_gateway(ctx, plan, method, |core| {
-        let readable = ctx
-            .read_authority
-            .is_none_or(|authority| check_document_readable(core, authority, request).is_ok());
+        let readable = match ctx.read_authority {
+            Some(authority) => check_document_readable(core, authority, request),
+            None => core
+                .get_node_properties(&store::head_node_id(&request.doc_id))
+                .map_or(Ok(()), |blob| require_decodable(&blob, request)),
+        }
+        .is_ok();
         if !readable || !store::plan_is_current(core, &doc, &snapshot) {
             return Err("BUSY: the memory snapshot moved between plan and commit".to_string());
         }
