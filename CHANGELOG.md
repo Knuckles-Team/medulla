@@ -459,10 +459,10 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ## Upgrade note (3.3.6): stored rows and who reads them
 
-An upgrade changes no stored row, except that a stored query gets its author as owner. Who reads one
-stays the same too, with one exception: a row that
-is shared with named persons and states no visibility is read only by its owner and these persons,
-see the next section. The rows below were written by a 3.3.5 server and read there, then read again
+An upgrade keeps what your stored rows say. It makes the author of a stored query its owner and
+renames the ontology terms of the next section. Who reads a row stays the same too, with one
+exception: a row that is shared with named persons and states no visibility is read only by its
+owner and these persons, see "rows shared with named persons" below. The rows below were written by a 3.3.5 server and read there, then read again
 after a 3.3.6 server opened the same store. The answers are the same in both.
 
 | Written in 3.3.5 by | Writer reads it | Another member | Graph administrator | System |
@@ -487,6 +487,46 @@ save. 3.3.6 keeps these saves and counts them against the capacity, but does not
 more.
 
 ---
+
+## Upgrade note (3.3.6): renamed ontology terms
+
+After the start, 3.3.6 rewrites the terms below in every stored node and edge. Write the new name
+in your own queries, shapes and imports: a query that names the old term finds nothing, and it gets
+no error. All names are below `https://knuckles-team.github.io/ontology/`.
+
+| 3.3.5 | 3.3.6 |
+|---|---|
+| `catalog#GlossaryTerm` | `catalog#CatalogGlossaryTerm` |
+| `connector-pack#AccessPolicy` | `connector-pack#IngestAccessPolicy` |
+| `connector-pack#Feature` | `connector-pack#SurfaceFeature` |
+| `connector-pack#Prompt` | `connector-pack#SurfacePrompt` |
+| `connector-pack#Skill` | `connector-pack#SurfaceSkill` |
+| `connector-pack#SourceObject` | `connector-pack#SourceObjectMapping` |
+| `connector-pack#Tool` | `connector-pack#SurfaceTool` |
+| `data-platform#AccessPolicy` | `data-platform#NamedAccessPolicy` |
+| `data-platform#Model` | `data-platform#TrainedModel` |
+| `data-platform#Partition` | `data-platform#TopicPartition` |
+| `data-platform#Topic` | `data-platform#StreamTopic` |
+| `downtime-work#Budget` | `downtime-work#ResourceBudget` |
+| `identity-metadata#Preference` | `identity-metadata#ScopedPreference` |
+| `infrastructure#Deployment` | `infrastructure#DeploymentWorkload` |
+| `sdd-spec#Goal` | `sdd-spec#DeliveryGoal` |
+| `sdd-spec#Phase` | `sdd-spec#DeliveryPhase` |
+| `sdd-spec#Requirement` | `sdd-spec#RequirementRow` |
+| `sdd-spec#Spec` | `sdd-spec#SpecFolder` |
+| `sdd-spec#Task` | `sdd-spec#TaskLine` |
+| `data-platform#Collection` | `core#DocumentCollection` |
+| `data-platform#Column` | `core#Column` |
+| `data-platform#Database` | `core#Database` |
+| `data-platform#Dataset` | `core#Dataset` |
+| `data-platform#Schema` | `core#Schema` |
+| `data-platform#Table` | `core#Table` |
+| `infrastructure#Incident` | `core#Incident` |
+| `infrastructure#Host` | `core#Machine` |
+| `core#InfrastructureHost` | `core#Machine` |
+| `infrastructure#NetworkInterface` | `core#NetworkInterface` |
+| `infrastructure#GPUAccelerator` | `core#Accelerator` |
+| `infrastructure#hasInterface` | `core#hasNetworkInterface` |
 
 ## Upgrade note (3.3.6): rows shared with named persons
 
