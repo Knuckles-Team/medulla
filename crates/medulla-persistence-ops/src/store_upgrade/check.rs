@@ -65,16 +65,20 @@ impl Finding {
                 let mut report = StoreReport::classified(&store.name, &format);
                 if records.recorded > 0 {
                     report.outcome = StoreStatus::UpgradeAvailable;
-                    report.detail = format!(
-                        "{}; the owning tenant of {} graph(s) is not recorded yet",
-                        report.detail, records.recorded
-                    );
                 }
                 records.annotate(report)
             }
             Self::Admitted(upgrade, _) => {
                 let format = Ok(OwnerStoreFormat::UpgradeAvailable(upgrade));
-                StoreReport::classified(&store.name, &format)
+                let report = StoreReport::classified(&store.name, &format);
+                // The check of the upgrade read these records; a store that was not closed
+                // cleanly is upgraded all the same and only keeps its names out of this line.
+                match owner_record::planned_tenant_graph_owners(&store.path) {
+                    Ok(records) if upgrade.predecessor.layout == OwnerLayout::GraphShard => {
+                        records.annotate(report)
+                    }
+                    _ => report,
+                }
             }
             Self::Refused(report, _) => report.clone(),
             Self::Unread(reason) => StoreReport::classified(&store.name, &Err(reason.clone())),
