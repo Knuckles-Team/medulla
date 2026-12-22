@@ -112,6 +112,18 @@ async def _try_send(
         return None, exc
 
 
+def _comparable(method: str, result: Any) -> Any:
+    """`result` without the one property that differs by design: each engine assigns
+    a node's transaction time from its own clock (MEDULLA-DURABLE-KERNEL-R078.1), and
+    a node written through either transport always carries it."""
+    if method != "GetNodeProperties" or not isinstance(result, dict):
+        return result
+    recorded = result.get("tx_from")
+    assert isinstance(recorded, int), f"no transaction time in {result!r}"
+    assert recorded > 0, f"no transaction time in {result!r}"
+    return {key: value for key, value in result.items() if key != "tx_from"}
+
+
 async def assert_parity(
     pair: TransportPair,
     method: str,
@@ -164,6 +176,8 @@ async def assert_parity(
         assert socket_exc is not None
         raise socket_exc
 
+    socket_result = _comparable(method, socket_result)
+    embedded_result = _comparable(method, embedded_result)
     assert socket_result == embedded_result, (
         f"{method}: result mismatch -- socket={socket_result!r} "
         f"embedded={embedded_result!r}"
@@ -203,6 +217,8 @@ async def assert_rls_isolation(
     assert owner_embedded_exc is None, (
         f"{method}: owner's own embedded read failed: {owner_embedded_exc!r}"
     )
+    owner_socket = _comparable(method, owner_socket)
+    owner_embedded = _comparable(method, owner_embedded)
     assert owner_socket == owner_embedded, (
         f"{method}: owner result mismatch across transports -- "
         f"socket={owner_socket!r} embedded={owner_embedded!r}"

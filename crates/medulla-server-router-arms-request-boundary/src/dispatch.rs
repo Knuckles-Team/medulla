@@ -10,6 +10,7 @@ use tokio::sync::RwLock;
 
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
+#[cfg(feature = "cost")]
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::is_admin_authz_action;
 use medulla_server_auth::access::require_admin_capability;

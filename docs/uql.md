@@ -303,6 +303,10 @@ MATCH (:Doc) |> FUSE K 60 [RANK BY ~[1, 0]] [TEXT 'graph'] [RERANK NODE_DISTANCE
 | `WINDOW 1 h` | `Window{secs}` — tumbling mean |
 | `WINDOW 500 ms SUM` | `WindowAgg{secs, agg}` |
 
+Transaction time is system time: the engine assigns `tx_from` when it commits a node or edge.
+A node write that names `tx_from` or `tx_to` is refused with `PARAMETER_INVALID`; a caller sets
+valid time (`valid_from`, `valid_until`) only.
+
 `t` is unix seconds, may be negative, or a `$param`. Units: `ns`, `us`, `ms`, `s`, `m`/`min`,
 `h`, `d`; aggregates `MEAN`/`AVG`, `SUM`, `MIN`, `MAX`, `COUNT`, `FIRST`, `LAST`. The unit is
 read before the aggregate, so `WINDOW 30 min` is thirty minutes.

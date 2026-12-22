@@ -359,7 +359,11 @@ mod tests {
         assert_eq!(rows.rows().len(), 1);
         assert!(rows.rows()[0].columns.is_empty());
         assert_eq!(rows.into_rowset().ids(), vec!["a"]);
-        assert!(registry.resolve_columns("unbound").is_err());
+        let refusal = registry.resolve_columns("unbound").unwrap_err();
+        assert!(
+            refusal.starts_with("SOURCE_REGISTRATION_NOT_FOUND: "),
+            "{refusal}"
+        );
     }
 
     #[test]

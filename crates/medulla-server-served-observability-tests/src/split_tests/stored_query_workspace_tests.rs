@@ -17,6 +17,14 @@ const CONNECTOR: &str = "stored-query-source";
 const STREAM: &str = "paper";
 const TEXT: &str = "MATCH (:StoredIncident) WHERE status = $status";
 const OTHER: &str = "usr:other-reader";
+/// The catalog queries compiled into the engine, in name order. A graph that holds no head of
+/// these names lists them beside its own queries (MEDULLA-TYPED-PACKS-R108.17).
+const BUILT_IN: [&str; 4] = [
+    "catalog.asset_detail",
+    "catalog.assets_by_kind",
+    "catalog.assets_search",
+    "catalog.critical_gaps",
+];
 
 fn stored(name: &str, version: u32, share: ShareScope) -> StoredQuery {
     StoredQuery {
@@ -117,6 +125,13 @@ fn names(page: &StoredQueryPage) -> Vec<&str> {
         .collect()
 }
 
+/// The built-in names and the `published` ones, in the name order a list answers.
+fn with_built_in<'a>(published: &[&'a str]) -> Vec<&'a str> {
+    let mut all: Vec<&str> = BUILT_IN.iter().chain(published).copied().collect();
+    all.sort_unstable();
+    all
+}
+
 // spec: MEDULLA-FEDERATED-QUERY-R708.12
 #[tokio::test]
 async fn get_and_list_hide_a_private_query_from_another_principal_exactly_like_a_missing_one() {
@@ -172,15 +187,22 @@ async fn get_and_list_hide_a_private_query_from_another_principal_exactly_like_a
         "StoredQueryList as other",
         as_other(&served, list(None, None, false)).await,
     );
-    assert_eq!(names(&other_page), vec!["beta_shared"]);
+    assert_eq!(names(&other_page), with_built_in(&["beta_shared"]));
     assert_eq!(other_page.queries[0].latest_version, 2);
+    // Every other row is the engine's own, never a principal's.
+    assert!(other_page.queries[1..]
+        .iter()
+        .all(|entry| entry.author == "engine"));
     let author_page: StoredQueryPage = ok(
         "StoredQueryList as author",
         served
             .verified(TENANT, &["kg:read"], list(None, None, false))
             .await,
     );
-    assert_eq!(names(&author_page), vec!["alpha_private", "beta_shared"]);
+    assert_eq!(
+        names(&author_page),
+        with_built_in(&["alpha_private", "beta_shared"])
+    );
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R708.12
@@ -207,8 +229,9 @@ async fn list_pages_by_cursor_in_name_order_and_refuses_a_foreign_cursor() {
             None => break,
         }
     }
-    assert_eq!(seen, vec!["q_a", "q_b", "q_c"]);
-    assert_eq!(pages, 2);
+    // The built-in names page with the published ones: seven names, two to a page, none twice.
+    assert_eq!(seen, with_built_in(&["q_a", "q_b", "q_c"]));
+    assert_eq!(pages, 4);
 
     // A cursor minted for this tenant does not resume another tenant's listing, and a limit
     // outside its bound is refused. The foreign reader holds the read scope and the graph's
@@ -220,7 +243,7 @@ async fn list_pages_by_cursor_in_name_order_and_refuses_a_foreign_cursor() {
             .await,
     )
     .next_cursor
-    .expect("two names remain");
+    .expect("more names remain");
     let foreign_reader = "usr:tenant-other-reader";
     admit(&served, foreign_reader, false).await;
     let transplanted = served
@@ -350,15 +373,22 @@ async fn retire_is_a_tombstone_only_the_author_can_write() {
             .verified(TENANT, &["kg:read"], list(None, None, false))
             .await,
     );
-    assert_eq!(names(&live), vec!["keeper"]);
+    assert_eq!(names(&live), with_built_in(&["keeper"]));
     let with_retired: StoredQueryPage = ok(
         "StoredQueryList with retired",
         served
             .verified(TENANT, &["kg:read"], list(None, None, true))
             .await,
     );
-    assert_eq!(names(&with_retired), vec!["keeper", "old_report"]);
-    let tombstone = with_retired.queries[1]
+    assert_eq!(
+        names(&with_retired),
+        with_built_in(&["keeper", "old_report"])
+    );
+    let tombstone = with_retired
+        .queries
+        .iter()
+        .find(|entry| entry.name == "old_report")
+        .expect("the retired name is listed")
         .retired
         .as_ref()
         .expect("the retired name carries its tombstone");

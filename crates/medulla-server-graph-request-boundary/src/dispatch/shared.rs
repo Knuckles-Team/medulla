@@ -180,6 +180,7 @@ pub fn validate_graph_create_type(
             | medulla_protocol_types_result_contract::support_04::GraphType::Team
             | medulla_protocol_types_result_contract::support_04::GraphType::Global
             | medulla_protocol_types_result_contract::support_04::GraphType::Commons
+            | medulla_protocol_types_result_contract::support_04::GraphType::Tenant
     ) {
         Ok(())
     } else {
@@ -199,6 +200,8 @@ mod graph_create_type_validation_tests {
             GraphType::Team,
             GraphType::Global,
             GraphType::Commons,
+            // MEDULLA-IDENTITY-R765.1: a served create commits a tenant graph.
+            GraphType::Tenant,
         ] {
             assert!(validate_graph_create_type(graph_type).is_ok());
         }

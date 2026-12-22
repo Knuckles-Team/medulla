@@ -51,7 +51,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T049 [US6] MEDULLA-CQ-XSRC-R011.1 Typed abstention verdicts named by kind and class
 - [ ] T045 [US6] MEDULLA-CQ-XSRC-R012.1 Cross-connector join with a provenance record per fact
 - [ ] T046 [US6] MEDULLA-CQ-XSRC-R012.2 An unreadable source is excluded and named in coverage
-- [ ] T049 [US1] MEDULLA-CQ-XSRC-R013 Declare the link-keys module: LinkKey and CdcConnector classes, hasLinkKey, referencesLinkKey, the ten reference relationships, the two inverse helpers, the key shape, the non-optional registration and the catalog import
+- [ ] T049 [US1] MEDULLA-CQ-XSRC-R013 Declare the link-keys module: LinkKey and CdcConnector classes, hasLinkKey, referencesLinkKey, the ten reference relationships, the two inverse helpers, the five peer key relationships with their inverses, the key shape, the non-optional registration and the catalog import
 - [ ] T050 [US1] MEDULLA-CQ-XSRC-R014 Declare `timelineChannel` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-1, contract incident-timeline-link)
 - [ ] T051 [US1] MEDULLA-CQ-XSRC-R015 Declare `observesService` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-2, contract service-slo-link)
 - [ ] T052 [US1] MEDULLA-CQ-XSRC-R016 Declare `sameHost` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-3, contract workload-inventory-link)
@@ -120,7 +120,7 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Machine: n/a: the plan is a pure function of two key sets and holds no lifecycle
   - Storage: n/a: the plan reads key ids supplied by the caller and writes no record Migration: none.
   - Flags: The cargo feature `sparql` of `medulla-h-sparql` (profile `full`) for the handler; `medulla-virtual-graph` builds with no feature for `plan_join`.
-  - Semantics: Concurrency: none, the function is pure. Idempotency: equal inputs give equal plans, `shared_keys` sorted ascending. Durability: nothing is written. The handler reads the key ids of a class as the ids of the `core:LinkKey` nodes its visible nodes reach by the edge `hasLinkKey` or by the contract's own reference relationship.
+  - Semantics: Concurrency: none, the function is pure. Idempotency: equal inputs give equal plans, `shared_keys` sorted ascending. Durability: nothing is written. The handler reads the key ids of a class as the ids of the `core:LinkKey` nodes its visible nodes reach by the edge `hasLinkKey`, by a peer contract's own sub-property of it (`hasHostKey`, `hasHostnameKey`, `hasMediaKey`, `hasDeviceKey`, `hasAliasKey`) or by the contract's own reference relationship.
   - Limits: At most 200 nodes per class are read for the key sets (`MAX_WALK_NODES`, as in MEDULLA-CQ-XSRC-R040) and at most 10,000 shared key ids are kept in `shared_keys`.
   - Observability: The debug event `cross_source_join_planned` with the fields `left_class`, `right_class`, `via` and `shared_keys` (count), emitted by the handler (new).
   - Security: The scope `federation:read` of the policy row in `crates/medulla-capabilities/src/domains/query.rs`; every node passes `GraphReadAuthority::node_visible` (MEDULLA-IDENTITY-R023.3, MEDULLA-DURABLE-KERNEL-R086.5). Tenant isolation: a node of another tenant is invisible, so a join that would need it is reported not connected and the report never names it (MEDULLA-IDENTITY-R610.3).

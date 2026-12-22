@@ -204,8 +204,61 @@ pub(super) fn verified_program_policy(
         purpose_refs,
     })
 }
-/// The `JobOp::Submit` arm of [`handle`]: compile the durable batch for the
-/// submit op, then run [`handle_submit`].
+/// A request's batch and its commit time, as the store's retrying writes ask for it.
+type CompiledBatch = Result<(MutationBatch, u64), medulla_jobs::JobError>;
+/// What a store write answers: the job, and whether the batch was a replay.
+type CommittedJob = Result<(medulla_jobs::AnalyticsJob, bool), medulla_jobs::JobError>;
+
+/// One job request that commits through a versioned batch.
+pub(super) struct JobRequest<'a> {
+    pub(super) store: &'a Arc<JobStore>,
+    pub(super) req_id: u64,
+    pub(super) authority: &'a CarrierAuthority,
+    pub(super) attempt_nonce: Option<Nonce>,
+    pub(super) method: Method,
+}
+
+impl JobRequest<'_> {
+    /// The request's batch at the store's live version, and its commit time.
+    pub(super) fn compile(&self) -> Result<(MutationBatch, u64), String> {
+        compile_job_batch(
+            self.store,
+            self.req_id,
+            self.authority,
+            self.attempt_nonce,
+            &self.method,
+        )
+    }
+
+    /// Commit the request through `write`, one of the store's retrying writes. Its first
+    /// attempt uses `first` when the caller already compiled a batch. Another job transition
+    /// between the version read and the versioned write is a benign race: the store asks for
+    /// the batch again and re-evaluates the request.
+    pub(super) fn commit(
+        &self,
+        first: Option<(MutationBatch, u64)>,
+        write: impl FnOnce(&mut dyn FnMut() -> CompiledBatch) -> CommittedJob,
+    ) -> Result<medulla_jobs::AnalyticsJob, String> {
+        let mut first = first;
+        let mut compile_error = None;
+        let outcome = write(&mut || match first.take() {
+            Some(compiled) => Ok(compiled),
+            None => self.compile().map_err(|error| {
+                compile_error = Some(error);
+                medulla_jobs::JobError::Codec("job batch compile failed".into())
+            }),
+        });
+        if let Some(error) = compile_error {
+            return Err(error);
+        }
+        outcome
+            .map(|(job, _replayed)| job)
+            .map_err(|error| job_refusal(&error))
+    }
+}
+
+/// The `JobOp::Submit` arm of [`handle`]: check host coverage, then run
+/// [`handle_submit`], which compiles and commits the durable batch.
 pub(super) async fn handle_submit_op(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -214,7 +267,6 @@ pub(super) async fn handle_submit_op(
     attempt_nonce: Option<Nonce>,
     spec: SubmitJobSpec,
 ) -> Response {
-    let authority = caller.0;
     // A required heavy capability no host declares is refused before anything is
     // compiled or queued (MEDULLA-PLACEMENT-R004.4).
     if let Err(error) =
@@ -222,14 +274,16 @@ pub(super) async fn handle_submit_op(
     {
         return Response::err(req_id, error);
     }
-    let method = Method::AnalyticsJob {
-        op: JobOp::Submit(spec.clone()),
+    let request = JobRequest {
+        store,
+        req_id,
+        authority: caller.0,
+        attempt_nonce,
+        method: Method::AnalyticsJob {
+            op: JobOp::Submit(spec.clone()),
+        },
     };
-    let (batch, now) = match compile_job_batch(store, req_id, authority, attempt_nonce, &method) {
-        Ok(value) => value,
-        Err(error) => return Response::err(req_id, error),
-    };
-    handle_submit(state, store, req_id, caller, spec, batch, now).await
+    handle_submit(state, &request, caller.1, spec).await
 }
 
 /// The `JobOp::Cancel` arm of [`handle`]: verify ownership, compile the
@@ -244,36 +298,30 @@ pub(super) fn handle_cancel_op(
     if let Err(error) = owned_job(store, authority, &job_id) {
         return Response::err(req_id, error);
     }
-    let method = Method::AnalyticsJob {
-        op: JobOp::Cancel {
-            job_id: job_id.clone(),
+    let request = JobRequest {
+        store,
+        req_id,
+        authority,
+        attempt_nonce,
+        method: Method::AnalyticsJob {
+            op: JobOp::Cancel {
+                job_id: job_id.clone(),
+            },
         },
     };
-    // Another job transition between the version read and the versioned write
-    // is a benign race: the store re-reads the version and re-evaluates (see
-    // `JobStore::request_cancel_retrying`).
-    let mut compile_error = None;
-    let outcome = store.request_cancel_retrying(&job_id, || {
-        compile_job_batch(store, req_id, authority, attempt_nonce, &method).map_err(|error| {
-            compile_error = Some(error);
-            medulla_jobs::JobError::Codec("cancel batch compile failed".into())
-        })
-    });
-    if let Some(error) = compile_error {
-        return Response::err(req_id, error);
-    }
-    match outcome {
-        Ok((job, _)) => job_response::<
+    match request.commit(None, |rebatch| {
+        store.request_cancel_retrying(&job_id, rebatch)
+    }) {
+        Ok(job) => job_response::<
             medulla_protocol_types_result_contract::result_contract::coordination::JobCancel,
         >(req_id, &job),
-        Err(e) => Response::err(req_id, job_refusal(&e)),
+        Err(error) => Response::err(req_id, error),
     }
 }
 
 /// The `JobOp::Resume` arm of [`handle`]: verify ownership, compile the
-/// durable batch for the resume op, then run [`handle_resume`].
-pub(super) async fn handle_resume_op(
-    state: &Arc<RwLock<ServerState>>,
+/// durable batch for the resume op, then apply it.
+pub(super) fn handle_resume_op(
     store: &Arc<JobStore>,
     req_id: u64,
     authority: &CarrierAuthority,
@@ -283,16 +331,23 @@ pub(super) async fn handle_resume_op(
     if let Err(error) = owned_job(store, authority, &job_id) {
         return Response::err(req_id, error);
     }
-    let method = Method::AnalyticsJob {
-        op: JobOp::Resume {
-            job_id: job_id.clone(),
+    let request = JobRequest {
+        store,
+        req_id,
+        authority,
+        attempt_nonce,
+        method: Method::AnalyticsJob {
+            op: JobOp::Resume {
+                job_id: job_id.clone(),
+            },
         },
     };
-    let (batch, now) = match compile_job_batch(store, req_id, authority, attempt_nonce, &method) {
-        Ok(value) => value,
-        Err(error) => return Response::err(req_id, error),
-    };
-    handle_resume(state, store, req_id, &job_id, batch, now).await
+    match request.commit(None, |rebatch| store.resume_retrying(&job_id, rebatch)) {
+        Ok(job) => job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobResume,
+        >(req_id, &job),
+        Err(error) => Response::err(req_id, error),
+    }
 }
 
 /// Resolve this process's `JobStore` off `state`'s configured persistence

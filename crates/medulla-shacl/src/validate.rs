@@ -5,8 +5,8 @@
 //!
 //! 1. Root shapes = shapes carrying a target. Each target selects **focus nodes** in the
 //!    data graph.
-//! 2. A shape's **value nodes** are the focus node itself (node shape) or the objects of
-//!    its `sh:path` predicate (property shape).
+//! 2. A shape's **value nodes** are the focus node itself (node shape) or the nodes
+//!    its `sh:path` reaches (property shape).
 //! 3. Cardinality (`sh:minCount`/`sh:maxCount`), `sh:hasValue`, and `sh:sparql` are
 //!    checked over/against the FOCUS (set-level); `sh:closed` is checked per value node
 //!    against ITS OWN outgoing properties; every other component is checked per value
@@ -15,9 +15,9 @@
 //!    `sh:property` validates each value node against the referenced property shape and
 //!    surfaces its results directly.
 //!
-//! `validate` is fallible: a `sh:sparql` constraint whose query fails to parse, or that
-//! uses a construct this engine's [`crate::sparql`] evaluator does not support, aborts
-//! the WHOLE validation run with `Err` rather than silently producing an incomplete or
+//! `validate` is fallible: a `sh:path` that is not well formed, or a `sh:sparql` constraint
+//! whose query fails to parse or uses a construct this engine's [`crate::sparql`] evaluator
+//! does not support, aborts the WHOLE validation run with `Err` rather than silently producing an incomplete or
 //! wrong report (CONCEPT:MEDULLA-KG.ontology.concept-6 — no masking).
 
 use std::cmp::Ordering;
@@ -36,7 +36,7 @@ mod focus;
 pub use focus::validate_nodes;
 
 /// Validate a data graph against a shapes graph (CONCEPT:MEDULLA-KG.ontology.concept-6). `Err`
-/// iff a `sh:sparql` constraint's query cannot be evaluated (see the module docs).
+/// iff a `sh:path` or a `sh:sparql` constraint's query cannot be evaluated (see the module docs).
 pub fn validate(shapes_graph: &Graph, data_graph: &Graph) -> Result<ValidationReport, String> {
     let v = Validator {
         shapes: ShapesGraph::new(shapes_graph),
@@ -141,9 +141,10 @@ impl Validator<'_> {
         out
     }
 
-    /// The value nodes of `shape` for `focus`.
-    fn value_nodes(&self, shape: &Shape, focus: &Term) -> Vec<Term> {
-        match &shape.path {
+    /// The value nodes of `shape` for `focus`. `Err` when the shape's path is not well formed or
+    /// its walk exceeds the step budget: a shape that cannot be checked is never satisfied.
+    fn value_nodes(&self, shape: &Shape, focus: &Term) -> Result<Vec<Term>, String> {
+        Ok(match &shape.path {
             None => vec![focus.clone()],
             Some(Path::Predicate(p)) => match as_subject_ref(focus) {
                 Some(s) => self
@@ -153,16 +154,23 @@ impl Validator<'_> {
                     .collect(),
                 None => Vec::new(),
             },
-            // Complex path — unsupported (MEDULLA-132 follow-up); no value nodes, no results.
-            Some(Path::Unsupported) => Vec::new(),
-        }
+            Some(Path::Expression(path)) => sparql::path_values(self.data, path, focus)?,
+            Some(Path::Malformed(path)) => {
+                return Err(format!(
+                    "sh:path: shape {} has no well-formed property path: {path}",
+                    self.shapes.shape_name(&shape.id)
+                ))
+            }
+        })
     }
 
-    /// The `sh:resultPath` string for a property shape, if any.
+    /// The `sh:resultPath` string for a property shape, if any: the predicate, or the SPARQL
+    /// property path of a complex path.
     fn path_str(shape: &Shape) -> Option<String> {
         match &shape.path {
             Some(Path::Predicate(p)) => Some(format!("<{}>", p.as_str())),
-            _ => None,
+            Some(Path::Expression(path)) => Some(path.to_string()),
+            Some(Path::Malformed(_)) | None => None,
         }
     }
 
@@ -196,7 +204,7 @@ impl Validator<'_> {
         if depth > MAX_DEPTH {
             return Ok(());
         }
-        let values = self.value_nodes(shape, focus);
+        let values = self.value_nodes(shape, focus)?;
         for c in &shape.constraints {
             match c {
                 // ── Set-level (over all value nodes, or over $this directly) ──

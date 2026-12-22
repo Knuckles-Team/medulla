@@ -1250,8 +1250,11 @@ async fn a_system_identity_imports_and_projects_only_for_the_connector_it_is_bou
         schema,
         &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
     );
-    let unbound = super::refused("Import", super::import(&served, &pack, None).await);
-    assert!(unbound.starts_with("IMPORTER_MISMATCH"), "{unbound}");
+    assert_eq!(
+        super::admin::rejected_codes(ok("Import", super::import(&served, &pack, None).await)),
+        [medulla_catalog_types::connector_pack::PackViolationCode::ImporterMismatch],
+        "the binding, not the role check, refuses a System identity it does not name"
+    );
     super::imported_as(&served, SECOND_APPROVER, &pack, None).await;
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let subscribed = AtomicBool::new(false);

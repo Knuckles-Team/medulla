@@ -327,13 +327,16 @@ pub async fn try_handle(
     method: &Method,
     known_digests: &std::collections::BTreeSet<String>,
 ) -> Option<Response> {
-    // MEDULLA-DURABLE-KERNEL-R078: the engine clock overwrites `tx_now` before the
-    // method is logged, so replay reads the logged value.
-    let stamped =
-        match medulla_server_api::mutation_apply::stamp_transaction_time(method, engine_now_ms()) {
-            Ok(stamped) => stamped,
-            Err(refusal) => return Some(Response::err(ctx.req_id, refusal)),
-        };
+    // MEDULLA-DURABLE-KERNEL-R078, R078.1: the engine clock assigns transaction time before
+    // the method is logged, so replay reads the logged value.
+    let stamped = match medulla_server_api::mutation_apply::stamp_transaction_time(
+        ctx.core,
+        method,
+        engine_now_ms(),
+    ) {
+        Ok(stamped) => stamped,
+        Err(refusal) => return Some(Response::err(ctx.req_id, refusal)),
+    };
     let method = stamped.as_ref().unwrap_or(method);
     let route = route_for(method);
     match route_handler(route) {

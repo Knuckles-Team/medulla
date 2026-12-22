@@ -464,7 +464,7 @@ fn six_families_validate_and_share_one_parent_asset_class() {
         ("PersonAsset", Some("Person")),
         ("RoleAsset", Some("Role")),
         ("BusinessDomain", None),
-        ("Product", None),
+        ("ProductAsset", None),
         ("ServiceAsset", Some("Service")),
         ("WorkflowDefinitionAsset", Some("Workflow")),
         ("WorkflowRun", Some("DurableExecutionUnit")),

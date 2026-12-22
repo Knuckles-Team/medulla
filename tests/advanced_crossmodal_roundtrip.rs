@@ -2251,6 +2251,13 @@ async fn epistemic_status_returns_every_facet_over_rpc() {
     use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
 
     let state = state().await;
+    let wall_ms = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+    };
+    let before = wall_ms();
     ok(
         &state,
         1,
@@ -2260,11 +2267,11 @@ async fn epistemic_status_returns_every_facet_over_rpc() {
                 "type": "Claim",
                 "confidence": 0.9,
                 "valid_from": 10u64,
-                "tx_from": 20u64,
             })),
         },
     )
     .await;
+    let after = wall_ms();
     ok(
         &state,
         2,
@@ -2322,7 +2329,11 @@ async fn epistemic_status_returns_every_facet_over_rpc() {
     assert_eq!(status.authority.prior_strength, 2.0);
     // time
     assert_eq!(status.valid_time, Some((Some(10), None)));
-    assert_eq!(status.tx_time, Some((Some(20), None)));
+    // MEDULLA-DURABLE-KERNEL-R078.1: transaction time is the engine's, never the caller's.
+    let Some((Some(recorded), None)) = status.tx_time else {
+        panic!("an open transaction interval: {:?}", status.tx_time);
+    };
+    assert!((before..=after).contains(&recorded), "{recorded}");
     // uncertainty + proof shape ("why")
     assert!(status.uncertainty >= 0.0);
     assert_eq!(status.proof.claim, "claim1");

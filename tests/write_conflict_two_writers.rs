@@ -59,7 +59,7 @@ async fn graph(state: &test_support::SharedState, name: &str, strategy: MergeStr
 /// governed by its own policy row), so the only staleness under test is the
 /// graph-version expectation; the per-object content-version chain is
 /// MEDULLA-DURABLE-KERNEL-R084's neighbour and is not exercised here.
-fn envelope(tag: &str, node: &str, properties: Value, expected: u64) -> Method {
+pub(crate) fn envelope(tag: &str, node: &str, properties: Value, expected: u64) -> Method {
     let mut draft =
         medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
             TENANT, properties,

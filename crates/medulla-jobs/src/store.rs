@@ -1626,29 +1626,23 @@ impl JobStore {
         })
     }
 
-    /// [`Self::request_cancel_batch`] that survives a concurrent version bump.
+    /// Run `write` with the batch `rebatch` compiles, and again after a lost version race.
     ///
-    /// The batch's expected version is read BEFORE the versioned write, and the
-    /// scope version is store-wide, so any other job transition (a job finishing,
-    /// a lease renewal) between the read and the write makes the write fail with
-    /// `STALE_VERSION`. That is a benign race, not a fault: `rebatch` is called
-    /// again to re-read the version, and the cancel is re-evaluated against the
-    /// job's current state -- so a job that meanwhile became terminal yields the
-    /// typed terminal-state refusal rather than an internal error. Retries are
-    /// bounded; only a persistently stale scope surfaces the error.
-    pub fn request_cancel_retrying<F>(
-        &self,
-        job_id: &str,
-        mut rebatch: F,
-    ) -> Result<(AnalyticsJob, bool)>
-    where
-        F: FnMut() -> Result<(MutationBatch, u64)>,
-    {
+    /// The batch's expected version is read BEFORE the versioned write, and the scope version
+    /// is store-wide, so any other job transition (a job finishing, a lease renewal) between
+    /// the read and the write makes the write fail with `WRITE_CONFLICT`. That is a benign
+    /// race, not a fault: `rebatch` re-reads the version and `write` is evaluated against the
+    /// store's current state. Attempts are bounded; a scope that moves on every one of them
+    /// surfaces the conflict.
+    fn retry_lost_race<T>(
+        mut rebatch: impl FnMut() -> Result<(MutationBatch, u64)>,
+        mut write: impl FnMut(&MutationBatch, u64) -> Result<T>,
+    ) -> Result<T> {
         const MAX_ATTEMPTS: usize = 4;
         let mut attempt = 1;
         loop {
             let (batch, committed_at_ms) = rebatch()?;
-            match self.request_cancel_batch(job_id, &batch, committed_at_ms) {
+            match write(&batch, committed_at_ms) {
                 Err(JobError::Redb(ref m))
                     if m.contains("WRITE_CONFLICT") && attempt < MAX_ATTEMPTS =>
                 {
@@ -1657,6 +1651,42 @@ impl JobStore {
                 other => return other,
             }
         }
+    }
+
+    /// [`Self::submit_batch`] that survives a concurrent version bump. Every attempt submits
+    /// the same `spec`.
+    pub fn submit_retrying(
+        &self,
+        spec: &SubmitSpec,
+        rebatch: impl FnMut() -> Result<(MutationBatch, u64)>,
+    ) -> Result<(AnalyticsJob, bool)> {
+        Self::retry_lost_race(rebatch, |batch, committed_at_ms| {
+            self.submit_batch(spec.clone(), batch, committed_at_ms)
+        })
+    }
+
+    /// [`Self::request_cancel_batch`] that survives a concurrent version bump: a job that
+    /// meanwhile became terminal yields the typed terminal-state refusal.
+    pub fn request_cancel_retrying(
+        &self,
+        job_id: &str,
+        rebatch: impl FnMut() -> Result<(MutationBatch, u64)>,
+    ) -> Result<(AnalyticsJob, bool)> {
+        Self::retry_lost_race(rebatch, |batch, committed_at_ms| {
+            self.request_cancel_batch(job_id, batch, committed_at_ms)
+        })
+    }
+
+    /// [`Self::resume_batch`] that survives a concurrent version bump: a job another caller
+    /// resumed meanwhile yields the machine's refusal.
+    pub fn resume_retrying(
+        &self,
+        job_id: &str,
+        rebatch: impl FnMut() -> Result<(MutationBatch, u64)>,
+    ) -> Result<(AnalyticsJob, bool)> {
+        Self::retry_lost_race(rebatch, |batch, committed_at_ms| {
+            self.resume_batch(job_id, batch, committed_at_ms)
+        })
     }
 
     /// Resume a job (CONCEPT:INT-P2-1). The machine decides: an ORPHANED job (`Running` or
@@ -3866,6 +3896,89 @@ mod tests {
                 assert!(reason.contains("terminal state"), "{reason}");
             }
             other => panic!("expected the typed terminal-state refusal, got {other:?}"),
+        }
+    }
+
+    /// Another caller's committed job transition: it moves the store-wide version.
+    fn move_version(store: &JobStore) {
+        let other = store.submit(spec("g1", 1)).unwrap();
+        let batch = request_batch(&other, "concurrent", store.live_version().unwrap());
+        store
+            .request_cancel_batch(&other.job_id, &batch, now_ms() as u64)
+            .unwrap();
+    }
+
+    // spec: MEDULLA-CQ-ORCH-R811.3
+    #[test]
+    fn submit_racing_another_transition_commits_on_the_next_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let seed = store.submit(spec("g1", 1)).unwrap();
+        let mut calls = 0;
+        let (job, replayed) = store
+            .submit_retrying(&spec("g1", 7), || {
+                calls += 1;
+                let batch = request_batch(&seed, "submit-race", store.live_version().unwrap());
+                if calls == 1 {
+                    move_version(&store);
+                }
+                Ok((batch, now_ms() as u64))
+            })
+            .unwrap();
+        assert_eq!(calls, 2, "a lost race re-reads the version exactly once");
+        assert!(!replayed);
+        assert!(matches!(job.state, JobState::Submitted { .. }));
+        assert_eq!(store.get(&job.job_id).unwrap(), job);
+    }
+
+    // spec: MEDULLA-CQ-ORCH-R811.3
+    #[test]
+    fn resume_racing_another_transition_commits_on_the_next_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let submitted = store.submit(spec("g1", 1)).unwrap();
+        let started_at = now_ms();
+        let claim = store
+            .claim_next("worker:lost", &[], started_at, 1, TenantJobQuota::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(claim.job.job_id, submitted.job_id);
+        // The holder's lease has lapsed when the resume commits.
+        let resumed_at = (started_at + 1_000) as u64;
+        let mut calls = 0;
+        let (job, _) = store
+            .resume_retrying(&submitted.job_id, || {
+                calls += 1;
+                let batch = request_batch(&claim.job, "resume-race", store.live_version().unwrap());
+                if calls == 1 {
+                    move_version(&store);
+                }
+                Ok((batch, resumed_at))
+            })
+            .unwrap();
+        assert_eq!(calls, 2, "a lost race re-reads the version exactly once");
+        assert!(matches!(job.state, JobState::Submitted { .. }));
+    }
+
+    // spec: MEDULLA-CQ-ORCH-R811.3
+    #[test]
+    fn a_submit_that_loses_every_race_surfaces_the_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let seed = store.submit(spec("g1", 1)).unwrap();
+        let mut calls = 0;
+        let refused = store
+            .submit_retrying(&spec("g1", 7), || {
+                calls += 1;
+                let batch = request_batch(&seed, "submit-starved", store.live_version().unwrap());
+                move_version(&store);
+                Ok((batch, now_ms() as u64))
+            })
+            .unwrap_err();
+        assert_eq!(calls, 4, "the attempts are bounded");
+        match refused {
+            JobError::Redb(message) => assert!(message.contains("WRITE_CONFLICT"), "{message}"),
+            other => panic!("expected the lost version race, got {other:?}"),
         }
     }
 

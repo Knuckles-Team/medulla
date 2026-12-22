@@ -2,10 +2,10 @@ use super::*;
 
 use super::ops_context::GraphOpsContext;
 
-use medulla_retrieval::candidate_rank::node_text;
 #[cfg(feature = "query")]
 use medulla_retrieval::candidate_rank::{
-    blend_score, gather_candidates as gather, normalized_keywords, FANOUT as DISCOVER_FANOUT,
+    blend_score, gather_candidates as gather, node_text, normalized_keywords,
+    FANOUT as DISCOVER_FANOUT,
 };
 
 /// The web provenance of a node (MEDULLA-FEDERATED-QUERY-R653.7); empty unless the node has a URL.

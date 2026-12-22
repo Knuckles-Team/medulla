@@ -10,17 +10,23 @@
 //! alternative takes its widest branch. A SPARQL target adds the reach of its query. A
 //! `zeroOrMore` or `oneOrMore` path, a SPARQL query that cannot be walked, or a cycle of
 //! shape references has no bound, and the policy then keeps the full-graph check.
+//!
+//! A class is a hub: every instance has an `rdf:type` edge to it. The bounded read follows such an
+//! edge from the instance to its class and goes on along outgoing edges only, so a shape that
+//! reads the instances of a class (an inverse `rdf:type` step, or any inverse step after an
+//! `rdf:type` step) has no bound either.
 
 use std::collections::BTreeSet;
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, NamedOrBlankNode, Term};
 
-use crate::vocab::{RDF_FIRST, RDF_NIL, RDF_REST, SH};
+use crate::vocab::{RDF_FIRST, RDF_NIL, RDF_REST, RDF_TYPE, SH};
 
 /// The neighbourhood a write must read for a policy's verdict to be exact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusRadius {
-    /// Every node within this many hops (either direction) of a written node.
+    /// Every node within this many hops (either direction) of a written node; past an
+    /// `rdf:type` edge, along outgoing edges only.
     Bounded(usize),
     /// The policy reaches without bound: read the whole graph.
     Unbounded,
@@ -48,9 +54,23 @@ fn as_subject(term: &Term) -> Option<NamedOrBlankNode> {
 type Reach = Result<usize, &'static str>;
 
 const MALFORMED: &str = "a malformed path or shape reference";
+const CLASS_INSTANCES: &str = "an inverse step over or after rdf:type";
+
+/// One step over a predicate from a walk that has (`crossed`) or has not followed an `rdf:type`
+/// edge to a class: whether it has after the step, or `None` when the bounded read does not
+/// follow it. `typed` is whether the step can be an `rdf:type` edge.
+pub(crate) fn step(typed: bool, inverse: bool, crossed: bool) -> Option<bool> {
+    if inverse {
+        return (!typed && !crossed).then_some(false);
+    }
+    Some(crossed || typed)
+}
 
 /// The members of the RDF list headed by `head`.
-fn list_members(shapes: &Graph, head: &NamedOrBlankNode) -> Result<Vec<Term>, &'static str> {
+pub(crate) fn list_members(
+    shapes: &Graph,
+    head: &NamedOrBlankNode,
+) -> Result<Vec<Term>, &'static str> {
     let first = NamedNode::new_unchecked(RDF_FIRST);
     let rest = NamedNode::new_unchecked(RDF_REST);
     let mut members = Vec::new();
@@ -81,51 +101,108 @@ fn subject_of(term: &Term) -> Result<NamedOrBlankNode, &'static str> {
     as_subject(term).ok_or(MALFORMED)
 }
 
-/// The hops a property path walks; `Err` names why it has no bound.
-fn path_depth(shapes: &Graph, path: &Term) -> Reach {
-    let Term::BlankNode(_) = path else {
-        return Ok(1);
-    };
-    let node = subject_of(path)?;
-    if !objects(shapes, &node, &sh("zeroOrMorePath")).is_empty() {
-        return Err("zeroOrMorePath");
-    }
-    if !objects(shapes, &node, &sh("oneOrMorePath")).is_empty() {
-        return Err("oneOrMorePath");
-    }
-    for wrapper in ["inversePath", "zeroOrOnePath"] {
-        if let Some(inner) = objects(shapes, &node, &sh(wrapper)).first() {
-            return path_depth(shapes, inner);
-        }
-    }
-    if let Some(alternatives) = objects(shapes, &node, &sh("alternativePath")).first() {
-        let mut widest = 0;
-        for member in &list_members(shapes, &subject_of(alternatives)?)? {
-            widest = widest.max(path_depth(shapes, member)?);
-        }
-        return Ok(widest);
-    }
-    // A sequence: the blank node is itself the list.
-    let mut total = 0usize;
-    for member in &list_members(shapes, &node)? {
-        total = total
-            .checked_add(path_depth(shapes, member)?)
-            .ok_or(MALFORMED)?;
-    }
-    Ok(total)
+/// How a property path is walked: against its steps under `sh:inversePath`, and whether the walk
+/// has followed an `rdf:type` edge ([`step`]).
+struct PathWalk {
+    inverse: bool,
+    crossed: bool,
 }
 
-/// The hops a shape reaches from its focus node; `Err` names why it has no bound.
-fn shape_depth(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
+impl PathWalk {
+    /// The hops of one predicate step.
+    fn predicate(&mut self, predicate: &Term) -> Reach {
+        let typed = matches!(predicate, Term::NamedNode(node) if node.as_str() == RDF_TYPE);
+        self.crossed = step(typed, self.inverse, self.crossed).ok_or(CLASS_INSTANCES)?;
+        Ok(1)
+    }
+
+    /// The hops `path` walks; `Err` names why it has no bound.
+    fn depth(&mut self, shapes: &Graph, path: &Term) -> Reach {
+        let Term::BlankNode(_) = path else {
+            return self.predicate(path);
+        };
+        let node = subject_of(path)?;
+        if !objects(shapes, &node, &sh("zeroOrMorePath")).is_empty() {
+            return Err("zeroOrMorePath");
+        }
+        if !objects(shapes, &node, &sh("oneOrMorePath")).is_empty() {
+            return Err("oneOrMorePath");
+        }
+        if let Some(inner) = objects(shapes, &node, &sh("inversePath")).first() {
+            self.inverse = !self.inverse;
+            let hops = self.depth(shapes, inner);
+            self.inverse = !self.inverse;
+            return hops;
+        }
+        if let Some(inner) = objects(shapes, &node, &sh("zeroOrOnePath")).first() {
+            return self.depth(shapes, inner);
+        }
+        if let Some(alternatives) = objects(shapes, &node, &sh("alternativePath")).first() {
+            let members = list_members(shapes, &subject_of(alternatives)?)?;
+            return self.widest(shapes, &members);
+        }
+        // A sequence: the blank node is itself the list.
+        self.sequence(shapes, list_members(shapes, &node)?)
+    }
+
+    /// The hops of the widest of `branches`, each walked from where this walk stands.
+    fn widest(&mut self, shapes: &Graph, branches: &[Term]) -> Reach {
+        let start = self.crossed;
+        let mut crossed = start;
+        let mut widest = 0;
+        for branch in branches {
+            self.crossed = start;
+            widest = widest.max(self.depth(shapes, branch)?);
+            crossed |= self.crossed;
+        }
+        self.crossed = crossed;
+        Ok(widest)
+    }
+
+    /// The hops of `members` one after the other, last first under an inverse.
+    fn sequence(&mut self, shapes: &Graph, mut members: Vec<Term>) -> Reach {
+        if self.inverse {
+            members.reverse();
+        }
+        let mut total = 0usize;
+        for member in &members {
+            total = total
+                .checked_add(self.depth(shapes, member)?)
+                .ok_or(MALFORMED)?;
+        }
+        Ok(total)
+    }
+}
+
+/// The hops a shape reaches from its focus node; `Err` names why it has no bound. `crossed` is
+/// whether the walk to the focus node followed an `rdf:type` edge ([`step`]).
+fn shape_depth(
+    shapes: &Graph,
+    shape: &NamedOrBlankNode,
+    crossed: bool,
+    visiting: &mut BTreeSet<String>,
+) -> Reach {
     if !visiting.insert(shape.to_string()) {
         return Err("a cycle of shape references");
     }
-    let reach = shape_reach(shapes, shape, visiting);
+    let reach = shape_reach(shapes, shape, crossed, visiting);
     visiting.remove(&shape.to_string());
     reach
 }
 
-fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
+fn shape_reach(
+    shapes: &Graph,
+    shape: &NamedOrBlankNode,
+    crossed: bool,
+    visiting: &mut BTreeSet<String>,
+) -> Reach {
+    // Whether a class is targeted by its instances is decided by every one of them.
+    if objects(shapes, shape, &sh("targetObjectsOf"))
+        .iter()
+        .any(|target| matches!(target, Term::NamedNode(node) if node.as_str() == RDF_TYPE))
+    {
+        return Err("a target that is the class of a node");
+    }
     // A SPARQL validator written on the shape itself reads without a path we can follow.
     for direct in ["select", "ask"] {
         if !objects(shapes, shape, &sh(direct)).is_empty() {
@@ -144,6 +221,7 @@ fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
         target_reach = target_reach.max(crate::sparql::reach::select_reach(
             &described.select,
             &described.prefixes,
+            false,
         )?);
     }
     // A SPARQL constraint reads what its patterns reach from `$this`.
@@ -155,27 +233,48 @@ fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
         sparql_reach = sparql_reach.max(crate::sparql::reach::select_reach(
             &described.select,
             &described.prefixes,
+            crossed,
         )?);
     }
     // The path this shape walks from its focus node, then whatever is checked at the
     // end of it: nested property shapes and shapes applied to the value nodes.
+    let mut walk = PathWalk {
+        inverse: false,
+        crossed,
+    };
     let own = match objects(shapes, shape, &sh("path")).first() {
-        Some(path) => path_depth(shapes, path)?,
+        Some(path) => walk.depth(shapes, path)?,
         None => 0,
     };
+    let crossed = walk.crossed;
     let mut inner = 0usize;
     for property in objects(shapes, shape, &sh("property")) {
-        inner = inner.max(shape_depth(shapes, &subject_of(&property)?, visiting)?);
+        inner = inner.max(shape_depth(
+            shapes,
+            &subject_of(&property)?,
+            crossed,
+            visiting,
+        )?);
     }
     for combinator in ["node", "not", "qualifiedValueShape"] {
         for target in objects(shapes, shape, &sh(combinator)) {
-            inner = inner.max(shape_depth(shapes, &subject_of(&target)?, visiting)?);
+            inner = inner.max(shape_depth(
+                shapes,
+                &subject_of(&target)?,
+                crossed,
+                visiting,
+            )?);
         }
     }
     for combinator in ["and", "or", "xone"] {
         for list in objects(shapes, shape, &sh(combinator)) {
             for member in list_members(shapes, &subject_of(&list)?)? {
-                inner = inner.max(shape_depth(shapes, &subject_of(&member)?, visiting)?);
+                inner = inner.max(shape_depth(
+                    shapes,
+                    &subject_of(&member)?,
+                    crossed,
+                    visiting,
+                )?);
             }
         }
     }
@@ -210,6 +309,7 @@ pub fn shape_reach_of(shapes: &Graph, iri: &str) -> Result<usize, &'static str> 
     shape_depth(
         shapes,
         &NamedOrBlankNode::NamedNode(node),
+        false,
         &mut BTreeSet::new(),
     )
 }
@@ -242,7 +342,7 @@ pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
         if !subjects.insert(subject.to_string()) {
             continue;
         }
-        match shape_depth(shapes, &subject, &mut BTreeSet::new()) {
+        match shape_depth(shapes, &subject, false, &mut BTreeSet::new()) {
             Ok(reach) => widest = widest.max(reach),
             Err(reason) => unbounded_by.push((shape_name(&subject), reason)),
         }
@@ -301,6 +401,45 @@ mod tests {
     fn an_inverse_step_counts() {
         let inverse = radius("ex:S a sh:NodeShape ; sh:property [ sh:path ( [ sh:inversePath ex:a ] ex:b ) ; sh:minCount 1 ] .");
         assert_eq!(inverse, FocusRadius::Bounded(5));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R051.2
+    #[test]
+    fn a_shape_that_reads_the_instances_of_a_class_has_no_radius() {
+        let path = |path: &str| {
+            radius(&format!(
+                "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\
+                 ex:S a sh:NodeShape ; sh:property [ sh:path {path} ; sh:minCount 1 ] ."
+            ))
+        };
+        // From a node to its class and on is a walk along outgoing edges.
+        assert_eq!(path("rdf:type"), FocusRadius::Bounded(3));
+        assert_eq!(path("( ex:a rdf:type ex:b )"), FocusRadius::Bounded(7));
+        assert_eq!(
+            path("( [ sh:inversePath ex:a ] rdf:type )"),
+            FocusRadius::Bounded(5)
+        );
+        // Back from the class it is not.
+        for unbounded in [
+            "[ sh:inversePath rdf:type ]",
+            "( rdf:type [ sh:inversePath rdf:type ] )",
+            "( rdf:type [ sh:inversePath ex:a ] )",
+            "[ sh:inversePath ( ex:a rdf:type ) ]",
+            "( [ sh:alternativePath ( ex:a rdf:type ) ] [ sh:inversePath ex:b ] )",
+        ] {
+            assert_eq!(path(unbounded), FocusRadius::Unbounded, "{unbounded}");
+        }
+        let nested = radius(
+            "ex:S a sh:NodeShape ; sh:property [ \
+             sh:path <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ; \
+             sh:property [ sh:path [ sh:inversePath ex:a ] ; sh:minCount 1 ] ] .",
+        );
+        assert_eq!(nested, FocusRadius::Unbounded);
+        let target = radius(
+            "ex:S a sh:NodeShape ; \
+             sh:targetObjectsOf <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> .",
+        );
+        assert_eq!(target, FocusRadius::Unbounded);
     }
 
     #[test]

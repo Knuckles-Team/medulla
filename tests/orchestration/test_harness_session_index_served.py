@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from conftest import TEST_TENANT
 
-_EXCLUDED = {"node_type", "tenant", "run_revision"}
+_EXCLUDED = {"node_type", "tenant", "run_revision", "tx_from"}
 
 
 def _canonical(value: Any) -> str:

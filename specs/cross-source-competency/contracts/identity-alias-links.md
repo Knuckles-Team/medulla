@@ -9,8 +9,8 @@ The connector pair emits one normalized key per record under the contract
 `identity-alias-links` (key `person`); the engine's link-keys module attaches each key as
 a `core:LinkKey` node (`linkkey:identity-alias-links:<key>`) through the same ontology path
 as `identity-links-v1.ttl`, and the derived property
-`aliasOf` chains over `hasLinkKey` and the reference relationship, so the
-anchor and the reference record are reachable from each other. The derivation
+`aliasOf` chains over `hasAliasKey`, the relationship both peers emit, and its
+inverse `aliasKeyRecord`, so the two peer records are reachable from each other. The derivation
 reads one snapshot and writes nothing; an unconnected side abstains.
 
 ## Refusal codes

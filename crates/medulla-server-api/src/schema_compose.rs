@@ -1006,7 +1006,15 @@ ex:parent a owl:ReflexiveProperty .
         // +166 (measured, 32_192 -> 32_358; MEDULLA-GEOSPATIAL-R001): geospatial-v1.ttl is
         // now registered as a core source, so its vocabulary composes into the default
         // corpus; an independent RDF parse of every default core module reads the same +166.
-        assert_eq!(composed.ontology.len(), 32_358);
+        // +405 (measured, 32_358 -> 32_763), attributed by an RDF parse of every default core
+        // module at the commit that set the 32_358 pin (5f411959c6) and at this tree, whose sum
+        // is the same +405: +352 link-keys-v1.ttl (41e1d2e501, MEDULLA-CQ-XSRC-R013 to R027),
+        // +46 jesus_christ_ethiopian_bible-v1.ttl (e31b79613b, MEDULLA-TYPED-PACKS-R071.2),
+        // +5 commercial-v1.ttl (63180d47eb, the late-order flag) and +2 the catalog imports of
+        // the two new modules. The class renames of 71e60b8248 are count-neutral.
+        // +50 (measured, 32_763 -> 32_813; MEDULLA-CQ-XSRC-R013): the five peer key
+        // relationships of link-keys-v1.ttl and their inverses, five triples each.
+        assert_eq!(composed.ontology.len(), 32_813);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1052,7 +1060,9 @@ ex:parent a owl:ReflexiveProperty .
         // metadata of 07315dbe2f and the later modules (identity links, machine, state machines)
         // add; the pin was not re-measured when they landed.
         // +1: the geospatial module header (MEDULLA-GEOSPATIAL-R001).
-        assert_eq!(ontology_subjects.len(), 58);
+        // +2: the link-key (41e1d2e501) and jesus-christ-ethiopian-bible (e31b79613b) module
+        // headers.
+        assert_eq!(ontology_subjects.len(), 60);
         // +1 (MEDULLA-UNIFIED-DATA-PLANE-R037): the virtual-graph module's own
         // `owl:imports <.../core>`; +6: the service-operations module's five
         // imports and its catalog entry; +5: the metadata-catalog module's four
@@ -1082,7 +1092,9 @@ ex:parent a owl:ReflexiveProperty .
         // attributes; the edge composes as an import triple as well. This pin was set on
         // c00d76a3cc and not re-measured after the geospatial rollup; the test itself only
         // compiles under the shacl feature, which is why no CI leg caught it in between.
-        assert_eq!(imports, 89);
+        // +2: the catalog imports of the link-key and jesus-christ-ethiopian-bible modules;
+        // neither module declares an import of its own.
+        assert_eq!(imports, 91);
         // +20 (EH-408/409/410): infrastructure :BehaviourObservation,
         // :ConformanceViolation, :Deployment, :K8sService and :SwarmService,
         // 4 axioms each; +5: the :scheduledBy property. +24 (EH-410): the six feed
@@ -1145,7 +1157,11 @@ ex:parent a owl:ReflexiveProperty .
         // vocabulary the integration added since this pin was last measured (see the total pin).
         // +160 (MEDULLA-GEOSPATIAL-R001): the geospatial vocabulary's semantic axioms (its
         // +166 total less the 6 triples on its module-header subject; it adds no import).
-        assert_eq!(semantic_axioms, 31_912);
+        // +391 (the same per-module parse as the total pin): link-keys +346,
+        // jesus-christ-ethiopian-bible +40, commercial +5; the rest of the total's +405 is the
+        // 12 header triples of the two new modules and their 2 catalog imports.
+        // +50 (MEDULLA-CQ-XSRC-R013): the peer key relationships (see the total pin).
+        assert_eq!(semantic_axioms, 32_353);
 
         let count_type = |object: &str| {
             composed
@@ -1178,14 +1194,18 @@ ex:parent a owl:ReflexiveProperty .
             // +1: cp:hasContract, the inverse of cp:contractOf (MEDULLA-TYPED-PACKS-R102.1).
             // +2 (#972): :serviceSupplier inverseOf :suppliesService, and the
             // inverse-of-serviceRunsOn step in the suppliesServiceViaHost chain.
-            39
+            // +2 (41e1d2e501): the link-key module's two named inverse helpers.
+            // +5 (MEDULLA-CQ-XSRC-R013): the inverse of each peer key relationship.
+            46
         );
         assert_eq!(
             count_predicate("http://www.w3.org/2002/07/owl#propertyChainAxiom"),
             // +1: the registered supply-chain usesComponent property chain.
             // +1: the CQ-CONN chunk 5 property chain.
             // +1 (#972): the suppliesServiceViaHost physical-path chain.
-            8
+            // +15 (41e1d2e501): the link-key derivation chains, one for each of the thirteen
+            // contract properties and one each for :coversService and :aliasOf.
+            23
         );
         assert_eq!(
             count_predicate("http://www.w3.org/2002/07/owl#minCardinality"),
@@ -1266,7 +1286,9 @@ ex:parent a owl:ReflexiveProperty .
             // modules.
             // +20 (MEDULLA-GEOSPATIAL-R001): the geospatial classes' named core and BFO parents
             // (the independent parse reads 1819 -> 1839, the same +20).
-            1843
+            // +12 (the same parse, 1839 -> 1851): the ten jesus-christ-ethiopian-bible classes
+            // (e31b79613b) and the link-key module's two (41e1d2e501).
+            1855
         );
     }
 

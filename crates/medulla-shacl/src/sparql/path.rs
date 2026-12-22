@@ -22,7 +22,7 @@ impl Budget {
     fn spend(&mut self) -> Result<(), String> {
         if self.0 == 0 {
             return Err(format!(
-                "sh:sparql: property path exceeded its {PATH_STEP_BUDGET}-step budget"
+                "property path exceeded its {PATH_STEP_BUDGET}-step budget"
             ));
         }
         self.0 -= 1;
@@ -48,6 +48,15 @@ fn resolve(pattern: &TermPattern, init: &Solution) -> End {
         Some(term) => End::Bound(term.clone()),
         None => End::Var(name),
     }
+}
+
+/// Every node `path` reaches from `from`, each once.
+pub(super) fn values_from(
+    graph: &Graph,
+    path: &PropertyPathExpression,
+    from: &Term,
+) -> Result<Vec<Term>, String> {
+    reach(graph, path, from, true, &mut Budget(PATH_STEP_BUDGET))
 }
 
 /// Every `(subject, object)` solution of `subject path object`, extending `init`.

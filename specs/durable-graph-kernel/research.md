@@ -88,9 +88,10 @@
 - The cited `crates/medulla-h-admin/src/boot_maintenance.rs` holds no schedule tick; row MEDULLA-DURABLE-KERNEL-R887 now names the real file.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R887 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
-- The edge stamp and its call site: `crates/medulla-server-api/src/mutation_apply.rs:98` and `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs:333`.
+- The stamp and its call sites: `stamp_transaction_time` in `crates/medulla-server-api/src/mutation_apply.rs`, called from `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs`, and `stamp_proposed_nodes` in `crates/medulla-server-graph/src/dispatch/graph_pipeline/dispatch_helpers.rs`.
 - The node fields: `crates/medulla-types/src/types.rs:64` (`NodeData.tx_from`).
 - The batch operation names `add_node` and `upsert_node`: `crates/medulla-graph-algos/src/algorithms/batch.rs:203`.
+- The stamp differs on every attempt, so every comparison of two attempts excludes it: the canonical payload digest, the replay comparison of the replicated store, the projection payload digest and the sealed-record rewrite.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
 - Process-wide knob slots at the branch head: `crates/medulla-server-api-knob-config/src/knob_config.rs:1450` (`install`), `crates/medulla-graph-core/src/rls.rs:353` (`SOURCE_ACL_STALE_AFTER_S`) and `crates/medulla-graph-core/src/graph/node_history.rs:29` (`NODE_HISTORY_LIMIT`).

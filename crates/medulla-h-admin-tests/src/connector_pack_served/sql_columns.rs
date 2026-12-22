@@ -16,7 +16,7 @@ use super::ok;
 use super::scale::{first_ingest, ingest, pack_graph};
 
 /// The accepted receipt of a served `SourceIngest` outcome.
-fn accepted(outcome: SourceIngestionOutcome) -> SourceIngestionReceipt {
+pub(super) fn accepted(outcome: SourceIngestionOutcome) -> SourceIngestionReceipt {
     outcome
         .into_accepted()
         .expect("the batch is accepted, not quarantined")

@@ -1531,8 +1531,7 @@ async fn fault_injection_no_committed_log_entry_lost_on_restart() {
 
     // Restart: brand-new backend + store over the SAME files. Every fsynced entry
     // must still be present — no lost committed entry.
-    let backend2: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 4096).expect("reopen redb"));
+    let backend2 = fixture::open_backend(&dir).expect("reopen redb");
     let mut store2 = MedullaStore::open(
         medulla_direct_state::direct_state::DEFAULT_GROUP,
         backend2.clone(),

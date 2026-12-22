@@ -74,7 +74,14 @@ pub(super) fn graph_source_dirty_input(
     {
         return None;
     }
-    let encoded = rmp_serde::to_vec_named(rows).ok()?;
+    // The wakeup rides the batch's payload digest, so it covers the rows without the
+    // engine-assigned `tx_from`, which differs per attempt.
+    let content = rows
+        .iter()
+        .map(medulla_protocol_types::mutation_batch::without_node_transaction_time)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let encoded = rmp_serde::to_vec_named(&content).ok()?;
     Some(SemanticDigest::from_bytes(Sha256::digest(&encoded).into()))
 }
 

@@ -21,7 +21,7 @@ pub use compile::{
     compile_crossmodal, compile_methods, compile_methods_with_outbox,
     compile_methods_with_source_dirty, locked_authoritative_graph_version,
     publish_committed_version, read_authoritative_graph_version, recorded_source_dirty_input,
-    CompileBatch, SourceDirtyBasis,
+    recorded_state_operation, CompileBatch, SourceDirtyBasis,
 };
 #[cfg(any(
     feature = "raft",

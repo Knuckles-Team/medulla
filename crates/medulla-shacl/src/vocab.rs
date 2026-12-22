@@ -58,6 +58,13 @@ sh!(INFO, "Info");
 sh!(MIN_COUNT, "minCount");
 sh!(MAX_COUNT, "maxCount");
 
+// Property paths.
+sh!(INVERSE_PATH, "inversePath");
+sh!(ALTERNATIVE_PATH, "alternativePath");
+sh!(ZERO_OR_MORE_PATH, "zeroOrMorePath");
+sh!(ONE_OR_MORE_PATH, "oneOrMorePath");
+sh!(ZERO_OR_ONE_PATH, "zeroOrOnePath");
+
 // Value type.
 sh!(DATATYPE, "datatype");
 sh!(CLASS, "class");

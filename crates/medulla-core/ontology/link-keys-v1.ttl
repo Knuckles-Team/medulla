@@ -9,10 +9,11 @@
 
 # Link-key vocabulary (MEDULLA-CQ-XSRC-R013 to R028). The connector link contracts
 # mint one shared key node per normalized key; every linked record reaches that node
-# with `:hasLinkKey` (anchor and peer sides) or with the contract's reference
-# relationship (reference sides). This module declares the key entity, the two
-# emission relationships, the named inverse helpers the derivation chains ride on, and
-# the thirteen derived properties the contracts join over. The module is NON-OPTIONAL:
+# with `:hasLinkKey` (anchor sides), with the contract's own sub-property of it (peer
+# sides whose contract derives a property) or with the contract's reference
+# relationship (reference sides). This module declares the key entity, the emission
+# relationships, the named inverse helpers the derivation chains ride on, and the
+# thirteen derived properties the contracts join over. The module is NON-OPTIONAL:
 # it is part of the committed default schema, so a certified run resolves every
 # contract property here (unlike the optional identity-links module).
 #
@@ -22,6 +23,11 @@
 # `:timelineRecord` (inverse of `:timelineOf`). The inverse edges materialize before
 # the chain pass of the same reasoning request, so a chain of
 # (record-to-key, key-to-record) derives the record-to-record edge.
+#
+# A peer chain reads only its contract's own pair (`:hasHostKey`, `:hostKeyRecord`),
+# never the general one: a chain over `:hasLinkKey` would derive the property for
+# every key of every contract. Each pair specialises the general pair, so a query over
+# `:hasLinkKey` or `:linkKeyRecord` still reaches every key.
 #
 # Domain and range are blank-node `owl:unionOf` lists wherever a property has more
 # than one class or doubles as its own reference relationship; the engine keeps only
@@ -45,7 +51,7 @@
 
 :hasLinkKey a owl:ObjectProperty ;
     rdfs:label "has link key"@en ;
-    rdfs:comment "A record reaches the link key node it shares with the other records of its link contract. Emitted by anchor and peer sides of every contract."@en ;
+    rdfs:comment "A record reaches the link key node it shares with the other records of its link contract. Emitted by the anchor side of every contract and by the peers of a contract that derives nothing between them; the other peer contracts emit their own sub-property of this one."@en ;
     rdfs:range :LinkKey .
 
 :referencesLinkKey a owl:ObjectProperty ;
@@ -57,6 +63,72 @@
     rdfs:label "link key record"@en ;
     rdfs:comment "Inverse of `:hasLinkKey`: the record a link key node is shared with. A named property, because the derivation chains skip blank-node elements."@en ;
     owl:inverseOf :hasLinkKey .
+
+# --- Peer key relationships (MEDULLA-CQ-XSRC-R013) ----------------------------
+#
+# One pair for each peer contract that derives a property between its peers.
+
+:hasHostKey a owl:ObjectProperty ;
+    rdfs:label "has host key"@en ;
+    rdfs:comment "The emission relationship of the `workload-inventory-link` contract: a record reaches the host key node it shares with its peers."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :hasLinkKey .
+
+:hostKeyRecord a owl:ObjectProperty ;
+    rdfs:label "host key record"@en ;
+    rdfs:comment "Inverse of `:hasHostKey`: a record a host key node is shared with."@en ;
+    owl:inverseOf :hasHostKey ;
+    rdfs:subPropertyOf :linkKeyRecord .
+
+:hasHostnameKey a owl:ObjectProperty ;
+    rdfs:label "has hostname key"@en ;
+    rdfs:comment "The emission relationship of the `network-edge-link` contract: a record reaches the hostname key node it shares with its peers."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :hasLinkKey .
+
+:hostnameKeyRecord a owl:ObjectProperty ;
+    rdfs:label "hostname key record"@en ;
+    rdfs:comment "Inverse of `:hasHostnameKey`: a record a hostname key node is shared with."@en ;
+    owl:inverseOf :hasHostnameKey ;
+    rdfs:subPropertyOf :linkKeyRecord .
+
+:hasMediaKey a owl:ObjectProperty ;
+    rdfs:label "has media key"@en ;
+    rdfs:comment "The emission relationship of the `media-library-link` contract: a record reaches the media key node it shares with its peers."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :hasLinkKey .
+
+:mediaKeyRecord a owl:ObjectProperty ;
+    rdfs:label "media key record"@en ;
+    rdfs:comment "Inverse of `:hasMediaKey`: a record a media key node is shared with."@en ;
+    owl:inverseOf :hasMediaKey ;
+    rdfs:subPropertyOf :linkKeyRecord .
+
+:hasDeviceKey a owl:ObjectProperty ;
+    rdfs:label "has device key"@en ;
+    rdfs:comment "The emission relationship of the `robot-device-link` contract: a record reaches the device key node it shares with its peers."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :hasLinkKey .
+
+:deviceKeyRecord a owl:ObjectProperty ;
+    rdfs:label "device key record"@en ;
+    rdfs:comment "Inverse of `:hasDeviceKey`: a record a device key node is shared with."@en ;
+    owl:inverseOf :hasDeviceKey ;
+    rdfs:subPropertyOf :linkKeyRecord .
+
+:hasAliasKey a owl:ObjectProperty ;
+    rdfs:label "has alias key"@en ;
+    rdfs:comment "The emission relationship of the `identity-alias-links` contract: a record reaches the alias key node it shares with its peers."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :hasLinkKey .
+
+:aliasKeyRecord a owl:ObjectProperty ;
+    rdfs:label "alias key record"@en ;
+    rdfs:comment "Inverse of `:hasAliasKey`: a record an alias key node is shared with."@en ;
+    owl:inverseOf :hasAliasKey ;
+    rdfs:subPropertyOf :linkKeyRecord .
+
+# --- Reference relationships (MEDULLA-CQ-XSRC-R013) ---------------------------
 
 :timelineRecord a owl:ObjectProperty ;
     rdfs:label "timeline record"@en ;
@@ -114,7 +186,7 @@
         owl:unionOf ( placement:Host :Machine infra:Device infra:Workload ) ] ;
     rdfs:range [ a owl:Class ;
         owl:unionOf ( placement:Host :Machine infra:Device infra:Workload ) ] ;
-    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+    owl:propertyChainAxiom ( :hasHostKey :hostKeyRecord ) .
 
 :readsData a owl:ObjectProperty ;
     rdfs:label "reads data"@en ;
@@ -132,7 +204,7 @@
         owl:unionOf ( infra:ProxyRoute infra:DnsRecord infra:DNSRewrite infra:Tunnel ) ] ;
     rdfs:range [ a owl:Class ;
         owl:unionOf ( infra:ProxyRoute infra:DnsRecord infra:DNSRewrite infra:Tunnel ) ] ;
-    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+    owl:propertyChainAxiom ( :hasHostnameKey :hostnameKeyRecord ) .
 
 :loadsProcess a owl:ObjectProperty ;
     rdfs:label "loads process"@en ;
@@ -168,7 +240,7 @@
         owl:unionOf ( :MediaItem ) ] ;
     rdfs:range [ a owl:Class ;
         owl:unionOf ( :MediaItem ) ] ;
-    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+    owl:propertyChainAxiom ( :hasMediaKey :mediaKeyRecord ) .
 
 :sameDevice a owl:ObjectProperty ;
     rdfs:label "same device"@en ;
@@ -177,7 +249,7 @@
         owl:unionOf ( infra:Device ) ] ;
     rdfs:range [ a owl:Class ;
         owl:unionOf ( infra:Device ) ] ;
-    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+    owl:propertyChainAxiom ( :hasDeviceKey :deviceKeyRecord ) .
 
 :citesCapture a owl:ObjectProperty ;
     rdfs:label "cites capture"@en ;
@@ -214,4 +286,4 @@
 
 :coversService owl:propertyChainAxiom ( :commitsService :linkKeyRecord ) .
 
-:aliasOf owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+:aliasOf owl:propertyChainAxiom ( :hasAliasKey :aliasKeyRecord ) .

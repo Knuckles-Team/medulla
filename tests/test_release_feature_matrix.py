@@ -493,6 +493,19 @@ def _manifest(crate):
     return tomllib.loads((ROOT / "crates" / crate / "Cargo.toml").read_text())
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R067.15")
+def test_the_crate_isolation_shards_cover_every_crate_once():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    shards = {
+        (step["if"].split("'")[1], step["run"].split()[-1])
+        for step in jobs["gates-crates"]["steps"]
+        if "xtask crate-isolation" in step.get("run", "")
+    }
+    assert shards == {("gates-pyo3", "1/2"), ("gates-crates", "2/2")}
+    for job, _shard in shards:
+        assert jobs[job]["steps"] == jobs["gates-crates"]["steps"]
+
+
 def _bench(manifest, name):
     return next(bench for bench in manifest["bench"] if bench["name"] == name)
 

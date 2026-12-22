@@ -472,6 +472,10 @@ mod why_chain {
         let reader = "reader-without-access";
         served.register_graph_writer(reader).await;
         let record_b = record_id(&served, "why-b").await;
+        assert!(
+            !why(&served, reader, "why-b").await.is_empty(),
+            "the reader reads the record until its row is private"
+        );
         served.deny_row(&record_b, "someone-else").await;
         assert!(why(&served, reader, "why-b").await.is_empty());
     }

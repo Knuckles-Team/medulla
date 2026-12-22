@@ -28,7 +28,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_source::source_ingestion::facts::{
     ontology_inputs, OntologyInputs, STAGING_ONTOLOGY_NODE,
 };
-use medulla_rdf::mapping::export_focus_triples;
+use medulla_rdf::mapping::{export_focus_triples, Focus};
 use medulla_rdf::oxrdf::Triple;
 use medulla_reasoner::owl::parse_ontology;
 use medulla_reasoner_datalog::rules::{facts_from_triples, reason_facts, RuleSet};
@@ -48,7 +48,7 @@ pub fn maintain_admitted_entailments(core: &GraphCore, focus: &[String]) -> usiz
     let mut abox: HashSet<Triple> = HashSet::new();
     // A focus node whose triples cannot be exported simply contributes none; the receipt
     // counts what the graph holds, not what the export could read.
-    if let Ok(triples) = export_focus_triples(core, focus) {
+    if let Ok(triples) = export_focus_triples(core, &Focus::of_nodes(focus)) {
         abox.extend(triples);
     }
     let abox: Vec<Triple> = abox.into_iter().collect();

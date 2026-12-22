@@ -88,7 +88,8 @@ async fn read_rows(
             }),
             join: false,
         }]);
-    let plan_digest = Digest256::sha256(&rmp_serde::to_vec_named(&plan).unwrap());
+    let plan_digest =
+        medulla_server_ops::api::query_txn::query_support::canonical_plan_digest(&plan).unwrap();
     let open = served
         .call(
             &format!("r722-pack-source:{tag}:open"),

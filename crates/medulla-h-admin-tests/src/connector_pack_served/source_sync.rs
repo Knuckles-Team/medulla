@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::contract::{canonical_json, Digest256};
 use medulla_virtual_graph::architecture_sync::ArchitectureSyncAdapter;
 use medulla_virtual_graph::source_sync::{SyncAdapter, SYNC_CONFLICT_CLASS, SYNC_STATE_CLASS};
 use {
@@ -204,7 +204,7 @@ async fn outbound_change_queues_one_proposal() {
     let payload = adapter().outbound_payload("id-cap", &graph_record);
     assert_eq!(
         draft.payload_digest,
-        Digest256::sha256(payload.to_string().as_bytes()).to_hex(),
+        Digest256::sha256(canonical_json(&payload).as_bytes()).to_hex(),
         "the draft carries the digest of the outbound payload"
     );
 

@@ -193,6 +193,8 @@ mod nl_query_sparql_served;
 mod nl_query_sql_served;
 #[path = "node_binding_envelope.rs"]
 mod node_binding_envelope;
+#[path = "node_transaction_time_cluster.rs"]
+mod node_transaction_time_cluster;
 #[path = "observation_state_served.rs"]
 mod observation_state_served;
 #[path = "occ_wire_serializable_begin_version.rs"]

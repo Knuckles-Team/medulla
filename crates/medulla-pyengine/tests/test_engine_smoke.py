@@ -65,7 +65,15 @@ def test_create_graph_add_node_get_properties_round_trip() -> None:
 
     raw = engine.get_node_properties("kg", "ada")
     assert raw is not None
-    assert msgpack.unpackb(raw, raw=False) == properties
+    stored = msgpack.unpackb(raw, raw=False)
+    # The engine records when it wrote the node (MEDULLA-DURABLE-KERNEL-R078.1).
+    assert stored.pop("tx_from") > 0
+    assert stored == properties
+
+    with pytest.raises(EngineResponseError) as refused:
+        engine.add_node("kg", "eve", msgpack.packb({"tx_from": 1}))
+    assert refused.value.code == "PARAMETER_INVALID"
+    assert engine.has_node("kg", "eve") is False
 
 
 def test_get_node_properties_missing_node_is_none() -> None:

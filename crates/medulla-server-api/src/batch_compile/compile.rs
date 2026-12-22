@@ -601,7 +601,8 @@ fn reasoning_wakeup_payload(
     events: Vec<medulla_epistemic::IncrementalReasoningEvent>,
     state_backed: bool,
 ) -> Result<Vec<u8>, String> {
-    let encoded = rmp_serde::to_vec_named(operations).map_err(|error| error.to_string())?;
+    // The consumer checks the digest with the same encoding over the committed operations.
+    let encoded = medulla_kernel::projection_wakeup::canonical_operations_bytes(operations)?;
     let digest = hex::encode(Sha256::digest(encoded));
     // A state-backed batch commits opaque receipts, from which the consumer
     // cannot re-derive events: its notice stays inline. Every other batch's
@@ -692,7 +693,7 @@ fn finish_batch(
     // after `digest_operations` alone was normalized. One rule, one helper --
     // `medulla_protocol_types::mutation_batch::identity_normalized_operations`.
     let identity_operations =
-        medulla_protocol_types::mutation_batch::identity_normalized_operations(&operations);
+        medulla_protocol_types::mutation_batch::identity_normalized_operations(&operations)?;
     let summary =
         medulla_kernel::projection_wakeup::projection_payload_for_operations(&identity_operations)?;
     // The typed wake-up is computed HERE, before the envelope is minted, rather
@@ -949,14 +950,37 @@ fn reject_reserved_shard_identifiers(tenant: &str, graph: &str) -> Result<(), St
 /// query text, document body, or identifiers from the original operation. The
 /// authoritative snapshot or row delta is supplied out-of-line and digest-verified; this
 /// opaque operation fingerprint is sufficient for idempotency/audit correlation.
+///
+/// The fingerprint leaves out the engine-assigned `tx_from` of the nodes the operation writes
+/// (MEDULLA-DURABLE-KERNEL-R078.1), so every attempt of one operation has one fingerprint.
 fn opaque_state_operation(method: &Method) -> Result<Method, String> {
     use sha2::{Digest, Sha256};
-    let encoded = rmp_serde::to_vec_named(method).map_err(|e| e.to_string())?;
+    let content = medulla_protocol_types::mutation_batch::without_node_transaction_time(method)?;
+    let encoded = rmp_serde::to_vec_named(content.as_ref()).map_err(|e| e.to_string())?;
     Ok(Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: format!("sha256:{}", hex::encode(Sha256::digest(encoded))),
         idempotency_key: None,
     })
+}
+
+/// The operation [`compile_methods`] records for a state-backed `method` of a verified writer:
+/// the writer's stamps are part of it, so a replay check compares against this and never against
+/// the digest of the bare method.
+pub fn recorded_state_operation(
+    method: &Method,
+    principal: Option<&str>,
+    tenant: &str,
+) -> Result<Method, String> {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp;
+    opaque_state_operation(&node_stamp::stamp_one(
+        method.clone(),
+        &node_stamp::NodeWriter {
+            principal,
+            tenant,
+            owner: node_stamp::OwnerStamp::WithTenant,
+        },
+    ))
 }
 
 #[cfg(test)]

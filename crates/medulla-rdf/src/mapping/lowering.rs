@@ -188,7 +188,7 @@ pub fn triples_to_methods(
     let focus: Vec<String> = touched.iter().cloned().collect();
     let mut seen: std::collections::HashSet<Triple> = std::collections::HashSet::new();
     let mut input: Vec<Triple> = Vec::new();
-    for triple in super::serialization::export_focus_triples(core, &focus)?
+    for triple in super::serialization::export_focus_triples(core, &Focus::of_nodes(&focus))?
         .into_iter()
         .filter(|triple| touched.contains(&subject_id(&triple.subject)))
         .chain(additions.iter().cloned())

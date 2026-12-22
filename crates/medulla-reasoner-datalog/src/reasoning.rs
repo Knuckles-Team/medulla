@@ -18,7 +18,7 @@
 // fact extraction from `GraphCore` and the write-back of derived facts; the inference is
 // delegated. (Supersedes the earlier string-keyed naive fixpoint that lived here.)
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::{reasoning_closure::active_closure_backend, reasoning_closure::infer_semi_naive};
 use medulla_graph_core::graph::GraphCore;
@@ -47,6 +47,14 @@ fn edge_relationship_facts(core: &GraphCore) -> Vec<(String, String, String)> {
         }
     }
     facts
+}
+
+/// The distinct relationship labels the stored edges carry.
+pub fn stored_relationship_labels(core: &GraphCore) -> BTreeSet<String> {
+    edge_relationship_facts(core)
+        .into_iter()
+        .map(|(_, _, label)| label)
+        .collect()
 }
 
 /// Every stored node as `(node, type)`, on the same decode-or-skip contract.
@@ -518,6 +526,7 @@ pub fn infer_property_chains(
             .into_iter()
             .map(|(first, second, sup)| (vec![first, second], sup))
             .collect(),
+        &[],
     )
 }
 
@@ -525,11 +534,16 @@ pub fn infer_property_chains(
 /// fixpoint. The legacy wire method still projects its two-role tuples through
 /// [`infer_property_chains`], while committed GraphSchema may carry longer
 /// `owl:propertyChainAxiom` lists without silently truncating them.
+///
+/// `derived` holds the facts [`run_datalog_reasoning`] returned in the same request. A pair
+/// keeps one edge row, so a second relationship derived over it is on no edge; a chain
+/// reads it from here.
 pub fn infer_property_chain_axioms(
     core: &GraphCore,
     chains: Vec<(Vec<String>, String)>,
+    derived: &[HashMap<String, String>],
 ) -> Vec<HashMap<String, String>> {
-    let (mut edges_by_type, mut known) = indexed_property_edges(core);
+    let (mut edges_by_type, mut known) = indexed_property_edges(core, derived);
     let (mut inferred, new_edges) =
         infer_property_chain_fixpoint(&chains, &mut edges_by_type, &mut known);
     materialize_property_chain_edges(core, &mut inferred, &new_edges);
@@ -539,17 +553,36 @@ pub fn infer_property_chain_axioms(
 type PropertyChainEdge = (String, String, String, Vec<PropertyFact>, usize);
 type IndexedPropertyEdges = (PropertyEdgeIndex, KnownPropertyFacts);
 
-fn indexed_property_edges(core: &GraphCore) -> IndexedPropertyEdges {
+fn indexed_property_edges(
+    core: &GraphCore,
+    derived: &[HashMap<String, String>],
+) -> IndexedPropertyEdges {
     let mut edges_by_type = HashMap::new();
     let mut known = HashSet::new();
-    for (src, tgt, edge_type) in edge_relationship_facts(core) {
-        known.insert((src.clone(), edge_type.clone(), tgt.clone()));
+    let derived = derived.iter().filter_map(derived_link);
+    for (src, tgt, edge_type) in edge_relationship_facts(core).into_iter().chain(derived) {
+        if !known.insert((src.clone(), edge_type.clone(), tgt.clone())) {
+            continue;
+        }
         edges_by_type
             .entry(edge_type)
             .or_insert_with(Vec::new)
             .push((src, tgt));
     }
     (edges_by_type, known)
+}
+
+/// The `(source, target, relationship)` of a derived link; `None` for a derived type.
+fn derived_link(fact: &HashMap<String, String>) -> Option<(String, String, String)> {
+    let predicate = fact.get("predicate")?;
+    if matches!(predicate.as_str(), "type" | "rdf:type") {
+        return None;
+    }
+    Some((
+        fact.get("subject")?.clone(),
+        fact.get("object")?.clone(),
+        predicate.clone(),
+    ))
 }
 
 fn infer_property_chain_fixpoint(
@@ -905,6 +938,52 @@ mod tests {
         );
     }
 
+    /// A pair keeps one edge row, so of two relationships derived over it only one is an
+    /// edge. A chain reads the other from the facts derived in the same request.
+    #[test]
+    fn a_chain_reads_a_derived_link_that_no_edge_carries() {
+        let core = GraphCore::new();
+        for node in ["a", "key", "b"] {
+            core.add_node(node.into(), props(serde_json::json!({"type": "Thing"})));
+        }
+        for (source, target, relationship) in
+            [("a", "key", "hasHostKey"), ("key", "b", "linkKeyRecord")]
+        {
+            core.add_edge(
+                source.into(),
+                target.into(),
+                props(serde_json::json!({"relationship": relationship})),
+            )
+            .unwrap();
+        }
+        let fact = |predicate: &str, object: &str| {
+            HashMap::from([
+                ("subject".to_string(), "key".to_string()),
+                ("predicate".to_string(), predicate.to_string()),
+                ("object".to_string(), object.to_string()),
+            ])
+        };
+        let chains = || {
+            vec![(
+                vec!["hasHostKey".to_string(), "hostKeyRecord".to_string()],
+                "sameHost".to_string(),
+            )]
+        };
+
+        assert!(infer_property_chain_axioms(&core, chains(), &[]).is_empty());
+        // A derived type is not a link.
+        assert!(
+            infer_property_chain_axioms(&core, chains(), &[fact("type", "hostKeyRecord")])
+                .is_empty()
+        );
+        let inferred = infer_property_chain_axioms(&core, chains(), &[fact("hostKeyRecord", "b")]);
+        assert_eq!(inferred.len(), 1);
+        assert_eq!(inferred[0]["subject"], "a");
+        assert_eq!(inferred[0]["predicate"], "sameHost");
+        assert_eq!(inferred[0]["object"], "b");
+        assert_eq!(inferred[0]["materialized"], "true");
+    }
+
     #[test]
     fn arbitrary_length_chains_reach_fixpoint_with_proof_metadata() {
         let core = GraphCore::new();
@@ -934,6 +1013,7 @@ mod tests {
                 ),
                 (vec!["long".into(), "tail".into()], "finished".into()),
             ],
+            &[],
         );
         let finished = inferred
             .iter()

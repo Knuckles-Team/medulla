@@ -704,6 +704,10 @@ pub async fn dispatch_op_raft_write_routing_barrier(
         graph_type,
     } = ctx;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let method = match stamp_proposed_nodes(state, graph_name, method, created_at_ms).await {
+        Ok(method) => method,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     let graph_fname = medulla_kernel::persist::sanitize(graph_name);
     let principal_fingerprint = verified_context.principal_persistence_id();
     let batch_id = replicated_graph_batch_id(
@@ -765,6 +769,29 @@ pub async fn dispatch_op_raft_write_routing_barrier(
             Response::stale_route(req_id, graph_name, routed.group_id, routed.epoch, leader, e)
         }
     }
+}
+
+/// The proposed method with its nodes' transaction time (MEDULLA-DURABLE-KERNEL-R078.1): the
+/// entry's own `committed_at_ms`, written before the proposal, so the log carries it and every
+/// replica applies the same bytes without reading a clock.
+#[cfg(feature = "raft")]
+async fn stamp_proposed_nodes(
+    state: &Arc<RwLock<ServerState>>,
+    graph_name: &str,
+    method: Method,
+    committed_at_ms: u64,
+) -> Result<Method, String> {
+    let core = timed_read(state)
+        .await
+        .registry
+        .get(graph_name)
+        .map(|entry| entry.core.clone())
+        .unwrap_or_default();
+    medulla_server_api_knob_config::mutation_batch::node_transaction_time::admit_node_write(
+        &core,
+        method,
+        committed_at_ms,
+    )
 }
 
 #[cfg(feature = "raft")]

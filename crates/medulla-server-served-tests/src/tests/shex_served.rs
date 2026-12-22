@@ -261,6 +261,31 @@ async fn seed_literal_row(
     core.mark_dirty();
 }
 
+/// Seed two RDF resources joined by a `KNOWS` edge straight on a graph's core.
+#[cfg(feature = "shex")]
+async fn seed_edge_without_predicate_iri(state: &Arc<RwLock<ServerState>>, graph: &str) {
+    let core = {
+        let s = state.read().await;
+        s.registry
+            .get(graph)
+            .expect("the graph exists after its first served write")
+            .core
+            .clone()
+    };
+    let blob = |json: serde_json::Value| rmp_serde::to_vec_named(&json).unwrap();
+    let [source, target] = ["a", "b"].map(|name| format!("<http://example.org/edge-{name}>"));
+    for node in [&source, &target] {
+        core.add_node(node.clone(), blob(serde_json::json!({"type": "Entity"})));
+    }
+    core.add_edge(
+        source,
+        target,
+        blob(serde_json::json!({"relationship": "KNOWS"})),
+    )
+    .unwrap();
+    core.mark_dirty();
+}
+
 /// MEDULLA-FEDERATED-QUERY-R084.6: a bad schema, bad inline data and a failed live
 /// export each refuse with their own prefix; an unknown shape label is a
 /// nonconforming result with a reason; a build without `shex` replies
@@ -354,7 +379,8 @@ async fn parse_and_dispatch_failures_are_distinct() {
             .unwrap_or("")
             .contains("unknown shape label"));
 
-        // A plain property-graph edge has no RDF identity, so the live export fails.
+        // A plain property-graph edge has no RDF identity: the live export leaves it out
+        // and still validates.
         for (id, node) in [(4, "plain-a"), (5, "plain-b")] {
             assert_ok(
                 &dispatch_on_heap(&state, request(id, "__commons__", None, add_node(node))).await,
@@ -369,10 +395,28 @@ async fn parse_and_dispatch_failures_are_distinct() {
             .unwrap(),
         };
         assert_ok(&dispatch_on_heap(&state, request(6, "__commons__", None, edge)).await);
-        let export = dispatch_on_heap(
+        let plain = dispatch_on_heap(
             &state,
             request(
                 7,
+                "__commons__",
+                None,
+                shex_validate(PERSON_NAME_SCHEMA, "", &ALICE),
+            ),
+        )
+        .await;
+        assert_eq!(
+            outcomes(&shex_report(&plain)),
+            vec![("<http://example.org/alice>".to_string(), false)]
+        );
+
+        // An edge between two RDF resources whose relationship is no IRI cannot be
+        // written as a triple, so the live export fails.
+        seed_edge_without_predicate_iri(&state, "__commons__").await;
+        let export = dispatch_on_heap(
+            &state,
+            request(
+                8,
                 "__commons__",
                 None,
                 shex_validate(PERSON_NAME_SCHEMA, "", &ALICE),

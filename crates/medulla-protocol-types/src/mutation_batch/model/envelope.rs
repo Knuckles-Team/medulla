@@ -404,7 +404,8 @@ pub fn batch_method_id(
 /// attempt), `version_expectation` (an OCC observation, re-taken per attempt --
 /// this is the exclusion that makes a crash-retry a replay instead of a
 /// conflict), the state descriptor's source/target graph versions (OCC again),
-/// and the request and trace ids (attempt metadata). Every one of those
+/// the request and trace ids (attempt metadata), and the engine-assigned `tx_from`
+/// of the nodes a write creates (MEDULLA-DURABLE-KERNEL-R078.1). Every one of those
 /// legitimately differs between two attempts of the SAME operation, which is
 /// exactly why the whole-batch byte comparison this replaces could never accept
 /// a legitimate retry.
@@ -438,6 +439,9 @@ pub fn canonical_payload_digest(
 /// made for the authority protocol id: a stored record validates under the form
 /// it was minted with, while a new write stays strict under
 /// [`canonical_payload_digest`].
+///
+/// A canonical record that covers the `tx_from` of its nodes as stored
+/// ([`OperationByteForm::CanonicalWithNodeTxFrom`]) is accepted for the same reason.
 pub(crate) fn canonical_payload_digest_matches_record(
     stored: Digest256,
     identity: &MutationScopeIdentity,
@@ -445,23 +449,23 @@ pub(crate) fn canonical_payload_digest_matches_record(
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<bool, String> {
-    if canonical_payload_digest_in_form(
-        identity,
-        operations,
-        outbox,
-        authoritative_state,
+    for form in [
         OperationByteForm::Canonical,
-    )? == stored
-    {
-        return Ok(true);
-    }
-    Ok(canonical_payload_digest_in_form(
-        identity,
-        operations,
-        outbox,
-        authoritative_state,
         OperationByteForm::DirectMsgpack,
-    )? == stored)
+        OperationByteForm::CanonicalWithNodeTxFrom,
+    ] {
+        if canonical_payload_digest_in_form(
+            identity,
+            operations,
+            outbox,
+            authoritative_state,
+            form,
+        )? == stored
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Test seam: the record form's payload digest, so a white-box test can mint a
@@ -480,6 +484,24 @@ pub fn canonical_payload_digest_in_direct_msgpack_form_for_test(
         outbox,
         authoritative_state,
         OperationByteForm::DirectMsgpack,
+    )
+}
+
+/// Test seam: the payload digest of a canonical record that covers the `tx_from` of its nodes,
+/// so a white-box test can mint one.
+#[cfg(any(test, feature = "test-support"))]
+pub fn canonical_payload_digest_with_node_tx_from_for_test(
+    identity: &MutationScopeIdentity,
+    operations: &[MutationOperation],
+    outbox: &[MutationOutboxIntent],
+    authoritative_state: Option<&MutationStateDescriptor>,
+) -> Result<Digest256, String> {
+    canonical_payload_digest_in_form(
+        identity,
+        operations,
+        outbox,
+        authoritative_state,
+        OperationByteForm::CanonicalWithNodeTxFrom,
     )
 }
 
@@ -550,28 +572,45 @@ fn canonical_payload_digest_in_form(
 /// `projection_payload_for_operations` was not.
 pub fn identity_normalized_operations(
     operations: &[MutationOperation],
-) -> std::borrow::Cow<'_, [MutationOperation]> {
+) -> Result<std::borrow::Cow<'_, [MutationOperation]>, String> {
     use std::borrow::Cow;
-    if !operations
+    let methods = operations
         .iter()
-        .any(|operation| matches!(identity_normalized_method(&operation.method), Cow::Owned(_)))
+        .map(|operation| identity_normalized_method(&operation.method))
+        .collect::<Result<Vec<_>, _>>()?;
+    if methods
+        .iter()
+        .all(|method| matches!(method, Cow::Borrowed(_)))
     {
-        return Cow::Borrowed(operations);
+        return Ok(Cow::Borrowed(operations));
     }
-    Cow::Owned(
+    Ok(Cow::Owned(
         operations
             .iter()
-            .map(|operation| MutationOperation {
+            .zip(methods)
+            .map(|(operation, method)| MutationOperation {
                 ordinal: operation.ordinal,
                 surface: operation.surface,
                 domain: operation.domain,
-                method: identity_normalized_method(&operation.method).into_owned(),
+                method: method.into_owned(),
             })
             .collect(),
-    )
+    ))
 }
 
+/// [`clock_normalized_method`] without the engine-assigned transaction time of the nodes the
+/// method writes (MEDULLA-DURABLE-KERNEL-R078.1), which differs per attempt for the same reason.
 fn identity_normalized_method(
+    method: &crate::protocol::Method,
+) -> Result<std::borrow::Cow<'_, crate::protocol::Method>, String> {
+    use std::borrow::Cow;
+    match clock_normalized_method(method) {
+        Cow::Borrowed(method) => super::without_node_transaction_time(method),
+        owned => Ok(owned),
+    }
+}
+
+fn clock_normalized_method(
     method: &crate::protocol::Method,
 ) -> std::borrow::Cow<'_, crate::protocol::Method> {
     use crate::protocol::Method;
@@ -602,7 +641,7 @@ fn identity_normalized_method(
     Cow::Owned(owned)
 }
 
-/// The two byte forms a batch's operations have been digested under.
+/// The byte forms a batch's operations have been digested under.
 ///
 /// [`OperationByteForm::Canonical`] is the current mint form: every method goes
 /// through `canonical_value_of`, so the nested `serde_json::Value` parts no
@@ -612,10 +651,14 @@ fn identity_normalized_method(
 /// Under the pre-`preserve_order` workspace those bytes already carried sorted
 /// `Value` keys (BTreeMap backing), so a stored record's digest reproduces under
 /// this form alone -- which is why verification accepts it for stored records and
-/// new writes never use it.
+/// new writes never use it. [`OperationByteForm::CanonicalWithNodeTxFrom`] is the
+/// canonical form over node writes that still hold their `tx_from`; it too is only
+/// accepted for stored records.
+#[derive(Clone, Copy)]
 enum OperationByteForm {
     Canonical,
     DirectMsgpack,
+    CanonicalWithNodeTxFrom,
 }
 
 fn digest_operations(
@@ -624,9 +667,14 @@ fn digest_operations(
 ) -> Result<Digest256, String> {
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
-        let normalized = identity_normalized_method(&operation.method);
+        let normalized = match form {
+            OperationByteForm::Canonical => identity_normalized_method(&operation.method)?,
+            OperationByteForm::DirectMsgpack | OperationByteForm::CanonicalWithNodeTxFrom => {
+                clock_normalized_method(&operation.method)
+            }
+        };
         let method = match form {
-            OperationByteForm::Canonical => {
+            OperationByteForm::Canonical | OperationByteForm::CanonicalWithNodeTxFrom => {
                 // A method embeds `serde_json::Value` fields that keep insertion order under
                 // `preserve_order`; the canonical value sorts them so a retry whose client wrote
                 // nested keys in another order is a replay, not a conflict.

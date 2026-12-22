@@ -1345,6 +1345,21 @@ mod tests {
             .unwrap()
     }
 
+    /// A decodable segment of at least `bytes` bytes: one new node with that much text.
+    fn bulk_segment(index: usize, bytes: usize) -> Vec<u8> {
+        let mut after = GraphCore::new().snapshot();
+        after.nodes.push((
+            format!("bulk-{index}"),
+            std::sync::Arc::new(
+                rmp_serde::to_vec_named(&serde_json::json!({"text": "x".repeat(bytes)})).unwrap(),
+            ),
+        ));
+        GraphRowDelta::between(&GraphCore::new().snapshot(), &after)
+            .unwrap()
+            .to_msgpack()
+            .unwrap()
+    }
+
     fn set(bytes: Vec<Vec<u8>>) -> Segments {
         Segments {
             bytes,
@@ -1579,8 +1594,8 @@ mod tests {
         let budget = medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES;
         // Two segments of 33 MiB: 66 MiB passes the 64 MiB single-write budget.
         let bulk = set(vec![
-            vec![0_u8; 33 * 1024 * 1024],
-            vec![0_u8; 33 * 1024 * 1024],
+            bulk_segment(0, 33 * 1024 * 1024),
+            bulk_segment(1, 33 * 1024 * 1024),
         ]);
         assert!(bulk.bytes.iter().map(Vec::len).sum::<usize>() > budget);
         let backend = StagedProbe::new(Vec::new());

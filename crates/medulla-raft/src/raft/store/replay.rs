@@ -63,11 +63,15 @@ impl MedullaStore {
         else {
             return Ok(None);
         };
-        let encoded_method =
-            rmp_serde::to_vec_named(durable_method).map_err(|error| error.to_string())?;
-        let expected_digest = format!("sha256:{}", hex::encode(Sha256::digest(&encoded_method)));
+        // The commit recorded the operation with its writer's stamps and without the
+        // engine-assigned `tx_from`; compare against that same form.
+        let expected_operation = medulla_server_api::batch_compile::recorded_state_operation(
+            durable_method,
+            Some(expected_principal),
+            &authority.tenant_scope,
+        )?;
         let operation_matches =
-            Self::idempotent_replay_operation_matches(&record, &expected_digest);
+            Self::idempotent_replay_operation_matches(&record, &expected_operation);
         #[cfg(feature = "modality-serving")]
         let expected_result = modality_command
             .map(|_| Self::modality_or_default_bool_result(modality_command))
@@ -222,15 +226,23 @@ impl MedullaStore {
     /// extract-method, byte-identical behaviour.
     pub(super) fn idempotent_replay_operation_matches(
         record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-        expected_digest: &str,
+        expected: &Method,
     ) -> bool {
-        record.batch.operations.len() == 1
-            && matches!(
-                &record.batch.operations[0].method,
-                medulla_protocol_types::protocol::Method::ApplyMutation { event_type, query, .. }
-                    if event_type == "authoritative_state_operation"
-                        && query == expected_digest
-            )
+        use medulla_protocol_types::protocol::Method::ApplyMutation;
+        let (
+            [recorded],
+            ApplyMutation {
+                query: expected, ..
+            },
+        ) = (record.batch.operations.as_slice(), expected)
+        else {
+            return false;
+        };
+        matches!(
+            &recorded.method,
+            ApplyMutation { event_type, query, .. }
+                if event_type == "authoritative_state_operation" && query == expected
+        )
     }
 
     /// Install the graph's current committed authoritative snapshot onto

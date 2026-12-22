@@ -6794,6 +6794,7 @@ dependencies = [
  "medulla-index-types",
  "medulla-isolation",
  "medulla-kernel",
+ "medulla-mutation-types",
  "medulla-persistence-catalog-ledgers",
  "medulla-persistence-records",
  "medulla-protocol-types",

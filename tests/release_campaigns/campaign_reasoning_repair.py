@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -69,16 +70,26 @@ def _private(**properties: object) -> dict[str, object]:
     }
 
 
+def _poll(attempt: Callable[[], Any], timeout_code: str) -> tuple[Any, int]:
+    """Repeat `attempt` until it answers, within the campaign's one deadline."""
+    deadline = time.monotonic() + PROJECTION_TIMEOUT_SECONDS
+    polls = 0
+    while time.monotonic() < deadline:
+        polls += 1
+        answer = attempt()
+        if answer is not None:
+            return answer, polls
+        time.sleep(POLL_SECONDS)
+    raise CertificationError(timeout_code)
+
+
 def _poll_materialization(
     engine: ExactEngine,
     expected_status: str,
     *,
     minimum_version: int = 0,
 ) -> tuple[dict[str, Any], int]:
-    deadline = time.monotonic() + PROJECTION_TIMEOUT_SECONDS
-    polls = 0
-    while time.monotonic() < deadline:
-        polls += 1
+    def attempt() -> dict[str, Any] | None:
         try:
             status = _with_client(
                 engine,
@@ -88,15 +99,32 @@ def _poll_materialization(
                 ).model_dump(mode="json"),
             )
         except RuntimeError:
-            time.sleep(POLL_SECONDS)
-            continue
-        if (
+            return None
+        converged = (
             status.get("outcome") == expected_status
             and int(status.get("source_graph_version", 0)) >= minimum_version
-        ):
-            return status, polls
-        time.sleep(POLL_SECONDS)
-    _fail("reasoning_projection_convergence_timeout")
+        )
+        return status if converged else None
+
+    return _poll(attempt, "reasoning_projection_convergence_timeout")
+
+
+def _transaction_time(client: Any, node_id: str) -> int:
+    """The transaction time the engine recorded for a node, in milliseconds."""
+    recorded = (client.nodes.properties(node_id) or {}).get("tx_from")
+    if not isinstance(recorded, int):
+        raise CertificationError("transaction_time_not_recorded")
+    return recorded
+
+
+def _wait_past_transaction_time(client: Any, node_id: str) -> None:
+    """Return once the clock is past the millisecond the node was recorded in, so the
+    next write takes a later transaction time. The engine runs on this host's clock."""
+    recorded = _transaction_time(client, node_id)
+    _poll(
+        lambda: True if time.time_ns() // 1_000_000 > recorded else None,
+        "transaction_time_clock_not_advancing",
+    )
 
 
 def _status(engine: ExactEngine, node_id: str) -> dict[str, Any]:
@@ -236,15 +264,16 @@ def _seed(engine: ExactEngine) -> None:
             _private(relationship="CONTRADICTS"),
         )
 
-        # The attacker is absent at tx=50 and live at tx=200.
+        # The engine records the attacker strictly after the claim, so the claim is live
+        # and unattacked at its own transaction time.
         client.nodes.add("temporal-claim", _private(type="Claim", confidence=0.9))
+        _wait_past_transaction_time(client, "temporal-claim")
         client.nodes.add(
             "temporal-attacker",
             _private(
                 type="Claim",
                 confidence=0.9,
                 valid_from=100,
-                tx_from=100,
             ),
         )
         client.edges.add(
@@ -392,11 +421,13 @@ def _check_contradiction(engine: ExactEngine) -> dict[str, Any]:
 def _check_temporal_change(
     engine: ExactEngine,
 ) -> tuple[dict[str, Any], list[Any]]:
-    temporal = _with_client(
-        engine,
-        GRAPH,
-        lambda client: client.query.what_changed(50, 200),
-    )
+    def changed_between_the_writes(client: Any) -> dict[str, Any]:
+        recorded = []
+        for node_id in ("temporal-claim", "temporal-attacker"):
+            recorded.append(_transaction_time(client, node_id))
+        return client.query.what_changed(recorded[0], recorded[1])
+
+    temporal = _with_client(engine, GRAPH, changed_between_the_writes)
     temporal_rows = temporal.get("changed")
     if not isinstance(temporal_rows, list):
         _fail("temporal_change_shape_invalid")

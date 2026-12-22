@@ -3190,6 +3190,19 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     if id == "CompareAndSetNodeFields" {
         codes.extend(["TRUST_MARK_DOWNGRADE_REFUSED", "TRUST_MARK_FIELDS_RESERVED"]);
     }
+    // MEDULLA-DURABLE-KERNEL-R078.1: the engine owns a node's transaction time, so every
+    // served node write that names `tx_from` or `tx_to` refuses.
+    if matches!(
+        id,
+        "AddNode"
+            | "CreateNodeIfAbsent"
+            | "CompareAndSetNodeFields"
+            | "ClaimNext"
+            | "Batch"
+            | "BatchUpdate"
+    ) {
+        codes.insert("PARAMETER_INVALID");
+    }
     if d.policy.is_durable() {
         codes.insert("CORRUPT_MUTATION_LEDGER");
     }
@@ -3873,6 +3886,16 @@ mod tests {
         assert!(method_allows_error("KgDelegate", "REPLAY_NONCE_CONSUMED"));
         assert!(method_allows_error("CreateGraph", "RESERVED_GRAPH_NAME"));
         assert!(!method_allows_error("AddNode", "RESERVED_GRAPH_NAME"));
+        for method in [
+            "AddNode",
+            "CreateNodeIfAbsent",
+            "CompareAndSetNodeFields",
+            "ClaimNext",
+            "Batch",
+            "BatchUpdate",
+        ] {
+            assert!(method_allows_error(method, "PARAMETER_INVALID"), "{method}");
+        }
         assert!(!method_allows_error(
             "SubmitWorkItem",
             "CLUSTER_CONFIGURATION_INVALID"

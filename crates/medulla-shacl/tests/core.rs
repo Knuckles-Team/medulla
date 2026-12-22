@@ -354,3 +354,70 @@ ex:t ex:q ex:objtarget .
         "targets must be walked as targetClass, targetNode, targetSubjectsOf, targetObjectsOf"
     );
 }
+
+// ── complex property paths (W3C SHACL Core §2.3.1) ─────────────────────
+/// The value nodes of a property shape are every node its path reaches, each once.
+// spec: MEDULLA-TYPED-PACKS-R051.2
+#[test]
+fn a_complex_path_is_checked_over_the_nodes_it_reaches() {
+    let data = r#"
+ex:a a ex:C ; ex:p ex:m ; ex:alt ex:x .
+ex:m ex:q ex:x , ex:y .
+ex:z ex:back ex:a .
+"#;
+    // (path, the number of nodes it reaches from ex:a)
+    for (path, reached) in [
+        ("( ex:p ex:q )", 2),
+        ("[ sh:inversePath ex:back ]", 1),
+        ("[ sh:inversePath ( ex:q ex:back ) ]", 0),
+        ("[ sh:alternativePath ( ex:p ex:alt ) ]", 2),
+        ("[ sh:alternativePath ( ex:alt ( ex:p ex:q ) ) ]", 2),
+        ("[ sh:zeroOrOnePath ex:p ]", 2),
+        ("[ sh:zeroOrMorePath ex:p ]", 2),
+        ("[ sh:oneOrMorePath ex:p ]", 1),
+    ] {
+        let count = |constraint: &str| {
+            run(
+                &format!(
+                    "ex:S a sh:NodeShape ; sh:targetClass ex:C ; \
+                     sh:property [ sh:path {path} ; {constraint} ] ."
+                ),
+                data,
+            )
+        };
+        assert!(
+            count(&format!("sh:minCount {reached} ; sh:maxCount {reached}")).conforms,
+            "{path}"
+        );
+        let short = count(&format!("sh:minCount {}", reached + 1));
+        assert!(!short.conforms, "{path}");
+        assert_eq!(short.results[0].focus_node, "<http://example.org/a>");
+    }
+    let report = run(
+        "ex:S a sh:NodeShape ; sh:targetClass ex:C ; \
+         sh:property [ sh:path ( ex:p ex:q ) ; sh:maxCount 1 ] .",
+        data,
+    );
+    assert_eq!(
+        report.results[0].path.as_deref(),
+        Some("(<http://example.org/p> / <http://example.org/q>)")
+    );
+}
+
+/// A path node that is no path cannot be checked, so the run is refused, never passed. The
+/// refusal names the shape and the path.
+// spec: MEDULLA-TYPED-PACKS-R051.2
+#[test]
+fn a_malformed_path_refuses_the_run() {
+    let shapes = format!(
+        "{PREFIXES}ex:S a sh:NodeShape ; sh:targetNode ex:a ; \
+         sh:property [ sh:path [ ex:unknown ex:p ] ; sh:maxCount 1 ] ."
+    );
+    let error = validate_turtle(&shapes, &format!("{PREFIXES}ex:a ex:p ex:b ."))
+        .expect_err("a malformed path has no value nodes to count");
+    assert_eq!(
+        error,
+        "sh:path: shape <http://example.org/S> has no well-formed property path: \
+         [ <http://example.org/unknown> <http://example.org/p> ]"
+    );
+}

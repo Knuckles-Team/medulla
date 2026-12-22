@@ -2358,18 +2358,20 @@ impl ForeignSourceRegistry {
     /// source (and listing what IS registered). This is what the executor calls for a
     /// `Named` `Op::ForeignScan` / an `Op::Foreign` marker. CONCEPT:MEDULLA-KG.query.closure-backed-source.
     pub fn resolve(&self, name: &str) -> Result<RowSet, String> {
-        match self.sources.get(name) {
-            Some(src) => src.fetch(),
-            None => {
-                let mut known: Vec<&str> = self.sources.keys().map(String::as_str).collect();
-                known.sort_unstable();
-                Err(format!(
-                    "SOURCE_REGISTRATION_NOT_FOUND: federation: no foreign source registered \
-                     under name '{name}' (registered: {known:?}) \
-                     (CONCEPT:MEDULLA-KG.query.closure-backed-source)"
-                ))
-            }
-        }
+        self.registered(name)?.fetch()
+    }
+
+    /// The source bound under `name`, or the coded refusal every read of an unbound name
+    /// answers with.
+    fn registered(&self, name: &str) -> Result<&SharedForeignSource, String> {
+        self.sources.get(name).ok_or_else(|| {
+            format!(
+                "SOURCE_REGISTRATION_NOT_FOUND: federation: no foreign source registered \
+                 under name '{name}' (registered: {:?}) \
+                 (CONCEPT:MEDULLA-KG.query.closure-backed-source)",
+                self.names()
+            )
+        })
     }
 
     /// Resolve a named source through the same owner-bound registry while retaining
@@ -2378,12 +2380,7 @@ impl ForeignSourceRegistry {
         &self,
         name: &str,
     ) -> Result<crate::federation_opt::ForeignRows, String> {
-        match self.sources.get(name) {
-            Some(src) => src.fetch_columns(),
-            None => Err(format!(
-                "federation: no foreign source registered under name '{name}'"
-            )),
-        }
+        self.registered(name)?.fetch_columns()
     }
 
     fn resolve_projected(
@@ -2391,10 +2388,7 @@ impl ForeignSourceRegistry {
         name: &str,
         plan: &crate::federation_opt::ColumnPlan,
     ) -> Result<crate::federation_opt::ForeignRows, String> {
-        self.sources
-            .get(name)
-            .ok_or_else(|| format!("federation: no foreign source registered under name '{name}'"))?
-            .fetch_projected(plan)
+        self.registered(name)?.fetch_projected(plan)
     }
 
     /// Execute a column query against one source this owner-bound registry can
@@ -2666,6 +2660,48 @@ impl ConnectedSources {
     /// The connected names in stable order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod unbound_name_tests {
+    use super::ForeignSourceRegistry;
+    use crate::federation_opt::{ColumnPlan, PushdownSupport};
+
+    /// Every read of an unbound name answers one coded refusal that lists what is bound.
+    #[test]
+    fn every_read_of_an_unbound_name_carries_the_registration_code() {
+        let mut registry = ForeignSourceRegistry::new();
+        registry.register_table("orders", [("a".to_string(), None)]);
+        registry.register_table("items", [("b".to_string(), None)]);
+        let plan = ColumnPlan::new(&Default::default(), &[], &[], false, |_| {
+            PushdownSupport::Unsupported
+        })
+        .unwrap();
+        let refusals = [
+            registry.resolve("ghost").unwrap_err(),
+            registry.resolve_columns("ghost").unwrap_err(),
+            registry.resolve_projected("ghost", &plan).unwrap_err(),
+        ];
+        for refusal in refusals {
+            assert!(
+                refusal.starts_with("SOURCE_REGISTRATION_NOT_FOUND: "),
+                "{refusal}"
+            );
+            assert!(
+                refusal.contains("under name 'ghost' (registered: [\"items\", \"orders\"])"),
+                "{refusal}"
+            );
+        }
+        // A bound name still reads.
+        assert_eq!(
+            registry
+                .resolve_projected("orders", &plan)
+                .unwrap()
+                .rows()
+                .len(),
+            1
+        );
     }
 }
 

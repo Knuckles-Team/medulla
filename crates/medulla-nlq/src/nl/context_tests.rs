@@ -546,6 +546,45 @@ fn unknown_names_are_typed_violations_and_never_execute() {
         violation("MATCH (:Incident) WHERE priority = '1' AND NOT (owner = 'x')"),
         SchemaViolation::UnknownProperty { .. }
     ));
+    // So is a property column a RETURN names, also after a traversal.
+    assert!(matches!(
+        violation("MATCH (:Incident) |> RETURN owned_by"),
+        SchemaViolation::UnknownProperty { .. }
+    ));
+    assert!(matches!(
+        violation("MATCH (:Incident) |> TRAVERSE -[:affects]-> |> RETURN technology"),
+        SchemaViolation::UnknownProperty { .. }
+    ));
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R058.4.7.1
+#[test]
+fn returned_property_columns_are_grounded_and_score_channels_pass() {
+    let view = servicenow_view();
+    let context = servicenow_context(&view);
+    let returned = |uql: &str| {
+        let grounded = context.ground(&medulla_uql::parse(uql).unwrap()).unwrap();
+        let Some(Op::Project { channels }) = grounded.plan.ops.last().cloned() else {
+            panic!("the plan ends in RETURN: {:?}", grounded.plan.ops);
+        };
+        (channels, grounded.repairs)
+    };
+    assert_eq!(
+        returned("MATCH (:Incident) |> RETURN number, label, assignedTo"),
+        (
+            vec!["number".into(), "label".into(), "assigned_to".into()],
+            vec![Repair {
+                from: "assignedTo".into(),
+                to: "assigned_to".into()
+            }]
+        )
+    );
+    assert_eq!(
+        returned(
+            "MATCH (:ConfigurationItem) |> PROPAGATE NOISY_OR <-[:hostedOn]- HOPS 3 |> RETURN impact"
+        ),
+        (vec!["impact".into()], Vec::new())
+    );
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R058.4.7.1

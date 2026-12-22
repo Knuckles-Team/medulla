@@ -1847,7 +1847,7 @@ async fn test_unregistered_foreign_source_errors_cleanly() {
         "an unregistered foreign source must ERROR, never silently degrade to the \
              local candidate set",
     );
-    assert_eq!(resp.error.as_deref(), Some("INVALID_ARGUMENT"));
+    assert_eq!(resp.error.as_deref(), Some("SOURCE_REGISTRATION_NOT_FOUND"));
     assert!(
         err.contains("no foreign source registered under name 'typo_docs'")
             && err.contains("registered:"),
@@ -1879,7 +1879,7 @@ async fn test_unregistered_foreign_source_errors_cleanly() {
     let err = resp
         .error_detail
         .expect("an unregistered FOREIGN \"<name>\" marker must error");
-    assert_eq!(resp.error.as_deref(), Some("INVALID_ARGUMENT"));
+    assert_eq!(resp.error.as_deref(), Some("SOURCE_REGISTRATION_NOT_FOUND"));
     assert!(
         err.contains("no foreign source registered under name 'typo_docs'")
             && err.contains("registered:"),

@@ -25,6 +25,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_query_types::solve_scalar::digest_text;
 
 use super::stat_generation_space::model_space;
+use medulla_h_decide_base::decide::embedding_commit::{EmbeddingCommits, EmbeddingRow};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_persistence_records::decision_jobs::read_pointer;
@@ -84,6 +85,8 @@ pub struct CycleRun<'a> {
     pub reader: &'a LogReader,
     pub gens: &'a Generations<'a>,
     pub embedder: &'a dyn Reembedder,
+    /// Where a batch's embeddings become durable before its checkpoint is saved.
+    pub commits: &'a EmbeddingCommits,
     /// The index-side adapter the batches apply to the active generation's
     /// stored vectors instead of embedding node text.
     pub index: Option<&'a AdapterKernel>,
@@ -228,6 +231,29 @@ fn pointer_conflict() -> String {
     )
 }
 
+/// Commit one batch's embeddings into the shadow graph, then its checkpoint. The checkpoint
+/// follows the durable commit, so a cycle that stops between the two commits the same nodes
+/// again and never skips one.
+fn commit_batch(
+    run: &CycleRun,
+    shadow_graph: &str,
+    record: &mut Record,
+    end: usize,
+    rows: Vec<EmbeddingRow>,
+) -> Result<(), String> {
+    let stored = rows.len() as u64;
+    run.commits.commit(
+        run.gens.shadow.core(),
+        shadow_graph,
+        "generation-embeddings",
+        rows,
+    )?;
+    record.job.next_node = end as u64;
+    record.job.reembedded_nodes += stored;
+    record.job.batches += 1;
+    record.save(run)
+}
+
 /// Re-embed the next batch of shadow nodes and checkpoint it.
 fn reembed_batch(
     run: &CycleRun,
@@ -239,7 +265,8 @@ fn reembed_batch(
     let end = (start + run.batch_nodes).min(ids.len());
     let batch = &ids[start..end];
     if let Some(kernel) = run.index {
-        return materialize_batch(run, kernel, record, (start, end), ids);
+        let rows = materialized_rows(run, kernel, batch)?;
+        return commit_batch(run, &request.evaluation.shadow_graph, record, end, rows);
     }
     let texts: Vec<String> = batch
         .iter()
@@ -255,42 +282,31 @@ fn reembed_batch(
             "the embedder returned a vector count or width other than the model's",
         ));
     }
-    for (id, vector) in batch.iter().zip(vectors) {
-        run.gens.shadow.store_embedding(id, vector)?;
-    }
-    record.job.next_node = end as u64;
-    record.job.reembedded_nodes += batch.len() as u64;
-    record.job.batches += 1;
-    record.save(run)
+    let rows = batch.iter().cloned().zip(vectors).collect();
+    commit_batch(run, &request.evaluation.shadow_graph, record, end, rows)
 }
 
-/// Materialize the next batch of shadow nodes from the active generation's
+/// The embeddings of one batch of shadow nodes, materialized from the active generation's
 /// stored vectors: each takes the index-side adapter applied to the vector the
 /// active generation holds for that node. A node the active generation does
 /// not embed (or the caller cannot see) is left unembedded; no embedding
 /// endpoint is called.
-fn materialize_batch(
+fn materialized_rows(
     run: &CycleRun,
     kernel: &AdapterKernel,
-    record: &mut Record,
-    (start, end): (usize, usize),
-    ids: &[String],
-) -> Result<(), String> {
-    let mut stored = 0_u64;
-    for id in &ids[start..end] {
+    batch: &[String],
+) -> Result<Vec<EmbeddingRow>, String> {
+    let mut rows = Vec::with_capacity(batch.len());
+    for id in batch {
         let Some(vector) = run.gens.active.stored_vector(id) else {
             continue;
         };
         let adapted = kernel.apply(&vector).ok_or_else(|| {
             invalid("a stored vector does not have the width of the index-side adapter")
         })?;
-        run.gens.shadow.store_embedding(id, adapted)?;
-        stored += 1;
+        rows.push((id.clone(), adapted));
     }
-    record.job.next_node = end as u64;
-    record.job.reembedded_nodes += stored;
-    record.job.batches += 1;
-    record.save(run)
+    Ok(rows)
 }
 
 /// Run (or resume) one generation cycle.

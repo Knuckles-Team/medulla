@@ -35,12 +35,12 @@ use medulla_raft_xshard::harness::cluster::fixture;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 
-const SECRET: &str = "medulla-fin-r004-3-2-9-cluster-secret";
+pub(crate) const SECRET: &str = "medulla-fin-r004-3-2-9-cluster-secret";
 const GRAPH: &str = "fin-r004-3-2-9";
 /// The verified tenant of every signed test request (`tests/common/mod.rs`).
 const TENANT: &str = "integration-test-tenant";
 
-type Shared = Arc<RwLock<ServerState>>;
+pub(crate) type Shared = Arc<RwLock<ServerState>>;
 
 async fn make_state(dir: &str) -> Shared {
     let backend: Arc<dyn PersistenceBackend> = fixture::open_backend(dir).expect("open redb");
@@ -94,7 +94,7 @@ fn free_ports(n: usize) -> Vec<u16> {
         .collect()
 }
 
-async fn wait_until<F, Fut>(timeout: Duration, mut pred: F) -> bool
+pub(crate) async fn wait_until<F, Fut>(timeout: Duration, mut pred: F) -> bool
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
@@ -109,7 +109,7 @@ where
     false
 }
 
-async fn leader(nodes: &BTreeMap<NodeId, StartedNode>) -> NodeId {
+pub(crate) async fn leader(nodes: &BTreeMap<NodeId, StartedNode>) -> NodeId {
     let start = std::time::Instant::now();
     while start.elapsed() < Duration::from_secs(15) {
         for node in nodes.values() {
@@ -122,8 +122,44 @@ async fn leader(nodes: &BTreeMap<NodeId, StartedNode>) -> NodeId {
     panic!("a leader must be elected");
 }
 
-fn last_log_index(node: &StartedNode) -> Option<u64> {
+pub(crate) fn last_log_index(node: &StartedNode) -> Option<u64> {
     node.handle.raft.metrics().borrow_watched().last_log_index
+}
+
+/// Three started nodes under a fresh directory named after `name`, each with its own store; the
+/// states are in node-id order from 1.
+pub(crate) async fn start_three_nodes(
+    name: &str,
+) -> (
+    std::path::PathBuf,
+    Vec<Shared>,
+    BTreeMap<NodeId, StartedNode>,
+) {
+    let root = std::env::temp_dir().join(format!("medulla-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let ports = free_ports(3);
+    let mut states = Vec::new();
+    let mut nodes: BTreeMap<NodeId, StartedNode> = BTreeMap::new();
+    for id in 1..=3u64 {
+        let dir = root.join(format!("node{id}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = make_state(&dir.to_string_lossy()).await;
+        let started = node::start(cluster_cfg(id, &ports), state.clone())
+            .await
+            .expect("start raft node");
+        states.push(state);
+        nodes.insert(id, started);
+    }
+    (root, states, nodes)
+}
+
+/// Stop every node and remove the stores under `root`.
+pub(crate) async fn stop(nodes: BTreeMap<NodeId, StartedNode>, root: &std::path::Path) {
+    for (_, node) in nodes {
+        node.multi.stop_listener();
+        let _ = node.handle.raft.shutdown().await;
+    }
+    let _ = std::fs::remove_dir_all(root);
 }
 
 /// The stored record head on one node, `None` when the node has no record.
@@ -188,21 +224,7 @@ fn refused_with(response: &Response, code: &str) {
 async fn replicated_put_checks_on_leader_and_applies_once() {
     common::configure_authority();
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let root = std::env::temp_dir().join(format!("medulla-fin-cluster-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let ports = free_ports(3);
-    let mut states = Vec::new();
-    let mut nodes: BTreeMap<NodeId, StartedNode> = BTreeMap::new();
-    for id in 1..=3u64 {
-        let dir = root.join(format!("node{id}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let state = make_state(&dir.to_string_lossy()).await;
-        let started = node::start(cluster_cfg(id, &ports), state.clone())
-            .await
-            .expect("start raft node");
-        states.push(state);
-        nodes.insert(id, started);
-    }
+    let (root, states, nodes) = start_three_nodes("fin-cluster").await;
     let leader_id = leader(&nodes).await;
     let leader_state = states[(leader_id - 1) as usize].clone();
     let mut next_id = 10u64;
@@ -275,9 +297,5 @@ async fn replicated_put_checks_on_leader_and_applies_once() {
         assert_eq!(stored_head(state, &position_node).await, None);
     }
 
-    for (_, node) in nodes {
-        node.multi.stop_listener();
-        let _ = node.handle.raft.shutdown().await;
-    }
-    let _ = std::fs::remove_dir_all(&root);
+    stop(nodes, &root).await;
 }

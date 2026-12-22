@@ -34,7 +34,7 @@ use medulla_server_router_arms_request_boundary::dispatch::router::{
 };
 use medulla_server_router_arms_request_boundary::dispatch::router::{
     git_export_pack, import_git_history, memory_change, read_tree, revert_changeset,
-    set_path_grant, source_ingest, submit_changeset,
+    set_path_grant, submit_changeset,
 };
 use std::sync::OnceLock;
 
