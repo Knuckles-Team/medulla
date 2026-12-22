@@ -87,7 +87,7 @@ impl IdentityStore {
     }
 }
 
-fn read_write_grants(resource: ResourceSelector) -> Vec<RoleGraphGrant> {
+pub(super) fn read_write_grants(resource: ResourceSelector) -> Vec<RoleGraphGrant> {
     [RbacAction::Read, RbacAction::Write]
         .into_iter()
         .map(|action| RoleGraphGrant {

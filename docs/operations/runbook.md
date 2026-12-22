@@ -369,9 +369,14 @@ record stays: the hash chain of a graph name continues over a deletion, so a new
 name appends to the chain of the old one. Reading it needs the audit right and access to the graph
 of that name, and each reader sees only the lines of their own tenant.
 
-Grants belong to the name of a graph and stay when the graph is deleted. Remove them when you delete
-a graph, or before you create a new graph with the same name. This lists and removes the grants of
-one name, with the Python client of an administrator:
+Grants go with the graph. `DeleteGraph` first removes every right that names it: role grants, the
+exact-graph roles, policy rules and ownership records of the identity store, and live elevations.
+Each removal is in the identity audit trail. If the delete then fails, the answer says that the graph
+still exists with its grants removed: delete again or grant again.
+
+A graph deleted before 3.3.6 left its grants behind, and no call lists the grants whose graph is
+gone. Remove them before you create a new graph with the same name. This lists and removes the grants
+of one name, with the Python client of an administrator:
 
 ```python
 for grant in client.rbac.list()["grants"]:
