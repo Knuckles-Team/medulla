@@ -157,8 +157,10 @@ class _Store:
         )
         assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
 
-    def run(self, binary: str, check, **extra: str) -> str:
-        """Serve the store once with `extra` environment; return the engine log."""
+    def run(self, binary: str, check, *, hard: bool = False, **extra: str) -> str:
+        """Serve the store once with `extra` environment; return the engine log.
+
+        `hard` ends the process with SIGKILL, so the next start checks every record."""
 
         if os.path.exists(self.socket):
             os.remove(self.socket)
@@ -172,6 +174,9 @@ class _Store:
                 process, self.socket, name="upgrade engine", log_path=self.log
             )
             asyncio.run(check())
+            if hard:
+                process.kill()
+                process.wait()
         finally:
             stop_server(process, name="upgrade engine", log_path=self.log)
         return self.log.read_text(errors="replace")

@@ -81,7 +81,6 @@ pub const SCOPED_KEY_PREFIX: &str = "egts2:";
 type Result<T> = std::result::Result<T, TsError>;
 
 const MAX_TS_STORED_META_BYTES: usize = 4 * 1024 * 1024;
-const MAX_TS_STORED_META_ITEMS: usize = 100_000;
 const MAX_TS_CHUNK_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TS_POINTS_PER_CHUNK: usize = 1_000_000;
 const MAX_TS_FIELDS: usize = u8::MAX as usize;
@@ -428,11 +427,7 @@ fn maintenance_batch(
 fn decode_stored<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_TS_STORED_META_BYTES,
-            MAX_TS_STORED_META_ITEMS,
-            32,
-        ),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_TS_STORED_META_BYTES),
     )
     .map_err(|_| codec_err("stored time-series metadata is invalid"))
 }

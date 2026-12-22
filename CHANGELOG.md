@@ -438,6 +438,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   series.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
+- **What the engine stores, it can read again.** A write whose answer or request held more than
+  one million bytes was stored, and the store then refused to open after a hard stop. Reader
+  and writer now share one limit: a stored mutation record may hold 64 MiB, a write over it
+  refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored, and a store with such a
+  record of an earlier release opens. The vector store of a graph follows the same rule; if it
+  can not be read, the graph refuses to open and the vectors stay in the file.
 - **A backup says what it leaves out.** The answer of `Backup` names in `excluded_stores` each
   store on disk that the bundle does not carry, with the reason: time series, jobs, statecharts
   and blobs among them. For a full copy, stop the engine and copy the data directory.

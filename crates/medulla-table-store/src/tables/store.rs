@@ -104,12 +104,13 @@ use medulla_table_catalog::entries::{
     put_matview_in, relation_catalog_input_in,
 };
 use medulla_table_catalog::layout::{
-    account_collection, decode_stored, map_err, RowsReadTable, SchemaCatalogOrderTable,
-    SchemaCatalogTable, SchemaCatalogVersionsTable, SchemaOrderTable, SchemaRecordsTable,
-    SchemaVersionsTable, SqlRead, SqlWrite, ANN_INDEXES, CATALOG, EXTENSIONS, FUNCTIONS,
-    HYPERTABLES, MATVIEWS, MAX_SQL_SCAN_BYTES, MAX_SQL_SCAN_ROWS, MAX_SQL_STORED_VALUE_BYTES, ROWS,
-    SCHEMA_CATALOG_ORDER, SCHEMA_CATALOG_VERSIONS, SCHEMA_MIGRATIONS, SCHEMA_MIGRATION_ORDER,
-    SCHEMA_VERSIONS, SECONDARY_INDEXES, SECONDARY_INDEX_ENTRIES, SEQ, VIEWS,
+    account_collection, decode_stored, encode_stored, map_err, RowsReadTable,
+    SchemaCatalogOrderTable, SchemaCatalogTable, SchemaCatalogVersionsTable, SchemaOrderTable,
+    SchemaRecordsTable, SchemaVersionsTable, SqlRead, SqlWrite, ANN_INDEXES, CATALOG, EXTENSIONS,
+    FUNCTIONS, HYPERTABLES, MATVIEWS, MAX_SQL_SCAN_BYTES, MAX_SQL_SCAN_ROWS,
+    MAX_SQL_STORED_VALUE_BYTES, ROWS, SCHEMA_CATALOG_ORDER, SCHEMA_CATALOG_VERSIONS,
+    SCHEMA_MIGRATIONS, SCHEMA_MIGRATION_ORDER, SCHEMA_VERSIONS, SECONDARY_INDEXES,
+    SECONDARY_INDEX_ENTRIES, SEQ, VIEWS,
 };
 use medulla_table_catalog::migration::{
     check_migration_replay_in, ensure_legacy_schema_ddl_allowed_in, finalize_migration_record_in,
@@ -3473,10 +3474,7 @@ fn write_cascaded_child_row_in(
     updated: &[Cell],
 ) -> Result<(), String> {
     validate_row_constraints_in(wtx, child.schema, updated)?;
-    let blob = rmp_serde::to_vec_named(updated).map_err(|e| format!("encode row: {e}"))?;
-    if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-        return Err("encoded SQL row exceeds storage value limit".to_string());
-    }
+    let blob = encode_stored(updated, "row")?;
     {
         let mut rows_t = wtx.open_table(ROWS)?;
         rows_t
@@ -3758,10 +3756,7 @@ fn create_in(
         }
     }
     let schema = &schema;
-    let blob = rmp_serde::to_vec_named(schema).map_err(|e| format!("encode schema: {e}"))?;
-    if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-        return Err("encoded SQL schema exceeds storage value limit".to_string());
-    }
+    let blob = encode_stored(schema, "schema")?;
     {
         let mut cat = wtx.open_table(CATALOG)?;
         cat.insert(schema.name.as_str(), blob.as_slice())
@@ -3902,10 +3897,7 @@ fn put_schema_in(
     // and schema digest, so its schema cannot change underneath it.
     property_graph_persist::fence_base_relation_ddl_in(wtx, &schema.name)?;
     drop_secondary_indexes_for_table_in(wtx, tenant_scope, &schema.name)?;
-    let blob = rmp_serde::to_vec_named(schema).map_err(|e| format!("encode schema: {e}"))?;
-    if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-        return Err("encoded SQL schema exceeds storage value limit".to_string());
-    }
+    let blob = encode_stored(schema, "schema")?;
     let mut cat = wtx.open_table(CATALOG)?;
     cat.insert(schema.name.as_str(), blob.as_slice())
         .map_err(map_err)?;
@@ -3937,10 +3929,7 @@ fn migrate_rows_in(
     }
     for (rowid, mut cells) in items {
         f(&mut cells)?;
-        let blob = rmp_serde::to_vec_named(&cells).map_err(|e| format!("encode row: {e}"))?;
-        if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-            return Err("encoded SQL row exceeds storage value limit".to_string());
-        }
+        let blob = encode_stored(&cells, "row")?;
         rows_t
             .insert((table, rowid), blob.as_slice())
             .map_err(map_err)?;
@@ -5278,10 +5267,7 @@ fn write_conflict_row(
     rowid: u64,
     cells: &[Cell],
 ) -> Result<(), String> {
-    let blob = rmp_serde::to_vec_named(cells).map_err(|e| format!("encode row: {e}"))?;
-    if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-        return Err("encoded SQL row exceeds storage value limit".to_string());
-    }
+    let blob = encode_stored(cells, "row")?;
     rows_t
         .insert((table, rowid), blob.as_slice())
         .map_err(map_err)?;
@@ -5686,10 +5672,7 @@ fn update_rows_in_at(
             }
             trigger::before_update(wtx, tenant_scope, chain, &schema, &old_cells, &mut cells)?;
             validate_updated_row_checks(&schema, &cells)?;
-            let blob = rmp_serde::to_vec_named(&cells).map_err(|e| format!("encode row: {e}"))?;
-            if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-                return Err("encoded SQL row exceeds storage value limit".to_string());
-            }
+            let blob = encode_stored(&cells, "row")?;
             rows_t
                 .insert((table, rowid), blob.as_slice())
                 .map_err(map_err)?;

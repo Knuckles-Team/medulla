@@ -15,6 +15,7 @@ use medulla_storage::{
     WRITE_BACK_RECEIPT_HEADS,
 };
 use medulla_transaction::AdmittedOwnerWrite;
+use medulla_types::msgpack::encode_stored_row;
 use redb::ReadableTable;
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -69,7 +70,7 @@ pub trait WriteBackExt {
 impl WriteBackExt for AgentLibraryStore {
     fn create_change_set(&self, change_set: SourceChangeSet) -> Result<SourceChangeSet, String> {
         change_set.validate()?;
-        let encoded = rmp_serde::to_vec_named(&change_set).map_err(|error| error.to_string())?;
+        let encoded = encode_stored_row(&change_set, MAX_WRITE_BACK_ROW_BYTES)?;
         let binding_bytes = encode_idempotency_binding(&change_set)?;
         self.maintain_control_rows(&change_set.tenant_id, "write_back_create", |owner| {
             persist_change_set(owner, &change_set, &encoded, &binding_bytes)
@@ -296,10 +297,13 @@ fn require_change_set(
     Ok(change_set)
 }
 
+/// Most bytes one write-back row may occupy.
+const MAX_WRITE_BACK_ROW_BYTES: usize = 8 * 1024 * 1024;
+
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], noun: &str) -> Result<T, String> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(8 * 1024 * 1024, 100_000, 64),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_WRITE_BACK_ROW_BYTES),
     )
     .map_err(|_| format!("CORRUPT_WRITE_BACK: invalid {noun}"))
 }
@@ -567,7 +571,7 @@ fn append_receipt(
     sequence: u64,
     receipt: &WriteBackReceiptRecord,
 ) -> Result<(), String> {
-    let bytes = rmp_serde::to_vec_named(receipt).map_err(|error| error.to_string())?;
+    let bytes = encode_stored_row(receipt, MAX_WRITE_BACK_ROW_BYTES)?;
     let mut receipts = owner.open_table(WRITE_BACK_RECEIPTS)?;
     if receipts
         .get((stream.0, stream.1, sequence))

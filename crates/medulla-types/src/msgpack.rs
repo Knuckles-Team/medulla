@@ -9,7 +9,7 @@
 use std::fmt;
 
 use serde::de::{DeserializeOwned, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Conservative default nesting ceiling used by the native wire protocol.
 pub const DEFAULT_MAX_DEPTH: usize = 64;
@@ -33,6 +33,16 @@ impl MsgpackLimits {
             max_items,
             max_depth,
         }
+    }
+
+    /// The limits of a row that this engine wrote, for its writer and its reader
+    /// (MEDULLA-DURABLE-KERNEL-R895).
+    ///
+    /// A msgpack item takes at least one byte, so the byte limit is the item limit too: a
+    /// writer that checks its bytes can not store a row that the reader refuses. A row nests
+    /// a request payload, which the wire admits to its own full depth.
+    pub const fn stored_row(max_bytes: usize) -> Self {
+        Self::new(max_bytes, max_bytes, 2 * DEFAULT_MAX_DEPTH)
     }
 }
 
@@ -223,6 +233,27 @@ pub fn validate_single_value(
     } else {
         Err(MsgpackValidationError)
     }
+}
+
+/// Encode one row that this engine stores, under the limits its reader decodes it with
+/// (MEDULLA-DURABLE-KERNEL-R895). A row over them refuses here, before anything is stored.
+pub fn encode_stored_row<T: Serialize + ?Sized>(
+    value: &T,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    let bytes = rmp_serde::to_vec_named(value).map_err(|error| error.to_string())?;
+    validate_single_value(&bytes, MsgpackLimits::stored_row(max_bytes))
+        .map_err(|_| stored_row_too_large(max_bytes))?;
+    Ok(bytes)
+}
+
+/// The refusal of a row over the limits of [`MsgpackLimits::stored_row`].
+pub fn stored_row_too_large(max_bytes: usize) -> String {
+    format!(
+        "ENGINE_RESOURCE_EXHAUSTED: a stored row may hold {max_bytes} bytes and {} levels; \
+         nothing was written",
+        MsgpackLimits::stored_row(max_bytes).max_depth
+    )
 }
 
 /// Deserialize exactly one MessagePack value only after the allocation-free

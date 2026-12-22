@@ -44,7 +44,6 @@ use medulla_protocol_types::protocol::Method;
 /// attacker-controlled collection size hint.
 const MAX_DURABLE_MSGPACK_BYTES: usize = 384 * 1024 * 1024;
 const MAX_DURABLE_STORED_BYTES: usize = MAX_DURABLE_MSGPACK_BYTES + 1024;
-const MAX_DURABLE_MSGPACK_ITEMS: usize = 4_000_000;
 pub const INITIAL_GRAPH_VERSION: u64 = 0;
 
 /// Return whether any optional exact-text filter rejects its corresponding

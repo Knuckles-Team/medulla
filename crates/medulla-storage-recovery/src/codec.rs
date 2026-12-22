@@ -9,21 +9,16 @@ use serde::Serialize;
 use std::io::Write;
 
 pub const MAX_MUTATION_RECORD_BYTES: usize = 64 * 1024 * 1024;
-const MAX_MUTATION_RECORD_ITEMS: usize = 1_000_000;
+/// The one limit of a ledger row, for its writer and its reader (MEDULLA-DURABLE-KERNEL-R895).
+const RECORD_LIMITS: medulla_types::msgpack::MsgpackLimits =
+    medulla_types::msgpack::MsgpackLimits::stored_row(MAX_MUTATION_RECORD_BYTES);
 const MAX_MUTATION_COLLECTION_ROWS: usize = 100_000;
 const MAX_MUTATION_COLLECTION_BYTES: usize = 512 * 1024 * 1024;
 
 /// Decode one bounded durable row.
 pub fn decode_ledger_record<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    medulla_types::msgpack::decode_bounded(
-        bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_MUTATION_RECORD_BYTES,
-            MAX_MUTATION_RECORD_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
-    )
-    .map_err(|_| "stored mutation record is invalid or exceeds resource limits".to_string())
+    medulla_types::msgpack::decode_bounded(bytes, RECORD_LIMITS)
+        .map_err(|_| "stored mutation record is invalid or exceeds resource limits".to_string())
 }
 
 /// Decode and validate one persisted batch receipt.
@@ -40,18 +35,25 @@ pub fn decode_outbox_record(bytes: &[u8]) -> Result<MutationOutboxRecord, String
     Ok(record)
 }
 
-/// Encode one durable row under its serialization budget.
+/// Encode one durable row under the limits that [`decode_ledger_record`] reads it with.
+///
+/// A row over them refuses here, inside the open transaction, so nothing of the write is stored.
 pub fn encode_bounded<T: Serialize>(value: &T, label: &str) -> Result<Vec<u8>, String> {
     let mut counter = ByteBudget::default();
-    rmp_serde::encode::write_named(&mut counter, value)
-        .map_err(|_| format!("{label} exceeds its serialization budget"))?;
+    rmp_serde::encode::write_named(&mut counter, value).map_err(|_| over_limit())?;
     let bytes = rmp_serde::to_vec_named(value).map_err(|error| error.to_string())?;
     if bytes.len() != counter.written {
         return Err(format!(
             "{label} serialization length changed after preflight"
         ));
     }
+    medulla_types::msgpack::validate_single_value(&bytes, RECORD_LIMITS)
+        .map_err(|_| over_limit())?;
     Ok(bytes)
+}
+
+fn over_limit() -> String {
+    medulla_types::msgpack::stored_row_too_large(MAX_MUTATION_RECORD_BYTES)
 }
 
 /// Bounded accumulator for a decoded collection of durable rows.
@@ -94,5 +96,46 @@ impl Write for ByteBudget {
 
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nested(levels: usize) -> serde_json::Value {
+        (0..levels).fold(serde_json::Value::Null, |inner, _| {
+            serde_json::Value::Array(vec![inner])
+        })
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let millions = vec![1_u8; 6_000_000];
+        let bytes = encode_bounded(&millions, "test row").unwrap();
+        assert_eq!(decode_ledger_record::<Vec<u8>>(&bytes).unwrap(), millions);
+
+        let deep = nested(RECORD_LIMITS.max_depth);
+        let bytes = encode_bounded(&deep, "test row").unwrap();
+        assert_eq!(
+            decode_ledger_record::<serde_json::Value>(&bytes).unwrap(),
+            deep
+        );
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R895: a row over a limit refuses before it is stored.
+    #[test]
+    fn a_row_over_a_limit_is_not_written() {
+        let long = vec![1_u8; MAX_MUTATION_RECORD_BYTES];
+        let deep = nested(RECORD_LIMITS.max_depth + 1);
+        for refused in [
+            encode_bounded(&long, "test row"),
+            encode_bounded(&deep, "test row"),
+        ] {
+            assert!(refused
+                .unwrap_err()
+                .starts_with("ENGINE_RESOURCE_EXHAUSTED: "));
+        }
     }
 }

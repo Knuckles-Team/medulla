@@ -299,9 +299,7 @@ fn restore_graph_dump(core: &GraphCore, dump: GraphDump) -> Result<(), String> {
         let _ = core.add_edge(src, tgt, props);
     }
     if !dump.semantic.is_empty() {
-        if let Ok(store) = decode_durable_semantic(&dump.semantic) {
-            *core.semantic_store.write() = store;
-        }
+        *core.semantic_store.write() = decode_durable_semantic(&dump.semantic)?;
     }
     Ok(())
 }

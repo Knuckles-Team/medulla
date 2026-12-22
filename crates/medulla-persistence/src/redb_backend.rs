@@ -141,20 +141,11 @@ fn shard_write_attempt_id(label: &str) -> String {
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     format!("{label}/{}-{nonce}:{seq}", std::process::id())
 }
-const MAX_DURABLE_SEMANTIC_BYTES: usize = 384 * 1024 * 1024;
-const MAX_DURABLE_SEMANTIC_ITEMS: usize = 4_000_000;
 fn decode_durable_semantic(
     bytes: &[u8],
 ) -> Result<medulla_semantic_index::semantic::SemanticStore, String> {
-    medulla_types::msgpack::decode_bounded(
-        bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_DURABLE_SEMANTIC_BYTES,
-            MAX_DURABLE_SEMANTIC_ITEMS,
-            64,
-        ),
-    )
-    .map_err(|_| "stored semantic index is invalid".to_string())
+    medulla_store::redb_store::store_types::decode_durable(bytes)
+        .map_err(|_| "stored semantic index is invalid".to_string())
 }
 #[cfg(feature = "security")]
 const ENCRYPTION_CANARY_KEY: &str = "v1";
@@ -717,9 +708,7 @@ pub fn rehydrate_core_from_dump(core: &GraphCore, dump: &GraphDump) -> Result<()
         let _ = core.add_edge(src.clone(), tgt.clone(), props.clone());
     }
     if !dump.semantic.is_empty() {
-        if let Ok(store) = decode_durable_semantic(&dump.semantic) {
-            *core.semantic_store.write() = store;
-        }
+        *core.semantic_store.write() = decode_durable_semantic(&dump.semantic)?;
     }
     Ok(())
 }

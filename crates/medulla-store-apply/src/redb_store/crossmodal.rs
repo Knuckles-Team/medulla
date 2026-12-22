@@ -159,7 +159,7 @@ pub(crate) fn apply_crossmodal_vectors(
             .add_embedding(node_id.clone(), embedding.clone())
             .map_err(|error| error.to_string())?;
     }
-    let bytes = rmp_serde::to_vec_named(&store).map_err(|e| e.to_string())?;
+    let bytes = encode_durable(&store)?;
     let sealed = crypto.seal(&bytes);
     semantic.insert(graph, sealed.as_ref())
 }
