@@ -17,6 +17,17 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ---
 
+## Upgrade note (3.3.6): what a member may change in a shared graph
+
+Whoever may write to a graph changes the rows of it they may read, and no other row. A row
+shared for reading can therefore be changed by every reader who also may write to the graph;
+a share gives no separate right to change. Only the owner removes a row or changes who may read
+it. A private row, a row of another tenant and a row whose marking the caller does not hold
+answer every write as a missing row does. A claim passes over them, and a sweep leaves them as
+they are (MEDULLA-IDENTITY-R760.5).
+
+---
+
 ## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
 
 The `win_amd64` wheel of 3.3.3 installs, imports, and its packaged `medulla-server.exe`

@@ -78,11 +78,6 @@ impl RowWriter<'_> {
     fn refuse_unprivileged(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
         let caller = self.agent;
         let assignments = || assignment_rows(core);
-        let steward_may_change = |node_id: &str, keys: &[&str]| {
-            writes_only_approval_fields(keys.iter().copied())
-                && stewarded_assets(caller, assignments().iter().map(Vec::as_slice))
-                    .contains(node_id)
-        };
         if let Some(id) = self.edge_ends(core, method)?.first() {
             return Err(absent(id));
         }
@@ -136,20 +131,25 @@ impl RowWriter<'_> {
                 ));
             }
         }
-        // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
-        refuse_forged_stamps(
-            method,
-            core as &dyn StoredNodeRows,
-            caller,
-            self.tenant,
-            false,
-        )?;
         // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
+        self.refuse_forged_access(core, method)
+    }
+
+    /// Refuse a node write that names an owner or a tenant other than the writer's on a new row
+    /// (MEDULLA-IDENTITY-R760.6), or changes what gives access to a stored one (R760.4).
+    fn refuse_forged_access(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
+        let rows = core as &dyn StoredNodeRows;
+        let steward_may_change = |node_id: &str, keys: &[&str]| {
+            writes_only_approval_fields(keys.iter().copied())
+                && stewarded_assets(self.agent, assignment_rows(core).iter().map(Vec::as_slice))
+                    .contains(node_id)
+        };
+        refuse_forged_stamps(method, rows, self.agent, self.tenant, false)?;
         refuse_authority_forgery(
             method,
-            core as &dyn StoredNodeRows,
+            rows,
             WriteCaller {
-                agent_id: caller,
+                agent_id: self.agent,
                 privileged: false,
                 steward_may_change: &steward_may_change,
             },
@@ -171,8 +171,17 @@ impl RowWriter<'_> {
                 id
             }
         })?;
-        Ok(replace_rows(method, |id| {
+        let method = replace_rows(method, |id| {
             if self.hides(core, &id) {
+                missing_id(core, &id)
+            } else {
+                id
+            }
+        });
+        // The messages of a queue may stand without an owner; a row of someone is no message.
+        Ok(replace_message(method, |id| {
+            let owned = |row: Vec<u8>| names_an_owner(&row);
+            if core.get_node_properties(&id).is_some_and(owned) && self.hides(core, &id) {
                 missing_id(core, &id)
             } else {
                 id
@@ -225,15 +234,15 @@ impl RowWriter<'_> {
             if is_record(id) || id.starts_with(USAGE_COUNTER_PREFIX) {
                 continue;
             }
-            let Some(before) = stored.get_node_properties(id) else {
-                continue;
-            };
-            if engine_records && !names_an_owner(&before) {
+            let before = stored.get_node_properties(id);
+            // The engine creates its records, and changes the ones that name no owner.
+            if engine_records && !before.as_deref().is_some_and(names_an_owner) {
                 continue;
             }
-            if !self.changes(stored, id, &before, written) {
+            if before.is_some_and(|before| !self.changes(stored, id, &before, written)) {
                 return Err(absent(id));
             }
+            self.refuse_forged_access(stored, operation)?;
         }
         Ok(())
     }
@@ -549,6 +558,20 @@ fn replace_rows(mut method: Method, mut row: impl FnMut(String) -> String) -> Me
         }
         _ => {}
     }
+    method
+}
+
+/// `method` with `row` applied to the message it names by id.
+fn replace_message(
+    #[cfg_attr(not(feature = "broker"), allow(unused_mut))] mut method: Method,
+    row: impl FnOnce(String) -> String,
+) -> Method {
+    #[cfg(feature = "broker")]
+    if let Method::BrokerAck { node_id, .. } | Method::BrokerReject { node_id, .. } = &mut method {
+        *node_id = row(std::mem::take(node_id));
+    }
+    #[cfg(not(feature = "broker"))]
+    let _ = row;
     method
 }
 
@@ -1435,10 +1458,38 @@ mod tests {
             }
         }
         assert_eq!(bob.refuse(&core, &embed), refused);
+        let shared = |changes: Value| {
+            let mut after = row(&core, "shared");
+            let changes = changes.as_object().unwrap().clone();
+            after.as_object_mut().unwrap().extend(changes);
+            Method::AddNode {
+                node_id: "shared".into(),
+                properties_msgpack: blob(after),
+            }
+        };
+        let taken = shared(json!({"text": "taken"}));
         assert_eq!(
-            bob.refuse_changed_rows(&core, &[put("shared"), put("new")], false),
+            bob.refuse_changed_rows(&core, &[taken, put("new")], false),
             Ok(())
         );
+        // To read a row gives no say in who else may: its owner alone removes it or its keys.
+        let removed = Method::RemoveNode {
+            node_id: "shared".into(),
+        };
+        for access in [
+            shared(json!({"_owner_id": "bob"})),
+            shared(json!({"_grants": "bob"})),
+            put("shared"),
+            removed,
+        ] {
+            let judged = bob.refuse_changed_rows(&core, &[access], false);
+            assert!(judged.unwrap_err().contains("only its owner"));
+        }
+        let planted = Method::AddNode {
+            node_id: "planted".into(),
+            properties_msgpack: blob(json!({"_owner_id": "alice"})),
+        };
+        assert!(bob.refuse_changed_rows(&core, &[planted], false).is_err());
         // A record of the engine names no owner: only the method that keeps it may change it.
         assert!(bob
             .refuse_changed_rows(&core, &[put("engine")], false)
