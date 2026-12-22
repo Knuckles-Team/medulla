@@ -132,7 +132,7 @@ async fn a_graph_with_unreadable_vectors_serves_rows_and_refuses_a_search() {
         );
         let response = Box::pin(dispatch(&state, request)).await;
         let expected = refused.then_some(medulla_server_api::request_scope::VECTORS_UNREADABLE);
-        assert_eq!(response.error.as_deref(), expected, "request {id}");
+        assert_eq!(response.refusal_text().as_deref(), expected, "request {id}");
     }
 }
 
