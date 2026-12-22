@@ -8,13 +8,15 @@ MEDULLA-FEDERATED-QUERY-R752.5: with ``replace_named`` the held values of the
 from __future__ import annotations
 
 import os
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from _sparql_solutions import solution_values
 from conftest import request_context
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 EX = "http://example.test/"
 SHAPES = """
@@ -23,15 +25,23 @@ SHAPES = """
 """
 
 
-@pytest.fixture
-def graph_client():
-    """A client of a graph of this test alone."""
-    graph = f"medulla-r7524-{uuid.uuid4().hex}"
-    client = SyncMedullaClient.connect(
+def _connect(graph: str) -> SyncMedullaClient:
+    return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         graph_name=graph,
         verified_context=request_context(),
     )
+
+
+@pytest.fixture
+def graph() -> str:
+    """The name of a graph of this test alone."""
+    return f"medulla-r7524-{uuid.uuid4().hex}"
+
+
+@pytest.fixture
+def graph_client(graph: str):
+    client = _connect(graph)
     try:
         client.tenants.create(graph, graph_type="Global")
         client.rdf.icv_configure(SHAPES)
@@ -87,3 +97,50 @@ def test_a_replacing_load_leaves_the_values_of_the_last_body(graph_client) -> No
     again = graph_client.rdf.add_triples(ntriples=two, replace_named=True)
     assert again["removed"] == 0
     assert _values(graph_client, "digest") == ["x", "y"]
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.5")
+def test_parallel_replacing_loads_leave_the_value_of_one(graph_client, graph) -> None:
+    graph_client.rdf.add_triples(ntriples=_line("digest", '"d0"'))
+    start = threading.Barrier(2)
+
+    def replace(value: str) -> None:
+        client = _connect(graph)
+        try:
+            start.wait(timeout=30)
+            for _ in range(10):
+                client.rdf.add_triples(
+                    ntriples=_line("digest", f'"{value}"'), replace_named=True
+                )
+        finally:
+            client.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(replace, ["left", "right"]))
+
+    assert _values(graph_client, "digest") in (["left"], ["right"])
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.5")
+def test_a_replacing_load_that_breaks_a_shape_changes_nothing(graph_client) -> None:
+    two = _line("digest", '"x"') + _line("digest", '"y"')
+    graph_client.rdf.add_triples(ntriples=two)
+    graph_client.rdf.icv_configure(
+        f"""
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        <urn:shape:two> a sh:NodeShape ; sh:targetNode <{EX}a> ;
+          sh:property [ sh:path <{EX}digest> ; sh:minCount 2 ] .
+        """
+    )
+
+    with pytest.raises(EngineResponseError, match="SHACL_VIOLATION"):
+        graph_client.rdf.add_triples(
+            ntriples=_line("digest", '"z"'), replace_named=True
+        )
+    assert _values(graph_client, "digest") == ["x", "y"]
+
+    # The old values go and the new ones come as one change, so the shape holds.
+    graph_client.rdf.add_triples(
+        ntriples=_line("digest", '"v"') + _line("digest", '"w"'), replace_named=True
+    )
+    assert _values(graph_client, "digest") == ["v", "w"]
