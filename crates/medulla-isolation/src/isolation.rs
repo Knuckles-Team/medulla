@@ -709,6 +709,7 @@ mod tests {
                                 "type": "Document",
                                 "source_access_public": false,
                                 "source_access_read_roles": ["group:eng"],
+                                "_brought_in_by": "connector",
                                 "source_classification": "internal",
                             }),
                         ),
@@ -716,6 +717,7 @@ mod tests {
                             "source_group:eng",
                             serde_json::json!({
                                 "type": "SourceGroup", "group_id": "eng", "members": members,
+                                "_brought_in_by": "connector",
                             }),
                         ),
                         ("untagged", serde_json::json!({"type": "Fact"})),

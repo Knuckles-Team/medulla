@@ -586,6 +586,21 @@ pub struct SourceAccess {
     /// The classification is `restricted` or `confidential`: a stale ACL fails closed.
     pub fail_closed_when_stale: bool,
     pub acl_synced_at_ms: Option<u64>,
+    /// Who first brought the record in: the groups of this identity count for it.
+    pub brought_in_by: Option<String>,
+}
+
+/// The property of a row of an ingest that names the identity which first brought it in. Only
+/// the ingest writes it, and it opens the row to no reader (MEDULLA-IDENTITY-R944).
+pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
+
+/// The identity that first brought a row in, read through `get`. A row with an owner was written
+/// by somebody else than an ingest, so a name in it counts for nothing.
+pub fn bringer<'a>(get: impl Fn(&str) -> Option<&'a serde_json::Value>) -> Option<&'a str> {
+    if get("_owner_id").or(get("_owner")).is_some() {
+        return None;
+    }
+    get(BROUGHT_IN_BY_KEY)?.as_str()
 }
 
 /// Decode the source access properties of a node; `None` when the node is not a governed
@@ -621,28 +636,40 @@ pub fn source_access(blob: &[u8]) -> Option<SourceAccess> {
         read_roles,
         fail_closed_when_stale,
         acl_synced_at_ms: map.get(SOURCE_ACL_SYNCED_KEY).and_then(Value::as_u64),
+        brought_in_by: bringer(|key| map.get(key)).map(str::to_string),
     })
 }
 
-/// The member sets of the source groups held by one graph view, keyed by group id.
+/// The members of one group by who brought the group in; `None` is `System`.
+type MembersByBringer =
+    std::collections::HashMap<Option<String>, std::collections::HashSet<String>>;
+
+/// The member sets of the source groups held by one graph view, keyed by group id. A group
+/// counts for the records of the identity that brought it in, and one of `System` for every
+/// record; a group that names nobody counts for none (MEDULLA-IDENTITY-R944).
 #[derive(Debug, Default, Clone)]
 pub struct SourceGroups {
-    members: std::collections::HashMap<String, std::collections::HashSet<String>>,
+    members: std::collections::HashMap<String, MembersByBringer>,
 }
 
 impl SourceGroups {
-    /// Read every `source_group:` node of the view.
-    pub fn from_view(view: &crate::graph::GraphView) -> Self {
+    /// Read every `source_group:` node of the view. `is_system` says whether an identity is one
+    /// of `System`.
+    pub fn from_view(view: &crate::graph::GraphView, is_system: &dyn Fn(&str) -> bool) -> Self {
         Self::from_nodes(
             view.node_properties
                 .iter()
                 .filter(|(id, _)| id.starts_with(SOURCE_GROUP_NODE_PREFIX))
                 .map(|(_, blob)| blob.as_slice()),
+            is_system,
         )
     }
 
     /// Build the index from group node blobs.
-    pub fn from_nodes<'a>(blobs: impl IntoIterator<Item = &'a [u8]>) -> Self {
+    pub fn from_nodes<'a>(
+        blobs: impl IntoIterator<Item = &'a [u8]>,
+        is_system: &dyn Fn(&str) -> bool,
+    ) -> Self {
         use serde_json::Value;
         let mut groups = Self::default();
         for blob in blobs {
@@ -661,6 +688,9 @@ impl SourceGroups {
             let Some(group_id) = map.get("group_id").and_then(Value::as_str) else {
                 continue;
             };
+            let Some(bringer) = bringer(|key| map.get(key)) else {
+                continue;
+            };
             let members = map
                 .get("members")
                 .and_then(Value::as_array)
@@ -675,16 +705,23 @@ impl SourceGroups {
                 .members
                 .entry(group_id.to_string())
                 .or_default()
+                .entry((!is_system(bringer)).then(|| bringer.to_string()))
+                .or_default()
                 .extend(members);
         }
         groups
     }
 
-    /// Whether `principal` belongs to group `group_id`.
-    pub fn is_member(&self, group_id: &str, principal: &str) -> bool {
-        self.members
-            .get(group_id)
-            .is_some_and(|members| members.contains(principal))
+    /// Whether `principal` belongs to the group `group_id` that a record brought in by
+    /// `bringer` names.
+    pub fn is_member(&self, group_id: &str, bringer: Option<&String>, principal: &str) -> bool {
+        let of = |by: Option<String>| {
+            self.members
+                .get(group_id)
+                .and_then(|group| group.get(&by))
+                .is_some_and(|members| members.contains(principal))
+        };
+        of(None) || (bringer.is_some() && of(bringer.cloned()))
     }
 }
 
@@ -753,7 +790,7 @@ pub fn source_access_verdict(
         }
         if let Some(group_id) = entry.strip_prefix(SOURCE_GROUP_REF_PREFIX) {
             let index = expanded.get_or_insert_with(&mut *groups);
-            if index.is_member(group_id, principal) {
+            if index.is_member(group_id, access.brought_in_by.as_ref(), principal) {
                 return SourceAccessVerdict::Allowed;
             }
         }

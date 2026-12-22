@@ -73,12 +73,16 @@ fn principal_role_and_group_match_and_others_do_not() {
     let access = source_access(&blob(json!({
         "source_access_public": false,
         "source_access_read_roles": ["alice", "auditor", "group:eng"],
+        (BROUGHT_IN_BY_KEY): "wiki",
     })))
     .unwrap();
     let groups = SourceGroups::from_nodes(
-        [blob(json!({"group_id": "eng", "members": ["carol"]}))]
-            .iter()
-            .map(Vec::as_slice),
+        [blob(
+            json!({"group_id": "eng", "members": ["carol"], (BROUGHT_IN_BY_KEY): "wiki"}),
+        )]
+        .iter()
+        .map(Vec::as_slice),
+        &|_| false,
     );
     assert!(verdict(&access, "alice", &[], &groups, 0).allows());
     assert!(verdict(&access, "bob", &["auditor"], &groups, 0).allows());
@@ -89,11 +93,51 @@ fn principal_role_and_group_match_and_others_do_not() {
     );
     // A member removed from the group is denied on the next read.
     let emptied = SourceGroups::from_nodes(
-        [blob(json!({"group_id": "eng", "members": []}))]
-            .iter()
-            .map(Vec::as_slice),
+        [blob(
+            json!({"group_id": "eng", "members": [], (BROUGHT_IN_BY_KEY): "wiki"}),
+        )]
+        .iter()
+        .map(Vec::as_slice),
+        &|_| false,
     );
     assert!(!verdict(&access, "carol", &[], &emptied, 0).allows());
+}
+
+// spec: MEDULLA-IDENTITY-R944
+#[test]
+fn a_group_counts_for_the_records_of_who_brought_it_in() {
+    let groups = SourceGroups::from_nodes(
+        [
+            json!({"group_id": "eng", "members": ["carol"], (BROUGHT_IN_BY_KEY): "wiki"}),
+            json!({"group_id": "eng", "members": ["mallory"], (BROUGHT_IN_BY_KEY): "mallory"}),
+            json!({"group_id": "eng", "members": ["root"], (BROUGHT_IN_BY_KEY): "engine"}),
+            json!({"group_id": "eng", "members": ["nameless"]}),
+            json!({
+                "group_id": "eng", "members": ["owned"],
+                (BROUGHT_IN_BY_KEY): "wiki", "_owner_id": "owned",
+            }),
+        ]
+        .map(blob)
+        .iter()
+        .map(Vec::as_slice),
+        &|agent| agent == "engine",
+    );
+    let reads = |bringer: serde_json::Value, reader: &str| {
+        let access = source_access(&blob(json!({
+            "source_access_public": false,
+            "source_access_read_roles": ["group:eng"],
+            (BROUGHT_IN_BY_KEY): bringer,
+        })))
+        .unwrap();
+        verdict(&access, reader, &[], &groups, 0).allows()
+    };
+    assert!(reads(json!("wiki"), "carol") && reads(json!("mallory"), "mallory"));
+    for bringer in [json!("wiki"), json!("mallory"), json!(null)] {
+        assert!(reads(bringer.clone(), "root"), "{bringer}");
+        assert!(!reads(bringer.clone(), "nameless") && !reads(bringer, "owned"));
+    }
+    assert!(!reads(json!("wiki"), "mallory") && !reads(json!("mallory"), "carol"));
+    assert!(!reads(json!(null), "carol") && !reads(json!(null), "mallory"));
 }
 
 #[test]
