@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Upgrade note (3.3.6): sources that need a setting
 
 The engine starts as before, but it can refuse a source that worked until now. The refusal names
-the source and the setting, and `Health` counts such sources as `refused_sources`.
+the source and the setting, and `Health` counts such sources under `warmups` as `foreign_sources`.
 
 - **SQL sources (PostgreSQL, MySQL, MariaDB): the certificate of the server is checked.** Until
   now the engine did not check it and went on in plain text when the server had no TLS. A server

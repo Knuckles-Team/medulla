@@ -73,7 +73,6 @@ pub fn report_of(
         blockers,
         warmups: Vec::new(),
         certification_posture: false,
-        refused_sources: 0,
     }
 }
 
@@ -81,9 +80,12 @@ pub fn report_of(
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     let mut report = report_of(crate::readiness().snapshot(), lock_busy);
     report.warmups = crate::warmups().snapshot();
+    if let Some(refused) = medulla_types_contract::readiness_report::refused_sources_entry() {
+        report.warmups.push(refused);
+        report.warmups.sort_by(|a, b| a.name.cmp(&b.name));
+    }
     report.certification_posture =
         medulla_types_contract::readiness_report::certification_posture_set();
-    report.refused_sources = medulla_types_contract::readiness_report::refused_source_count();
     report
 }
 
@@ -94,18 +96,28 @@ mod certification_posture_tests {
     // spec: MEDULLA-FEDERATED-QUERY-R043.1
     #[test]
     fn a_refused_source_is_counted_and_the_engine_stays_ready() {
-        use medulla_types_contract::readiness_report::note_source_refused;
+        use medulla_types_contract::readiness_report::{note_source_refused, REFUSED_SOURCES_NAME};
+        let listed = || {
+            let report = readiness_report(None);
+            assert!(
+                !report.blockers.iter().any(|b| b.graph.is_empty()),
+                "a refused source is no blocker"
+            );
+            report
+                .warmups
+                .into_iter()
+                .find(|entry| entry.name == REFUSED_SOURCES_NAME)
+        };
+        assert_eq!(listed(), None);
         note_source_refused("postgres://u@db.example:5432/sales", true);
         note_source_refused("postgres://u@db.example:5432/sales", true);
-        let report = readiness_report(None);
-        assert_eq!(report.refused_sources, 1, "one address is counted once");
-        let mut named = report_of(Vec::new(), None);
-        named.refused_sources = report.refused_sources;
-        assert!(named.ready, "a refused source is no blocker");
-        let json = serde_json::to_value(&named).expect("the report encodes");
-        assert_eq!(json["refused_sources"], serde_json::json!(1));
+        let entry = listed().expect("the refused source is listed");
+        assert_eq!(entry.state_text, "failed");
+        let reason = entry.reason.expect("a reason");
+        assert!(reason.contains("setting: 1;"), "one address counts once");
+        assert!(!reason.contains("db.example"), "{reason}");
         note_source_refused("postgres://u@db.example:5432/sales", false);
-        assert_eq!(readiness_report(None).refused_sources, 0);
+        assert_eq!(listed(), None);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R882
