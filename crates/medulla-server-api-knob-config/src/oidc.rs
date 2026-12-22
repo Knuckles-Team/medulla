@@ -50,6 +50,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
+use std::time::{Duration, Instant};
 
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::JwkSet;
@@ -190,6 +191,45 @@ fn refusal_reason(kind: &ErrorKind) -> &'static str {
     }
 }
 
+/// An unknown key id asks the provider for its keys at most once in this time. The key id comes
+/// from the caller before anything is verified.
+const KEY_FETCH_INTERVAL: Duration = Duration::from_secs(10);
+/// A refusal reason is logged at most once in this time and surface, so a caller can not fill the log.
+const REFUSAL_LOG_INTERVAL: Duration = Duration::from_secs(60);
+
+/// What a validator remembers to limit key fetches and log lines.
+#[derive(Default)]
+struct Limits {
+    key_fetch: parking_lot::Mutex<Option<Instant>>,
+    /// Per reason, when it was logged and how many refusals were left out since.
+    refusals: parking_lot::Mutex<HashMap<&'static str, (Instant, u64)>>,
+}
+
+impl Limits {
+    /// Whether the keys may be fetched at `now`; the caller that gets `true` fetches.
+    fn may_fetch_keys(&self, now: Instant) -> bool {
+        let mut last = self.key_fetch.lock();
+        let due = last.is_none_or(|at| now.duration_since(at) >= KEY_FETCH_INTERVAL);
+        if due {
+            *last = Some(now);
+        }
+        due
+    }
+
+    /// The number of refusals left out before this one if it is to be logged, else `None`.
+    fn refusal_to_log(&self, reason: &'static str, now: Instant) -> Option<u64> {
+        let mut refusals = self.refusals.lock();
+        if let Some((logged, left_out)) = refusals.get_mut(reason) {
+            if now.duration_since(*logged) < REFUSAL_LOG_INTERVAL {
+                *left_out += 1;
+                return None;
+            }
+        }
+        let before = refusals.insert(reason, (now, 0));
+        Some(before.map_or(0, |(_, left_out)| left_out))
+    }
+}
+
 fn env_first(names: &[&str]) -> Option<String> {
     names.iter().find_map(|n| {
         std::env::var(n)
@@ -322,6 +362,7 @@ pub struct JwtValidator {
     /// Unix seconds after which a rotated-out signing key stops authorizing
     /// (MEDULLA-IDENTITY-R001). `None` retires a rotated key immediately.
     overlap_until: Option<u64>,
+    limits: Limits,
 }
 
 impl std::fmt::Debug for JwtValidator {
@@ -573,6 +614,7 @@ impl JwtValidator {
             keys: RwLock::new(HashMap::new()),
             retired: RwLock::new(HashMap::new()),
             overlap_until: None,
+            limits: Limits::default(),
         };
         // Prime the key cache once; a failure here is non-fatal (validate()
         // re-fetches on demand) but we log it so a misconfigured JWKS URL is
@@ -618,6 +660,7 @@ impl JwtValidator {
             keys: RwLock::new(keys),
             retired: RwLock::new(HashMap::new()),
             overlap_until,
+            limits: Limits::default(),
         }
     }
 
@@ -714,16 +757,20 @@ impl JwtValidator {
     /// `now` (unix seconds) is the clock a rotated-out key's overlap window
     /// is checked against (MEDULLA-IDENTITY-R001).
     fn decode_with_at<T: serde::de::DeserializeOwned>(&self, token: &str, now: u64) -> Option<T> {
-        let header = decode_header(token).ok()?;
+        let Ok(header) = decode_header(token) else {
+            return self.refused("the token is malformed");
+        };
         // Only RSA-signed tokens (Keycloak's RS256 family); never `none`/HMAC —
         // an attacker must not be able to downgrade the algorithm.
         if !matches!(
             header.alg,
             Algorithm::RS256 | Algorithm::RS384 | Algorithm::RS512
         ) {
-            return None;
+            return self.refused("the signing algorithm is not accepted");
         }
-        let kid = header.kid?;
+        let Some(kid) = header.kid else {
+            return self.refused("the token names no signing key");
+        };
 
         let mut validation = Validation::new(header.alg);
         validation.set_issuer(&[&self.issuer]);
@@ -733,15 +780,7 @@ impl JwtValidator {
         validation.validate_nbf = true;
         let checked = |key: &DecodingKey| match decode::<T>(token, key, &validation) {
             Ok(data) => Some(data.claims),
-            Err(error) => {
-                tracing::warn!(
-                    reason = refusal_reason(error.kind()),
-                    expected_issuer = %self.issuer,
-                    expected_audience = %self.audience,
-                    "identity token refused"
-                );
-                None
-            }
+            Err(error) => self.refused(refusal_reason(error.kind())),
         };
 
         // Fast path: kid already cached.
@@ -757,17 +796,33 @@ impl JwtValidator {
         if let Some(key) = self.retired.read().ok()?.get(&kid) {
             let inside_window = self.overlap_until.map(|until| now < until).unwrap_or(false);
             if !inside_window {
-                return None;
+                return self.refused("the signing key is retired");
             }
             return checked(key);
         }
         // kid miss ⇒ a possible signing-key rotation: re-fetch once, then retry.
-        if self.refresh().is_err() {
-            return None;
+        if self.limits.may_fetch_keys(Instant::now()) && self.refresh().is_err() {
+            return self.refused("the provider's signing keys can not be read");
         }
         let guard = self.keys.read().ok()?;
-        let key = guard.get(&kid)?;
-        checked(key)
+        match guard.get(&kid) {
+            Some(key) => checked(key),
+            None => self.refused("the signing key is unknown"),
+        }
+    }
+
+    /// Refuse a token for `reason`, a fixed text that carries nothing of the token.
+    fn refused<T>(&self, reason: &'static str) -> Option<T> {
+        if let Some(left_out) = self.limits.refusal_to_log(reason, Instant::now()) {
+            tracing::warn!(
+                reason,
+                left_out,
+                expected_issuer = %self.issuer,
+                expected_audience = %self.audience,
+                "identity token refused"
+            );
+        }
+        None
     }
 
     /// [`decode_with_at`](Self::decode_with_at) on the deployment's own clock.
@@ -1069,6 +1124,56 @@ pub mod tests {
         );
         let misshapen = claims_with("sub", Some(serde_json::json!({"private": "value"})));
         assert_eq!(reason(&misshapen), "the token is malformed");
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn refusals_do_not_fill_the_log() {
+        let limits = Limits::default();
+        let start = Instant::now();
+        let later = |seconds| start + Duration::from_secs(seconds);
+        assert_eq!(limits.refusal_to_log("one", start), Some(0));
+        assert_eq!(limits.refusal_to_log("one", later(1)), None);
+        assert_eq!(limits.refusal_to_log("one", later(59)), None);
+        assert_eq!(limits.refusal_to_log("other", later(59)), Some(0));
+        assert_eq!(limits.refusal_to_log("one", later(60)), Some(2));
+        assert_eq!(limits.refusal_to_log("one", later(61)), None);
+        assert_eq!(limits.refusal_to_log("one", later(120)), Some(1));
+    }
+
+    // spec: MEDULLA-IDENTITY-R001.1
+    #[test]
+    fn unknown_key_ids_ask_the_provider_once_per_interval() {
+        use std::io::{Read, Write};
+        let provider = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the provider");
+        let address = provider.local_addr().expect("provider address");
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = asked.clone();
+        std::thread::spawn(move || {
+            for mut connection in provider.incoming().flatten() {
+                seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = connection.read(&mut [0; 4096]);
+                let _ = connection.write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        let mut guard = validator();
+        guard.jwks_url = format!("http://{address}/keys");
+        for key in ["unknown-1", "unknown-2", "unknown-3"] {
+            assert!(!guard.validate(&sign(key, &base_claims())));
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(
+            guard.validate(&sign(KID, &base_claims())),
+            "a known key needs no fetch"
+        );
+
+        let start = Instant::now();
+        let limits = Limits::default();
+        assert!(limits.may_fetch_keys(start));
+        assert!(!limits.may_fetch_keys(start + Duration::from_secs(9)));
+        assert!(limits.may_fetch_keys(start + Duration::from_secs(10)));
     }
 
     #[test]

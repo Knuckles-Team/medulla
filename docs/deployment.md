@@ -330,7 +330,9 @@ boot failure, not a degraded or partially-open service.
   audience (`aud`) matching `MEDULLA_OIDC_JWT_AUDIENCE` — in Keycloak terms, either
   the client id itself or a configured audience mapper/scope that stamps that value into `aud`.
   A token without `aud`, `iss` or `exp` is refused, on the native protocol and on every HTTP
-  surface. The log line `identity token refused` names the reason and the expected audience.
+  surface. The log line `identity token refused` names the reason and the expected audience, at
+  most once a minute for each surface and reason. After a change of the provider's signing key the
+  new key is fetched at the first token that names it, at most once in 10 seconds.
 - For each surface: if its own key URL or issuer is set, its issuer and its audience must not be
   empty. Otherwise the server does not start, and the message names the setting.
 - The realm's JWKS reachable (network-wise, from every `medulla` node) at
