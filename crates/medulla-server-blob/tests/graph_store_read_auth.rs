@@ -117,3 +117,59 @@ async fn an_authorised_get_returns_the_graph_and_an_unauthorised_one_refuses() {
             .await;
     assert_eq!(none.0, "403 Forbidden");
 }
+
+/// A graph an import is still writing answers over HTTP as one that does not exist, on both
+/// routes, and with every row once the import is over.
+// spec: MEDULLA-FEDERATED-QUERY-R740.7
+#[tokio::test]
+async fn a_graph_under_import_answers_like_a_missing_one() {
+    const MISSING: &str = "https://example.test/missing";
+    let state = state_with_graph().await;
+    let bearer = Some(BearerCredential::Static(TOKEN.to_string()));
+    let header = format!("Bearer {TOKEN}");
+    let read = |method: &str, target: String| {
+        let mut request = get(method, Some(&header), &[]);
+        request.target = target;
+        let (state, bearer) = (state.clone(), bearer.clone());
+        async move { medulla_server_blob::sparql_http::handle(&state, &bearer, request).await }
+    };
+    let encoded = |name: &str| {
+        name.replace('%', "%25")
+            .replace(':', "%3A")
+            .replace('/', "%2F")
+            .replace('#', "%23")
+    };
+    let store = |name: &str| format!("/rdf-graphs/{}", encoded(name));
+    let query = |name: &str| {
+        let graph = encoded(name);
+        format!("/sparql?query=ASK%20%7B%20GRAPH%20%3C{graph}%3E%20%7B%20?s%20?p%20?o%20%7D%20%7D")
+    };
+    let mark = |import: Option<&str>| {
+        let (state, import) = (state.clone(), import.map(str::to_string));
+        async move { state.write().await.registry.set_importing(GRAPH, import) }
+    };
+
+    let open = read("GET", store(GRAPH)).await;
+    assert_eq!(open.0, "200 OK", "{}", open.2);
+    let asked = read("GET", query(GRAPH)).await;
+    assert_eq!(asked.0, "200 OK", "{}", asked.2);
+    assert!(asked.2.contains("true"), "{}", asked.2);
+
+    mark(Some("import-a")).await;
+    for method in ["GET", "HEAD"] {
+        let (status, kind, body) = read(method, store(GRAPH)).await;
+        let missing = read(method, store(MISSING)).await;
+        assert_eq!(status, "404 Not Found", "{method}: {body}");
+        assert_eq!((status, kind, body.replace(GRAPH, MISSING)), missing);
+    }
+    let (status, kind, body) = read("GET", query(GRAPH)).await;
+    assert!(!body.contains("true"), "{body}");
+    assert_eq!(
+        (status, kind, body.replace(GRAPH, MISSING)),
+        read("GET", query(MISSING)).await
+    );
+
+    mark(None).await;
+    assert_eq!(read("GET", store(GRAPH)).await, open);
+    assert_eq!(read("GET", query(GRAPH)).await, asked);
+}
