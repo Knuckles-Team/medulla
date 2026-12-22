@@ -168,8 +168,12 @@ fn search(
     tenant: &str,
     request: wire::EdgeSearchRequest,
 ) -> Result<EdgeSearchView, String> {
-    let index = edge_index(ctx.core, &request.index)
-        .ok_or_else(|| format!("edge index `{}` does not exist", request.index))?;
+    let index = edge_index(ctx.core, &request.index).ok_or_else(|| {
+        format!(
+            "EDGE_INDEX_NOT_FOUND: edge index `{}` does not exist",
+            request.index
+        )
+    })?;
     let version = ctx.core.version();
     let mut view = ctx.core.analysis_snapshot();
     authority.filter_view(&mut view);

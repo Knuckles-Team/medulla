@@ -1,6 +1,7 @@
 use super::*;
 use super::{input::*, writeback::*};
 use medulla_mining::mining::{anomaly, classify, cluster, reduce};
+use medulla_protocol_types_result_contract::error_registry::classify_refusal;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::wire::FittedClassifier;
 use medulla_result_types::{
@@ -455,7 +456,7 @@ pub(super) fn handle_classify_fit(
         Err(e) => return Response::err(req_id, e),
     };
     if let Err(e) = validate_matrix(&rows) {
-        return Response::err(req_id, e);
+        return Response::err(req_id, classify_refusal("INVALID_ARGUMENT", "", &e));
     }
     let algo = classify_algo(algorithm, k, alpha, lr, epochs, l2, c);
     match classify::fit(&rows, &y, algo) {
@@ -468,7 +469,7 @@ pub(super) fn handle_classify_fit(
                 n_samples: rows.len(),
             }),
         ),
-        Err(e) => Response::err(req_id, e),
+        Err(e) => Response::err(req_id, classify_refusal("INVALID_ARGUMENT", "", &e)),
     }
 }
 

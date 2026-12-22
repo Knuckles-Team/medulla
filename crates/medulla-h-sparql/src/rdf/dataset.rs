@@ -114,7 +114,8 @@ async fn resolve_dataset_with(
     if uris.default.is_empty() && uris.named.is_empty() && !mentions_dataset(query) {
         return Ok(None);
     }
-    let clauses = query_graph_names(query).map_err(|error| format!("SPARQL error: {error}"))?;
+    let clauses = query_graph_names(query)
+        .map_err(|error| format!("INVALID_ARGUMENT: SPARQL error: {error}"))?;
     let names = DatasetNames::of(uris, &clauses);
     if names.is_empty() {
         return Ok(None);

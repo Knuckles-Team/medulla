@@ -561,7 +561,8 @@ async fn evaluate_sparql(
             &proj,
             mode,
             (max_solutions, graph_media_type),
-        )?;
+        )
+        .map_err(|msg| unparsed_query_refusal(&query).unwrap_or(msg))?;
         if let Some(gate) = &shapes {
             // MEDULLA-FEDERATED-QUERY-R746.3: the shape policies judge a row against the
             // merged view of the default graph and every named graph, so a row that came
@@ -603,6 +604,14 @@ async fn evaluate_sparql(
         Ok(Err(msg)) => Response::err(req_id, sparql_refusal(msg)),
         Err(resp) => resp,
     }
+}
+
+/// The refusal of a query text that does not parse: the caller's argument, with the parser's
+/// position (MEDULLA-IDENTITY-R779). `None` for a text that parses.
+pub(super) fn unparsed_query_refusal(query: &str) -> Option<String> {
+    medulla_rdf::sparql::parse_query(query)
+        .err()
+        .map(|error| format!("INVALID_ARGUMENT: SPARQL error: {error}"))
 }
 
 /// A coded refusal raised inside evaluation (`CODE: detail`, e.g. the GeoSPARQL

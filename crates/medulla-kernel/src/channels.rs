@@ -119,7 +119,7 @@ impl ChannelManager {
         if authorized {
             Ok(())
         } else {
-            Err("Channel not found or access denied".to_string())
+            Err("CHANNEL_NOT_FOUND: no such channel for this caller".to_string())
         }
     }
 
@@ -131,7 +131,7 @@ impl ChannelManager {
         {
             Ok(())
         } else {
-            Err("Channel not found or access denied".to_string())
+            Err("CHANNEL_NOT_FOUND: no such channel for this caller".to_string())
         }
     }
 
@@ -147,7 +147,7 @@ impl ChannelManager {
         if authorized {
             Ok(())
         } else {
-            Err("Channel not found or access denied".to_string())
+            Err("CHANNEL_NOT_FOUND: no such channel for this caller".to_string())
         }
     }
 

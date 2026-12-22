@@ -154,10 +154,7 @@ pub async fn preflight_open_txn_authority(
         let txn = entry.value().lock();
         if txn.tenant_scope != authority.tenant_scope() || txn.agent != authority.owner_scope() {
             medulla_kernel::metrics::process().access_denied();
-            return Err(Response::err(
-                req_id,
-                "ACCESS_DENIED: transaction is not owned by caller",
-            ));
+            return Err(Response::err(req_id, TRANSACTION_NOT_OF_CALLER));
         }
     }
     Ok(())
