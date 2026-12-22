@@ -850,6 +850,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
   media records that an earlier version wrote without the key was "not found" after a restart; it
   opens again, with its media records.
+- **The server refuses node and edge properties that it could not read back.** The write is refused
+  on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**
   They are sealed with a key that comes from this secret, the tenant and the policy version
   (`MEDULLA_POLICY_VERSION`). After a change of one of them the server no longer finds the earlier
