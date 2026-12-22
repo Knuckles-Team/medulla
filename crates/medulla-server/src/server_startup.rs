@@ -731,6 +731,9 @@ fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backen
 /// rather than silently serving from redb.
 #[cfg(all(feature = "redb", not(feature = "object-store")))]
 fn open_configured_object_store() {
+    if let Some(refusal) = unavailable_archive(std::env::var("MEDULLA_ARCHIVE_BACKEND").ok()) {
+        exit_with(format_args!("invalid archive backend: {refusal}"), 1);
+    }
     let setting = std::env::var("MEDULLA_STORAGE_BACKEND").ok();
     match medulla_storage_backend_spec::StorageBackendSpec::from_setting(setting.as_deref()) {
         Ok(medulla_storage_backend_spec::StorageBackendSpec::Local) => {}
@@ -743,6 +746,16 @@ fn open_configured_object_store() {
             1,
         ),
     }
+}
+
+/// Without the `object-store` feature nothing is archived, so a server that is told to archive
+/// refuses to start (MEDULLA-ENGINE-PARITY-R016.1).
+#[cfg(all(feature = "redb", not(feature = "object-store")))]
+fn unavailable_archive(setting: Option<String>) -> Option<&'static str> {
+    setting.filter(|spec| !spec.trim().is_empty()).map(|_| {
+        "MEDULLA_ARCHIVE_BACKEND is set, and this build writes no archive: it needs the \
+         `object-store` feature. Unset the variable to start without an archive"
+    })
 }
 
 /// Log whether the configured SPARQL federation endpoint is reachable.
@@ -1905,6 +1918,19 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
     file.sync_all()?;
     medulla_direct_state::durable_directory::sync_directory(root)?;
     Ok(())
+}
+
+#[cfg(all(test, feature = "redb", not(feature = "object-store")))]
+mod archive_setting_tests {
+    use super::unavailable_archive;
+
+    #[test]
+    fn a_build_without_the_archiver_refuses_an_archive_setting() {
+        assert!(unavailable_archive(None).is_none());
+        assert!(unavailable_archive(Some(" ".to_string())).is_none());
+        let refusal = unavailable_archive(Some("{}".to_string())).expect("a set archive refuses");
+        assert!(refusal.contains("MEDULLA_ARCHIVE_BACKEND"));
+    }
 }
 
 #[cfg(test)]

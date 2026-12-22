@@ -568,7 +568,7 @@ eng.add_node("my_graph", "n1", br#"{"label":"Doc"}"#.to_vec())?;
 
 See the [capability matrix](../capabilities.md) for the operation-by-operation truth per
 surface and the [operations runbook](../operations/runbook.md) for the full env-var catalog,
-tiers, backup/PITR, and RBAC.
+tiers, backup and restore, and RBAC.
 
 ---
 *CONCEPT:MEDULLA-KG.ontology.comprehensive-interface-operations-documentation — complete interface + operations documentation.*

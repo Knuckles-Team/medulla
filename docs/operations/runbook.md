@@ -1,7 +1,7 @@
 # Operations runbook
 
 Everything an operator needs to run Medulla as a durable database: the deployment
-tiers, the full env-var catalog for every listener and knob, backup / point-in-time recovery,
+tiers, the full env-var catalog for every listener and knob, backup and restore,
 RBAC, encryption-at-rest, and how to turn each modality on. For the per-client connect recipes
 see [`interfaces/connecting.md`](../interfaces/connecting.md); for the storage internals see
 the [architecture](../architecture/engine.md) pages.
@@ -112,7 +112,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_TENANT_CATALOG` | `1` creates the tenant catalog `catalog.redb`, which online moves of graphs need. An existing file is used without this setting. |
 | `GRAPH_SERVICE_DECAY_HALF_LIFE` / `…_DECAY_FLOOR` / `…_DECAY_INTERVAL` | Ebbinghaus fact-decay (agent memory). |
 
-## 4. Backup, restore & PITR (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
+## 4. Backup and restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
 
 The redb-authoritative store supports **online** consistent format-v4 backups without
 a global stop-the-world. Each attempt brackets the per-shard MVCC copies with
@@ -341,8 +341,9 @@ the restore brings its own copy of each store to the current layout and only rea
 The copy is made in the target directory, which needs the room for it.
 A refused restore prints its reason and leaves no store file. After a restore that was killed, run
 the same command again; until then the server refuses to start on the directory with
-`RESTORE_INCOMPLETE` and names the command. A restore to a point in time is complete only after the
-replay of the archive, so a kill in the replay has the same result.
+`RESTORE_INCOMPLETE` and names the command. In a build with the `object-store` feature, a restore to a
+point in time is complete only after the replay of the archive, so a kill in the replay has the same
+result.
 
 A restore carries every table of every graph, the read-audit chains and the observer logs. Before it
 reports success it compares the number and the content of the rows of every table in the new files
@@ -361,9 +362,9 @@ cross-shard decisions or the other stores.
 
 The wire request always states `target_shards`; restoring at the bundle's own K is a
 1:1 verbatim row import, while a different K re-shards on
-restore (MEDULLA-030 routing). **PITR**: the backup is the base image; replay the durable change
-ledger forward to a target instant on top of a restored bundle. Both halves (backup +
-restore) ship here; the forward-replay driver rides that ledger.
+restore (MEDULLA-030 routing). A restore ends at the state of the bundle. Only a build with the `object-store` feature archives later
+commits and can go on to a named point; see
+[Recovery to an earlier point](../deployment.md#recovery-to-an-earlier-point).
 
 Non-redb builds return a clean "not available" error for `Backup`/`Restore` (no panic).
 
@@ -483,8 +484,8 @@ DR rules:
   is absent.  Restoring without a key is allowed only as a staged offline copy; the
   engine must still receive the original key before serving encrypted data.
 - A different shard count preserves the same binding on every destination shard;
-  a shard migration is not a re-encryption operation.  PITR replays the ledger on
-  top of a restored bundle only after the key reference check succeeds.
+  a shard migration is not a re-encryption operation.  A replay of
+  archived commits starts only after the key reference check succeeds.
 - Diagnostics expose environment variable names and bounded key IDs/versions only;
   raw secrets, ciphertext, graph content, and host paths are never logged or put in
   manifests.
@@ -533,7 +534,7 @@ is mandatory for any served binary. Startup fails if it is absent.
 - **Slow queries**: `MEDULLA_SLOW_QUERY_MS`.
 
 !!! note "Deferred — admin console UI (🗺)"
-    Tenant / shard / RBAC / backup-PITR administration is fully driveable over the **APIs + CLI** today
+    Tenant / shard / RBAC / backup administration is fully driveable over the **APIs + CLI** today
     (`Method::Backup`/`Restore`, the RBAC admin surface, `GroupRouter` resharding). A browser **admin
     console** over those APIs is designed but not built. See the [forward roadmap](../roadmap.md).
 
