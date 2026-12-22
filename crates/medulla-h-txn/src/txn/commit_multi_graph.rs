@@ -131,6 +131,14 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
     attempt_nonce: Option<Nonce>,
 ) -> Response {
     let mut slices = Vec::with_capacity(graph_methods.len());
+    let named = graph_methods
+        .iter()
+        .map(|write| write.graph_name.clone())
+        .collect();
+    let _open = match medulla_server_api::api::reentry::open_graphs(state, named).await {
+        Ok(open) => open,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     {
         let current = state.read().await;
         for write in graph_methods {
@@ -181,7 +189,11 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
             continue;
         };
         let current = state.read().await;
-        let Some(entry) = current.registry.get(&slice.graph_name) else {
+        let entry = match current.registry.loaded(&slice.graph_name) {
+            Ok(entry) => entry,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
+        let Some(entry) = entry else {
             continue;
         };
         let actual = entry.core.version();

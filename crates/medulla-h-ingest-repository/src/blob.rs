@@ -46,13 +46,12 @@ const BLOB_COMMIT_ATTEMPTS: u32 = 3;
 /// Build the batch and commit it in the tenant's blob lane, again with a new batch while the
 /// commit lost the version to a writer outside the lane (MEDULLA-DURABLE-KERNEL-R925). The
 /// lane moves into the blocking task, which outlives a cancelled request.
-#[allow(clippy::result_large_err)]
 async fn commit_in_lane<T, C>(
     req_id: u64,
     authority: &CarrierAuthority,
     compile: impl Fn() -> Result<(MutationBatch, u64), String>,
     commit: C,
-) -> Result<Result<T, String>, Response>
+) -> Result<Result<T, String>, Box<Response>>
 where
     T: Send + 'static,
     C: Fn(&MutationBatch, u64) -> Result<T, String> + Send + Sync + 'static,
@@ -66,7 +65,9 @@ where
             Err(error) => return Ok(Err(error)),
         };
         let task = Arc::clone(&commit);
-        let (result, held) = run_blocking(req_id, move || (task(&batch, now), lane)).await?;
+        let (result, held) = run_blocking(req_id, move || (task(&batch, now), lane))
+            .await
+            .map_err(Box::new)?;
         lane = held;
         match result {
             Err(error) if attempt < BLOB_COMMIT_ATTEMPTS && error.contains("WRITE_CONFLICT:") => {
@@ -289,7 +290,7 @@ async fn handle_blob_begin(
     let id = match committed {
         Ok(Ok(id)) => id,
         Ok(Err(error)) => return Ok(Response::err(req_id, error)),
-        Err(response) => return Ok(response),
+        Err(response) => return Ok(*response),
     };
     if let Err(error) = restore_committed_upload(cursors, id) {
         return Ok(Response::err(req_id, error));
@@ -333,7 +334,7 @@ async fn handle_blob_chunk_put(
     let (_digest, count) = match put {
         Ok(Ok(result)) => result,
         Ok(Err(error)) => return Ok(Response::err(req_id, error)),
-        Err(response) => return Ok(response),
+        Err(response) => return Ok(*response),
     };
     Ok(chunk_put_response(cursors, req_id, cursor, count))
 }
@@ -376,7 +377,7 @@ async fn handle_blob_commit(
             ))
         }
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
-        Err(response) => Ok(response),
+        Err(response) => Ok(*response),
     }
 }
 
@@ -557,7 +558,7 @@ where
     match counted {
         Ok(Ok(n)) => Ok(Response::ok(req_id, ResultPayload::scalar::<M>(n))),
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
-        Err(response) => Ok(response),
+        Err(response) => Ok(*response),
     }
 }
 
@@ -612,7 +613,7 @@ async fn handle_media_put(
             ResultPayload::scalar::<results::MediaPut>(digest),
         )),
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
-        Err(response) => Ok(response),
+        Err(response) => Ok(*response),
     }
 }
 
@@ -692,7 +693,7 @@ async fn handle_media_tombstone(
             ResultPayload::scalar::<results::MediaTombstone>(changed),
         )),
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
-        Err(response) => Ok(response),
+        Err(response) => Ok(*response),
     }
 }
 
@@ -734,7 +735,7 @@ async fn handle_blob_gc(
             )),
         )),
         Ok(Err(error)) => Ok(Response::err(req_id, error)),
-        Err(response) => Ok(response),
+        Err(response) => Ok(*response),
     }
 }
 

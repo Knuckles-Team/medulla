@@ -154,6 +154,7 @@ async fn serve_status(
                 if !full {
                     // MEDULLA-CONTRACT-R081.5: the client did not ask for the fields of this
                     // release.
+                    log_left_out_proofs(&status);
                     return Response::ok(req_id, ResultPayload::raw(&StatusForm335::from(&status)));
                 }
                 Response::ok(
@@ -165,6 +166,26 @@ async fn serve_status(
             }
             Err(error) => Response::err(req_id, error),
         }
+    }
+}
+
+/// The form of release 3.3.5 has no warning about a proof, so the log names what it leaves out.
+#[cfg(feature = "redb")]
+fn log_left_out_proofs(status: &medulla_catalog_types::connector_pack::ConnectorPackStatus) {
+    use medulla_catalog_types::connector_pack::PackWarningCode;
+    let unproven = status.warnings.as_slice().iter().filter(|row| {
+        matches!(
+            row.code,
+            PackWarningCode::ProofDigestMismatch | PackWarningCode::ProofNotProven
+        )
+    });
+    let count = unproven.count();
+    if count > 0 {
+        tracing::warn!(
+            connector = status.connector.as_str(),
+            count,
+            "a pack status in the form of 3.3.5 leaves out warnings about unproven payloads"
+        );
     }
 }
 

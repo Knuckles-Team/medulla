@@ -205,7 +205,8 @@ fn memory_estimate_grows_with_nodes_and_shrinks_on_eviction() {
     );
 
     // Evicting half the nodes shrinks it.
-    core.evict_lru(50);
+    let half: Vec<String> = (0..50usize).map(|i| format!("n{i}")).collect();
+    core.evict_resident_nodes(&half);
     let evicted = core.memory_estimate();
     assert!(
         evicted < with_edges,

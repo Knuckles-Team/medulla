@@ -70,11 +70,12 @@ async fn graph_read(
                 .to_string(),
         );
     }
-    let core = {
-        let s = state.read().await;
-        s.registry.get(&graph).map(|e| e.core.clone())
+    let open = match medulla_server_api::api::reentry::open_graphs(state, vec![graph.clone()]).await
+    {
+        Ok(open) => open,
+        Err(refusal) => return ("503 Service Unavailable", "text/plain", refusal),
     };
-    let Some(core) = core else {
+    let Some((_, core)) = open.into_iter().next() else {
         return (
             "404 Not Found",
             "text/plain",

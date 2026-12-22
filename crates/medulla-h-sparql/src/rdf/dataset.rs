@@ -128,9 +128,7 @@ async fn resolve_dataset_with(
             all.len()
         ));
     }
-    for name in &all {
-        medulla_server_api::api::reentry::ensure_graph_resident(state, name).await;
-    }
+    let _open = medulla_server_api::api::reentry::open_graphs(state, all.clone()).await?;
     for _ in 0..attempts {
         if let Some(graphs) = snapshot_once(state, caller, &all, between_collects).await? {
             return Ok(Some(ResolvedDataset { names, graphs }));
@@ -162,7 +160,7 @@ async fn snapshot_once(
     let registry = state.read().await;
     let mut cores = Vec::with_capacity(names.len());
     for name in names {
-        let Some(entry) = registry.registry.get(name) else {
+        let Some(entry) = registry.registry.loaded(name)? else {
             return Err(denied());
         };
         #[cfg(feature = "security")]

@@ -449,7 +449,11 @@ async fn check_sparql_update_graph_access(
 ) -> Result<Vec<String>, Box<Response>> {
     let current = timed_read(coord.state).await;
     for graph in graphs {
-        let Some(entry) = current.registry.get(graph) else {
+        let entry = current
+            .registry
+            .loaded(graph)
+            .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
+        let Some(entry) = entry else {
             continue;
         };
         if let Err(error) = check_graph_access(
@@ -557,7 +561,7 @@ async fn refuse_planned_records(
     let current = timed_read(coord.state).await;
     let absent = medulla_graph_core::graph::GraphCore::new();
     for update in planned {
-        let entry = current.registry.get(&update.graph);
+        let entry = current.registry.loaded(&update.graph)?;
         medulla_kernel::governance_guard::refuse_governance_image(
             entry.as_ref().map_or(&absent, |entry| entry.core.as_ref()),
             &update.after_msgpack,
@@ -582,6 +586,9 @@ async fn build_sparql_update_plan(
     Box<Response>,
 > {
     let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
+    let _open = medulla_server_api::api::reentry::open_graphs(coord.state, graphs.clone())
+        .await
+        .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
     let missing = check_sparql_update_graph_access(coord, &graphs).await?;
     // A `LOAD` is refused with its own code before anything is planned, and before any name is
     // looked up (MEDULLA-FEDERATED-QUERY-R707.7).
@@ -1025,6 +1032,9 @@ async fn take_back_written_graphs(
         .iter()
         .map(|update| update.graph.clone())
         .collect();
+    let _open = medulla_server_api::api::reentry::open_graphs(coord.state, names.clone())
+        .await
+        .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
     sync_projection_to_authority(coord, &names).await?;
     let mut kept = Vec::new();
     for update in &plan.graphs {
@@ -1488,6 +1498,12 @@ pub async fn coordinated_dataset_add_triples(
                 Code::RdfDatasetGraphMismatch.as_str()
             ),
         )
+    };
+    let mut named: Vec<String> = groups.keys().flatten().cloned().collect();
+    named.push(graph.to_string());
+    let _open = match medulla_server_api::api::reentry::open_graphs(state, named).await {
+        Ok(open) => open,
+        Err(refusal) => return Some(Response::err(req_id, refusal)),
     };
     {
         let current = timed_read(state).await;

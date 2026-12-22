@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a graph is in memory whole or not at all
+
+`MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
+memory whole, when it is idle, when room is needed or by `EvictLRU`, and only while nobody uses it
+and the store has every row. The next request opens it again.
+
+- **Before you upgrade:** a graph with more nodes than the setting now needs memory for all of them.
+  Plan for at least 2 GiB per million nodes, more with long properties or vectors. The default of the
+  setting is the number of nodes that fit in half of the reserved memory at 2,048 bytes each.
+- **What you see:** the new gauge `medulla_nodes_over_cap` counts the nodes above the setting, and the
+  server logs one warning. Add memory or divide the data over several graphs.
+- `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
+  and the answer carries the detail `EVICTION_UNCONFIRMED`.
+- A request that names a second graph opens it first. While that graph is still being opened, the
+  request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+
+---
+
 ## Upgrade note (3.3.6): sources that need a setting
 
 ## Not in 3.3.6: a cluster
@@ -44,6 +62,9 @@ they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table
 
 ## Upgrading to 3.3.6: what an older client can and cannot do
 
+The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
+records. They come with the connector's next release.
+
 ### Check these first: three answers change their shape and nothing fails
 
 A 3.3.5 client does not refuse these answers. It hands the object to the program, which
@@ -60,9 +81,6 @@ A request that names `node_ids` also gets a `scope` object in the answer. The 3.
 returns `PageRankView`, `ShortestPathView` and `CommunityDetectionView`.
 
 ### All other changes
-
-The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
-records. They come with the connector's next release.
 
 A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
 them with the name of the field and the advice to upgrade the client. Some answers have changed
@@ -97,7 +115,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
 | `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
 | `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
-| `SourceIngest` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
+| `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
 | `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
 | `FinanceMarket` replay | answer | flip record `status` | `kind` | Read the new name. |
 | `ApproveEntityLink` | answer | `application` is one of a fixed list | any application name | Accept unknown names. |
@@ -143,7 +161,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_transition_control_lease`, `decode_ts_define_series`, `decode_txn_uql`, `decode_uql`,
   `decode_watch`, `send_agent_assemble`, `send_connector_pack_import`, `send_fleet_catalog_list`,
   `send_fleet_catalog_lookup`, `send_graph_schema_classes`, `send_policy_evolution_get`.
-- Only an answer that uses a new option or a new value is refused:
+- Only an answer that uses a new option or a new value is refused: `decode_add_triples`,
   `decode_apply_change_envelope`, `decode_apply_change_envelope_draft`, `decode_decision_eval`,
   `decode_decision_fit`, `decode_foreign_read_open`, `decode_get_current_plan`,
   `decode_get_session_usage`, `decode_identity`, `decode_list_graphs`,
@@ -188,6 +206,29 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - **The rows of media records** (ids that start with `__eg_internal_served_`) are written by media
   calls only, for administrators and `System` too. A graph image that holds such rows is imported
   into a graph without media records; clear the graph first otherwise (MEDULLA-IDENTITY-R760.10).
+
+---
+
+## Changed (3.3.6): a work item belongs to the person who submitted it
+
+- A person reads the work items they submitted in full. Of other people's items in the tenant
+  they see the id, kind, status, version and time; `input_ref` and `metadata` are empty. Only the
+  submitter or an administrator cancels an item.
+- An administrator here is the System role or a stored Admin grant on `__control__` through a role
+  that is no tenant role. A stored Read grant through such a role opens the items for reading
+  only. A grant on all graphs counts too, so give one to no ordinary role.
+- Items submitted before the upgrade have no submitter: only such an administrator, a holder of
+  that Read grant, or the system identity sees them. So let running work finish, or give the right
+  first.
+- A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
+  is refused with `IDEMPOTENCY_CONFLICT`.
+- A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
+  commit is refused when the receipt's properties carry a field that the engine or the row rules
+  own, such as an owner, sharing, markings or `trace_ref`. The references belong in the outcome
+  bundle.
+- A whole graph image (state algorithm `sha256`) is no longer accepted as a write. An old
+  replicated log entry of that form is refused; no write path of this engine commits one
+  (MEDULLA-IDENTITY-R763).
 
 ---
 

@@ -417,7 +417,7 @@ Memory-only removal means no logical node deletion, not that the entire served r
 #### Refusal and evidence limits
 
 Missing persistence, failed presence or a malformed vector must not cause candidate removal.
-False presence entries retain their corresponding nodes.
+One false presence entry keeps the whole graph.
 True presence proves a row exists in that snapshot, not that its content is readable or unchanged.
 Read-through errors currently log a warning and return None at the adapter.
 Capture the backend error separately; that None cannot establish genuine absence.
@@ -429,10 +429,8 @@ Preserve a contradictory interleaving as a failure for a separate runtime change
 #### Existing evidence candidates, not execution receipts
 
 [redb_backend_tests.rs](../../crates/medulla-persistence-tests/src/redb_backend_tests.rs) contains
-`authoritative_eviction_bounds_memory_and_reads_through`,
-`authoritative_eviction_never_drops_undurable_node` and
 `read_through_snapshot_triggers_no_writer_commit`.
-Their source is useful coverage evidence. None ran in this definition batch.
+Its source is useful coverage evidence. It did not run in this definition batch.
 The core seam tests in [graph_tests.rs](../../crates/medulla-graph-core-tests/src/graph_tests.rs) use stub or counting stores.
 They cannot replace real durable, scoped, served or restart evidence.
 R086.9 requires the served entry points and the observations in test-spec.md.

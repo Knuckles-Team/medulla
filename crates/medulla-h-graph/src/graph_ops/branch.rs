@@ -72,6 +72,8 @@ async fn graph_head_and_registry(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
 ) -> Result<(Option<u64>, Arc<BranchRegistry>), String> {
+    let _open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
     let s = state.read().await;
     let head = s.registry.get(graph).map(|entry| entry.core.version());
     Ok((head, shared_branch_registry(&s)?))

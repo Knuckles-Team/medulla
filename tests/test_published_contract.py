@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_published_contract.py"
+pytestmark = pytest.mark.no_engine
 
 
 @pytest.fixture(scope="module")

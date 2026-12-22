@@ -12,6 +12,9 @@
   "CapacityLease.resource_class has the new value build_slot",
   "CapacityLease.transitions is new"
  ],
+ "decode_add_triples": [
+  "LoadReport.removed is new"
+ ],
  "decode_apply_change_envelope": [
   "ChangeEnvelopeApplied.write_conflict is new"
  ],
@@ -80,7 +83,8 @@
   "ClaimWorkItemResult.delegator_id is new",
   "ClaimWorkItemResult.model_digest is new",
   "ClaimWorkItemResult.policy_digest is new",
-  "ClaimWorkItemResult.selected_agent_id is new"
+  "ClaimWorkItemResult.selected_agent_id is new",
+  "ClaimWorkItemResult.submitter is new"
  ],
  "decode_commit_work_item_result": [
   "WorkItemTransition_WorkItemCommitOutcome.outcome is new",
@@ -281,6 +285,7 @@
   "ClaimOpPropose.perspective is new",
   "ClaimOpRecordEvidence.proof is new",
   "ClaimOpRecordEvidence.session_id is new",
+  "ClaimWorkItemRequest.expected_submitter is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook",
   "ConnectorPackIndex.entries is gone",
@@ -400,6 +405,7 @@
   "MemoryChangeBenchmarkRequest.policy can be DecisionPolicyRefChampion",
   "MemoryRewriteProposal.policy_ref can be DecisionPolicyRefChampion",
   "MethodAddTriplesParams.nquads is new",
+  "MethodAddTriplesParams.replace_named is new",
   "MethodAddTriplesParams.trig is new",
   "MethodAgentComponentParams.op can be AgentComponentOpAdmitSkillUpgrade",
   "MethodAgentComponentParams.op can be AgentComponentOpEditSkillSource",
@@ -605,6 +611,7 @@
   "MethodBrokerAckParams.consumer is new",
   "MethodBrokerAckParams.now_ms is new",
   "MethodBrokerAckTagParams.now_ms is new",
+  "MethodCancelWorkItemParams.canceller is new",
   "MethodClaimsParams.op can be ClaimOpProvenClaims",
   "MethodCommunityDetectionParams.node_ids is new",
   "MethodConnectorPackParams.op can be ConnectorPackOpCatalogReconciliationReceipt",
@@ -642,6 +649,8 @@
   "MethodFinanceRecordGetParams.kind has the new value TradingPolicy",
   "MethodFinanceRecordPutParams.kind has the new value TradingPolicy",
   "MethodGetShortestPathParams.node_ids is new",
+  "MethodGetWorkItemParams.include_lease_expiry is new",
+  "MethodGetWorkItemParams.include_submitter is new",
   "MethodIcvConfigureParams.inferences is new",
   "MethodIdentityParams.op can be IdentityOpDelegationRecord",
   "MethodIdentityParams.op can be IdentityOpDelegationRevoke",
@@ -673,6 +682,9 @@
   "MethodIdentityParams.op can be IdentityOpWireLoginGrant",
   "MethodIdentityParams.op can be IdentityOpWireLoginRevoke",
   "MethodIncidentSetStatusParams.status has the new value closed",
+  "MethodListWorkItemsParams.include_lease_expiry is new",
+  "MethodListWorkItemsParams.include_submitter is new",
+  "MethodListWorkItemsParams.submitter is new",
   "MethodMutationOutboxParams.op can be MutationOutboxOpAck",
   "MethodMutationOutboxParams.op can be MutationOutboxOpPull",
   "MethodPageRankParams.node_ids is new",
@@ -1017,6 +1029,7 @@
   "StatisticalInputs.policy can be DecisionPolicyRefChampion",
   "StatisticalOutcomeAbstained.reasons can be AbstainReasonLimitBreach",
   "StatisticalOutcomeAdvisory.ranked_total is new",
+  "SubmitWorkItemRequest.submitter is new",
   "SubmitWorkItemRequest.workflow is new",
   "SyncRequest.admit_receipt_digests is new",
   "SyncRequest.doc_kind is new",
@@ -1069,12 +1082,17 @@
  ],
  "decode_get_run_checkpoint": [
   "WorkItemView.effect_receipt is new",
+  "WorkItemView.lease_expires_at_ms is new",
+  "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
  ],
  "decode_get_run_work_item": [
   "RunCompletionInput.timings is new",
+  "SubmitWorkItemRequest.submitter is new",
   "SubmitWorkItemRequest.workflow is new",
   "WorkItemView.effect_receipt is new",
+  "WorkItemView.lease_expires_at_ms is new",
+  "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
  ],
  "decode_get_session_usage": [
@@ -1089,12 +1107,16 @@
  ],
  "decode_get_work_item": [
   "WorkItemView.effect_receipt is new",
+  "WorkItemView.lease_expires_at_ms is new",
+  "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
  ],
  "decode_get_work_item_outcome": [
   "WorkItemOutcomeView.terminal_event can be TerminalEventReadAvailable",
   "WorkItemOutcomeView.terminal_event can be TerminalEventReadUnavailable",
   "WorkItemView.effect_receipt is new",
+  "WorkItemView.lease_expires_at_ms is new",
+  "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
  ],
  "decode_health": [
@@ -1134,6 +1156,8 @@
  ],
  "decode_list_work_items": [
   "WorkItemView.effect_receipt is new",
+  "WorkItemView.lease_expires_at_ms is new",
+  "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
  ],
  "decode_mine_risk_propagation": [
