@@ -3,10 +3,10 @@
 //!
 //! Moved down from the Method registry crate: the declared result markers and
 //! their visitor machinery (`result_contract`, less the `query` and `storage`
-//! domains, which stay in the registry crate), the storage wire bodies, the wire support types the Method variants name (`support_01`..
-//! `support_04`), the declared error registry, the messaging wire shapes, the
-//! blob modality contract, the shard fan-out report, and the self-contained
-//! change-envelope leaf items.
+//! domains, which stay in the registry crate), the storage wire bodies, the wire
+//! support types the Method variants name (`support_01`..`support_04`), the declared
+//! error registry, the messaging wire shapes, the blob modality contract, the
+//! shard fan-out report, and the self-contained change-envelope leaf items.
 //!
 //! This crate sits below medulla-protocol-types: the origin depends on this
 //! crate, never the other way round. Hard cutover, no re-exports.
@@ -55,7 +55,6 @@ pub mod messaging_wire;
 // the moved partitions reference the registry-side types they carry.
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 8)
 pub mod result_contract;
-#[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 8)
 pub mod storage_wire;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 8)
 pub mod support_01;

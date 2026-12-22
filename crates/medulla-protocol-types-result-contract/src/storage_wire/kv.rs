@@ -47,10 +47,13 @@ pub struct KvCasOutcome {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct KvScanRow {
+    /// The key.
     pub key: String,
+    /// The caller's value bytes, verbatim, as a MessagePack `bin`.
     #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
     #[serde(with = "serde_bytes")]
     pub value: Vec<u8>,
+    /// Commit version of the write that stored `value`.
     pub version: u64,
 }
 
@@ -59,6 +62,7 @@ pub struct KvScanRow {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct KvScanPage {
+    /// The rows of this page.
     pub entries: Vec<KvScanRow>,
     /// Pass back as `cursor` to read the next page; `None` when the prefix is exhausted.
     pub next_cursor: Option<String>,

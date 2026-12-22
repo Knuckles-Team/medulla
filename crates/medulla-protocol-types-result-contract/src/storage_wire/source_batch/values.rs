@@ -6,6 +6,7 @@ use medulla_types_contract::{
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+/// Most dimensions of one embedding.
 pub const MAX_SQL_SOURCE_VECTOR_DIMENSIONS: usize = 4_096;
 
 /// A finite IEEE-754 double. Invalid values cannot enter through deserialization.
@@ -15,6 +16,7 @@ pub const MAX_SQL_SOURCE_VECTOR_DIMENSIONS: usize = 4_096;
 pub struct SqlSourceFloat(f64);
 
 impl SqlSourceFloat {
+    /// Accept `value` if it is finite.
     pub fn new(value: f64) -> Result<Self, String> {
         if !value.is_finite() {
             return Err("SQL source float must be finite".into());
@@ -22,6 +24,7 @@ impl SqlSourceFloat {
         Ok(Self(value))
     }
 
+    /// The value.
     pub fn get(self) -> f64 {
         self.0
     }
@@ -40,6 +43,7 @@ impl<'de> Deserialize<'de> for SqlSourceFloat {
 pub struct SqlSourceVector(BoundedVec<f32, MAX_SQL_SOURCE_VECTOR_DIMENSIONS>);
 
 impl SqlSourceVector {
+    /// Accept a nonempty, bounded embedding of finite values.
     pub fn new(values: Vec<f32>) -> Result<Self, String> {
         Self::checked(BoundedVec::new(values)?)
     }
@@ -51,6 +55,7 @@ impl SqlSourceVector {
         Ok(Self(values))
     }
 
+    /// The values.
     pub fn as_slice(&self) -> &[f32] {
         self.0.as_slice()
     }
@@ -73,12 +78,14 @@ pub struct SqlSourceJson(
 );
 
 impl SqlSourceJson {
+    /// Encode `value` canonically, within the size and depth limits.
     pub fn new(value: Value) -> Result<Self, String> {
         validate_json_depth(&value, 0)?;
         let encoded = bounded_json(&value)?;
         Self::from_bytes(medulla_types_contract::contract::RecordBytes::new(encoded)?)
     }
 
+    /// Parse JSON bytes and store them canonically. Duplicate keys are refused.
     pub fn from_bytes(
         bytes: medulla_types_contract::contract::RecordBytes,
     ) -> Result<Self, String> {
@@ -96,10 +103,12 @@ impl SqlSourceJson {
         )?))
     }
 
+    /// The canonical JSON bytes.
     pub fn canonical_bytes(&self) -> &[u8] {
         self.0.as_slice()
     }
 
+    /// The JSON value.
     pub fn value(&self) -> Result<Value, String> {
         serde_json::from_slice(self.canonical_bytes()).map_err(|error| error.to_string())
     }
@@ -157,6 +166,7 @@ fn canonical_json(value: Value) -> Value {
 pub struct SqlSourceText(String);
 
 impl SqlSourceText {
+    /// Accept `value` within the record byte limit.
     pub fn new(value: String) -> Result<Self, String> {
         if value.len() > MAX_RECORD_BYTES {
             return Err("SQL source text exceeds the record byte limit".into());
@@ -164,6 +174,7 @@ impl SqlSourceText {
         Ok(Self(value))
     }
 
+    /// The text.
     pub fn as_str(&self) -> &str {
         &self.0
     }

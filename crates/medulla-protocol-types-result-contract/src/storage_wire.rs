@@ -4,8 +4,10 @@
 //! They live here, at the bottom of the crate DAG, so the result contract
 //! (`result_contract::storage`) can name the exact body a handler encodes.
 
+/// Result bodies of the namespaced key-value surface.
 pub mod kv;
 pub use kv::{KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvScanRow, KvWriteReceipt};
+/// The SQL source-ingestion batch and its result.
 pub mod source_batch;
 pub use source_batch::{
     SqlSourceBatch, SqlSourceBatchDigests, SqlSourceBatchRequest, SqlSourceBatchResult,
@@ -23,18 +25,31 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct RecoveryStoreCounts {
+    /// Store identity roots: one per file.
     pub store_roots: u64,
+    /// Scopes bound to this file.
     pub scope_bindings: u64,
+    /// Mutation batches, prepared and committed.
     pub batches: u64,
+    /// Batches still prepared.
     pub prepared: u64,
+    /// Committed batches.
     pub committed: u64,
+    /// Recorded maintenance claims.
     pub maintenance_claims: u64,
+    /// Scope version rows.
     pub versions: u64,
+    /// Scope fence rows.
     pub fences: u64,
+    /// Outbox events.
     pub outbox: u64,
+    /// Encrypted private payloads, each authenticated.
     pub encrypted_private_payloads: u64,
+    /// Request nonces kept against a replay.
     pub replay_nonces: u64,
+    /// Request operations kept against a replay.
     pub replay_operations: u64,
+    /// Maintenance-class batches.
     pub maintenance: u64,
 }
 
@@ -72,18 +87,31 @@ pub struct RestoreReceipt {
     pub stage_ref: String,
     /// Shard count the persist dir was rebuilt at.
     pub restored_shards: usize,
+    /// Distinct graphs imported.
     pub graphs: usize,
+    /// Node rows imported.
     pub nodes: u64,
+    /// Edge rows imported.
     pub edges: u64,
+    /// Rows of the graphs' own operation ledgers imported.
     pub ledger: u64,
+    /// Semantic-store rows imported.
     pub semantic: u64,
+    /// Audit-chain rows imported, verbatim.
     pub audit: u64,
+    /// Change-envelope and mutation-kernel ledger rows imported.
     pub auxiliary: u64,
+    /// File-wide rows imported, which belong to no single graph.
     pub global: u64,
+    /// In-doubt cross-shard participant prepare records carried.
     pub xshard_prepares: u64,
+    /// Retained cross-shard coordinator decisions carried.
     pub xshard_decisions: u64,
+    /// Admin coordinator batches carried.
     pub admin_batches: u64,
+    /// Admin coordinator parents still prepared.
     pub prepared_parents: u64,
+    /// Encrypted staged recovery plans carried.
     pub encrypted_recovery_plans: u64,
 }
 
@@ -91,7 +119,9 @@ pub struct RestoreReceipt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqliteTableRows {
+    /// The user table.
     pub table: String,
+    /// Rows transferred.
     pub rows: u64,
 }
 
@@ -99,6 +129,7 @@ pub struct SqliteTableRows {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum SqliteImportSource {
+    /// A SQLite `.db` file.
     #[serde(rename = "sqlite")]
     Sqlite,
 }
@@ -108,7 +139,9 @@ pub enum SqliteImportSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqliteImportReport {
+    /// Where the tables came from.
     pub source: SqliteImportSource,
+    /// Rows imported, per table.
     pub imported_tables: Vec<SqliteTableRows>,
 }
 
@@ -117,6 +150,7 @@ pub struct SqliteImportReport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum SqliteExportDestination {
+    /// The configured private transfer root.
     #[serde(rename = "transfer-root")]
     TransferRoot,
 }
@@ -125,6 +159,8 @@ pub enum SqliteExportDestination {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqliteExportReport {
+    /// Where the file was published.
     pub destination: SqliteExportDestination,
+    /// Rows exported, per table.
     pub exported_tables: Vec<SqliteTableRows>,
 }

@@ -16,8 +16,11 @@ pub use values::{
     SqlSourceFloat, SqlSourceJson, SqlSourceText, SqlSourceVector, MAX_SQL_SOURCE_VECTOR_DIMENSIONS,
 };
 
+/// Most rows in one batch.
 pub const MAX_SQL_SOURCE_ROWS: usize = 1_024;
+/// Most columns in one batch.
 pub const MAX_SQL_SOURCE_COLUMNS: usize = 256;
+/// Most encoded bytes of one batch.
 pub const MAX_SQL_SOURCE_BATCH_BYTES: usize =
     medulla_types_contract::contract::MAX_MUTATION_ENVELOPE_BYTES;
 
@@ -32,19 +35,29 @@ pub const MAX_SQL_SOURCE_BATCH_BYTES: usize =
 )]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum SqlSourceCell {
+    /// SQL NULL.
     Null,
+    /// A 64-bit integer.
     Int(i64),
+    /// A finite double.
     FiniteFloat(SqlSourceFloat),
+    /// Text.
     Text(SqlSourceText),
+    /// A boolean.
     Bool(bool),
     /// Microseconds since Unix epoch, matching the native SQL cell convention.
     Timestamp(i64),
+    /// Raw bytes.
     Bytes(#[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))] RecordBytes),
+    /// JSON data.
     Json(SqlSourceJson),
+    /// An embedding of finite values.
     FiniteVector(SqlSourceVector),
 }
 
+/// One row, with a cell for each column.
 pub type SqlSourceRow = BoundedVec<SqlSourceCell, MAX_SQL_SOURCE_COLUMNS>;
+/// The rows of one batch.
 pub type SqlSourceRows = BoundedVec<SqlSourceRow, MAX_SQL_SOURCE_ROWS>;
 
 /// Bounded source identity content. Metadata must be a JSON object and must not
@@ -54,8 +67,11 @@ pub type SqlSourceRows = BoundedVec<SqlSourceRow, MAX_SQL_SOURCE_ROWS>;
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceDescriptor {
+    /// The system the data comes from.
     pub provider: ResourceId,
+    /// The dataset within that system.
     pub dataset: ResourceId,
+    /// Further identity content, a JSON object.
     pub metadata: SqlSourceJson,
 }
 
@@ -65,7 +81,9 @@ pub struct SqlSourceDescriptor {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceMappingDescriptor {
+    /// The format of `content`.
     pub format: ResourceId,
+    /// The mapping itself. Never empty.
     #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
     pub content: RecordBytes,
 }
@@ -76,17 +94,27 @@ pub struct SqlSourceMappingDescriptor {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceBatch {
+    /// The source this batch belongs to.
     pub source: ResourceId,
     /// Empty names the provider's unpartitioned stream. Tokens are preserved.
     pub partition: SqlSourceText,
+    /// The source position this batch reaches.
     pub position: CursorPosition,
+    /// The position the source must hold before this batch; `None` for its first.
     pub expected_previous: Option<CursorPosition>,
+    /// The identity of the source.
     pub source_descriptor: SqlSourceDescriptor,
+    /// The mapping that produced the rows.
     pub mapping_descriptor: SqlSourceMappingDescriptor,
+    /// The table the rows go to.
     pub table: ResourceId,
+    /// The columns of every row, in cell order. Distinct.
     pub columns: BoundedVec<ResourceId, MAX_SQL_SOURCE_COLUMNS>,
+    /// The rows. Never empty.
     pub rows: SqlSourceRows,
+    /// The table schema version the rows were built for.
     pub expected_schema_version: u64,
+    /// The digest of that table schema.
     pub expected_schema_digest: Digest256,
 }
 
@@ -100,11 +128,13 @@ pub struct SqlSourceBatch {
 pub struct SqlSourceBatchRequest(SqlSourceBatch);
 
 impl SqlSourceBatchRequest {
+    /// Check `batch`; an error names the first rule it breaks.
     pub fn new(batch: SqlSourceBatch) -> Result<Self, String> {
         validate_batch(&batch)?;
         Ok(Self(batch))
     }
 
+    /// The checked batch.
     pub fn as_batch(&self) -> &SqlSourceBatch {
         &self.0
     }
@@ -115,6 +145,7 @@ impl SqlSourceBatchRequest {
         values::bounded_msgpack(&self.0, MAX_SQL_SOURCE_BATCH_BYTES)
     }
 
+    /// The digests of the source, the mapping and the whole batch.
     pub fn canonical_digests(&self) -> Result<SqlSourceBatchDigests, String> {
         let source =
             values::bounded_msgpack(&self.0.source_descriptor, MAX_SQL_SOURCE_BATCH_BYTES)?;
@@ -137,12 +168,16 @@ impl<'de> Deserialize<'de> for SqlSourceBatchRequest {
     }
 }
 
+/// The content digests of one batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceBatchDigests {
+    /// Digest of the source descriptor.
     pub source_digest: Digest256,
+    /// Digest of the mapping descriptor.
     pub mapping_digest: Digest256,
+    /// Digest of the whole batch.
     pub batch_digest: Digest256,
 }
 
@@ -153,10 +188,15 @@ pub struct SqlSourceBatchDigests {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceBatchResult {
+    /// The digests of the accepted batch.
     pub canonical_digests: SqlSourceBatchDigests,
+    /// The source position now stored.
     pub accepted_position: CursorPosition,
+    /// Rows written.
     pub affected_count: u64,
+    /// The SQL source epoch this batch committed as.
     pub committed_source_epoch: NonZeroU64,
+    /// Digest of the source authority the batch was accepted under.
     pub authority_digest: Digest256,
 }
 
