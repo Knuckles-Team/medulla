@@ -29,7 +29,8 @@ and the store has every row. The next request opens it again.
 - A call on a graph that is not in memory opens it and waits up to 5 seconds for it. Only a graph
   that needs longer is refused with `PARTIAL_MATERIALIZATION`; the detail then carries
   `retry_after_ms`. At most a quarter of the in-flight slots wait at the same time; further calls get
-  the code at once.
+  the code at once. So do the commit of a transaction and calls over HTTP or another wire protocol.
+- A caller without access to a graph is refused with `ACCESS_DENIED` before the graph is loaded.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
   itself, until its own time limit or for 30 seconds; an earlier client raises the error, and the

@@ -24,6 +24,7 @@ const SECRET: &str = "opening-wait-secret"; // sanitizer:ignore
 const TENANT: &str = "tenant-opening";
 const ROOT: &str = "opening-root";
 const STRANGER: &str = "opening-stranger";
+const UNKNOWN: &str = "opening-unknown";
 const GRAPH: &str = "opening-one";
 const OTHER: &str = "opening-two";
 const ROWS: usize = 12;
@@ -289,10 +290,18 @@ async fn the_wait_ends_with_the_server_a_failed_load_and_a_refused_caller() {
     let start = Instant::now();
     let connection = Connection::new(&state);
 
+    for who in [STRANGER, UNKNOWN] {
+        let response = connection.send(who, GRAPH, node("refused")).await.unwrap();
+        assert_eq!(response.error.as_deref(), Some("ACCESS_DENIED"), "{who}");
+    }
+    let cold = !state.read().await.registry.is_resident(GRAPH);
+    assert!(cold, "a refused call loads nothing");
+
     let stopped = connection.send(ROOT, GRAPH, node("stopped"));
     first_page(&state).await;
     let stranger = connection.send(STRANGER, GRAPH, node("stranger"));
-    assert!(stranger.await.unwrap().error.is_some());
+    let response = stranger.await.unwrap();
+    assert_eq!(response.error.as_deref(), Some("ACCESS_DENIED"));
     assert!(!stopped.is_finished());
     connection.lifecycle.stop();
     assert_still_opening(&stopped.await.unwrap());
@@ -304,7 +313,7 @@ async fn the_wait_ends_with_the_server_a_failed_load_and_a_refused_caller() {
     assert_eq!(response.error.as_deref(), Some("GRAPH_UNREADABLE"));
 
     assert!(start.elapsed() < LONGEST, "no call waited to the end");
-    for id in ["stopped", "stranger", "failed"] {
+    for id in ["stopped", "refused", "stranger", "failed"] {
         assert!(!stored(&state, id).await, "{id}");
     }
 }
