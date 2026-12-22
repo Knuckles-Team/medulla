@@ -760,7 +760,8 @@ async fn admit_record(lease: &MutationOutboxLease, runs: &[BindingRun]) -> Resul
 /// commit in that gap.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_gate {
-    use std::sync::{Mutex, PoisonError};
+    use medulla_kernel::lock_recovery::LockRecovery;
+    use std::sync::Mutex;
     use tokio::sync::oneshot;
 
     type Gate = (oneshot::Sender<()>, oneshot::Receiver<()>);
@@ -771,12 +772,12 @@ pub mod test_gate {
     pub fn hold_next_pass() -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
         let (held, is_held) = oneshot::channel();
         let (go_on, may_go_on) = oneshot::channel();
-        *GATE.lock().unwrap_or_else(PoisonError::into_inner) = Some((held, may_go_on));
+        *GATE.lock_or_panic("semantic pass test gate") = Some((held, may_go_on));
         (is_held, go_on)
     }
 
     pub(super) async fn source_read() {
-        let gate = GATE.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let gate = GATE.lock_or_panic("semantic pass test gate").take();
         if let Some((held, may_go_on)) = gate {
             let _ = held.send(());
             let _ = may_go_on.await;
