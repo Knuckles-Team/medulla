@@ -354,6 +354,53 @@ mod tests {
         );
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R752.3
+    /// A load repeated, a triple repeated inside a load, and a load after an update each leave
+    /// one copy; removing a triple removes every copy an older store holds.
+    #[test]
+    fn a_loaded_graph_is_a_set() {
+        use crate::mapping::{export_triples, load_triples, parse_turtle, IriStore};
+        let body = "@prefix ex: <http://ex/> .
+            @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+            ex:a a ex:C ; ex:p ex:b ; ex:q ex:b ; ex:l \"x\", \"y\" .
+            ex:C rdfs:subClassOf ex:D .";
+        let once = parse_turtle(body).unwrap();
+        let twice: Vec<_> = once.iter().chain(&once).cloned().collect();
+        let load = |core: &GraphCore, triples: &[oxrdf::Triple]| {
+            load_triples(core, &mut IriStore::default(), "g", triples.to_vec()).unwrap();
+            let mut held = export_triples(core, "g").unwrap();
+            held.sort_by_key(ToString::to_string);
+            (core.edge_count(), held)
+        };
+        let core = GraphCore::new();
+        let first = load(&core, &once);
+        assert_eq!((first.0, first.1.len()), (4, 6));
+        assert_eq!(load(&core, &once), first, "a repeated load changes nothing");
+        assert_eq!(
+            load(&GraphCore::new(), &twice),
+            first,
+            "a repeat inside a load"
+        );
+        let updated = GraphCore::new();
+        insert_triples(&updated, &once).unwrap();
+        assert_eq!(load(&updated, &once), first, "a load after an update");
+
+        // A store written before loads were a set.
+        let blob = rmp_serde::to_vec_named(&serde_json::json!({"relationship": "http://ex/p"}));
+        core.add_edge(
+            "<http://ex/a>".into(),
+            "<http://ex/b>".into(),
+            blob.unwrap(),
+        )
+        .unwrap();
+        assert_eq!(core.edge_count(), 5);
+        let relation = parse_turtle("<http://ex/a> <http://ex/p> <http://ex/b> .").unwrap();
+        assert_eq!(remove_triples(&core, &relation), 1);
+        assert_eq!(core.edge_count(), 3, "both copies are gone and ex:q stays");
+        assert_eq!(remove_triples(&core, &once), 5);
+        assert_eq!(core.edge_count(), 0);
+    }
+
     /// SILENT swallows a missing-source: `MOVE SILENT` from a graph that was never written
     /// is a no-op that returns Ok and leaves the destination empty.
     #[test]

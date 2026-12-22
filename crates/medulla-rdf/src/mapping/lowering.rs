@@ -33,12 +33,20 @@ struct LoweredAccum {
     schema_refs: Vec<String>,
 }
 
+/// Whether a graph holds the relation `(subject, predicate, object)`, by canonical node ids.
+type HoldsRelation<'a> = dyn Fn(&str, &str, &str) -> bool + 'a;
+
 /// Lower one triple into `accum`: a literal object merges into (or multivalue-collides
 /// with) the subject's property blob; a resource object becomes an edge, folding
 /// `rdf:type` into the node-label property and flagging TBox schema refs (A18) exactly
 /// as `crate::update::insert_resource_triple` does for the incremental path. Extracted
-/// from [`lower_triples`]'s per-triple loop.
-fn lower_one_triple(triple: &Triple, accum: &mut LoweredAccum) -> Result<(), String> {
+/// from [`lower_triples`]'s per-triple loop. A relation `holds` reports is one the graph
+/// has already: it adds neither an edge nor a schema reference.
+fn lower_one_triple(
+    triple: &Triple,
+    holds: &HoldsRelation<'_>,
+    accum: &mut LoweredAccum,
+) -> Result<(), String> {
     let subject = subject_id(&triple.subject);
     let predicate = triple.predicate.as_str().to_string();
     match &triple.object {
@@ -58,6 +66,7 @@ fn lower_one_triple(triple: &Triple, accum: &mut LoweredAccum) -> Result<(), Str
                 .ok_or_else(|| "RDF resource object has no canonical node id".to_string())?;
             accum.node_props.entry(subject.clone()).or_default();
             accum.node_props.entry(object_id.clone()).or_default();
+            let held = holds(&subject, &predicate, &object_id);
             if predicate == RDF_TYPE {
                 if let Term::NamedNode(node_type) = object {
                     accum
@@ -71,18 +80,20 @@ fn lower_one_triple(triple: &Triple, accum: &mut LoweredAccum) -> Result<(), Str
                     // A18: an explicit `rdf:type owl:Class`/`rdfs:Class`/...
                     // declaration makes the SUBJECT itself schema (TBox) --
                     // see the module-level A18 note above.
-                    if TBOX_TYPE_OBJECTS.contains(&node_type.as_str()) {
+                    if !held && TBOX_TYPE_OBJECTS.contains(&node_type.as_str()) {
                         accum.schema_refs.push(subject.clone());
                     }
                 }
-            } else if TBOX_SCHEMA_PREDICATES.contains(&predicate.as_str()) {
+            } else if !held && TBOX_SCHEMA_PREDICATES.contains(&predicate.as_str()) {
                 // A18: a recognized RDFS/OWL schema predicate names an axiom
                 // ABOUT both endpoints (a class/property reference on each
                 // side), so both are schema -- see the module-level A18 note.
                 accum.schema_refs.push(subject.clone());
                 accum.schema_refs.push(object_id.clone());
             }
-            accum.edges.push((subject, predicate, object_id));
+            if !held {
+                accum.edges.push((subject, predicate, object_id));
+            }
         }
     }
     Ok(())
@@ -140,16 +151,30 @@ fn encode_lowered_edges(
         .collect()
 }
 
-/// Lower RDF triples to deterministic graph rows without mutating a graph.
+/// Lower RDF triples to deterministic graph rows without mutating a graph. A stream is a set:
+/// a triple it repeats is lowered once.
 pub fn lower_triples(
     triples: impl IntoIterator<Item = Triple>,
 ) -> Result<LoweredTripleGraph, String> {
+    lower_new_triples(triples, &|_, _, _| false)
+}
+
+/// [`lower_triples`] without the relations `holds` reports.
+fn lower_new_triples(
+    triples: impl IntoIterator<Item = Triple>,
+    holds: &HoldsRelation<'_>,
+) -> Result<LoweredTripleGraph, String> {
     let mut accum = LoweredAccum::default();
     let mut count = 0usize;
+    let mut seen: std::collections::HashSet<Triple> = std::collections::HashSet::new();
 
     for triple in triples {
         count += 1;
-        lower_one_triple(&triple, &mut accum)?;
+        if seen.contains(&triple) {
+            continue;
+        }
+        lower_one_triple(&triple, holds, &mut accum)?;
+        seen.insert(triple);
     }
 
     merge_multivalue_cells(&mut accum)?;
@@ -258,13 +283,18 @@ pub fn register_named_graph(core: &GraphCore, graph_name: &str) {
 /// Multi-valued literal predicates are preserved losslessly in the authoritative
 /// node blob: the FIRST literal lands at its ordinary predicate key and every
 /// EXTRA literal lands under [`RDF_MULTI_VALUE_KEY`].
+///
+/// An RDF graph is a set (MEDULLA-FEDERATED-QUERY-R752.3): a relation the graph holds, or that
+/// the stream repeats, is stored once.
 pub fn load_triples(
     core: &GraphCore,
     iris: &mut IriStore,
     graph_name: &str,
     triples: impl IntoIterator<Item = Triple>,
 ) -> Result<LoadReport, String> {
-    let lowered = lower_triples(triples)?;
+    let lowered = lower_new_triples(triples, &|source, predicate, target| {
+        core.holds_relationship(source, target, predicate)
+    })?;
     for (id, _) in &lowered.nodes {
         iris.intern(id);
     }

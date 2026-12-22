@@ -442,6 +442,96 @@ fn minus_vs_not_exists_distinction_eg135() {
 
 /// MEDULLA-054: a `FROM <g>` clause scopes the default graph to that graph, so a plain
 /// (non-GRAPH) BGP only sees `g`'s triples — not the whole registered dataset.
+// spec: MEDULLA-FEDERATED-QUERY-R752.3
+/// Two graphs that hold the same relation, or one graph named twice, answer it once.
+#[test]
+fn a_merge_of_graphs_answers_a_shared_relation_once() {
+    let view = |turtle: &str| {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let triples =
+            parse_turtle(&format!("@prefix ex: <http://ex/> . {turtle}")).expect("parses");
+        load_triples(&core, &mut IriStore::default(), "g", triples).expect("loads");
+        core.analysis_snapshot()
+    };
+    let one = view("ex:a a ex:C ; ex:p ex:b ; ex:q ex:b .");
+    let two = view("ex:a a ex:C ; ex:p ex:b ; ex:r ex:b .");
+    let rows = |views: &[&GraphView]| {
+        let merged = merge_views(views.iter().copied());
+        let ds = Dataset::new(&merged, Vec::new());
+        let QueryOutcome::Solutions(r) =
+            query_dataset(&ds, "SELECT * WHERE { ?s ?p ?o }", &Projection::raw()).unwrap()
+        else {
+            panic!()
+        };
+        r.solutions.len()
+    };
+    assert_eq!(rows(&[&one]), 3);
+    assert_eq!(rows(&[&one, &one]), 3);
+    assert_eq!(rows(&[&one, &two]), 4);
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R752.3
+/// A subject that several graphs describe answers with the values of all of them, each once.
+#[test]
+fn a_merge_of_graphs_answers_every_value_of_a_shared_subject() {
+    let view = |turtle: &str| {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let triples =
+            parse_turtle(&format!("@prefix ex: <http://ex/> . {turtle}")).expect("parses");
+        load_triples(&core, &mut IriStore::default(), "g", triples).expect("loads");
+        core.analysis_snapshot()
+    };
+    let own = view("ex:a a ex:C ; ex:l \"one\", \"two\" ; ex:n 1 .");
+    let pack = view("ex:a a ex:D ; ex:l \"two\", \"three\", \"one\"@en ; ex:m \"new\" .");
+    let other_pack = view("ex:a ex:l \"four\" ; ex:m \"new\" .");
+    let values = |views: &[&GraphView], predicate: &str| {
+        let merged = merge_views(views.iter().copied());
+        let ds = Dataset::new(&merged, Vec::new());
+        let query = format!("SELECT ?o WHERE {{ <http://ex/a> <http://ex/{predicate}> ?o }}");
+        let QueryOutcome::Solutions(r) =
+            query_dataset(&ds, &query, &Projection::raw()).unwrap()
+        else {
+            panic!()
+        };
+        let mut found: Vec<String> = r
+            .solutions
+            .iter()
+            .map(|s| s.get("o").unwrap().display_text().to_string())
+            .collect();
+        found.sort();
+        found
+    };
+    // The language-tagged "one" is another value than the plain one.
+    let shared = ["one", "one", "three", "two"];
+    assert_eq!(values(&[&own, &pack], "l"), shared);
+    assert_eq!(values(&[&pack, &own], "l"), shared);
+    assert_eq!(values(&[&own, &pack], "n"), ["1"]);
+    assert_eq!(values(&[&own, &pack], "m"), ["new"]);
+    let all = ["four", "one", "one", "three", "two"];
+    assert_eq!(values(&[&own, &pack, &other_pack, &pack], "l"), all);
+    assert_eq!(values(&[&pack, &other_pack], "l"), ["four", "one", "three", "two"]);
+    assert_eq!(values(&[&pack, &other_pack], "m"), ["new"]);
+}
+
+/// The merged class and the marks of the writer: both classes answer, the marks stay the first.
+#[test]
+fn a_merge_of_graphs_keeps_both_classes_and_the_first_owner() {
+    let view = |class: &str, owner: &str| {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let node = serde_json::json!({"type": class, "_owner_id": owner, "name": owner});
+        core.add_node("n1".to_string(), rmp_serde::to_vec_named(&node).unwrap());
+        core.analysis_snapshot()
+    };
+    let (one, two) = (view("Tool", "a"), view("Service", "b"));
+    let merged = merge_views([&one, &two].into_iter());
+    let node =
+        medulla_types::msgpack::decode_property_value(&merged.node_properties["n1"]).unwrap();
+    assert_eq!(node["_owner_id"], "a");
+    let projection = Projection::from_wire("http://ex/", "");
+    let types = projection.node_type_objects("n1", node.as_object().unwrap());
+    assert_eq!(types.len(), 2, "{types:?}");
+}
+
 #[test]
 fn from_scopes_default_graph() {
     let core_a = medulla_graph_core::graph::GraphCore::new();
