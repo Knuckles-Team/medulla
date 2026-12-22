@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use medulla_graph_core::graph::GraphView;
 use medulla_types::materialization_status_machine::{
@@ -7,6 +7,35 @@ use medulla_types::materialization_status_machine::{
 use medulla_types_contract::transition_refused::TransitionRefused;
 
 use super::{decode, opaque_identity, refused, remove_value, IncrementalReasoningIndex};
+
+/// The edges of a graph grouped by their source, read once for all the nodes to register.
+pub(super) struct OutgoingEdges<'a>(HashMap<&'a str, Vec<(&'a str, &'a [u8])>>);
+
+impl<'a> OutgoingEdges<'a> {
+    /// The edges that leave the nodes `wanted` names. Every parallel edge of a pair is kept: a
+    /// `DERIVED_FROM` may share its pair with a later edge of another relationship.
+    pub(super) fn of(view: &'a GraphView, wanted: impl Fn(&str) -> bool) -> Self {
+        let mut edges: HashMap<&str, Vec<(&str, &[u8])>> = HashMap::new();
+        for ((source, target), versions) in &view.edge_properties {
+            if wanted(source) {
+                edges.entry(source).or_default().extend(
+                    versions
+                        .iter()
+                        .map(|properties| (target.as_str(), properties.as_slice())),
+                );
+            }
+        }
+        Self(edges)
+    }
+
+    fn from(&self, node_id: &str) -> impl Iterator<Item = (String, &'a [u8])> + '_ {
+        self.0
+            .get(node_id)
+            .into_iter()
+            .flatten()
+            .map(|(target, properties)| ((*target).to_string(), *properties))
+    }
+}
 
 impl IncrementalReasoningIndex {
     /// The one writer of a materialization status (MEDULLA-INCREMENTAL-VIEWS-R016.1): `false`
@@ -58,15 +87,16 @@ impl IncrementalReasoningIndex {
 
     /// Refresh one materialization from the complete authoritative graph post-image,
     /// including edge-carried `DERIVED_FROM`/`GENERATED_BY` provenance.
-    pub fn refresh_from_graph_view(
+    pub(super) fn refresh_from_graph_view(
         &mut self,
         view: &GraphView,
+        outgoing: &OutgoingEdges<'_>,
         node_id: &str,
     ) -> Result<(), String> {
         let node_ref = opaque_identity(node_id);
         self.clear_materialization_state(&node_ref);
         if view.node_properties.contains_key(node_id) {
-            self.register_from_graph_view(view, node_id)?;
+            self.register_from_graph_view(view, outgoing, node_id)?;
         }
         Ok(())
     }
@@ -74,28 +104,15 @@ impl IncrementalReasoningIndex {
     pub(super) fn register_from_graph_view(
         &mut self,
         view: &GraphView,
+        outgoing: &OutgoingEdges<'_>,
         node_id: &str,
     ) -> Result<(), String> {
         let node_properties = view
             .node_properties
             .get(node_id)
             .map(|value| value.as_slice());
-        // Yield EVERY parallel entry for each outgoing pair, not just `versions.last()`
-        // — `resolve_provenance` below already scans its whole `outgoing_edges`
-        // iterator filtering by each entry's own `relationship`, so narrowing to one
-        // blob per neighbor here only drops information (a `DERIVED_FROM`/
-        // `GENERATED_BY` edge shadowed by a later, different-relationship edge to the
-        // same target). Mirrors `recompute::register_from_provenance`'s `flat_map`.
-        let outgoing = view
-            .edge_properties
-            .iter()
-            .filter(|((source, _), _)| source == node_id)
-            .flat_map(|((_, target), versions)| {
-                versions
-                    .iter()
-                    .map(move |properties| (target.clone(), properties.as_slice()))
-            });
-        let (dependencies, generator) = crate::resolve_provenance(node_properties, outgoing);
+        let (dependencies, generator) =
+            crate::resolve_provenance(node_properties, outgoing.from(node_id));
         if dependencies.is_empty() && generator.is_none() {
             return Ok(());
         }
