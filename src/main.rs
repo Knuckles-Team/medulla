@@ -629,10 +629,10 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     );
     // From here a teardown that never ends leaves on its own (MEDULLA-DURABLE-KERNEL-R006.7).
     server_startup::spawn_shutdown_watchdog();
-    Ok(server_startup::StoppedEngine {
+    Ok(Some(server_startup::StoppedEngine {
         persist_dir,
         persist_lock,
-    })
+    }))
 }
 
 #[cfg(feature = "security")]
