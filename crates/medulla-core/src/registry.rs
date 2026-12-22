@@ -233,11 +233,15 @@ pub trait GraphMaterializer: Send + Sync {
     /// genuinely fresh graph, or a backend with no lazy-materialize support).
     fn materialize(&self, graph_name: &str) -> Option<GraphMaterial>;
 
-    /// Whether the last fetch for `graph_name` failed although durable rows may exist. `None` of a
-    /// fetch says only that there is no material; this tells a failure from an absent graph.
+    /// Whether a load of `graph_name` failed and none has been complete since. `None` of a fetch
+    /// says only that there is no material; this tells a failure from an absent graph.
     fn load_failed(&self, _graph_name: &str) -> bool {
         false
     }
+
+    /// The graph `graph_name` was deleted: a failed load of it says nothing about a later graph
+    /// of the same name.
+    fn forget_load(&self, _graph_name: &str) {}
 
     /// Fetch ONE bounded page of `graph_name`'s durable material (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open,
     /// DIST-P2-5) — the working-subset counterpart of [`materialize`](Self::materialize)
@@ -461,6 +465,16 @@ impl LazyOpenTicket {
                 .map(|value| value == self.incarnation_id)
                 .unwrap_or(true)
     }
+}
+
+/// The refusal for a graph whose stored rows could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).
+/// It names the graph; the cause is in the server log.
+pub fn unreadable_graph(graph_name: &str) -> String {
+    format!(
+        "{}: the stored rows of graph '{graph_name}' could not be loaded and are kept as they are; \
+         do not delete the graph, a delete removes them; the server log names the cause",
+        medulla_types_contract::contract::ServerErrorCode::GraphUnreadable
+    )
 }
 
 /// Multi-tenant graph registry.
@@ -1449,6 +1463,9 @@ impl GraphRegistry {
             entry.cancellation.store(true, Ordering::Release);
         }
         self.materialization.remove(name);
+        if let Some(materializer) = &self.materializer {
+            materializer.forget_load(name);
+        }
         medulla_observe::readiness().remove(name);
         let had_catalog = catalog.is_some();
         let had_resident = resident.is_some();
@@ -1472,19 +1489,21 @@ impl GraphRegistry {
         self.graphs.get(name)
     }
 
-    /// The catalog row of a graph that is not resident because its stored rows could not be loaded.
+    /// The catalog row of a graph that is not completely in memory because its stored rows could
+    /// not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).
     pub fn unreadable(&self, name: &str) -> Option<CatalogRecord> {
-        if self.is_resident(name) || !self.materializer.as_ref()?.load_failed(name) {
+        if self.get(name).is_some() || !self.materializer.as_ref()?.load_failed(name) {
             return None;
         }
         self.catalog_record(name)
     }
 
     /// [`Self::get`] that tells a graph nobody created (`Ok(None)`) from one that exists and is
-    /// not completely in memory, which refuses with `PARTIAL_MATERIALIZATION`
-    /// (MEDULLA-DURABLE-KERNEL-R086.11).
+    /// not completely in memory, which refuses with `GRAPH_UNREADABLE` when its load failed and
+    /// else with `PARTIAL_MATERIALIZATION` (MEDULLA-DURABLE-KERNEL-R086.11).
     pub fn loaded(&self, name: &str) -> Result<Option<&GraphEntry>, String> {
         match self.get(name) {
+            None if self.unreadable(name).is_some() => Err(unreadable_graph(name)),
             None if self.exists(name) => Err(format!(
                 "{}: graph '{name}' is still opening; retry",
                 medulla_types_contract::contract::ServerErrorCode::PartialMaterialization

@@ -28,10 +28,9 @@ async fn reconcile_existing_graph_create(
     .await
     {
         Ok(true) => Response::ok(req_id, created_result),
-        Ok(false) if unreadable => Response::err(
-            req_id,
-            medulla_server_api::state::unreadable_graph(graph_name),
-        ),
+        Ok(false) if unreadable => {
+            Response::err(req_id, medulla_core::registry::unreadable_graph(graph_name))
+        }
         Ok(false) => Response::err(
             req_id,
             format!("INVALID_ARGUMENT: Graph '{graph_name}' already exists"),
@@ -614,6 +613,35 @@ async fn audit_failed_delete(
 ) {
 }
 
+/// MEDULLA-DURABLE-KERNEL-R862.14: only an administrator of the engine deletes a graph whose
+/// stored rows can not be loaded, because nobody can judge the rights and markings of such rows.
+/// Every other caller's delete loads the graph first; the caller holds no lane of the graph.
+async fn refuse_unreadable_delete(
+    state: &Arc<RwLock<ServerState>>,
+    caller: Option<&str>,
+    graph_name: &str,
+) -> Result<(), String> {
+    {
+        let s = timed_read(state).await;
+        if caller.is_some_and(|agent| s.isolation.has_admin_capability(agent)) {
+            return Ok(());
+        }
+        if let Some(record) = s.registry.catalog_record(graph_name) {
+            check_graph_access(
+                &s.isolation,
+                caller,
+                graph_name,
+                record.graph_type,
+                record.owner.as_deref(),
+                record.importing.as_deref(),
+                AccessLevel::Write,
+            )?;
+        }
+    }
+    medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.to_string()]).await?;
+    Ok(())
+}
+
 /// `DeleteGraph` once its declared result is encoded: the access gate, the durable
 /// purge, then the in-memory teardown.
 async fn delete_declared_graph(
@@ -633,6 +661,13 @@ async fn delete_declared_graph(
         importing: _,
         graph_owner_tenant: _,
     } = request;
+    if !state_machine_authorized {
+        if let Err(refusal) =
+            refuse_unreadable_delete(state, req_agent_id.as_deref(), graph_name).await
+        {
+            return Response::err(req_id, refusal);
+        }
+    }
     // Fence gateway/txn writes for this graph across durable purge and RAM
     // teardown.  A retry after a crash at that boundary reconciles from the
     // durable batch record.
