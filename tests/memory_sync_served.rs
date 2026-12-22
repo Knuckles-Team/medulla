@@ -1015,6 +1015,217 @@ async fn complete_memory_sync_journey() {
     assert_eq!(listing.heads[0].revision, 2);
 }
 
+/// Every memory row of the graph: id and stored bytes.
+#[cfg(feature = "security")]
+async fn memory_rows(
+    state: &test_support::SharedState,
+) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+    core.node_ids()
+        .into_iter()
+        .filter(|id| id.starts_with("mem"))
+        .filter_map(|id| core.get_node_properties(&id).map(|bytes| (id, bytes)))
+        .collect()
+}
+
+#[cfg(feature = "security")]
+fn named(mut method: Method, doc: &str) -> Method {
+    if let Method::SyncMemorySnapshot { request, .. } = &mut method {
+        request.doc_id = DocId::new(doc).expect("doc id");
+    }
+    method
+}
+
+/// One request of every kind that is not a first save.
+#[cfg(feature = "security")]
+fn later_requests() -> [(&'static str, Method); 5] {
+    let observe = SyncAction::ObserveFile {
+        observed_digest: Digest256::sha256(b"alpha text"),
+    };
+    let resolve = |resolution| SyncAction::Resolve {
+        candidate_revision: 1,
+        expected_head_revision: 1,
+        resolution,
+    };
+    [
+        ("save", submit("o1", Some(1), "alpha text")),
+        ("observe", sync("o2", observe)),
+        ("take", sync("o3", resolve(Resolution::TakeCandidate))),
+        ("keep", sync("o4", resolve(Resolution::KeepHead))),
+        ("acknowledge", acknowledge("o5", 1, "alpha text", 1)),
+    ]
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_of_another_person_is_in_use_and_tells_nothing_more() {
+    let (dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-name",
+        journey_isolation(),
+        GRAPH,
+    )
+    .await;
+    #[cfg(feature = "blob")]
+    let _blob = failable_blob::attach(&state, &dir).await;
+    #[cfg(not(feature = "blob"))]
+    let _ = &dir;
+    let first: SyncOutcome = json_of(
+        send_as(
+            &state,
+            CLIENT_ALPHA,
+            2,
+            GRAPH,
+            submit("a1", None, "alpha text"),
+        )
+        .await,
+    );
+    assert!(matches!(first, SyncOutcome::Accepted { .. }));
+    let before = memory_rows(&state).await;
+
+    // Also with the same text and the request id of the first save.
+    let saves = [("b1", "outside text"), ("a1", "alpha text")];
+    for (id, (request_id, text)) in (3..).zip(saves) {
+        let save = submit(request_id, None, text);
+        let refused = send_as(&state, CLIENT_OUTSIDE, id, GRAPH, save).await;
+        assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+        assert!(refused.result.is_none(), "{refused:?}");
+        let answer = format!("{refused:?}");
+        for told in [
+            CLIENT_ALPHA.to_string(),
+            Digest256::sha256(b"alpha text").to_hex(),
+        ] {
+            assert!(!answer.contains(&told), "{answer}");
+        }
+    }
+    // Every other request answers as for a name nobody uses.
+    for (i, (kind, request)) in (0..).zip(later_requests()) {
+        let unused = named(request.clone(), "notes/unused.md");
+        let used = send_as(&state, CLIENT_OUTSIDE, 10 + i, GRAPH, request).await;
+        let unused = send_as(&state, CLIENT_OUTSIDE, 20 + i, GRAPH, unused).await;
+        assert_eq!(error_of(&used), error_of(&unused), "{kind}");
+        assert_eq!(used.error_detail, unused.error_detail, "{kind}");
+        assert_eq!(used.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
+    }
+    assert_eq!(memory_rows(&state).await, before, "no row was stored");
+    #[cfg(feature = "blob")]
+    {
+        use medulla_server_blob::blob::BlobStateExt;
+        let store = state.read().await.blob_cursors().unwrap().store.clone();
+        let held = |text: &str| {
+            let digest = Digest256::sha256(text.as_bytes()).to_hex();
+            store.get_chunk(&digest).unwrap().is_some()
+        };
+        assert!(held("alpha text"));
+        assert!(!held("outside text"), "no content was stored");
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R085.12
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
+    use medulla_decision_statistical_types::decision::memory_benchmark::ChangeKind;
+    use medulla_graph_core::memory_snapshot::{encode_row, CandidateRow, CANDIDATE_LABEL};
+    let mut isolation = journey_isolation();
+    isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+        agent_id: "root".to_string(),
+        role: medulla_identity_core_types::acl::AgentRole::System,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-candidate",
+        isolation,
+        GRAPH,
+    )
+    .await;
+    let _: SyncOutcome = json_of(
+        send_as(
+            &state,
+            CLIENT_ALPHA,
+            2,
+            GRAPH,
+            submit("a1", None, "alpha text"),
+        )
+        .await,
+    );
+    let row = |author: Option<&str>| CandidateRow {
+        label: CANDIDATE_LABEL.to_string(),
+        base_revision: 1,
+        content: "outside text".to_string(),
+        content_digest: Digest256::sha256(b"outside text"),
+        resolved: false,
+        resolved_at_ms: None,
+        author: author.map(str::to_owned),
+    };
+    {
+        let s = state.read().await;
+        let core = &s.registry.get(GRAPH).unwrap().core;
+        // The row of an earlier version names no author.
+        for (number, author) in [(1, None), (2, Some(CLIENT_OUTSIDE))] {
+            core.add_node(format!("memcand:{DOC}@{number}"), encode_row(&row(author)));
+        }
+    }
+    let before = memory_rows(&state).await;
+    for (id, candidate_revision) in [(3, 1), (4, 2)] {
+        for (step, resolution) in [Resolution::TakeCandidate, Resolution::KeepHead]
+            .into_iter()
+            .enumerate()
+        {
+            let resolve = SyncAction::Resolve {
+                candidate_revision,
+                expected_head_revision: 1,
+                resolution,
+            };
+            let request = sync(&format!("k{id}-{step}"), resolve);
+            let answer = send_as(&state, CLIENT_ALPHA, id * 10 + step as u64, GRAPH, request).await;
+            assert_eq!(answer.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
+        }
+        let point = Method::GetNodeProperties {
+            node_id: format!("memcand:{DOC}@{candidate_revision}"),
+        };
+        let point = send_as(&state, CLIENT_ALPHA, id * 10 + 5, GRAPH, point).await;
+        assert!(!format!("{point:?}").contains("outside text"));
+    }
+    assert_eq!(memory_rows(&state).await, before);
+    let acknowledged = acknowledge("k9", 1, "alpha text", 1);
+    let standing = standing_of(json_of(
+        send_as(&state, CLIENT_ALPHA, 50, GRAPH, acknowledged).await,
+    ));
+    assert_eq!(standing, SyncStanding::InSync);
+
+    // The engine's own identity reads the document, so its conflict is offered as ever.
+    let rival: SyncOutcome =
+        json_of(send_as(&state, "root", 51, GRAPH, submit("r1", None, "root text")).await);
+    let SyncOutcome::ConflictRetained {
+        candidate_revision, ..
+    } = rival
+    else {
+        panic!("a reader's competing save is retained: {rival:?}");
+    };
+    assert_eq!(candidate_revision, 3);
+    let take = SyncAction::Resolve {
+        candidate_revision,
+        expected_head_revision: 1,
+        resolution: Resolution::TakeCandidate,
+    };
+    let take = admitted(
+        &state,
+        sync("a2", take),
+        "root text",
+        1,
+        ChangeKind::Consolidate,
+    )
+    .await;
+    let taken: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 52, GRAPH, take).await);
+    assert!(matches!(taken, SyncOutcome::Resolved { ref head } if head.revision == 2));
+}
+
 // ---- MEDULLA-DECISION-ENGINE-R149: a saved search state over the served sync ----
 
 /// A search-state body at `state_revision` for run `run`.

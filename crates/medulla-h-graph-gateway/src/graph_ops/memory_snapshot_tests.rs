@@ -42,7 +42,7 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
     let core = GraphCore::new();
     let doc = DocId::new(DOC).unwrap();
     let first = submit("p1", None, "one");
-    let (outcome, plan) = decide_sync(&core, &first, &stamp(), true);
+    let (outcome, plan) = decide_sync(&core, &first, &stamp(), true, &Default::default());
     // Nothing is committed yet: the content comes from the plan alone.
     assert!(store::load_head(&core, &doc).is_none());
     assert_eq!(
@@ -53,7 +53,7 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
 
     // A competing save is retained as a candidate and its bytes are staged.
     let competing = submit("p2", None, "two");
-    let (outcome, plan) = decide_sync(&core, &competing, &stamp(), true);
+    let (outcome, plan) = decide_sync(&core, &competing, &stamp(), true, &Default::default());
     let SyncOutcome::ConflictRetained {
         candidate_revision, ..
     } = outcome
@@ -80,7 +80,13 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
 fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
     use medulla_mutation_types::memory_sync::SyncStanding;
     let core = GraphCore::new();
-    let (_, plan) = decide_sync(&core, &submit("u1", None, "one"), &stamp(), true);
+    let (_, plan) = decide_sync(
+        &core,
+        &submit("u1", None, "one"),
+        &stamp(),
+        true,
+        &Default::default(),
+    );
     store::apply_plan(&core, &plan);
     let observe = SyncRequest {
         request_id: RequestId::new("u2").unwrap(),
@@ -91,7 +97,7 @@ fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
         },
         admit_receipt_digests: Vec::new(),
     };
-    let (held, _) = decide_sync(&core, &observe, &stamp(), true);
+    let (held, _) = decide_sync(&core, &observe, &stamp(), true, &Default::default());
     assert!(matches!(
         held,
         SyncOutcome::Observed {
@@ -99,7 +105,7 @@ fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
             ..
         }
     ));
-    let (lost, plan) = decide_sync(&core, &observe, &stamp(), false);
+    let (lost, plan) = decide_sync(&core, &observe, &stamp(), false, &Default::default());
     assert!(matches!(
         lost,
         SyncOutcome::Observed {

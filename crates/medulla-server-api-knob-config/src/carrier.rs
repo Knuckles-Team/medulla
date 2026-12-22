@@ -955,6 +955,19 @@ impl GraphReadAuthority {
                 .is_none()
     }
 
+    /// Whether the row rules let the agent `other`, who need not be the caller, read this row.
+    #[cfg(feature = "security")]
+    pub fn agent_reads(&self, other: &str, properties_msgpack: &[u8]) -> bool {
+        self.isolation
+            .can_see_row(other, &row_visibility(properties_msgpack))
+    }
+
+    /// Without `security` every agent reads every row.
+    #[cfg(not(feature = "security"))]
+    pub fn agent_reads(&self, _other: &str, _properties_msgpack: &[u8]) -> bool {
+        true
+    }
+
     /// The source access gate of one row read by point (MEDULLA-IDENTITY-R706): a governed
     /// source record is visible only to a caller its access properties admit, decided in place
     /// of the row rules exactly as the bulk filter decides it. `None` when the row is not a

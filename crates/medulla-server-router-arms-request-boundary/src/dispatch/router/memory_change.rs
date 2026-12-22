@@ -132,11 +132,13 @@ async fn handle_sync_memory(
     };
     use {
         medulla_h_graph_gateway::graph_ops::memory_snapshot::check_doc_kind,
+        medulla_h_graph_gateway::graph_ops::memory_snapshot::check_document_readable,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::content_change,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::decide_sync,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::exceeds_capacity,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::outcome_response,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::stamp_for,
+        medulla_h_graph_gateway::graph_ops::memory_snapshot::withheld_candidates,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::ContentChange,
     };
     let DispatchCtx {
@@ -162,14 +164,32 @@ async fn handle_sync_memory(
         req.id,
         "BUSY: the memory snapshot moved between plan and commit",
     );
+    let denied = medulla_server_auth::access::graph_denial(
+        &*state.read().await,
+        Some(verified_context.agent_id()),
+        &req.graph,
+        medulla_isolation::isolation::AccessLevel::Write,
+    );
+    if let Some(denied) = denied {
+        return Response::err(req.id, denied);
+    }
     for _ in 0..SYNC_PLAN_ATTEMPTS {
         medulla_server_api::api::reentry::ensure_graph_resident(state, &req.graph).await;
-        let (core, capacity_bytes) = {
+        let (core, capacity_bytes, authority) = {
             let s = state.read().await;
+            let authority =
+                match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+                    verified_context,
+                    &s.isolation,
+                ) {
+                    Ok(authority) => authority,
+                    Err(refusal) => return Response::err(req.id, refusal),
+                };
             let capacity_bytes = s.memory_sync.capacity_bytes;
-            match s.registry.get(&req.graph) {
-                Some(entry) => (entry.core.clone(), capacity_bytes),
-                None => {
+            match s.registry.loaded(&req.graph) {
+                Ok(Some(entry)) => (entry.core.clone(), capacity_bytes, authority),
+                Err(refusal) => return Response::err(req.id, refusal),
+                Ok(None) => {
                     return Response::err(
                         req.id,
                         medulla_mutation_types::memory_sync::MemorySyncRefusal::NotAvailable
@@ -178,6 +198,12 @@ async fn handle_sync_memory(
                 }
             }
         };
+        authority.attach_source(&core);
+        // The right to the document is judged before its rows are compared and before any
+        // content is stored (MEDULLA-DURABLE-KERNEL-R085.12).
+        if let Err(code) = check_document_readable(&core, &authority, &request) {
+            return Response::err(req.id, code.as_str());
+        }
         // The pre-commit CAS step: a head whose content the CAS cannot serve reads
         // as the `Unavailable` standing.
         let head_content_held =
@@ -188,7 +214,13 @@ async fn handle_sync_memory(
                 Some(digest) => holder::content_held(state, &digest).await,
                 None => true,
             };
-        let (outcome, snapshot) = decide_sync(&core, &request, &stamp, head_content_held);
+        let withheld = withheld_candidates(&core, &authority, &request.doc_id);
+        let (outcome, snapshot) =
+            decide_sync(&core, &request, &stamp, head_content_held, &withheld);
+        // A document that came to be since the first check is judged as well.
+        if let Err(code) = check_document_readable(&core, &authority, &request) {
+            return Response::err(req.id, code.as_str());
+        }
         if let Err(refusal) = check_doc_kind(&request, &outcome, &snapshot) {
             return Response::err(req.id, refusal);
         }

@@ -1215,6 +1215,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEMSYNC_CONTENT_TOO_LARGE",
             "MEMSYNC_DIGEST_MISMATCH",
             "MEMSYNC_INCARNATION_EXPIRED",
+            "MEMSYNC_NAME_IN_USE",
             "MEMSYNC_NOT_AVAILABLE",
             "MEMSYNC_RETENTION_EXHAUSTED",
             "MEMSYNC_STORAGE_UNAVAILABLE",
