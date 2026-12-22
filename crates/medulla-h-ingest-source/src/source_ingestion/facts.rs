@@ -741,39 +741,72 @@ pub fn supersede_removed_chunks(
 
 /// Take out of `decoded` every fact that was read from a document with markings, and return how
 /// many there were. A fact would state the content of the document without its markings
-/// (MEDULLA-IDENTITY-R944).
+/// (MEDULLA-IDENTITY-R944). A read that fails refuses the batch.
 pub fn leave_out_marked(
     core: &GraphCore,
     decoded: &mut DecodedFacts,
     chunk: Option<&HeldChunk>,
-) -> u64 {
-    let marked = |id: &str| row_markings::is_marked(core, id);
-    let all = chunk.is_some_and(|chunk| marked(&chunk.chunk_id) || marked(&chunk.document_id));
-    let facts = &mut decoded.batch.facts;
+) -> Result<u64, String> {
+    let marked = |ids: &[&str]| -> Result<bool, String> {
+        for id in ids {
+            if row_markings::is_marked(core, id).map_err(|error| error.to_string())? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    let all = match chunk {
+        Some(chunk) => marked(&[&chunk.chunk_id, &chunk.document_id])?,
+        None => false,
+    };
+    let facts = std::mem::take(&mut decoded.batch.facts);
     let before = facts.len();
-    facts.retain(|fact| {
+    for fact in facts {
         let source = fact.evidence.source_ref.as_str();
         let row = source.split_once('#').map_or(source, |(row, _)| row);
         // A worker cites the text piece by the id of its atom.
-        !(all || marked(source) || marked(row) || marked(&atom_node_id(row)))
-    });
-    (before - facts.len()) as u64
+        if !(all || marked(&[source, row, &atom_node_id(row)])?) {
+            decoded.batch.facts.push(fact);
+        }
+    }
+    Ok((before - decoded.batch.facts.len()) as u64)
 }
 
 /// The writes that remove what was derived from the document `node_id`: its chunks, its sections,
 /// the records of its enrichment, and the facts read from its chunks. What a person derived under
-/// the own name is that person's row and stays.
+/// the own name is that person's row and stays. A row that cannot be read refuses the write, so
+/// no marking is stored while something derived may be left.
 pub fn remove_derived(
     core: &GraphCore,
     tenant: &str,
     node_id: &str,
 ) -> Result<Vec<Method>, String> {
+    let unread = std::cell::RefCell::new(None);
     let read = |id: &str| {
-        let row = core.get_node_properties(id)?;
-        medulla_types::msgpack::decode_property_value(&row).ok()
+        let row = core
+            .get_node_properties_checked(id)
+            .map_err(|error| error.to_string())
+            .and_then(|row| {
+                row.map(|row| medulla_types::msgpack::decode_property_value(&row))
+                    .transpose()
+                    .map_err(|error| format!("row '{id}' cannot be decoded: {error}"))
+            });
+        row.unwrap_or_else(|error| {
+            unread.borrow_mut().get_or_insert(error);
+            None
+        })
     };
-    let mut derived = core.get_predecessors(node_id).unwrap_or_default();
-    derived.extend(core.get_successors(node_id).unwrap_or_default());
+    let (Ok(mut derived), Ok(targets)) =
+        (core.get_predecessors(node_id), core.get_successors(node_id))
+    else {
+        // A document the graph does not hold yet has nothing derived.
+        return match core.get_node_properties_checked(node_id) {
+            Ok(None) => Ok(Vec::new()),
+            Ok(Some(_)) => Err(format!("the edges of '{node_id}' are not in memory")),
+            Err(error) => Err(error.to_string()),
+        };
+    };
+    derived.extend(targets);
     derived.sort_unstable();
     derived.dedup();
     derived.retain(|id| {
@@ -788,7 +821,10 @@ pub fn remove_derived(
             .into_iter()
             .map(|node_id| Method::RemoveNode { node_id }),
     );
-    Ok(methods)
+    match unread.into_inner() {
+        Some(error) => Err(error),
+        None => Ok(methods),
+    }
 }
 
 /// Record the claims the chunk now grounds and supersede the claims an earlier extraction
@@ -1369,6 +1405,36 @@ mod tests {
             header: Default::default(),
             facts: medulla_types_contract::contract::BoundedVec::new(items).unwrap(),
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn a_neighbour_that_cannot_be_read_refuses_the_removal() {
+        let core = GraphCore::new();
+        assert!(remove_derived(&core, "t1", "source:doc")
+            .unwrap()
+            .is_empty());
+        let chunk = serde_json::json!({ "document_id": "source:doc" });
+        core.add_node(
+            "source:doc".to_string(),
+            encode(&serde_json::json!({})).unwrap(),
+        );
+        core.add_node("chunk:a".to_string(), encode(&chunk).unwrap());
+        core.add_edge(
+            "chunk:a".to_string(),
+            "source:doc".to_string(),
+            encode(&chunk).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(remove_derived(&core, "t1", "source:doc").unwrap().len(), 1);
+        core.add_node("chunk:b".to_string(), vec![0xc1]);
+        core.add_edge(
+            "chunk:b".to_string(),
+            "source:doc".to_string(),
+            encode(&chunk).unwrap(),
+        )
+        .unwrap();
+        assert!(remove_derived(&core, "t1", "source:doc").is_err());
     }
 
     // spec: MEDULLA-INGEST-WORKER-R921.4
