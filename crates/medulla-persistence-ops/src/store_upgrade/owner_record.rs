@@ -16,9 +16,11 @@
 //!   `owner` field the slug, the (kind, id) record of
 //!   MEDULLA-IDENTITY-R765.1, written with the row's existing identity
 //!   (name, incarnation, schema sources, import marker) preserved;
-//! * a row whose name claims the tenant prefix but is not one of the
-//!   canonical forms refuses the step rather than guessing an owning
-//!   tenant; a name that is not a tenant graph at all is left as it is.
+//! * every other row is left exactly as it is, also one whose name begins with
+//!   the tenant prefix in another form. A caller may give a graph such a name,
+//!   so it proves no owning tenant and none is recorded: the graph stays
+//!   readable to the callers its stored grants admit, and to nobody else.
+//!   The step names these graphs, and the store opens.
 //!
 //! The canonical form is the one the `tenant_graph_name`/`tenant__<slug>__<base>`
 //! naming convention (agent-utilities' shard topology) is actually called
@@ -63,34 +65,66 @@ fn canonical_tenant_slug(name: &str) -> Option<String> {
     None
 }
 
-/// Record the owning tenant of every existing tenant graph of one graph
-/// shard store from its canonical name, in ONE durable write. Returns the
-/// number of rows written: zero means the step was a no-op (every tenant
-/// graph already records its owning tenant, or the store holds none).
-///
-/// A name that claims the tenant prefix without a canonical form refuses the
-/// step: the store keeps its records and the engine refuses to open, because
-/// guessing an owning tenant from a malformed name is exactly what this row
-/// retires.
-pub fn record_tenant_graph_owners(path: &Path) -> Result<usize, String> {
-    // Planned read-only: a writable open commits its own bookkeeping, so it would
-    // change the bytes of a store that has nothing to record.
-    let rewrites = plan_owner_rewrites(path)?;
-    if rewrites.is_empty() {
-        return Ok(0);
-    }
-    write_owner_records(&Shard::open(path)?, rewrites)
+/// What one run of the step did to one graph shard store.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct OwnerRecords {
+    /// The rows written with their owning tenant.
+    pub recorded: usize,
+    /// The graphs whose name begins with the tenant prefix but proves no owning tenant.
+    pub without_owner: Vec<String>,
 }
 
-/// Every `graph_meta` row that needs an owner record, with the slug to
-/// record. Rows that already record an owner are skipped; rows that are not
-/// tenant graphs by name are left as they are; a malformed tenant name
-/// refuses the whole step before anything is written.
-fn plan_owner_rewrites(path: &Path) -> Result<Vec<(String, GraphMetaRecord, String)>, String> {
+/// The most graph names one report line spells out.
+const NAMED_GRAPHS: usize = 20;
+
+impl OwnerRecords {
+    /// The report line of the graphs that keep no owning tenant; `None` when there is none.
+    pub fn without_owner_note(&self) -> Option<String> {
+        if self.without_owner.is_empty() {
+            return None;
+        }
+        let shown = self.without_owner.len().min(NAMED_GRAPHS);
+        let more = match self.without_owner.len() - shown {
+            0 => String::new(),
+            hidden => format!(" and {hidden} more"),
+        };
+        Some(format!(
+            "no owning tenant is recorded for {}{more}: the name does not prove one; the stored \
+             grants still decide who reads the graph, and an administrator can grant access to it",
+            self.without_owner[..shown].join(", ")
+        ))
+    }
+}
+
+/// Record the owning tenant of every existing tenant graph of one graph
+/// shard store from its canonical name, in ONE durable write. No row is
+/// written when every tenant graph already records its owning tenant, or the
+/// store holds none.
+pub fn record_tenant_graph_owners(path: &Path) -> Result<OwnerRecords, String> {
+    // Planned read-only: a writable open commits its own bookkeeping, so it would
+    // change the bytes of a store that has nothing to record.
+    let (rewrites, without_owner) = plan_owner_rewrites(path)?;
+    let recorded = if rewrites.is_empty() {
+        0
+    } else {
+        write_owner_records(&Shard::open(path)?, rewrites)?
+    };
+    Ok(OwnerRecords {
+        recorded,
+        without_owner,
+    })
+}
+
+/// The rows that need an owner record, each with the slug to record.
+type OwnerRewrites = Vec<(String, GraphMetaRecord, String)>;
+
+/// Every `graph_meta` row that needs an owner record, and the names that begin with the tenant
+/// prefix without proving an owner. Rows that already record an owner are skipped.
+fn plan_owner_rewrites(path: &Path) -> Result<(OwnerRewrites, Vec<String>), String> {
     let store = open_read_only(path, None)?;
     let read = store.database().begin_read().map_err(|e| e.to_string())?;
     let catalog = read.open_table(GRAPH_META).map_err(|e| e.to_string())?;
-    let mut rewrites = Vec::new();
+    let (mut rewrites, mut without_owner) = (Vec::new(), Vec::new());
     for row in catalog.iter().map_err(|e| e.to_string())? {
         let (key, value) = row.map_err(|e| e.to_string())?;
         let graph = key.value().to_string();
@@ -102,29 +136,18 @@ fn plan_owner_rewrites(path: &Path) -> Result<Vec<(String, GraphMetaRecord, Stri
         }
         match canonical_tenant_slug(&record.name) {
             Some(slug) => rewrites.push((graph, record, slug)),
-            None if record.name.starts_with(TENANT_NAME_PREFIX) => {
-                return Err(format!(
-                    "graph '{}' names a tenant graph but is not one of the canonical \
-                     `tenant__<slug>__<base>` forms; the owner upgrade refuses it rather \
-                     than guessing an owning tenant",
-                    record.name
-                ));
-            }
-            // Not a tenant graph by name: its record stays exactly as it is.
+            None if record.name.starts_with(TENANT_NAME_PREFIX) => without_owner.push(record.name),
             None => {}
         }
     }
-    Ok(rewrites)
+    Ok((rewrites, without_owner))
 }
 
 /// The one durable write of the planned records, through the same admitted
 /// maintenance lane the engine's own graph_meta writers use: every rewrite
 /// commits with the row's existing identity preserved and the kind/id record
 /// of MEDULLA-IDENTITY-R765.1 written.
-fn write_owner_records(
-    shard: &Shard,
-    rewrites: Vec<(String, GraphMetaRecord, String)>,
-) -> Result<usize, String> {
+fn write_owner_records(shard: &Shard, rewrites: OwnerRewrites) -> Result<usize, String> {
     let op_id = "graph_meta/tenant-owner-upgrade";
     let (group, batches) = shard.admit_maintenance(&[], op_id)?;
     let write = ShardWrite::open(shard, &group, &[], &batches)?;
@@ -248,7 +271,7 @@ mod tests {
         // The upgrade records every existing tenant graph from its canonical
         // name, once: the two tenant graphs are rewritten with their owning
         // tenant, the non-tenant graph is not.
-        assert_eq!(record_tenant_graph_owners(&path).unwrap(), 2);
+        assert_eq!(record_tenant_graph_owners(&path).unwrap().recorded, 2);
         let rows = rows_of(&path);
         let acme = rows.get("tenant__acme__default").unwrap();
         assert_eq!(acme.graph_type, GraphType::Tenant);
@@ -267,24 +290,53 @@ mod tests {
         // The second run is a no-op: every entry already records its owning
         // tenant, so the store is left byte-identical.
         let before = file_digest(&path);
-        assert_eq!(record_tenant_graph_owners(&path).unwrap(), 0);
+        assert_eq!(
+            record_tenant_graph_owners(&path).unwrap(),
+            OwnerRecords::default()
+        );
         assert_eq!(file_digest(&path), before, "the second run writes nothing");
 
-        // A name that claims the tenant prefix without a canonical form refuses
-        // the step rather than guessing an owning tenant: the store keeps its
-        // records byte-identical.
-        let corrupt = directory.path().join("graph-corrupt.redb");
-        plant_store(
-            &corrupt,
-            &[("tenant__broken", GraphType::Agent, "incarnation:broken")],
-        );
-        let before = file_digest(&corrupt);
-        let error = record_tenant_graph_owners(&corrupt).unwrap_err();
-        assert!(error.contains("tenant__broken"), "{error}");
-        assert_eq!(
-            file_digest(&corrupt),
-            before,
-            "a refused step writes nothing"
-        );
+        // Every other name keeps its record: one the engine or a host builds from a tenant id,
+        // one with a base of its own, an empty slug, and the reserved graphs. Nothing is
+        // written, and the names that begin with the tenant prefix are reported.
+        let other = directory.path().join("graph-other.redb");
+        let names = [
+            "tenant__local",
+            "tenant__acme__notes",
+            "tenant____default",
+            "tenant__",
+            "__commons__",
+            "__control__",
+            "__anything__",
+            "team:tenant__acme__default",
+        ];
+        let planted: Vec<_> = names.map(|name| (name, GraphType::Agent, name)).into();
+        plant_store(&other, &planted);
+        let before = file_digest(&other);
+        for _ in 0..2 {
+            let mut done = record_tenant_graph_owners(&other).unwrap();
+            assert_eq!(done.recorded, 0);
+            let note = done.without_owner_note().unwrap();
+            assert!(note.contains("tenant__local"), "{note}");
+            done.without_owner.sort();
+            assert_eq!(
+                done.without_owner,
+                [
+                    "tenant__",
+                    "tenant____default",
+                    "tenant__acme__notes",
+                    "tenant__local"
+                ]
+            );
+        }
+        assert_eq!(file_digest(&other), before, "the step writes nothing");
+        let rows = rows_of(&other);
+        for name in names {
+            let row = rows.get(name).unwrap();
+            assert_eq!(
+                (row.graph_type, row.owner.as_deref()),
+                (GraphType::Agent, None)
+            );
+        }
     }
 }
