@@ -13160,7 +13160,38 @@ def _schema_drift_streams(detail: str) -> list[Any]:
         return []
 
 
-def _raise_send_error(resp: dict[str, Any]) -> NoReturn:
+#: How long one call waits for a graph the engine is still opening, at most.
+_OPENING_WAIT_LIMIT = 30.0
+_OPENING_FIRST_PAUSE = 0.05
+_OPENING_LONGEST_PAUSE = 2.0
+
+
+def _graph_is_opening(resp: dict[str, Any]) -> bool:
+    """Whether the engine refused the call only because a graph is still being opened.
+
+    It refuses before any effect, so the call may be sent again. An engine that gave up
+    opening the graph says so in the detail; that and ``GRAPH_UNREADABLE`` are final.
+    """
+    if resp.get("error") != "PARTIAL_MATERIALIZATION":
+        return False
+    detail = resp.get("error_detail")
+    return not (isinstance(detail, str) and '"retryable":false' in detail)
+
+
+def _opening_wait_end(timeout: float | None) -> float:
+    """Until when a call may be repeated: its time limit, never over the wait limit."""
+    return time.monotonic() + min(timeout or _OPENING_WAIT_LIMIT, _OPENING_WAIT_LIMIT)
+
+
+def _opening_pauses(end: float) -> Iterator[float]:
+    """Growing pauses until ``end``."""
+    pause = _OPENING_FIRST_PAUSE
+    while (left := end - time.monotonic()) > 0:
+        yield min(pause, left)
+        pause = min(pause * 2, _OPENING_LONGEST_PAUSE)
+
+
+def _raise_send_error(resp: dict[str, Any], graph: str | None = None) -> NoReturn:
     """Raise the typed exception for an error response frame."""
     code = resp.get("error")
     if not isinstance(code, str) or not code:
@@ -13214,7 +13245,10 @@ def _raise_send_error(resp: dict[str, Any]) -> NoReturn:
                 event=event,
                 reason=reason,
             )
-    raise EngineResponseError(code, error_detail)
+    error = EngineResponseError(code, error_detail)
+    if code == "PARTIAL_MATERIALIZATION" and graph is not None:
+        error.add_note(f"the call was sent to the graph {graph!r}")
+    raise error
 
 
 def _tls_env(name: str) -> str:
@@ -20337,27 +20371,32 @@ class MedullaClient:
         # Pin the exact claims used by either producer to the admission factory
         # that will check them after reconnect/write-lock waits. A shared base
         # context or another task cannot replace either half of this binding.
-        token = self._verified_context_override.set(binding)
-        try:
-            payload = await self._send_payload_builder(method)(
-                params,
+        pauses = _opening_pauses(_opening_wait_end(self._send_timeouts(method)[0]))
+        while True:
+            token = self._verified_context_override.set(binding)
+            try:
+                # A repeat keeps the request id, and with it the idempotency key.
+                payload = await self._send_payload_builder(method)(
+                    params,
+                    req_id=req_id,
+                    target_graph=graph or self._graph_name,
+                    idempotency_key=idempotency_key,
+                )
+            finally:
+                self._verified_context_override.reset(token)
+            resp = await self._roundtrip(
+                payload,
                 req_id=req_id,
-                target_graph=graph or self._graph_name,
-                idempotency_key=idempotency_key,
+                method=method,
+                required_socket_path=required_socket_path,
+                verified_binding=binding,
             )
-        finally:
-            self._verified_context_override.reset(token)
-        resp = await self._roundtrip(
-            payload,
-            req_id=req_id,
-            method=method,
-            required_socket_path=required_socket_path,
-            verified_binding=binding,
-        )
-
-        if resp.get("error") is not None:
-            _raise_send_error(resp)
-        return _decode_send_result(method, resp.get("result"))
+            if resp.get("error") is None:
+                return _decode_send_result(method, resp.get("result"))
+            pause = next(pauses, None) if _graph_is_opening(resp) else None
+            if pause is None:
+                _raise_send_error(resp, graph or self._graph_name)
+            await asyncio.sleep(pause)
 
     # ── Connection Management ─────────────────────────────────────────────
 
