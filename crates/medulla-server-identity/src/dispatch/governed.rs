@@ -5,6 +5,8 @@
 //! verified context at the request boundary, before consensus routing; a
 //! replicated apply uses its leader's stamp and nothing else.
 
+#[cfg(feature = "security")]
+use medulla_isolation::isolation::GovernedError;
 use medulla_mutation_types_harness_metrics::governed_change::GovernedActor;
 #[cfg(feature = "security")]
 use medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp;
@@ -90,14 +92,14 @@ pub async fn dispatch_governed_change(
         GovernedChangeOp::Revoke { change_id } => isolation
             .try_revoke_change(&actor, change_id, now_ms)
             .map(ResultPayload::of::<GovernedRevoke>),
-        GovernedChangeOp::Get { change_id } => Ok(ResultPayload::of::<GovernedGet>(
-            isolation
-                .rbac()
-                .governed()
-                .get(change_id, &actor.tenant, now_ms),
-        )),
+        GovernedChangeOp::Get { change_id } => isolation
+            .rbac()
+            .governed()
+            .view(change_id, &actor, now_ms)
+            .map(ResultPayload::of::<GovernedGet>)
+            .map_err(GovernedError::Refused),
         GovernedChangeOp::List => Ok(ResultPayload::of::<GovernedList>(
-            isolation.rbac().governed().list(&actor.tenant, now_ms),
+            isolation.rbac().governed().views(&actor, now_ms),
         )),
     };
     drop(guard);

@@ -22,6 +22,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T015 [US2] MEDULLA-SRC-AUTH-R003.3 AttachApproved accepts an authority candidate bound to its digest
 - [ ] T016 [US2] MEDULLA-SRC-AUTH-R003.4 Planner derives effectiveness from origin, not from the flag
 - [ ] T017 [US2] MEDULLA-SRC-AUTH-R003.5 Proposed rows are listed, never selected
+- [ ] T077 [US2] MEDULLA-SRC-AUTH-R003.7 A stored change without a tenant is withdrawn, never approved
 - [ ] T018 [US3] MEDULLA-SRC-AUTH-R004.1 Add `AuthorityRow` and `with_authority` to `CoverageFixture`; replace the silent `insert` overwrite by a li...
 - [ ] T019 [US3] MEDULLA-SRC-AUTH-R004.2 Implement `Premise::Authority` with row, source, class, facet, rank, scope, origin, generation
 - [ ] T020 [US3] MEDULLA-SRC-AUTH-R004.3 Implement `Covered` gains `alternates`; order candidates by rank

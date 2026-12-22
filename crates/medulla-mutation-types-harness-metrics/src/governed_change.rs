@@ -297,7 +297,8 @@ pub struct GovernedChange {
     pub proposer: String,
     pub proposer_parties: Vec<String>,
     /// The proposer's verified tenant (MEDULLA-SRC-AUTH-R003.3): a consumer of
-    /// the change must act for this tenant.
+    /// the change must act for this tenant. Empty when the store does not know it
+    /// (MEDULLA-SRC-AUTH-R003.7).
     pub proposer_tenant: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approver: Option<String>,
@@ -314,6 +315,33 @@ pub struct GovernedChange {
 }
 
 impl GovernedChange {
+    /// Whether the record does not say for which tenant it was proposed. Such a change is never
+    /// approved or consumed; it is withdrawn and proposed again.
+    pub fn tenant_is_unknown(&self) -> bool {
+        self.proposer_tenant.is_empty()
+    }
+
+    /// The change as it stands at `now_ms`.
+    fn at(&self, now_ms: u64) -> Self {
+        GovernedChange {
+            change_id: self.change_id.clone(),
+            kind: self.kind.clone(),
+            target: self.target.clone(),
+            digest: self.digest.clone(),
+            justification: self.justification.clone(),
+            proposer: self.proposer.clone(),
+            proposer_parties: self.proposer_parties.clone(),
+            proposer_tenant: self.proposer_tenant.clone(),
+            approver: self.approver.clone(),
+            status: self.status_at(now_ms),
+            proposed_at_ms: self.proposed_at_ms,
+            proposal_expires_at_ms: self.proposal_expires_at_ms,
+            window_ms: self.window_ms,
+            approved_until_ms: self.approved_until_ms,
+            ended_at_ms: self.ended_at_ms,
+        }
+    }
+
     /// The status at `now_ms` (expiry is decided here, on every read).
     pub fn status_at(&self, now_ms: u64) -> GovernedStatus {
         let expired = match self.status {
@@ -513,17 +541,118 @@ impl GovernedProposal {
 
 /// Every governed change of one authorization image, with its audit trail.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "StoredLedger")]
 pub struct GovernedLedger {
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     changes: BTreeMap<String, GovernedChange>,
-    #[serde(default, skip_serializing_if = "AuditTrail::is_empty")]
+    /// Stored changes that this version cannot read, kept as they are. Their ids stay taken and
+    /// every use of them is refused.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    unreadable: BTreeMap<String, serde_json::Value>,
+    #[serde(skip_serializing_if = "AuditTrail::is_empty")]
     audit: AuditTrail,
+}
+
+/// The stored form: each change is read by itself, so one that cannot be read does not close the
+/// policy image that holds it (MEDULLA-SRC-AUTH-R003.7).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredLedger {
+    #[serde(default)]
+    changes: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    unreadable: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    audit: AuditTrail,
+}
+
+impl From<StoredLedger> for GovernedLedger {
+    fn from(stored: StoredLedger) -> Self {
+        let mut ledger = Self {
+            changes: BTreeMap::new(),
+            unreadable: stored.unreadable,
+            audit: stored.audit,
+        };
+        for (change_id, record) in stored.changes {
+            let mut fields = record.clone();
+            if let Some(fields) = fields.as_object_mut() {
+                // A record without the field does not know its tenant.
+                fields
+                    .entry("proposer_tenant")
+                    .or_insert_with(|| serde_json::Value::String(String::new()));
+            }
+            match serde_json::from_value::<GovernedChange>(fields) {
+                Ok(change) => {
+                    ledger.changes.insert(change_id, change);
+                }
+                Err(_) => {
+                    ledger.unreadable.insert(change_id, record);
+                }
+            }
+        }
+        ledger
+    }
 }
 
 impl GovernedLedger {
     pub fn is_empty(&self) -> bool {
-        self.changes.is_empty() && self.audit.is_empty()
+        self.changes.is_empty() && self.unreadable.is_empty() && self.audit.is_empty()
+    }
+
+    /// The ids of stored changes that this version cannot read.
+    pub fn unreadable_ids(&self) -> impl Iterator<Item = &str> {
+        self.unreadable.keys().map(String::as_str)
+    }
+
+    /// The ids of changes that wait for a decision and do not know their tenant.
+    pub fn undecidable_ids(&self, now_ms: u64) -> impl Iterator<Item = &str> {
+        self.changes
+            .values()
+            .filter(move |change| {
+                change.tenant_is_unknown()
+                    && matches!(
+                        change.status_at(now_ms),
+                        GovernedStatus::Proposed | GovernedStatus::Approved
+                    )
+            })
+            .map(|change| change.change_id.as_str())
+    }
+
+    /// A change that `actor` may see: one of its tenant, or its own one without a known tenant.
+    /// `Err` for a stored change that cannot be read.
+    pub fn view(
+        &self,
+        change_id: &str,
+        actor: &GovernedActor,
+        now_ms: u64,
+    ) -> Result<Option<GovernedChange>, GovernedRefusal> {
+        if self.unreadable.contains_key(change_id) {
+            return Err(GovernedRefusal::Conflict);
+        }
+        let own = self
+            .changes
+            .get(change_id)
+            .filter(|change| {
+                change.tenant_is_unknown() && actor.shares_party(&change.proposer_parties)
+            })
+            .map(|change| change.at(now_ms));
+        Ok(own.or_else(|| self.get(change_id, &actor.tenant, now_ms)))
+    }
+
+    /// Every change that `actor` may see, as it stands at `now_ms`.
+    pub fn views(&self, actor: &GovernedActor, now_ms: u64) -> Vec<GovernedChange> {
+        self.changes
+            .keys()
+            .filter_map(|id| self.view(id, actor, now_ms).ok().flatten())
+            .collect()
+    }
+
+    /// The stored change `change_id` for a decision about it.
+    fn decidable(&self, change_id: &str) -> Result<&GovernedChange, GovernedRefusal> {
+        if self.unreadable.contains_key(change_id) {
+            return Err(GovernedRefusal::Conflict);
+        }
+        self.changes.get(change_id).ok_or(GovernedRefusal::NotFound)
     }
 
     pub fn audit(&self) -> &AuditTrail {
@@ -548,24 +677,8 @@ impl GovernedLedger {
     pub fn get(&self, change_id: &str, tenant: &str, now_ms: u64) -> Option<GovernedChange> {
         self.changes
             .get(change_id)
-            .filter(|change| change.proposer_tenant == tenant)
-            .map(|change| GovernedChange {
-                change_id: change.change_id.clone(),
-                kind: change.kind.clone(),
-                target: change.target.clone(),
-                digest: change.digest.clone(),
-                justification: change.justification.clone(),
-                proposer: change.proposer.clone(),
-                proposer_parties: change.proposer_parties.clone(),
-                proposer_tenant: change.proposer_tenant.clone(),
-                approver: change.approver.clone(),
-                status: change.status_at(now_ms),
-                proposed_at_ms: change.proposed_at_ms,
-                proposal_expires_at_ms: change.proposal_expires_at_ms,
-                window_ms: change.window_ms,
-                approved_until_ms: change.approved_until_ms,
-                ended_at_ms: change.ended_at_ms,
-            })
+            .filter(|change| !change.tenant_is_unknown() && change.proposer_tenant == tenant)
+            .map(|change| change.at(now_ms))
     }
 
     /// Every change of `tenant` as it stands at `now_ms`.
@@ -583,7 +696,7 @@ impl GovernedLedger {
                 .ended_at_ms
                 .is_none_or(|ended| now_ms < ended.saturating_add(GOVERNED_RETENTION_MS))
         });
-        if self.changes.len() >= MAX_GOVERNED_CHANGES {
+        if self.changes.len() + self.unreadable.len() >= MAX_GOVERNED_CHANGES {
             return Err(GovernedRefusal::Full);
         }
         Ok(())
@@ -600,7 +713,9 @@ impl GovernedLedger {
         if !actor.scopes.contains(propose) {
             return Err(GovernedRefusal::NotAuthorized);
         }
-        if self.changes.contains_key(&request.change_id) {
+        if self.changes.contains_key(&request.change_id)
+            || self.unreadable.contains_key(&request.change_id)
+        {
             return Err(GovernedRefusal::Collision);
         }
         self.make_room(now_ms)?;
@@ -638,10 +753,7 @@ impl GovernedLedger {
         request: &GovernedApproval,
         now_ms: u64,
     ) -> Result<GovernedChange, GovernedRefusal> {
-        let change: &GovernedChange = self
-            .changes
-            .get(&request.change_id)
-            .ok_or(GovernedRefusal::NotFound)?;
+        let change = self.decidable(&request.change_id)?;
         let (_, approve) = kind_scopes(&change.kind).ok_or(GovernedRefusal::UnknownKind)?;
         if !actor.scopes.contains(approve) {
             return Err(GovernedRefusal::NotAuthorized);
@@ -651,6 +763,9 @@ impl GovernedLedger {
         }
         if actor.shares_party(&change.proposer_parties) {
             return Err(GovernedRefusal::SelfApproval);
+        }
+        if change.tenant_is_unknown() {
+            return Err(GovernedRefusal::Conflict);
         }
         // The machine is consulted before the digest: a decided change refuses as a
         // conflict even when the request's digest is stale as well.
@@ -687,10 +802,7 @@ impl GovernedLedger {
         change_id: &str,
         now_ms: u64,
     ) -> Result<GovernedChange, GovernedRefusal> {
-        let change: &GovernedChange = self
-            .changes
-            .get(change_id)
-            .ok_or(GovernedRefusal::NotFound)?;
+        let change = self.decidable(change_id)?;
         let (_, approve) = kind_scopes(&change.kind).ok_or(GovernedRefusal::UnknownKind)?;
         let party = actor.shares_party(&change.proposer_parties);
         if !party && !actor.scopes.contains(approve) {
@@ -723,10 +835,10 @@ impl GovernedLedger {
         consumer: &str,
         now_ms: u64,
     ) -> Result<GovernedChange, GovernedRefusal> {
-        let change: &GovernedChange = self
-            .changes
-            .get(&consumption.change_id)
-            .ok_or(GovernedRefusal::NotFound)?;
+        let change = self.decidable(&consumption.change_id)?;
+        if change.tenant_is_unknown() {
+            return Err(GovernedRefusal::Conflict);
+        }
         let exact = change.kind == consumption.kind
             && change.target == consumption.target
             && change.digest == consumption.digest;
