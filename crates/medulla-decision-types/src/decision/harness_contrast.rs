@@ -22,9 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::closed_error_codes;
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types_orchestration::{
-    orchestration::improvement::AdoptedHarness, orchestration::improvement::HarnessContrast,
-};
+use medulla_work_types_orchestration::orchestration::improvement::HarnessContrast;
 use {
     crate::decision::statistical::FeatureMatrixRef,
     crate::decision::statistical::StatisticalDecisionRecord,
