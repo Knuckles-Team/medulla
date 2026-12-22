@@ -208,8 +208,18 @@ pub fn log_build_identity() {
     );
 }
 
+/// The labels of the node kinds only the System identity writes (MEDULLA-IDENTITY-R760.8). They
+/// come from the list the write rule itself uses, so a client that reads a kind here can rely
+/// on the rule for it.
+fn protected_kinds() -> Vec<&'static str> {
+    medulla_mutation_types::governance_record::GOVERNANCE_RECORD_KINDS
+        .iter()
+        .map(|kind| kind.label)
+        .collect()
+}
+
 /// The `build` section: one row, key `build`, the identity of the running binary
-/// (MEDULLA-OBSERVE-R009.1).
+/// (MEDULLA-OBSERVE-R009.1) and the node kinds its write rule protects.
 fn build_page(cursor: Option<&str>) -> IntrospectPage {
     let info = &*medulla_version::BUILD_INFO;
     // The only key is `build`: a cursor at or past it leaves nothing to read.
@@ -223,6 +233,7 @@ fn build_page(cursor: Option<&str>) -> IntrospectPage {
             "build_id": info.build_id,
             "profile": info.profile,
             "features": info.features,
+            "protected_kinds": protected_kinds(),
         })]
     };
     IntrospectPage {
