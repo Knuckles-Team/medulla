@@ -58,6 +58,8 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-reasoner/owl:PARSED",
         "medulla-server-api/compiled:CompiledCache",
         "medulla-server-api/compiled:CACHE",
+        "medulla-server-api/icv_guard:KNOWN",
+        "medulla-server-api/schema_compose:INSTALLED",
         "medulla-server-api/viz_engine:CachedRender",
         "medulla-server-api/viz_engine:RenderCache",
         "medulla-server-api/viz_engine:RenderCacheInner",
@@ -87,6 +89,7 @@ KEPT: dict[str, tuple[str, ...]] = {
     ),
     "work of the engine itself: open stores, leases, schedules, hooks, counts": (
         "medulla-ann-codes/door:REGISTRY",
+        "medulla-catalog-source-types/remote_engine_ports:ALLOWED",
         "medulla-core/view_status:BOARD",
         "medulla-federation/mcp:PORT",
         "medulla-federation-engine/clickhouse_foreign:READER",
@@ -101,6 +104,7 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-h-jobs-executor-quality/jobs:INDEX",
         "medulla-h-query-read-explain-handlers/request_cancel:REG",
         "medulla-h-retrieve/reasoning_projection:SUBSCRIBED",
+        "medulla-h-retrieve/reasoning_projection:CHECKED",
         "medulla-h-retrieve/activation:ACTIVATED",
         "medulla-h-retrieve/activation:OPENED",
         "medulla-h-retrieve/semantic_index_runtime:REGISTRY",
@@ -132,6 +136,8 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-storage/open_stores:OPENED",
         "medulla-store/shard:FAIL_AFTER_GRAFT_CATALOG_CLEANUP",
         "medulla-store/store_rows:EDGE_ORD_CACHE",
+        "medulla-types-contract/readiness_report:SOURCE_ADDRESSES",
+        "medulla-types-contract/storage_faults:STORAGE_FAULTS",
     ),
 }
 #: Where the one key is taken, and the closing time with it.

@@ -341,6 +341,15 @@ impl RowWriter<'_> {
                 }
                 _ => continue,
             };
+            // Of a row that is no property map nobody can say whose it is or which markings it has.
+            // Only the media runtime stores such rows, and it alone writes them.
+            if !crate::media_rows::is_media_row(id)
+                && written.is_some_and(|row| decode(row).is_none())
+            {
+                return Err(format!(
+                    "INVALID_ARGUMENT: the properties of node '{id}' are not a property map"
+                ));
+            }
             let before = stored.get_node_properties(id);
             if before.is_some() {
                 self.refuse_marked(&reader, operation)?;
@@ -1879,6 +1888,41 @@ mod tests {
             row(&settled, "private"),
             json!({"_owner_id": "alice", "_shared_scope": "private", "text": "new"})
         );
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn nobody_stores_a_row_that_is_no_property_map() {
+        let mut layer = IsolationLayer::new();
+        layer.register_agent(AgentIdentity {
+            agent_id: "root".into(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let root = RowWriter {
+            isolation: &layer,
+            agent: "root",
+            tenant: "t",
+            scopes: &[],
+        };
+        let bob = authority("bob");
+        for writer in [root, bob.row_writer().unwrap()] {
+            for id in ["new", "shared"] {
+                let put = |properties_msgpack: Vec<u8>| {
+                    let row = Method::AddNode {
+                        node_id: id.into(),
+                        properties_msgpack,
+                    };
+                    writer.refuse_changed_rows(&image(), &[row], EngineRows::Nothing)
+                };
+                let refused = put(vec![0xc1, 0x00]).unwrap_err();
+                assert!(refused.ends_with("are not a property map"), "{refused}");
+                assert_eq!(put(blob(json!({"_owner_id": "alice"}))).is_ok(), {
+                    writer.agent == "root" || id == "shared"
+                });
+            }
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R944
