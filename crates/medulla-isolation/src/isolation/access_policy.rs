@@ -691,6 +691,81 @@ mod tests {
 
     // spec: MEDULLA-IDENTITY-R765.3
     #[test]
+    fn a_deny_on_a_tenant_role_refuses_members_of_either_spelling() {
+        use medulla_types::tenant_identity::tenant_scope_of;
+        let by_id = "tenant:acme".to_string();
+        let by_scope = format!("tenant:{}", tenant_scope_of("acme"));
+        let projected = format!("idm:{by_id}");
+        let scope = tenant_scope_of("acme");
+        let selector = |graph: &str| ResourceSelector::Graph(graph.to_string());
+        for held in [&by_id, &by_scope, &projected] {
+            for denied in [&by_id, &by_scope, &projected] {
+                let mut layer = IsolationLayer::new();
+                member(&mut layer, "member", &[held]);
+                member(&mut layer, "other", &["tenant:bravo"]);
+                let mut grant = |role: &str, graph: &str, effect| {
+                    layer
+                        .try_add_grant(Grant {
+                            role: role.to_string(),
+                            resource: selector(graph),
+                            action: RbacAction::Read,
+                            effect,
+                        })
+                        .unwrap();
+                };
+                grant(denied, "closed", GrantEffect::Deny);
+                // An Allow of the same breadth on the role the member holds does not win.
+                grant(held, "both", GrantEffect::Allow);
+                grant(denied, "both", GrantEffect::Deny);
+                // A Deny on one tenant's role is no Deny for a member of another.
+                grant("tenant:bravo", "both", GrantEffect::Allow);
+                let reads = |agent: &str, graph: &str, owner: &str| {
+                    layer.check_access(
+                        agent,
+                        graph,
+                        GraphType::Tenant,
+                        Some(owner),
+                        AccessLevel::Read,
+                    )
+                };
+                for owner in ["acme", scope.as_str()] {
+                    let case = format!("holds {held}, denied {denied}, owner {owner}");
+                    assert!(reads("member", "open", owner), "{case}");
+                    assert!(!reads("member", "closed", owner), "{case}");
+                    assert!(!reads("member", "both", owner), "{case}");
+                    assert!(reads("other", "both", owner), "{case}");
+                }
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.3
+    #[test]
+    fn a_role_named_by_a_digest_opens_only_a_graph_recorded_under_the_tenant_id() {
+        use medulla_types::tenant_identity::tenant_scope_of;
+        let tenant = "Acme Works";
+        let role = medulla_identity_core_types_store::store::tenant_role_id(tenant);
+        assert!(role.starts_with("tenant-sha256:"), "{role}");
+        let mut layer = IsolationLayer::new();
+        member(&mut layer, "member", &[&role]);
+        let scope = tenant_scope_of(tenant);
+        for (owner, admitted) in [(tenant, true), (scope.as_str(), false)] {
+            assert_eq!(
+                layer.check_access(
+                    "member",
+                    "graph",
+                    GraphType::Tenant,
+                    Some(owner),
+                    AccessLevel::Read
+                ),
+                admitted,
+                "{owner}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.3
+    #[test]
     fn a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins() {
         let mut layer = IsolationLayer::new();
         // The graph member-c created: its registry entry records the owning
