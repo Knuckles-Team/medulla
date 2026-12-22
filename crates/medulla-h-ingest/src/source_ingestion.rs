@@ -774,7 +774,7 @@ async fn prepare_extension_batch(
         Some(SourceBatchExtension::Facts(body)) => {
             // Prose facts ground against the graph's compiled ontology and commit as
             // candidate claims and fact atoms (MEDULLA-INGEST-WORKER-R701.3).
-            let decoded = facts::decode_facts(body)?;
+            let mut decoded = facts::decode_facts(body)?;
             let facts_scope = facts::chunk_facts_scope(ctx.verified);
             let cache =
                 facts::grounding_cache(&ctx.schema_sources, ctx.subclass_closure.as_deref())?;
@@ -787,6 +787,8 @@ async fn prepare_extension_batch(
                 ),
                 None => None,
             };
+            let marked = facts::leave_out_marked(&ctx.core, &mut decoded, chunk.as_ref());
+            let nothing_left = marked > 0 && decoded.batch.facts.is_empty();
             let held = read_held_claims(
                 persistence.as_ref(),
                 &graph_fname,
@@ -801,8 +803,9 @@ async fn prepare_extension_batch(
             .await?;
             let min_shared = medulla_server_api_knob_config::knob_config::knobs()
                 .ingest_link_min_shared_mentions;
-            let admission = if decoded.batch.admission
-                == medulla_ingestion_types::extracted_fact::AdmissionMode::Ontology
+            let admission = if !nothing_left
+                && decoded.batch.admission
+                    == medulla_ingestion_types::extracted_fact::AdmissionMode::Ontology
             {
                 // The ontology is read before any fact is looked at: a graph with none refuses
                 // the whole batch (MEDULLA-INGEST-WORKER-R921.5).
@@ -880,6 +883,7 @@ async fn prepare_extension_batch(
             }
             entailment_focus = admission.entailment_focus;
             fact_report = admission.report;
+            fact_report.marked_document = marked;
             methods.extend(admission.methods);
         }
         Some(SourceBatchExtension::Containers(items)) => {
@@ -1343,6 +1347,16 @@ fn admit_records(
         }
         if quality_record {
             continue;
+        }
+        // What was derived from a document says nothing of a marking it gets later, so it goes.
+        let node_id = item.lineage.object_id.as_str();
+        if matches!(&item.method, Method::AddNode { properties_msgpack, .. }
+            if medulla_graph_core::row_markings::missing_markings(properties_msgpack, &BTreeSet::new()).is_some())
+        {
+            let scope = facts::chunk_facts_scope(ctx.verified);
+            admitted
+                .methods
+                .extend(facts::remove_derived(&ctx.core, &scope, node_id)?);
         }
         admitted.methods.push(item.method);
         admitted.methods.extend(item.container_edge);
