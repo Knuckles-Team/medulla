@@ -1,8 +1,5 @@
-use medulla_lane_store::redb_store::development_lane;
-use medulla_resource_store::redb_store::capacity_lease;
+use super::graph_scope_rows::RetireTables;
 use medulla_storage::GraphShardOwner;
-use medulla_store::redb_store::*;
-use medulla_work_store::redb_store::work_item_capability;
 
 /// Retire one graph's owner rows when its scope is retired.
 ///
@@ -19,9 +16,9 @@ use medulla_work_store::redb_store::work_item_capability;
 /// key leads with the graph NAME -- on these tables it would match nothing and
 /// return `Ok(())` having removed no row.
 ///
-/// The twelve file-wide tables are deliberately NOT swept: they belong to the
-/// file, not to any one graph, and a retired graph owns no row in them. The
-/// catalog row is removed by [`remove_graph_catalog_row`] on the control scope.
+/// The tables come from the registry, so none is named here. The file-wide tables are
+/// deliberately NOT swept: they belong to the file, not to any one graph, and a
+/// retired graph owns no row in them. The catalog row is removed by [`remove_graph_catalog_row`] on the control scope.
 pub struct GraphShardRetirement;
 
 impl medulla_storage::OwnerPayloadRetirement<GraphShardOwner> for GraphShardRetirement {
@@ -30,37 +27,6 @@ impl medulla_storage::OwnerPayloadRetirement<GraphShardOwner> for GraphShardReti
         write: &medulla_storage::PhysicalWriteCapability<'_, GraphShardOwner>,
         _scope: &medulla_mutation_types::mutation_scope::MutationScopeIdentity,
     ) -> Result<(), String> {
-        retire_scoped_table(write, NODES)?;
-        retire_scoped_table(write, EDGES)?;
-        retire_scoped_table(write, LEDGER)?;
-        retire_scoped_table(write, SEMANTIC)?;
-        retire_scoped_table(write, AUDIT)?;
-        retire_scoped_table(write, AUDIT_REQUESTS)?;
-        retire_scoped_table(write, PROVENANCE_ANCHOR_MEMBERS)?;
-        retire_scoped_table(write, WORK_ITEM_COMMAND_SEQUENCE)?;
-        retire_scoped_table(write, RESOURCE_RESERVATIONS)?;
-        retire_scoped_table(write, RESOURCE_RESERVATION_TENANT_INDEX)?;
-        retire_scoped_table(write, RESOURCE_RESERVATION_ATTEMPTS)?;
-        retire_scoped_table(write, RESOURCE_HOSTS)?;
-        retire_scoped_table(write, RESOURCE_EXCLUSIVITY)?;
-        retire_scoped_table(write, RESOURCE_FAIRNESS)?;
-        retire_scoped_table(write, RESOURCE_CONCURRENCY)?;
-        retire_scoped_table(write, RESOURCE_ANTI_AFFINITY)?;
-        retire_scoped_table(write, RESOURCE_DISK_POLICIES)?;
-        retire_scoped_table(write, CHANGE_ENVELOPES)?;
-        retire_scoped_table(write, CONTENT_VERSIONS)?;
-        retire_scoped_table(write, CHANGE_CURSORS)?;
-        retire_scoped_table(write, CHANGE_BLOBS)?;
-        retire_scoped_table(write, CHANGE_FEATURES)?;
-        retire_scoped_table(write, CHANGE_EVIDENCE)?;
-        retire_scoped_table(write, CHANGE_POLICIES)?;
-        retire_scoped_table(write, CHANGE_LINEAGE)?;
-        capacity_lease::retire_graph_rows(write)?;
-        enrichment_budget::retire_graph_rows(write)?;
-        work_item_capability::retire_graph_rows(write)?;
-        development_lane::retire_graph_rows(write)?;
-        write_ledger::retire_graph_rows(write)?;
-        observer_log::retire_graph_rows(write)?;
-        Ok(())
+        medulla_storage::visit_graph_scoped_tables(&mut RetireTables(write))
     }
 }

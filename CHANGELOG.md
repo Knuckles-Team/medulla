@@ -452,6 +452,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   did not find a graph that had been moved to another shard. The start is now refused with
   `TENANT_CATALOG_UNUSABLE`, and `medulla-server store-upgrade catalog-rebuild <data-dir>` writes
   the file again.
+- **A deleted graph leaves only its audit record.** Earlier versions kept some rows, such as write
+  counts and run checkpoints, and a new graph of the same name found them. Creating a graph also
+  removes what an earlier version left under its name.
 - **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
   could not read a chunk of a time series that an earlier version stored: a range read was
   refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you

@@ -3877,6 +3877,87 @@ async fn admin_rpc_dispatch_roundtrip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The rows `graph` owns, by table and without the audit record, and the size of its image.
+fn owned_rows(backend: &RedbBackend, graph: &str) -> Vec<(String, usize)> {
+    let mut rows: Vec<(String, usize)> = backend
+        .export_graph_table_rows(graph)
+        .unwrap()
+        .into_iter()
+        .filter(|table| !table.table.starts_with("audit_") && !table.rows.is_empty())
+        .map(|table| (table.table, table.rows.len()))
+        .collect();
+    if let Some(dump) = backend.read_graph_dump_blocking(graph).unwrap() {
+        rows.push(("nodes".to_string(), dump.nodes.len()));
+        rows.push(("edges".to_string(), dump.edges.len()));
+    }
+    rows
+}
+
+/// A served delete holds over a restart: no row of the old graph is left, and a new graph of that
+/// name equals one whose name was never used.
+// spec: MEDULLA-DURABLE-KERNEL-R007.3
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_graph_stays_empty_over_a_restart_and_a_new_creation() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    const SECRET: &str = "delete-restart";
+    let dir = std::env::temp_dir().join(format!("medulla-delete-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dir_s = dir.to_string_lossy().to_string();
+    let start = || async {
+        let backend = Arc::new(RedbBackend::open_with_shards(dir_s.clone(), 256, 2).unwrap());
+        let state = new_state(Some(dir_s.clone()));
+        {
+            let mut state = state.write().await;
+            state.auth_secret = SECRET.to_string();
+            state.persistence = Some(backend.clone());
+        }
+        (backend, state)
+    };
+    let create = |graph: &str| Method::CreateGraph {
+        graph_name: graph.into(),
+        graph_type: GraphType::Global,
+    };
+
+    let (backend, state) = start().await;
+    let requests = [
+        ("__commons__", create("again")),
+        (
+            "again",
+            Method::AddNode {
+                node_id: "old".into(),
+                properties_msgpack: props(serde_json::json!({"k": 1})),
+            },
+        ),
+    ];
+    for (id, (graph, method)) in requests.into_iter().enumerate() {
+        let done =
+            dispatch_on_heap(&state, current_request(SECRET, id as u64, graph, method)).await;
+        assert!(done.error.is_none(), "{:?}", done.error);
+    }
+    assert!(owned_rows(&backend, "again").contains(&("nodes".to_string(), 1)));
+    let delete = Method::DeleteGraph {
+        graph_name: "again".into(),
+    };
+    let deleted = dispatch_on_heap(&state, current_request(SECRET, 3, "__commons__", delete)).await;
+    assert!(deleted.error.is_none(), "{:?}", deleted.error);
+    assert_eq!(owned_rows(&backend, "again"), Vec::new());
+    drop(state);
+    backend.shutdown();
+    drop(backend);
+
+    let (backend, state) = start().await;
+    assert_eq!(owned_rows(&backend, "again"), Vec::new());
+    for (id, graph) in [(4, "again"), (5, "fresh")] {
+        let request = current_request(SECRET, id, "__commons__", create(graph));
+        let created = dispatch_on_heap(&state, request).await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+    }
+    assert_eq!(owned_rows(&backend, "again"), owned_rows(&backend, "fresh"));
+
+    backend.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// CONCEPT:MEDULLA-KG.backend.r6-feature (R6 touch wiring) — the cold sweep selects a graph IDLE past the
 /// window but NEVER a recently-touched one. Proves the touch-driven selection semantics
 /// the dispatch read/write path relies on.

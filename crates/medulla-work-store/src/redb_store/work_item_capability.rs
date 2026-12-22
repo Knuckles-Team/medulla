@@ -14,7 +14,7 @@ use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityReque
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResultSchemaVersion;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest;
-use medulla_storage::{GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTableMut};
+use medulla_storage::{GraphShardOwner, ScopedOwnerTableMut};
 use medulla_store::{
     redb_store::decode_durable, redb_store::property_string, redb_store::DurableCrypto,
     redb_store::NODES,
@@ -339,38 +339,6 @@ pub fn clear_graph_rows_in_wtx_with_native(
     purge_private_rows(write)?;
     purge_within_retention(
         native_work_items,
-        MAX_NATIVE_WORK_ITEM_ROWS,
-        "native WorkItem authority retention bound exceeded",
-    )
-}
-
-/// Retire this module's rows for the capability's own graph scope.
-///
-/// The payload half of a scope retirement (`OwnerPayloadRetirement`): the scope
-/// comes from the capability, never from an argument, so one graph's handle can
-/// never sweep another's rows in the file they share. All three of this
-/// module's tables are listed -- missing one would hand the retired
-/// generation's private capability material to the next binding of the same
-/// graph name, which is the forgery this module exists to make impossible.
-///
-/// The row work is [`purge_within_retention`], the same sweep
-/// [`clear_graph_rows_with_native`] performs and under the same retention
-/// bounds; the two differ only in the capability the caller holds.
-pub fn retire_graph_rows(
-    write: &PhysicalWriteCapability<'_, GraphShardOwner>,
-) -> Result<(), String> {
-    purge_within_retention(
-        &mut write.scoped_owner_table_mut(CAPABILITIES)?,
-        MAX_CAPABILITY_ROWS,
-        "native capability retention bound exceeded",
-    )?;
-    purge_within_retention(
-        &mut write.scoped_owner_table_mut(INVOCATIONS)?,
-        MAX_INVOCATION_ROWS,
-        "native capability invocation retention bound exceeded",
-    )?;
-    purge_within_retention(
-        &mut write.scoped_owner_table_mut(NATIVE_WORK_ITEMS)?,
         MAX_NATIVE_WORK_ITEM_ROWS,
         "native WorkItem authority retention bound exceeded",
     )

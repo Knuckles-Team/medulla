@@ -24,9 +24,7 @@ use medulla_mutation_types::capacity_lease::{
     CapacityLeaseState, CapacityResourceClass, CapacityTransitionRecord, CAPACITY_LEASE_MACHINE,
     DEFAULT_QUEUE_TTL_MS, PRIORITY_NOT_ALLOWED_FOR_RESOURCE,
 };
-use medulla_storage::{
-    GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTable, ScopedOwnerTableMut,
-};
+use medulla_storage::{ScopedOwnerTable, ScopedOwnerTableMut};
 use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
@@ -124,37 +122,13 @@ impl DurableReplay {
 /// Drop every capacity row of one graph inside an admitted group.
 ///
 /// The delete-time half of a graph's lifecycle (ClearGraph, DeleteGraph, a
-/// checkpoint replacement). It is the same four-table sweep
-/// [`retire_graph_rows`] performs, through the same kernel primitive; the two
-/// differ only in the capability the caller holds -- a group member's
-/// owner-row write here, the scope's own physical write capability there.
+/// checkpoint replacement).
 pub fn clear_graph_rows(write: &ShardWrite<'_>, graph: &str) -> Result<(), String> {
     let rows = write.graph(graph)?;
     rows.open_scoped_table(CELLS)?.purge_scope_rows()?;
     rows.open_scoped_table(LEASES)?.purge_scope_rows()?;
     rows.open_scoped_table(USAGE)?.purge_scope_rows()?;
     rows.open_scoped_table(IDEMPOTENCY)?.purge_scope_rows()
-}
-
-/// Retire this module's rows for the capability's own graph scope.
-///
-/// The payload half of a scope retirement (`OwnerPayloadRetirement`). Every
-/// table this module declares is listed -- missing one would hand the retired
-/// generation's rows to the next binding of the same graph name.
-///
-/// The sweep itself is `ScopedOwnerTableMut::purge_scope_rows`, whose scope
-/// comes from the capability that opened the table rather than from an
-/// argument; see its doc for why the ledger sweep
-/// (`PhysicalWriteCapability::purge_scoped_rows`) cannot serve an owner table.
-pub fn retire_graph_rows(
-    write: &PhysicalWriteCapability<'_, GraphShardOwner>,
-) -> Result<(), String> {
-    write.scoped_owner_table_mut(CELLS)?.purge_scope_rows()?;
-    write.scoped_owner_table_mut(LEASES)?.purge_scope_rows()?;
-    write.scoped_owner_table_mut(USAGE)?.purge_scope_rows()?;
-    write
-        .scoped_owner_table_mut(IDEMPOTENCY)?
-        .purge_scope_rows()
 }
 
 /// One admitted attempt's operation id.

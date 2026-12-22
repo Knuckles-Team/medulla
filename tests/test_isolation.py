@@ -251,3 +251,35 @@ def test_check_access_needs_the_security_check_scope(isolation_server):
             narrow.consensus.check_access(TEST_AGENT_ID, "read")
     finally:
         narrow.close()
+
+
+# spec: MEDULLA-DURABLE-KERNEL-R007.3
+def test_the_runbook_command_removes_the_grants_of_one_graph_name(isolation_server):
+    """The command of the operations runbook is run as it is printed there."""
+    runbook = os.path.join(RUST_DIR, "docs", "operations", "runbook.md")
+    with open(runbook, encoding="utf-8") as page:
+        section = page.read().split(
+            "### What a deleted and a cleared graph leave behind"
+        )[1]
+    command = section.split("```python\n")[1].split("```")[0]
+    assert '"<graph>"' in command
+
+    system = _client(isolation_server)
+    grants = [
+        ("retired-reader", {"Graph": "retired"}, "Read", "Allow"),
+        ("retired-reader", {"Graph": "retired"}, "Write", "Deny"),
+        ("retired-reader", {"Graph": "retired-too"}, "Read", "Allow"),
+    ]
+    try:
+        system.rbac.add_role("retired-reader")
+        for grant in grants:
+            system.rbac.add_grant(*grant)
+        exec(command.replace("<graph>", "retired"), {"client": system})
+        left = [
+            (grant["role"], grant["resource"], grant["action"], grant["effect"])
+            for grant in system.rbac.list()["grants"]
+            if grant["role"] == "retired-reader"
+        ]
+        assert left == grants[2:]
+    finally:
+        system.close()
