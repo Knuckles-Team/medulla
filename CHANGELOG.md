@@ -21,6 +21,10 @@ and the store has every row. The next request opens it again.
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+- A SPARQL query over HTTP opens the graphs it names. `GRAPH ?g` without `FROM NAMED` still reads every
+  graph, up to `sparql.dataset_max_graphs` (default 16); above that it is refused with
+  `SPARQL_DATASET_LIMIT_EXCEEDED`. Name the graphs with `FROM NAMED` or raise the setting (up to 64).
+- A merge into a branch whose landing policy the caller cannot read is refused.
 
 ---
 

@@ -305,7 +305,9 @@ async fn admit_plan_matview_under_rls(
         _ => return Ok(method),
     };
     let core = match (read_authority, graph) {
-        (Some(_), Some(graph)) => resolve_core(state, &graph).await,
+        (Some(_), Some(graph)) => resolve_core(state, &graph)
+            .await
+            .map_err(|refusal| Box::new(Response::err(req_id, refusal)))?,
         _ => None,
     };
     let scoped = read_authority.is_some_and(|authority| {
@@ -399,16 +401,15 @@ where
 // ── Plan-backed matview handlers (CONCEPT:MEDULLA-KG.storage.plan-backed-matview) ──────────
 
 /// A graph's `GraphCore`, opened first when it is not in memory. `None` = the graph does not
-/// exist or could not be opened completely.
+/// exist; one that could not be opened completely is a refusal.
 #[cfg(feature = "matview")]
 pub(crate) async fn resolve_core(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
-) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphCore>> {
-    let open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
-        .await
-        .ok()?;
-    open.into_iter().next().map(|(_, core)| core)
+) -> Result<Option<std::sync::Arc<medulla_graph_core::graph::GraphCore>>, String> {
+    let open =
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
+    Ok(open.into_iter().next().map(|(_, core)| core))
 }
 
 /// MATERIALIZE a plan-backed matview + cache its serialized result on the graph's
@@ -422,7 +423,7 @@ async fn materialize_and_cache(
     req_id: u64,
     def: &PlanMatView,
 ) -> Result<(Vec<u8>, usize), String> {
-    let core = resolve_core(state, &def.graph).await.ok_or_else(|| {
+    let core = resolve_core(state, &def.graph).await?.ok_or_else(|| {
         format!(
             "plan matview '{}': graph '{}' not found",
             def.name, def.graph
@@ -525,7 +526,7 @@ async fn index_matview(state: &Arc<RwLock<ServerState>>, def: PlanMatView) {
     };
     // Seed the circuit from the current authoritative graph so it reproduces the full
     // materialization through the same gating the incremental path uses.
-    let Some(core) = resolve_core(state, &def.graph).await else {
+    let Ok(Some(core)) = resolve_core(state, &def.graph).await else {
         matview::manager().define(def);
         return;
     };
@@ -577,7 +578,7 @@ async fn get_plan_matview(state: &Arc<RwLock<ServerState>>, req_id: u64, name: &
     }
     // Fast path: not marked stale by CDC AND a live cache hit at the current version.
     if !matview::manager().is_stale(name) {
-        if let Some(core) = resolve_core(state, &def.graph).await {
+        if let Ok(Some(core)) = resolve_core(state, &def.graph).await {
             let version = core.version();
             let hash = matview::plan_hash(&def);
             if let Some(bytes) = core.result_cache().get_scoped(hash, version, 0) {

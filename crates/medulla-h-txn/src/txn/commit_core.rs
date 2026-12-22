@@ -93,6 +93,19 @@ pub(super) async fn commit_with_owner(
     let _coordinator_guard =
         medulla_server_mutation::mutation_batch::lock_txn_coordinator(&parent_id).await;
 
+    // An open transaction keeps its graphs in memory by its name in `open_txns`; from here on the
+    // commit holds them. A graph that can not be opened refuses while the transaction is open.
+    let touched = {
+        let s = state.read().await;
+        s.open_txns
+            .get(txn_id)
+            .map(|txn| txn.lock().touched_graphs())
+            .unwrap_or_default()
+    };
+    let mut open_cores = match medulla_server_api::api::reentry::open_graphs(state, touched).await {
+        Ok(cores) => cores,
+        Err(refusal) => return Response::err(req_id, super::receipts::as_sent(refusal)),
+    };
     let (open, persistence, open_map) = {
         let s = state.read().await;
         (
@@ -101,12 +114,6 @@ pub(super) async fn commit_with_owner(
             s.open_txns.clone(),
         )
     };
-    // The transaction kept its graphs in memory while it was open; the commit does so now.
-    let touched = open
-        .as_ref()
-        .map(|(_, txn)| txn.lock().touched_graphs())
-        .unwrap_or_default();
-    let open_cores = medulla_server_api::api::reentry::open_graphs(state, touched).await;
     let (txn, receipt) = match open {
         Some((_id, txn_mutex)) => {
             match commit_open_txn(
@@ -153,11 +160,21 @@ pub(super) async fn commit_with_owner(
         },
     };
 
-    let _open_cores = match open_cores {
-        Ok(cores) if !cores.is_empty() => Ok(cores),
-        _ => medulla_server_api::api::reentry::open_graphs(state, txn.touched_graphs()).await,
-    };
+    // A transaction resumed from its receipt was not open above. Its receipt stays prepared when a
+    // graph can not be opened, so the caller may retry.
+    if open_cores.is_empty() {
+        open_cores = match medulla_server_api::api::reentry::open_graphs(
+            state,
+            txn.touched_graphs(),
+        )
+        .await
+        {
+            Ok(cores) => cores,
+            Err(refusal) => return Response::err(req_id, super::receipts::as_sent(refusal)),
+        };
+    }
     let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
+    drop(open_cores);
     response.error = response.error.map(super::receipts::as_sent);
     response.error_detail = response.error_detail.map(super::receipts::as_sent);
     tag_commit_response(
