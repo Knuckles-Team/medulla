@@ -9549,7 +9549,6 @@ class ReadinessReport(BaseModel):
     certification_posture: bool = False
     graphs: list[GraphReadiness]
     ready: bool
-    refused_sources: Annotated[int, Field(ge=0)] = 0
     warmups: list[Warmup] = Field(default_factory=list)
 
 

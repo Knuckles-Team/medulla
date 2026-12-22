@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from medulla.client import EngineResponseError
+from medulla.generated.models import HealthReport
 
 REFUSED = "SOURCE_TLS_REQUIRED"
 PASSWORD = "stand-in-word"  # sanitizer:ignore - test-only value
@@ -245,9 +246,15 @@ def test_the_certificate_is_checked_by_default(
     assert REFUSED in answer, answer
     assert len(valid.logins) == before
 
-    # The engine goes on and counts the refused sources.
-    readiness = clean_graph.health()["readiness"]
-    assert readiness["refused_sources"] >= 3, readiness
+    # The engine goes on and counts the refused sources, where a strict client reads it.
+    health = clean_graph.health()
+    HealthReport.model_validate(health)
+    [entry] = [
+        entry
+        for entry in health["readiness"]["warmups"]
+        if entry["name"] == "foreign_sources"
+    ]
+    assert entry["state"] == "failed" and "setting" in entry["reason"], entry
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R043.1")

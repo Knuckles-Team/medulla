@@ -484,8 +484,9 @@ The list of sources shows the choice as `connection_security`: `verified`, `auth
 `unverified` or `plain_text`. The modes `prefer`, `allow` and `PREFERRED` are refused, because they
 fall back to plain text without a word.
 
-`Health` and `/readyz` count the refused sources as `refused_sources`. A refused source does not
-stop the start and does not make the engine not ready.
+`Health` and `/readyz` list the entry `foreign_sources` under `warmups` with the state `failed`
+while a source is refused, and its reason holds their number. A refused source does not stop the
+start and does not make the engine not ready.
 
 ### Natural-language query (`/nl`, `nl-query`)
 

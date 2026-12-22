@@ -39,14 +39,35 @@ pub fn note_source_refused(address: &str, refused: bool) {
 }
 
 /// How many sources are refused now.
-pub fn refused_source_count() -> u32 {
-    let sources = REFUSED_SOURCES.lock().expect(REFUSED_SOURCES_POISONED);
-    u32::try_from(sources.len()).unwrap_or(u32::MAX)
+pub fn refused_source_count() -> usize {
+    REFUSED_SOURCES
+        .lock()
+        .expect(REFUSED_SOURCES_POISONED)
+        .len()
 }
 
-// serde hands `skip_serializing_if` a reference.
-fn is_zero(count: &u32) -> bool {
-    *count == 0
+/// The name the report lists the refused sources under.
+pub const REFUSED_SOURCES_NAME: &str = "foreign_sources";
+
+/// The failed entry that counts the refused sources, or `None` while no source is refused. It is
+/// an entry of the existing list, so a client that knows no other field reads the report, and it
+/// does not make the engine not ready (MEDULLA-FEDERATED-QUERY-R043.1).
+pub fn refused_sources_entry() -> Option<Warmup> {
+    let count = refused_source_count();
+    (count > 0).then(|| Warmup {
+        name: REFUSED_SOURCES_NAME.to_string(),
+        state_text: "failed".to_string(),
+        since_unix_ms: 0,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(format!(
+            "foreign sources refused because their connection needs a setting: {count}; the \
+             refusal of each names the source and the setting"
+        )),
+    })
 }
 
 /// The most blockers one report lists.
@@ -113,10 +134,6 @@ pub struct ReadinessReport {
     /// engine that reports true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub certification_posture: bool,
-    /// How many foreign sources the engine refuses because their connection needs a setting
-    /// (MEDULLA-FEDERATED-QUERY-R043.1). It never makes the engine not ready.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub refused_sources: u32,
 }
 
 /// One background warm-up of the process.
