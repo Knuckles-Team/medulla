@@ -15,9 +15,12 @@
 //! so `medulla_rdf::update::execute` enforces ICV over every write.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use crate::icv::{check_write, check_write_with_inferences, WriteCheck};
-use crate::shapes::{ShapesGraph, Target};
+use crate::compiled::{CompiledPolicy, PolicyScope};
+use crate::icv::IcvViolation;
+use crate::report::Severity;
+use crate::shapes::Target;
 use crate::validate::graph_from_turtle;
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
 use medulla_rdf::oxrdf::{Graph, NamedNode, Term, Triple};
@@ -27,36 +30,46 @@ use medulla_rdf::oxrdf::{Graph, NamedNode, Term, Triple};
 #[derive(Debug, Clone)]
 pub struct IcvPolicy {
     /// The SHACL shapes read as closed-world integrity constraints for this graph.
-    pub shapes: Graph,
+    compiled: Arc<CompiledPolicy>,
+}
+
+impl From<Arc<CompiledPolicy>> for IcvPolicy {
+    fn from(compiled: Arc<CompiledPolicy>) -> Self {
+        IcvPolicy { compiled }
+    }
 }
 
 impl IcvPolicy {
     /// A policy over an already-parsed shapes graph.
     pub fn new(shapes: Graph) -> Self {
-        IcvPolicy { shapes }
+        Arc::new(CompiledPolicy::compile(shapes)).into()
+    }
+
+    /// The shapes graph of this policy.
+    pub fn shapes(&self) -> &Graph {
+        self.compiled.graph()
+    }
+
+    /// The parsed shapes, to scope a change with.
+    pub fn compiled(&self) -> &CompiledPolicy {
+        &self.compiled
     }
 
     /// A policy whose shapes are parsed from a Turtle document. Returns a parse-error
     /// string if the shapes fail to parse.
     pub fn from_turtle(shapes_ttl: &str) -> Result<Self, String> {
-        Ok(IcvPolicy {
-            shapes: graph_from_turtle(shapes_ttl)?,
-        })
+        Ok(Self::new(graph_from_turtle(shapes_ttl)?))
     }
 
     /// What the active shapes of this policy apply to.
     pub fn targets(&self) -> PolicyTargets {
-        let shapes = ShapesGraph::new(&self.shapes);
         let mut targets = PolicyTargets::default();
-        for shape in shapes.root_shapes().iter().map(|id| shapes.parse_shape(id)) {
-            if shape.deactivated {
-                continue;
-            }
-            for target in shape.targets {
+        for shape in self.compiled.root_shapes() {
+            for target in &shape.targets {
                 match target {
-                    Target::Class(class) => targets.classes.insert(class),
+                    Target::Class(class) => targets.classes.insert(class.clone()),
                     Target::SubjectsOf(predicate) | Target::ObjectsOf(predicate) => {
-                        targets.predicates.insert(predicate)
+                        targets.predicates.insert(predicate.clone())
                     }
                     Target::Node(_) => {
                         targets.names_a_node = true;
@@ -68,28 +81,20 @@ impl IcvPolicy {
         targets
     }
 
-    /// The pure ICV write check for this policy's shapes (delegates to [`check_write`]).
-    /// `Err` iff a `sh:sparql` constraint in these shapes cannot be evaluated.
-    pub fn check(
+    /// The violations a change introduces, for the shapes of `scope` and over the entailed
+    /// post-state: `inferred` joins the projected graph before it is validated, and the asserted
+    /// `base` stays the pre-state (MEDULLA-UNIFIED-DATA-PLANE-R796.1). `Err` iff a `sh:sparql`
+    /// constraint in these shapes cannot be evaluated.
+    pub fn introduced(
         &self,
-        base: &Graph,
-        additions: &[Triple],
-        removals: &[Triple],
-    ) -> Result<WriteCheck, String> {
-        check_write(&self.shapes, base, additions, removals)
-    }
-
-    /// [`IcvPolicy::check`] over the entailed post-state: `inferred` joins the projected graph
-    /// before it is validated, and the asserted `base` stays the pre-state
-    /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
-    pub fn check_with_inferences(
-        &self,
+        scope: &PolicyScope,
         base: &Graph,
         additions: &[Triple],
         removals: &[Triple],
         inferred: &[Triple],
-    ) -> Result<WriteCheck, String> {
-        check_write_with_inferences(&self.shapes, base, additions, removals, inferred)
+    ) -> Result<Vec<IcvViolation>, String> {
+        self.compiled
+            .introduced(scope, base, additions, removals, inferred)
     }
 }
 
@@ -169,7 +174,7 @@ impl WriteGuard for IcvPolicyRegistry {
         additions: &[Triple],
         removals: &[Triple],
     ) -> Result<(), GuardRejection> {
-        self.check_graph_inferred(graph, base, additions, removals, &[])
+        self.check_graph_inferred(graph, None, base, additions, removals, &[])
             .map(|_| ())
     }
 }
@@ -177,15 +182,17 @@ impl WriteGuard for IcvPolicyRegistry {
 impl IcvPolicyRegistry {
     /// [`WriteGuard::check_graph`] over the entailed post-state: `inferred` is merged into
     /// the post-state before it is validated (MEDULLA-UNIFIED-DATA-PLANE-R796.1). An accepted
-    /// change returns what it introduces below the severity `Violation`.
+    /// change returns what it introduces below the severity `Violation`. `scope` names the
+    /// shapes to check when `base` was read for them; without one every shape is checked.
     pub fn check_graph_inferred(
         &self,
         graph: Option<&str>,
+        scope: Option<&PolicyScope>,
         base: &Graph,
         additions: &[Triple],
         removals: &[Triple],
         inferred: &[Triple],
-    ) -> Result<Vec<crate::icv::IcvViolation>, GuardRejection> {
+    ) -> Result<Vec<IcvViolation>, GuardRejection> {
         let Some(policy) = self.policy(graph) else {
             return Err(GuardRejection {
                 graph: graph.map(str::to_string),
@@ -197,8 +204,9 @@ impl IcvPolicyRegistry {
         // A `sh:sparql` constraint that cannot be evaluated is a FAIL-CLOSED
         // rejection here too (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard, no masking): an integrity policy this
         // engine cannot actually check must never be silently treated as satisfied.
-        let check = policy
-            .check_with_inferences(base, additions, removals, inferred)
+        let whole = policy.compiled.whole();
+        let introduced = policy
+            .introduced(scope.unwrap_or(&whole), base, additions, removals, inferred)
             .map_err(|error| GuardRejection {
                 graph: graph.map(str::to_string),
                 message: format!(
@@ -206,16 +214,19 @@ impl IcvPolicyRegistry {
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        if check.accepted {
-            Ok(check.introduced)
+        let accepted = introduced
+            .iter()
+            .all(|violation| violation.result.severity != Severity::Violation);
+        if accepted {
+            Ok(introduced)
         } else {
             Err(GuardRejection {
                 graph: graph.map(|g| g.to_string()),
                 message: format!(
                     "MEDULLA-KG.ontology.rdf-update-guard: change introduces {} integrity constraint violation(s)",
-                    check.introduced.len()
+                    introduced.len()
                 ),
-                details: serde_json::to_value(&check.introduced)
+                details: serde_json::to_value(&introduced)
                     .unwrap_or(serde_json::Value::Null),
             })
         }
@@ -324,6 +335,6 @@ ex:PersonShape a sh:NodeShape ;
     #[test]
     fn from_turtle_parses_shapes() {
         let policy = IcvPolicy::from_turtle(&format!("{PREFIXES}{SHAPES}")).unwrap();
-        assert!(!policy.shapes.is_empty());
+        assert!(!policy.shapes().is_empty());
     }
 }

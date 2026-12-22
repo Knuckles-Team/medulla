@@ -288,6 +288,17 @@ fn shape_reach(
     Ok(depth)
 }
 
+/// How far from a written node the results of one shape are decided.
+pub(crate) fn shape_radius(shapes: &Graph, shape: &NamedOrBlankNode) -> FocusRadius {
+    shape_depth(shapes, shape, false, &mut BTreeSet::new())
+        .map_or(FocusRadius::Unbounded, radius_of)
+}
+
+/// The radius of a reach ([`focus_radius`] gives the reason).
+fn radius_of(reach: usize) -> FocusRadius {
+    FocusRadius::Bounded(2 * (reach + 1) - 1)
+}
+
 /// The focus radius of a shapes graph and, when it has none, every shape and reason that made it so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RadiusReport {
@@ -349,7 +360,7 @@ pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
     }
     unbounded_by.sort();
     let radius = if unbounded_by.is_empty() {
-        FocusRadius::Bounded(2 * (widest + 1) - 1)
+        radius_of(widest)
     } else {
         FocusRadius::Unbounded
     };

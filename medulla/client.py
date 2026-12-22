@@ -15701,6 +15701,14 @@ class RdfClient:
             params["inferences"] = True
         return await _gen.reasoning.send_icv_configure(self._client, params)
 
+    async def icv_unevaluable_shapes(self) -> list[dict[str, Any]]:
+        """The shapes of the graph's integrity policy that cannot be evaluated over
+        the graph as it is now, each ``{shape, cause}``. A write that touches what
+        such a shape reads is refused until its cause is gone
+        (MEDULLA-DURABLE-KERNEL-R064.3)."""
+        payload = await self._client._send("IcvViolations", {"limit": 1})
+        return list(payload.get("unevaluable", []))
+
     async def icv_violations(self, limit: int = 100) -> list[dict[str, Any]]:
         """The newest ``limit`` records of the connection's graph's ICV violation log,
         newest first (MEDULLA-UNIFIED-DATA-PLANE-R794.1). Each record is

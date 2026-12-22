@@ -18,7 +18,7 @@ mod shape_receipt;
 use std::time::Instant;
 
 use medulla_rdf::oxrdf::Graph;
-use medulla_shacl::{graph_from_turtle, validate, CompiledShapes};
+use medulla_shacl::{graph_from_turtle, validate, CompiledPolicy};
 use shape_receipt::{write_shape_receipt, ShapeBenchCase};
 
 const SHAPE_COUNT: usize = 50;
@@ -63,7 +63,7 @@ fn main() {
         assert!(report.conforms);
     }
 
-    let compiled = CompiledShapes::compile(&shapes);
+    let compiled = CompiledPolicy::compile(shapes.clone());
     let mut memoized_ms = Vec::with_capacity(WRITES);
     for data in &writes {
         let start = Instant::now();

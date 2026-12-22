@@ -39,43 +39,61 @@ const OWL_DECLARATION_OBJECTS: &[&str] = &[
 /// A validated schema composition: the merged shapes graph and ontology triples.
 #[derive(Debug)]
 pub struct ComposedSchema {
-    /// The composed SHACL shapes graph.
-    pub shapes: Graph,
+    /// The composed SHACL shapes, parsed once for every write they check
+    /// (MEDULLA-DURABLE-KERNEL-R064).
+    policy: Arc<medulla_shacl::CompiledPolicy>,
     /// The composed ontology triples.
     pub ontology: Vec<Triple>,
     /// Whether the full-ABox tableau already accepted `ontology`.
     pub(crate) abox_consistent: parking_lot::Mutex<bool>,
-    /// How far a write reaches under these shapes, decided once per compiled entry.
-    pub(crate) focus_radius: OnceLock<medulla_shacl::radius::RadiusReport>,
 }
 
 impl ComposedSchema {
+    /// The composed SHACL shapes graph.
+    pub fn shapes(&self) -> &Graph {
+        self.policy.graph()
+    }
+
+    /// The composed SHACL shapes as the write guard holds them.
+    pub fn policy(&self) -> &Arc<medulla_shacl::CompiledPolicy> {
+        &self.policy
+    }
+
     /// Whether the full-ABox tableau has already accepted this composition, so
     /// the next entering-schema check of the same sources is a memo hit.
     pub fn abox_verified(&self) -> bool {
         *self.abox_consistent.lock()
     }
+}
 
-    /// The focus radius of the composed shapes (MEDULLA-TYPED-PACKS-R051.2), computed on
-    /// first use and kept with the compiled entry, so a write never recomputes it.
-    pub fn focus_radius(&self) -> medulla_shacl::radius::FocusRadius {
-        self.focus_radius_noting(|_| {})
-    }
+/// How many installed source sets keep their composition at hand.
+const INSTALLED_CAPACITY: usize = 16;
 
-    /// [`Self::focus_radius`], calling `on_fill` with the evidence the one time the radius is
-    /// computed for this compiled entry.
-    pub fn focus_radius_noting(
-        &self,
-        on_fill: impl FnOnce(&medulla_shacl::radius::RadiusReport),
-    ) -> medulla_shacl::radius::FocusRadius {
-        self.focus_radius
-            .get_or_init(|| {
-                let report = medulla_shacl::radius::focus_radius_report(&self.shapes);
-                on_fill(&report);
-                report
-            })
-            .radius
+/// The composition of the sources a graph has installed (MEDULLA-DURABLE-KERNEL-R064.2). An
+/// installed set never changes, so its document digests are proven the first time it is seen:
+/// the same set, or an equal one read back from the store, is neither hashed nor composed again.
+pub fn compose_installed(sources: &Arc<GraphSchemaSources>) -> Result<Arc<ComposedSchema>, String> {
+    type Installed = Vec<(Arc<GraphSchemaSources>, Arc<ComposedSchema>)>;
+    static INSTALLED: parking_lot::Mutex<Installed> = parking_lot::Mutex::new(Vec::new());
+    let same = |held: &Arc<GraphSchemaSources>| {
+        Arc::ptr_eq(held, sources) || (held.dynamic == sources.dynamic && held.core == sources.core)
+    };
+    {
+        let mut installed = INSTALLED.lock();
+        if let Some(index) = installed.iter().position(|(held, _)| same(held)) {
+            let entry = installed.remove(index);
+            let composed = Arc::clone(&entry.1);
+            installed.push(entry);
+            return Ok(composed);
+        }
     }
+    let composed = validate_and_compose(sources)?;
+    let mut installed = INSTALLED.lock();
+    if installed.len() >= INSTALLED_CAPACITY {
+        installed.remove(0);
+    }
+    installed.push((Arc::clone(sources), Arc::clone(&composed)));
+    Ok(composed)
 }
 
 /// The validated composition of `sources`, compiled at most once per content
@@ -155,12 +173,38 @@ pub(super) fn compose_validated_sources(
             unsatisfiable
         ));
     }
+    let policy = medulla_shacl::CompiledPolicy::compile(shape_graph);
+    note_wide_shapes(sources, &policy);
     Ok(ComposedSchema {
-        shapes: shape_graph,
+        policy: Arc::new(policy),
         ontology,
         abox_consistent: parking_lot::Mutex::new(false),
-        focus_radius: OnceLock::new(),
     })
+}
+
+/// Name, once per composition, every shape whose reach has no bound: a write that touches what
+/// such a shape reads is checked over the whole graph (MEDULLA-TYPED-PACKS-R051.2). The shapes
+/// checked at every write are named beside them.
+fn note_wide_shapes(sources: &GraphSchemaSources, policy: &medulla_shacl::CompiledPolicy) {
+    let report = medulla_shacl::radius::focus_radius_report(policy.graph());
+    let always_checked = policy.always_checked();
+    if report.unbounded_by.is_empty() && always_checked.is_empty() {
+        return;
+    }
+    let digest = sources.composed_digest().to_hex();
+    let offenders = report
+        .unbounded_by
+        .iter()
+        .map(|(shape, reason)| format!("{shape} ({reason})"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    tracing::info!(
+        digest = &digest[..12],
+        unbounded_shapes = report.unbounded_by.len(),
+        offenders = offenders.as_str(),
+        always_checked = ?always_checked,
+        "shapes that read beyond a write's neighbourhood"
+    );
 }
 
 fn compose_documents<'a>(
@@ -499,7 +543,7 @@ mod tests {
         // the core governance shapes, whose own blank nodes are not under test.
         let attached = ["http://example/A", "http://example/B"];
         let blanks: BTreeSet<String> = composed
-            .shapes
+            .shapes()
             .iter()
             .filter(|triple| {
                 matches!(triple.subject, medulla_rdf::oxrdf::NamedOrBlankNodeRef::NamedNode(node)

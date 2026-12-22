@@ -38,11 +38,12 @@
 //! the pure closed-world check over a supplied reasoned graph is provided here.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, Term, Triple};
 use serde::{Deserialize, Serialize};
 
+use crate::compiled::{CompiledPolicy, PolicyScope};
 use crate::report::{Severity, ValidationResult};
 use crate::shapes::{Constraint, NodeKind, Path, RangeKind, Shape, ShapesGraph};
 use crate::validate::{graph_from_turtle, validate};
@@ -107,18 +108,72 @@ pub struct WriteCheck {
 /// [`crate::validate`]'s module docs).
 pub fn validate_icv(shapes_graph: &Graph, data_graph: &Graph) -> Result<IcvReport, String> {
     let report = validate(shapes_graph, data_graph)?;
-    let shapes = ShapesGraph::new(shapes_graph);
-    let registry = collect_shape_registry(&shapes);
+    Ok(IcvReport::from_violations(explained(
+        &ShapesGraph::new(shapes_graph),
+        report.results,
+    )))
+}
 
-    let violations = report
-        .results
+/// Each result with the query that shows its offending data.
+fn explained(shapes: &ShapesGraph<'_>, results: Vec<ValidationResult>) -> Vec<IcvViolation> {
+    if results.is_empty() {
+        return Vec::new();
+    }
+    let registry = collect_shape_registry(shapes);
+    results
         .into_iter()
         .map(|result| {
-            let witness = build_witness(&result, &registry, shapes_graph);
+            let witness = build_witness(&result, &registry, shapes.graph());
             IcvViolation { result, witness }
         })
+        .collect()
+}
+
+/// What [`check_write_with_inferences`] reports as introduced, for the root shapes of `scope`
+/// and without what the change resolves or leaves: a post-state without a violation introduces
+/// none, so the state before the change is read only when there is one.
+pub(crate) fn introduced_violations(
+    policy: &CompiledPolicy,
+    scope: &PolicyScope,
+    base: &Graph,
+    additions: &[Triple],
+    removals: &[Triple],
+    inferred: &[Triple],
+) -> Result<Vec<IcvViolation>, String> {
+    if scope.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut after = projected(base, additions, removals);
+    for triple in inferred {
+        after.insert(triple);
+    }
+    let after = policy.validate_scope(scope, &after)?.results;
+    if after.is_empty() {
+        return Ok(Vec::new());
+    }
+    let before: HashSet<ViolationKey> = policy
+        .validate_scope(scope, base)?
+        .results
+        .iter()
+        .map(key)
         .collect();
-    Ok(IcvReport::from_violations(violations))
+    let introduced = after
+        .into_iter()
+        .filter(|result| !before.contains(&key(result)))
+        .collect();
+    Ok(explained(&policy.shapes(), introduced))
+}
+
+/// `base` with the change applied to it.
+fn projected(base: &Graph, additions: &[Triple], removals: &[Triple]) -> Graph {
+    let mut projected = base.clone();
+    for triple in removals {
+        projected.remove(triple);
+    }
+    for triple in additions {
+        projected.insert(triple);
+    }
+    projected
 }
 
 /// Validate over the **OWL-reasoned view** (CONCEPT:MEDULLA-KG.ontology.wired-into-commit-write, the "surpass Stardog"
@@ -193,13 +248,7 @@ pub fn check_write_with_inferences(
 ) -> Result<WriteCheck, String> {
     let before = validate_icv(shapes_graph, base)?;
 
-    let mut projected = base.clone();
-    for t in removals {
-        projected.remove(t);
-    }
-    for t in additions {
-        projected.insert(t);
-    }
+    let projected = projected(base, additions, removals);
     let after = validate_icv_with_inferences(shapes_graph, &projected, inferred)?;
 
     let before_keys: HashMap<ViolationKey, ()> = before
@@ -277,7 +326,7 @@ fn collect_shape(shapes: &ShapesGraph, id: &Term, acc: &mut HashMap<String, Shap
     if acc.contains_key(&k) {
         return;
     }
-    let shape = shapes.parse_shape(id);
+    let shape = shapes.shape(id).into_owned();
     acc.insert(k, shape.clone());
     for c in &shape.constraints {
         match c {
