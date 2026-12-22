@@ -548,10 +548,10 @@ pub async fn handle(
             schedules::update(schedule_call(), graph, name, spec, task_kind, policy).await
         }
         JobOp::SchedulePause { graph, name } => {
-            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Pause).await
+            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Pause, None).await
         }
-        JobOp::ScheduleResume { graph, name } => {
-            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Resume).await
+        JobOp::ScheduleResume { graph, name, seen } => {
+            schedules::set_state(schedule_call(), graph, name, ScheduleEvent::Resume, seen).await
         }
         JobOp::ScheduleDelete { graph, name } => {
             schedules::delete(schedule_call(), graph, name).await

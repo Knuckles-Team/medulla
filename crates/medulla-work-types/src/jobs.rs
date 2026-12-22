@@ -138,7 +138,15 @@ pub enum JobOp {
     /// idempotent. It also confirms a schedule of an earlier release, which reads as paused until
     /// then; an administrator may confirm one of somebody else, and it is then the
     /// administrator's.
-    ScheduleResume { graph: String, name: String },
+    ScheduleResume {
+        graph: String,
+        name: String,
+        /// The schedule as the caller has read it (the answer of `ScheduleGet`). When it is no
+        /// longer that one, the resume is refused with `CONFLICT` and the present one. An
+        /// administrator must name it to confirm a schedule of somebody else.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen: Option<serde_json::Value>,
+    },
     /// Remove a schedule. Owner only.
     ScheduleDelete { graph: String, name: String },
     /// List the schedules of the caller's tenant.
