@@ -29,6 +29,10 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+/// The longest wait for one call. A call makes at most two requests, and the client gives
+/// each up after 180 s of retries and a last attempt of 30 s, so its own error comes first.
+const OBJECT_CALL_LIMIT: std::time::Duration = std::time::Duration::from_secs(480);
+
 /// The runtime that drives the object-store client for the sync [`ChunkStore`] methods.
 ///
 /// A served call may reach the store from any thread, a runtime worker included (a wire
@@ -63,7 +67,7 @@ impl ObjectRuntime {
             let _ = answer.send(call.await);
         });
         answered
-            .recv()
+            .recv_timeout(OBJECT_CALL_LIMIT)
             .map_err(|_| "the object-store call ended without an answer".to_string())?
     }
 }
