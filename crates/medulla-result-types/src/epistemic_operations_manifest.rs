@@ -2,7 +2,7 @@
 
 pub const PROTOCOL_NAME: &str = "epistemic-operations";
 pub const PROTOCOL_VERSION: &str = "1";
-pub const CATALOG_SHA256: &str = "e733dcc92a04e68bae01c76b3d0173f5dda9f1ee6b362cf6225148a62f97a605";
+pub const CATALOG_SHA256: &str = "9abad90d8926c0d5df1d3f8589e4b1e66226c44030766e56cdbe56bafcaa8ef8";
 pub const SCHEMA_VERSION: &[(&str, &str)] = &[
     ("request_context", "2"),
     ("mutation_batch", "1"),

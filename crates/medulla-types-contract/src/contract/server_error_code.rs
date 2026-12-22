@@ -25,6 +25,10 @@ closed_error_codes! {
         ScheduleNotOwner => "SCHEDULE_NOT_OWNER",
         ArchiveDigestMismatch => "ARCHIVE_DIGEST_MISMATCH",
         ArchiveMissing => "ARCHIVE_MISSING",
+        /// A check of a served backup or restore failed (MEDULLA-DURABLE-KERNEL-R862.11).
+        BackupRefused => "BACKUP_REFUSED",
+        /// A graph is not moved between shards while a backup runs (MEDULLA-DURABLE-KERNEL-R862.10.1).
+        BackupRunning => "BACKUP_RUNNING",
         /// A read met a graph whose durable material is only partly in memory (MEDULLA-OBSERVE-R001.1).
         PartialMaterialization => "PARTIAL_MATERIALIZATION",
         /// The stored rows of a graph could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).

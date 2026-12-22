@@ -421,19 +421,6 @@ pub const DECISION_COMMIT_RESULT_SCHEMA_VERSION: u16 = 1;
 /// The reserved component-id prefix every committed decision record carries.
 pub const DECISION_COMPONENT_ID_PREFIX: &str = "decision:";
 
-/// Extract the policy component a request pins, if any.
-pub fn pinned_policy_component(policy: &DecisionPolicyRef) -> Option<&ComponentDependency> {
-    match policy {
-        DecisionPolicyRef::Default | DecisionPolicyRef::Champion { .. } => None,
-        DecisionPolicyRef::Pinned { component } => Some(component),
-    }
-}
-
-/// Whether `candidate` only tightens `policy`'s solver budget.
-pub fn solver_budget_tightens(policy: &DecisionPolicy, candidate: &SolverBudget) -> bool {
-    loosened_solver_field(policy, candidate).is_none()
-}
-
 /// The first solver-budget field `candidate` would widen past `policy`, if any.
 pub fn loosened_solver_field(
     policy: &DecisionPolicy,

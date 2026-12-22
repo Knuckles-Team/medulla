@@ -195,13 +195,6 @@ impl InstructionSetDisclosure {
             .find(|event| event.trigger == DisclosureTrigger::Initial)
     }
 
-    /// Every runtime refinement, in order.
-    pub fn runtime_refinements(&self) -> impl Iterator<Item = &DisclosureEvent> {
-        self.events
-            .iter()
-            .filter(|event| event.trigger.is_runtime_refinement())
-    }
-
     /// Every event is valid and belongs to this set; versions strictly
     /// increase; the one initial event, when present, is first.
     pub fn validate(&self) -> Result<(), String> {
@@ -316,15 +309,6 @@ impl InstructionVersion {
         }
     }
 
-    /// The node properties of the stored version: the record plus the marker.
-    pub fn to_node_properties(&self) -> serde_json::Value {
-        let mut value = serde_json::to_value(self).unwrap_or_default();
-        if let serde_json::Value::Object(map) = &mut value {
-            map.insert(INSTRUCTION_VERSION_MARKER.to_string(), true.into());
-        }
-        value
-    }
-
     /// Strictly decode a stored version; `None` for a node that is not one or
     /// does not hold the record's shape.
     pub fn from_node_properties(
@@ -348,6 +332,13 @@ impl InstructionVersion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stored version as its node holds it: the record plus the marker.
+    fn node_properties(version: &InstructionVersion) -> serde_json::Value {
+        let mut value = serde_json::to_value(version).unwrap();
+        value[INSTRUCTION_VERSION_MARKER] = true.into();
+        value
+    }
 
     fn event(version: u32, trigger: DisclosureTrigger) -> DisclosureEvent {
         DisclosureEvent {
@@ -397,7 +388,11 @@ mod tests {
         };
         assert_eq!(history.validate(), Ok(()));
         assert_eq!(history.initial().unwrap().version, 1);
-        assert_eq!(history.runtime_refinements().count(), 2);
+        let refinements = history
+            .events
+            .iter()
+            .filter(|event| event.trigger.is_runtime_refinement());
+        assert_eq!(refinements.count(), 2);
         let json = serde_json::to_string(&history).unwrap();
         assert_eq!(
             serde_json::from_str::<InstructionSetDisclosure>(&json).unwrap(),
@@ -482,7 +477,7 @@ mod version_tests {
     fn stored_version_round_trips_and_refuses_a_malformed_shape() {
         let runtime = version(DisclosureTiming::Runtime, Some("trigger:relevance"));
         assert_eq!(runtime.node_id(), "instruction-version:set-a:3");
-        let value = runtime.to_node_properties();
+        let value = node_properties(&runtime);
         let props = value.as_object().unwrap();
         assert_eq!(
             InstructionVersion::from_node_properties(props),
@@ -508,14 +503,14 @@ mod version_tests {
     #[test]
     fn disclosure_timing_is_not_a_lifecycle_field() {
         let runtime = version(DisclosureTiming::Runtime, Some("trigger:relevance"));
-        let value = runtime.to_node_properties();
+        let value = node_properties(&runtime);
         let props = value.as_object().unwrap();
         // The field is named for what it is; the wire words stay.
         assert_eq!(props.get("timing"), Some(&serde_json::json!("runtime")));
         assert!(!props.contains_key("phase"));
         let initial = version(DisclosureTiming::Initial, None);
         assert_eq!(
-            initial.to_node_properties()["timing"],
+            node_properties(&initial)["timing"],
             serde_json::json!("initial")
         );
         for word in ["initial", "runtime"] {

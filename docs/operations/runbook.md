@@ -202,8 +202,8 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    directory. Go on only with `result: ready`.
 6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.
-7. Start the new release. It finds nothing to upgrade. While a graph is loading, a read of it
-   answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
+7. Start the new release. It finds nothing to upgrade. While a graph is loading, a request
+   on it, also a delete, answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
    Compare the services that listen with those of the earlier release. A service that can not
    open its store does not stop the server; the log then has an error `... is NOT running`.
 
@@ -218,8 +218,12 @@ a second stop signal ended the wait; the log names the store (`STORE_NOT_CLOSED`
 store.
 
 If you let the first start do the upgrade instead, give the startup limit of the deployment
-enough time for it. The data directory must not be under `/tmp`. Set
-`MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another private local directory.
+enough time for it. The upgrade works on a copy in a folder inside the data directory. Set
+`MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another folder. It must have an absolute path, belong
+to the user of the server with mode `0700`, be on a local disk that locks files, have room for the
+largest store plus a quarter and 64 MiB, and not be in memory while the store is on a disk. The
+name of the folder does not matter. A folder that lacks one of these is refused with
+`STORE_UPGRADE_STAGING_UNAVAILABLE`, the property it lacks and a command that shows it.
 
 Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run the upgrade by hand instead. The
 engine then refuses to start. It reports the `*_FORMAT_UPGRADE_REQUIRED` error of the
@@ -321,7 +325,9 @@ medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${TARGET_PER
 
 A bundle of an earlier 3.x version restores too, also after it was copied to another disk or host:
 the restore brings its own copy of each store to the current layout and only reads the bundle.
-Restore into a target directory outside `/tmp`, because the layout upgrade refuses that directory.
+The copy is made in the target directory, which needs the room for it.
+After a restore every client must read again before it writes: a version it read before the restore
+can exist again with other content, and the server does not check this.
 A refused restore prints its reason and leaves no store file. After a restore that was killed, run
 the same command again; until then the server refuses to start on the directory with
 `RESTORE_INCOMPLETE` and names the command. A restore to a point in time is complete only after the

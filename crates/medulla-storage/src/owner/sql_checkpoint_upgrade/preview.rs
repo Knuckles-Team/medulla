@@ -17,17 +17,26 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub mod bounded;
 use bounded::BoundedPreviewBackend;
 
+/// The code of [`unsuitable_folder`].
+const STAGING_UNAVAILABLE: &str = "STORE_UPGRADE_STAGING_UNAVAILABLE";
+
+/// The refusal of a working folder: the property it lacks and a command that shows it
+/// (MEDULLA-DURABLE-KERNEL-R862.7).
+fn unsuitable_folder(root: &Path, missing: &str, command: &str) -> String {
+    let root = root.display();
+    format!(
+        "{STAGING_UNAVAILABLE}: the working folder {root} is not usable: {missing}. \
+         Check it with `{command} {root}`, or name another folder"
+    )
+}
+
 pub(crate) fn validate_options(root: &Path, maximum: u64) -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Err("SQL checkpoint private inspection is supported only on Linux".into());
     }
-    if !root.is_absolute()
-        || root.starts_with("/tmp")
-        || root.components().any(|part| part.as_os_str() == ".cache")
-    {
-        return Err(
-            "SQL checkpoint inspection requires an explicit private LOCAL staging root".into(),
-        );
+    if !root.is_absolute() {
+        let missing = "its path must be absolute";
+        return Err(unsuitable_folder(root, missing, "realpath"));
     }
     if maximum == 0 || maximum > HARD_MAX_DIRECT_STATE_BYTES {
         return Err("SQL checkpoint preview budget is outside storage limits".into());
@@ -107,16 +116,29 @@ where
     ) -> Result<(OwnerManifest, StrictRecoveryEvidence), String>,
 {
     validate_source_size(source, options.max_bytes)?;
-    let mut scratch = SqlPreviewScratch::create(&options.staging_root)?;
+    let root = &options.staging_root;
+    let mut scratch = SqlPreviewScratch::create(root).map_err(|error| {
+        let missing = format!("it must be a real folder of this user with the mode 0700 ({error})");
+        unsuitable_folder(root, &missing, "ls -ld")
+    })?;
+    refuse_memory_folder(root, &scratch.file, source)?;
     let (backend, preview_file) = exclusive_backend(
         scratch
             .file
             .try_clone()
             .map_err(|error| error.to_string())?,
         &scratch.path,
-    )?;
+    )
+    .map_err(|error| {
+        let missing = format!("its file system must be a local one that locks files ({error})");
+        unsuitable_folder(root, &missing, "stat -f -c %T")
+    })?;
     scratch.retire()?;
-    reserve(&preview_file, options.max_bytes).map_err(|error| error.to_string())?;
+    reserve(&preview_file, options.max_bytes).map_err(|error| {
+        let bytes = options.max_bytes;
+        let missing = format!("{bytes} bytes could not be reserved in it ({error})");
+        unsuitable_folder(root, &missing, "df -B1")
+    })?;
     let fingerprint = copy_and_hash(source, &preview_file, options.max_bytes)?;
     let poison = Arc::new(AtomicBool::new(false));
     let bounded =
@@ -220,6 +242,33 @@ impl Drop for SqlPreviewScratch {
             );
         }
     }
+}
+
+/// Refuse a folder in memory for a store on a disk: the copy would take the memory of the host.
+/// A store that is in the same file system is in memory itself.
+#[cfg(target_os = "linux")]
+fn refuse_memory_folder(root: &Path, scratch: &File, source: &File) -> Result<(), String> {
+    const TMPFS: u64 = 0x0102_1994;
+    const RAMFS: u64 = 0x8584_58f6;
+    let device = |file: &File| file.metadata().map(|metadata| metadata.dev());
+    if device(scratch).map_err(|error| error.to_string())?
+        == device(source).map_err(|error| error.to_string())?
+    {
+        return Ok(());
+    }
+    let kind = rustix::fs::fstatfs(scratch)
+        .map_err(|error| error.to_string())?
+        .f_type;
+    if u64::try_from(kind).is_ok_and(|kind| kind == TMPFS || kind == RAMFS) {
+        let missing = "it is in memory and the store is not";
+        return Err(unsuitable_folder(root, missing, "stat -f -c %T"));
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn refuse_memory_folder(_root: &Path, _scratch: &File, _source: &File) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]

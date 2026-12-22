@@ -17,8 +17,7 @@ fails the test instead of skipping it.
 
 A store binds to the device and inode of its files, so the production engine
 writes the store in place; a copied store is refused (MEDULLA-DURABLE-KERNEL-R862).
-The migration stages its scratch copy inside the data directory, which must not
-be under `/tmp`. Run this test with `--basetemp` outside it.
+The migration stages its scratch copy inside the data directory.
 """
 
 from __future__ import annotations
@@ -232,8 +231,6 @@ def test_a_production_store_migrates_and_serves_with_data_intact(tmp_path):
     binary = find_server_binary()
     if binary is None:
         _missing("build the full-featured engine binary before this served test")
-    if str(tmp_path).startswith("/tmp/"):
-        _missing("the migration refuses a store under /tmp; pass --basetemp outside it")
     root = tmp_path / "store"
     root.mkdir()
     manifest = _write_production_store(root)
