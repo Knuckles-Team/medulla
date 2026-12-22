@@ -160,15 +160,6 @@ fn coordinator_result_base_stale(result: &ResultPayload) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The graph a `SPARQL_UPDATE_BASE_STALE` refusal names.
-#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
-fn base_stale_graph(message: &str) -> Option<&str> {
-    let named = message.split_once("graph '")?.1;
-    named
-        .rsplit_once("' was planned at version ")
-        .map(|(graph, _)| graph)
-}
-
 #[cfg(all(
     feature = "sparql-http",
     feature = "redb",
@@ -919,7 +910,7 @@ async fn try_sparql_forward_commit(
         ));
     }
     // The wire carries the code in `error` and the graph and versions in `error_detail`; the
-    // refusal text joins them, and `base_stale_graph` reads the stale graph out of it.
+    // refusal text joins them.
     if let Some(message) = forward
         .refusal_text()
         .filter(|text| text.starts_with("SPARQL_UPDATE_BASE_STALE"))
@@ -947,9 +938,8 @@ async fn try_sparql_forward_commit(
 }
 
 /// A planned graph moved before the commit reached it (MEDULLA-FEDERATED-QUERY-R749.1). The
-/// graph that moved was never written, and the graphs sorted before it (the commit order) may
-/// have been, so those alone are restored. The graph that moved is NOT restored: its current
-/// content belongs to the writer that won. The parent saga closes with the refusal so a restart
+/// graphs that this update has written are restored, and no other one: the content of a graph it
+/// did not write belongs to its last writer. The parent saga closes with the refusal so a restart
 /// can never roll the stale plan forward; a retry plans again on the new state.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 async fn settle_base_stale_update(
@@ -963,15 +953,23 @@ async fn settle_base_stale_update(
         refusal = message,
         "guarded SPARQL update refused: its graph moved"
     );
-    let stale = base_stale_graph(message).unwrap_or_default();
     let mut written = Vec::new();
     let mut created = Vec::new();
-    for update in plan
-        .graphs
-        .iter()
-        .filter(|update| update.graph.as_str() < stale)
-    {
-        written.push(update.clone());
+    for update in &plan.graphs {
+        let child = medulla_h_txn::txn::child_batch_id(coord.parent_id, &update.graph);
+        let graph_fname = medulla_kernel::persist::sanitize(&update.graph);
+        let receipt =
+            medulla_server_api::api::persistence::PersistenceBackend::read_mutation_batch(
+                coord.redb,
+                &graph_fname,
+                &child,
+            )
+            .await;
+        match receipt {
+            Ok(Some(_)) => written.push(update.clone()),
+            Ok(None) => {}
+            Err(error) => return Response::err(coord.req_id, error),
+        }
     }
     for update in plan.graphs.iter().filter(|update| !update.existed_before) {
         let untouched = timed_read(coord.state)
@@ -1937,5 +1935,65 @@ mod tests {
         .await;
         assert!(retried.error.is_none(), "{retried:?}");
         assert_eq!(image(&state).await, after_first);
+    }
+
+    /// A refused update does not touch the other graphs it planned to write.
+    // spec: MEDULLA-FEDERATED-QUERY-R749.1
+    #[tokio::test]
+    async fn a_refused_update_leaves_the_graphs_it_did_not_write() {
+        let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, context) = state_with_pointer(dir.path()).await;
+        let seeded = coordinated_sparql_http_update(
+            &state,
+            2,
+            Some(ACTOR),
+            &context,
+            GRAPH,
+            "INSERT DATA { GRAPH <http://ex/log> { <http://ex/a> <http://ex/b> \"1\" } }"
+                .to_string(),
+            None,
+        )
+        .await;
+        assert!(seeded.error.is_none(), "{seeded:?}");
+        let backend = state.read().await.persistence.clone().unwrap();
+        let redb = backend.as_redb().unwrap();
+        let first = coordination(&state, &context, redb, ("parent-a", "comp-a"), 11);
+        let second = coordination(&state, &context, redb, ("parent-b", "comp-b"), 12);
+        let (saga_a, plan_a) = build_sparql_update_plan(&first, &guarded("v2"), GRAPH)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        let both = guarded("v3").replace(
+            "INSERT {",
+            "INSERT { GRAPH <http://ex/log> { <http://ex/a> <http://ex/b> \"2\" }",
+        );
+        let (saga_b, plan_b) = build_sparql_update_plan(&second, &both, GRAPH)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        let log = plan_b
+            .graphs
+            .iter()
+            .map(|update| update.graph.clone())
+            .find(|graph| graph != GRAPH)
+            .expect("the update writes two graphs");
+        assert!(log.as_str() < GRAPH, "the log is first in the commit order");
+        assert!(matches!(
+            try_sparql_forward_commit(&first, &plan_a, saga_a).await,
+            SparqlForwardOutcome::Settled(response) if response.error.is_none()
+        ));
+        let core = state.read().await.registry.get(&log).unwrap().core.clone();
+        let (version, before) = (core.version(), core.to_msgpack().unwrap());
+
+        match try_sparql_forward_commit(&second, &plan_b, saga_b).await {
+            SparqlForwardOutcome::Settled(response) => {
+                assert_eq!(response.error.as_deref(), Some("SPARQL_UPDATE_BASE_STALE"));
+            }
+            SparqlForwardOutcome::Compensate(_) => panic!("a stale plan must not compensate"),
+        }
+
+        assert_eq!(core.version(), version, "the refused update wrote the log");
+        assert_eq!(core.to_msgpack().unwrap(), before);
     }
 }
