@@ -436,8 +436,10 @@ impl GraphCore {
             self.node_properties.insert(node_id, properties);
         }
         *self.node_bloom.write() = node_bloom;
+        // The new filter knows the rows of the image. While rows are out of memory the image can
+        // lack them, and a miss must go on to the durable tier (MEDULLA-DURABLE-KERNEL-R064.4).
         self.bloom_complete
-            .store(true, std::sync::atomic::Ordering::Release);
+            .store(self.holds_every_row(), std::sync::atomic::Ordering::Release);
         self.edge_properties.clear();
         for (endpoints, properties) in edge_properties {
             self.edge_properties.insert(endpoints, properties);

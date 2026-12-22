@@ -61,6 +61,7 @@ impl From<RowsImageRefusal> for WholeImage {
 ///
 /// A method belongs here only when every guard of its commit and the closure that applies it
 /// read nothing but the rows it names: on the small image any other row looks absent.
+/// Other writes follow with MEDULLA-DURABLE-KERNEL-R926.
 fn named_row(method: &Method) -> Option<&str> {
     match method {
         Method::CreateNodeIfAbsent { node_id, .. }
