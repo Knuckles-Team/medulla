@@ -40,3 +40,42 @@ def test_universal_read_rls_gate_checks_current_ts_scan_dispatch(
 
     assert result["ok"] is True
     assert result["coverage_scope"] == "universal_served_reads"
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R029")
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # A row without properties becomes visible to everybody.
+        ("|| (visibility.tagged && visibility.public)", "|| visibility.public"),
+        # A row without an owner becomes visible to everybody it does not name.
+        (
+            "|| self.grants_admit(agent_id, &visibility.grants);",
+            "|| !visibility.grants.is_empty();",
+        ),
+        ("return self.is_system(agent_id)", "return true || self.is_system(agent_id)"),
+    ],
+    ids=["no properties", "not named", "everybody"],
+)
+def test_the_gate_refuses_a_wider_rule_for_a_row_without_an_owner(
+    monkeypatch: pytest.MonkeyPatch, before: str, after: str
+) -> None:
+    gate = _gate_module()
+    read = gate.read
+
+    def widened(path: str) -> str:
+        source = read(path)
+        if not path.endswith("isolation/access_policy.rs"):
+            return source
+        head, rule = source.split("let Some(owner) = visibility.owner.as_deref()", 1)
+        assert before in rule
+        return (
+            head
+            + "let Some(owner) = visibility.owner.as_deref()"
+            + rule.replace(before, after, 1)
+        )
+
+    monkeypatch.setattr(gate, "read", widened)
+    with pytest.raises(SystemExit) as refused:
+        gate.main()
+    assert "default-deny RLS" in str(refused.value)
