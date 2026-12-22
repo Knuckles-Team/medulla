@@ -93,6 +93,7 @@ pub struct KernelMetrics {
     pub(super) busy_rejections: IntCounter,
     pub(super) dispatch_deadline_exceeded: IntCounter,
     pub(super) asset_usage_dropped: IntCounter,
+    pub(super) damaged_registrations: IntGauge,
     pub(super) catalog_emit_failures: IntCounter,
     pub(super) query_log_unparsed: IntCounter,
     pub(super) read_reserved_admitted: IntCounter,
@@ -319,6 +320,11 @@ impl KernelMetrics {
              deadline (CONCEPT:MEDULLA-KG.coordination.backpressure-busy-signal). Non-zero means a \
              served request stalled long enough to strand its admission permits — the \
              failure mode that once left every permit held and shed ALL later traffic",
+        ),
+            damaged_registrations: gauge(&registry,
+            "medulla_damaged_server_registrations",
+            "Stored server registrations that cannot be read (MEDULLA-TYPED-PACKS-R041.4); \
+             the list of servers leaves them out, and the log names them",
         ),
             asset_usage_dropped: counter(&registry,
             "medulla_asset_usage_dropped_total",

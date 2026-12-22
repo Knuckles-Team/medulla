@@ -117,6 +117,20 @@ fn registered_server_view(
     })
 }
 
+/// Whether the row `node_id` is a server registration that cannot be read: its bytes do not
+/// decode, or it says that it is a server and lacks a valid field. The list of servers leaves such
+/// a row out, and an expired lease is no damage (MEDULLA-TYPED-PACKS-R041.4).
+pub fn registration_is_damaged(node_id: &str, properties_msgpack: &[u8]) -> bool {
+    if !node_id.starts_with("srv:") {
+        return false;
+    }
+    let Ok(value) = medulla_types::msgpack::decode_property_value(properties_msgpack) else {
+        return true;
+    };
+    value.get("node_type").and_then(serde_json::Value::as_str) == Some("Server")
+        && registered_server_view(node_id, properties_msgpack, 0).is_none()
+}
+
 /// The typed registration claim of one `:Server` row.
 ///
 /// An ABSENT field is the default a pre-typed registration implies (`unspecified`
@@ -402,9 +416,20 @@ pub async fn handle_register_server(
     // worst repeats `now_ms`, never loses data).
     let registered_at_ms = {
         let s = timed_read(state).await;
-        s.registry
+        let stored = s
+            .registry
             .get(REGISTRY_GRAPH)
-            .and_then(|entry| entry.core.get_node_properties(&node_id))
+            .and_then(|entry| entry.core.get_node_properties(&node_id));
+        if stored
+            .as_ref()
+            .is_some_and(|blob| registration_is_damaged(&node_id, blob))
+        {
+            tracing::warn!(
+                server = %registration.name,
+                "a new registration replaces the stored one, which could not be read"
+            );
+        }
+        stored
             .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
             .and_then(|value| value.get("registered_at_ms").and_then(|v| v.as_u64()))
             .unwrap_or(now_ms)

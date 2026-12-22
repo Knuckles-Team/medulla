@@ -12,6 +12,7 @@ impl KernelMetrics {
     pub fn read_reserved_admitted(&self) {}
     pub fn dispatch_deadline_exceeded(&self) {}
     pub fn asset_usage_dropped(&self) {}
+    pub fn set_damaged_registrations(&self, _count: usize) {}
     pub fn catalog_emit_failed(&self) {}
     pub fn catalog_emit_failures(&self) -> u64 {
         0
