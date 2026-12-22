@@ -91,16 +91,6 @@ pub struct RowWriter<'a> {
     pub scopes: &'a [String],
 }
 
-/// The property of a source record that names the identity which first brought it in. Only the
-/// ingest writes it, and it opens the row to no reader.
-pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
-
-/// The identity that first brought the stored source record in.
-pub fn brought_in_by(stored: &[u8]) -> Option<String> {
-    let by = decode(stored)?.remove(BROUGHT_IN_BY_KEY)?;
-    by.as_str().map(str::to_owned)
-}
-
 impl RowWriter<'_> {
     /// Whether this write is the synchronization of a source over a record it brought in itself:
     /// `System`, or the identity the record or its owner names. Whoever else ingests is judged
@@ -109,7 +99,8 @@ impl RowWriter<'_> {
         marked_row_work() == Some(MarkedRowWork::SourceSync)
             && (self.isolation.is_system(self.agent)
                 || crate::mutation_batch::node_stamp::row_owned_by(stored, self.agent)
-                || brought_in_by(stored).as_deref() == Some(self.agent))
+                || medulla_kernel::ingest_rows::brought_in_by(stored).as_deref()
+                    == Some(self.agent))
     }
 
     /// Whether the writer is `System` or holds the governance admin capability.
@@ -226,7 +217,7 @@ impl RowWriter<'_> {
                 self.isolation
                     .writer_sees_row(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
-            let sees = sees || reader.synchronizes(&stored);
+            let sees = sees || reader.synchronizes(&node_id, &stored);
             let withheld = reader.withholds(&stored) && !stamps_a_claim(method);
             let refused_by_source = reader.source_verdict(&stored) == Some(false);
             if !sees || withheld || refused_by_source || !reader.tenant_admits(&stored) {
@@ -619,7 +610,10 @@ impl<'a> RowReader<'a> {
         if self.withholds(stored) {
             return false;
         }
-        if self.privileged || self.synchronizes(stored) {
+        // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
+        let engine =
+            marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
+        if self.privileged || engine || self.synchronizes(id, stored) {
             return true;
         }
         let admitted = self.source_verdict(stored).unwrap_or_else(|| {
@@ -667,11 +661,12 @@ impl<'a> RowReader<'a> {
         None
     }
 
-    /// Whether the synchronization of a source writes the stored row: one it brought in, or one
-    /// the engine keeps for the graph, as the position of a stream. An ingest names no owner.
-    fn synchronizes(&self, stored: &[u8]) -> bool {
+    /// Whether the synchronization of a source writes the stored row `id`: one it brought in, or
+    /// one every ingest may replace, as the position of a stream.
+    fn synchronizes(&self, id: &str, stored: &[u8]) -> bool {
         marked_row_work() == Some(MarkedRowWork::SourceSync)
-            && (self.is_of_the_engine(stored)
+            && ((self.is_of_the_engine(stored)
+                && medulla_kernel::ingest_rows::is_shared_by_ingests(id, stored))
                 || (self.writer.follows_the_source(stored) && self.tenant_admits(stored)))
     }
 

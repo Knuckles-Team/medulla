@@ -1599,18 +1599,6 @@ fn admit_record(
             properties.insert((*key).into(), value.clone());
         }
     }
-    // Who first brought the record in keeps the right to send it again (MEDULLA-IDENTITY-R944).
-    let first = ctx
-        .core
-        .get_node_properties_checked(&node_id)
-        .map_err(|error| error.to_string())?
-        .and_then(|stored| medulla_server_api_knob_config::caller_rows::brought_in_by(&stored));
-    properties.insert(
-        medulla_server_api_knob_config::caller_rows::BROUGHT_IN_BY_KEY.into(),
-        first
-            .unwrap_or_else(|| ctx.verified.agent_id().to_string())
-            .into(),
-    );
     let container_edge = match properties
         .get("container_id")
         .and_then(serde_json::Value::as_str)

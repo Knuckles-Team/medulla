@@ -217,20 +217,9 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
     let public = match map.get(RLS_VISIBILITY_KEY).and_then(|v| v.as_str()) {
         Some(v) => {
             let native_public = !v.eq_ignore_ascii_case("private");
-            // BUG-064 (see BUG-LEDGER.md#BUG-064): the native `_visibility`
-            // key has ZERO known legitimate production writers in either
-            // repo (grep-confirmed across all history) — its only
-            // real-world occurrence to date was an out-of-band admin RPC
-            // (`engine_lifecycle_batch_update`) that blanket-executed
-            // `MATCH (n) WHERE n._visibility IS NULL SET n._visibility =
-            // 'public'` on 2026-08-07, stamping 45,478 nodes irrespective of
-            // their real ownership/scope. Because this branch used to be
-            // consulted BEFORE `_shared_scope` unconditionally, that one
-            // write silently converted every reachable owned row —
-            // including ones genuinely `_shared_scope='private'` — into
-            // `public` for any non-System caller, and made every untagged
-            // unowned row look "explicitly public". A `_visibility='public'`
-            // read here is therefore trusted only when there is a
+            // BUG-064: no writer of the platform sets the native `_visibility` key, so a bulk
+            // write of it must not open owned or untagged rows. `_visibility='public'` is
+            // trusted only when there is a
             // legitimate story for how it could have been written:
             // * a row also tagged by the au convention (`_owner_id` /
             //   `_shared_scope`) is decided by THAT convention's own
