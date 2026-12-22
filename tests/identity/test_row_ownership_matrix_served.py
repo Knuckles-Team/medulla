@@ -1,7 +1,9 @@
 """Every way to write a row, against every kind of row, with the one expected answer.
 
 MEDULLA-IDENTITY-R760.5 and R760.9: a caller changes a row exactly when it may read it.
-A write of a row it may not read changes nothing and answers as for an absent row.
+A write of a row it may not read changes nothing. It answers as for an absent row, or is
+refused with the text of an absent row. R760.4: a row is replaced or removed, and its
+access keys with it, only by its owner.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import pytest
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 from ._write_paths import (
+    ADDS_TO_A_ROW,
     CHANGES,
     CREATES,
     CREATES_ONLY,
@@ -28,6 +31,7 @@ from ._write_paths import (
     TEXT,
     RefusedInAnswer,
     Target,
+    labelled,
 )
 
 try:
@@ -35,9 +39,12 @@ try:
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import register_commons_agents, request_context
 
-pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.5", "MEDULLA-IDENTITY-R760.9")
+pytestmark = pytest.mark.spec(
+    "MEDULLA-IDENTITY-R760.4", "MEDULLA-IDENTITY-R760.5", "MEDULLA-IDENTITY-R760.9"
+)
 
 WRITER, OTHER = "matrix-writer", "matrix-other"
+REPLACES = CREATES.keys() - ADDS_TO_A_ROW
 
 #: Row kinds: who stores the row, its access keys, and whether the writer reads it.
 ROWS: dict[str, tuple[str, dict[str, str], bool]] = {
@@ -57,6 +64,14 @@ ROWS: dict[str, tuple[str, dict[str, str], bool]] = {
 }
 
 
+#: The refusal of a row the caller may not read: the text of an absent one.
+UNREADABLE = "refused: INVALID_ARGUMENT: node 'ROW' does not exist"
+#: The refusal of a write that takes the access keys of another owner's row away.
+NOT_ITS_OWNER = (
+    "node 'ROW' confers authority: only its owner may change its access keys"
+)
+
+
 @dataclass
 class Scene:
     graph: str
@@ -70,7 +85,7 @@ class Scene:
         getattr(self, author).nodes.add(
             target.node,
             {
-                "type": "Note",
+                **labelled("Note"),
                 "key": target.key,
                 "text": "original",
                 TEXT: "original",
@@ -135,7 +150,12 @@ def test_a_row_changes_exactly_when_its_writer_may_read_it(
     assert before is not None
     answer = _answer(lambda: run(scene.writer, target), target.node, target.key)
     after = scene.stored(target)
-    if ROWS[kind][2]:
+    author, _, readable = ROWS[kind]
+    if readable and author != "writer" and write in REPLACES | set(REMOVALS):
+        assert NOT_ITS_OWNER in answer
+        assert after == before
+        return
+    if readable:
         assert not answer.startswith("refused"), answer
         assert (after is None) if write in REMOVALS else (after != before)
         return
@@ -145,7 +165,7 @@ def test_a_row_changes_exactly_when_its_writer_may_read_it(
     elif write not in MERGES:
         absent = scene.absent()
         expected = _answer(lambda: run(scene.writer, absent), absent.node, absent.key)
-        assert answer == expected
+        assert answer in (expected, UNREADABLE)
 
 
 @pytest.mark.parametrize("kind", sorted(ROWS))
@@ -193,4 +213,4 @@ def test_an_edge_changes_exactly_when_its_writer_may_read_both_ends(
             assert after != before, side
         else:
             assert after == before, (side, answer)
-            assert answer == run(scene.absent()), side
+            assert answer in (run(scene.absent()), UNREADABLE), side

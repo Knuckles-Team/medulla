@@ -24,17 +24,32 @@ TEXT = "http://example.org/text"
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 
 
+def labelled(label: str) -> dict[str, Any]:
+    """The two label properties: a Cypher pattern reads `node_type` only."""
+    return {"type": label, "node_type": label}
+
+
 @dataclass(frozen=True)
 class Target:
-    """One row a write names: its id, the value of its `key` property and its label."""
+    """One row a write names: its id, a value only it holds in `field`, and its label.
+
+    `more` is what a write of the whole row carries beside them.
+    """
 
     graph: str
     node: str
     key: str
     label: str = "Note"
+    field: str = "key"
+    more: tuple[tuple[str, Any], ...] = ()
 
     def row(self) -> dict[str, Any]:
-        return {"type": self.label, "key": self.key, "text": "changed"}
+        return {
+            **labelled(self.label),
+            self.field: self.key,
+            "text": "changed",
+            **dict(self.more),
+        }
 
 
 def envelope(graph: str, *operations: tuple[str, dict]) -> dict:
@@ -93,7 +108,7 @@ class RefusedInAnswer(Exception):
 
 
 def _match(t: Target) -> str:
-    return f"MATCH (n:{t.label} {{key: '{t.key}'}})"
+    return f"MATCH (n:{t.label} {{{t.field}: '{t.key}'}})"
 
 
 def _triples(t: Target) -> str:
@@ -138,11 +153,14 @@ CREATES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     ),
     "graphql-create": lambda c, t: c.query.graphql(
         f'mutation {{ createNode(label: "{t.label}", id: "{t.node}", '
-        f'props: {{key: "{t.key}", text: "changed"}}) {{ id }} }}'
+        f'props: {{{t.field}: "{t.key}", text: "changed"}}) {{ id }} }}'
     ),
     "sql-insert": lambda c, t: c.query.sql(
-        "INSERT INTO nodes (id, type, key, text) VALUES "
-        f"('{t.node}', '{t.label}', '{t.key}', 'changed')"
+        f"INSERT INTO nodes (id, type, node_type, {t.field}, text) VALUES "
+        f"('{t.node}', '{t.label}', '{t.label}', '{t.key}', 'changed')"
+    ),
+    "cypher-create": lambda c, t: c.query.cypher_write(
+        f"CREATE (:{t.label} {{id: '{t.node}', {t.field}: '{t.key}', text: 'changed'}})"
     ),
     "rdf-add": lambda c, t: c.rdf.add_triples(ntriples=_triples(t)),
     "rdf-staged": lambda c, t: c.rdf.add_triples_chunked(
@@ -157,12 +175,22 @@ CREATES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     ),
 }
 
-#: Creates that leave a stored row as it is, or that cannot name the id of the row.
+#: The creates that keep the properties of a stored row they do not name; every other
+#: one replaces the row.
+ADDS_TO_A_ROW = frozenset(
+    {
+        "batch-upsert",
+        "envelope-triples",
+        "graph-store-merge",
+        "rdf-add",
+        "rdf-staged",
+        "sparql-insert",
+    }
+)
+
+#: Creates that leave a stored row as it is.
 CREATES_ONLY: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "node-create-if-absent": lambda c, t: c.nodes.create_if_absent(t.node, t.row()),
-    "cypher-create": lambda c, t: c.query.cypher_write(
-        f"CREATE (:{t.label} {{id: '{t.node}', key: '{t.key}', text: 'changed'}})"
-    ),
 }
 
 #: Writes that change a stored row and do nothing to an absent one.
@@ -210,7 +238,7 @@ CHANGES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
 #: A Cypher MERGE changes the row it matches, else it creates one of its own.
 MERGES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "cypher-merge": lambda c, t: c.query.cypher_write(
-        f"MERGE (n:{t.label} {{key: '{t.key}'}}) SET n.text = 'changed'"
+        f"MERGE (n:{t.label} {{{t.field}: '{t.key}'}}) SET n.text = 'changed'"
     ),
 }
 
