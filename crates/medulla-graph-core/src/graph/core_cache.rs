@@ -93,16 +93,16 @@ impl GraphCore {
     /// [`Self::projection_cache_generation`] returned right before the build started
     /// (U-145) — a mismatch at store time means a whole-image replacement invalidated
     /// the cache while this build was in flight, and the result is dropped rather
-    /// than published. `until_ms` is the `kept_until_ms` of the view it was built from.
+    /// than published. The projection itself says how long it may be kept.
     #[cfg(feature = "security")]
     pub fn put_cached_projection(
         &self,
         actor: String,
         version: u64,
         generation: u64,
-        until_ms: Option<u64>,
         projected: Arc<GraphCore>,
     ) {
+        let until_ms = projected.kept_until_ms;
         self.rls_projection_cache
             .put(actor, version, generation, until_ms, projected);
     }

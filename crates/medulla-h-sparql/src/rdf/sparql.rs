@@ -351,6 +351,18 @@ pub(super) async fn handle_sparql(
             (snap, named_views, true)
         }
     };
+    let own = |view: Arc<GraphView>| {
+        #[cfg(feature = "security")]
+        let view =
+            medulla_server_api_knob_config::read_scope::without_rows_of_others(view, authority);
+        view
+    };
+    let snap = own(snap);
+    let pack_views: Vec<Arc<GraphView>> = pack_views.into_iter().map(own).collect();
+    let named_views: Vec<(String, Arc<GraphView>)> = named_views
+        .into_iter()
+        .map(|(name, view)| (name, own(view)))
+        .collect();
     #[cfg(feature = "result-cache")]
     let until_ms = std::iter::once(&snap)
         .chain(&pack_views)
