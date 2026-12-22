@@ -109,6 +109,43 @@ def test_green_run_costs_nothing_extra(fake_cargo):
     assert calls == ["test -p medulla-engine --features full --no-fail-fast"]
 
 
+RAN = (
+    "running 2 tests\n"
+    "test blob::bounded_memory_streams ... \x1b[32mok\x1b[0m\n"
+    "test blob::bounded_memory_later ... ignored, needs a broker\n\n"
+    "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 9 filtered out\n"
+)
+EMPTY = (
+    "running 0 tests\n\n"
+    "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("output", "selection", "unmatched"),
+    [
+        (RAN, ["bounded_memory", "--", "--ignored"], []),
+        (EMPTY, ["bounded_memory", "--", "--ignored"], ["bounded_memory"]),
+        (EMPTY, ["--", "--ignored"], ["--ignored"]),
+        (EMPTY + RAN, ["bounded_memory"], []),
+        (RAN, ["bounded_memory_streams", "gone::"], ["gone::"]),
+        (RAN, ["bounded_memory_later"], ["bounded_memory_later"]),
+        (RAN, ["--", "bounded_memory_streams", "--exact"], ["bounded_memory_streams"]),
+        (RAN, ["--", "blob::bounded_memory_streams", "--exact"], []),
+        (EMPTY, ["--doc"], []),
+    ],
+)
+def test_a_filter_that_selects_no_test_fails_the_step(
+    fake_cargo, output, selection, unmatched
+):
+    """MEDULLA-CONTRACT-R028.1: cargo is green when a filter matches nothing."""
+    proc, calls = fake_cargo(output, 0, *FACADE, *selection)
+    assert proc.returncode == (1 if unmatched else 0), proc.stdout + proc.stderr
+    assert len(calls) == 1
+    for wanted in unmatched:
+        assert f"gate FAILS: `{wanted}` selected no test" in proc.stdout
+
+
 def test_ordinary_failure_is_not_rerun(fake_cargo):
     proc, calls = fake_cargo(IT_FAILURE, 101, *FACADE, "--no-fail-fast")
     assert proc.returncode == 101

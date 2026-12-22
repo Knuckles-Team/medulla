@@ -630,7 +630,7 @@ jobs:
       # shared RSS past the cap). Run them here in isolation — serial + ignored — so
       # the memory-regression coverage stays in CI without the parallel pollution.
       - name: Test (memory-regression — RSS bounds, isolated)
-        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --no-fail-fast bounded_memory -- --ignored --test-threads=1
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --all-features --lib --no-fail-fast bounded_memory -- --ignored --test-threads=1
 
   # Independent acceptance; on a pull request only when its crates changed.
   gates-whisper:
@@ -654,8 +654,8 @@ jobs:
       - name: Test (Whisper real-model transcription and cancellation)
         run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-asr-whisper --test integration real_transcription:: --no-fail-fast'
 
-  # Ontology composition tests. They live in the facade lib, whose full suite
-  # (gates-facade) runs only on main, so a broken ontology could merge green.
+  # Ontology composition tests. The full sweep that holds them (gates-crates)
+  # runs only on main, so a broken ontology could merge green.
   # On a pull request this runs only the compose module, and only when ontology
   # or graph_schema files changed.
   gates-ontology:
@@ -670,7 +670,7 @@ jobs:
       - *medulla-native-validation-setup
       - *medulla-gates-cache-workspace
       - name: Test (ontology composition)
-        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --lib --no-fail-fast server::graph_schema::compose
+        run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-api --all-features --lib --no-fail-fast schema_compose::'
 
 
   # Slim-server and raft-cluster variants run after merge (main pushes, the

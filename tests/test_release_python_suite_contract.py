@@ -619,8 +619,9 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "gates-ontology": {
         ("Test (ontology composition)"): (
             (
-                "python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine "
-                "--features full --lib --no-fail-fast server::graph_schema::compose"
+                "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
+                "medulla-server-api --all-features --lib --no-fail-fast "
+                "schema_compose::"
             ),
         ),
     },

@@ -14,6 +14,11 @@ exits 0 and costs nothing else. When a target died on a signal, it re-runs ONLY
 that target under `cargo nextest run` -- one process per test, same cargo
 flags, same test filters -- and prints one verdict per test. The step still
 fails: the gate is the signal death AND the per-test verdicts, reported together.
+
+A green command that selects tests, by a name filter or with `--ignored`, must
+have run some: every filter has to match a test that got a verdict. Cargo itself
+is green when a filter matches nothing, so a test that moved to another crate
+would leave its step green and empty.
 """
 
 from __future__ import annotations
@@ -30,6 +35,8 @@ NEXTEST_VERSION = "0.9.143"
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _RERUN = re.compile(r"to rerun pass `([^`]+)`")
 _SIGNAL = re.compile(r"process didn't exit successfully: `[^`]*` \(signal: (\d+)")
+_RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed;")
+_TEST = re.compile(r"^test (.+?) \.\.\. (?!ignored)")
 _VERDICT = re.compile(
     r"^\s+(PASS|FAIL|SIGABRT|SIGSEGV|SIGKILL|SIGBUS|TIMEOUT|ABORT)\s+\["
 )
@@ -247,13 +254,42 @@ def rescue(command: Sequence[str], killed: Sequence[str]) -> None:
         _report(target, verdicts(lines), status)
 
 
+def empty_selection(command: Sequence[str], lines: Iterable[str]) -> list[str]:
+    """The filters of a green command that no executed test matched."""
+    selection = parse_selection(command)
+    selects_ignored = "--run-ignored" in selection.nextest_flags
+    if not selection.filters and not selects_ignored:
+        return []
+    executed, names = 0, []
+    for raw in lines:
+        line = _ANSI.sub("", raw)
+        result = _RESULT.match(line)
+        if result:
+            executed += int(result.group(1)) + int(result.group(2))
+        test = _TEST.match(line)
+        if test:
+            names.append(test.group(1).removesuffix(" - should panic"))
+    if executed == 0:
+        return list(selection.filters) or ["--ignored"]
+    return [
+        wanted
+        for wanted in selection.filters
+        if not any(
+            wanted == name if selection.exact else wanted in name for name in names
+        )
+    ]
+
+
 def main(argv: Sequence[str]) -> int:
     if not argv:
         print(__doc__, file=sys.stderr)
         return 2
     status, lines = _stream(argv)
     if status == 0:
-        return 0
+        empty = empty_selection(argv, lines)
+        for wanted in empty:
+            print(f"=== cargo-test-rescue: gate FAILS: `{wanted}` selected no test")
+        return 1 if empty else 0
     killed = signal_killed_targets(lines)
     if killed:
         rescue(argv, killed)
