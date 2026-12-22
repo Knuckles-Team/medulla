@@ -267,7 +267,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Limits: `execute_deadline_s` 5 to 3600 seconds; one `begin` per action (`begun_at_ms` set once); `reason` text at most 256 bytes; a `finish_ok` after the deadline but before the job is accepted, and the job runs every 30 seconds.
   - Observability: metrics `medulla_governed_action_transitions_total{kind,event,outcome}` and `medulla_governed_action_executor_lost_total{kind}` (new), trace event `governed_action.transition` with `event` `begin`, `finish_ok` or `finish_err`.
   - Security: scope `governance:execute-action` (class ServiceOnly) held by the process identity of the kind's owner; tenant rule: the executor must carry the action's tenant (MEDULLA-ORCH-VOCAB-R821.9), and a foreign tenant's executor reads the action as absent.
-  - Out of scope: the single-spend race proof (MEDULLA-ORCH-VOCAB-R821.14), the expiry job (MEDULLA-ORCH-VOCAB-R821.8), the effect itself (the kind's owner) and connector-side retries (`SCION-CONNECTOR-CONTROL-R948`).
+  - Out of scope: the single-spend race proof (MEDULLA-ORCH-VOCAB-R821.14), the expiry job (MEDULLA-ORCH-VOCAB-R821.8), the effect itself (the kind's owner) and connector-side retries (`SCION-CONNECTOR-CONTROL-R958`).
   - Docs: `specs/orchestration-vocabulary/data-model.md` (guard table) and `specs/orchestration-vocabulary/contracts/governed-actions.md`.
   - Accept: `cargo nextest run -p medulla-work-store governed_action` and `cargo nextest run -p medulla-work-types governed_action::tests::begin` and `pytest tests/formal/test_governed_action_proofs.py -q -k no_effect_without_approval`.
 - [ ] T211 [US10] MEDULLA-ORCH-VOCAB-R821.7 Immutable audit events and the decision log entry.
