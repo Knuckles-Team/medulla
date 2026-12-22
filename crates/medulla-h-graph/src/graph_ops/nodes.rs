@@ -304,7 +304,12 @@ pub(super) async fn try_handle_node_reads(
         }
         Method::ReadMemorySnapshot { doc_id, revision } => {
             medulla_h_graph_gateway::graph_ops::memory_snapshot::read(
-                req_id, core, &doc_id, revision,
+                req_id,
+                core,
+                raw_core,
+                read_authority,
+                &doc_id,
+                revision,
             )
         }
         Method::ListMemorySnapshots {
