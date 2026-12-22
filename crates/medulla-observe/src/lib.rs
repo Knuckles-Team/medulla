@@ -16,6 +16,7 @@ pub mod chaos;
 pub mod events;
 pub mod lifecycle;
 pub mod machine;
+pub mod memory;
 pub mod profile;
 pub mod progress;
 pub mod registry;
@@ -71,6 +72,12 @@ pub fn requests() -> &'static registry::requests::RequestRegistry {
 pub fn locks() -> &'static registry::locks::LockRegistry {
     static GLOBAL: OnceLock<registry::locks::LockRegistry> = OnceLock::new();
     GLOBAL.get_or_init(registry::locks::LockRegistry::new)
+}
+
+/// The process-wide step that returns freed memory to the system (MEDULLA-DURABLE-KERNEL-R086.15).
+pub fn give_back() -> &'static memory::GiveBack {
+    static GLOBAL: memory::GiveBack = memory::GiveBack::new();
+    &GLOBAL
 }
 
 /// The process-wide runtime sampler (MEDULLA-OBSERVE-R006.3).
