@@ -36,6 +36,7 @@ use medulla_server_auth::auth::dispatch_test_on_heap;
 mod admin;
 #[cfg(all(feature = "jobs", feature = "security", feature = "shacl"))]
 mod agent_library_projection;
+mod check_before_lock;
 mod concept_lineage;
 mod content_model;
 mod contract;
