@@ -1,4 +1,5 @@
 use crate::redb_store::store_cleanup::clear_graph_rows;
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::*;
 
@@ -6,26 +7,41 @@ use medulla_work_store::redb_store::graph_row_tables::*;
 use medulla_work_store::redb_store::work_item;
 use medulla_work_store::redb_store::work_item_capability;
 
+/// Where the rows of one commit come from, as the row guards ask it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RowOrigin {
+    /// The method of the commit a staged row belongs to; `None` for a direct row write, whose
+    /// own method is the writer.
+    pub method: Option<&'static str>,
+    /// Whether the commit may write governance records (MEDULLA-IDENTITY-R760.8).
+    pub records: RecordWrites,
+}
+
+/// Apply one row-writing method of a commit without a separate origin method.
 pub fn apply_method_rows(
     graph: &str,
     method: &Method,
     tables: &mut GraphRowTables<'_>,
     crypto: DurableCrypto<'_>,
+    records: RecordWrites,
 ) -> Result<(), String> {
-    apply_method_rows_with_origin(graph, method, tables, crypto, None)
+    let origin = RowOrigin {
+        method: None,
+        records,
+    };
+    apply_method_rows_with_origin(graph, method, tables, crypto, origin)
 }
 
 /// Apply one row-writing method, judging the same-as guard against the ORIGIN method
 /// of the commit the row belongs to (MEDULLA-UNIFIED-DATA-PLANE-R030.4): a staged
 /// delta re-expresses every graph write as row operations, and the rows of an
-/// `ApproveEntityLink` commit are the approval's own `owl:sameAs` edge. A direct row
-/// write has no separate origin -- its own method is the writer -- and passes `None`.
+/// `ApproveEntityLink` commit are the approval's own `owl:sameAs` edge.
 pub fn apply_method_rows_with_origin(
     graph: &str,
     method: &Method,
     tables: &mut GraphRowTables<'_>,
     crypto: DurableCrypto<'_>,
-    origin: Option<&'static str>,
+    origin: RowOrigin,
 ) -> Result<(), String> {
     let mut tables = GraphRowTablesRef {
         nodes: &mut tables.nodes,
@@ -35,25 +51,22 @@ pub fn apply_method_rows_with_origin(
         semantic: &mut tables.semantic,
         native_work_items: &mut tables.native_work_items,
     };
-    apply_method_rows_ref_with_origin(graph, method, &mut tables, crypto, origin)
+    apply_method_rows_ref(graph, method, &mut tables, crypto, origin)
 }
 
+/// The one applier of a generic row method. Every commit of a graph row passes it, and the row
+/// guards judge the write here against the rows of the open transaction.
 pub fn apply_method_rows_ref(
     graph: &str,
     method: &Method,
     tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_, '_>,
     crypto: DurableCrypto<'_>,
+    origin: RowOrigin,
 ) -> Result<(), String> {
-    apply_method_rows_ref_with_origin(graph, method, tables, crypto, None)
-}
-
-pub fn apply_method_rows_ref_with_origin(
-    graph: &str,
-    method: &Method,
-    tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_, '_>,
-    crypto: DurableCrypto<'_>,
-    origin: Option<&'static str>,
-) -> Result<(), String> {
+    let RowOrigin {
+        method: origin,
+        records,
+    } = origin;
     let GraphRowTablesRef {
         nodes,
         work_item_transitions,
@@ -65,7 +78,7 @@ pub fn apply_method_rows_ref_with_origin(
     } = tables;
     work_item_capability::validate_generic_method(graph, method, nodes, native_work_items, crypto)?;
     work_item::refuse_generic_native_row_write(graph, method, nodes, crypto)?;
-    sealed_rows::refuse_generic_sealed_row_write(graph, method, nodes, crypto)?;
+    sealed_rows::refuse_generic_row_write(graph, method, nodes, crypto, records)?;
     medulla_kernel::same_as_guard::refuse_unapproved_same_as_write_from(method, origin)?;
     match method {
         Method::AddNode {
@@ -114,7 +127,7 @@ pub fn apply_method_rows_ref_with_origin(
                 properties_msgpack,
                 nodes,
                 edges,
-                crypto,
+                (crypto, records),
             )?;
         }
         Method::RemoveEdge {
@@ -122,6 +135,9 @@ pub fn apply_method_rows_ref_with_origin(
             target_id,
             relationship,
         } => {
+            for end in [source_id, target_id] {
+                sealed_rows::edge_end_exists(graph, end, nodes, (crypto, records))?;
+            }
             remove_durable_edge_scoped(
                 graph,
                 source_id,
@@ -139,7 +155,7 @@ pub fn apply_method_rows_ref_with_origin(
                 work_item_transitions,
                 edges,
                 semantic,
-                crypto,
+                (crypto, records),
             )?;
         }
         // ClearGraph and DeleteGraph share one arm because their row effect is
@@ -149,6 +165,7 @@ pub fn apply_method_rows_ref_with_origin(
         // (including cross-modal and checkpoint pending methods) can silently
         // commit a no-op graph delete.
         Method::ClearGraph | Method::DeleteGraph { .. } => {
+            sealed_rows::refuse_record_clear(nodes, crypto, records)?;
             clear_graph_rows(graph, nodes, edges, ledger)?;
             semantic.remove(graph).map_err(|error| error.to_string())?;
         }

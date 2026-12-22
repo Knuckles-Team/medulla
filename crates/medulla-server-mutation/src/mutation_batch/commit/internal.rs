@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
@@ -397,6 +398,7 @@ struct PreparedInternalGraphCommit<'a> {
     row_delta: medulla_kernel::graph_delta::GraphRowDelta,
     state_msgpack: Vec<u8>,
     descriptor: MutationStateDescriptor,
+    records: RecordWrites,
 }
 
 async fn commit_fresh_internal_graph(
@@ -478,6 +480,7 @@ async fn commit_fresh_internal_graph(
         row_delta,
         state_msgpack,
         descriptor,
+        records: RecordWrites::of_system(governance_system),
     })
     .await
 }
@@ -500,10 +503,11 @@ async fn commit_prepared_internal_graph(
         row_delta,
         state_msgpack,
         descriptor,
+        records,
         ..
     } = input;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let batch = compile_methods_with_source_dirty(
+    let mut batch = compile_methods_with_source_dirty(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
@@ -527,6 +531,7 @@ async fn commit_prepared_internal_graph(
             replaces_existing_node: row_delta.replaces_existing_node(),
         },
     )?;
+    batch.mark_record_writes(records);
     let result_msgpack = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
     let committed = persistence
         .commit_mutation_batch_state(StagedStateCommit {
@@ -987,7 +992,7 @@ pub async fn commit_staged_graph_delta(
             query: format!("sha256:{}", descriptor.digest),
             idempotency_key: None,
         };
-        compile_methods_with_source_dirty(
+        let mut batch = compile_methods_with_source_dirty(
             CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: request.batch_id,
@@ -1007,7 +1012,9 @@ pub async fn commit_staged_graph_delta(
             vec![method],
             Vec::new(),
             basis,
-        )
+        )?;
+        batch.mark_record_writes(RecordWrites::of_system(request.governance_system));
+        Ok(batch)
     };
     let no_segments: medulla_kernel::graph_delta::StagedDeltaHandle =
         Arc::new(std::sync::Mutex::new(Box::new(NoSegments)));

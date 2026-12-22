@@ -13,6 +13,18 @@ pub(super) struct MutationBatchCommitArgs<'a> {
     pub(super) created_at_ms: u64,
     pub(super) state_msgpack: Vec<u8>,
     pub(super) result: Vec<u8>,
+    pub(super) origin_method: Option<&'static str>,
+}
+
+/// One ordinary mutation, staged from the durable pre-image and not yet committed.
+pub(super) struct StagedOrdinaryMutation {
+    pub(super) snapshot: medulla_graph_core::graph::GraphSnapshot,
+    /// The rows the mutation changes. They are what is committed, so the row rules of the
+    /// applier judge a replicated write as they judge any other, and rows it leaves alone
+    /// (a record, a claimed WorkItem) stay as they are.
+    pub(super) rows: medulla_kernel::graph_delta::GraphRowDelta,
+    pub(super) source_version: u64,
+    pub(super) result: Option<ResultPayload>,
 }
 
 impl MedullaStore {
@@ -63,6 +75,7 @@ impl MedullaStore {
             created_at_ms,
             state_msgpack,
             result,
+            origin_method,
         } = args;
         let authority = &req.mutation;
         // Resolve BEFORE `durable_method` is moved into `compile_methods` below --
@@ -99,9 +112,7 @@ impl MedullaStore {
                 result_msgpack: Some(&result),
                 committed_at_ms: created_at_ms,
                 audited,
-                // The replicated state is a full staged snapshot, applied without a
-                // row-delta origin (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
-                origin_method: None,
+                origin_method,
             })
             .await
     }
@@ -140,7 +151,12 @@ impl MedullaStore {
         let batch_id = authority.batch_id.as_str();
         let expected_principal = authority.principal_fingerprint.as_str();
 
-        let (staged_snapshot, source_version, graph_result) = self
+        let StagedOrdinaryMutation {
+            snapshot: staged_snapshot,
+            rows,
+            source_version,
+            result: graph_result,
+        } = self
             .stage_ordinary_mutation_snapshot(
                 req,
                 core,
@@ -150,7 +166,7 @@ impl MedullaStore {
                 modality_command,
             )
             .await?;
-        let state_msgpack = staged_snapshot.to_msgpack()?;
+        let state_msgpack = rows.to_msgpack()?;
         let result = match graph_result.as_ref() {
             Some(result) => rmp_serde::to_vec_named(result).map_err(|error| {
                 format!("INTERNAL: replicated graph result serialization failed: {error}")
@@ -161,7 +177,7 @@ impl MedullaStore {
             )?,
         };
         let descriptor = medulla_protocol_types::mutation_batch::MutationStateDescriptor {
-            algorithm: "sha256".to_string(),
+            algorithm: medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM.to_string(),
             digest: hex::encode(Sha256::digest(&state_msgpack)),
             source_graph_version: source_version,
             target_graph_version: source_version.saturating_add(1),
@@ -179,6 +195,9 @@ impl MedullaStore {
                 created_at_ms,
                 state_msgpack,
                 result,
+                origin_method: graph_method
+                    .as_ref()
+                    .and_then(medulla_kernel::same_as_guard::approval_origin),
             })
             .await?;
         self.finalize_ordinary_commit(
@@ -215,9 +234,9 @@ impl MedullaStore {
     /// reduction). This handles the complete mutation vocabulary (including
     /// runtime-result/multi-row methods) without applying a speculative write
     /// to the serving projection. Pure extract-method, byte-identical
-    /// behaviour; returns the staged snapshot + the source graph version
-    /// instead of the whole `GraphCore` since nothing after the call site in
-    /// the caller needs the live staged core, only its snapshot.
+    /// behaviour; returns the staged snapshot, its changed rows and the source
+    /// graph version instead of the whole `GraphCore` since nothing after the
+    /// call site in the caller needs the live staged core, only its snapshot.
     pub(super) async fn stage_ordinary_mutation_snapshot(
         &self,
         req: &RaftRequest,
@@ -227,17 +246,16 @@ impl MedullaStore {
         #[cfg(feature = "modality-serving")] modality_command: Option<
             &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
-    ) -> Result<
-        (
-            medulla_graph_core::graph::GraphSnapshot,
-            u64,
-            Option<ResultPayload>,
-        ),
-        String,
-    > {
-        let (base_snapshot, source_version) = self
+    ) -> Result<StagedOrdinaryMutation, String> {
+        let (base_snapshot, source_version, stored) = self
             .resolve_mutation_base_snapshot(req, core, persistence)
             .await?;
+        // A graph without a durable image has no stored rows, so all its rows are new ones.
+        let before = if stored {
+            base_snapshot.clone()
+        } else {
+            medulla_graph_core::graph::GraphCore::new().snapshot()
+        };
         let staged =
             medulla_graph_core::graph::GraphCore::from_snapshot(base_snapshot, source_version)?;
         let result = Self::apply_staged_ordinary_mutation(
@@ -246,30 +264,36 @@ impl MedullaStore {
             #[cfg(feature = "modality-serving")]
             modality_command,
         )?;
-        Ok((staged.snapshot(), source_version, result))
+        let snapshot = staged.snapshot();
+        Ok(StagedOrdinaryMutation {
+            rows: medulla_kernel::graph_delta::GraphRowDelta::between(&before, &snapshot)?,
+            snapshot,
+            source_version,
+            result,
+        })
     }
 
     /// Resolve the durable pre-image to stage the ordinary mutation from: the
     /// authoritative committed snapshot if one exists, else the resident core's
     /// own current snapshot paired with its durable mutation-graph version (CX
-    /// WB1-MEDULLA-01 CCN reduction). Pure extract-method, byte-identical behaviour.
+    /// WB1-MEDULLA-01 CCN reduction). The flag says whether the image is the committed one.
     pub(super) async fn resolve_mutation_base_snapshot(
         &self,
         req: &RaftRequest,
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         persistence: &Arc<dyn PersistenceBackend>,
-    ) -> Result<(medulla_graph_core::graph::GraphSnapshot, u64), String> {
+    ) -> Result<(medulla_graph_core::graph::GraphSnapshot, u64, bool), String> {
         match persistence
             .read_authoritative_graph_snapshot(&req.graph_fname)
             .await?
         {
-            Some(value) => Ok(value),
+            Some((snapshot, version)) => Ok((snapshot, version, true)),
             None => {
                 let version = persistence
                     .read_mutation_graph_version(&req.graph_fname)
                     .await?
                     .unwrap_or_else(|| core.version());
-                Ok((core.snapshot(), version))
+                Ok((core.snapshot(), version, false))
             }
         }
     }

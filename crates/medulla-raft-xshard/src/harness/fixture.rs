@@ -129,6 +129,7 @@ pub fn add_node_slice(
         }],
         placement_epoch,
         fencing_token,
+        admits_records: Some(false),
     }
 }
 

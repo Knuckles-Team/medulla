@@ -106,6 +106,12 @@ pub struct RaftMutationContext {
     /// scope on the state-machine task. `None` for a write that is not counted.
     #[serde(default)]
     pub write_principal: Option<String>,
+    /// Whether the leader admitted governance records in this entry
+    /// (MEDULLA-IDENTITY-R760.8). The proposer fills it from the verified writer and every
+    /// replica applies the entry under it. An entry an older leader proposed names nothing and
+    /// was judged there, so every replica applies it as it is.
+    #[serde(default)]
+    pub admits_records: Option<bool>,
 }
 
 /// The timing and placement fence attached to an already verified mutation.
@@ -143,6 +149,9 @@ impl RaftMutationContext {
             fencing_token: timing.fencing_token,
             created_at_ms: timing.created_at_ms,
             write_principal: None,
+            admits_records: Some(
+                medulla_kernel::kernel::dispatch_support::record_writes().admitted(),
+            ),
         };
         context.validate()?;
         if context.tenant_scope == Self::internal_tenant_scope() {
@@ -178,7 +187,29 @@ impl RaftMutationContext {
             fencing_token: None,
             created_at_ms,
             write_principal: None,
+            admits_records: Some(false),
         }
+    }
+
+    /// The same authority for an engine-owned entry whose writer the engine has judged.
+    pub fn with_admitted_records(mut self, admits_records: bool) -> Self {
+        self.admits_records = Some(admits_records);
+        self
+    }
+
+    /// The same authority as a new proposal: one that names nothing writes no governance
+    /// record. Every proposal passes here before it enters the log, so an entry of the log that
+    /// names nothing is always one an older leader committed.
+    pub fn proposed_now(mut self) -> Self {
+        self.admits_records = Some(self.admits_records.unwrap_or(false));
+        self
+    }
+
+    /// Whether this entry may write governance records (MEDULLA-IDENTITY-R760.8).
+    pub fn record_writes(&self) -> medulla_mutation_types::governance_record::RecordWrites {
+        medulla_mutation_types::governance_record::RecordWrites::of_system(
+            self.admits_records.unwrap_or(true),
+        )
     }
 
     /// The same authority naming `principal` as the counted writer the replicas record.
@@ -257,3 +288,25 @@ fn lowercase_sha256_is_valid(value: &str) -> bool {
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;
+
+#[cfg(test)]
+mod record_writes_tests {
+    use super::RaftMutationContext;
+
+    // spec: MEDULLA-IDENTITY-R760.8
+    #[test]
+    fn an_old_log_entry_applies_and_a_new_proposal_without_the_statement_is_refused() {
+        let named = RaftMutationContext::internal("test", "graph", "operation", 1, 1);
+        assert!(!named.record_writes().admitted());
+        // An entry of an older leader has no such field.
+        let mut entry = serde_json::to_value(&named).unwrap();
+        entry.as_object_mut().unwrap().remove("admits_records");
+        let old: RaftMutationContext = serde_json::from_value(entry).unwrap();
+        assert!(old.record_writes().admitted());
+        // The same context proposed now, by an older node through this leader for example,
+        // enters the log as refused, so it is never taken for an old entry.
+        assert_eq!(old.proposed_now().admits_records, Some(false));
+        let admitted = named.with_admitted_records(true).proposed_now();
+        assert!(admitted.record_writes().admitted());
+    }
+}

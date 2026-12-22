@@ -25,6 +25,7 @@ use medulla_work_store::redb_store::work_item;
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod commit_ops_phase_measurement;
+mod governance_record_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod mutation_batch_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

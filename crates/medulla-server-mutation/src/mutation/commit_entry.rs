@@ -29,7 +29,6 @@ pub(super) struct CommitPrep {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct CommitFinalizeOptions {
-    pub(super) durability_already_committed: bool,
     pub(super) preserve_node_indexes: bool,
     /// The authoritative scope version the durable commit of this write made, when the
     /// caller holds its receipt. The serving counter is then published at exactly that
@@ -133,12 +132,11 @@ pub(super) fn commit_prepare(
     })
 }
 
-/// Steps 5-8 of the commit gateway: mark-dirty, durable commit (which for a redb
-/// backend also appends the tamper-evident audit-chain entry — see module docs),
-/// CDC emit (+ the `epistemic-tms` truth-maintenance hook, step 7.5, riding the same
-/// ordering), and idempotency-replay cache insert. `response` is the applied
-/// outcome; on an ERROR response NOTHING durable/audited/CDC-emitted/cached happens.
-pub(super) async fn commit_finalize(
+/// The steps of the commit gateway after the durable commit, which the caller has already made:
+/// mark-dirty, CDC emit (+ the `epistemic-tms` truth-maintenance hook, step 7.5, riding the same
+/// ordering), and idempotency-replay cache insert. `response` is the applied outcome; on an ERROR
+/// response nothing is CDC-emitted or cached.
+pub(super) fn commit_finalize(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,
     method: &Method,
@@ -157,15 +155,6 @@ pub(super) async fn commit_finalize(
         options.preserve_node_indexes,
         options.committed_version,
     );
-
-    // 6. Durable commit -- reuses the EXISTING `PersistenceBackend` plumbing.
-    if !options.durability_already_committed
-        && !matches!(plan.durability_domain, DurabilityDomain::None)
-    {
-        if let Some(err_response) = commit_finalize_durable(ctx, method).await {
-            return err_response;
-        }
-    }
 
     // 6.5. Refresh the per-graph node/edge size gauges. See
     // `commit_finalize_refresh_size_gauges`'s doc for why this runs here.
@@ -204,33 +193,6 @@ pub(super) fn commit_finalize_mark_dirty(
         (None, true) => ctx.core.mark_dirty_preserving_indexes(),
         (None, false) => ctx.core.mark_dirty(),
     }
-}
-
-/// Step 6 of [`commit_finalize`]: the durable commit. `Some(response)` is the
-/// caller's early-return error response (no persistence backend configured, or the
-/// backend's write itself failed); `None` means it succeeded.
-pub(super) async fn commit_finalize_durable(
-    ctx: &MutationCtx<'_>,
-    method: &Method,
-) -> Option<Response> {
-    let Some(persistence) = ctx.persistence else {
-        return Some(Response::err(
-            ctx.req_id,
-            "durable mutation requires a persistence backend",
-        ));
-    };
-    let fname = medulla_kernel::persist::sanitize(ctx.graph_name);
-    if let Err(e) = persistence.record_durable(&fname, method).await {
-        return Some(Response::err(
-            ctx.req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INTERNAL",
-                "durable commit failed (write not acknowledged): ",
-                &e,
-            ),
-        ));
-    }
-    None
 }
 
 /// Step 6.5 of [`commit_finalize`]: refresh the per-graph node/edge size gauges.
@@ -402,12 +364,10 @@ where
             response,
             prep,
             CommitFinalizeOptions {
-                durability_already_committed: true,
                 preserve_node_indexes: false,
                 committed_version: None,
             },
-        )
-        .await;
+        );
     }
     let Some(persistence) = ctx.persistence else {
         return Response::err(

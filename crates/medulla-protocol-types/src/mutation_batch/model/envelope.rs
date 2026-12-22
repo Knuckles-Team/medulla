@@ -35,6 +35,7 @@ use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
     MutationStateDescriptor,
 };
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_types_contract::{
     contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
     contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce,
@@ -110,7 +111,26 @@ pub struct OperationEnvelope {
     /// facts, not identity: they gate `VersionExpectation::Unversioned` and are
     /// deliberately outside `OperationReplayIdentity`.
     pub verified_capabilities: BTreeSet<MutationCapability>,
+    /// Whether this attempt may write governance records (MEDULLA-IDENTITY-R760.8).
+    #[serde(skip)]
+    record_writes: RecordWritesMark,
 }
+
+/// The engine's own verdict on an attempt: whether its writer may write governance records.
+///
+/// It is never encoded, so no request, stored receipt or log entry can state it: a decoded
+/// envelope carries the refusing default until the engine marks it. It says nothing about
+/// which operation the envelope is, so two envelopes that differ in it alone are equal.
+#[derive(Debug, Clone, Copy, Default)]
+struct RecordWritesMark(RecordWrites);
+
+impl PartialEq for RecordWritesMark {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for RecordWritesMark {}
 
 /// An owner-maintenance write: compaction, retention, index initialization, a
 /// content-addressed definition insert.
@@ -848,6 +868,7 @@ impl MutationEnvelope {
             canonical_payload_digest: parts.canonical_payload_digest,
             serving_principal: parts.serving_principal,
             verified_capabilities: parts.verified_capabilities,
+            record_writes: RecordWritesMark::default(),
         };
         envelope.validate()?;
         Ok(Self::Operation(Box::new(envelope)))
@@ -950,6 +971,25 @@ impl MutationEnvelope {
             Self::Maintenance(_) => {
                 Err("a maintenance write has no attempt nonce to rebind".into())
             }
+        }
+    }
+
+    /// Mark whether this attempt may write governance records (MEDULLA-IDENTITY-R760.8). A
+    /// maintenance write has no caller to judge.
+    pub fn mark_record_writes(&mut self, records: RecordWrites) {
+        if let Self::Operation(envelope) = self {
+            envelope.record_writes = RecordWritesMark(records);
+        }
+    }
+
+    /// Whether this commit may write governance records (MEDULLA-IDENTITY-R760.8). An
+    /// operation may only when the engine marked it so. A maintenance write is the store's own:
+    /// an operator's restore or copy, the drain of a store without callers, or the engine's
+    /// upkeep; its content was judged when it was first written.
+    pub fn record_writes(&self) -> RecordWrites {
+        match self {
+            Self::Operation(envelope) => envelope.record_writes.0,
+            Self::Maintenance(_) => RecordWrites::Admitted,
         }
     }
 

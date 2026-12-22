@@ -1829,6 +1829,169 @@ async fn multi_group_logs_isolate_on_shared_redb() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// spec: MEDULLA-IDENTITY-R760.8
+/// A proposal that does not state whether it may write governance records enters the log as
+/// refused, and the refusal of its rows leaves the group running.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = fresh_dir("recordproposal");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let state = make_state_with_backend(&dir, backend.clone()).await;
+    let port = free_ports(1)[0];
+    let node_id: NodeId = 1;
+    let peers: BTreeMap<NodeId, BasicNode> =
+        [(node_id, BasicNode::new(format!("127.0.0.1:{port}")))].into();
+    let multi = start_multi(
+        node_id,
+        format!("127.0.0.1:{port}"),
+        backend.clone(),
+        unscoped_context(state.clone()),
+    )
+    .await
+    .expect("start multi");
+    multi.create_group(100, peers, true).await.unwrap();
+    let group = multi.group(100).await.expect("group exists");
+    wait_until(Duration::from_secs(15), || {
+        let group = group.clone();
+        async move { group.current_leader().await == Some(node_id) }
+    })
+    .await
+    .expect("the group must elect a leader");
+
+    let graph = "records";
+    let request = |node: &str, row: serde_json::Value, admits_records: Option<bool>| {
+        let mut mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
+            "raft-record-test",
+            graph,
+            node,
+            1,
+            0,
+        );
+        mutation.admits_records = admits_records;
+        RaftRequest {
+            graph_fname: medulla_kernel::persist::sanitize(graph),
+            graph_name: graph.to_string(),
+            graph_type: GraphType::Global,
+            committed_at_ms: 0,
+            mutation,
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
+                Method::AddNode {
+                    node_id: node.to_string(),
+                    properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+                },
+                "raft-test",
+            )
+            .unwrap(),
+        }
+    };
+    let record = serde_json::json!({"type": "ApprovalRule"});
+    for (node, statement) in [("unstated", None), ("refused", Some(false))] {
+        let answer = group
+            .client_write(request(node, record.clone(), statement))
+            .await
+            .expect("the group applies the entry");
+        let refusal = answer.native_error.expect("the row is refused");
+        assert!(refusal.contains("POLICY_DENIED"), "{refusal}");
+    }
+    // The other rules of the row applier refuse a row alike, and no writer stops the group.
+    for label in ["ControlLease", "Gap", "SealedRecordTombstone"] {
+        let answer = group
+            .client_write(request(label, serde_json::json!({"type": label}), None))
+            .await
+            .expect("the group applies the entry");
+        assert!(answer.native_error.is_some(), "{label}");
+    }
+    // A refusal in the middle of a write of several rows leaves none of them, in memory or stored.
+    let rows = [
+        ("first", "Note"),
+        ("second", "ApprovalRule"),
+        ("third", "Note"),
+    ]
+    .map(|(id, label)| serde_json::json!({"op": "add_node", "id": id, "properties": {"type": label}}));
+    let mut several = request("several", serde_json::json!({}), Some(false));
+    several.command = medulla_raft_command::command::ReplicatedMutation::graph(
+        Method::BatchUpdate {
+            operations_msgpack: rmp_serde::to_vec_named(&rows).unwrap(),
+        },
+        "raft-test",
+    )
+    .unwrap();
+    let answer = group
+        .client_write(several)
+        .await
+        .expect("the entry is spent");
+    assert!(answer.native_error.is_some() && answer.into_effect().is_err());
+    let stored = state.read().await.persistence.clone().expect("a store");
+    let image = stored
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(graph))
+        .await
+        .unwrap();
+    assert!(image.is_none_or(|(image, _)| image.nodes.is_empty()));
+    for (node, row, statement) in [
+        ("note", serde_json::json!({"type": "Note"}), None),
+        ("record", record, Some(true)),
+        // A record in the graph does not keep others from writing their own rows.
+        ("later", serde_json::json!({"type": "Note"}), None),
+    ] {
+        let answer = group
+            .client_write(request(node, row, statement))
+            .await
+            .expect("the group goes on");
+        assert_eq!(answer.native_error, None);
+    }
+    let served = state.read().await;
+    let core = served.registry.get(graph).expect("graph").core.clone();
+    assert_eq!(core.node_count(), 3);
+    assert!(["note", "record", "later"]
+        .iter()
+        .all(|node| core.has_node(node)));
+    drop(served);
+
+    // The graph now holds a record: its delete is refused, also when it is tried again, and
+    // leaves the graph and its rows. An admitted delete removes it.
+    for (name, statement) in [
+        ("delete-unstated", None),
+        ("delete-refused", Some(false)),
+        ("delete-refused", Some(false)),
+        ("delete-admitted", Some(true)),
+    ] {
+        let mut delete = request(name, serde_json::json!({}), statement);
+        delete.command = medulla_raft_command::command::ReplicatedMutation::Native {
+            command: medulla_raft_command::command::NativeMutationCommand::from_public_method(
+                Method::DeleteGraph {
+                    graph_name: graph.to_string(),
+                },
+                "raft-test",
+            )
+            .unwrap(),
+        };
+        let answer = group
+            .client_write(delete)
+            .await
+            .expect("the group goes on after a delete");
+        let admitted = statement == Some(true);
+        let refusal = answer.native_error.unwrap_or_default();
+        assert_eq!(
+            refusal.contains("POLICY_DENIED"),
+            !admitted,
+            "{name}: {refusal}"
+        );
+        assert_eq!(refusal.is_empty(), admitted, "{name}: {refusal}");
+        assert_eq!(
+            state.read().await.registry.exists(graph),
+            !admitted,
+            "{name}"
+        );
+        let image = stored
+            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(graph))
+            .await
+            .unwrap();
+        let rows = image.map_or(0, |(image, _)| image.nodes.len());
+        assert_eq!(rows, if admitted { 0 } else { 3 }, "{name}");
+    }
+}
+
 /// KG-2.205: a live two-group cluster (one node, two groups on the SHARED listener)
 /// — each group elects its own leader and commits independently, demuxed by group id
 /// over ONE TCP listener, all over ONE shared redb DB.

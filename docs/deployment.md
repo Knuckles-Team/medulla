@@ -471,6 +471,10 @@ medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${GRAPH_SERV
 medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${TARGET_PERSIST_DIR:?}" --shards 8
 ```
 
+A restore brings back every row of the bundle as it was, including control leases that are
+already decided, such as a consumed approval. The scope `admin:backup` stands for that: give it
+only to operators who may bring back an earlier decision.
+
 Both paths are redb-only; a non-redb build returns a clean "not available" error.
 
 ### Encryption key lifecycle (NE-028 / BUG-248)

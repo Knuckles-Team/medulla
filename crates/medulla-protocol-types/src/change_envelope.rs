@@ -163,6 +163,13 @@ mod validation {
 
     fn validate_identity(envelope: &ChangeEnvelope) -> Result<(), String> {
         validate_schema_version(envelope)?;
+        // A maintenance write is the store's own and is never a caller's to state.
+        if envelope.mutation.is_maintenance() {
+            return Err(
+                "a change envelope carries a caller's operation, not a maintenance write"
+                    .to_string(),
+            );
+        }
         envelope.mutation.validate()?;
         validate_envelope_id(envelope)?;
         validate_principal(envelope)?;

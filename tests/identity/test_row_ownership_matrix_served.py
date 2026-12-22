@@ -1,0 +1,216 @@
+"""Every way to write a row, against every kind of row, with the one expected answer.
+
+MEDULLA-IDENTITY-R760.5 and R760.9: a caller changes a row exactly when it may read it.
+A write of a row it may not read changes nothing. It answers as for an absent row, or is
+refused with the text of an absent row. R760.4: a row is replaced or removed, and its
+access keys with it, only by its owner.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+
+import pytest
+
+from medulla.client import EngineResponseError, SyncMedullaClient
+
+from ._write_paths import (
+    ADDS_TO_A_ROW,
+    CHANGES,
+    CREATES,
+    CREATES_ONLY,
+    EDGE_ADDS,
+    EDGES,
+    KNOWS,
+    MERGES,
+    REMOVALS,
+    TEXT,
+    RefusedInAnswer,
+    Target,
+    labelled,
+)
+
+try:
+    from conftest import register_commons_agents, request_context
+except ModuleNotFoundError:  # package-root import
+    from tests.conftest import register_commons_agents, request_context
+
+pytestmark = pytest.mark.spec(
+    "MEDULLA-IDENTITY-R760.4", "MEDULLA-IDENTITY-R760.5", "MEDULLA-IDENTITY-R760.9"
+)
+
+WRITER, OTHER = "matrix-writer", "matrix-other"
+REPLACES = CREATES.keys() - ADDS_TO_A_ROW
+
+#: Row kinds: who stores the row, its access keys, and whether the writer reads it.
+ROWS: dict[str, tuple[str, dict[str, str], bool]] = {
+    "own": ("writer", {}, True),
+    "own private": ("writer", {"_shared_scope": "private"}, True),
+    "of another agent": ("other", {}, True),
+    "shared with all": ("other", {"_shared_scope": "commons"}, True),
+    "granted": ("other", {"_shared_scope": "private", "_grants": WRITER}, True),
+    "granted to a third": (
+        "other",
+        {"_shared_scope": "private", "_grants": "matrix-third"},
+        False,
+    ),
+    "private of another agent": ("other", {"_shared_scope": "private"}, False),
+    "of the system": ("system", {}, False),
+    "of the system, for all": ("system", {"_shared_scope": "commons"}, True),
+}
+
+
+#: The refusal of a row the caller may not read: the text of an absent one.
+UNREADABLE = "refused: INVALID_ARGUMENT: node 'ROW' does not exist"
+#: The refusal of a write that takes the access keys of another owner's row away.
+NOT_ITS_OWNER = (
+    "node 'ROW' confers authority: only its owner may change its access keys"
+)
+
+
+@dataclass
+class Scene:
+    graph: str
+    system: SyncMedullaClient
+    writer: SyncMedullaClient
+    other: SyncMedullaClient
+
+    def store(self, kind: str) -> Target:
+        author, access, _ = ROWS[kind]
+        target = self.absent()
+        getattr(self, author).nodes.add(
+            target.node,
+            {
+                **labelled("Note"),
+                "key": target.key,
+                "text": "original",
+                TEXT: "original",
+                **access,
+            },
+        )
+        return target
+
+    def absent(self) -> Target:
+        key = uuid.uuid4().hex
+        return Target(self.graph, f"<urn:matrix:{key}>", key)
+
+    def stored(self, target: Target) -> object:
+        if not self.system.nodes.has(target.node):
+            return None
+        return self.system.nodes.properties(target.node)
+
+
+@pytest.fixture(scope="module")
+def scene() -> Iterator[Scene]:
+    graph = f"medulla-matrix-{uuid.uuid4().hex}"
+
+    def connect(**who: str) -> SyncMedullaClient:
+        return SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            graph_name=graph,
+            verified_context=request_context(**who),
+        )
+
+    system = connect()
+    system.tenants.create(graph, graph_type="Global")
+    register_commons_agents(WRITER, OTHER, graph=graph)
+    writer, other = connect(agent_id=WRITER), connect(agent_id=OTHER)
+    try:
+        yield Scene(graph, system, writer, other)
+    finally:
+        writer.close()
+        other.close()
+        system.tenants.delete(graph)
+        system.close()
+
+
+def _answer(call: Callable[[], object], *names: str) -> str:
+    """What a caller learns from a write, without the names and digests it sent."""
+    try:
+        text = str(call())
+    except (EngineResponseError, RefusedInAnswer) as error:
+        text = f"refused: {error}"
+    for name in names:
+        text = text.replace(name, "ROW").replace(name.strip("<>"), "ROW")
+    return re.sub(r"cause-\w+|'(request_sha256|batch_id)': '[^']*'", "digest", text)
+
+
+@pytest.mark.parametrize("kind", sorted(ROWS))
+@pytest.mark.parametrize("write", sorted(CREATES | CHANGES | MERGES | REMOVALS))
+def test_a_row_changes_exactly_when_its_writer_may_read_it(
+    scene: Scene, write: str, kind: str
+) -> None:
+    run = (CREATES | CHANGES | MERGES | REMOVALS)[write]
+    target = scene.store(kind)
+    before = scene.stored(target)
+    assert before is not None
+    answer = _answer(lambda: run(scene.writer, target), target.node, target.key)
+    after = scene.stored(target)
+    author, _, readable = ROWS[kind]
+    if readable and author != "writer" and write in REPLACES | set(REMOVALS):
+        assert NOT_ITS_OWNER in answer
+        assert after == before
+        return
+    if readable:
+        assert not answer.startswith("refused"), answer
+        assert (after is None) if write in REMOVALS else (after != before)
+        return
+    assert after == before, answer
+    if write in CREATES:
+        assert answer.startswith("refused"), answer
+    elif write not in MERGES:
+        absent = scene.absent()
+        expected = _answer(lambda: run(scene.writer, absent), absent.node, absent.key)
+        assert answer in (expected, UNREADABLE)
+
+
+@pytest.mark.parametrize("kind", sorted(ROWS))
+@pytest.mark.parametrize("write", sorted(CREATES_ONLY))
+def test_a_create_leaves_a_stored_row_as_it_is(
+    scene: Scene, write: str, kind: str
+) -> None:
+    target = scene.store(kind)
+    before = scene.stored(target)
+    _answer(lambda: CREATES_ONLY[write](scene.writer, target))
+    assert scene.stored(target) == before
+
+
+@pytest.mark.parametrize("kind", sorted(ROWS))
+@pytest.mark.parametrize("write", sorted(EDGES))
+def test_an_edge_changes_exactly_when_its_writer_may_read_both_ends(
+    scene: Scene, write: str, kind: str
+) -> None:
+    for side in ("source", "target"):
+        open_a, open_b = scene.store("own"), scene.store("own")
+        end = scene.store(kind)
+
+        def ends(row: Target, near: Target = open_a, side: str = side) -> list[str]:
+            pair = [row.node, near.node]
+            return pair if side == "source" else pair[::-1]
+
+        if write not in EDGE_ADDS:
+            scene.system.edges.add(*ends(end), {"relationship": KNOWS})
+        scene.system.edges.add(open_a.node, open_b.node, {"relationship": KNOWS})
+
+        def run(row: Target, near: Target = open_a, far: Target = open_b) -> str:
+            first, second = ends(row, near)
+            return _answer(
+                lambda: EDGES[write](
+                    scene.writer, scene.graph, first, second, near.node, far.node
+                ),
+                row.node,
+            )
+
+        before = sorted(map(str, scene.system.edges.list()))
+        answer = run(end)
+        after = sorted(map(str, scene.system.edges.list()))
+        if ROWS[kind][2]:
+            assert not answer.startswith("refused"), (side, answer)
+            assert after != before, side
+        else:
+            assert after == before, (side, answer)
+            assert answer in (run(scene.absent()), UNREADABLE), side

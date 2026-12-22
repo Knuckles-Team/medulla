@@ -261,6 +261,19 @@ impl MutationBatch {
         self.envelope.serving_principal()
     }
 
+    /// Whether this commit may write governance records (MEDULLA-IDENTITY-R760.8).
+    pub fn record_writes(&self) -> medulla_mutation_types::governance_record::RecordWrites {
+        self.envelope.record_writes()
+    }
+
+    /// Mark whether this commit may write governance records (MEDULLA-IDENTITY-R760.8).
+    pub fn mark_record_writes(
+        &mut self,
+        records: medulla_mutation_types::governance_record::RecordWrites,
+    ) {
+        self.envelope.mark_record_writes(records);
+    }
+
     /// True when this batch is an owner-maintenance write (RF-RULING-005).
     pub fn is_maintenance(&self) -> bool {
         self.envelope.is_maintenance()
