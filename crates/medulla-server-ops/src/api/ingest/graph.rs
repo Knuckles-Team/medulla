@@ -24,6 +24,24 @@ where
     Box::pin(mutation::commit_mutation(ctx, plan, method, apply)).await
 }
 
+/// [`commit_gateway`] for a caller that admitted the write under `lane`, the graph's write
+/// lane it still holds.
+pub async fn commit_gateway_under_lane<F>(
+    ctx: &MutationCtx<'_>,
+    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    plan: &MutationPlan,
+    method: &Method,
+    apply: F,
+) -> Response
+where
+    F: FnOnce(&GraphCore) -> Result<ResultPayload, String>,
+{
+    Box::pin(mutation::commit_mutation_under_lane(
+        ctx, lane, plan, method, apply,
+    ))
+    .await
+}
+
 /// Serve a read-only graph-schema operation from the live graph, never through
 /// the write lane (MEDULLA-TYPED-PACKS-R051.1).
 ///

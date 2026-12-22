@@ -129,7 +129,6 @@ pub use row_write_guard::writer_is_system;
 pub use coalescer::commit_coalescable_mutation;
 pub use coalescer::{apply_coalescable_write, is_coalescable_structural_write};
 
-pub use commit_entry::commit_mutation;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -142,6 +141,7 @@ pub use commit_entry::commit_mutation;
 ))]
 use commit_entry::commit_prepare;
 use commit_entry::{commit_finalize, commit_mutation_body, CommitFinalizeOptions, CommitPrep};
+pub use commit_entry::{commit_mutation, commit_mutation_under_lane};
 
 pub(super) use commit_encode::publish_committed_row_delta;
 use commit_encode::{

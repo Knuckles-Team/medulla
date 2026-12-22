@@ -307,6 +307,26 @@ where
     response
 }
 
+/// [`commit_mutation`] for a caller that already holds this graph's write lane.
+///
+/// A route that decides what to write from the graph's committed state reads that state
+/// under the lane and hands the same guard here, so nothing can commit between the
+/// decision and its commit. `lane` is only borrowed: the caller releases it.
+pub async fn commit_mutation_under_lane<F>(
+    ctx: &MutationCtx<'_>,
+    _lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    plan: &MutationPlan,
+    method: &Method,
+    apply: F,
+) -> Response
+where
+    F: FnOnce(&GraphCore) -> Result<ResultPayload, String>,
+{
+    let response = commit_mutation_body(ctx, plan, method, apply).await;
+    advance_authoritative_manifest(ctx, plan, &response);
+    response
+}
+
 pub(super) async fn commit_mutation_inner<F>(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,

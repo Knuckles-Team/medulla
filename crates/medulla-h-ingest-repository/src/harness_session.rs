@@ -27,8 +27,6 @@ pub struct SessionAdmission {
     pub operations: Vec<Value>,
     /// The answer of the batch.
     pub result: IndexHarnessSessionBatchResult,
-    /// The counter revision the plan read; the commit refuses when it moved.
-    pub revision_before: u64,
 }
 
 fn properties_of(core: &GraphCore, id: &str) -> Option<Map<String, Value>> {
@@ -259,7 +257,7 @@ pub fn admit_batch(
         }));
         unavailable += 1;
     }
-    let revision_before = index_revision(core, tenant);
+    let held_revision = index_revision(core, tenant);
     let changed = !operations.is_empty() || !receipt_known;
     if !changed {
         return Ok(SessionAdmission {
@@ -268,12 +266,11 @@ pub fn admit_batch(
                 indexed,
                 unchanged,
                 unavailable,
-                index_revision: revision_before,
+                index_revision: held_revision,
             },
-            revision_before,
         });
     }
-    let revision = revision_before + 1;
+    let revision = held_revision + 1;
     operations.extend(edges);
     if !receipt_known {
         operations.push(json!({
@@ -309,7 +306,6 @@ pub fn admit_batch(
             unavailable,
             index_revision: revision,
         },
-        revision_before,
     })
 }
 
