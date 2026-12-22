@@ -9,6 +9,7 @@ superseding it swaps the visible version.
 
 import os
 import time
+import uuid
 
 import pytest
 
@@ -94,6 +95,41 @@ def _read_audit_line(client: SyncMedullaClient, hidden_count: int) -> dict[str, 
     raise AssertionError(
         f"no SegmentReadAudit.hidden-{hidden_count} line in the read-audit chain"
     )
+
+
+def _outcomes_of(client: SyncMedullaClient, principal: str) -> list[str]:
+    """The outcome of every audited read of the principal, in the order of the chain."""
+    found = []
+    for seq in range(int(client.admin.audit_verify()["read_entries"])):
+        try:
+            line = client.admin.audit_read_event(seq, chain="read")["event_line"]
+        except EngineResponseError:
+            continue  # not an operation event
+        event = dict(part.split("=", 1) for part in line.split("|") if "=" in part)
+        if event.get("principal") == principal and "reservation" in event:
+            found.append(event["status"])
+    return found
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R610.5")
+def test_a_plan_answered_from_a_kept_result_is_audited(clean_graph):
+    """The same plan twice: the second answer is kept, and both are on the chain."""
+    clean_graph.nodes.add("ku-shared", _unit("tenant"))
+    principal = f"usr:{uuid.uuid4().hex}"
+    reader = _connect(principal, TENANT_A)
+    try:
+        plan = [{"Scan": {"label": "KnowledgeUnit"}}]
+        first = reader.query.unified(plan)
+        assert [row["id"] for row in first] == ["ku-shared"]
+        assert reader.query.unified(plan) == first
+        for _ in range(100):
+            outcomes = _outcomes_of(reader, principal)
+            if len(outcomes) >= 2:
+                break
+            time.sleep(0.1)
+        assert outcomes == ["ok", "ok"]
+    finally:
+        reader.close()
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.5")

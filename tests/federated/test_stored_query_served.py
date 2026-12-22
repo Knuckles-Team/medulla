@@ -149,6 +149,107 @@ async def test_staleness_reported() -> None:
         await client.close()
 
 
+async def _rows(client: MedullaClient, name: str, kind: str) -> list[str]:
+    """The ids of the nodes of ``kind`` that an ordinary graph read shows ``client``."""
+    found = await client.query.cypher_read(
+        f"MATCH (n) WHERE n.name = '{name}' AND n.type = '{kind}' RETURN n.id AS id"
+    )
+    ids = [row["id"] for row in found]
+    for node in ids:
+        assert await client.nodes.properties(node)
+    return ids
+
+
+# spec: MEDULLA-FEDERATED-QUERY-R708.5
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R708.5")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("share", ["private", "tenant"])
+@pytest.mark.parametrize("refresh", ["on_change", "period"])
+async def test_a_kept_result_belongs_to_the_caller_who_ran_the_query(
+    share: str, refresh: str
+) -> None:
+    """The rows were read with the rights of one caller: no person reads the node, and
+    a sharee of the query is answered with what the sharee may read."""
+    system = await _connect()
+    author = await _connect("usr:kept-author")
+    other = await _connect("usr:kept-other")
+    suffix = uuid.uuid4().hex
+    name, status = f"kept_{suffix}", f"open-{suffix}"
+    secret = f"kept-incident-{suffix}"
+    policy: dict = {"kind": refresh}
+    if refresh == "period":
+        policy["seconds"] = 3600
+    kind = "StoredQueryResult"
+    try:
+        await author.nodes.add(
+            secret,
+            {"type": "StoredIncident", "status": status, "_shared_scope": "private"},
+        )
+        record = _stored(name, share=share, materialize=True, refresh=policy)
+        await _put(author, record)
+        kept = await _call(author, name, {"status": status})
+        assert kept["materialized"] is True and kept["row_count"] == 1
+        assert secret in str(kept["rows"])
+
+        nodes = await _rows(system, name, kind)
+        assert len(nodes) == 1, nodes
+        for person in (author, other):
+            assert await _rows(person, name, kind) == []
+            assert not await person.nodes.properties(nodes[0])
+
+        if share == "tenant":
+            shared = await _call(other, name, {"status": status})
+            assert shared["row_count"] == 0 and secret not in str(shared["rows"])
+            # The sharee's own kept result does not replace the author's.
+            mine = await _call(author, name, {"status": status})
+            assert mine["row_count"] == 1
+        if refresh == "period":
+            again = await _call(author, name, {"status": status})
+            assert again["refreshed_at_ms"] == kept["refreshed_at_ms"]
+
+        # The way the upgrade note names: the kept results go, the query answers again.
+        await system.query.cypher_write(
+            f"MATCH (n) WHERE n.type = '{kind}' DETACH DELETE n"
+        )
+        assert await _rows(system, name, kind) == []
+        assert (await _call(author, name, {"status": status}))["row_count"] == 1
+    finally:
+        await author.close()
+        await other.close()
+        await system.close()
+
+
+# spec: MEDULLA-FEDERATED-QUERY-R708.8
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R708.8")
+@pytest.mark.asyncio
+async def test_a_stored_query_is_a_graph_row_only_inside_its_share_scope() -> None:
+    author = await _connect("usr:row-author")
+    other = await _connect("usr:row-other")
+    name = f"rows_{uuid.uuid4().hex}"
+    first, second = f"stored_query:{name}:1", f"stored_query:{name}:2"
+    try:
+        await _put(author, _stored(name))
+        assert await _rows(author, name, "StoredQuery") == [first]
+        for kind in ("StoredQuery", "StoredQueryHead"):
+            assert await _rows(other, name, kind) == []
+        assert not await other.nodes.properties(first)
+
+        # A shared version is readable, the private one before it stays the author's.
+        await _put(author, _stored(name, version=2, share="tenant"))
+        assert await _rows(other, name, "StoredQuery") == [second]
+        assert (await _get(other, name))["version"] == 2
+        with pytest.raises(RuntimeError, match="STORED_QUERY_NOT_FOUND"):
+            await _get(other, name, version=1)
+
+        # A later private version does not take the shared one away.
+        await _put(author, _stored(name, version=3))
+        assert (await _get(other, name, version=2))["version"] == 2
+        assert await _rows(other, name, "StoredQuery") == [second]
+    finally:
+        await author.close()
+        await other.close()
+
+
 # spec: MEDULLA-FEDERATED-QUERY-R708.8
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R708.8")
 @pytest.mark.asyncio

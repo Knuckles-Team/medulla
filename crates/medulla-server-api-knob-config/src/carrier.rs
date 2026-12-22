@@ -842,6 +842,14 @@ impl GraphReadAuthority {
         if ends.contains(&Some(RowSight::Hidden)) {
             return None;
         }
+        #[cfg(feature = "security")]
+        if let Some(record) =
+            medulla_isolation::isolation::principal_rows::record_of_edge(node_id, target, image)
+        {
+            if matches!(self.sight_of(core, &record), None | Some(RowSight::Hidden)) {
+                return None;
+            }
+        }
         let content = ends
             .iter()
             .all(|end| matches!(end, None | Some(RowSight::Full)))
