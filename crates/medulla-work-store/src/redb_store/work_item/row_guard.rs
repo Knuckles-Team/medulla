@@ -83,35 +83,59 @@ pub fn refuse_generic_native_row_write(
     }
 }
 
-/// Refuse a terminal receipt that poses as a native row. The worker supplies the content of
-/// a receipt, which is never a WorkItem (MEDULLA-IDENTITY-R763.2).
-pub(super) fn refuse_native_receipt(properties_msgpack: &[u8]) -> Result<(), String> {
-    let row = decode_durable::<NodeMap>(properties_msgpack)?;
-    refuse_native_content(&row)?;
-    if carries_label(&row, &["WorkItem"]) || has_kernel_owned_key(&row) {
-        return Err(NATIVE_KEY_AUTHORITY.to_string());
+/// Refuse a terminal receipt that is more than a receipt of its kind. The worker supplies the
+/// content and no other write rule judges it, so it names no other class and no other tenant
+/// than the item's, and carries no field that the engine or the row rules own
+/// (MEDULLA-IDENTITY-R763.2).
+pub(super) fn refuse_forged_receipt(
+    receipt: &medulla_result_types::outcome_bundle::ReceiptNode,
+    tenant: &str,
+) -> Result<(), String> {
+    use medulla_result_types::outcome_bundle::ReceiptNodeKind;
+    let row = decode_durable::<NodeMap>(&receipt.properties_msgpack)?;
+    let class = match receipt.kind {
+        ReceiptNodeKind::RunTrace => "RunTrace",
+        ReceiptNodeKind::ToolCall => "ToolCall",
+        ReceiptNodeKind::OutcomeEvaluation => "OutcomeEvaluation",
+        ReceiptNodeKind::ModelRequest => "ModelRequest",
+        ReceiptNodeKind::RecursiveTraceNode => "RecursiveTraceNode",
+    };
+    let refuse = |key: &str| {
+        Err(format!(
+            "INVALID_ARGUMENT: receipt node '{}' may not carry this '{key}'",
+            receipt.node_id
+        ))
+    };
+    for key in ["type", "node_type", "label"] {
+        if row.get(key).is_some_and(|value| value != class) {
+            return refuse(key);
+        }
     }
-    Ok(())
-}
-
-/// Refuse what no supplied row may carry, whatever row it is written on.
-fn refuse_native_content(row: &NodeMap) -> Result<(), String> {
-    if carries_native_only_label(row) {
-        return Err(LEASE_AUTHORITY.to_string());
+    let own_labels = |value: &serde_json::Value| {
+        value
+            .as_array()
+            .is_some_and(|labels| labels.iter().all(|label| label == class))
+    };
+    if row.get("labels").is_some_and(|value| !own_labels(value)) {
+        return refuse("labels");
     }
-    refuse_policy_row(Some(row))?;
-    // Reserve these keys even before a row is labelled WorkItem; otherwise
-    // a caller could plant one on a plain row and relabel that row later.
-    if has_reserved_run_binding(row) {
-        return Err(NATIVE_KEY_AUTHORITY.to_string());
+    let tenant_key = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    if row.get(tenant_key).is_some_and(|value| value != tenant) {
+        return refuse(tenant_key);
     }
-    Ok(())
-}
-
-fn has_kernel_owned_key(row: &NodeMap) -> bool {
-    NATIVE_WORK_ITEM_ROW_KEYS
+    if let Some(key) = medulla_kernel::authority_guard::row_rule_key(&row) {
+        return refuse(key);
+    }
+    if let Some(key) = NATIVE_WORK_ITEM_ROW_KEYS
         .iter()
-        .any(|key| row.contains_key(*key))
+        .find(|key| row.contains_key(**key))
+    {
+        return refuse(key);
+    }
+    if has_reserved_run_binding(&row) {
+        return Err(NATIVE_KEY_AUTHORITY.to_string());
+    }
+    refuse_policy_row(Some(&row))
 }
 
 struct RowGuard<'g, 't> {
@@ -129,16 +153,25 @@ impl RowGuard<'_, '_> {
         let Ok(incoming) = decode_durable::<NodeMap>(incoming) else {
             return Ok(());
         };
-        refuse_native_content(&incoming)?;
-        if is_work_item_row(&incoming)
-            && stored
-                .as_ref()
-                .is_some_and(|row| row.contains_key("pending_call_lease_ref"))
+        if carries_native_only_label(&incoming) {
+            return Err(LEASE_AUTHORITY.to_string());
+        }
+        refuse_policy_row(Some(&incoming))?;
+        // Reserve this key even before a row is labelled WorkItem; otherwise
+        // a caller could plant it on a plain row and relabel that row later.
+        if has_reserved_run_binding(&incoming)
+            || (is_work_item_row(&incoming)
+                && stored
+                    .as_ref()
+                    .is_some_and(|row| row.contains_key("pending_call_lease_ref")))
         {
             return Err(NATIVE_KEY_AUTHORITY.to_string());
         }
         let native_row = stored.as_ref().is_some_and(is_work_item_row);
-        if native_row && has_kernel_owned_key(&incoming) {
+        let owned = NATIVE_WORK_ITEM_ROW_KEYS
+            .iter()
+            .any(|key| incoming.contains_key(*key));
+        if native_row && owned {
             return Err(NATIVE_KEY_AUTHORITY.to_string());
         }
         Ok(())
@@ -203,10 +236,6 @@ fn refuse_policy_row(row: Option<&NodeMap>) -> Result<(), String> {
 
 /// Whether a row carries a label only a native authority may write.
 fn carries_native_only_label(row: &NodeMap) -> bool {
-    carries_label(row, &NATIVE_ONLY_LABELS)
-}
-
-fn carries_label(row: &NodeMap, labels: &[&str]) -> bool {
     let scalar = ["type", "node_type", "label"]
         .iter()
         .filter_map(|key| row.get(*key).and_then(serde_json::Value::as_str));
@@ -216,7 +245,9 @@ fn carries_label(row: &NodeMap, labels: &[&str]) -> bool {
         .into_iter()
         .flatten()
         .filter_map(serde_json::Value::as_str);
-    scalar.chain(listed).any(|label| labels.contains(&label))
+    scalar
+        .chain(listed)
+        .any(|label| NATIVE_ONLY_LABELS.contains(&label))
 }
 
 fn is_work_item_row(row: &NodeMap) -> bool {
