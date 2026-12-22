@@ -42,6 +42,17 @@ fn a_piece_follows_the_current_version_of_its_document() {
     }
     core.add_edge("earlier".into(), "open".into(), blob(json!({"n": 1})))
         .unwrap();
+    for (id, marked) in [
+        ("open", false),
+        ("marked", true),
+        ("current", false),
+        ("of-marked", true),
+        ("unlinked", true),
+        ("fact", false),
+        ("absent", false),
+    ] {
+        assert_eq!(is_marked(&core, id), marked, "{id}");
+    }
     let shown = |held: &[&str]| {
         let held: BTreeSet<String> = held.iter().map(|name| name.to_string()).collect();
         let mut view = core.analysis_snapshot();

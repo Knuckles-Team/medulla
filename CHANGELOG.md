@@ -502,7 +502,17 @@ was cut from, and by nobody else; `System` is not exempt. Pieces stored by an ea
 closed until their source sends the document again: after the upgrade, read every document source
 again in full, or its documents are not found by their text. The outgoing change feed carries no
 text of a piece. A record sent again with other readers takes them at once, also at an unchanged row
-version, unless an access batch has set its readers since.
+version, unless an access batch has set its readers since. A newer version of a record, or a record
+without `_row_version`, brings its own readers, which replace those of an earlier access batch until
+the next one.
+
+Of a document with markings no facts, chunks or sections are kept: `EnrichDocument` refuses it, and a
+`facts` batch leaves out what was read from it and counts it as `marked_document`. When a document
+gets a marking later, the same ingest removes its chunks, its sections and the facts read from its
+chunks. Known limits: a `facts` batch whose `source_ref` names no row of the graph is taken as sent;
+entities, entity pairs and ontology triples admitted before the marking stay, and only `System`
+reads them, without holding the marking; what a person derived under the own name stays that
+person's. Remove these by hand.
 (MEDULLA-IDENTITY-R944, MEDULLA-INGEST-WORKER-R901.2)
 
 Whoever sends a source group first under a connector holds it. The group of another identity under

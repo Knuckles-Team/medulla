@@ -468,6 +468,7 @@ class FactReport(BaseModel):
     )
     chunks: list[FactChunk] = Field(default_factory=list)
     admission: AdmissionReport = Field(default_factory=AdmissionReport)
+    marked_document: Annotated[int, Field(ge=0)] = 0
 
 
 class RowVersionReport(BaseModel):

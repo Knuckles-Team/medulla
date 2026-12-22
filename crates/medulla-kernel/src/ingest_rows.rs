@@ -48,6 +48,23 @@ const SHARED: [&str; 17] = [
     "source-relationship:",
 ];
 
+/// The ids of what the enrichment of a document derived from it, before the id of the document. An
+/// ingest that gives the document a marking removes them.
+const DERIVED: [&str; 4] = ["chunk:", "enrichment:", "processed-document:", "section:"];
+
+/// Whether `row` was derived from a document an ingest brought in.
+fn is_derived(id: &str, row: &Row) -> bool {
+    let Some(document) = row.get("document_id").and_then(Value::as_str) else {
+        return false;
+    };
+    document.starts_with("source:")
+        && DERIVED.iter().any(|prefix| {
+            id.strip_prefix(prefix)
+                .and_then(|rest| rest.strip_prefix(document))
+                .is_some_and(|rest| rest.starts_with(':'))
+        })
+}
+
 /// The property every ingested record carries: its id at the source.
 const SOURCE_RECORD_ID: &str = medulla_types::ontology_iri!("core#sourceRecordId");
 
@@ -76,6 +93,9 @@ pub fn is_shared_by_ingests(id: &str, stored: &[u8]) -> bool {
     // The id of a derived text is the digest of the file and the text, without a prefix.
     if row.get("type").and_then(Value::as_str) == Some("MediaDerivation") {
         return id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    if is_derived(id, &row) {
+        return true;
     }
     // A record an earlier version stored names nobody yet, and a paper that is only cited so far
     // was brought in by nobody. A group without a name opens records, so it is not shared.
@@ -217,6 +237,10 @@ mod tests {
             serde_json::json!({SOURCE_RECORD_ID: "1"})
         ));
         assert!(shared("paper:1", serde_json::json!({"stub": true})));
+        let of = |document: &str| serde_json::json!({"document_id": document});
+        assert!(shared("chunk:source:1:ab:0", of("source:1")));
+        assert!(!shared("chunk:source:1:ab:0", of("source:2")));
+        assert!(!shared("chunk:note:ab:0", of("note")));
         for id in [
             "tool:x",
             "bookmark:1",

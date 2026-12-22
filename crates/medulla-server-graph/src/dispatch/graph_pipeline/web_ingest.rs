@@ -190,6 +190,12 @@ async fn enrich(
             )
         }
     };
+    if medulla_graph_core::row_markings::is_marked(ctx.core, &doc_id) {
+        return Response::err(
+            req_id,
+            "ENRICHMENT_UNAVAILABLE: a document with markings is not enriched",
+        );
+    }
     let document = match web::held_document(&request, &properties) {
         Ok(document) => document,
         Err(error) => return Response::err(req_id, error),
