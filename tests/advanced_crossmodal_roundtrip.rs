@@ -1,4 +1,4 @@
-//! Advanced cross-modal seam ROUNDTRIP proofs (CONCEPT:MEDULLA-KG.txn.one-transaction-stage-five..MEDULLA-397).
+//! Advanced cross-modal seam ROUNDTRIP proofs (CONCEPT:MEDULLA-KG.txn.one-transaction-stage-five..MEDULLA-396).
 //!
 //! The advanced cross-modal tests whose assertions need a LIVE server/txn surface a
 //! hand-built `PlanCtx` cannot stand up — driven through the REAL `dispatch` shell over an
@@ -30,10 +30,6 @@
 //! `--features cluster`: it is `cfg(all(feature = "cluster", feature = "harness"))`-gated (compiles out of the
 //! `--features full` gate, runs under `--features cluster,harness`) and drives the in-crate
 //! `raft::xshard_modality_harness` multi-group 2PC coordinator-kill proof.
-//!
-//! Tracked-but-`#[ignore]`d (a north_star.md open row with its refined precise gap):
-//!  * MEDULLA-397 (test 11, CONCEPT:MEDULLA-KG.query.warmfork-fanout-open-reason) — KV-cache warm-fork fan-out. CROSS-REPO gap (the
-//!    warm-fork primitive lives in meristem, not this engine).
 //!
 //! Gated at the module level on `query` + `tsdb` + `owl-plan` (the in-txn cross-modal
 //! executor legs); it compiles + runs under `--features full`.
@@ -839,8 +835,7 @@ async fn concurrent_serializable_phantom_conflict_eg392() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Advanced roundtrips CLOSED (handoff-1 track F, CONCEPT:MEDULLA-KG.query.overlay-leg-rls-filter..MEDULLA-KG.query.cdc-live-view-rebuild) — the
 // achievable specs turned GREEN by building the missing test-surface fixtures /
-// harnesses. The two genuinely-hard rows (MEDULLA-396 cross-shard Raft 2PC, MEDULLA-397
-// warm-fork) stay `#[ignore]`d below with a refined, precise reason + a north_star row.
+// harnesses. MEDULLA-396 (cross-shard Raft 2PC) runs under the `cluster` feature.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// A request carrying an explicit caller `agent_id` so the RLS-aware read path can
@@ -3099,7 +3094,7 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Genuinely-hard rows — kept `#[ignore]`d with a REFINED precise reason (north_star OPEN).
+// The cross-shard row that needs the `cluster` feature.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// MEDULLA-396 (test 4) — cross-shard txn spanning modalities under Raft; kill the coordinator
@@ -3130,20 +3125,4 @@ async fn cross_shard_raft_2pc_single_decision_eg396() {
         report.all_atomic(),
         "cross-shard 2PC must resolve to a single all-or-nothing decision across modalities: {report:?}"
     );
-}
-
-/// MEDULLA-397 (test 11) — KV-cache warm-fork fan-out reusing cross-modal context, isolated on
-/// divergent writes.
-#[tokio::test]
-#[ignore = "CROSS-REPO GAP (CONCEPT:MEDULLA-KG.query.warmfork-fanout-open-reason): the warm-FORK sandbox primitive (ForkableSandbox / \
-            WarmParentRegistry / forkserver, ORCH-1.86..93) lives in meristem, NOT this \
-            engine. Reachable engine-side seams are the KV page store (medulla-kvcache: dedup/LRU/\
-            data-version MEDULLA-364) and the cross-modal read surface this file already proves — but \
-            NEITHER is a fork primitive: there is no in-engine `os.fork`/forkserver/CoW child that \
-            shares a warm parent's read context while isolating divergent writes. The fan-out test \
-            belongs to the meristem warm-fork surface CONSUMING this engine's cross-modal \
-            context (the child would open its own client/txn against the same engine); it cannot \
-            be written green inside medulla. Tracked in docs/north_star.md."]
-async fn kvcache_warm_fork_fanout_eg397() {
-    // Contract asserted above; the warm-fork primitive lives in meristem, not here.
 }

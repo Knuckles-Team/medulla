@@ -38,8 +38,9 @@ on:
     inputs:
       force_untested:
         description: >-
-          EMERGENCY ONLY. Publish although ci.yml has no successful run for this
-          commit. The override is logged in the run summary.
+          Build a commit that has no successful ci.yml run. A manual start builds
+          and checks the wheels and server executables and keeps them as artifacts;
+          it publishes nothing. The run summary records the override.
         type: boolean
         default: false
 
@@ -111,12 +112,12 @@ jobs:
             exit 0
           fi
           if [ "${FORCE}" = "true" ]; then
-            echo "::warning::force_untested: publishing ${SHA} without a successful ci.yml run on main"
+            echo "::warning::force_untested: building ${SHA} without a successful ci.yml run on main"
             echo "### Guard OVERRIDDEN (force_untested)" >> "$GITHUB_STEP_SUMMARY"
             echo "No successful main ci.yml run for \`${SHA}\`; dispatched by ${GITHUB_ACTOR}." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "::error::REFUSING to publish: ci.yml has no successful main or tag run and no local-gate attestation for ${SHA}. Wait for main CI, attest it with the local gate, or dispatch with force_untested for an emergency."
+          echo "::error::REFUSING to publish: ci.yml has no successful main or tag run and no local-gate attestation for ${SHA}. Wait for main CI, attest it with the local gate, or start it by hand with force_untested, which builds without publishing."
           exit 1
 
   # MEDULLA-CONTRACT-R006.2: every tag requalifies the embedded method codec --
