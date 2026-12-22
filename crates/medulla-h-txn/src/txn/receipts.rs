@@ -912,6 +912,18 @@ pub(super) fn refuse_txn_rows(
     txn: &GraphTxnState,
 ) -> Result<(), String> {
     refuse_governance_txn(s, caller, txn)?;
+    let own = [
+        &txn.write_set,
+        &txn.axioms,
+        &txn.constructs,
+        &txn.plan_writeback,
+    ];
+    let every_write = own
+        .into_iter()
+        .chain(txn.extra_writes.iter().map(|(_, methods)| methods));
+    for method in every_write.flatten() {
+        medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
+    }
     let Some(agent) = caller.filter(|agent| !writes_as_system(s, agent)) else {
         return Ok(());
     };
@@ -923,12 +935,6 @@ pub(super) fn refuse_txn_rows(
         // writes no marked row.
         scopes: &[],
     };
-    let own = [
-        &txn.write_set,
-        &txn.axioms,
-        &txn.constructs,
-        &txn.plan_writeback,
-    ];
     let extra = txn.extra_writes.iter();
     for (graph, methods) in own
         .into_iter()

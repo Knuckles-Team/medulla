@@ -17,15 +17,18 @@ several tenants is proven at the read chokepoint, in
 
 import os
 import time
+import uuid
 
 import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
+from ._write_paths import CREATES, CREATES_ONLY, RefusedInAnswer, Target
+
 try:
-    from conftest import TEST_TENANT, request_context
+    from conftest import TEST_TENANT, register_commons_agents, request_context
 except ModuleNotFoundError:  # package-root import
-    from tests.conftest import TEST_TENANT, request_context
+    from tests.conftest import TEST_TENANT, register_commons_agents, request_context
 
 ROOT = "tenant-root"
 MID = "tenant-mid"
@@ -169,3 +172,47 @@ def test_chain_visibility_and_unscopable_refusal(clean_graph):
         assert _uql_notes(leaf) == VISIBLE_TO_LEAF
     finally:
         leaf.close()
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.4")
+@pytest.mark.parametrize("way", sorted({**CREATES, **CREATES_ONLY}))
+def test_a_member_links_no_tenants(way: str) -> None:
+    """A link shares the rows of another tenant, so a member can not write one."""
+    word = f"w{uuid.uuid4().hex}"
+    member, note, link = f"usr:m-{word}", f"note-{word}", f"link-{word}"
+    foreign = f"tenant-{word}"
+    register_commons_agents(member)
+    system = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    client = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=member),
+    )
+    try:
+        system.nodes.add(
+            note,
+            {
+                "type": "Note",
+                "word": word,
+                "tenant": foreign,
+                "_owner_id": "usr:elsewhere",
+                "_shared_scope": "org",
+            },
+        )
+        tree = (("tenant", LEAF), ("parent", foreign), ("shared", True))
+        target = Target("__commons__", link, word, "TenantParent", more=tree)
+        try:
+            {**CREATES, **CREATES_ONLY}[way](client, target)
+        except (EngineResponseError, RefusedInAnswer):
+            pass  # The rows below decide, not the text of an answer.
+        assert word not in str(client.nodes.properties(note))
+        assert not client.query.cypher_read(
+            f"MATCH (n) WHERE n.id = '{note}' RETURN n.id AS id"
+        )
+    finally:
+        for node in (note, link):
+            system.nodes.remove(node)
+        client.close()
+        system.close()

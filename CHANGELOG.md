@@ -186,6 +186,8 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   may be created with markings.
 - A write adds only a registered marking: the graph holds the node `marking:<name>`. The refusal
   names the marking that is missing. Markings a source sends are taken as they are.
+- **A clear of a graph** (`ClearGraph`, a SPARQL `CLEAR`) is refused while the graph holds a row
+  whose markings the request does not hold, for its owner, administrators and `System` too.
 - **To take a marking off a row:** a source sends the record again without the marking; the
   identity that brought the record in, or `System`, does that. Any other marking goes when
   somebody who may delete the row deletes it and writes it again.
@@ -199,6 +201,11 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - **When a connector gets another service identity**, the new one can neither open nor unmark the
   records the first one brought in. Import them again as `System`.
 - Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
+- **A `TenantParent` node** (a link that shares the rows of one tenant with another) is written by
+  an administrator or `System` only (MEDULLA-IDENTITY-R760.4).
+- **The rows of media records** (ids that start with `__eg_internal_served_`) are written by media
+  calls only, for administrators and `System` too. A graph image that holds such rows is imported
+  into a graph without media records; clear the graph first otherwise (MEDULLA-IDENTITY-R760.10).
 
 ---
 

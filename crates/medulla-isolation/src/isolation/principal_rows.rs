@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use medulla_graph_core::graph::GraphView;
+use medulla_graph_core::graph::{props_carry_label, GraphView};
 use medulla_identity_core_types_relations::segment::{
     owner_or_matching_scope, KnowledgeUnit, ShareScope, UnitPrincipal,
 };
@@ -46,11 +46,9 @@ fn text<'a>(row: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     row.get(key).and_then(Value::as_str)
 }
 
-/// Whether the row carries `label` under either key a label is stored by.
+/// Whether the row carries `label` in any way the engine reads a label.
 pub fn is_label(row: &Map<String, Value>, label: &str) -> bool {
-    ["node_type", "type"]
-        .iter()
-        .any(|key| text(row, key) == Some(label))
+    props_carry_label(row, label)
 }
 
 /// Whether the stored row names one of the labels anywhere, in one pass and without decoding it.
@@ -174,6 +172,9 @@ fn unit_is_kept(
 }
 
 /// [`kept_from`] for a stored row. `reader` is asked only for a row that may belong to a principal.
+///
+/// A row that does not decode is not kept here: it names no owner and no visibility, so the row
+/// rules, which every caller asks first, already close it to everybody but `System`.
 pub fn blob_kept_from(
     id: &str,
     blob: &[u8],
@@ -302,6 +303,20 @@ mod tests {
             "plain",
             json!({"type": "Doc", "about": "KnowledgeUnit"}),
         );
+        // The label counts under every key the engine reads one from.
+        for key in [
+            json!({"label": "KnowledgeUnit"}),
+            json!({"labels": ["KnowledgeUnit"]}),
+        ] {
+            let mut row = key;
+            for (name, value) in [("owner", "ann"), ("owner_tenant", "acme")] {
+                row[name] = json!(value);
+            }
+            row["share_scope"] = json!("private");
+            let blob = rmp_serde::to_vec_named(&row).unwrap();
+            let kept = |id: &str| blob_kept_from("u", &blob, || Some(reader(id)), "agent");
+            assert!(kept("bob") && !kept("ann"), "{row}");
+        }
         let (own, none_hidden) = left(&core, Some(&reader("ann")), "agent");
         assert_eq!((own.len(), none_hidden), (6, 0));
         let shared = ["choice-shared", "plain", "unit-shared"].map(str::to_owned);
@@ -331,6 +346,25 @@ mod tests {
         assert_eq!(left(&core, Some(&reader("bob")), "agent").0.len(), 3);
         assert_eq!(left(&core, Some(&reader("bob")), "other"), (vec![], 3));
         assert_eq!(left(&core, None, ""), (vec![], 3));
+    }
+
+    /// A row that does not decode is closed by the row rules, which are asked first.
+    // spec: MEDULLA-IDENTITY-R023.2
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_row_that_does_not_decode_is_closed_by_the_row_rules() {
+        let mut layer = crate::isolation::IsolationLayer::new();
+        layer.register_agent(crate::isolation::AgentIdentity {
+            agent_id: "agent".into(),
+            role: crate::isolation::AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let blob = b"\xc1KnowledgeUnit";
+        assert!(!blob_kept_from("u", blob, || Some(reader("bob")), "agent"));
+        let visibility = medulla_graph_core::rls::row_visibility(blob);
+        assert!(!visibility.public && !visibility.tagged);
+        assert!(!layer.can_see_row("agent", &visibility));
     }
 
     /// The edge between two people goes with the record it repeats; another edge of the pair stays.
