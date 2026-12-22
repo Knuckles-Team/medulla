@@ -5,7 +5,11 @@
 //! [`BUILD_INFO`] is first used: the ELF GNU build-id note of the running
 //! executable on Linux, and `None` on a target whose binary format is not read here.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::LazyLock;
+
+/// Bytes of one note segment at most; the notes of an executable take a few hundred.
+const NOTES_MAX: u64 = 1024 * 1024;
 
 /// What a deployed engine says about the binary it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +35,9 @@ impl BuildInfo {
         Self {
             version: crate::VERSION,
             git_sha: env!("MEDULLA_BUILD_GIT_SHA"),
-            build_id: std::fs::read("/proc/self/exe")
+            build_id: std::fs::File::open("/proc/self/exe")
                 .ok()
-                .and_then(|image| elf_build_id(&image)),
+                .and_then(|mut image| elf_build_id(&mut image)),
             profile: env!("MEDULLA_BUILD_PROFILE"),
             features: features
                 .split(',')
@@ -55,32 +59,47 @@ fn read_u64(bytes: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?))
 }
 
-/// The GNU build id of a little-endian ELF64 image, as lowercase hex.
+/// `len` bytes of `image` from `offset`.
+fn read_at(image: &mut (impl Read + Seek), offset: u64, len: usize) -> Option<Vec<u8>> {
+    image.seek(SeekFrom::Start(offset)).ok()?;
+    let mut bytes = vec![0; len];
+    image.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// The GNU build id of a little-endian ELF64 image, as lowercase hex. Only the headers and the
+/// notes are read: the image is as large as the engine, and this runs at every start.
 ///
 /// Walks the program headers for `PT_NOTE` segments and takes the `NT_GNU_BUILD_ID` note
 /// owned by `GNU`. Any structure that does not parse answers `None`.
-pub fn elf_build_id(image: &[u8]) -> Option<String> {
+pub fn elf_build_id(image: &mut (impl Read + Seek)) -> Option<String> {
+    const HEADER_LEN: usize = 0x40;
+    const PROGRAM_HEADER_LEN: usize = 0x38;
     const PT_NOTE: u32 = 4;
     const NT_GNU_BUILD_ID: u32 = 3;
-    if image.get(..4)? != b"\x7fELF" || *image.get(4)? != 2 || *image.get(5)? != 1 {
+    let head = read_at(image, 0, HEADER_LEN)?;
+    if head.get(..4)? != b"\x7fELF" || *head.get(4)? != 2 || *head.get(5)? != 1 {
         return None;
     }
-    let ph_offset = usize::try_from(read_u64(image, 0x20)?).ok()?;
-    let ph_size = usize::from(read_u16(image, 0x36)?);
-    let ph_count = usize::from(read_u16(image, 0x38)?);
+    let ph_offset = read_u64(&head, 0x20)?;
+    let ph_size = u64::from(read_u16(&head, 0x36)?);
+    let ph_count = u64::from(read_u16(&head, 0x38)?);
     for index in 0..ph_count {
-        let header = ph_offset.checked_add(index.checked_mul(ph_size)?)?;
-        if read_u32(image, header)? != PT_NOTE {
+        let at = ph_offset.checked_add(index.checked_mul(ph_size)?)?;
+        let header = read_at(image, at, PROGRAM_HEADER_LEN)?;
+        if read_u32(&header, 0)? != PT_NOTE {
             continue;
         }
-        let offset = usize::try_from(read_u64(image, header + 0x08)?).ok()?;
-        let size = usize::try_from(read_u64(image, header + 0x20)?).ok()?;
-        let notes = image.get(offset..offset.checked_add(size)?)?;
+        let size = read_u64(&header, 0x20)?;
+        if size > NOTES_MAX {
+            return None;
+        }
+        let notes = read_at(image, read_u64(&header, 0x08)?, usize::try_from(size).ok()?)?;
         let mut at = 0;
         while at + 12 <= notes.len() {
-            let name_len = usize::try_from(read_u32(notes, at)?).ok()?;
-            let desc_len = usize::try_from(read_u32(notes, at + 4)?).ok()?;
-            let kind = read_u32(notes, at + 8)?;
+            let name_len = usize::try_from(read_u32(&notes, at)?).ok()?;
+            let desc_len = usize::try_from(read_u32(&notes, at + 4)?).ok()?;
+            let kind = read_u32(&notes, at + 8)?;
             let name_at = at + 12;
             let desc_at = name_at.checked_add(name_len.checked_add(3)? & !3)?;
             let next = desc_at.checked_add(desc_len.checked_add(3)? & !3)?;
@@ -97,6 +116,26 @@ pub fn elf_build_id(image: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reader that counts the bytes it hands out.
+    struct Counted<R> {
+        inner: R,
+        bytes: usize,
+    }
+
+    impl<R: Read> Read for Counted<R> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.inner.read(into)?;
+            self.bytes += read;
+            Ok(read)
+        }
+    }
+
+    impl<R: Seek> Seek for Counted<R> {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
 
     // spec: MEDULLA-OBSERVE-R009.1
     // Proves the build identity carries the version, the git SHA, the profile and an ascending
@@ -144,8 +183,18 @@ mod tests {
         image[0x48..0x50].copy_from_slice(&note_at.to_le_bytes());
         image[0x60..0x68].copy_from_slice(&(note.len() as u64).to_le_bytes());
         image.extend(&note);
-        assert_eq!(elf_build_id(&image).as_deref(), Some("deadbeef"));
-        assert_eq!(elf_build_id(b"MZ not an elf"), None);
-        assert_eq!(elf_build_id(&image[..0x30]), None);
+        let read = |image: &[u8]| elf_build_id(&mut std::io::Cursor::new(image));
+        assert_eq!(read(&image).as_deref(), Some("deadbeef"));
+        assert_eq!(read(b"MZ not an elf"), None);
+        assert_eq!(read(&image[..0x30]), None);
+
+        // The rest of the image is not read, however large it is.
+        image.resize(8 * 1024 * 1024, 0);
+        let mut counted = Counted {
+            inner: std::io::Cursor::new(image),
+            bytes: 0,
+        };
+        assert_eq!(elf_build_id(&mut counted).as_deref(), Some("deadbeef"));
+        assert!(counted.bytes < 1024, "{} bytes read", counted.bytes);
     }
 }

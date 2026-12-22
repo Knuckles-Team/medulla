@@ -255,8 +255,6 @@ mod sampler {
     const HANDLER_FRAMES: usize = 2;
     /// The longest a tick waits for the handlers of the threads it signalled.
     const TICK_DEADLINE: std::time::Duration = std::time::Duration::from_millis(200);
-    /// The most bytes of a module read to find its build id.
-    const BUILD_ID_PREFIX_BYTES: u64 = 1024 * 1024;
 
     struct Slot {
         tid: AtomicU32,
@@ -500,16 +498,8 @@ mod sampler {
         }
     }
 
-    /// The GNU build id of the module file at `path`, read from its first
-    /// [`BUILD_ID_PREFIX_BYTES`]: the note segment of a linked module sits in its first pages.
+    /// The GNU build id of the module file at `path`.
     fn module_build_id(path: &str) -> Option<String> {
-        use std::io::Read;
-        let mut prefix = Vec::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take(BUILD_ID_PREFIX_BYTES)
-            .read_to_end(&mut prefix)
-            .ok()?;
-        medulla_version::build_info::elf_build_id(&prefix)
+        medulla_version::build_info::elf_build_id(&mut std::fs::File::open(path).ok()?)
     }
 }
