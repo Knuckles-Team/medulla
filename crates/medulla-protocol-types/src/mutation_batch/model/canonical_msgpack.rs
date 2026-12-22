@@ -9,7 +9,7 @@ use serde::ser::{self, Serialize, Serializer};
 use serde_json::{Error, Value};
 
 /// The canonical MessagePack bytes of `value`.
-pub(super) fn canonical_msgpack<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
+pub fn canonical_msgpack<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     value
         .serialize(Writer { out: &mut out })
