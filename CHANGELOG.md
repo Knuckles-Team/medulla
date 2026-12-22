@@ -983,6 +983,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   copy is judged by its properties and not by its name. A refusal names the property that is missing.
 - **A backup and a move of a graph between shards no longer run together.** The one that starts second
   is refused (`BACKUP_REFUSED` or `BACKUP_RUNNING`). Repeat it when the first one has ended.
+- **A move of a graph that was cut off can be finished.** When the server stopped after the graph got
+  its new shard and before its last step, the graph refused every write with `STALE_FENCE`, and the
+  same move again did nothing. The same move again now finishes it.
 - **After a restore every client must read again before it writes.** A version a client read before the
   restore can exist again with other content. The server does not check this.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
