@@ -86,6 +86,7 @@ nav:
       - Service mode: service_mode.md
       - Operations runbook: operations/runbook.md
       - Fault and restart certification: operations/exact-fault-restart-certification.md
+      - Release day: operations/release-day.md
       - Release campaigns: operations/exact-release-campaigns.md
       - PyPI tombstones: development/pypi-tombstones.md
       - Performance certification: performance_certification.md
