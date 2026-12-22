@@ -195,6 +195,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
 - [ ] T224 [US5] MEDULLA-CONTRACT-R066.6 The pinned prebuilt library carries no upstream build root into the wheel.
+- [ ] T302 [US5] MEDULLA-CONTRACT-R066.7 No code behind a feature is lost from a shipped build.
 - [ ] T168 MEDULLA-CONTRACT-R070 Every release ships a Windows wheel and the version is readable (rollup).
 - [ ] T169 MEDULLA-CONTRACT-R070.1 A publish without the Windows wheel is refused, and the Windows server job is bounded.
 - [ ] T170 MEDULLA-CONTRACT-R070.2 The package exports `medulla_version`.
