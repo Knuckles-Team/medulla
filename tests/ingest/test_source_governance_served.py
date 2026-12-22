@@ -370,3 +370,31 @@ async def test_a_shared_record_stays_shared_when_its_source_sends_it_again() -> 
         for each in (source, reader):
             await each.close()
         await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_the_same_record_with_other_readers_changes_who_reads_it() -> None:
+    """The content is the same; the list that came last alone decides."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    word = uuid.uuid4().hex
+    people = [f"usr:one-{word}", f"usr:two-{word}"]
+    register_commons_agents(*people, graph=graph)
+    one, two = [
+        await _connect(graph, {"agent_id": who, "scopes": ["*"]}) for who in people
+    ]
+    pages = [([people[0]], (True, False)), ([people[1]], (False, True))]
+    pages += [(people, (True, True)), ([], (False, False))]
+    try:
+        for page, (readers, seen) in enumerate(pages, start=2):
+            record = _record(connector, "r", {**CLOSED, "access_read_roles": readers})
+            previous = None if page == 2 else page - 1
+            batch = _governed(connector, page, previous, [record])
+            await _submit(client, batch, f"page-{page}")
+            found = tuple(["r" in await _documents(each) for each in (one, two)])
+            assert found == seen, readers
+    finally:
+        for each in (one, two):
+            await each.close()
+        await _close(client, graph)
