@@ -10,8 +10,9 @@
 //! applied by [`apply_plan`], which the commit and durable replay share.
 
 use crate::graph::GraphCore;
+use crate::rls::HELD_KEYS;
 use medulla_mutation_types::memory_sync::{
-    revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan,
+    revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan, SnapshotRowWrite,
 };
 use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
@@ -267,11 +268,76 @@ pub fn exceeds_capacity(held: u64, incoming: u64, capacity_bytes: u64) -> bool {
     held.saturating_add(incoming) > capacity_bytes
 }
 
+/// The owner, sharing and markings the stored head `blob` gives its document. A head without an
+/// owner, written by an earlier version, belongs to the agent stamped as its writer, and is
+/// private unless it says otherwise (MEDULLA-DURABLE-KERNEL-R085.12).
+fn access_of(blob: &[u8]) -> serde_json::Map<String, serde_json::Value> {
+    let row = medulla_types::msgpack::decode_property_object(blob).unwrap_or_default();
+    let mut access: serde_json::Map<String, serde_json::Value> = HELD_KEYS
+        .iter()
+        .filter_map(|key| Some(((*key).to_string(), row.get(*key)?.clone())))
+        .collect();
+    let owned = access.contains_key("_owner_id") || access.contains_key("_owner");
+    let writer = row
+        .get("head")
+        .and_then(|head| head.pointer("/provenance/actor"))
+        .filter(|_| !owned);
+    if let Some(writer) = writer {
+        access.insert("_owner_id".into(), writer.clone());
+        if !["_shared_scope", "_grants", "_visibility"]
+            .iter()
+            .any(|key| access.contains_key(*key))
+        {
+            access.insert("_shared_scope".into(), "private".into());
+        }
+    }
+    access
+}
+
+/// `writes` with the access of the stored head of `doc`, if there is one: a save never changes
+/// the owner, the sharing or the markings of a document (MEDULLA-DURABLE-KERNEL-R085.12).
+pub fn with_stored_access(
+    core: &GraphCore,
+    doc: &DocId,
+    mut writes: Vec<SnapshotRowWrite>,
+) -> Vec<SnapshotRowWrite> {
+    let Some(head) = core.get_node_properties(&head_node_id(doc)) else {
+        return writes;
+    };
+    let access = access_of(&head);
+    for write in &mut writes {
+        if let Ok(mut row) =
+            medulla_types::msgpack::decode_property_object(&write.properties_msgpack)
+        {
+            row.extend(access.clone());
+            write.properties_msgpack = encode_row(&row);
+        }
+    }
+    writes
+}
+
+/// Whether every row `plan` writes still has the access of the stored head.
+fn keeps_stored_access(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bool {
+    let Some(head) = core.get_node_properties(&head_node_id(doc)) else {
+        return true;
+    };
+    let access = access_of(&head);
+    plan.writes.iter().all(|write| {
+        medulla_types::msgpack::decode_property_object(&write.properties_msgpack).is_ok_and(|row| {
+            HELD_KEYS
+                .iter()
+                .all(|key| row.get(*key) == access.get(*key))
+        })
+    })
+}
+
 /// Whether `core` still holds the pre-image `plan` was decided against: the same
-/// head revision and the same number of retained candidates of `doc`.
+/// head revision, the same owner, sharing and markings, and the same number of retained
+/// candidates of `doc`.
 pub fn plan_is_current(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bool {
     load_head(core, doc).map(|head| head.revision) == plan.base_revision
         && candidates(core, doc).len() as u64 == plan.base_candidates
+        && keeps_stored_access(core, doc, plan)
 }
 
 /// Write the rows of `plan`. The commit and durable replay both call this, so
