@@ -343,6 +343,7 @@ def test_incomplete_fallback_artifacts_cannot_be_published() -> None:
         "build-x86",
         "build-sdist",
         "release-fixed-point",
+        "server-manifest",
     }
     source_steps = jobs["build-sdist"]["steps"]
     assert any(
@@ -852,6 +853,7 @@ def test_source_distribution_joins_the_candidate_set_with_every_wheel():
         "build-x86",
         "build-sdist",
         "release-fixed-point",
+        "server-manifest",
     }
     staged = [
         step

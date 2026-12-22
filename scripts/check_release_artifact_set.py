@@ -14,9 +14,8 @@ be skipped by a leg.
 The wheel platform patterns are the tested ones of
 ``release_publication_recovery.check_wheel_set`` (the Python twin of
 ``cargo xtask verify-release-wheels``), reused rather than copied. The macOS
-wheel is REQUIRED here: unlike the publish-time xtask default, which mirrors
-the ``optional: true`` macOS leg, a release that proceeds must hold all four
-platform wheels plus the source archive (MEDULLA-CONTRACT-R070 rollup).
+wheel is REQUIRED here: a release that proceeds must hold all four platform
+wheels plus the source archive (MEDULLA-CONTRACT-R070 rollup).
 """
 
 from __future__ import annotations

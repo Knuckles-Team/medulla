@@ -113,6 +113,7 @@ def test_release_builds_and_freezes_only_medulla() -> None:
         "build-x86",
         "build-sdist",
         "release-fixed-point",
+        "server-manifest",
     }
     verify = _script(jobs["candidate-set"])
     assert "--package medulla " in verify
@@ -150,7 +151,7 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
     assert "USER 10001:10001" in dockerfile
     jobs = _yaml(RELEASE)["jobs"]
     image = jobs["server-image"]
-    assert image["needs"] == ["guard", "build", "build-x86"]
+    assert image["needs"] == ["guard", "build", "build-x86", "verify-release-set"]
     assert "startsWith(github.ref, 'refs/tags/v')" in image["if"]
     legs = {
         leg["platform"]: leg["wheel"] for leg in image["strategy"]["matrix"]["include"]
@@ -162,7 +163,11 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
     assert "push-by-digest=true" in _script(image)
     manifest = jobs["server-manifest"]
     assert manifest["needs"] == ["server-image", "release-fixed-point"]
-    assert "docker buildx imagetools create" in _script(manifest)
+    script = _script(manifest)
+    assert "docker buildx imagetools create" in script
+    # The tag run sets no public tag: those follow the sign-off (R070.13).
+    assert 'candidate="${IMAGE}:candidate-${version}"' in script
+    assert ":latest" not in script and ':${version}"' not in script
     assert "medulla-server" in str(manifest["steps"])
 
 
@@ -202,7 +207,9 @@ def test_tag_release_creates_the_github_release_after_the_candidate_set() -> Non
     script = _script(job)
     assert "https://pypi.org/project/medulla/$version/" in script
     assert 'pip install \\"medulla==$version\\"' in script
-    assert "--latest" in script
+    # A draft that a later publication makes public; a public one is not changed.
+    assert "--verify-tag --draft" in script and "--latest" not in script
+    assert "is already public" in script and "exit 1" in script
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.9")
