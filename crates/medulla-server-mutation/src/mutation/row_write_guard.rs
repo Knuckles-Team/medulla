@@ -13,7 +13,7 @@ use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::{Method, RowsOf};
 use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
-    AccessKeys, CallerRows, RowWriter, StatementCaller,
+    AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
 };
 
 use super::MutationCtx;
@@ -37,7 +37,16 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
     }
-    writer.refuse(ctx.core.as_ref(), method)
+    writer.refuse_as(ctx.core.as_ref(), method, counts_memory(ctx))
+}
+
+/// The usage counter when `MemoryRemember` commits, else no row of the engine.
+fn counts_memory(ctx: &MutationCtx<'_>) -> EngineRows {
+    if ctx.status_writer == medulla_types::edit_machine::StatusWriter::MemoryUsage {
+        EngineRows::UsageCounter
+    } else {
+        EngineRows::Nothing
+    }
 }
 
 /// `method` as its caller may write it: an end of an edge the caller cannot read is replaced by
@@ -136,8 +145,12 @@ pub(super) fn refuse_staged_row_writes(
     if runs_on_a_copy(method)? {
         return Ok(());
     }
-    let engine_records = method.rows()? == RowsOf::EngineRecords;
-    writer.refuse_changed_rows(ctx.core, operations, engine_records)
+    let kept = if method.rows()? == RowsOf::EngineRecords {
+        EngineRows::Records
+    } else {
+        counts_memory(ctx)
+    };
+    writer.refuse_changed_rows(ctx.core, operations, kept)
 }
 
 /// Whether the statement removes the whole content of its graph.

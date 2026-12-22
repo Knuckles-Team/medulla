@@ -994,8 +994,13 @@ pub async fn handle_remember(
                     refuse("PARAMETER_INVALID", "an admitted write is one batch"),
                 ));
             };
+            // The one write that may set the usage counter of the tenant.
+            let counting = MutationCtx {
+                status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
+                ..*ctx
+            };
             let node = medulla_server_ops::api::ingest::graph::commit_gateway(
-                ctx,
+                &counting,
                 &plan,
                 &write,
                 move |core| {

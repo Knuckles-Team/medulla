@@ -26,6 +26,10 @@ it. A private row, a row of another tenant and a row whose marking the caller do
 answer every write as a missing row does. A claim passes over them, and a sweep leaves them as
 they are (MEDULLA-IDENTITY-R760.5).
 
+A row that names no owner stays as it was: only the system identity reads and changes it, unless
+its own tags make it public. No stored row is changed by the upgrade. A broker message is
+acknowledged or rejected only under the queue it stands in.
+
 ---
 
 ## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
