@@ -263,6 +263,16 @@ change (MEDULLA-UNIFIED-DATA-PLANE-R942).
 
 ---
 
+## Upgrade note (3.3.6): a stored query keeps its result for the caller who ran it
+
+The kept result of a stored query answers only the caller who ran it, and only through a call.
+Results kept by an earlier version are not used any more and stay in the graph; they are
+derived data. The engine's system identity removes them, per graph, with the Cypher write
+`MATCH (n) WHERE n.type = 'StoredQueryResult' DETACH DELETE n`; the next call of a stored
+query computes its result again (MEDULLA-FEDERATED-QUERY-R708.5).
+
+---
+
 ## Changed (3.3.6): a shape that cannot be evaluated refuses only the writes that touch it
 
 A SHACL shape whose evaluation fails on the stored data now refuses only the writes that
