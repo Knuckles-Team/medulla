@@ -184,7 +184,7 @@
 - security-privacy: MEDULLA-DURABLE-KERNEL-R018, MEDULLA-DURABLE-KERNEL-R026, MEDULLA-DURABLE-KERNEL-R102.2
 - performance: MEDULLA-DURABLE-KERNEL-R102.5, MEDULLA-DURABLE-KERNEL-R042.7
 - deploy: MEDULLA-DURABLE-KERNEL-R038.100, MEDULLA-DURABLE-KERNEL-R070.4
-- competitive-gap rows: MEDULLA-DURABLE-KERNEL-R078.2, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R820.7, MEDULLA-DURABLE-KERNEL-R891, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892
+- competitive-gap rows: MEDULLA-DURABLE-KERNEL-R078.2, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R820.7, MEDULLA-DURABLE-KERNEL-R891, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892, MEDULLA-DURABLE-KERNEL-R893, MEDULLA-DURABLE-KERNEL-R894
 - non-goals: n/a: the retired rows record what moved out, for example mirror sinks and finance primitives
 
 ## Contradictions
@@ -632,7 +632,7 @@ residency, backend outcome, durable cold reads and the restart read.
 - The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
 - No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.
 
-## Competitive techniques and target derivation (MEDULLA-DURABLE-KERNEL-R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R892)
+## Competitive techniques and target derivation (MEDULLA-DURABLE-KERNEL-R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R894)
 
 - Time. A specialist memory engine stamps four times per edge and lets a model pick the contradicted edges. Our four stamps sit on nodes and edges and our engine closes intervals by rule. The gap was a unit mismatch between three paths, so the target is a unit gate that stamps through every path and compares orders of magnitude; the 12-digit rule follows from the fact that a seconds value stays under 100,000,000,000 until the year 5138.
 - Durable runs. A common orchestration library persists after each step and lets a caller read and branch from a past checkpoint. We already write before and after each effect and fence by lease, which is stronger; the gap is reading, listing and forking retained revisions. A node that restarts from its beginning re-runs the effects it ran before an interrupt; ours journals each effect by key, so it does not. Targets derive from the 64-revision retention: a list reads at most 64 rows, so 10 ms at 64 KiB allows about 150 microseconds per row.

@@ -720,7 +720,7 @@ fn plain(cell: &str) -> String {
 }
 
 // proves R026.3.2: Live P4 restore and P5 schema understanding
-// spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2, MEDULLA-DURABLE-KERNEL-R890
 #[tokio::test(flavor = "multi_thread")]
 async fn p4_restore_and_p5_schema() {
     use futures_util::{SinkExt, TryStreamExt};
