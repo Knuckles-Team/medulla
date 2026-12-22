@@ -184,7 +184,7 @@ def _told(
 @pytest.mark.parametrize("method", [*CONTENT, *OTHER])
 def test_a_read_method_withholds_the_content(rows: RowSightSetup, method: str) -> None:
     """The marked row and the rows of others tell nothing to a plain reader."""
-    unreadable = {"marked", "private", "sourced", "foreign", *OF_PRINCIPAL}
+    unreadable = {"marked", "private", "named", "sourced", "foreign", *OF_PRINCIPAL}
     assert _told(rows.reader, rows, method) & unreadable == set()
     if method in CONTENT:
         assert "marked" in _told(rows.holder, rows, method)
