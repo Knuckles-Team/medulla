@@ -432,7 +432,8 @@ async fn run_query(
 
 /// The default graph's core (an empty graph if absent) and, by name, the cores of the graphs
 /// `query` reads. Only these are opened. A query over every graph (`GRAPH ?g` without
-/// `FROM NAMED`) is refused when the registry holds more graphs than one dataset may.
+/// `FROM NAMED`) is refused when there are more graphs than one dataset may hold. The credential
+/// of this route may read every graph, so every graph counts.
 async fn query_cores(
     state: &Arc<RwLock<ServerState>>,
     default_graph: &str,
@@ -461,7 +462,8 @@ async fn query_cores(
     let count = names.len() - 1;
     if u64::try_from(count).unwrap_or(u64::MAX) > limit {
         return Err(QueryRefusal::Request(format!(
-            "{}: the query reads {count} graphs and the limit is {limit}; name fewer with FROM NAMED",
+            "{}: the query reads {count} graphs and sparql.dataset_max_graphs allows {limit}; name the \
+             graphs it needs with FROM NAMED",
             medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
         )));
     }
@@ -979,7 +981,7 @@ mod tests {
             ServerState::new_for_test("test", medulla_isolation::isolation::IsolationLayer::new());
         let limit =
             medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs as usize;
-        for n in 0..=limit {
+        for n in 0..=limit + 1 {
             server
                 .registry
                 .create_graph(
@@ -989,6 +991,8 @@ mod tests {
                 )
                 .unwrap();
         }
+        let other_graphs = server.registry.list().len() - 1;
+        assert!(other_graphs > limit);
         let state = Arc::new(RwLock::new(server));
         let read = |query: &'static str| {
             let state = Arc::clone(&state);
@@ -1011,7 +1015,11 @@ mod tests {
         assert_eq!(bounded.unwrap(), ["urn:g0", "urn:g2"]);
         let every = read("ASK { GRAPH ?g { ?s ?p ?o } }").await.unwrap_err();
         assert!(
-            matches!(&every, QueryRefusal::Request(text) if text.starts_with("SPARQL_DATASET_LIMIT_EXCEEDED")),
+            matches!(&every, QueryRefusal::Request(text)
+                if text.starts_with("SPARQL_DATASET_LIMIT_EXCEEDED")
+                    && text.contains(&format!("reads {other_graphs} graphs"))
+                    && text.contains(&format!("sparql.dataset_max_graphs allows {limit}"))
+                    && text.contains("FROM NAMED")),
             "{every:?}"
         );
     }

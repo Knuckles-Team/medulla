@@ -81,7 +81,7 @@ async def test_a_join_across_three_graphs_answers_from_one_snapshot() -> None:
     """Verifies MEDULLA-FEDERATED-QUERY-R746.5.
 
     The join answers, the parameters give the same answer, a denied graph refuses the
-    whole query and 17 graphs refuse."""
+    whole query and 65 graphs refuse."""
     run = uuid.uuid4().hex[:8]
     catalog, policy, provenance = (
         f"{EX}g/{run}/{name}" for name in ("catalog", "policy", "provenance")
@@ -118,8 +118,8 @@ async def test_a_join_across_three_graphs_answers_from_one_snapshot() -> None:
         )
         assert by_parameter == by_clause, "the parameters name the same dataset"
 
-        # 17 graphs name more than the knob allows: the request refuses before any read.
-        many = [f"{EX}g/{run}/many-{index}" for index in range(17)]
+        # 65 graphs name more than the knob allows: the request refuses before any read.
+        many = [f"{EX}g/{run}/many-{index}" for index in range(65)]
         with pytest.raises(EngineResponseError, match="SPARQL_DATASET_LIMIT_EXCEEDED"):
             await system.rdf.sparql(plain, default_graph_uris=many)
     finally:
