@@ -676,6 +676,10 @@ pub enum RangeBlock {
 /// On disk: `[u32 n | u8 n_fields | i64 ts[n] | f64 vals[n*n_fields] | aggregates]` (LE),
 /// where `aggregates` is, per field, `u64 finite | i64 first_ts | f64 first | i64 last_ts |
 /// f64 last | f64 min | f64 max`, written by the same `encode` as the points.
+///
+/// A chunk stored before 3.3.4 ends after the values. Its header fixes the length of both
+/// forms, so it reads by its length, with its aggregates folded from its points; the next
+/// append to its bucket stores it with them (MEDULLA-FEDERATED-QUERY-R081.103.5).
 #[derive(Default)]
 struct Chunk {
     n_fields: usize,
@@ -683,12 +687,16 @@ struct Chunk {
     vals: Vec<f64>, // row-major: point i fields at [i*n_fields .. (i+1)*n_fields]
 }
 
-fn chunk_encoded_len(points: usize, fields: usize) -> Option<usize> {
+/// The bytes of the header, the timestamps and the values of a stored chunk.
+fn chunk_points_len(points: usize, fields: usize) -> Option<usize> {
     let values = points.checked_mul(fields)?;
     5usize
         .checked_add(points.checked_mul(8)?)?
-        .checked_add(values.checked_mul(8)?)?
-        .checked_add(fields.checked_mul(FIELD_AGG_BYTES)?)
+        .checked_add(values.checked_mul(8)?)
+}
+
+fn chunk_encoded_len(points: usize, fields: usize) -> Option<usize> {
+    chunk_points_len(points, fields)?.checked_add(fields.checked_mul(FIELD_AGG_BYTES)?)
 }
 
 impl Chunk {
@@ -763,9 +771,9 @@ impl Chunk {
     }
 
     /// Read only the header, the timestamp span and the stored aggregates of a chunk blob,
-    /// without decoding its points.
+    /// without decoding its points. A chunk stored without aggregates is folded from its points.
     fn decode_aggregate(buf: &[u8]) -> Result<BlockAggregate> {
-        let (n, n_fields) = Self::checked_dimensions(buf)?;
+        let (n, n_fields, aggregated) = Self::checked_dimensions(buf)?;
         let mut off = 5;
         let ts_at = |i: usize| i64::from_le_bytes(buf[5 + i * 8..13 + i * 8].try_into().unwrap());
         let (ts_min, ts_max) = if n == 0 {
@@ -773,6 +781,14 @@ impl Chunk {
         } else {
             (ts_at(0), ts_at(n - 1))
         };
+        if !aggregated {
+            return Ok(BlockAggregate {
+                ts_min,
+                ts_max,
+                count: n as u64,
+                fields: Self::decode(buf)?.field_aggregates(),
+            });
+        }
         off += n * 8 + n * n_fields * 8;
         let mut fields = Vec::with_capacity(n_fields);
         let word = |at: usize| -> [u8; 8] { buf[at..at + 8].try_into().unwrap() };
@@ -800,8 +816,9 @@ impl Chunk {
         })
     }
 
-    /// Validate a stored blob's header against its length and return `(points, fields)`.
-    fn checked_dimensions(buf: &[u8]) -> Result<(usize, usize)> {
+    /// Validate a stored blob's header against its length and return the points, the fields and
+    /// whether the aggregates follow the values.
+    fn checked_dimensions(buf: &[u8]) -> Result<(usize, usize, bool)> {
         if buf.len() < 5 || buf.len() > MAX_TS_CHUNK_BYTES {
             return Err(codec_err("stored time-series chunk is invalid"));
         }
@@ -810,16 +827,17 @@ impl Chunk {
         if n > MAX_TS_POINTS_PER_CHUNK || n_fields == 0 || n_fields > MAX_TS_FIELDS {
             return Err(codec_err("stored time-series chunk is invalid"));
         }
-        chunk_encoded_len(n, n_fields)
-            .filter(|need| *need == buf.len())
-            .ok_or_else(|| codec_err("stored time-series chunk is invalid"))?;
-        Ok((n, n_fields))
+        let aggregated = chunk_encoded_len(n, n_fields) == Some(buf.len());
+        if !aggregated && chunk_points_len(n, n_fields) != Some(buf.len()) {
+            return Err(codec_err("stored time-series chunk is invalid"));
+        }
+        Ok((n, n_fields, aggregated))
     }
 
     /// Decode a stored chunk. Returns `Codec` rather than panicking on a truncated
     /// blob (durable bytes are trusted but a typed error beats an index panic).
     fn decode(buf: &[u8]) -> Result<Chunk> {
-        let (n, n_fields) = Self::checked_dimensions(buf)?;
+        let (n, n_fields, _) = Self::checked_dimensions(buf)?;
         let values = n * n_fields;
         let mut off = 5;
         let mut ts = Vec::with_capacity(n);
@@ -832,7 +850,6 @@ impl Chunk {
             vals.push(f64::from_le_bytes(buf[off..off + 8].try_into().unwrap()));
             off += 8;
         }
-        debug_assert_eq!(off + n_fields * FIELD_AGG_BYTES, buf.len());
         Ok(Chunk { n_fields, ts, vals })
     }
 
@@ -2271,6 +2288,37 @@ mod ordered_chunk_tests {
             c.4 = c.4.max(v);
         }
         cells
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R081.103.5
+    #[test]
+    fn a_chunk_stored_without_aggregates_reads_and_takes_the_next_append() {
+        let chunk = Chunk {
+            n_fields: 2,
+            ts: vec![10, 20],
+            vals: vec![1.0, f64::NAN, 3.0, -2.0],
+        };
+        let whole = chunk.encode().unwrap();
+        let earlier = &whole[..chunk_points_len(2, 2).unwrap()];
+        assert_eq!(
+            Chunk::decode_aggregate(earlier).unwrap(),
+            Chunk::decode_aggregate(&whole).unwrap()
+        );
+        assert_eq!(Chunk::decode(earlier).unwrap().ts, chunk.ts);
+        // Any other length is a damaged chunk, not an earlier form.
+        for cut in [earlier.len() - 1, earlier.len() + 1, whole.len() - 1] {
+            assert!(Chunk::decode(&whole[..cut]).is_err());
+            assert!(Chunk::decode_aggregate(&whole[..cut]).is_err());
+        }
+        let mut merged = Chunk::decode(earlier).unwrap();
+        let next = Point {
+            ts: 30,
+            values: vec![5.0, 6.0],
+        };
+        merged.merge_points(&mut [&next]);
+        let stored = Chunk::decode_aggregate(&merged.encode().unwrap()).unwrap();
+        assert_eq!(stored.count, 3);
+        assert_eq!(stored.fields[0].last, (30, 5.0));
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R081.103.5
