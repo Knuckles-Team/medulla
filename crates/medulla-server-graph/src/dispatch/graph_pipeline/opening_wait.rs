@@ -32,33 +32,6 @@ fn opening(s: &ServerState, graph: &str) -> Opening {
     }
 }
 
-/// Whether the caller passes the graph gate, so that a refused caller learns nothing from a wait
-/// and takes no place.
-fn caller_passes(s: &ServerState, caller: Option<&str>, graph: &str, method: &Method) -> bool {
-    let access = graph_op_access_level(method);
-    if check_known_caller(&s.isolation, 0, caller, graph, access, false).is_err() {
-        return false;
-    }
-    let Some(record) = s.registry.catalog_record(graph) else {
-        return false;
-    };
-    medulla_server_auth::access::admits_tenant_control_work_item(
-        &s.isolation,
-        caller,
-        graph,
-        method,
-    ) || check_graph_access(
-        &s.isolation,
-        caller,
-        graph,
-        record.graph_type,
-        record.owner.as_deref(),
-        record.importing.as_deref(),
-        access,
-    )
-    .is_ok()
-}
-
 /// Wait until `graph`, the graph of the running call, is completely in memory, for as long as the
 /// call may wait. The caller holds no lane and no lock. Whatever the outcome, the call goes on:
 /// a graph that is still not open refuses it with `PARTIAL_MATERIALIZATION` as before.
@@ -72,11 +45,16 @@ pub async fn wait_for_own_graph(
     let Some(wait) = of_this_call() else {
         return;
     };
+    let op = GraphOpAccess {
+        req_id: 0,
+        caller,
+        graph_name: graph,
+        method,
+        access: graph_op_access_level(method),
+    };
     let (places, opened) = {
         let s = timed_read(state).await;
-        if matches!(opening(&s, graph), Opening::Settled)
-            || !caller_passes(&s, caller, graph, method)
-        {
+        if matches!(opening(&s, graph), Opening::Settled) || !caller_passes(&s, &op, false) {
             return;
         }
         (s.opening_places.clone(), s.graph_opened.clone())
