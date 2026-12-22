@@ -263,7 +263,10 @@ async fn external_reader_loads_v2_manifests() {
     ));
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let output = tokio::process::Command::new("python3")
+    // `$MEDULLA_LAKE_READER_PYTHON`, else `python3` on `$PATH`; it needs pytest and pyiceberg
+    // (`tests/lake-parity-requirements.txt`).
+    let python = std::env::var_os("MEDULLA_LAKE_READER_PYTHON").unwrap_or_else(|| "python3".into());
+    let output = tokio::process::Command::new(python)
         .args([
             "-m",
             "pytest",
