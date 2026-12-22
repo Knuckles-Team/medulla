@@ -3123,6 +3123,10 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             // A body no parser of its media type reads (a scheme-less IRI, a bad token)
             // refuses with its own code and the parser's text, never an unclassified INTERNAL.
             "RDF_PARSE_FAILED",
+            // MEDULLA-FEDERATED-QUERY-R752.1: a dataset body that names a graph the caller
+            // cannot write, and the write check of the coordinator that commits it.
+            "RDF_DATASET_GRAPH_MISMATCH",
+            "SPARQL_UPDATE_FORBIDDEN",
             "UNRESOLVED_REFERENCE",
             "RESOURCE_UNOWNED",
             "LINEAGE_EDGE_UNPAIRED",
@@ -3130,6 +3134,11 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             "ARTICLE_VERSION_INVALID",
             "METRIC_TERM_UNRESOLVED",
         ]);
+    }
+    // MEDULLA-TYPED-PACKS-R061: an operator policy and an imported pack's ontology are each
+    // one of the graph's bounded schema sources.
+    if matches!(id, "ConnectorPack" | "IcvConfigure") {
+        codes.insert("ATTACH_PACK_SCHEMA_TOO_LARGE");
     }
     // MEDULLA-TYPED-PACKS-R650.4: the object-model guard refuses a value or link
     // that breaks a pack's declared value type or link cap on the RDF write route and
@@ -3832,6 +3841,25 @@ mod tests {
             assert!(method_allows_error(method, "RDF_PARSE_FAILED"), "{method}");
         }
         assert!(!method_allows_error("DropNamedGraph", "RDF_PARSE_FAILED"));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R752.1
+    #[test]
+    fn a_dataset_write_answers_its_own_refusals() {
+        for code in ["RDF_DATASET_GRAPH_MISMATCH", "SPARQL_UPDATE_FORBIDDEN"] {
+            assert!(method_allows_error("AddTriples", code), "{code}");
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R061
+    #[test]
+    fn every_schema_source_writer_answers_the_source_bound() {
+        for method in ["GraphSchema", "IcvConfigure", "ConnectorPack"] {
+            assert!(
+                method_allows_error(method, "ATTACH_PACK_SCHEMA_TOO_LARGE"),
+                "{method}"
+            );
+        }
     }
 
     #[test]

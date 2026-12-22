@@ -129,16 +129,23 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
 
 
 CATALOG = "https://knuckles-team.github.io/ontology/catalog#"
+CONNECTOR_PACK = "https://knuckles-team.github.io/ontology/connector-pack#"
 SKOS = "http://www.w3.org/2004/02/skos/core#"
 
 
 def _article(version: int) -> str:
+    """One article about a resource its connector owns (MEDULLA-TYPED-PACKS-R106.4)."""
+    connector = "urn:medulla:connector:invoices"
     asset = "urn:medulla:asset:resource:invoices"
     domain = "urn:medulla:asset:domain:finance"
     article = "article:onboarding"
     return (
+        f"<{connector}> a <{CONNECTOR_PACK}Connector> .\n"
+        f"<{EX}Invoice> a <http://www.w3.org/2002/07/owl#Class> .\n"
         f"<{asset}> a <{CATALOG}DataResource> ;\n"
-        f'  <{SKOS}prefLabel> "invoices" .\n'
+        f"  <{CONNECTOR_PACK}ofConnector> <{connector}> ;\n"
+        f'  <{CONNECTOR_PACK}digest> "{"ab" * 32}" ;\n'
+        f'  <{CATALOG}flag> "owner_missing" ; <{SKOS}prefLabel> "invoices" .\n'
         f"<{domain}> a <{CATALOG}BusinessDomain> .\n"
         f"<{article}> a <{CATALOG}Article> ;\n"
         f'  <{CATALOG}author> "usr:writer" ; <{CATALOG}articleVersion> {version} ;\n'
