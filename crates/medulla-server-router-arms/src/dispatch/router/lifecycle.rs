@@ -637,6 +637,7 @@ impl<'a> Deleter<'a> {
         let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
             isolation,
             agent: self.agent.unwrap_or_default(),
+            principal: None,
             tenant: self.tenant,
             scopes: self.scopes,
         };

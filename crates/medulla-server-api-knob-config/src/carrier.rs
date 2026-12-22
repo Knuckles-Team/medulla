@@ -590,6 +590,7 @@ impl GraphReadAuthority {
                 .map(|carrier| crate::caller_rows::RowWriter {
                     isolation: &self.isolation,
                     agent: &self.actor,
+                    principal: Some(carrier.actor_scope()),
                     tenant: carrier.log_owner().0,
                     scopes: carrier.scopes(),
                 })

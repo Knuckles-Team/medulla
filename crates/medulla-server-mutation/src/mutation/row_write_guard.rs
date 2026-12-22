@@ -34,6 +34,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     let writer = RowWriter {
         isolation: ctx.isolation,
         agent: caller,
+        principal: ctx.principal,
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
     };
@@ -71,6 +72,7 @@ pub fn with_readable_ends(
     let writer = caller.filter(|_| !anonymous).map(|agent| RowWriter {
         isolation,
         agent,
+        principal: None,
         tenant,
         scopes: scopes_of(read_authority),
     });
@@ -140,6 +142,7 @@ fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
     ctx.caller.map(|agent| RowWriter {
         isolation: ctx.isolation,
         agent,
+        principal: ctx.principal,
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
     })
