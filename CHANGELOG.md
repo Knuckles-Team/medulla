@@ -450,6 +450,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   stops, names every problem and changes nothing, and the earlier release still opens the data
   directory. `medulla-server store-upgrade inspect <data-dir>` runs the same check on a stopped
   data directory; `store-upgrade apply` follows the same rule.
+- **Let calls and jobs finish before the upgrade.** A graph write that an earlier version applied
+  can not be repeated with the same idempotency key on this version. The answer is
+  `IDEMPOTENCY_CONFLICT`, says that the recorded call was applied, and nothing is applied twice.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than

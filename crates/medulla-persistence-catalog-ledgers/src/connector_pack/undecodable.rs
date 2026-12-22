@@ -68,10 +68,7 @@ type StoredHead = (ResourceId, Result<ConnectorPackHeadRow, String>);
 /// it does not decode. The one scan over the packs of a tenant: a read of all packs decides per
 /// head, so a head in a retired format never stops it for the others
 /// (MEDULLA-TYPED-PACKS-R041.2).
-pub(super) fn tenant_heads(
-    heads: &PackHeads,
-    tenant: &str,
-) -> Result<Vec<StoredHead>, String> {
+pub(super) fn tenant_heads(heads: &PackHeads, tenant: &str) -> Result<Vec<StoredHead>, String> {
     let mut found = Vec::new();
     for row in heads
         .range((tenant, "")..)
