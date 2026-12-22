@@ -67,3 +67,24 @@ pub fn member_connector(iri: &str) -> Option<&str> {
         .find_map(|scheme| iri.strip_prefix(scheme))?;
     Some(rest.split('/').next().unwrap_or(rest))
 }
+
+/// Whether `iri` is the node or a tool or server member of a connector other than `connector`.
+pub fn names_another_connector(connector: &str, iri: &str) -> bool {
+    match iri.strip_prefix(CONNECTOR_BASE) {
+        Some(owner) => owner != segment(connector),
+        None => member_connector(iri).is_some_and(|owner| owner != connector),
+    }
+}
+
+/// Percent-encode one IRI path segment (RFC 3986 unreserved characters stay).
+pub fn segment(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
