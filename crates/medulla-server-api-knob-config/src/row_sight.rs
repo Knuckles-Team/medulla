@@ -82,6 +82,8 @@ impl GraphReadAuthority {
 
 /// The rows one request reads by their ids. The rows that hold rights are read from the graph once,
 /// with the first row that asks for them, and count for every later row of the same request.
+/// It belongs to one request and is never kept in a session, a stream or a cache: a right taken
+/// away would still count there.
 pub struct RowReads<'a> {
     pub(crate) core: &'a GraphCore,
     pub(crate) authority: &'a GraphReadAuthority,
