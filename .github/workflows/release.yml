@@ -1,14 +1,13 @@
-# Measuring run on a temporary branch: only the macOS leg, publishes nothing, never merged.
 name: Release
-on:
+'on':
   workflow_dispatch:
     inputs:
-      force_untested:
-        description: Build a commit that has no successful ci.yml run. A manual start builds and checks the wheels and server executables and keeps them as artifacts; it publishes nothing. The run summary records the override.
-        type: boolean
-        default: false
+      mode:
+        description: probe, full or rehearsal
+        required: true
+        type: string
 concurrency:
-  group: release-${{ github.ref }}
+  group: measure-${{ inputs.mode }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -24,8 +23,8 @@ env:
 jobs:
   probe:
     timeout-minutes: 360
-    name: 'probe: engine wheel with one job'
-    if: github.repository == 'Knuckles-Team/medulla' && github.event_name == 'workflow_dispatch'
+    name: probe ${{ matrix.runner }}
+    if: inputs.mode == 'probe'
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.optional || false }}
     env:
@@ -44,6 +43,13 @@ jobs:
           jobs: 1
           optional: false
           timeout: 360
+        - name: macos-aarch64
+          runner: macos-26
+          target: aarch64-apple-darwin
+          maturin_args: ''
+          jobs: 1
+          optional: false
+          timeout: 360
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -52,12 +58,7 @@ jobs:
       uses: ./.github/actions/pinned-rust-toolchain
     - name: Bind build time to the source revision
       shell: bash
-      run: |
-        SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-        case "$SOURCE_DATE_EPOCH" in
-          ''|*[!0-9]*) exit 1 ;;
-        esac
-        echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+      run: "SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\ncase \"$SOURCE_DATE_EPOCH\" in\n  ''|*[!0-9]*) exit 1 ;;\nesac\necho \"SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH\" >> \"$GITHUB_ENV\"\n"
     - name: Configure identity-neutral Rust source paths
       shell: bash
       run: python scripts/configure_rust_path_remap.py --github-env "$GITHUB_ENV" --target "${{ matrix.target }}"
@@ -66,43 +67,23 @@ jobs:
       shell: bash
       env:
         RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.channel }}
-      run: |
-        case "$MEDULLA_WHEEL_TARGET" in
-          aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
-        esac
-        source scripts/configure_macos_linker.sh "$MEDULLA_WHEEL_TARGET"
-        python - <<'PYENV'
-        import os
-        with open(os.environ["GITHUB_ENV"], "a") as output:
-            for key in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "RUSTUP_TOOLCHAIN", "CARGO_ENCODED_RUSTFLAGS"):
-                output.write(f"{key}={os.environ[key]}\n")
-        PYENV
+      run: "case \"$MEDULLA_WHEEL_TARGET\" in\n  aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;\nesac\nsource scripts/configure_macos_linker.sh \"$MEDULLA_WHEEL_TARGET\"\npython - <<'PYENV'\nimport os\nwith open(os.environ[\"GITHUB_ENV\"], \"a\") as output:\n    for key in (\"SDKROOT\", \"MACOSX_DEPLOYMENT_TARGET\", \"RUSTUP_TOOLCHAIN\", \"CARGO_ENCODED_RUSTFLAGS\"):\n        output.write(f\"{key}={os.environ[key]}\\n\")\nPYENV\n"
     - name: Build from the declared dependency closure, not the unified set
       shell: bash
-      run: |
-        python scripts/release_dependency_closure.py
+      run: 'python scripts/release_dependency_closure.py
+
         mkdir -p "$RUNNER_TEMP/medulla-release-target"
+
         echo "CARGO_TARGET_DIR=$RUNNER_TEMP/medulla-release-target" >> "$GITHUB_ENV"
+
+        '
     - name: Record memory every two minutes
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: |
-        cat > "$RUNNER_TEMP/sample.sh" <<'SH'
-        start=$(date +%s); page=$(sysctl -n hw.pagesize); echo "memory $(sysctl -n hw.memsize) cpus $(sysctl -n hw.ncpu)"
-        while true; do
-          v=$(vm_stat); n() { echo "$v" | awk -F: -v k="$1" '$1==k{gsub(/[ .]/,"",$2);print $2}'; }
-          free=$(( ($(n "Pages free")+$(n "Pages speculative"))*page/1048576 )); comp=$(( $(n "Pages occupied by compressor")*page/1048576 ))
-          outs=$(n "Swapouts"); swap=$(sysctl -n vm.swapusage | awk '{print $6}')
-          crates=$(ps -axo rss,args | awk '/rustc/ && /--crate-name/ {for(i=1;i<=NF;i++) if($i=="--crate-name") printf "%s:%dM ", $(i+1), $1/1024}')
-          line="$(( ($(date +%s)-start)/60 ))m free ${free}M compressed ${comp}M swap $swap swapouts $outs | $crates"
-          echo "$line"
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=macos-memory -f description="${line:0:139}" --silent || true
-          sleep 120
-        done
-        SH
-        nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/samples.txt" 2>&1 &
-        echo started
+        LABEL: ${{ matrix.runner }}
+      run: "cat > \"$RUNNER_TEMP/sample.sh\" <<'SH'\nstart=$(date +%s); page=$(sysctl -n hw.pagesize); echo \"memory $(sysctl -n hw.memsize) cpus $(sysctl -n hw.ncpu)\"\nwhile true; do\n  v=$(vm_stat); n() { echo \"$v\" | awk -F: -v k=\"$1\" '$1==k{gsub(/[ .]/,\"\",$2);print $2}'; }\n  free=$(( ($(n \"Pages free\")+$(n \"Pages speculative\"))*page/1048576 )); comp=$(( $(n \"Pages occupied by compressor\")*page/1048576 ))\n  outs=$(n \"Swapouts\"); swap=$(sysctl -n vm.swapusage | awk '{print $6}')\n  crates=$(ps -axo rss,args | awk '/rustc/ && /--crate-name/ {for(i=1;i<=NF;i++) if($i==\"--crate-name\") printf \"%s:%dM \", $(i+1), $1/1024}')\n  line=\"$(( ($(date +%s)-start)/60 ))m free ${free}M compressed ${comp}M swap $swap swapouts $outs | $crates\"\n  echo \"$line\"\n  gh api \"repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA\" -f state=pending -f context=\"memory $LABEL\" -f description=\"${line:0:139}\" --silent || true\n  sleep 120\ndone\nSH\nnohup bash \"$RUNNER_TEMP/sample.sh\" > \"\
+        $RUNNER_TEMP/samples.txt\" 2>&1 &\necho started\n"
     - name: Build engine extension wheel
       uses: ./.github/actions/release-maturin
       with:
@@ -116,15 +97,21 @@ jobs:
     - name: Show the memory record
       if: always()
       shell: bash
-      run: |
-        cat "$RUNNER_TEMP/samples.txt"; ls -l dist-primary numdist-primary || true
+      run: 'cat "$RUNNER_TEMP/samples.txt"; ls -l dist-primary numdist-primary || true
+
+
+        shasum -a 256 dist-primary/*.whl numdist-primary/*.whl || true
+
+        sw_vers; xcodebuild -version || true
+
+        '
     permissions:
       contents: read
       statuses: write
   server-binary:
     timeout-minutes: ${{ matrix.timeout || 360 }}
     name: server-binary ${{ matrix.name }}
-    if: github.repository == 'Knuckles-Team/medulla' && github.event_name == 'workflow_dispatch'
+    if: inputs.mode == 'full'
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.optional || false }}
     env:
@@ -150,12 +137,7 @@ jobs:
       uses: ./.github/actions/pinned-rust-toolchain
     - name: Bind build time to the source revision
       shell: bash
-      run: |
-        SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-        case "$SOURCE_DATE_EPOCH" in
-          ''|*[!0-9]*) exit 1 ;;
-        esac
-        echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+      run: "SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\ncase \"$SOURCE_DATE_EPOCH\" in\n  ''|*[!0-9]*) exit 1 ;;\nesac\necho \"SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH\" >> \"$GITHUB_ENV\"\n"
     - name: Configure identity-neutral Rust source paths
       shell: bash
       run: python scripts/configure_rust_path_remap.py --github-env "$GITHUB_ENV" --target "${{ matrix.target }}"
@@ -164,35 +146,32 @@ jobs:
       shell: bash
       env:
         RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.channel }}
-      run: |
-        case "$MEDULLA_WHEEL_TARGET" in
-          aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
-        esac
-        source scripts/configure_macos_linker.sh "$MEDULLA_WHEEL_TARGET"
-        python - <<'PYENV'
-        import os
-        with open(os.environ["GITHUB_ENV"], "a") as output:
-            for key in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "RUSTUP_TOOLCHAIN", "CARGO_ENCODED_RUSTFLAGS"):
-                output.write(f"{key}={os.environ[key]}\n")
-        PYENV
+      run: "case \"$MEDULLA_WHEEL_TARGET\" in\n  aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;\nesac\nsource scripts/configure_macos_linker.sh \"$MEDULLA_WHEEL_TARGET\"\npython - <<'PYENV'\nimport os\nwith open(os.environ[\"GITHUB_ENV\"], \"a\") as output:\n    for key in (\"SDKROOT\", \"MACOSX_DEPLOYMENT_TARGET\", \"RUSTUP_TOOLCHAIN\", \"CARGO_ENCODED_RUSTFLAGS\"):\n        output.write(f\"{key}={os.environ[key]}\\n\")\nPYENV\n"
     - name: Build the release server executable (${{ matrix.name }})
       uses: ./.github/actions/server-binary
     - name: Upload the server executable, its sha256 and the library beside it
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: server-${{ matrix.name }}
-        path: |
-          dist-server-bin/medulla-server*
+        path: 'dist-server-bin/medulla-server*
+
           dist-server-bin/libduckdb.so
+
           dist-server-bin/libduckdb.dylib
+
           dist-server-bin/duckdb.dll
+
+          '
         if-no-files-found: error
     - name: Package the debug symbols named by build-id (${{ matrix.name }})
       shell: bash
-      run: |
-        set -euo pipefail
-        binary="$(ls dist-server-bin/medulla-server* | grep -v '\.sha256$' | head -n 1)"
+      run: 'set -euo pipefail
+
+        binary="$(ls dist-server-bin/medulla-server* | grep -v ''\.sha256$'' | head -n 1)"
+
         bash scripts/package_release_symbols.sh "${{ matrix.name }}" "$binary" dist-server-symbols dist-symbols
+
+        '
     - name: Upload the symbol artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
@@ -204,7 +183,7 @@ jobs:
     name: wheel ${{ matrix.name }}
     needs:
     - server-binary
-    if: github.repository == 'Knuckles-Team/medulla' && github.event_name == 'workflow_dispatch'
+    if: '!cancelled() && inputs.mode == ''full'''
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.optional || false }}
     env:
@@ -231,12 +210,7 @@ jobs:
       uses: ./.github/actions/pinned-rust-toolchain
     - name: Bind build time to the source revision
       shell: bash
-      run: |
-        SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-        case "$SOURCE_DATE_EPOCH" in
-          ''|*[!0-9]*) exit 1 ;;
-        esac
-        echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+      run: "SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\ncase \"$SOURCE_DATE_EPOCH\" in\n  ''|*[!0-9]*) exit 1 ;;\nesac\necho \"SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH\" >> \"$GITHUB_ENV\"\n"
     - name: Configure identity-neutral Rust source paths
       shell: bash
       run: python scripts/configure_rust_path_remap.py --github-env "$GITHUB_ENV" --target "${{ matrix.target }}"
@@ -245,17 +219,7 @@ jobs:
       shell: bash
       env:
         RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.channel }}
-      run: |
-        case "$MEDULLA_WHEEL_TARGET" in
-          aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
-        esac
-        source scripts/configure_macos_linker.sh "$MEDULLA_WHEEL_TARGET"
-        python - <<'PYENV'
-        import os
-        with open(os.environ["GITHUB_ENV"], "a") as output:
-            for key in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "RUSTUP_TOOLCHAIN", "CARGO_ENCODED_RUSTFLAGS"):
-                output.write(f"{key}={os.environ[key]}\n")
-        PYENV
+      run: "case \"$MEDULLA_WHEEL_TARGET\" in\n  aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;\nesac\nsource scripts/configure_macos_linker.sh \"$MEDULLA_WHEEL_TARGET\"\npython - <<'PYENV'\nimport os\nwith open(os.environ[\"GITHUB_ENV\"], \"a\") as output:\n    for key in (\"SDKROOT\", \"MACOSX_DEPLOYMENT_TARGET\", \"RUSTUP_TOOLCHAIN\", \"CARGO_ENCODED_RUSTFLAGS\"):\n        output.write(f\"{key}={os.environ[key]}\\n\")\nPYENV\n"
     - name: Build primary wheel (${{ matrix.name }})
       uses: ./.github/actions/folded-wheel
       with:
@@ -277,9 +241,11 @@ jobs:
       run: python scripts/compare_wheel_reproducibility.py dist-primary dist-reproduction
     - name: Stage sole publish candidate
       shell: bash
-      run: |
-        mkdir dist
+      run: 'mkdir dist
+
         cp dist-primary/medulla-*.whl dist/
+
+        '
     - name: Smoke test (packaged server --version + import medulla.{numeric,engine})
       shell: bash
       env:
@@ -290,3 +256,303 @@ jobs:
       with:
         name: wheel-${{ matrix.name }}
         path: dist/*.whl
+  optional-wheel-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: false
+          optional: true
+    steps:
+    - shell: bash
+      run: 'mkdir -p out; echo "optional-wheel-server ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/optional-wheel-server-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: optional-wheel-server-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  optional-wheel-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - optional-wheel-server
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: true
+          optional: true
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: optional-wheel-server-${{ matrix.name }}
+        path: in
+    - shell: bash
+      run: 'mkdir -p out; echo "optional-wheel-wheel ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/optional-wheel-wheel-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: optional-wheel-wheel-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  optional-wheel-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - optional-wheel-wheel
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: optional-wheel-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: 'cat d/*; echo "wheel result: ${{ needs.optional-wheel-wheel.result }}"; [ "$(ls d | wc -l)" = 3 ]'
+  optional-wheel-image-now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - optional-wheel-wheel
+    steps:
+    - shell: bash
+      run: echo "the image job of today runs, wheel result ${{ needs.optional-wheel-wheel.result }}"
+  optional-wheel-image-new:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - optional-wheel-wheel
+    - optional-wheel-verify
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: optional-wheel-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: cat d/*
+  required-wheel-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: false
+          optional: false
+    steps:
+    - shell: bash
+      run: 'mkdir -p out; echo "required-wheel-server ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/required-wheel-server-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: required-wheel-server-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  required-wheel-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - required-wheel-server
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: true
+          optional: false
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: required-wheel-server-${{ matrix.name }}
+        path: in
+    - shell: bash
+      run: 'mkdir -p out; echo "required-wheel-wheel ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/required-wheel-wheel-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: required-wheel-wheel-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  required-wheel-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - required-wheel-wheel
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: required-wheel-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: 'cat d/*; echo "wheel result: ${{ needs.required-wheel-wheel.result }}"; [ "$(ls d | wc -l)" = 3 ]'
+  required-wheel-image-now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - required-wheel-wheel
+    steps:
+    - shell: bash
+      run: echo "the image job of today runs, wheel result ${{ needs.required-wheel-wheel.result }}"
+  required-wheel-image-new:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - required-wheel-wheel
+    - required-wheel-verify
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: required-wheel-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: cat d/*
+  required-server-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: true
+          optional: false
+    steps:
+    - shell: bash
+      run: 'mkdir -p out; echo "required-server-server ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/required-server-server-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: required-server-server-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  required-server-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - required-server-server
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux
+          first_fails: false
+          optional: false
+        - name: windows
+          first_fails: false
+          optional: false
+        - name: macos
+          first_fails: false
+          optional: false
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: required-server-server-${{ matrix.name }}
+        path: in
+    - shell: bash
+      run: 'mkdir -p out; echo "required-server-wheel ${{ matrix.name }} built in attempt $GITHUB_RUN_ATTEMPT at $(date -u +%T)" | tee "out/required-server-wheel-${{ matrix.name }}.txt"
+
+        if [ "${{ matrix.first_fails }}" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "no machine"; exit 1; fi'
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: required-server-wheel-${{ matrix.name }}
+        path: out/*.txt
+        if-no-files-found: error
+  required-server-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: '!cancelled() && inputs.mode == ''rehearsal'''
+    needs:
+    - required-server-wheel
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: required-server-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: 'cat d/*; echo "wheel result: ${{ needs.required-server-wheel.result }}"; [ "$(ls d | wc -l)" = 3 ]'
+  required-server-image-now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - required-server-wheel
+    steps:
+    - shell: bash
+      run: echo "the image job of today runs, wheel result ${{ needs.required-server-wheel.result }}"
+  required-server-image-new:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: inputs.mode == 'rehearsal'
+    needs:
+    - required-server-wheel
+    - required-server-verify
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: required-server-wheel-*
+        merge-multiple: true
+        path: d
+    - shell: bash
+      run: cat d/*
