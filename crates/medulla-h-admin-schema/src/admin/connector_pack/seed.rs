@@ -11,8 +11,11 @@ use medulla_catalog_types::{
     connector_pack::SeedGraphImport, connector_pack::SeedPart, connector_pack::SeedPartKey,
 };
 use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored_stamp_violation;
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
 use medulla_types_contract::contract::Digest256;
+
+use super::surface_vocab::{link_object, names_another_connector};
 
 /// Maximum number of triples emitted by one seed part parser.
 pub const MAX_SEED_TRIPLES: usize = 50_000;
@@ -97,7 +100,8 @@ pub fn prepare_seed_import(
                 key, part.key
             ));
         }
-        let validated = validate_seed_part(part, shapes, &domain_predicates)?;
+        let validated =
+            validate_seed_part(seed.connector.as_str(), part, shapes, &domain_predicates)?;
         total_triples = total_triples
             .checked_add(validated.triple_count)
             .ok_or_else(|| "SEED_TOO_LARGE: seed triple count overflow".to_string())?;
@@ -200,6 +204,7 @@ pub fn canonical_digest(turtle: &str) -> Result<Digest256, String> {
 }
 
 fn validate_seed_part(
+    connector: &str,
     part: &SeedPart,
     shapes: &Graph,
     domain_predicates: &BTreeSet<String>,
@@ -214,6 +219,12 @@ fn validate_seed_part(
             "SEED_BULK_DATA: {:?} uses domain predicate {} on {}",
             part.key, triple.predicate, triple.subject
         ));
+    }
+    if let Some(refusal) = triples
+        .iter()
+        .find_map(|triple| surface_refusal(connector, triple))
+    {
+        return Err(refusal);
     }
     let mut data = Graph::new();
     for triple in &triples {
@@ -257,6 +268,32 @@ fn validate_seed_part(
         canonical_nquads,
         triple_count: triples.len(),
     })
+}
+
+/// Why a seed triple may not state what it states about a surface node, or `None`. A seed
+/// follows the rule of the pack ontology (MEDULLA-TYPED-PACKS-R102.5): the engine sets its own
+/// properties, and a surface link names no other connector.
+fn surface_refusal(connector: &str, triple: &Triple) -> Option<String> {
+    if authored_stamp_violation(std::slice::from_ref(triple)).is_some() {
+        return Some(format!(
+            "SEED_BULK_DATA: {} is set by the engine (subject {})",
+            triple.predicate, triple.subject
+        ));
+    }
+    link_object(triple.predicate.as_str())?;
+    let subject = match &triple.subject {
+        NamedOrBlankNode::NamedNode(node) => Some(node.as_str()),
+        _ => None,
+    };
+    let object = match &triple.object {
+        Term::NamedNode(node) => Some(node.as_str()),
+        _ => None,
+    };
+    [subject, object]
+        .into_iter()
+        .flatten()
+        .find(|iri| names_another_connector(connector, iri))
+        .map(|iri| format!("SEED_INVALID: surface claim about another connector: {iri}"))
 }
 
 /// Every predicate declared by a schema source whose role is not `identity`,
