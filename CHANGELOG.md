@@ -325,8 +325,13 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   that Read grant, or the system identity sees them. So let running work finish, or give the right
   first.
 - The kind of a new work item, or of the work a gap asks for, must be one of a fixed list; any
-  other kind is refused with `WORK_ITEM_KIND_UNKNOWN`. 3.3.5 took every kind. Submit such work
-  as `tool_task`. Items already stored keep their kind and run to their end.
+  other kind is refused with `WORK_ITEM_KIND_UNKNOWN`. 3.3.5 took every kind. If you have kinds of
+  your own, submit the work as `tool_task`, write your kind in `metadata`, and let your workers
+  claim by `work_item_id`. A list by kind then answers `tool_task`; read your kind from
+  `metadata`. Items already stored keep their kind and run to their end.
+- A `PolicyEvolution` evaluation that 3.3.5 stored cannot be read and supports no promotion: it
+  does not say who graded it. The read is refused with `POLICY_RECORD_TAMPERED`. Commit the
+  evaluation again with the 3.3.6 client. The other policy records stay readable.
 - A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
   is refused with `IDEMPOTENCY_CONFLICT`.
 - A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
