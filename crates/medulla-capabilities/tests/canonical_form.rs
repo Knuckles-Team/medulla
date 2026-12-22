@@ -158,7 +158,7 @@ fn the_canonical_bytes_of_every_method_equal_its_encoded_value_tree() {
         methods += 1;
         for seed in 0..ROUNDS {
             let mut request = row["request"].clone();
-            let mut random = Random(seed << 32 | methods as u64);
+            let mut random = Random((seed << 32) | methods as u64);
             if seed > 0 {
                 replaced += vary(&mut request, &mut random);
             }
