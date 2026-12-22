@@ -91,6 +91,8 @@ fn retire_predecessor_tables(
         crate::owner::offline_upgrade::reservation_tombstone::convert(write, row_cipher)?;
         // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
         crate::owner::offline_upgrade::capacity_lease_state::convert(write, row_cipher)?;
+        // And for the stored queries written without an owner (MEDULLA-FEDERATED-QUERY-R708.13).
+        crate::owner::offline_upgrade::stored_query_owner::convert(write, row_cipher)?;
     }
     Ok(())
 }
