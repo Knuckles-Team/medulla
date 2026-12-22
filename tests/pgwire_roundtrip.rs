@@ -1666,6 +1666,89 @@ async fn occ_conflict_over_wire() {
         .expect("disjoint commit succeeds");
 }
 
+/// Eight sessions add 1 to one balance at the same time, each in a transaction that reads the row
+/// and writes the sum. The table log or the mutation scope notices a lost race first; the client
+/// sees SQLSTATE 40001 from both, and the balance is the number of accepted commits.
+// spec: MEDULLA-ENGINE-PARITY-R002.3
+// spec: MEDULLA-ENGINE-PARITY-R006.1
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_lost_race_over_the_wire_is_retryable() {
+    let addr = spawn_listener(seeded_state()).await;
+    let setup = connect(&addr).await;
+    let table = unique_table();
+    setup
+        .simple_query(&format!(
+            "CREATE TABLE {table} (id BIGINT PRIMARY KEY, bal BIGINT NOT NULL)"
+        ))
+        .await
+        .expect("CREATE TABLE");
+    setup
+        .simple_query(&format!("INSERT INTO {table} (id, bal) VALUES (1, 0)"))
+        .await
+        .expect("seed the balance");
+    let read = format!("SELECT bal FROM {table} WHERE id = 1");
+
+    let mut sessions = Vec::new();
+    for _ in 0..8 {
+        let client = connect(&addr).await;
+        let (table, read) = (table.clone(), read.clone());
+        sessions.push(tokio::spawn(async move {
+            let (mut accepted, mut refusals) = (0i64, Vec::new());
+            for _ in 0..15 {
+                client.simple_query("BEGIN").await.expect("BEGIN");
+                let rows = simple_ids(client.simple_query(&read).await.expect("read"));
+                let bal: i64 = rows[0].parse().expect("balance");
+                client
+                    .simple_query(&format!(
+                        "UPDATE {table} SET bal = {} WHERE id = 1",
+                        bal + 1
+                    ))
+                    .await
+                    .expect("the update is buffered");
+                match client.simple_query("COMMIT").await {
+                    Ok(_) => accepted += 1,
+                    Err(error) => {
+                        let state = error.as_db_error().expect("a database error").code();
+                        refusals.push((state.code().to_string(), error_chain(&error)));
+                        let _ = client.simple_query("ROLLBACK").await;
+                    }
+                }
+            }
+            (accepted, refusals)
+        }));
+    }
+    let (mut accepted, mut refusals) = (0, Vec::new());
+    for session in sessions {
+        let (commits, refused) = session.await.expect("session");
+        accepted += commits;
+        refusals.extend(refused);
+    }
+    let count = |code: &str| {
+        refusals
+            .iter()
+            .filter(|(_, text)| text.contains(code))
+            .count()
+    };
+    println!(
+        "accepted {accepted}, txn_conflict {}, write_conflict {}",
+        count("txn_conflict"),
+        count("write_conflict")
+    );
+    for (state, text) in &refusals {
+        assert_eq!(state, "40001", "{text}");
+    }
+    assert!(
+        !refusals.is_empty(),
+        "eight sessions on one row never raced"
+    );
+    let balance = simple_ids(setup.simple_query(&read).await.expect("read back"));
+    assert_eq!(
+        balance,
+        vec![accepted.to_string()],
+        "an accepted commit is lost"
+    );
+}
+
 /// Define one plan view over `__commons__` through the served dispatch path.
 #[cfg(feature = "matview")]
 async fn define_plan_view(
