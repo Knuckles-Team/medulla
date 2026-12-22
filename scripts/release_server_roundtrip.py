@@ -13,6 +13,7 @@ it (its own user, entry point and data volume); only the client comes from the w
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -244,6 +245,27 @@ def refused_unsealed(client: SyncMedullaClient, second: int) -> None:
         time.sleep(0.1)
 
 
+def write_proof(path: Path, subject: str, image: ServerImage | None) -> None:
+    """Note what started here, by digest, for the candidate set (R070.13)."""
+    if image is None:
+        name = Path(subject).name
+        digest = f"sha256:{hashlib.sha256(Path(subject).read_bytes()).hexdigest()}"
+    else:
+        name, digest = subject, image.reference.partition("@")[2]
+    where = (
+        os.environ.get(key, "") for key in ("GITHUB_JOB", "RUNNER_OS", "RUNNER_ARCH")
+    )
+    proof = {
+        "name": name,
+        "digest": digest,
+        "by": " ".join(filter(None, where)) or "local run",
+        "steps": ["start", "write", "kill", "start", "read"],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(proof) + "\n", encoding="utf-8")
+    print(f"ok proof: {name} {digest}")
+
+
 def show_logs(work: Path) -> None:
     """Print the tail of each server log so a failed leg says why."""
     for log in sorted(work.glob("*.log")):
@@ -255,9 +277,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--hard-kill", action="store_true")
     parser.add_argument("--image", type=ServerImage, metavar="REFERENCE")
+    parser.add_argument("--proof", type=Path, help="write the start proof here")
+    parser.add_argument(
+        "--subject", help="the wheel file, or the platform of the image"
+    )
     options = parser.parse_args()
+    if options.proof and not (options.hard_kill and options.subject):
+        parser.error("--proof needs --hard-kill and --subject")
     try:
         main(hard_kill=options.hard_kill, image=options.image)
+        if options.proof:
+            write_proof(options.proof, options.subject, options.image)
     except BaseException:
         for directory in sorted(
             Path(tempfile.gettempdir()).glob("medulla-release-smoke-*")
