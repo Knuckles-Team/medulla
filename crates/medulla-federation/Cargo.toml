@@ -34,7 +34,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 ureq = { version = "3.4.2", optional = true }
 
-sqlx = { version = "0.9", default-features = false, features = [
+sqlx = { version = "0.9.1", default-features = false, features = [
     "runtime-tokio",
     "tls-rustls-ring-native-roots",
     "postgres",

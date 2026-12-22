@@ -1852,6 +1852,7 @@ The matrix covers every non-rollup row of this spec. A cell names the covering r
 | `MEDULLA-FEDERATED-QUERY-R941.6` | MEDULLA-FEDERATED-QUERY-R941.6 (an oversized, incomplete or inconsistent overlay refuses with a typed code) | MEDULLA-FEDERATED-QUERY-R941.3 (the refusal maps the closure's outcome) | n/a: the refusal is decided from one snapshot | MEDULLA-FEDERATED-QUERY-R941.6 (a refusal returns no row and writes nothing) | n/a: the same inputs refuse the same way | MEDULLA-FEDERATED-QUERY-R941.6 (the triple knob and the step knob are the limits) | n/a: the refusal names schema statements only and the request is already scoped | n/a: both codes already exist and nothing is stored |
 | `MEDULLA-FEDERATED-QUERY-R941.7` | n/a: the test sends only valid requests and the refusals are proved by the other children | MEDULLA-FEDERATED-QUERY-R941.2 (the attach arms the graph) | n/a: the test runs one client against its own server | n/a: the test proves the answer and no failure path | n/a: a rerun starts from a fresh data directory | n/a: the test has a 120 second limit | MEDULLA-FEDERATED-QUERY-R941.7 (a second tenant gets no row) | n/a: the test adds no stored format |
 | `MEDULLA-FEDERATED-QUERY-R941.8` | MEDULLA-FEDERATED-QUERY-R941.6 (an overlay refusal passes through all three paths) | MEDULLA-FEDERATED-QUERY-R941.3 (the builder calls the closure) | n/a: the builder reads the snapshot the handler holds | n/a: a refused build returns no dataset | n/a: one request gives one dataset | MEDULLA-FEDERATED-QUERY-R941.6 (the overlay bound limits the dataset) | n/a: the builder adds no read beyond the request's projected view | n/a: nothing is stored |
+| `MEDULLA-FEDERATED-QUERY-R043.2` | MEDULLA-FEDERATED-QUERY-R043.2 (a name without an address is refused) | MEDULLA-FEDERATED-QUERY-R043.2 (a name service that does not answer ends the connection with its reason) | MEDULLA-FEDERATED-QUERY-R043.2 (two connections are judged one by one) | n/a: a read of a source writes nothing | n/a: a check has no effect | MEDULLA-FEDERATED-QUERY-R043.2 (the lookup lies in the present time limit of the connection) | MEDULLA-FEDERATED-QUERY-R043.2 (the present list of allowed targets decides) | n/a: no stored form changes |
 
 ## Row test entries
 
@@ -1882,6 +1883,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-FEDERATED-QUERY-R752.5`: planned L4 `tests/catalog/test_catalog_emit_replaces_served.py::test_a_second_commit_replaces_owner_revision_and_time`.
 - `MEDULLA-FEDERATED-QUERY-R752.6`: planned L3 `tests/pgwire_roundtrip.rs::a_sparql_update_over_the_wire_equals_the_native_update`.
 - `MEDULLA-FEDERATED-QUERY-R766`: planned L4 `tests/federated/test_result_cache_sources_served.py::test_a_repeated_series_scan_sees_an_append`.
+- `MEDULLA-FEDERATED-QUERY-R043.2`: Test: `crates/medulla-federation-engine/src/sql_target.rs::a_changed_answer_of_the_name_service_is_not_dialled`, `::every_address_of_the_answer_is_judged_and_the_name_is_kept`, `::a_judged_address_that_does_not_answer_is_passed_over` (L2).
 
 ## Competitive-gap rows
 

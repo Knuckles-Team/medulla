@@ -4,17 +4,22 @@
 //! outbound rules read the host and the port from those finished options, and the connection
 //! uses the same options. So the check and the driver cannot read one address in two ways.
 //!
+//! The name of the server is looked up once. The outbound rules judge every address of that
+//! answer, and the driver dials one of them; it makes no lookup of its own. The name stays the
+//! one the certificate of the server is checked for (MEDULLA-FEDERATED-QUERY-R043.2).
+//!
 //! An address takes nothing from the engine's own environment. The PostgreSQL driver fills
 //! what an address leaves out from `PG*` variables and from a password file; every such value
 //! is set here instead, or the address is refused.
 
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use sqlx::mysql::{MySqlConnectOptions, MySqlConnection, MySqlPool, MySqlPoolOptions};
 use sqlx::postgres::{PgConnectOptions, PgConnection, PgPool, PgPoolOptions, PgSslMode};
 use sqlx::{ConnectOptions, Connection};
 
-use crate::federation_ssrf::{check_sql_host, OutboundAllow};
+use crate::federation_ssrf::{check_sql_host, look_up, OutboundAllow};
 
 const REFUSED: &str = "federation: SQL destination is not allowed";
 const INVALID: &str = "federation: invalid SQL connection configuration";
@@ -81,6 +86,12 @@ pub enum ConnectFailure {
     OtherDialect,
 }
 
+impl From<sqlx::Error> for ConnectFailure {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Driver(error)
+    }
+}
+
 impl std::fmt::Display for ConnectFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -111,13 +122,28 @@ enum Options {
 
 /// A SQL destination that passed the outbound rules. Only this type opens a SQL connection.
 #[derive(Clone)]
-pub struct SqlTarget(Options);
+pub struct SqlTarget {
+    options: Options,
+    /// The name of the server, without the brackets of an IPv6 address.
+    server: String,
+    /// Every address of the one lookup, each judged by the outbound rules; never empty.
+    addresses: Vec<SocketAddr>,
+}
 
 impl SqlTarget {
     /// Parse `dsn` into the driver's options and check the host and the port they hold: a
     /// public address, or an exact entry of `allow` for an internal one. A fragment, a local
     /// socket, several hosts and every parameter outside the named list are refused.
     pub fn check(dsn: &str, allow: &OutboundAllow) -> Result<Self, String> {
+        Self::check_with(dsn, allow, look_up)
+    }
+
+    /// [`SqlTarget::check`] with the name service `lookup`, which is asked once.
+    fn check_with(
+        dsn: &str,
+        allow: &OutboundAllow,
+        lookup: impl FnOnce(&str, u16) -> Result<Vec<SocketAddr>, String>,
+    ) -> Result<Self, String> {
         let url = url::Url::parse(dsn).map_err(|_| REFUSED.to_string())?;
         let postgres = match url.scheme() {
             "postgres" | "postgresql" => true,
@@ -153,71 +179,114 @@ impl SqlTarget {
             return Err(REFUSED.to_string());
         }
         // The driver dials an IPv6 address with and without brackets alike.
-        let bare = host.trim_matches(['[', ']']);
-        let authority = if bare.contains(':') {
-            format!("[{bare}]:{port}")
+        let server = host.trim_matches(['[', ']']).to_string();
+        let authority = if server.contains(':') {
+            format!("[{server}]:{port}")
         } else {
-            format!("{bare}:{port}")
+            format!("{server}:{port}")
         };
-        check_sql_host(&authority, port, allow).map_err(|_| REFUSED.to_string())?;
-        Ok(Self(options))
+        let addresses =
+            check_sql_host(&authority, port, allow, lookup).map_err(|_| REFUSED.to_string())?;
+        Ok(Self {
+            options,
+            server,
+            addresses,
+        })
+    }
+
+    /// The judged address to dial: the only one, or the first of several that answers.
+    async fn address(&self) -> Result<IpAddr, ConnectFailure> {
+        if let [only] = self.addresses[..] {
+            return Ok(only.ip());
+        }
+        let answered = async {
+            tokio::net::TcpStream::connect(&self.addresses[..])
+                .await?
+                .peer_addr()
+        };
+        let answered = answered.await.map_err(sqlx::Error::from)?;
+        Ok(answered.ip())
+    }
+
+    /// The PostgreSQL options with the judged address to dial.
+    async fn postgres_options(&self) -> Result<PgConnectOptions, ConnectFailure> {
+        let Options::Postgres(options) = &self.options else {
+            return Err(ConnectFailure::OtherDialect);
+        };
+        // Always set: the driver would otherwise dial the address that `PGHOSTADDR` names.
+        Ok(options.as_ref().clone().hostaddr(self.address().await?))
+    }
+
+    /// The MySQL or MariaDB options with the judged address to dial.
+    async fn mysql_options(&self) -> Result<MySqlConnectOptions, ConnectFailure> {
+        let Options::MySql(options) = &self.options else {
+            return Err(ConnectFailure::OtherDialect);
+        };
+        let address = self.address().await?.to_string();
+        Ok(options
+            .as_ref()
+            .clone()
+            .host(&address)
+            .tls_sni_servername(&self.server))
     }
 
     /// Open one PostgreSQL connection within `timeout`.
     pub async fn postgres(&self, timeout: Duration) -> Result<PgConnection, ConnectFailure> {
-        let Options::Postgres(options) = &self.0 else {
-            return Err(ConnectFailure::OtherDialect);
-        };
-        opened(tokio::time::timeout(timeout, PgConnection::connect_with(options)).await)
+        within(timeout, async {
+            Ok(PgConnection::connect_with(&self.postgres_options().await?).await?)
+        })
+        .await
     }
 
     /// Open one MySQL or MariaDB connection within `timeout`.
     pub async fn mysql(&self, timeout: Duration) -> Result<MySqlConnection, ConnectFailure> {
-        let Options::MySql(options) = &self.0 else {
-            return Err(ConnectFailure::OtherDialect);
-        };
-        opened(tokio::time::timeout(timeout, MySqlConnection::connect_with(options)).await)
+        within(timeout, async {
+            Ok(MySqlConnection::connect_with(&self.mysql_options().await?).await?)
+        })
+        .await
     }
 
-    /// Open a pool of at most `size` PostgreSQL connections for one bounded read.
+    /// Open a pool of at most `size` PostgreSQL connections for one bounded read. Every
+    /// connection of the pool dials the same judged address.
     pub async fn postgres_pool(
         &self,
         size: u32,
         timeout: Duration,
     ) -> Result<PgPool, ConnectFailure> {
-        let Options::Postgres(options) = &self.0 else {
-            return Err(ConnectFailure::OtherDialect);
-        };
         let pool = PgPoolOptions::new()
             .max_connections(size.max(1))
-            .acquire_timeout(timeout)
-            .connect_with(options.as_ref().clone());
-        opened(tokio::time::timeout(timeout, pool).await)
+            .acquire_timeout(timeout);
+        within(timeout, async {
+            Ok(pool.connect_with(self.postgres_options().await?).await?)
+        })
+        .await
     }
 
-    /// Open a pool of at most `size` MySQL or MariaDB connections for one bounded read.
+    /// Open a pool of at most `size` MySQL or MariaDB connections for one bounded read. Every
+    /// connection of the pool dials the same judged address.
     pub async fn mysql_pool(
         &self,
         size: u32,
         timeout: Duration,
     ) -> Result<MySqlPool, ConnectFailure> {
-        let Options::MySql(options) = &self.0 else {
-            return Err(ConnectFailure::OtherDialect);
-        };
         let pool = MySqlPoolOptions::new()
             .max_connections(size.max(1))
-            .acquire_timeout(timeout)
-            .connect_with(options.as_ref().clone());
-        opened(tokio::time::timeout(timeout, pool).await)
+            .acquire_timeout(timeout);
+        within(timeout, async {
+            Ok(pool.connect_with(self.mysql_options().await?).await?)
+        })
+        .await
     }
 }
 
-fn opened<T>(
-    result: Result<Result<T, sqlx::Error>, tokio::time::error::Elapsed>,
+/// Open a connection with `open` within `timeout`.
+async fn within<T>(
+    timeout: Duration,
+    open: impl std::future::Future<Output = Result<T, ConnectFailure>>,
 ) -> Result<T, ConnectFailure> {
-    result
+    tokio::time::timeout(timeout, open)
+        .await
         .map_err(|_| ConnectFailure::TimedOut)?
-        .map_err(ConnectFailure::Driver)
 }
 
 /// The driver's options for `url`, without anything from the engine's environment.
@@ -474,7 +543,7 @@ mod tests {
         }
         let allow = OutboundAllow::from_entries(["127.0.0.1:5432"]);
         let target = SqlTarget::check("postgres://127.0.0.1:5432", &allow).expect("allowed");
-        let Options::Postgres(options) = target.0 else {
+        let Options::Postgres(options) = target.options else {
             panic!("a PostgreSQL target");
         };
         let named = (options.get_username(), options.get_database());
@@ -494,6 +563,100 @@ mod tests {
             let public = format!("{scheme}://u@[2606:4700:4700::1111]:5432/db");
             assert!(SqlTarget::check(&public, &allow).is_ok(), "{public}");
         }
+    }
+
+    /// Run `future` on a runtime of its own.
+    fn run<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime")
+            .block_on(future)
+    }
+
+    /// The driver dials the address of the one lookup that was judged, also when the name
+    /// service gives another answer afterwards and when `PGHOSTADDR` names another address.
+    // spec: MEDULLA-FEDERATED-QUERY-R043.2
+    #[test]
+    fn a_changed_answer_of_the_name_service_is_not_dialled() {
+        const NAME: &str = "a_changed_answer_of_the_name_service_is_not_dialled";
+        if std::env::var_os("SQL_TARGET_CHILD").is_none() {
+            run_with(NAME, &[("PGHOSTADDR", "127.0.0.2")]);
+            return;
+        }
+        let judged = listener("127.0.0.1:0");
+        let port = judged.local_addr().unwrap().port();
+        let other = listener(&format!("127.0.0.2:{port}"));
+        // The host's own name service has no answer for this name, so a second lookup fails.
+        let allow = OutboundAllow::from_entries([format!("db.invalid:{port}")]);
+        for scheme in ["postgres", "mysql"] {
+            let dsn = format!("{scheme}://u@db.invalid:{port}/db");
+            let answers = std::cell::Cell::new(0);
+            let target = SqlTarget::check_with(&dsn, &allow, |name, port| {
+                assert_eq!(name, "db.invalid");
+                answers.set(answers.get() + 1);
+                Ok(vec![SocketAddr::from(([127, 0, 0, 1], port))])
+            })
+            .expect("allowed");
+            let wait = Duration::from_millis(300);
+            let expected = if scheme == "postgres" {
+                assert!(run(target.postgres(wait)).is_err());
+                assert!(judged.accept().is_ok(), "the connection dials the address");
+                run(target.postgres_pool(2, wait)).is_err()
+            } else {
+                assert!(run(target.mysql(wait)).is_err());
+                assert!(judged.accept().is_ok(), "the connection dials the address");
+                run(target.mysql_pool(2, wait)).is_err()
+            };
+            assert!(expected, "the server never answers");
+            assert!(judged.accept().is_ok(), "the pool dials the address");
+            assert_eq!(answers.get(), 1, "one lookup");
+            assert!(other.accept().is_err(), "{scheme} dialled another address");
+        }
+    }
+
+    /// The name stays for the check of the certificate, and one inner address among several
+    /// refuses the whole answer.
+    // spec: MEDULLA-FEDERATED-QUERY-R043.2
+    #[test]
+    fn every_address_of_the_answer_is_judged_and_the_name_is_kept() {
+        let public = SocketAddr::from(([93, 184, 215, 14], 3306));
+        let inner = SocketAddr::from(([10, 0, 0, 7], 3306));
+        let check = |answer: Vec<SocketAddr>| {
+            let allow = OutboundAllow::default();
+            SqlTarget::check_with("mysql://u@db.example/db", &allow, |_, _| Ok(answer))
+        };
+        assert_eq!(
+            check(vec![public, inner]).err().as_deref(),
+            Some(REFUSED),
+            "one inner address refuses all"
+        );
+        let target = check(vec![public]).expect("a public address");
+        let options = run(target.mysql_options()).expect("MySQL options");
+        assert_eq!(options.get_host(), "93.184.215.14");
+        assert!(
+            format!("{options:?}").contains(r#"tls_sni_servername: Some("db.example")"#),
+            "the certificate is checked for the name"
+        );
+    }
+
+    /// Of several judged addresses the first that answers is dialled.
+    // spec: MEDULLA-FEDERATED-QUERY-R043.2
+    #[test]
+    fn a_judged_address_that_does_not_answer_is_passed_over() {
+        let answering = listener("127.0.0.2:0");
+        let port = answering.local_addr().unwrap().port();
+        let allow = OutboundAllow::from_entries([format!("db.invalid:{port}")]);
+        let dsn = format!("postgres://u@db.invalid:{port}/db");
+        let target = SqlTarget::check_with(&dsn, &allow, |_, port| {
+            Ok(vec![
+                SocketAddr::from(([127, 0, 0, 1], port)),
+                SocketAddr::from(([127, 0, 0, 2], port)),
+            ])
+        })
+        .expect("allowed");
+        let dialled = run(target.address()).expect("one answers");
+        assert_eq!(dialled, IpAddr::from([127, 0, 0, 2]));
     }
 
     fn rust_files(directory: &Path, out: &mut Vec<PathBuf>) {

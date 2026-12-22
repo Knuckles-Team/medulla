@@ -176,12 +176,23 @@ fn split_http_scheme(url: &str) -> Result<(bool, &str), String> {
 
 /// Resolve `host:port`, bounding and deduplicating the address set.
 fn resolve_http_json_addresses(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
+    bounded_answer(look_up(host, port)?)
+}
+
+/// Ask the host's name service once for the addresses of `host`.
+pub(crate) fn look_up(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
     use std::net::ToSocketAddrs;
-    let mut addresses: Vec<_> = (host, port)
+    Ok((host, port)
         .to_socket_addrs()
         .map_err(|_| "federation: unable to resolve HTTP JSON source".to_string())?
         .take(MAX_HTTP_JSON_ADDRESSES + 1)
-        .collect();
+        .collect())
+}
+
+/// Refuse an empty or oversized answer of the name service; drop its duplicates.
+fn bounded_answer(
+    mut addresses: Vec<std::net::SocketAddr>,
+) -> Result<Vec<std::net::SocketAddr>, String> {
     addresses.sort_unstable();
     addresses.dedup();
     if addresses.is_empty() || addresses.len() > MAX_HTTP_JSON_ADDRESSES {
@@ -421,19 +432,21 @@ fn admit_answer(
     (allowlisted || !sensitive).then_some(addresses)
 }
 
-/// One `host[:port]` of a SQL DSN through the shared resolve + sensitive-range + allow-list gate.
+/// One `host[:port]` of a SQL DSN through the shared sensitive-range + allow-list gate.
+/// `lookup` is asked once. The answer is the judged addresses: the caller dials one of these
+/// and never resolves the name again.
 #[cfg(feature = "federation-sql")]
 pub(crate) fn check_sql_host(
     host_port: &str,
     default_port: u16,
     allow: &OutboundAllow,
-) -> Result<(), String> {
+    lookup: impl FnOnce(&str, u16) -> Result<Vec<std::net::SocketAddr>, String>,
+) -> Result<Vec<std::net::SocketAddr>, String> {
     let (host, port) = parse_http_authority(host_port, default_port)?;
     let host = normalize_http_host(host)?;
     let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
         || http_json_target_allowlisted(&host, port, false, allow);
-    admit_answer(resolve_http_json_addresses(&host, port)?, allowlisted)
-        .map(|_| ())
+    admit_answer(bounded_answer(lookup(&host, port)?)?, allowlisted)
         .ok_or_else(|| "federation: SQL destination is not allowed".to_string())
 }
 
