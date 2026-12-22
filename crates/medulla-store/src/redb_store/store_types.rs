@@ -290,13 +290,22 @@ impl<'a> DurableCrypto<'a> {
     /// [`Self::seal`] for the payload of one node row: a payload this store could not open again
     /// is refused, because one such row makes the whole graph unreadable.
     ///
-    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes.
+    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes. Such
+    /// a row holds nothing else: another payload under its id is refused (MEDULLA-IDENTITY-R760.10).
     #[inline]
     pub fn seal_node<'b>(
         &self,
         node_id: &str,
         plaintext: &'b [u8],
     ) -> Result<Cow<'b, [u8]>, String> {
+        #[cfg(feature = "security")]
+        if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
+            && !medulla_kernel::crypto::is_sealed(plaintext)
+        {
+            return Err(format!(
+                "INVALID_ARGUMENT: node id '{node_id}' is reserved for media records"
+            ));
+        }
         match self.refuse_unopenable(plaintext) {
             #[cfg(feature = "security")]
             Err(UnsealFailure::SealedWithoutKey)
@@ -449,6 +458,10 @@ mod payload_tests {
 
         let cipher = ValueCipher::from_key_material(b"payload-test-key");
         let keyed = DurableCrypto::new(Some(&cipher));
+        for store in [&plain, &keyed] {
+            let refused = store.seal_node(&media, &map).unwrap_err();
+            assert!(refused.contains("reserved for media records"), "{refused}");
+        }
         let stored = keyed.seal_node("a", &sealed).unwrap();
         assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), sealed);
         let stored = keyed.seal_edge("a", "b", &sealed).unwrap();
