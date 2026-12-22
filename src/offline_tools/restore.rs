@@ -107,7 +107,8 @@ struct Args {
 }
 
 impl Args {
-    /// The command line that runs this restore again.
+    /// The command line that runs this restore again. It is stored in the marker and shown in a
+    /// refusal, so it must hold no secret: `--archive` accepts only a local directory.
     fn command(&self) -> String {
         let mut words = vec![
             "medulla-server restore --bundle".to_string(),
@@ -239,7 +240,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     let command = args.command();
     #[cfg(feature = "object-store")]
     let command = match archive_replay {
-        Some(_) => format!("{command} with the same MEDULLA_ARCHIVE_BACKEND"),
+        Some(_) => format!("(set MEDULLA_ARCHIVE_BACKEND as before) {command}"),
         None => command,
     };
     // The replay is part of the restore: the server does not start on the directory before it ends
