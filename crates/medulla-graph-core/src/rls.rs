@@ -49,14 +49,12 @@ pub struct RowVisibility {
     /// taken at face value when it cannot legitimately have been written: a
     /// row also carrying `_owner_id`/`_shared_scope` defers to that
     /// convention's own value instead (only it has a known production
-    /// writer), and a fully unowned row with no `_grants` treats a bare
+    /// writer), and a fully unowned row treats a bare
     /// `_visibility` tag alone as uncorroborated. See [`row_visibility`]'s
     /// doc comment for the full incident this closes.
     pub public: bool,
-    /// Agent_ids explicitly granted read (`_grants`, comma-separated). No
-    /// `agent-utilities`-side equivalent exists yet (GOC-61 designs a distinct
-    /// `grant_id`-keyed model, not a per-node CSV list), so there is nothing to
-    /// fall back to here.
+    /// The readers the row names ([`named_readers`]): agent ids, or `team:<name>`. A row that
+    /// names readers is not [`Self::public`] through its scope or for lack of one.
     pub grants: Vec<String>,
     /// Whether this row carried ANY explicit RLS metadata at all, under EITHER
     /// convention — i.e. the decoded property blob contained at least one of
@@ -136,6 +134,33 @@ pub const RLS_SHARED_SCOPE_KEY: &str = "_shared_scope";
 /// stays exactly as gated as it always was.
 pub const RLS_SCHEMA_KEY: &str = "_schema";
 
+/// The readers a stored `_grants` value names: a list of names, or one text with commas.
+///
+/// `None` when the row names no list (no key, or null). A list without a name and a value that
+/// cannot be read are `Some` and empty: such a row is shared with nobody.
+pub fn named_readers(stored: Option<&serde_json::Value>) -> Option<Vec<String>> {
+    use serde_json::Value;
+    match stored? {
+        Value::Null => None,
+        Value::String(names) => Some(
+            names
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .collect(),
+        ),
+        Value::Array(names) => {
+            let read: Option<Vec<String>> = names
+                .iter()
+                .map(|name| name.as_str().map(str::to_string))
+                .collect();
+            Some(read.unwrap_or_default())
+        }
+        _ => Some(Vec::new()),
+    }
+}
+
 /// Parse a node's msgpack property blob into its [`RowVisibility`].
 ///
 /// A blob that cannot be decoded as a string-keyed map, or that declares none of
@@ -181,10 +206,14 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
     // on this row at all — `_owner_id` or `_shared_scope`. Used below to
     // decide how much to trust a native `_visibility` key on the SAME row.
     let au_tagged = map.contains_key(RLS_OWNER_ID_KEY) || map.contains_key(RLS_SHARED_SCOPE_KEY);
+    let named = named_readers(map.get(RLS_GRANTS_KEY));
+    // A row that names its readers is shared with them and nobody else, whatever its scope.
     let shared_scope_public = map
         .get(RLS_SHARED_SCOPE_KEY)
         .and_then(|v| v.as_str())
-        .map(|v| v.eq_ignore_ascii_case("org") || v.eq_ignore_ascii_case("commons"));
+        .map(|v| {
+            named.is_none() && (v.eq_ignore_ascii_case("org") || v.eq_ignore_ascii_case("commons"))
+        });
     let public = match map.get(RLS_VISIBILITY_KEY).and_then(|v| v.as_str()) {
         Some(v) => {
             let native_public = !v.eq_ignore_ascii_case("private");
@@ -209,7 +238,7 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
             //   write these keys in production (`tenant_sharing.stamp_ownership`).
             //   A `_visibility` key can only have arrived out-of-band on
             //   such a row.
-            // * a row with NO owner at all and no `_grants` has no
+            // * a row with NO owner at all has no
             //   tenant/ACL context establishing WHO decided it should be
             //   public, so a bare tag alone is not corroboration — see the
             //   BUG-064 disposition: "a bare `_visibility='public'` with no
@@ -269,7 +298,8 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
             // tag, unaffected by this change.
             if native_public && au_tagged {
                 shared_scope_public.unwrap_or(native_public)
-            } else if native_public && owner.is_none() && !map.contains_key(RLS_GRANTS_KEY) {
+            } else if native_public && owner.is_none() {
+                // Its names, if it has any, are admitted by `grants`.
                 false
             } else {
                 native_public
@@ -279,21 +309,11 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
         // owner (tenant/graph-level isolation already happened upstream of
         // this row, at graph selection, so "org" here correctly maps to
         // "public within this graph" exactly as `visibility_predicate`
-        // treats it). `SCOPE_PRIVATE` ⇒ false. Absent ⇒ the pre-existing
-        // bare-absent default (true).
-        None => shared_scope_public.unwrap_or(true),
+        // treats it). `SCOPE_PRIVATE` ⇒ false. Absent ⇒ public, unless the row
+        // names its readers.
+        None => shared_scope_public.unwrap_or(named.is_none()),
     };
-    let grants = map
-        .get(RLS_GRANTS_KEY)
-        .and_then(|v| v.as_str())
-        .map(|s| {
-            s.split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let grants = named.unwrap_or_default();
     let tagged = map.contains_key(RLS_OWNER_KEY)
         || map.contains_key(RLS_VISIBILITY_KEY)
         || map.contains_key(RLS_GRANTS_KEY)
@@ -469,6 +489,65 @@ fn is_redaction_notice(row: &std::collections::BTreeMap<String, serde_json::Valu
         && row.keys().all(|key| {
             [REDACTED_KEY, MISSING_MARKINGS_KEY, MARKINGS_UNREADABLE_KEY].contains(&key.as_str())
         })
+}
+
+#[cfg(all(test, feature = "security"))]
+mod named_readers_tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn read(row: Value) -> RowVisibility {
+        row_visibility(&rmp_serde::to_vec_named(&row).unwrap())
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.15
+    #[test]
+    fn a_row_that_names_its_readers_is_open_to_nobody_else() {
+        for scope in [
+            json!(null),
+            json!("org"),
+            json!("commons"),
+            json!("private"),
+        ] {
+            for names in [json!(["a", "b"]), json!("a, b")] {
+                let mut row = json!({"_owner_id": "owner", "_grants": names});
+                if !scope.is_null() {
+                    row["_shared_scope"] = scope.clone();
+                }
+                let seen = read(row);
+                assert!(!seen.public, "{scope} {names}");
+                assert_eq!(seen.grants, ["a", "b"], "{scope} {names}");
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.15
+    #[test]
+    fn a_list_without_a_readable_name_is_a_list() {
+        for stored in [
+            json!([]),
+            json!(""),
+            json!(["a", 1]),
+            json!({"a": 1}),
+            json!(7),
+        ] {
+            let seen = read(json!({
+                "_owner_id": "owner", "_shared_scope": "org", "_grants": stored
+            }));
+            assert!(!seen.public && seen.grants.is_empty(), "{stored}");
+        }
+        let open = json!({"_owner_id": "owner", "_shared_scope": "org", "_grants": null});
+        assert!(read(open).public);
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.15
+    #[test]
+    fn a_stated_visibility_of_an_owned_row_stands() {
+        let row = json!({"_owner_id": "owner", "_visibility": "public", "_grants": ["a"]});
+        assert!(read(row).public);
+        let unowned = json!({"_visibility": "public", "_grants": ["a"]});
+        assert!(!read(unowned).public);
+    }
 }
 
 #[cfg(test)]

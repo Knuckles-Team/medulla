@@ -25,7 +25,7 @@ GRAPH = "__commons__"
 MARKING = "row-sight"
 VECTOR = [0.25, 0.5, 0.75, 1.0]
 #: The rows by kind: whose they are, and how they are shared.
-KINDS = ("own", "private", "shared", "marked", "sourced", "foreign")
+KINDS = ("own", "private", "named", "shared", "marked", "sourced", "foreign")
 #: The rows of the other principal of the reader's agent, by kind, with their label.
 OF_PRINCIPAL = {"unit": "KnowledgeUnit", "preference": "Preference"}
 
@@ -131,6 +131,11 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
         rows: dict[str, tuple[SyncMedullaClient, dict[str, Any]]] = {
             "own": (setup.reader, {"_shared_scope": "private"}),
             "private": (setup.author, {"_shared_scope": "private"}),
+            # Shared with one person, who is not the reader.
+            "named": (
+                setup.author,
+                {"_shared_scope": "org", "_grants": [f"usr:n-{word}"]},
+            ),
             "shared": (setup.author, {"_shared_scope": "org"}),
             "marked": (
                 setup.author,
