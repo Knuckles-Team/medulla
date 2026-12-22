@@ -11,17 +11,39 @@
 //! own Agent Library commit, so visibility and the projected graph version are
 //! one fact.
 //!
+//! One kind of failure does not hide a pack: its schema is too large for the
+//! graph or takes too many steps to check ([`SCHEMA_OVER_BOUND_CODES`]). Such
+//! a pack passed every check of the import, so its components are usable; only
+//! what needs the schema (attach, mappings, typed queries) keeps refusing,
+//! because `visible_record_id` does not move.
+//!
 //! Existing pins keep resolving (history is never hidden); only NEW pins and
 //! search are gated, which is the design's "connector is dark during its
 //! projection window".
 
-use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
+use medulla_catalog_types::connector_pack::{PackProjectionState, PACK_COMPONENT_ID_PREFIX};
 
 use super::ConnectorPackHeadRow;
 
 /// Refusal code for a new pin on a pack component whose projection has not
 /// applied yet.
 pub(crate) const PACK_REVISION_NOT_VISIBLE: &str = "PACK_REVISION_NOT_VISIBLE";
+
+/// The projection failures that say that the schema is over a bound
+/// (MEDULLA-TYPED-PACKS-R009). The bound is judged first, so they say nothing about the
+/// content of the schema: it can hold a contradiction nobody has looked for. Every other
+/// failure keeps the pack hidden: a storage fault is retried, and the rest is a refusal.
+pub(crate) const SCHEMA_OVER_BOUND_CODES: [&str; 3] = [
+    "ATTACH_PACK_SCHEMA_TOO_LARGE",
+    "SCHEMA_SOURCES_TOO_LARGE",
+    "VALIDATION_BUDGET_EXCEEDED",
+];
+
+/// Whether the projection failed for the size of the schema alone.
+fn lacks_only_its_schema(projection: &PackProjectionState) -> bool {
+    matches!(projection, PackProjectionState::Failed { code, .. }
+        if SCHEMA_OVER_BOUND_CODES.contains(&code.as_str()))
+}
 
 /// The connector a pack-owned component id belongs to, or `None` for a
 /// component no pack owns.
@@ -58,7 +80,11 @@ pub(crate) fn pack_component_visible(
     else {
         return Ok(false);
     };
-    Ok(row.head.visible_record_id.as_deref() == Some(row.head.record_id.as_str()))
+    // An import writes the receipt anew, so its projection state is that of this head.
+    Ok(
+        row.head.visible_record_id.as_deref() == Some(row.head.record_id.as_str())
+            || lacks_only_its_schema(&row.receipt.projection),
+    )
 }
 
 #[cfg(test)]
@@ -76,6 +102,35 @@ pub mod tests {
     fn a_native_component_is_always_visible_and_a_headless_pack_one_is_not() {
         assert!(pack_component_visible("prompt:native", |_| unreachable!()).unwrap());
         assert!(!pack_component_visible("mcp:demo/tool/a", |_| Ok(None)).unwrap());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R009
+    #[test]
+    fn only_a_schema_over_its_bound_leaves_the_components_visible() {
+        let failed = |code: &str| PackProjectionState::Failed {
+            code: code.to_string(),
+            detail: None,
+        };
+        for code in SCHEMA_OVER_BOUND_CODES {
+            assert!(lacks_only_its_schema(&failed(code)), "{code}");
+        }
+        for code in [
+            "ONTOLOGY_INCONSISTENT",
+            "ONTOLOGY_INVALID",
+            "SHAPES_INVALID",
+            "ATTACH_PACK_SCHEMA_INVALID",
+            "ATTACH_PACK_SCHEMA_AMBIGUOUS",
+            "PROMPT_UNBOUND",
+            "ACCESS_DENIED",
+            "BODY_MISSING",
+            "PACK_PROJECTION_FAILED",
+            "PACK_PROJECTION_STORE_BUSY",
+            "PACK_PROJECTION_BLOB_UNAVAILABLE",
+            "PACK_PROJECTION_GRANT_FAILED",
+        ] {
+            assert!(!lacks_only_its_schema(&failed(code)), "{code}");
+        }
+        assert!(!lacks_only_its_schema(&PackProjectionState::Pending));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041.1

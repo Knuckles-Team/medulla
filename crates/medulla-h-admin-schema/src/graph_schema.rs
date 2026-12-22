@@ -737,7 +737,8 @@ fn with_object_model_shapes(
     body.push_str(compiled);
     if body.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES {
         return Err(format!(
-            "ATTACH_PACK_SCHEMA_TOO_LARGE: composed SHAPES projection exceeds {} bytes",
+            "ATTACH_PACK_SCHEMA_TOO_LARGE: composed SHAPES projection has {} bytes; maximum is {}",
+            body.len(),
             medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
         ));
     }
@@ -873,8 +874,9 @@ pub fn compose_pack_documents(
         previous_uri = Some(document.uri.as_str());
         if document.body.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES {
             return Err(format!(
-                "ATTACH_PACK_SCHEMA_TOO_LARGE: {kind} member '{}' exceeds {} bytes",
+                "ATTACH_PACK_SCHEMA_TOO_LARGE: {kind} member '{}' has {} bytes; maximum is {}",
                 document.uri,
+                document.body.len(),
                 medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             ));
         }
@@ -905,7 +907,8 @@ pub fn compose_pack_documents(
     body.push('\n');
     if body.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES {
         return Err(format!(
-            "ATTACH_PACK_SCHEMA_TOO_LARGE: composed {kind} projection exceeds {} bytes",
+            "ATTACH_PACK_SCHEMA_TOO_LARGE: composed {kind} projection has {} bytes; maximum is {}",
+            body.len(),
             medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
         ));
     }
