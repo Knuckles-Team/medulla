@@ -191,16 +191,11 @@ async fn stored_rows_are_the_same(
 }
 
 /// The first row that differs between two images, by kind and id and without its content. Rows
-/// that differ only in how the same value is encoded are equal.
+/// that differ only in how the same value is encoded are equal. The ledger is not compared: the
+/// stored one lags behind, and both bases use the one in memory.
 #[cfg(debug_assertions)]
 fn first_difference(stored: &GraphSnapshot, memory: &GraphSnapshot) -> Option<String> {
     use medulla_kernel::graph_delta::GraphRowDelta;
-    if stored.ledger != memory.ledger {
-        let (stored, memory) = (stored.ledger.len(), memory.ledger.len());
-        return Some(format!(
-            "the ledger, {stored} stored entries and {memory} in memory"
-        ));
-    }
     let differs = |delta: &GraphRowDelta| {
         !delta.operations().is_empty() || delta.schema_sources_update().is_some()
     };
@@ -285,6 +280,9 @@ mod tests {
         let row = |state: u8| serde_json::json!({"state": state});
         let stored = image(&[("a", row(1)), ("b", row(1))]);
         assert_eq!(first_difference(&stored, &stored.clone()), None);
+        let mut logged = stored.clone();
+        logged.ledger.push("only in memory".to_string());
+        assert_eq!(first_difference(&stored, &logged), None);
         let other = first_difference(&stored, &image(&[("a", row(1)), ("b", row(2))]));
         assert!(other.is_some_and(|text| text.contains("'b'")));
         let missing = first_difference(&stored, &image(&[("b", row(1))]));
