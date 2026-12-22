@@ -74,11 +74,12 @@ pub fn sql_read_snapshot(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<&GraphReadAuthority>,
 ) -> (Arc<medulla_graph_core::graph::GraphView>, u64) {
     #[cfg(feature = "result-cache")]
     {
         #[cfg(feature = "security")]
-        let (snap, version) = versioned_rls_snapshot(core, caller, rls);
+        let (snap, version) = versioned_rls_snapshot(core, caller, rls, authority);
         #[cfg(not(feature = "security"))]
         let (snap, version) = core.analysis_snapshot_versioned();
         (snap, version)
@@ -91,6 +92,8 @@ pub fn sql_read_snapshot(
             caller,
             #[cfg(feature = "security")]
             rls,
+            #[cfg(feature = "security")]
+            authority,
         );
         let version = core.version();
         (snap, version)
@@ -174,6 +177,8 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        Some(read_authority),
     );
     // MEDULLA-IDENTITY-R023.3 / R610.3: the served SQL read is narrowed to the verified
     // caller's tenant and visible knowledge units like every other entry point.
@@ -351,6 +356,8 @@ pub struct CacheSlot {
     pub hash: u128,
     pub dep: Option<medulla_query_cache::dep_scope::DepSet>,
     pub version: u64,
+    /// How long that snapshot may be kept (`GraphView::kept_until_ms`).
+    pub until_ms: Option<u64>,
     /// The graph whose tenant owns the answer.
     pub tenant: String,
     /// When execution began: the answer's rebuild cost is the time since.
@@ -372,6 +379,7 @@ impl CacheSlot {
                         deps,
                         &core.dep_probe(),
                     ),
+                    until_ms: self.until_ms,
                 };
                 medulla_query_cache::result_cache::cache_dep_result(
                     core.result_cache(),
@@ -387,6 +395,7 @@ impl CacheSlot {
                 core.result_cache(),
                 self.hash,
                 self.version,
+                self.until_ms,
                 payload,
             ),
         }
@@ -406,33 +415,9 @@ pub fn served_cache_hash(
     let _ = ctx;
     legs.salt_cache_key(&mut payload);
     legs.salt_watermarks(&mut payload);
-    // MEDULLA-IDENTITY-R023.3: the read is narrowed to the verified request
-    // principal's visible units, and one agent may carry several principals, so
-    // the answer is keyed by that principal as well as by the carrying agent.
-    if let Some(authority) = ctx.read_authority {
-        payload.extend_from_slice(b"\0principal\0");
-        payload.extend_from_slice(authority.verified_principal().as_bytes());
-        // MEDULLA-TYPED-PACKS-R652.6: the view the answer was computed on is also
-        // narrowed by the caller's marking clearance — a node stamped `_markings`
-        // the caller does not hold is redacted from it — so two callers behind the
-        // one agent and principal key do not share an answer unless they hold the
-        // same `marking:` scopes.
-        if let Some(carrier) = authority.carrier() {
-            const MARKING_SCOPE: &str =
-                medulla_server_api_knob_config::read_scope::MARKING_SCOPE_PREFIX;
-            let mut held: Vec<&str> = carrier
-                .scopes()
-                .iter()
-                .filter_map(|scope| scope.strip_prefix(MARKING_SCOPE))
-                .collect();
-            held.sort_unstable();
-            payload.extend_from_slice(b"\0markings\0");
-            for marking in held {
-                payload.extend_from_slice(marking.as_bytes());
-                payload.push(0);
-            }
-        }
-    }
+    // MEDULLA-IDENTITY-R023.3, MEDULLA-TYPED-PACKS-R652.6: the read is narrowed to the verified
+    // request principal's visible units and by its marking clearance, and one agent may carry
+    // several principals, so the answer is keyed by both as well as by the carrying agent.
     rls_cache_hash(
         kind,
         &payload,
@@ -440,6 +425,8 @@ pub fn served_cache_hash(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     )
 }
 
@@ -609,7 +596,7 @@ pub async fn handle_unified_query(
         Ok(bytes) => bytes.map(|bytes| {
             let hash = served_cache_hash(ctx, "unified", bytes, &legs);
             let stamp = core.dep_probe().embedding_generation();
-            (hash, plan_dependency_set(&plan, stamp))
+            (hash, served_dependency_set(&plan, stamp))
         }),
         Err(error) => return Ok(Response::err(req_id, error)),
     };
@@ -625,9 +612,13 @@ pub async fn handle_unified_query(
         ctx.caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     #[cfg(not(feature = "result-cache"))]
     let _ = version;
+    #[cfg(feature = "result-cache")]
+    let until_ms = snap.kept_until_ms;
     // CONCEPT:MEDULLA-KG.query.served-vector-index-binding / served-text-index-binding — push the
     // vector kNN AND lexical legs down into the LIVE persistent indexes instead
     // of cloning/rebuilding them per request, via the shared off-lock runner.
@@ -707,6 +698,7 @@ pub async fn handle_unified_query(
             hash,
             dep,
             version,
+            until_ms,
             tenant: ctx.graph_name.to_string(),
             started,
         }),

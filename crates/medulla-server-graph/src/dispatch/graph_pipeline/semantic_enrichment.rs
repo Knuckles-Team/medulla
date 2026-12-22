@@ -51,7 +51,7 @@ mod imp {
     fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
         ctx.read_authority
             .as_ref()
-            .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
+            .is_none_or(|authority| authority.row_readable(ctx.core, node_id))
     }
 
     /// The visible node's properties as a JSON value, when it exists.

@@ -29,6 +29,8 @@ pub(super) struct DepEntry {
     /// overlaps this set (or floors the clock past `computed_at`).
     pub(super) deps: DepSet,
     pub(super) tick: u64,
+    /// The millisecond from which time alone makes the answer wrong.
+    pub(super) until_ms: Option<u64>,
 }
 
 /// Storage for the dependency-scoped namespace and its LRU index.
@@ -116,7 +118,8 @@ impl ResultCache {
         let (present, valid, old_tick) = match inner.dependency.map.get(&key) {
             Some(entry) => (
                 true,
-                probe.is_valid(&entry.deps, entry.computed_at),
+                probe.is_valid(&entry.deps, entry.computed_at)
+                    && !crate::time_is_up(entry.until_ms),
                 entry.tick,
             ),
             None => (false, false, 0),
@@ -140,7 +143,8 @@ impl ResultCache {
             tracing::debug!(
                 target: "medulla::dep_cache",
                 query_hash,
-                "dependency-scoped hit evicted: a dependency was written since it was computed"
+                "dependency-scoped hit evicted: a dependency was written since it was computed, or its \
+                 time is up"
             );
             self.maybe_log_rate();
             return None;
@@ -234,6 +238,19 @@ impl ResultCache {
         deps: DepSet,
         bytes: Vec<u8>,
     ) {
+        self.put_dep_until(query_hash, actor_scope_hash, computed_at, deps, None, bytes);
+    }
+
+    /// [`Self::put_dep`] for a result that time alone makes wrong from `until_ms` on.
+    pub fn put_dep_until(
+        &self,
+        query_hash: u128,
+        actor_scope_hash: u64,
+        computed_at: u64,
+        deps: DepSet,
+        until_ms: Option<u64>,
+        bytes: Vec<u8>,
+    ) {
         if self.cap == 0 {
             return;
         }
@@ -260,6 +277,7 @@ impl ResultCache {
                 computed_at,
                 deps,
                 tick: now,
+                until_ms,
             },
         );
         inner.dependency.recency.insert(now, key);

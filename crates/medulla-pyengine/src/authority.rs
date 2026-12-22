@@ -245,7 +245,16 @@ impl EmbeddedAuthority {
                 schema: false,
             },
         };
-        self.isolation.can_see_row(agent_id, &vis)
+        // An embedded caller names an identity and no scope, so it holds no marking
+        // (MEDULLA-IDENTITY-R944).
+        let withheld = blob.is_some_and(|bytes| {
+            medulla_graph_core::row_markings::withheld_by_markings(
+                bytes,
+                &std::collections::BTreeSet::new(),
+            )
+            .is_some()
+        });
+        !withheld && self.isolation.can_see_row(agent_id, &vis)
     }
 
     /// Without the `security` feature there is no RBAC/RLS evaluator compiled

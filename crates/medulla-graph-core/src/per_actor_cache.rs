@@ -21,8 +21,17 @@ use parking_lot::Mutex;
 /// existed — never worse.
 pub(crate) const CAPACITY: usize = 64;
 
+/// One kept result.
+struct Kept<T> {
+    /// The graph version it was built at.
+    version: u64,
+    /// The millisecond from which time alone makes it wrong; `None` when time does not.
+    until_ms: Option<u64>,
+    value: Arc<T>,
+}
+
 struct Inner<T> {
-    entries: HashMap<String, (u64, Arc<T>)>,
+    entries: HashMap<String, Kept<T>>,
     // Recency order, oldest at the front. `HashMap` iteration order is not defined, so
     // eviction order is tracked explicitly here rather than relied on from the map.
     order: VecDeque<String>,
@@ -88,7 +97,8 @@ impl<T> std::fmt::Debug for PerActorCache<T> {
 }
 
 impl<T> PerActorCache<T> {
-    /// Fresh hit only: `None` on a cold miss OR a stale (version-mismatched) entry.
+    /// Fresh hit only: `None` on a cold miss, a stale (version-mismatched) entry, OR one whose
+    /// time is up.
     ///
     /// A stale entry is left in place (not evicted here) — it is cheap to hold until the
     /// next `put` for that actor overwrites it, and evicting eagerly would need the same
@@ -98,7 +108,12 @@ impl<T> PerActorCache<T> {
     pub(crate) fn get(&self, actor: &str, current_version: u64) -> Option<Arc<T>> {
         let mut inner = self.0.lock();
         let hit = match inner.entries.get(actor) {
-            Some((version, cached)) if *version == current_version => Some(cached.clone()),
+            Some(kept)
+                if kept.version == current_version
+                    && !medulla_query_cache::time_is_up(kept.until_ms) =>
+            {
+                Some(kept.value.clone())
+            }
             _ => None,
         };
         if hit.is_some() {
@@ -124,7 +139,14 @@ impl<T> PerActorCache<T> {
     /// simply re-triggers a fresh, now-current build). Checked and written under the SAME
     /// lock `invalidate_all` takes, so there is no window between the check and the store
     /// where a concurrent invalidation could sneak in.
-    pub(crate) fn put(&self, actor: String, version: u64, generation: u64, value: Arc<T>) {
+    pub(crate) fn put(
+        &self,
+        actor: String,
+        version: u64,
+        generation: u64,
+        until_ms: Option<u64>,
+        value: Arc<T>,
+    ) {
         let mut inner = self.0.lock();
         if generation != inner.generation {
             return;
@@ -135,7 +157,14 @@ impl<T> PerActorCache<T> {
             }
         }
         inner.touch(&actor);
-        inner.entries.insert(actor, (version, value));
+        inner.entries.insert(
+            actor,
+            Kept {
+                version,
+                until_ms,
+                value,
+            },
+        );
     }
 
     /// Advance the generation and drop every cached entry (U-142/U-143/U-145, BUG-130).

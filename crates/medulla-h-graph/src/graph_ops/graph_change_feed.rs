@@ -207,12 +207,24 @@ pub(super) fn open_snapshot(
     }
 }
 
-/// Whether the caller may see the change: one of its images passes the same
-/// row-level predicate every other read applies. Reserved topic markers carry
-/// no image and are not graph changes.
-fn visible_to(authority: &GraphReadAuthority, event: &CdcEvent) -> bool {
-    (event.had_before && authority.can_see_blob(&event.before))
-        || (event.had_after && authority.can_see_blob(&event.after))
+/// The change as the caller may read it, `None` when it sees neither image: each image is
+/// judged by the one answer every other read takes (MEDULLA-IDENTITY-R944). Reserved topic
+/// markers carry no image and are not graph changes.
+fn readable_event(authority: &GraphReadAuthority, event: &CdcEvent) -> Option<CdcEvent> {
+    let target = (!event.target_id.is_empty()).then_some(event.target_id.as_str());
+    let read = |had: bool, image: &[u8]| {
+        had.then(|| authority.readable_feed_image(&event.node_id, target, image))
+            .flatten()
+    };
+    let before = read(event.had_before, &event.before);
+    let after = read(event.had_after, &event.after);
+    (before.is_some() || after.is_some()).then(|| CdcEvent {
+        had_before: before.is_some(),
+        before: before.unwrap_or_default(),
+        had_after: after.is_some(),
+        after: after.unwrap_or_default(),
+        ..event.clone()
+    })
 }
 
 fn edge_id(event: &CdcEvent) -> String {
@@ -351,15 +363,15 @@ pub(super) fn read_changes(
     let mut events = Vec::new();
     for event in &read.events {
         next = event.seq + 1;
-        let permitted = if is_row_event(event) {
-            table.is_none_or(|wanted| wanted == event.table) && row_access(&event.table)
+        let readable = if is_row_event(event) {
+            (table.is_none_or(|wanted| wanted == event.table) && row_access(&event.table))
+                .then(|| event.clone())
+        } else if table.is_none() {
+            readable_event(authority, event)
         } else {
-            table.is_none() && visible_to(authority, event)
+            None
         };
-        if !permitted {
-            continue;
-        }
-        let Some(change) = change_of(event) else {
+        let Some(change) = readable.as_ref().and_then(change_of) else {
             continue;
         };
         events.push(GraphChangeEvent {

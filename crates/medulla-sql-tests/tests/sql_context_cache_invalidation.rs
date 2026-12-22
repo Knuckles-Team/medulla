@@ -886,3 +886,42 @@ fn fixture_envelope(
     )
     .unwrap()
 }
+
+/// The same caller with other rights, another tenant or marking (all in the reader key of the
+/// view), or another end of the time, never gets the context made before.
+// spec: MEDULLA-IDENTITY-R943
+#[test]
+fn a_context_is_reused_only_for_the_same_reader_key_and_time() {
+    let core = graph();
+    let (store, _p) = TableStore::open_temp().unwrap();
+    let cache = SqlContextCache::new();
+    let version = core.version();
+    let readers = [
+        ("rights-1", None),
+        ("rights-2", None),
+        ("rights-1", Some(7)),
+    ];
+    for (asked, (reader, until)) in readers.into_iter().enumerate() {
+        let mut view = core.analysis_snapshot();
+        view.reader = reader.to_string();
+        view.kept_until_ms = until;
+        for repeat in 0..2 {
+            exec_sql_typed_with_tables_cached_cancellable(
+                &view,
+                version,
+                version,
+                TENANT,
+                GRAPH,
+                "caller-x",
+                &store,
+                &cache,
+                "SELECT id FROM nodes",
+                &CancellationToken::new(),
+            )
+            .unwrap();
+            let done = asked as u64 + 1;
+            assert_eq!(cache.stats(), (asked as u64 + repeat, done));
+            assert_eq!(cache.node_stats(), (0, done));
+        }
+    }
+}

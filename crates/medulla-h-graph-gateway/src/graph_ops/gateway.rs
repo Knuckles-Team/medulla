@@ -107,6 +107,7 @@ pub async fn try_handle_gateway(
         tenant_scope,
         state.read().await.local_anonymous,
         core,
+        read_authority,
         method,
     ) {
         Ok(method) => method,

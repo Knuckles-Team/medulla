@@ -57,6 +57,7 @@ fn admin_then_refresh(layer: &mut IsolationLayer, op: IdentityOp) {
 /// Alice has no tenant access, and membership issuance cannot restore it.
 fn assert_tenant_closed(layer: &mut IsolationLayer) {
     assert!(!tenant_access(layer));
+    assert!(!layer.holds_tenant_role("usr:alice"));
     assert!(issue_membership(layer, "usr:alice", "tenant:homelab").is_err());
 }
 
@@ -76,7 +77,9 @@ fn saved_principal(layer: &IsolationLayer, principal: &str) -> (RbacPolicy, Agen
 #[test]
 fn managed_tenant_binding_survives_projection_and_is_in_the_saved_store() {
     let mut layer = seeded();
+    assert!(!layer.holds_tenant_role("usr:alice"));
     provision(&mut layer);
+    assert!(layer.holds_tenant_role("usr:alice"));
     assert!(tenant_access(&layer));
     refresh(&mut layer);
     assert!(tenant_access(&layer));

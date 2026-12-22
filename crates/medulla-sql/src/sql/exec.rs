@@ -567,13 +567,10 @@ struct SqlContextEpoch {
     /// graph/catalog epoch — omitting this field would let one agent's
     /// row-filtered `nodes` table leak to a different agent through a shared cache
     /// entry. Mirrors `medulla_h_query::query::rls_cache_hash`'s identical
-    /// `caller`-salting discipline for the served `UnifiedQuery` result cache (the
-    /// one KNOWN, already-accepted residual gap that discipline carries — and this
-    /// cache inherits unchanged, not newly — is a caller's EFFECTIVE visibility
-    /// changing via `RegisterIdentity`/`RbacAdmin` with NO graph or catalog write in
-    /// between; there is no existing isolation-policy epoch counter to close it, and
-    /// this module cannot see `IsolationLayer` at all — see the crate-level report
-    /// for the full accounting).
+    /// salting discipline for the served `UnifiedQuery` result cache. The key is the caller's name
+    /// joined with what the view says about its reader (`GraphView::owned_name`: the rights, the
+    /// tenant and the markings it was narrowed by, and the time until which it may be kept), so a
+    /// change of any of them without a graph or catalog write misses (MEDULLA-IDENTITY-R943).
     ///
     /// CONCEPT:MEDULLA-KG.sharding.row-level-security, P10/W1.7-C — investigated narrowing this to a coarser
     /// RLS-equivalence-CLASS (same visible-row-set ⇒ same class) so N distinct
@@ -601,7 +598,7 @@ struct SqlContextEpoch {
     /// catalog layer. Both are real, multi-file architectural changes — the RLS/
     /// cache-architecture refactor this field's narrowing is deferred to, not
     /// something this task ships a partial/cosmetic version of. `caller` therefore
-    /// stays the raw, per-agent identity: the one key this crate can PROVE, from
+    /// stays the per-agent identity with its rights: the one key this crate can PROVE, from
     /// `IsolationLayer`'s own semantics, never lets two differently-visible callers
     /// share an entry (proof exercised by
     /// `tests/sql_context_cache_invalidation.rs`'s caller-identity + edges-specific
@@ -620,7 +617,7 @@ fn max_cached_contexts() -> usize {
         .unwrap_or(64)
 }
 
-/// `(caller, node_epoch)` — the key of the `nodes`-batch sub-cache (see
+/// `(reader, node_epoch)` — the key of the `nodes`-batch sub-cache (see
 /// `SqlContextCache::node_batches`).
 type NodeBatchKey = (String, u64);
 /// The cached `nodes` table: its schema + the O(V) inferred Arrow batch.
@@ -904,7 +901,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
         graph: graph.to_string(),
         graph_version,
         catalog_fingerprint: store.catalog_fingerprint()?,
-        caller: caller.to_string(),
+        caller: view.owned_name(caller),
     };
 
     // Same pre-plan SQL-text transforms `run_typed` applies, in the same order —

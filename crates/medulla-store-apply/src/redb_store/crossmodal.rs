@@ -218,7 +218,14 @@ pub(crate) fn apply_crossmodal_measurements(
     Ok(())
 }
 
-/// The blob-ref and vector projections of one graph member.
+/// The refusal of staged content whose node is missing when the transaction commits. It names the
+/// position and not the id: a node the caller cannot read answers as a missing one.
+fn names_no_node(kind: &str, position: usize) -> String {
+    format!("INVALID_ARGUMENT: staged {kind} {position} names a node that does not exist")
+}
+
+/// The blob-ref and vector projections of one graph member. Content is only ever written to a
+/// node the graph holds after the graph rows of the same transaction are applied.
 ///
 /// Each modality opens the graph tables it needs and lets them fall out of
 /// scope again, so the phase that follows -- the lane-link validation, which
@@ -237,13 +244,22 @@ pub(crate) fn apply_crossmodal_blob_and_vector_rows(
         let native_work_items =
             member.open_scoped_table(work_item_capability::NATIVE_WORK_ITEMS)?;
         let records = write.record_writes(graph);
-        for (node_id, _) in blob_refs {
+        for (position, (node_id, _)) in blob_refs.iter().enumerate() {
             // A blob reference is a property of the node it is written on.
-            sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))?;
+            if !sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))? {
+                return Err(names_no_node("blob reference", position));
+            }
         }
         apply_crossmodal_blob_refs(graph, blob_refs, &mut nodes, &native_work_items, crypto)?;
     }
     if !vectors.is_empty() {
+        let nodes = member.open_scoped_table(NODES)?;
+        for (position, (node_id, _)) in vectors.iter().enumerate() {
+            if nodes.get((graph, node_id.as_str()))?.is_none() {
+                return Err(names_no_node("vector", position));
+            }
+        }
+        drop(nodes);
         let mut semantic = member.open_scoped_table(SEMANTIC)?;
         apply_crossmodal_vectors(graph, vectors, &mut semantic, crypto)?;
     }

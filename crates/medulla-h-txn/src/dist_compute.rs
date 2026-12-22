@@ -224,7 +224,7 @@ pub async fn try_handle(
     };
     #[cfg(feature = "matview")]
     let method = {
-        let admitted = admit_plan_matview_under_rls(method, req_id, read_authority);
+        let admitted = admit_plan_matview_under_rls(state, method, req_id, read_authority).await;
         let Ok(method) = admitted else {
             return Ok(*admitted.err().unwrap());
         };
@@ -277,24 +277,32 @@ pub async fn try_handle(
 /// Admit `method` for dispatch, or reject it as an explicit response when it is a
 /// plan-backed matview method and the caller is subject to row-level security
 /// (those views are unscoped, so they cannot honor a caller-active
-/// row-level-security policy; a `System` caller sees every row, so the
-/// unscoped result is safe for it and the methods are admitted).
+/// row-level-security policy). A `System` caller is admitted while it holds every marking
+/// of the view's graph, since it then reads every row (MEDULLA-IDENTITY-R944).
 #[cfg(feature = "matview")]
-fn admit_plan_matview_under_rls(
+async fn admit_plan_matview_under_rls(
+    state: &Arc<RwLock<ServerState>>,
     method: Method,
     req_id: u64,
     read_authority: Option<&GraphReadAuthority>,
 ) -> Result<Method, Box<Response>> {
-    let is_plan_matview_method = matches!(
-        &method,
-        Method::PlanMatViewDefine { .. }
-            | Method::PlanMatViewGet { .. }
-            | Method::PlanMatViewRefresh { .. }
-            | Method::PlanMatViewDrop { .. }
-    );
-    if is_plan_matview_method
-        && read_authority.is_some_and(GraphReadAuthority::row_level_security_active)
-    {
+    let graph = match &method {
+        Method::PlanMatViewDefine { graph, .. } => Some(graph.clone()),
+        Method::PlanMatViewGet { name } | Method::PlanMatViewRefresh { name } => {
+            matview::manager().get(name).map(|view| view.graph)
+        }
+        Method::PlanMatViewDrop { .. } => None,
+        _ => return Ok(method),
+    };
+    let core = match (read_authority, graph) {
+        (Some(_), Some(graph)) => resolve_core(state, &graph).await,
+        _ => None,
+    };
+    let scoped = read_authority.is_some_and(|authority| {
+        authority.row_level_security_active()
+            || core.is_some_and(|core| authority.lacks_a_marking_of(&core))
+    });
+    if scoped {
         return Err(Box::new(Response::err(
             req_id,
             "unscoped plan materialized views are unavailable under active RLS",

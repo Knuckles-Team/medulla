@@ -516,6 +516,7 @@ fn run_compile(
         bundle,
         #[cfg(feature = "result-cache")]
         cacheable,
+        #[cfg(feature = "result-cache")]
     })
 }
 
@@ -706,6 +707,8 @@ pub(crate) async fn handle_context_compile(
             ctx.caller,
             #[cfg(feature = "security")]
             ctx.rls,
+            #[cfg(feature = "security")]
+            ctx.read_authority,
         ),
         None,
     ));
@@ -715,6 +718,8 @@ pub(crate) async fn handle_context_compile(
     {
         return response;
     }
+    #[cfg(feature = "result-cache")]
+    let until_ms = ctx.core.kept_until_ms;
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
 
@@ -758,6 +763,7 @@ pub(crate) async fn handle_context_compile(
                         hash,
                         dep,
                         version: revision,
+                        until_ms,
                         tenant,
                         started,
                     }),

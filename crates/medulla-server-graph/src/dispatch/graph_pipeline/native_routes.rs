@@ -941,13 +941,25 @@ async fn apply_source_batch(
         Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
     };
     let envelope = prepared.envelope.clone();
-    let response = match held {
-        Some(held) => {
-            crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope)
-                .await
-        }
-        None => crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await,
-    };
+    // A source writes the records it owns also where it marked them itself
+    // (MEDULLA-IDENTITY-R944). The writes are judged in this task.
+    let response = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
+        medulla_kernel::kernel::dispatch_support::MarkedRowWork::SourceSync,
+        async {
+            match held {
+                Some(held) => {
+                    crate::dispatch::change_envelope::apply_lowered_change_envelope(
+                        ctx, held, envelope,
+                    )
+                    .await
+                }
+                None => {
+                    crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await
+                }
+            }
+        },
+    )
+    .await;
     // A writer that lost the stream to a concurrent batch is owed
     // STALE_CONTENT_VERSION, not the kernel's bare WRITE_CONFLICT.
     let response = match (response.refusal_text(), ctx.persistence.as_ref()) {

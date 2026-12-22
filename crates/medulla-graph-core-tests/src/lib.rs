@@ -15,4 +15,6 @@ mod graph_concurrency_tests;
 mod graph_tests;
 mod index_tests;
 mod sealed_record_tests;
+#[cfg(feature = "security")]
+mod source_access_tests;
 mod test_threads;

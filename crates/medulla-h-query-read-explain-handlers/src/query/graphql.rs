@@ -347,6 +347,8 @@ pub async fn handle_graphql(
             caller,
             #[cfg(feature = "security")]
             rls,
+            #[cfg(feature = "security")]
+            read_authority,
         );
         // perf/row-visibility-index (B-sweep): probe the whole-RESULT
         // cache FIRST via a cheap `core.version()` read — no snapshot at
@@ -361,7 +363,7 @@ pub async fn handle_graphql(
             ));
         }
         #[cfg(feature = "security")]
-        let (snap, version) = versioned_rls_snapshot(&core, caller, rls);
+        let (snap, version) = versioned_rls_snapshot(&core, caller, rls, ctx.read_authority);
         #[cfg(not(feature = "security"))]
         let (snap, version) = core.analysis_snapshot_versioned();
         (snap, version, hash)
@@ -373,6 +375,8 @@ pub async fn handle_graphql(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // MEDULLA-IDENTITY-R727.1: the GraphQL read path is narrowed through the same read
     // chokepoint the served SQL read takes — RLS hides the rows the caller's row rule
@@ -384,6 +388,8 @@ pub async fn handle_graphql(
     // cached bytes were computed under this same narrowing on the miss that produced
     // them, and the cache key folds in the caller's own RLS context.
     let read_scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
+    #[cfg(feature = "result-cache")]
+    let until_ms = snap.kept_until_ms;
     #[cfg(feature = "result-cache")]
     let snapshot_revision = version;
     #[cfg(not(feature = "result-cache"))]
@@ -408,6 +414,7 @@ pub async fn handle_graphql(
                     core.result_cache(),
                     hash,
                     version,
+                    until_ms,
                     &payload,
                 );
                 Response::ok(req_id, payload)

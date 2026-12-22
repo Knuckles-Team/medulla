@@ -6,6 +6,7 @@ covers a new way to write as soon as its entry exists.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import uuid
@@ -107,6 +108,28 @@ class RefusedInAnswer(Exception):
     """A refusal that an operation on several graphs reports in its answer."""
 
 
+def send(client: SyncMedullaClient, method: str, params: dict[str, Any]) -> Any:
+    """Send one engine method that has no short form in the client."""
+    call = client._client._send(method, params)
+    return asyncio.run_coroutine_threadsafe(call, client._loop).result(timeout=60)
+
+
+def _served_batch(client: SyncMedullaClient, op: str, **fields: Any) -> object:
+    """One `Batch` of the engine: a harmless read, then the operation."""
+    first = {"op": "GetNodeProperties", "node_id": f"none-{uuid.uuid4().hex}"}
+    return send(client, "Batch", {"operations": [first, {"op": op, **fields}]})
+
+
+CHANGED = msgpack.packb({"text": "changed"})
+POSE = msgpack.packb(
+    {
+        "translation": {"x": 1.0, "y": 0.0, "z": 0.0},
+        "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0},
+        "scale": {"x": 1.0, "y": 1.0, "z": 1.0},
+    }
+)
+
+
 def _match(t: Target) -> str:
     return f"MATCH (n:{t.label} {{{t.field}: '{t.key}'}})"
 
@@ -191,6 +214,12 @@ ADDS_TO_A_ROW = frozenset(
 #: Creates that leave a stored row as it is.
 CREATES_ONLY: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "node-create-if-absent": lambda c, t: c.nodes.create_if_absent(t.node, t.row()),
+    "served-batch-create": lambda c, t: _served_batch(
+        c,
+        "CreateNodeIfAbsent",
+        node_id=t.node,
+        properties_msgpack=msgpack.packb(t.row()),
+    ),
 }
 
 #: Writes that change a stored row and do nothing to an absent one.
@@ -210,6 +239,22 @@ CHANGES: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
         c,
         t,
         lambda txn, tid: txn.cas(tid, t.node, {}, {"text": "changed"}, graph=t.graph),
+    ),
+    "served-batch-cas": lambda c, t: _served_batch(
+        c,
+        "CompareAndSetNodeFields",
+        node_id=t.node,
+        conditions_msgpack=msgpack.packb({}),
+        updates_msgpack=CHANGED,
+    ),
+    "served-batch-reinforce": lambda c, t: _served_batch(
+        c, "Reinforce", node_id=t.node, now_ms=5, weight=3.0
+    ),
+    "reinforce": lambda c, t: send(
+        c, "Reinforce", {"node_id": t.node, "now_ms": 5, "weight": 3.0}
+    ),
+    "set-pose": lambda c, t: send(
+        c, "SetPose", {"node_id": t.node, "pose_msgpack": POSE}
     ),
     "cypher-set": lambda c, t: c.query.cypher_write(
         f"{_match(t)} SET n.text = 'changed'"
@@ -249,6 +294,9 @@ REMOVALS: dict[str, Callable[[SyncMedullaClient, Target], object]] = {
     "envelope-remove": lambda c, t: _envelope(c, t, "RemoveNode", {"node_id": t.node}),
     "transaction-remove": lambda c, t: _transaction(
         c, t, lambda txn, tid: txn.remove_node(tid, t.node, graph=t.graph)
+    ),
+    "evict-below": lambda c, t: send(
+        c, "EvictBelow", {"ids": [t.node], "threshold": 1e9, "delete": True}
     ),
     "cypher-delete": lambda c, t: c.query.cypher_write(f"{_match(t)} DELETE n"),
     "cypher-detach-delete": lambda c, t: c.query.cypher_write(

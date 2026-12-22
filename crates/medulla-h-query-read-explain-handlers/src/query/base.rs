@@ -116,10 +116,16 @@ pub fn cache_and_respond(
     core: &Arc<GraphCore>,
     req_id: u64,
     hash: u128,
-    version: u64,
+    (version, until_ms): (u64, Option<u64>),
     payload: ResultPayload,
 ) -> Response {
-    medulla_query_cache::result_cache::cache_result(core.result_cache(), hash, version, &payload);
+    medulla_query_cache::result_cache::cache_result(
+        core.result_cache(),
+        hash,
+        version,
+        until_ms,
+        &payload,
+    );
     Response::ok(req_id, payload)
 }
 

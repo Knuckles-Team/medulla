@@ -44,15 +44,20 @@ pub fn access_clock_ms() -> u64 {
         })
 }
 
-/// The source-group member sets of one view, built once per filtering pass.
 /// The dataset node ids one principal owns or stewards in one view, built once per filtering
 /// pass (MEDULLA-TYPED-PACKS-R805.3).
 #[cfg(feature = "security")]
 pub(crate) type StewardMemo = std::cell::OnceCell<std::collections::BTreeSet<String>>;
 
+/// What one filtering pass over the source records of a view remembers.
 #[cfg(feature = "security")]
-pub(crate) type SourceGroupMemo =
-    std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>;
+#[derive(Default)]
+pub(crate) struct SourceGroupMemo {
+    /// The source-group member sets, built once.
+    groups: std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>,
+    /// The first millisecond at which time alone closes a record the pass admitted.
+    pub(crate) ends_at_ms: std::cell::Cell<Option<u64>>,
+}
 
 /// The one source access decision (MEDULLA-IDENTITY-R706), shared by the layer's own
 /// filter and the policy lease's mirror of it. `None` when the node is not a governed
@@ -80,21 +85,37 @@ pub(crate) fn source_gate(
     if is_system {
         return Some(true);
     }
-    Some(
-        rls::source_access_verdict(
-            &access,
-            agent_id,
-            roles,
-            &mut || {
-                groups
-                    .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view)))
-                    .clone()
-            },
-            access_clock_ms(),
-            rls::source_acl_stale_after_s(),
-        )
-        .allows(),
+    let stale_after_s = rls::source_acl_stale_after_s();
+    let allowed = rls::source_access_verdict(
+        &access,
+        agent_id,
+        roles,
+        &mut || {
+            groups
+                .groups
+                .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view)))
+                .clone()
+        },
+        access_clock_ms(),
+        stale_after_s,
     )
+    .allows();
+    if allowed {
+        let ends = [
+            groups.ends_at_ms.get(),
+            rls::access_ends_at_ms(&access, stale_after_s),
+        ];
+        groups.ends_at_ms.set(ends.into_iter().flatten().min());
+    }
+    Some(allowed)
+}
+
+/// The identity store's id of a role an identity carries in either naming: the store role id
+/// itself, or its RBAC projection under the identity crate's RBAC role prefix. A person of the
+/// directory carries the projection, so every comparison of a role with a store id reads this.
+pub(crate) fn store_role_id(role: &str) -> &str {
+    role.strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
+        .unwrap_or(role)
 }
 
 impl IsolationLayer {
@@ -154,10 +175,9 @@ impl IsolationLayer {
     /// above reads, so an identity the chokepoint does not know holds no role here either.
     pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
         let holds = |identity: &AgentIdentity| {
-            identity
-                .roles
-                .iter()
-                .any(|role| medulla_identity_core_types_store::store::is_tenant_role(role))
+            identity.roles.iter().any(|role| {
+                medulla_identity_core_types_store::store::is_tenant_role(store_role_id(role))
+            })
         };
         #[cfg(feature = "security")]
         {
@@ -242,9 +262,7 @@ impl IsolationLayer {
         };
         let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
         identity.roles.iter().any(|role| {
-            let role = role
-                .strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
-                .unwrap_or(role);
+            let role = store_role_id(role);
             role == role_id
                 || medulla_identity_core_types_store::store::tenant_of_role(role).is_some_and(
                     |tenant| medulla_types::tenant_identity::same_tenant(tenant, owner),
@@ -344,6 +362,34 @@ impl IsolationLayer {
             .is_some_and(|identity| identity.role == AgentRole::System)
     }
 
+    /// The key under which anything this layer filtered for `agent_id` may be kept: the caller
+    /// and a digest of the rights the row rules read of it (its role with the agents it manages,
+    /// its teams and its roles). The digest comes from the layer that filters, and a layer does
+    /// not change once a request holds it, so a copy built during a change of rights is kept
+    /// under the rights it was built with (MEDULLA-IDENTITY-R943).
+    #[cfg(feature = "security")]
+    pub fn read_key(&self, agent_id: &str) -> String {
+        use sha2::Digest as _;
+        let rights = self.agents.get(agent_id).map(|identity| {
+            let sorted = |names: &[String]| {
+                let mut names = names.to_vec();
+                names.sort_unstable();
+                names.dedup();
+                names
+            };
+            let role = match &identity.role {
+                AgentRole::Manager { subordinates } => AgentRole::Manager {
+                    subordinates: sorted(subordinates),
+                },
+                other => other.clone(),
+            };
+            (role, sorted(&identity.teams), sorted(&identity.roles))
+        });
+        // The Debug form names every field, so two different sets of rights never read alike.
+        let digest = sha2::Sha256::digest(format!("{rights:?}").as_bytes());
+        format!("{agent_id}\u{1f}{}", hex::encode(digest))
+    }
+
     #[cfg(feature = "security")]
     pub fn can_see_row(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
         // MEDULLA-IDENTITY-R760.3: the engine maintenance principal sees no user row. Its
@@ -378,7 +424,7 @@ impl IsolationLayer {
             agent_id,
             view,
             id,
-            &std::cell::OnceCell::new(),
+            &SourceGroupMemo::default(),
             &std::cell::OnceCell::new(),
         )
     }
@@ -460,6 +506,47 @@ impl IsolationLayer {
         )
     }
 
+    /// Whether the caller sees one row held as a property blob, for a reader that has no view
+    /// of the graph: the decision [`Self::filter_view`] takes for the same row. `groups` and
+    /// `assignments` are asked only when the row needs them.
+    #[cfg(feature = "security")]
+    pub fn admits_row<I>(
+        &self,
+        agent_id: &str,
+        id: &str,
+        blob: &[u8],
+        is_schema: bool,
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+        assignments: impl FnOnce() -> I,
+    ) -> bool
+    where
+        I: IntoIterator<Item = Vec<u8>>,
+    {
+        if let Some(allowed) = self.source_gate_for_blob(agent_id, blob, groups) {
+            return allowed;
+        }
+        let mut visibility = row_visibility(blob);
+        visibility.schema = is_schema;
+        self.can_see_row(agent_id, &visibility) || {
+            let assignments: Vec<Vec<u8>> = assignments().into_iter().collect();
+            super::steward_rows::stewarded_assets(agent_id, assignments.iter().map(Vec::as_slice))
+                .contains(id)
+        }
+    }
+
+    /// Whether `agent_id` may read the content of a row held as a property blob by the row
+    /// rules, as a reader that holds the markings `held`.
+    #[cfg(feature = "security")]
+    pub fn reads_content(
+        &self,
+        agent_id: &str,
+        blob: &[u8],
+        held: &std::collections::BTreeSet<String>,
+    ) -> bool {
+        self.can_see_row(agent_id, &row_visibility(blob))
+            && medulla_graph_core::row_markings::withheld_by_markings(blob, held).is_none()
+    }
+
     /// The source access gate: a governed source record is visible only to a caller its
     /// access properties admit; group references expand through the view's `source_group`
     /// nodes. A System caller bypasses it, as it bypasses every row rule.
@@ -478,9 +565,23 @@ impl IsolationLayer {
         source_gate(agent_id, self.is_system(agent_id), roles, view, id, groups)
     }
 
+    /// Narrow `view` to what `agent_id` may see by the row rules, for a reader that holds no
+    /// marking: the content of a marked row is withheld (MEDULLA-IDENTITY-R944). A request reads
+    /// through its verified authority, which knows the markings it holds.
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
-        let groups = std::cell::OnceCell::new();
+        self.filter_view_holding(agent_id, view, &std::collections::BTreeSet::new());
+    }
+
+    /// [`Self::filter_view`] for a reader that holds the markings `held`.
+    #[cfg(feature = "security")]
+    pub fn filter_view_holding(
+        &self,
+        agent_id: &str,
+        view: &mut medulla_graph_core::graph::GraphView,
+        held: &std::collections::BTreeSet<String>,
+    ) {
+        let groups = SourceGroupMemo::default();
         let stewards = std::cell::OnceCell::new();
         let hidden: HashSet<String> = view
             .node_map
@@ -496,6 +597,12 @@ impl IsolationLayer {
         }
         view.edge_properties
             .retain(|(source, target), _| !hidden.contains(source) && !hidden.contains(target));
+        medulla_graph_core::row_markings::withhold_marked_rows(view, held);
+        view.reader = self.read_key(agent_id);
+        view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]
+            .into_iter()
+            .flatten()
+            .min();
     }
 
     pub fn has_admin_capability(&self, agent_id: &str) -> bool {

@@ -274,8 +274,9 @@ impl CarrierAuthority {
         let tenant = self.log_owner().0;
         let reach = (!isolation.is_system(&self.agent_id))
             .then(|| crate::read_scope::tenant_reach(complete, tenant));
+        let held = medulla_graph_core::rls::markings_of_scopes(self.scopes());
         move |view: &mut GraphView| {
-            isolation.filter_view(&self.agent_id, view);
+            isolation.filter_view_holding(&self.agent_id, view, &held);
             if let Some(reach) = reach.as_ref() {
                 let foreign = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
                 crate::read_scope::remove_nodes(view, &foreign);
@@ -566,6 +567,7 @@ impl GraphReadAuthority {
                     isolation: &self.isolation,
                     agent: &self.actor,
                     tenant: carrier.log_owner().0,
+                    scopes: carrier.scopes(),
                 })
         }
         #[cfg(not(feature = "security"))]
@@ -588,6 +590,13 @@ impl GraphReadAuthority {
             .into_iter()
             .filter(|id| !view.node_map.contains_key(id))
             .collect();
+        // A row whose markings the caller lacks stands in the view as a notice.
+        hidden.extend(
+            view.node_properties
+                .iter()
+                .filter(|(_, blob)| medulla_graph_core::rls::is_withheld(blob))
+                .map(|(id, _)| id.clone()),
+        );
         hidden.extend(crate::read_scope::withheld_rows(
             &view,
             &crate::read_scope::ReadCaller::from_authority(Some(self), graph_name),
@@ -610,7 +619,8 @@ impl GraphReadAuthority {
                     self.reach
                         .get_or_init(|| crate::read_scope::tenant_reach(view, tenant))
                 });
-            self.isolation.filter_view(&self.actor, view);
+            self.isolation
+                .filter_view_holding(&self.actor, view, &self.held_markings());
             // The engine's own System principal reads every tenant; any other reader sees
             // only its own tenant's rows and those its tenant tree reaches.
             if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
@@ -619,18 +629,62 @@ impl GraphReadAuthority {
                 crate::read_scope::remove_nodes(view, &hidden);
             }
         }
-        #[cfg(not(feature = "security"))]
-        let _ = view;
+        // MEDULLA-IDENTITY-R944: the markings are asked last, for every row that is left.
+        self.withhold_marked_rows(view);
+        #[cfg(feature = "security")]
+        {
+            view.reader = self.view_cache_key();
+        }
     }
 
-    /// The key a cached projection or filtered view is stored under: the actor and the tenant
-    /// it reads as, so two tenants never share one cached view.
+    /// Whether the caller sees the row at all: what [`Self::filter_view`] decides before it asks
+    /// for the markings, for one row and without a view.
+    pub(crate) fn row_admitted(&self, core: &GraphCore, id: &str, blob: &[u8]) -> bool {
+        #[cfg(feature = "security")]
+        {
+            self.isolation.admits_row(
+                &self.actor,
+                id,
+                blob,
+                core.is_schema_node(id),
+                &mut || {
+                    Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
+                        &core.analysis_snapshot(),
+                    ))
+                },
+                || crate::caller_rows::stored_assignments(core),
+            ) && self.tenant_admits_blob(blob)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            let _ = (core, id, blob);
+            true
+        }
+    }
+
+    /// The key a cached projection or filtered view is stored under. It takes everything
+    /// [`Self::filter_view`] decides by: the actor with its rights, the tenant it reads as and
+    /// the markings the request holds. A copy made under other rights, for another tenant or
+    /// with other markings is not read (MEDULLA-IDENTITY-R943).
     #[cfg(feature = "security")]
     pub fn view_cache_key(&self) -> String {
-        match self.carrier.as_ref() {
-            Some(carrier) => format!("{}\u{1f}{}", self.actor, carrier.tenant_scope()),
-            None => self.actor.clone(),
-        }
+        let markings: Vec<String> = self.held_markings().into_iter().collect();
+        format!(
+            "{}\u{1f}{}\u{1f}{}",
+            self.isolation.read_key(&self.actor),
+            self.carrier
+                .as_ref()
+                .map_or("", CarrierAuthority::tenant_scope),
+            markings.join("\0")
+        )
+    }
+
+    /// The key an answer computed for this reader is kept under. An answer is read from a view
+    /// narrowed further than the kept one, to the units and the metadata of the verified
+    /// principal, and one agent may carry several principals (MEDULLA-IDENTITY-R943).
+    #[cfg(feature = "security")]
+    pub fn answer_cache_key(&self) -> String {
+        format!("{}\0principal\0{}", self.view_cache_key(), self.principal)
     }
 
     /// perf/row-visibility-index (B-sweep) — the `FilteredViewCache`-aware
@@ -674,62 +728,89 @@ impl GraphReadAuthority {
         fresh
     }
 
-    /// Answer ONE node-membership question without materializing a projection.
-    ///
-    /// `project_core` builds a whole filtered `GraphCore`
-    /// (`O(V log V + E log E + V*d)`), which a point lookup does not need: a
-    /// `HasNode` used to pay the same cost as a full graph dump, and on a live
-    /// 56k-node graph that measured ~1.2s per call even WITH the projection cache
-    /// in front of it (the cache is keyed on `GraphCore::version()`, so an ingest
-    /// that interleaves reads and writes misses on essentially every read).
-    ///
-    /// Visibility is delegated to `IsolationLayer::can_see_node` — the SAME
-    /// function `filter_view` applies to every node — so this fast path cannot
-    /// drift from the bulk path it short-circuits. It is id-aware, which the
-    /// blob-only `can_see_node` below deliberately is not: a node present in the
-    /// topology with NO property blob must be judged `default_public` (what
-    /// `filter_view` does), and `row_visibility(&[])` is not that. `analysis_snapshot()` is the
-    /// cheap half of `build_projection` (it clones concurrent-map handles and the
-    /// `schema_node_ids` reverse index, not every node's property blob); the
-    /// expensive half is the sort + per-node clone into a second core, which is
-    /// exactly what this skips.
-    pub fn node_visible(&self, core: &GraphCore, node_id: &str) -> bool {
-        let view = core.analysis_snapshot();
-        // The presence check stays first under every feature set, but bound
-        // rather than early-returned: the 1.100 `needless_bool` extension reads
-        // the early-return-plus-cfg-tail pair as bool literals and suggests
-        // collapsing to the bare presence check, which would drop the security
-        // gate. The bound-and-chained form keeps both feature sets identical.
-        let present = view.node_map.contains_key(node_id);
+    /// Whether the row `node_id` is there for this caller, without building a projection: also a
+    /// row whose content the request may not read. An answer that gives or uses content asks
+    /// [`Self::row_readable`].
+    pub fn row_exists(&self, core: &GraphCore, node_id: &str) -> bool {
+        self.sight_of(core, node_id)
+            .is_some_and(|sight| sight != crate::row_sight::RowSight::Hidden)
+    }
+
+    /// Whether the caller may read the content of the row `node_id`, without building a
+    /// projection.
+    pub fn row_readable(&self, core: &GraphCore, node_id: &str) -> bool {
+        self.sight_of(core, node_id) == Some(crate::row_sight::RowSight::Full)
+    }
+
+    /// What the caller sees of the row `node_id`; `None` when the graph has none. A row without
+    /// properties holds no content and is judged as the bulk filter judges it.
+    fn sight_of(&self, core: &GraphCore, node_id: &str) -> Option<crate::row_sight::RowSight> {
+        if let Some(blob) = core.get_node_properties(node_id) {
+            return Some(self.row_sight(core, node_id, &blob));
+        }
+        core.has_node(node_id)
+            .then_some(crate::row_sight::RowSight::Full)
+    }
+
+    /// [`Self::readable_image`] against the graph this authority reads. Without an attached graph
+    /// the row can not be judged as it is now, and nothing is read.
+    pub fn readable_feed_image(
+        &self,
+        node_id: &str,
+        target: Option<&str>,
+        image: &[u8],
+    ) -> Option<Vec<u8>> {
         #[cfg(feature = "security")]
         {
-            present
-                && self.isolation.can_see_node(&self.actor, &view, node_id)
-                && view
-                    .node_properties
-                    .get(node_id)
-                    .is_none_or(|blob| self.tenant_admits_blob(blob))
+            self.source
+                .get()
+                .and_then(|core| self.readable_image(core, node_id, target, image))
         }
         #[cfg(not(feature = "security"))]
         {
-            present
+            let _ = (node_id, target);
+            Some(image.to_vec())
         }
     }
 
-    /// Evaluate one CDC before/after property blob with the exact graph-row RLS
-    /// predicate.  An absent image is not evidence of visibility; callers normally
-    /// authorize an event when either its before or after image is visible.
-    pub fn can_see_blob(&self, blob: &[u8]) -> bool {
-        #[cfg(feature = "security")]
-        {
-            self.isolation
-                .can_see_row(&self.actor, &medulla_graph_core::rls::row_visibility(blob))
+    /// What the caller reads of the stored image of a changed row, for a change feed. `target`
+    /// is the other end when the row is an edge. The image is judged by itself and by the row as
+    /// it is now, and the stricter answer holds: an image from before a marking was given holds
+    /// the content the marking protects.
+    pub fn readable_image(
+        &self,
+        core: &GraphCore,
+        node_id: &str,
+        target: Option<&str>,
+        image: &[u8],
+    ) -> Option<Vec<u8>> {
+        use crate::row_sight::{relation_only, RowSight};
+        let Some(target) = target else {
+            let now = self.sight_of(core, node_id).unwrap_or(RowSight::Full);
+            return match (self.row_sight(core, node_id, image), now) {
+                (RowSight::Hidden, _) | (_, RowSight::Hidden) => None,
+                (RowSight::IdOnly(withheld), _) | (_, RowSight::IdOnly(withheld)) => {
+                    Some(withheld.notice())
+                }
+                (RowSight::Full, RowSight::Full) => Some(image.to_vec()),
+            };
+        };
+        if !self.row_admitted(core, node_id, image) {
+            return None;
         }
-        #[cfg(not(feature = "security"))]
-        {
-            let _ = blob;
-            true
+        let ends = [node_id, target].map(|end| self.sight_of(core, end));
+        if ends.contains(&Some(RowSight::Hidden)) {
+            return None;
         }
+        let content = ends
+            .iter()
+            .all(|end| matches!(end, None | Some(RowSight::Full)))
+            && crate::row_sight::withheld_by_markings(image, &self.held_markings()).is_none();
+        Some(if content {
+            image.to_vec()
+        } else {
+            relation_only(image)
+        })
     }
 
     /// Return the original core when RLS is inactive, otherwise a detached,
@@ -797,7 +878,8 @@ impl GraphReadAuthority {
     }
 
     /// The single-row sibling of [`Self::filter_view`] (which `build_projection`
-    /// uses in bulk): may this authority's actor see `properties_msgpack`?
+    /// uses in bulk): may this authority's actor read the content of `properties_msgpack`? A row
+    /// whose markings the request lacks is not readable.
     ///
     /// `build_projection`'s RAM-only `analysis_snapshot()` can never discover a
     /// node `EvictLRU` fully evicted from the live topology (its id is gone from
@@ -818,7 +900,10 @@ impl GraphReadAuthority {
     pub fn can_see_node(&self, properties_msgpack: &[u8], is_schema: bool) -> bool {
         let mut vis = row_visibility(properties_msgpack);
         vis.schema = is_schema;
-        self.isolation.can_see_row(&self.actor, &vis) && self.tenant_admits_blob(properties_msgpack)
+        self.isolation.can_see_row(&self.actor, &vis)
+            && self.tenant_admits_blob(properties_msgpack)
+            && crate::row_sight::withheld_by_markings(properties_msgpack, &self.held_markings())
+                .is_none()
     }
 
     /// The source access gate of one row read by point (MEDULLA-IDENTITY-R706): a governed
@@ -915,7 +1000,8 @@ impl GraphReadAuthority {
     fn build_projection(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
         let mut view = core.analysis_snapshot();
         self.filter_view(&mut view);
-        let projected = GraphCore::new();
+        let mut projected = GraphCore::new();
+        projected.kept_until_ms = view.kept_until_ms;
 
         // Stable ordering makes serialized projections and adversarial tests
         // deterministic even though the source maps are concurrent hash maps.
@@ -972,7 +1058,18 @@ impl GraphReadAuthority {
             if source.is_unreadable() {
                 *target = source.clone();
             }
-            for node_id in node_ids.iter().filter(|_| !source.is_unreadable()) {
+            // The embedding of a row is its content: a row whose markings the request lacks has
+            // none here, so no neighbour and no score comes from it.
+            let held = self.held_markings();
+            let withheld = |id: &str| {
+                core.get_node_properties(id).is_some_and(|blob| {
+                    crate::row_sight::withheld_by_markings(&blob, &held).is_some()
+                })
+            };
+            for node_id in node_ids
+                .iter()
+                .filter(|id| !source.is_unreadable() && !withheld(id))
+            {
                 if let Some(embedding) = source.get_embedding(node_id) {
                     // `target` starts empty and every embedding copied here comes
                     // from the SAME already-valid, uniform-dimension `source`, so
@@ -1010,5 +1107,42 @@ mod memory_snapshot_owner_tests {
         assert_ne!(scope, memory_snapshot_owner_scope("tenant-b", "doc-1"));
         assert_ne!(scope, memory_snapshot_owner_scope("tenant-a", "doc-2"));
         assert!(scope.starts_with("memory-snapshot-owner:"));
+    }
+}
+
+#[cfg(all(test, feature = "security"))]
+mod reader_key_tests {
+    use super::*;
+
+    /// Two requests that differ in one part of the reader never meet under one key.
+    // spec: MEDULLA-IDENTITY-R943
+    #[test]
+    fn the_tenant_the_markings_and_the_principal_are_each_in_the_key() {
+        let isolation = IsolationLayer::new();
+        let key = |context: VerifiedRequestContext| {
+            let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
+            (authority.view_cache_key(), authority.answer_cache_key())
+        };
+        let scoped = VerifiedRequestContext::verified_for_test_with_scopes;
+        let plain = key(scoped("a", "tenant-a", &["marking:one"]));
+        assert_eq!(plain, key(scoped("a", "tenant-a", &["marking:one"])));
+        for other in [
+            scoped("a", "tenant-b", &["marking:one"]),
+            scoped("a", "tenant-a", &["marking:two"]),
+            scoped("a", "tenant-a", &[]),
+            scoped("b", "tenant-a", &["marking:one"]),
+        ] {
+            let other = key(other);
+            assert_ne!(plain.0, other.0);
+            assert_ne!(plain.1, other.1);
+        }
+        // The narrowing by principal comes after the kept view.
+        let own = key(VerifiedRequestContext::verified_for_test_as_principal(
+            "a",
+            "tenant-a",
+            &["marking:one"],
+        ));
+        assert_eq!(plain.0, own.0);
+        assert_ne!(plain.1, own.1);
     }
 }

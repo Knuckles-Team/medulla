@@ -95,6 +95,29 @@ impl GraphCore {
             .compare_and_set_fields_if(node_id, predicate, conditions, updates)
     }
 
+    /// The pending rows of `label` in the order a claim takes them: by `seq`, then by id.
+    pub fn pending_rows(&self, label: &str) -> Vec<String> {
+        let mut pending: Vec<(i64, String)> = self
+            .get_nodes_by_label(label, 0)
+            .into_iter()
+            .filter_map(|(id, blob)| {
+                let row = decode_property_value(&blob).ok()?;
+                let row = row.as_object()?;
+                (row.get("status")?.as_str()? == "pending").then(|| {
+                    let seq = row.get("seq").and_then(serde_json::Value::as_i64);
+                    (seq.unwrap_or(i64::MAX), id)
+                })
+            })
+            .collect();
+        pending.sort_unstable();
+        pending.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Keep the rows `ids` out of every later claim over this image.
+    pub fn withhold_from_claims(&self, ids: impl IntoIterator<Item = String>) {
+        self.unclaimable.write().extend(ids);
+    }
+
     /// Atomically claim the oldest pending node of `label` (CONCEPT:MEDULLA-KG.compute.atomically-claim-oldest-pending —
     /// native task queue). Scans `label`'s nodes (via the O(1) label index) for
     /// the smallest `seq` whose `status == "pending"`, then CAS-merges `updates`
@@ -110,26 +133,12 @@ impl GraphCore {
         label: &str,
         updates: &serde_json::Map<String, serde_json::Value>,
     ) -> Option<(String, serde_json::Value)> {
-        let rows = self.get_nodes_by_label(label, 0);
-        let mut best: Option<(String, i64)> = None;
-        for (id, blob) in &rows {
-            let Ok(v) = decode_property_value(blob) else {
-                continue;
-            };
-            let Some(obj) = v.as_object() else { continue };
-            if obj.get("status").and_then(|s| s.as_str()) != Some("pending") {
-                continue;
-            }
-            let seq = obj.get("seq").and_then(|s| s.as_i64()).unwrap_or(i64::MAX);
-            let better = match &best {
-                None => true,
-                Some((bid, bseq)) => seq < *bseq || (seq == *bseq && id < bid),
-            };
-            if better {
-                best = Some((id.clone(), seq));
-            }
-        }
-        let (id, _) = best?;
+        let id = {
+            let unclaimable = self.unclaimable.read();
+            self.pending_rows(label)
+                .into_iter()
+                .find(|id| !unclaimable.contains(id))?
+        };
         let mut conditions = serde_json::Map::new();
         conditions.insert(
             "status".to_string(),

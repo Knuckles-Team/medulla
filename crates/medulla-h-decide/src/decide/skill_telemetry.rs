@@ -381,8 +381,10 @@ mod served {
             let blob = self.core.get_node_properties(id)?;
             #[cfg(feature = "security")]
             {
-                let visibility = medulla_graph_core::rls::row_visibility(&blob);
-                if !self.isolation.can_see_row(&self.agent, &visibility) {
+                if !self
+                    .isolation
+                    .reads_content(&self.agent, &blob, &Default::default())
+                {
                     return None;
                 }
             }

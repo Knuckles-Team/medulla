@@ -62,16 +62,13 @@ pub struct RbacPolicy {
 /// Whether `role` is the tenant role of a tenant whose role `held` contains, in any stored form
 /// (MEDULLA-IDENTITY-R765.3). A Deny reads this, so it refuses every member the tenant role admits.
 fn names_a_held_tenant(held: &HashSet<String>, role: &str) -> bool {
-    fn store_id(name: &str) -> &str {
-        name.strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
-            .unwrap_or(name)
-    }
-    let denied = store_id(role);
+    use crate::isolation::store_role_id;
+    let denied = store_role_id(role);
     if !medulla_identity_core_types_store::store::is_tenant_role(denied) {
         return false;
     }
     held.iter()
-        .any(|name| is_one_tenant_role(store_id(name), denied))
+        .any(|name| is_one_tenant_role(store_role_id(name), denied))
 }
 
 /// Whether two tenant roles are the role of one tenant: the same id, the plain id and the digest

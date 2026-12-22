@@ -43,6 +43,8 @@ pub struct DepAdmission<'a> {
     pub rebuild_cost_ms: u64,
     /// The generation of each dependency the answer was built at.
     pub generations: Vec<GenerationRef>,
+    /// The millisecond from which time alone makes the answer wrong.
+    pub until_ms: Option<u64>,
 }
 
 /// The generation of every graph dimension of `deps` as `probe` sees it now. An

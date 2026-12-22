@@ -94,10 +94,10 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     // column edges of the core `read_authority.project_core` projected for the table's impact.
     "SchemaContext",
     // MEDULLA-CQ-XSRC-R008.4: `cross_source_question::items_of` keeps only the nodes
-    // `read_authority.node_visible` admits; the authority rows are schema sources, not rows.
+    // `read_authority.row_readable` admits; the authority rows are schema sources, not rows.
     "CrossSourceQuestion",
     // MEDULLA-CQ-XSRC-R011: `supply_chain_impact::impact_rows` keeps only the nodes
-    // `read_authority.node_visible` admits; the authority rows are schema sources, not rows.
+    // `read_authority.row_readable` admits; the authority rows are schema sources, not rows.
     "SupplyChainImpact",
     "ComputeSimilarityEdges",
     "ConnectedComponents",
@@ -127,14 +127,14 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "ReadGraphChanges",
     // MEDULLA-INGEST-WORKER-R001.1008: the handler reads declaration nodes only
     // through `CoreDeclarationView`, whose `visible` closure is
-    // `read_authority.node_visible` (graph_pipeline/data_prep.rs).
+    // `read_authority.row_readable` (graph_pipeline/data_prep.rs).
     "DataPrepDeclarationRead",
     // MEDULLA-INGEST-WORKER-R003.17.1: both handlers read their nodes only through
-    // `read_authority.node_visible` (graph_pipeline/source_reads.rs).
+    // `read_authority.row_readable` (graph_pipeline/source_reads.rs).
     "TranscriptRead",
     "QuarantineRead",
     // MEDULLA-INGEST-WORKER-R921.7: the handler reads claims, atoms and documents only through
-    // `read_authority.node_visible` (graph_pipeline/ontology_modelling.rs).
+    // `read_authority.row_readable` (graph_pipeline/ontology_modelling.rs).
     "ExplainFact",
     "DegreeCentrality",
     "DegreeCentralityAll",
@@ -283,7 +283,7 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "MemoryExport",
     "MemoryRecall",
     // MEDULLA-MEDIA-VOCAB-R001.101.7: both read the transcript head, revision and summary
-    // rows through `read_authority.node_visible`, so a row the reader cannot see reads as absent.
+    // rows through `read_authority.row_readable`, so a row the reader cannot see reads as absent.
     "MeetingTranscriptRead",
     "MeetingSummaryGet",
     "MineClassifyFit",
