@@ -5,3 +5,6 @@
 
 #[path = "object_reads.rs"]
 mod object_reads;
+
+#[path = "object_archive.rs"]
+mod object_archive;

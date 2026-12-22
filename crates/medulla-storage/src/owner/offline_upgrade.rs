@@ -468,7 +468,7 @@ pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
     let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let nodes = read
-        .open_table(crate::owner::graph_shard::NODES)
+        .open_table(medulla_storage_recovery::shard_tables::NODES)
         .map_err(|error| error.to_string())?;
     nodes
         .is_empty()
@@ -560,8 +560,3 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
     }
     out
 }
-
-pub mod capacity_lease_state;
-pub mod problems;
-pub mod reservation_tombstone;
-mod stored_rows;

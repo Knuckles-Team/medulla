@@ -1,8 +1,8 @@
 //! The read of every durable receipt of one closed store, for the check before an upgrade
 //! (MEDULLA-DURABLE-KERNEL-R070.1).
 
-use crate::owner::offline_upgrade::problems::Problems;
 use medulla_storage_recovery::codec::{decode_batch_record, decode_outbox_record};
+use medulla_storage_recovery::row_upgrade::problems::Problems;
 use medulla_storage_recovery::tables::{BATCHES, OUTBOX};
 use medulla_types::msgpack::{validate_single_value, MsgpackLimits};
 use redb::{ReadOnlyDatabase, ReadableDatabase, ReadableTable};

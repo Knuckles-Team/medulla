@@ -8,7 +8,9 @@
 
 use std::sync::{Arc, Weak};
 
-use medulla_storage::object::rows::{append_row_page, table_row_pages, RowBatch, BATCH_ROWS};
+use medulla_storage_recovery::object::rows::{
+    append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
+};
 use medulla_store::redb_store::commit_publish::{CommitPublisher, PublishedCommit};
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::DurableCrypto;

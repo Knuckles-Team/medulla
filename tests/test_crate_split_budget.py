@@ -2171,10 +2171,8 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
     The origin depends on the new crate and the edge only runs downward. The
     blocked pairs stayed with the storage authority: the kernel and the
     physical root/manifest (welded through lineage -> persisted_layout ->
-    offline_upgrade -> agent_library_upgrade), the registry/contract/
-    graph_shard cluster (cyclic), object/archive (cyclic with
-    recovery/archiver), object/rows (its sole blocker is the registry's
-    TableRows), and the recovery adopt/archiver/authority/backup/evidence/
+    offline_upgrade -> agent_library_upgrade), the registry/contract
+    cluster, and the recovery adopt/archiver/authority/backup/evidence/
     semantic_merge/validate family.
     """
     new = REPO / "crates" / "medulla-storage-recovery"
@@ -2201,6 +2199,11 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
         "object/commit.rs",
         "object/counting.rs",
         "object/fetch.rs",
+        "object/archive.rs",
+        "object/rows.rs",
+        "shard_tables.rs",
+        "row_upgrade/problems.rs",
+        "row_upgrade/reservation_tombstone.rs",
     ):
         assert (new / "src" / rel).exists(), rel
         assert not (origin / "src" / rel).exists(), rel
@@ -2208,8 +2211,6 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
         "kernel.rs",
         "capability.rs",
         "scoped.rs",
-        "object/archive.rs",
-        "object/rows.rs",
         "recovery/adopt.rs",
         "recovery/archiver.rs",
         "recovery/authority.rs",
@@ -2228,7 +2229,8 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
         assert not (new / "src" / rel).exists(), rel
     assert (new / "tests" / "object_reads.rs").exists()
     assert not (origin / "tests" / "object_reads.rs").exists()
-    assert (origin / "tests" / "object_archive.rs").exists()
+    assert (new / "tests" / "object_archive.rs").exists()
+    assert not (origin / "tests" / "object_archive.rs").exists()
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
     assert "medulla-storage-recovery" in origin_manifest["dependencies"]
     assert (

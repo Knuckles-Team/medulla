@@ -32,6 +32,7 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-rdf = { path = "../medulla-rdf" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-storage = { path = "../medulla-storage" }
+medulla-storage-recovery = { path = "../medulla-storage-recovery" }
 medulla-store = { path = "../medulla-store" }
 medulla-transaction = { path = "../medulla-transaction" }
 medulla-tsdb = { path = "../medulla-tsdb" }

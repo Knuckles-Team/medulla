@@ -5,8 +5,9 @@
 //! of `backend_backup.rs` reaches them, and each kernel is handed to
 //! [`medulla_storage::archive_store_pass`].
 use super::*;
-use medulla_storage::object::archive::ObjectArchive;
-use medulla_storage::{archive_store_pass, ArchivePassReport, ArchivePolicy};
+use medulla_storage::archive_store_pass;
+use medulla_storage_recovery::object::archive::ObjectArchive;
+use medulla_storage_recovery::object::archive::{ArchivePassReport, ArchivePolicy};
 
 impl RedbBackend {
     /// Run one archive pass over every shard and the admin mutation store,

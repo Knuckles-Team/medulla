@@ -1085,7 +1085,8 @@ fn matview_refresh() -> Record {
 fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
     use medulla_persistence::backup_replay::replay_archive;
     use medulla_persistence_shardops::backup::restore_bundle;
-    use medulla_storage::{ledger_scope_key, ArchivePolicy};
+    use medulla_storage::ledger_scope_key;
+    use medulla_storage_recovery::object::archive::ArchivePolicy;
     use medulla_storage_recovery::recovery::archive::ReplayTarget;
 
     let dir = temp_dir("pitr");

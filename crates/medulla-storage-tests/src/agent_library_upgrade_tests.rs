@@ -6,7 +6,6 @@ use medulla_storage::owner::agent_library_upgrade::*;
 use medulla_storage::owner::domain::AgentLibraryOwner;
 use medulla_storage::owner::domain::GraphShardOwner;
 use medulla_storage::owner::domain::KvOwner;
-use medulla_storage::owner::graph_shard::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::layout::layout_digest_over;
 use medulla_storage::owner::layout::OwnerLayout;
@@ -19,6 +18,7 @@ use medulla_storage::owner::registry::{
 };
 use medulla_storage::physical::manifest::TableOwnership;
 use medulla_storage::StorageKernel;
+use medulla_storage_recovery::shard_tables::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
 use redb::Database;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableHandle};
 use std::path::Path;
@@ -60,7 +60,7 @@ fn frozen_predecessor_contract_matches_historical_digest() {
             .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::AgentLibrary, &contracts),
-        medulla_storage::owner::lineage::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST
+        medulla_storage_schema::predecessors::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST
     );
 }
 
@@ -377,9 +377,9 @@ fn assert_graph_upgrade_preserves_rows<K: redb::Key + 'static>(
 fn current_plan_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
+        medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
         GraphShardSource::BeforeCurrentPlans,
-        medulla_storage::owner::graph_shard::CURRENT_PLANS,
+        medulla_storage_recovery::shard_tables::CURRENT_PLANS,
     );
 }
 
@@ -388,9 +388,9 @@ fn current_plan_upgrade_preserves_existing_graph_rows() {
 fn checkpoint_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
-        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
+        medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
         GraphShardSource::BeforeRunCheckpoints,
-        medulla_storage::owner::graph_shard::RUN_CHECKPOINTS,
+        medulla_storage_recovery::shard_tables::RUN_CHECKPOINTS,
     );
 }
 
@@ -399,9 +399,9 @@ fn checkpoint_upgrade_preserves_existing_graph_rows() {
 fn effect_receipt_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
+        medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
         GraphShardSource::BeforeEffectReceipts,
-        medulla_storage::owner::graph_shard::EFFECT_RECEIPTS,
+        medulla_storage_recovery::shard_tables::EFFECT_RECEIPTS,
     );
 }
 
@@ -438,7 +438,7 @@ fn frozen_kv_predecessor_contract_matches_the_previous_pin() {
     .collect::<Vec<_>>();
     assert_eq!(
         layout_digest_over(OwnerLayout::Kv, &contracts),
-        medulla_storage::owner::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
+        medulla_storage_schema::predecessors::KV_PRE_NAMESPACE_COLD_DIGEST
     );
 }
 
@@ -461,7 +461,7 @@ fn kv_upgrade_keeps_every_kv_row_deletes_the_cold_table_and_runs_once() {
     );
     assert_eq!(
         report.previous_layout_digest,
-        medulla_storage::owner::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
+        medulla_storage_schema::predecessors::KV_PRE_NAMESPACE_COLD_DIGEST
     );
     assert_eq!(
         report.current_layout_digest,

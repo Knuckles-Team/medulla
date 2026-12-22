@@ -10,6 +10,7 @@ use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_storage::owner::persisted_layout::LayoutPredecessor;
 use medulla_storage::owner::registry::owner_table_names;
 use medulla_storage::physical::manifest::OwnerManifest;
+use medulla_storage_schema::predecessors::*;
 use redb::ReadableDatabase;
 use sha2::{Digest, Sha256};
 use std::path::Path;

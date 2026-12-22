@@ -230,7 +230,7 @@ impl RedbBackend {
     pub fn export_graph_table_rows(
         &self,
         graph_fname: &str,
-    ) -> Result<Vec<medulla_storage::TableRows>, String> {
+    ) -> Result<Vec<medulla_storage_recovery::tables::TableRows>, String> {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.shard_for(graph_fname)
             .tx

@@ -19,6 +19,7 @@
 use medulla_workspace_hack as _;
 
 pub mod graph_shard;
+pub mod predecessors;
 pub mod sql_names;
 
 /// Capability bit: the table may be read.

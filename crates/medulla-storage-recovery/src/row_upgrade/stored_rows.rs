@@ -5,7 +5,7 @@
 //! refuses is therefore known before anything is written.
 
 use super::problems::Problems;
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use crate::physical::integrity::StoredRowCipher;
 use redb::{ReadTransaction, ReadableTable, TableDefinition, WriteTransaction};
 use serde_json::Value;
 

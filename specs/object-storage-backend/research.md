@@ -21,13 +21,13 @@ The plan found no unknown that blocks planning. This file records the grounding,
 - Data store: `crates/medulla-persistence/src/redb_backend/backend_object_root.rs:83` (`restore_graph_rows`) restores the row pages.
 - Data store: `crates/medulla-storage/src/owner/graph_rows.rs:50` (`visit_graph_scoped_tables`) enumerates the graph-scoped tables.
 - Entry point: `src/operator_command.rs:62` (`StoreUpgradeVerb`) holds `GraphCopy` and `Layouts`; `crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs:121` (`copy_graph`).
-- Data store: `crates/medulla-storage/src/object/archive.rs:168` (`put_segment`) and `archive.rs:324` (`get_segment`) (MEDULLA-OBJECT-STORAGE-BACKEND-R006).
+- Data store: `crates/medulla-storage-recovery/src/object/archive.rs:168` (`put_segment`) and `archive.rs:324` (`get_segment`) (MEDULLA-OBJECT-STORAGE-BACKEND-R006).
 - Caller: `crates/medulla-server/src/server_startup.rs:1013` builds the archive for the archiver of MEDULLA-ENGINE-PARITY-R016.1.
 - Entry point: `scripts/object_store_cost_gate.py:22` declares the cost-run codes (MEDULLA-OBJECT-STORAGE-BACKEND-R005).
 - Contract: `crates/medulla-types-contract/src/contract/server_error_code.rs` holds `OBJECT_LOCAL_AHEAD` and `server_error_code.rs:177` holds `OBJECT_PUBLISH_STALE`.
 - Caller: `medulla/placement.py:35` declares `PLACEMENT_NOT_GRANTED` for the tenant pool check (MEDULLA-PLACEMENT-R611.7).
 - Test: `tests/test_object_storage_shared_root.py:36` (`test_open_without_route_refuses`) proves the pool refuses before any fetch.
-- Caller: `crates/medulla-storage/src/object/archive.rs:136` (`write_manifest`) writes the archive manifest with a plain put.
+- Caller: `crates/medulla-storage-recovery/src/object/archive.rs:136` (`write_manifest`) writes the archive manifest with a plain put.
 - Test fixture: `tests/_loopback_object_store.py:65` (`LoopbackObjectStore`) and `tests/_loopback_object_store.py:298` (`spawn_object_store_engine`).
 - Existing rows: MEDULLA-DURABLE-KERNEL-R003, MEDULLA-DURABLE-KERNEL-R016, MEDULLA-DURABLE-KERNEL-R021, MEDULLA-DURABLE-KERNEL-R042, MEDULLA-DURABLE-KERNEL-R070.
 - Existing rows: MEDULLA-PLACEMENT-R611, MEDULLA-PLACEMENT-R611.7, MEDULLA-BRANCH-MERGE-R003, MEDULLA-DECISION-ENGINE-R178.1.

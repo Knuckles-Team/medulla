@@ -2,9 +2,10 @@
 //! and resumes from the manifest (MEDULLA-ENGINE-PARITY-R016.1).
 
 use super::*;
-use medulla_storage::object::archive::ObjectArchive;
-use medulla_storage::{archive_store_pass, ledger_scope_key, ArchivePolicy, ArchiveSegment};
+use medulla_storage::{archive_store_pass, ledger_scope_key};
 use medulla_storage_recovery::codec::decode_batch_record;
+use medulla_storage_recovery::object::archive::ObjectArchive;
+use medulla_storage_recovery::object::archive::{ArchivePolicy, ArchiveSegment};
 
 const TENANT: &str = "tenant-a";
 

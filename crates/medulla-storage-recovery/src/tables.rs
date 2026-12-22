@@ -350,3 +350,13 @@ where
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
+
+/// One graph-scoped owner table's rows of one graph, as stored: the encoded key
+/// and the encoded value of each row, in key order. A sealed value stays sealed,
+/// so a root restores into a store that holds the key it was sealed with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableRows {
+    /// The registry name of the table (`owner_table_names` of the graph shard).
+    pub table: String,
+    pub rows: Vec<(Vec<u8>, Vec<u8>)>,
+}

@@ -5,12 +5,6 @@ use super::{
     successor, validate_census, validate_descriptor, validate_predecessor, AgentLibrarySource,
     GraphShardSource, JobsSource, UpgradeTarget, ValidatedOwnerLayoutUpgrade,
 };
-use crate::owner::graph_shard::{
-    ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR,
-    OBSERVER_EVENTS, REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
-    REPOSITORY_ENRICHMENT_POLICY_REVISIONS, REPOSITORY_ENRICHMENT_SUPERSESSIONS, RUN_CHECKPOINTS,
-    WORK_ITEM_TRANSITIONS, WRITE_DAYS, XSHARD_DECISION_CERTIFICATE,
-};
 use crate::owner::registry::{
     predecessor_evidence, CAPABILITY_REWARD, CONCEPT_IDS, CONCEPT_LINEAGE_EDGES,
     DECISION_RETRY_ALLOWANCES, KV_COLD, MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT,
@@ -26,6 +20,12 @@ use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write};
 use crate::recovery::evidence::HashSnapshot;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use medulla_storage_recovery::shard_tables::{
+    ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR,
+    OBSERVER_EVENTS, REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
+    REPOSITORY_ENRICHMENT_POLICY_REVISIONS, REPOSITORY_ENRICHMENT_SUPERSESSIONS, RUN_CHECKPOINTS,
+    WORK_ITEM_TRANSITIONS, WRITE_DAYS, XSHARD_DECISION_CERTIFICATE,
+};
 use redb::{Database, WriteTransaction};
 use std::fs::File;
 
@@ -88,9 +88,9 @@ fn retire_predecessor_tables(
     // field; each upgrade ends at the current layout, so each one converts them
     // (MEDULLA-PLACEMENT-R781.4).
     if matches!(target, UpgradeTarget::GraphShard(_)) {
-        crate::owner::offline_upgrade::reservation_tombstone::convert(write, row_cipher)?;
+        medulla_storage_recovery::row_upgrade::reservation_tombstone::convert(write, row_cipher)?;
         // The same holds for the leases of the earlier capacity machine (MEDULLA-PLACEMENT-R786.2).
-        crate::owner::offline_upgrade::capacity_lease_state::convert(write, row_cipher)?;
+        medulla_storage_recovery::row_upgrade::capacity_lease_state::convert(write, row_cipher)?;
     }
     Ok(())
 }

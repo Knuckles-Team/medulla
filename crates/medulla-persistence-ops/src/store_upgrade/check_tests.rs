@@ -8,10 +8,10 @@ use super::tests::{
 };
 use super::*;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
-use medulla_storage::owner::graph_shard::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_storage::owner::lineage::JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::owner::registry::ANALYTICS_JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::{create_predecessor_owner_file, StorageKernel, BLOB_BEFORE_HOLDERS};
+use medulla_storage_recovery::shard_tables::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 use medulla_store::redb_store::store_types::GRAPH_META;
 use serde_json::json;
