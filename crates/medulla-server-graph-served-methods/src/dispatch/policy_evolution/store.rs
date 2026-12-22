@@ -41,7 +41,15 @@ pub fn decode_view(
     if !is_policy_evolution_row(&row) {
         return Ok(None);
     }
-    let stored = StoredPolicyRecord::from_row(&row).ok_or_else(tampered)?;
+    let Some(stored) = StoredPolicyRecord::from_row(&row) else {
+        return Err(if is_ungraded_evaluation(&row, tenant_id) {
+            PolicyRefusal::RecordTampered(format!(
+                "{record_id} was written by an earlier version without a grader; commit it again"
+            ))
+        } else {
+            tampered()
+        });
+    };
     if stored.tenant_id != tenant_id {
         return Ok(None);
     }
@@ -54,6 +62,21 @@ pub fn decode_view(
         recorded_at_ms: stored.recorded_at_ms,
         record: stored.record,
     }))
+}
+
+/// Whether `row` is an evaluation of `tenant_id` in the form of release 3.3.5, which named the
+/// evaluated version and not who graded it. It cannot be brought to the current form.
+fn is_ungraded_evaluation(
+    row: &serde_json::Map<String, serde_json::Value>,
+    tenant_id: &str,
+) -> bool {
+    let evaluation = row.get("record").and_then(|record| record.get("record"));
+    row.get("tenant_id").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        && evaluation.is_some_and(|body| {
+            body.get("version_id").is_some()
+                && body.get("verdict").is_some()
+                && body.get("evaluator_kind").is_none()
+        })
 }
 
 /// The committed request-graph image one tenant's admission reads.
@@ -105,7 +128,9 @@ impl RecordLookup for GraphRecords<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_decision_outcome_types::policy_evolution::ModelPolicyVersion;
+    use medulla_decision_outcome_types::policy_evolution::{
+        ModelPolicyVersion, POLICY_RECORD_NODE_TYPE,
+    };
 
     fn version() -> PolicyEvolutionRecord {
         let record: ModelPolicyVersion = serde_json::from_value(serde_json::json!({
@@ -152,5 +177,28 @@ mod tests {
         // A node under someone else's id never verifies either.
         let other = format!("polver:{}", "00".repeat(32));
         assert!(decode_view(&other, &blob, "tenant-a").is_err());
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R829.5
+    #[test]
+    fn an_evaluation_without_a_grader_is_refused_with_the_way_out() {
+        let node = serde_json::json!({
+            "node_type": POLICY_RECORD_NODE_TYPE, "record_id": "poleval:1",
+            "tenant_id": "tenant-a", "recorded_by": "principal:sha256:ab", "recorded_at_ms": 42,
+            "record": {
+                "kind": "policy_evaluation",
+                "record": { "version_id": "polver:1", "verdict": "accepted" },
+            },
+        });
+        let blob = rmp_serde::to_vec_named(&node).unwrap();
+        let refused = decode_view("poleval:1", &blob, "tenant-a").unwrap_err();
+        assert!(refused.to_string().ends_with(
+            "poleval:1 was written by an earlier version without a grader; commit it again"
+        ));
+        let other = decode_view("poleval:1", &blob, "tenant-b").unwrap_err();
+        assert_eq!(
+            other,
+            PolicyRefusal::RecordTampered("poleval:1".to_string())
+        );
     }
 }
