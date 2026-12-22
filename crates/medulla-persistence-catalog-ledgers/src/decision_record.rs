@@ -296,8 +296,9 @@ impl DecisionRecordExt for AgentLibraryStore {
         let body = self
             .decision_record_body(tenant_id, component_id)?
             .ok_or_else(|| "COMPONENT_BODY_UNAVAILABLE: the record body is missing".to_string())?;
-        let record: DecisionRecord = serde_json::from_slice(&body)
-            .map_err(|error| format!("COMPONENT_BODY_UNAVAILABLE: {error}"))?;
+        let record: DecisionRecord =
+            medulla_persistence_records::previous_decision_form::decode_decision_body(&body)
+                .map_err(|error| format!("COMPONENT_BODY_UNAVAILABLE: {error}"))?;
         if digest::record_digest(&record) != entry.content_digest {
             if digest::sealed_under_retired_domain(&record, &entry.content_digest) {
                 return Err(format!(

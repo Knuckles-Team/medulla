@@ -91,8 +91,9 @@ pub fn list(
         .collect();
     // Assembly records are tenant-visible, like the library they decided over.
     for (_, body) in store.decision_record_bodies(&reader.tenant_id, MAX_LOG_ROWS)? {
-        let record: DecisionRecord = serde_json::from_slice(&body)
-            .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
+        let record: DecisionRecord =
+            medulla_persistence_records::previous_decision_form::decode_decision_body(&body)
+                .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
         items.push(assembly_item(&record));
     }
     items.retain(|item| {
@@ -238,8 +239,9 @@ fn assembly_provenance(
     let body = store
         .decision_record_body(&reader.tenant_id, record_id)?
         .ok_or_else(not_found)?;
-    let record: DecisionRecord = serde_json::from_slice(&body)
-        .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
+    let record: DecisionRecord =
+        medulla_persistence_records::previous_decision_form::decode_decision_body(&body)
+            .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
     let premises = record
         .premises
         .as_slice()
@@ -444,7 +446,7 @@ pub fn why_not(
     let body = store
         .decision_record_body(tenant_id, record_id)?
         .ok_or_else(not_found)?;
-    let record: DecisionRecord = serde_json::from_slice(&body).map_err(|error| {
+    let record: DecisionRecord = medulla_persistence_records::previous_decision_form::decode_decision_body(&body).map_err(|error| {
         format!("DECISION_INPUTS_RETIRED: the stored inputs cannot rebuild the problem: {error}")
     })?;
     let replayed = medulla_compute_assemble::assemble::assemble(
