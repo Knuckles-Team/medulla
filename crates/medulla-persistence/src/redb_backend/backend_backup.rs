@@ -176,6 +176,10 @@ impl RedbBackend {
     ) -> Result<medulla_persistence_shardops::backup::BackupReport, Refusal> {
         let in_folder = RefusedCheck::BundleFolder.refusal();
         let of_transactions = RefusedCheck::OpenTransactions.refusal();
+        let _running = self
+            .move_or_backup
+            .start_backup()
+            .map_err(RefusedCheck::MovingGraph.refusal())?;
         std::fs::create_dir_all(dst_dir)
             .map_err(|e| e.to_string())
             .map_err(&in_folder)?;

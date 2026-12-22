@@ -436,6 +436,50 @@ async fn a_graph_moved_online_is_found_after_a_change_of_the_shard_count() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A bundle never holds the state of a move, so a backup and a move refuse each other.
+// spec: MEDULLA-DURABLE-KERNEL-R862.10.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_and_an_online_move_refuse_each_other() {
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = local_test_dir("contents-backup-move");
+    let store = root.join("store");
+    std::fs::create_dir_all(&store).unwrap();
+    let dir = store.to_string_lossy().to_string();
+    seed_at_k(&dir, 2, &["alpha"]).await;
+    drop(TenantCatalog::open(&dir).unwrap());
+    let backend = RedbBackend::open(dir, 256).unwrap();
+    let now = backend.catalog().unwrap().resolve_shard("alpha", 2);
+    let target = 1 - now as u32;
+    let back_up = |name: &str| {
+        backend.backup_checked(&root.join(name), "test-engine", 1_700_000_000, "", &[])
+    };
+
+    let moving = backend.move_or_backup().start_move().unwrap();
+    let refused = back_up("during-a-move").unwrap_err();
+    assert_eq!(
+        refused.check,
+        medulla_persistence_shardops::refused_check::RefusedCheck::MovingGraph
+    );
+    assert!(!root.join("during-a-move").exists());
+    drop(moving);
+    back_up("after-the-move").unwrap();
+
+    let running = backend.move_or_backup().start_backup().unwrap();
+    let refused = backend.reshard_graph("alpha", target).await.unwrap_err();
+    assert!(refused.starts_with("BACKUP_RUNNING: "), "{refused}");
+    assert_eq!(
+        backend.catalog().unwrap().resolve_shard("alpha", 2),
+        now,
+        "the graph stays where it was"
+    );
+    drop(running);
+    backend.reshard_graph("alpha", target).await.unwrap();
+    back_up("after-both").unwrap();
+    backend.shutdown();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// A graph that leaves a shard and comes back continues its audit chain where the other shard left
 /// it, not where this shard's writer had stopped.
 // spec: MEDULLA-DURABLE-KERNEL-R862.4
