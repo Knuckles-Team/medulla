@@ -2216,6 +2216,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "CypherQuery",
         &[
+            "NODE_ID_EXISTS",
             "REPLAY_NONCE_CONSUMED",
             "VIRTUAL_VIEW_READ_ONLY",
             "UNMAPPED_LABEL",

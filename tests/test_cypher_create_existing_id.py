@@ -1,0 +1,97 @@
+"""A Cypher ``CREATE`` never replaces a stored node.
+
+MEDULLA-UNIFIED-DATA-PLANE-R941.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+from collections.abc import Iterator
+
+import pytest
+
+from medulla.client import EngineResponseError, SyncMedullaClient
+
+try:
+    from conftest import register_commons_agents, request_context
+except ModuleNotFoundError:  # package-root import
+    from tests.conftest import register_commons_agents, request_context
+
+pytestmark = pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R941")
+
+WRITER, OWNER = "create-writer", "create-owner"
+
+
+def _connect(graph: str, context: dict[str, object]) -> SyncMedullaClient:
+    return SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=context,
+    )
+
+
+@pytest.fixture
+def clients() -> Iterator[tuple[SyncMedullaClient, SyncMedullaClient, str]]:
+    """The administrator, one agent and the name of a fresh graph."""
+    graph = f"medulla-create-{uuid.uuid4().hex}"
+    admin = _connect(graph, request_context())
+    admin.tenants.create(graph, graph_type="Global")
+    register_commons_agents(WRITER, OWNER, graph=graph)
+    writer = _connect(graph, request_context(agent_id=WRITER))
+    try:
+        yield admin, writer, graph
+    finally:
+        writer.close()
+        try:
+            admin.tenants.delete(graph)
+        finally:
+            admin.close()
+
+
+def test_create_with_a_stored_id_is_refused_and_keeps_the_node(
+    clients: tuple[SyncMedullaClient, SyncMedullaClient, str],
+) -> None:
+    admin, writer, _ = clients
+    writer.query.cypher_write("CREATE (:Note {id: 'kept', text: 'first'})")
+    stored = admin.nodes.properties("kept")
+
+    with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+        writer.query.cypher_write(
+            "CREATE (:Note {id: 'other'}) CREATE (:Task {id: 'kept', text: 'second'})"
+        )
+
+    assert admin.nodes.properties("kept") == stored
+    assert admin.nodes.properties("other") is None
+    writer.query.cypher_write("MERGE (n:Note {id: 'kept'}) SET n.text = 'changed'")
+    assert admin.nodes.properties("kept")["text"] == "changed"
+
+
+def test_one_statement_creates_an_id_once(
+    clients: tuple[SyncMedullaClient, SyncMedullaClient, str],
+) -> None:
+    admin, writer, _ = clients
+
+    with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+        writer.query.cypher_write(
+            "CREATE (:Note {id: 'twice'}) CREATE (:Note {id: 'twice'})"
+        )
+
+    assert admin.nodes.properties("twice") is None
+
+
+def test_create_over_an_unreadable_node_is_refused_and_keeps_it(
+    clients: tuple[SyncMedullaClient, SyncMedullaClient, str],
+) -> None:
+    admin, writer, graph = clients
+    owner = _connect(graph, request_context(agent_id=OWNER))
+    try:
+        owner.nodes.add("hidden", {"type": "Note", "_shared_scope": "private"})
+    finally:
+        owner.close()
+    stored = admin.nodes.properties("hidden")
+
+    with pytest.raises(EngineResponseError):
+        writer.query.cypher_write("CREATE (:Note {id: 'hidden', text: 'second'})")
+
+    assert admin.nodes.properties("hidden") == stored

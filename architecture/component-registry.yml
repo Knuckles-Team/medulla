@@ -4181,6 +4181,7 @@ components:
       - "tests/test_quant_kernels.py"
       - "tests/test_quantum_hardware_provider_feature_gates.py"
       - "tests/test_query_cypher.py"
+      - "tests/test_cypher_create_existing_id.py"
       - "tests/test_query_sql.py"
       - "tests/ontology/test_canonical_hash_served.py"
       - "tests/test_rdf_client.py"

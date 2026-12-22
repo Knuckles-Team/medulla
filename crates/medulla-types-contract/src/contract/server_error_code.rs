@@ -1549,6 +1549,8 @@ closed_error_codes! {
         NeighborhoodCursorStale => "NEIGHBORHOOD_CURSOR_STALE",
         /// MEDULLA-DURABLE-KERNEL-R876.4: the node does not exist, or the caller may not read it.
         NodeNotFound => "NODE_NOT_FOUND",
+        /// MEDULLA-UNIFIED-DATA-PLANE-R941: a create named an id that the graph already holds.
+        NodeIdExists => "NODE_ID_EXISTS",
         // Refusals a served method contract declares and its owning crate raises as a named constant.
         AnswerInvalid => "ANSWER_INVALID",
         AssetNotFound => "ASSET_NOT_FOUND",

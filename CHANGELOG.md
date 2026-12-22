@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a Cypher `CREATE` no longer replaces a stored node
+
+A `CREATE` that names the `id` of a node the graph holds replaced that node, with its
+properties and its owner. It is now refused with `NODE_ID_EXISTS` and the statement
+changes nothing. The same holds for a `MERGE` that finds no node of its label and would
+create one over a stored `id`. To change a node that exists, use `MERGE` with `SET`.
+
+---
+
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
 
 If the engine stops between the row and metadata phases of a multi-graph write, the
