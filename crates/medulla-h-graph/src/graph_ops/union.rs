@@ -73,39 +73,18 @@ async fn handle_diff_against(
     core: &Arc<GraphCore>,
     other_graph: String,
 ) -> Response {
-    let _open =
-        match medulla_server_api::api::reentry::open_graphs(state, vec![other_graph.clone()]).await
-        {
-            Ok(open) => open,
-            Err(refusal) => return Response::err(req_id, refusal),
-        };
-    let s_lock = state.read().await;
-    let other_entry = match s_lock.registry.get(&other_graph) {
-        Some(e) => e,
-        None => {
-            let refusal = medulla_server_auth::access::absent_graph_refusal(
-                &s_lock.isolation,
-                read_authority.actor(),
-                &other_graph,
-                AccessLevel::Read,
-            );
-            return Response::err(req_id, refusal);
-        }
-    };
-    // Diffing reads the other graph's content — gate it as a read.
-    if let Err(denied) = check_graph_access(
-        &s_lock.isolation,
+    // Diffing reads the other graph's content, so it is gated as a read.
+    let other_core = match medulla_server_auth::access::open_named_graph(
+        state,
         read_authority.actor(),
         &other_graph,
-        other_entry.graph_type,
-        other_entry.owner.as_deref(),
-        other_entry.importing.as_deref(),
         AccessLevel::Read,
-    ) {
-        return Response::err(req_id, denied);
-    }
-    let other_core = other_entry.core.clone();
-    drop(s_lock);
+    )
+    .await
+    {
+        Ok(core) => core,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
 
     // Snapshot the other graph first, then diff under only THIS
     // graph's lock — never hold two graph locks at once (two

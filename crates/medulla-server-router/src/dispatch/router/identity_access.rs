@@ -254,34 +254,22 @@ async fn dispatch_check_access(
     access: medulla_identity_core_types::acl::AccessCheck,
 ) -> Response {
     let (req_id, graph) = (ctx.req.id, ctx.req.graph.clone());
-    let _open =
-        match medulla_server_api::api::reentry::open_graphs(ctx.state, vec![graph.clone()]).await {
-            Ok(open) => open,
-            Err(refusal) => return Response::err(req_id, refusal),
-        };
-    let s = timed_read(ctx.state).await;
     let caller = Some(ctx.verified_context.agent_id());
+    let read = medulla_isolation::isolation::AccessLevel::Read;
+    // The graph does not leave memory while its core is held.
+    let _open = match medulla_server_auth::access::open_named_graph(ctx.state, caller, &graph, read)
+        .await
+    {
+        Ok(core) => core,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
+    let s = timed_read(ctx.state).await;
     let Some(entry) = s.registry.get(&graph) else {
-        let refusal = medulla_server_auth::access::absent_graph_refusal(
-            &s.isolation,
-            caller,
-            &graph,
-            medulla_isolation::isolation::AccessLevel::Read,
-        );
+        let refusal =
+            medulla_server_auth::access::absent_graph_refusal(&s.isolation, caller, &graph, read);
         return Response::err(req_id, refusal);
     };
     let owner = entry.owner.as_deref();
-    if let Err(denied) = medulla_server_auth::access::check_graph_access(
-        &s.isolation,
-        caller,
-        &graph,
-        entry.graph_type,
-        owner,
-        entry.importing.as_deref(),
-        medulla_isolation::isolation::AccessLevel::Read,
-    ) {
-        return Response::err(req_id, denied);
-    }
     let allowed = medulla_server_auth::access::principal_may_access(
         &s.isolation,
         &agent_id,

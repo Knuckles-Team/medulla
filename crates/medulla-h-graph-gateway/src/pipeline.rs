@@ -329,7 +329,7 @@ pub fn handle_serve(req_id: u64, core: &GraphCore, name: String, version: u64) -
     if core.get_node_properties(&model_id).is_none() {
         return Response::err(
             req_id,
-            format!("MINING_MODEL_NOT_FOUND: model {model_id:?} not found (train version {version} first)"),
+            format!("MINING_MODEL_NOT_FOUND: model {model_id:?} not found"),
         );
     }
     let props = json!({
@@ -726,6 +726,37 @@ fn next_version(core: &GraphCore, name: &str) -> u64 {
     max + 1
 }
 
+/// Refuse a write that uses a stored model the caller may not read as it refuses an absent one
+/// (MEDULLA-IDENTITY-R779). A write works on the whole graph and not on the caller's view, so the
+/// served pointer and the model row are judged here.
+pub fn check_model_readable(
+    core: &GraphCore,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
+    name: &str,
+    version: u64,
+) -> Result<(), String> {
+    let Some(authority) = authority else {
+        return Ok(());
+    };
+    if version == 0 && !authority.row_readable(core, &served_node_id(name)) {
+        return Err(no_served_version(name));
+    }
+    let model_id = model_node_id(name, resolve_version(core, name, version)?);
+    if authority.row_readable(core, &model_id) {
+        Ok(())
+    } else {
+        Err(format!(
+            "MINING_MODEL_NOT_FOUND: model {model_id:?} not found"
+        ))
+    }
+}
+
+fn no_served_version(name: &str) -> String {
+    format!(
+        "MINING_MODEL_NOT_FOUND: no served version for {name:?} — call serve or pass an explicit version"
+    )
+}
+
 /// Resolve `version` (0 ⇒ the served pointer's version).
 fn resolve_version(core: &GraphCore, name: &str, version: u64) -> Result<u64, String> {
     if version > 0 {
@@ -734,11 +765,7 @@ fn resolve_version(core: &GraphCore, name: &str, version: u64) -> Result<u64, St
     let blob = core
         .get_node_properties(&served_node_id(name))
         .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
-        .ok_or_else(|| {
-            format!(
-                "MINING_MODEL_NOT_FOUND: no served version for {name:?} — call serve or pass an explicit version"
-            )
-        })?;
+        .ok_or_else(|| no_served_version(name))?;
     let v = medulla_types::msgpack::decode_property_value(&blob)
         .map_err(|e| format!("pipeline: decode served pointer: {e:?}"))?;
     v.get("version")

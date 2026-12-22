@@ -267,31 +267,7 @@ fn graph_refusal(
     if state_machine_authorized || row_rule_decides {
         return None;
     }
-    let judge = |graph_type, owner: Option<&str>, importing: Option<&str>| {
-        check_graph_access(
-            &s.isolation,
-            op.caller,
-            op.graph_name,
-            graph_type,
-            owner,
-            importing,
-            op.access,
-        )
-        .err()
-    };
-    if let Some(entry) = s.registry.get_in_any_phase(op.graph_name) {
-        return judge(
-            entry.graph_type,
-            entry.owner.as_deref(),
-            entry.importing.as_deref(),
-        );
-    }
-    let record = s.registry.catalog_record(op.graph_name)?;
-    judge(
-        record.graph_type,
-        record.owner.as_deref(),
-        record.importing.as_deref(),
-    )
+    medulla_server_auth::access::graph_denial(s, op.caller, op.graph_name, op.access)
 }
 
 /// Whether the graph exists and the caller passes its gate. Only such a call loads the graph or
