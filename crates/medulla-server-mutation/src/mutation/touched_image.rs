@@ -223,8 +223,11 @@ fn first_difference(stored: &GraphSnapshot, memory: &GraphSnapshot) -> Option<St
         Method::RemoveEdge {
             source_id,
             target_id,
-            ..
-        } => format!("the edges '{source_id}' to '{target_id}' are stored differently"),
+            relationship,
+        } => {
+            let kind = relationship.as_deref().unwrap_or("any relationship");
+            format!("the edges '{source_id}' to '{target_id}' ({kind}) are stored differently")
+        }
         Method::AddEmbedding { node_id, .. } => {
             format!("the vector of '{node_id}' is not stored like this")
         }
