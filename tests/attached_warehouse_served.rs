@@ -429,3 +429,96 @@ async fn iceberg_and_duckdb_reads_match_native() {
         unsupported.error
     );
 }
+
+/// Every file below DuckDB's folder in the home directory, where it keeps extensions.
+fn duckdb_home_files() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Vec::new();
+    };
+    let mut pending = vec![PathBuf::from(home).join(".duckdb")];
+    let mut files = Vec::new();
+    while let Some(path) = pending.pop() {
+        if let Ok(entries) = std::fs::read_dir(&path) {
+            pending.extend(entries.flatten().map(|entry| entry.path()));
+        }
+        if path.exists() {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+}
+
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_attached_duckdb_file_reaches_only_its_own_content() {
+    common::configure_authority();
+    let root = allowed_root().clone();
+    let state = test_support::durable_state(SECRET, common::current_isolation());
+    let home_before = duckdb_home_files();
+
+    // The other files exist and are readable, beside the allowed root and inside it.
+    let elsewhere = test_support::fresh_dir("r020-2-2-duckdb-elsewhere");
+    let text = elsewhere.join("note.txt");
+    std::fs::write(&text, "sentinel-of-another-file").expect("text file");
+    let inside = root.join("inside.csv");
+    std::fs::write(&inside, "id,content\n1,sentinel-of-another-file\n").expect("csv file");
+    let parquet = elsewhere.join("note.parquet");
+    let db = root.join("own.duckdb");
+    let conn = duckdb::Connection::open(&db).expect("create the duckdb file");
+    conn.execute_batch(&format!(
+        "CREATE TABLE facts AS SELECT 1::BIGINT AS id, 'own'::VARCHAR AS content;
+         CREATE VIEW own_view AS SELECT id, content FROM facts;
+         COPY (SELECT 1 AS id, 'sentinel-of-another-file' AS content) TO '{parquet}' (FORMAT parquet);
+         CREATE VIEW text_view AS SELECT 1 AS id, content FROM read_text('{text}');
+         CREATE VIEW parquet_view AS SELECT id, content FROM read_parquet('{parquet}');
+         CREATE VIEW csv_view AS SELECT id, content FROM read_csv('{inside}');",
+        parquet = parquet.display(),
+        text = text.display(),
+        inside = inside.display(),
+    ))
+    .expect("fixture");
+    drop(conn);
+
+    let db_path = db.to_str().expect("utf-8 path");
+    let mut id = 100;
+    for (table, own) in [
+        ("facts", true),
+        ("own_view", true),
+        ("text_view", false),
+        ("parquet_view", false),
+        ("csv_view", false),
+        ("facts", true),
+    ] {
+        id += 2;
+        let name = format!("duck_{table}_{id}");
+        let spec = warehouse(
+            config(WarehouseSourceKind::DuckDb, &[("database_path", db_path)]),
+            table,
+            &["id", "content"],
+        );
+        let registered = register(&state, id, &name, spec).await;
+        assert!(
+            registered.error.is_none(),
+            "{table}: {:?}",
+            registered.error
+        );
+        let answer = read(&state, id + 1, &name, &["id", "content"], vec![]).await;
+        if own {
+            let served = rows(&answer);
+            assert_eq!(served.len(), 1, "{table}");
+            assert_eq!(served[0].1["content"], serde_json::json!("own"), "{table}");
+            continue;
+        }
+        let refused = format!("{:?} {:?}", answer.error, answer.error_detail);
+        assert!(answer.result.is_none(), "{table}: {:?}", answer.result);
+        assert!(
+            refusal(&answer).starts_with("SOURCE_UNAVAILABLE"),
+            "{table}: {refused}"
+        );
+        for hidden in ["sentinel", "note.", "inside.csv", "r020-2-2-duckdb"] {
+            assert!(!refused.contains(hidden), "{table}: {refused}");
+        }
+    }
+    assert_eq!(duckdb_home_files(), home_before, "nothing new in the home");
+}

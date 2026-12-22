@@ -1,7 +1,9 @@
 //! A DuckDB database file as a read-only foreign source (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2).
 //!
-//! The file is opened read-only through the `duckdb` crate (bundled engine), so a source read
-//! never writes it. The caller (`warehouse_reader`) has already checked the path against
+//! The file is opened read-only through the `duckdb` crate, so a source read never writes it.
+//! It can reach only its own content: [`open`] is the one place that opens a file, and it turns
+//! off access to other files and the network and the loading of extensions, then locks the
+//! configuration. The caller (`warehouse_reader`) has already checked the path against
 //! `foreign.duckdb.allowed_roots`. Identifiers are quoted and every filter value is bound as a
 //! parameter, never spliced into the statement.
 
@@ -27,8 +29,32 @@ fn quote(identifier: &str) -> String {
     format!("\"{}\"", identifier.replace('"', "\"\""))
 }
 
+/// The refusal names the class of DuckDB's error (`IO Error`, `Permission Error`) and nothing
+/// else of it: the full text can hold paths and values.
 fn unavailable(error: impl std::fmt::Display) -> DuckdbReadError {
-    DuckdbReadError::Unavailable(error.to_string())
+    let text = error.to_string();
+    let class = text
+        .split_once(':')
+        .map(|(class, _)| class)
+        .filter(|class| {
+            class.ends_with(" Error")
+                && class.len() <= 40
+                && class.chars().all(|c| c.is_ascii_alphabetic() || c == ' ')
+        })
+        .unwrap_or("Error");
+    DuckdbReadError::Unavailable(format!("duckdb could not read the source: {class}"))
+}
+
+/// Open the DuckDB file at `path` read-only and closed in itself. The settings are part of the
+/// open call, so no statement runs before they hold, and the locked configuration keeps them.
+fn open(path: &Path) -> Result<Connection, DuckdbReadError> {
+    let config = Config::default()
+        .access_mode(AccessMode::ReadOnly)
+        .and_then(|config| config.enable_external_access(false))
+        .and_then(|config| config.enable_autoload_extension(false))
+        .and_then(|config| config.with("lock_configuration", "true"))
+        .map_err(unavailable)?;
+    Connection::open_with_flags(path, config).map_err(unavailable)
 }
 
 /// Split `schema.table` (or a bare `table`) into its schema and table names.
@@ -92,7 +118,8 @@ fn json_value(value: DuckValue) -> Result<serde_json::Value, DuckdbReadError> {
         DuckValue::Text(v) => serde_json::Value::String(v),
         other => {
             return Err(DuckdbReadError::Unavailable(format!(
-                "duckdb returned a value of an unsupported type: {other:?}"
+                "duckdb returned a value of an unsupported type: {}",
+                other.data_type()
             )))
         }
     })
@@ -116,10 +143,7 @@ pub fn fetch(
     id_column: &str,
     filters: &[ColumnPredicate],
 ) -> Result<ForeignRows, DuckdbReadError> {
-    let config = Config::default()
-        .access_mode(AccessMode::ReadOnly)
-        .map_err(unavailable)?;
-    let conn = Connection::open_with_flags(path, config).map_err(unavailable)?;
+    let conn = open(path)?;
     let (schema, name) = split_table(table);
 
     // The table's declared columns and types.
@@ -229,4 +253,57 @@ pub fn fetch(
         });
     }
     Ok(ForeignRows::from_rows(rows))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
+    #[test]
+    fn an_opened_file_reaches_only_its_own_content() {
+        let dir = std::env::temp_dir().join(format!("medulla-duckdb-own-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (own, second) = (dir.join("own.duckdb"), dir.join("second.duckdb"));
+        for file in [&own, &second] {
+            Connection::open(file)
+                .unwrap()
+                .execute_batch("CREATE TABLE t AS SELECT 7 AS a")
+                .unwrap();
+        }
+        let conn = open(&own).unwrap();
+        let read = || conn.query_row("SELECT a FROM t", [], |row| row.get::<_, i32>(0));
+        assert_eq!(read().unwrap(), 7);
+        for statement in [
+            format!("ATTACH '{}' AS other (READ_ONLY)", second.display()),
+            "INSTALL sqlite".to_string(),
+            "LOAD sqlite".to_string(),
+            "SET enable_external_access = true".to_string(),
+            "SET autoload_known_extensions = true".to_string(),
+            "SET autoinstall_known_extensions = true".to_string(),
+            "SET lock_configuration = false".to_string(),
+        ] {
+            assert!(conn.execute_batch(&statement).is_err(), "{statement}");
+        }
+        assert_eq!(read().unwrap(), 7);
+        drop(conn);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
+    #[test]
+    fn a_refusal_names_the_error_class_and_no_path_or_value() {
+        let refused = |text: &str| match unavailable(text) {
+            DuckdbReadError::Unavailable(message) => message,
+            DuckdbReadError::SchemaDrift(message) => panic!("{message}"),
+        };
+        assert_eq!(
+            refused("Permission Error: Cannot access file \"/data/x.txt\""),
+            "duckdb could not read the source: Permission Error"
+        );
+        assert_eq!(
+            refused("/data/x.txt: a text without a class"),
+            "duckdb could not read the source: Error"
+        );
+    }
 }
