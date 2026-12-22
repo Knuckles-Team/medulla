@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): the markings of a row apply to every read and every write
+
+- A request reads the content of a marked row only when it holds every marking of the row as a
+  scope `marking:<name>`. This holds on every read method, for administrators and the `System`
+  role too, and a wildcard scope holds no marking. **Before you upgrade, give the people and
+  services that work with marked rows the scopes they need.**
+- Without the marking, a read by id answers `{"_redacted": true, "_missing_markings": [...]}`,
+  and the row is no hit of a label, a filter, a count or a search. Markings a connector sent
+  (`source_access_markings`) count like those of a classification claim (`_markings`).
+- A row whose stored markings are not a list of names is withheld from everyone.
+- A row keeps its markings: no write removes one. The owner of a row may add markings to it;
+  anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. A new row
+  may be created with markings.
+- Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
+
+---
+
 ## Fixed (3.3.6): a changed right acts on the next read
 
 A change of a caller's role, teams, managed agents or tenant sharing takes effect on the

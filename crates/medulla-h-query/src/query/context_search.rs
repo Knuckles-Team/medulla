@@ -215,6 +215,8 @@ pub(crate) async fn handle_context_search(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let view = match scope.narrow(req_id, revision, snap, &[SCOPE_VARIABLE.to_string()]) {
         Ok(view) => view,

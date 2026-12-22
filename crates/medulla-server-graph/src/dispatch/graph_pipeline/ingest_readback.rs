@@ -42,7 +42,7 @@ impl readback::ReadbackView for CallerView<'_, '_> {
             .ctx
             .read_authority
             .as_ref()
-            .is_none_or(|authority| authority.node_visible(self.ctx.core, id));
+            .is_none_or(|authority| authority.row_readable(self.ctx.core, id));
         if !visible {
             return readback::NodeRead::Denied;
         }
@@ -58,7 +58,7 @@ impl readback::ReadbackView for CallerView<'_, '_> {
             .ctx
             .read_authority
             .as_ref()
-            .is_none_or(|authority| authority.node_visible(self.ctx.core, id));
+            .is_none_or(|authority| authority.row_readable(self.ctx.core, id));
         if !visible {
             return None;
         }

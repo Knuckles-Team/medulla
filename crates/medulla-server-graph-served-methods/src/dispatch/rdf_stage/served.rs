@@ -429,7 +429,7 @@ async fn commit_sealed(
             let target = StageTarget {
                 base: &base,
                 graph: &graph,
-                caller: writer.caller(&graph, graph_owner.as_deref())?,
+                caller: writer.caller(&base, &graph, graph_owner.as_deref())?,
                 replace,
             };
             build_rows(target, &batches, max_bytes, stamps)

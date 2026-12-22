@@ -332,6 +332,8 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
             caller,
             #[cfg(feature = "security")]
             rls,
+            #[cfg(feature = "security")]
+            ctx.read_authority,
         );
         // BUG-267: `analysis_snapshot()` was materialized unconditionally
         // BEFORE this cache lookup — an O(V+E) clone of the entire
@@ -399,7 +401,7 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         // itself captured), exactly as the pre-existing code did.
         #[cfg(feature = "security")]
         let (snap, version): (Arc<medulla_graph_core::graph::GraphView>, u64) =
-            versioned_rls_snapshot(&core, caller, rls);
+            versioned_rls_snapshot(&core, caller, rls, ctx.read_authority);
         #[cfg(not(feature = "security"))]
         let (snap, version) = core.analysis_snapshot_versioned();
         (snap, version, hash)
@@ -411,6 +413,8 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // MEDULLA-IDENTITY-R727.1: the Cypher read path is narrowed through the same read
     // chokepoint the served SQL read takes — RLS hides the rows the caller's row rule

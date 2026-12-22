@@ -747,6 +747,9 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
         isolation: &s.isolation,
         agent,
         tenant: &txn.tenant_scope,
+        // A buffered transaction carries no scope of its request, so it holds no marking and
+        // writes no marked row.
+        scopes: &[],
     };
     let writer = match writes_as_system(s, agent) {
         true => TxnWriter::System(writer),
@@ -915,6 +918,9 @@ pub(super) fn refuse_txn_rows(
         isolation: &s.isolation,
         agent,
         tenant: &txn.tenant_scope,
+        // A buffered transaction carries no scope of its request, so it holds no marking and
+        // writes no marked row.
+        scopes: &[],
     };
     let own = [
         &txn.write_set,

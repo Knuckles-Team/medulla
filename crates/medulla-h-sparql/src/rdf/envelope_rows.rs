@@ -200,7 +200,7 @@ impl RdfRowStage {
         entailments: EntailmentFreshness,
         operations: &[medulla_protocol_types::mutation_batch::MutationOperation],
     ) -> Result<LoweredRows, String> {
-        let caller = StatementCaller::of(write.read_authority, write.graph, None)?;
+        let caller = StatementCaller::of(write.read_authority, write.core, write.graph, None)?;
         let visible = match self.visible.as_ref() {
             Some(visible) => Arc::clone(visible),
             None => {

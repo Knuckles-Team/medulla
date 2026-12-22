@@ -20,6 +20,8 @@ pub async fn handle_explain_plan(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // L34: reuse the served `UnifiedQuery` idiom instead of a per-request
     // `SemanticStore` clone — move the cheap `Arc<GraphCore>` clone into the
@@ -65,6 +67,8 @@ pub async fn handle_explain_provenance(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // L34: see `ExplainPlan` above — clone the cheap `Arc<GraphCore>` into the
     // closure and take the `SemanticStore` read guard inside it, instead of
@@ -109,6 +113,8 @@ pub async fn handle_explain_provenance_by_ids(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let core_for_ctx = core.clone();
     let resp = match compute_off_lock(req_id, move || {
@@ -145,13 +151,31 @@ pub async fn handle_explain_policy(
     // BOTH the unfiltered snapshot and the caller's RLS-filtered one, so the
     // diagnostic can report exactly which rows the policy denied (reuses the
     // SAME `IsolationLayer::filter_view` every other read path applies).
-    let full = core.analysis_snapshot();
+    // Which rows a policy hid is told to the policy administrator only, and never for a row whose
+    // markings the caller lacks: a hidden row that matches the plan tells its content
+    // (MEDULLA-IDENTITY-R944).
+    let administers_policy = ctx
+        .read_authority
+        .and_then(GraphReadAuthority::carrier)
+        .is_some_and(|carrier| carrier.reads_schema_provenance());
+    let full = administers_policy.then(|| {
+        let mut full = core.analysis_snapshot();
+        medulla_server_api_knob_config::row_sight::withhold_marked_rows(
+            &mut full,
+            &ctx.read_authority
+                .map(|authority| authority.held_markings())
+                .unwrap_or_default(),
+        );
+        full
+    });
     let filtered = explain_snapshot(
         &core,
         #[cfg(feature = "security")]
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // L34: see `ExplainPlan` above — clone the cheap `Arc<GraphCore>` into the
     // closure and take the `SemanticStore` read guard inside it, instead of
@@ -159,7 +183,12 @@ pub async fn handle_explain_policy(
     let core_for_ctx = core.clone();
     let resp = match compute_off_lock(req_id, move || {
         let semantic = core_for_ctx.semantic_store.read();
-        explain_policy(plan, &full, &filtered, &semantic)
+        explain_policy(
+            plan,
+            full.as_ref().unwrap_or(&filtered),
+            &filtered,
+            &semantic,
+        )
     })
     .await
     {
@@ -195,11 +224,24 @@ pub async fn handle_explain_belief(
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
     let rls = ctx.rls;
-    let snap = core.analysis_snapshot();
     let caller_id = caller.to_string();
     let rls = rls.clone();
     let resp = match disclosure_level {
-        None => match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
+        // MEDULLA-IDENTITY-R944: the whole proof is read from the rows of the caller.
+        None => match compute_off_lock(req_id, {
+            let snap = explain_snapshot(
+                &core,
+                #[cfg(feature = "security")]
+                caller,
+                #[cfg(feature = "security")]
+                &rls,
+                #[cfg(feature = "security")]
+                ctx.read_authority,
+            );
+            move || explain_belief(&node_id, &snap)
+        })
+        .await
+        {
             Ok(result) => result_response::<query_results::ExplainBelief>(
                 req_id,
                 &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(
@@ -209,6 +251,15 @@ pub async fn handle_explain_belief(
             Err(resp) => resp,
         },
         Some(cap) => {
+            // The skeleton names the premises the caller does not see, so the row rules are asked
+            // per premise. The content of a marked row takes no part in it.
+            let mut snap = core.analysis_snapshot();
+            medulla_server_api_knob_config::row_sight::withhold_marked_rows(
+                &mut snap,
+                &ctx.read_authority
+                    .map(|authority| authority.held_markings())
+                    .unwrap_or_default(),
+            );
             match compute_off_lock(req_id, move || {
                 explain_belief_redacted_wire(&node_id, &snap, cap, &rls, &caller_id)
             })
@@ -542,7 +593,12 @@ pub async fn handle_resolve_conflict(
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = core.analysis_snapshot();
     #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        rls,
+        caller,
+        &mut snap,
+    );
     let resp = match compute_off_lock(req_id, move || {
         resolve_conflict_wire(&node_ids, &semantics, &snap)
     })
@@ -591,7 +647,12 @@ pub async fn handle_explain_evidence(
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = core.analysis_snapshot();
     #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        rls,
+        caller,
+        &mut snap,
+    );
     let blob_store = state.read().await.blob_cursors().map(|b| b.store.clone());
     let resp = match compute_off_lock(req_id, move || {
         explain_evidence_wire(&node_id, &snap, blob_store)
@@ -617,7 +678,12 @@ pub async fn handle_explain_evidence(
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = core.analysis_snapshot();
     #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        rls,
+        caller,
+        &mut snap,
+    );
     let resp = match compute_off_lock(req_id, move || explain_evidence_wire(&node_id, &snap)).await
     {
         Ok(result) => result_response::<query_results::ExplainEvidence>(req_id, &result),
@@ -755,7 +821,12 @@ pub async fn handle_rank_by_provenance(
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = ctx.core.analysis_snapshot();
     #[cfg(feature = "security")]
-    rls.filter_view(caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        rls,
+        caller,
+        &mut snap,
+    );
     let decisions = reputation_source(ctx).await;
     let resp = match compute_off_lock(req_id, move || {
         rank_by_provenance_wire(&candidates, weights, &snap, decisions.as_deref())

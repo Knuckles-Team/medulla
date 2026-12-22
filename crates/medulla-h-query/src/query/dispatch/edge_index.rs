@@ -173,6 +173,15 @@ fn search(
     let version = ctx.core.version();
     let mut view = ctx.core.analysis_snapshot();
     authority.filter_view(&mut view);
+    // A hit tells the content of the edge, so an edge needs both ends readable.
+    view.edge_properties.retain(|(source, target), _| {
+        [source, target].iter().all(|end| {
+            !view
+                .node_properties
+                .get(*end)
+                .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob))
+        })
+    });
     let scope = EdgeScope {
         tenant: tenant.to_string(),
         purpose: request.purpose.clone(),

@@ -29,6 +29,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::row_sight::{relation_only, withheld_by_markings, RowSight};
 use medulla_source_types::source_changeset::{Changeset, PathOp};
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
@@ -557,6 +559,43 @@ impl VersionState {
         other("undecodable", image_ref)
     }
 
+    /// Leave out the nodes the reader does not see, put the notice in place of the content it
+    /// may not read, and keep of the edges of such a node only the relation.
+    fn withhold(&mut self, writers: &Writers, sight: &dyn ImageSight) {
+        let mut withheld = BTreeSet::new();
+        self.nodes.retain(|id, image| {
+            match sight.of(id, Some(image), writers.get(id).map(String::as_str)) {
+                RowSight::Full => true,
+                RowSight::IdOnly(reason) => {
+                    *image = reason.notice();
+                    withheld.insert(id.clone());
+                    true
+                }
+                RowSight::Hidden => false,
+            }
+        });
+        let nodes = &self.nodes;
+        self.edges.retain(|(source, target), image| {
+            let mut bare = false;
+            for end in [source, target] {
+                if nodes.contains_key(end) {
+                    bare |= withheld.contains(end);
+                    continue;
+                }
+                // An end the chain holds no row of is one of the base graph.
+                match sight.of(end, None, None) {
+                    RowSight::Full => {}
+                    RowSight::IdOnly(_) => bare = true,
+                    RowSight::Hidden => return false,
+                }
+            }
+            if bare {
+                *image = relation_only(image);
+            }
+            true
+        });
+    }
+
     fn snapshot(&self, branch: &str, commit: &BranchCommit) -> BranchSnapshot {
         BranchSnapshot {
             branch: branch.to_string(),
@@ -638,18 +677,158 @@ fn index_of_version(chain: &[ChainEntry], engine_version: u64) -> Option<usize> 
         .rposition(|(commit, _)| commit.engine_version == engine_version)
 }
 
+/// The principal that wrote the newest image of each node.
+type Writers = BTreeMap<String, String>;
+
+fn note_writers(writers: &mut Writers, changes: &[KgDiffEntry], actor: &str) {
+    for change in changes {
+        if let (DiffEntity::Node { id }, DiffOperation::Added | DiffOperation::Updated) =
+            (&change.entity, change.operation)
+        {
+            writers.insert(id.clone(), actor.to_string());
+        }
+    }
+}
+
+/// What a reader sees of one image of a node on a chain (MEDULLA-IDENTITY-R944).
+pub trait ImageSight {
+    /// `image` is `None` for a node the chain holds no row of, `writer` the principal that
+    /// wrote the image.
+    fn of(&self, id: &str, image: Option<&[u8]>, writer: Option<&str>) -> RowSight;
+}
+
+/// The sight of one verified request: the row as it stands now, on the branch and in its base
+/// graph, and the image each have a say, and the stricter one decides.
+struct RequestSight<'a> {
+    authority: GraphReadAuthority,
+    principal: &'a str,
+    graphs: Vec<Arc<medulla_graph_core::graph::GraphCore>>,
+}
+
+impl ImageSight for RequestSight<'_> {
+    fn of(&self, id: &str, image: Option<&[u8]>, writer: Option<&str>) -> RowSight {
+        let mut withheld = None;
+        let mut stands = false;
+        for core in &self.graphs {
+            let Some(row) = core.get_node_properties(id) else {
+                continue;
+            };
+            stands = true;
+            match self.authority.row_sight(core, id, &row) {
+                RowSight::Hidden => return RowSight::Hidden,
+                RowSight::IdOnly(reason) => withheld = Some(reason),
+                RowSight::Full => {}
+            }
+        }
+        // A commit keeps the write as it was sent, before the row got its owner. Of a row that
+        // is gone only the image and its writer are left.
+        if !stands && writer != Some(self.principal) {
+            return RowSight::Hidden;
+        }
+        withheld
+            .or_else(|| withheld_by_markings(image?, &self.authority.held_markings()))
+            .map_or(RowSight::Full, RowSight::IdOnly)
+    }
+}
+
+/// Take the content out of every conflict of a merge `receipt` that concerns a row the request
+/// may not read. The stored commit keeps the complete record.
+pub async fn withhold_conflicts(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    names: [&str; 2],
+    receipt: &mut medulla_mutation_types::branch::BranchMergeReceipt,
+) -> Result<(), String> {
+    if receipt.conflicts.is_empty() {
+        return Ok(());
+    }
+    let sight = request_sight(state, verified, names).await?;
+    let held = sight.authority.held_markings();
+    for conflict in &mut receipt.conflicts {
+        let marked = [&conflict.candidate_a, &conflict.candidate_b]
+            .into_iter()
+            .any(|candidate| withheld_candidate(candidate, &held));
+        if marked || names_an_unreadable_row(&conflict.entity, &sight) {
+            for candidate in [&mut conflict.candidate_a, &mut conflict.candidate_b] {
+                if !candidate.is_empty() {
+                    *candidate = BTreeMap::from([(
+                        medulla_graph_core::rls::REDACTED_KEY.to_string(),
+                        "true".to_string(),
+                    )]);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the markings among the property texts of one side of a conflict withhold it.
+fn withheld_candidate(candidate: &BTreeMap<String, String>, held: &BTreeSet<String>) -> bool {
+    let Some(text) = candidate.get(medulla_graph_core::rls::MARKINGS_KEY) else {
+        return false;
+    };
+    // The value is the JSON text of the stored list; any other text is one no request reads.
+    let markings: serde_json::Value =
+        serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()));
+    let row = serde_json::json!({ (medulla_graph_core::rls::MARKINGS_KEY): markings });
+    rmp_serde::to_vec_named(&row).map_or(true, |blob| withheld_by_markings(&blob, held).is_some())
+}
+
+/// Whether `entity`, `node(tenant,type,id)` or `edge(source,target,relation)`, names a row the
+/// request may not read. An id may hold a comma, so every run of its parts is looked up.
+fn names_an_unreadable_row(entity: &str, sight: &RequestSight<'_>) -> bool {
+    let inner = entity
+        .split_once('(')
+        .and_then(|(_, rest)| rest.strip_suffix(')'))
+        .unwrap_or(entity);
+    let parts: Vec<&str> = inner.split(',').collect();
+    (0..parts.len()).any(|start| {
+        (start + 1..=parts.len()).any(|end| {
+            let id = parts[start..end].join(",");
+            sight.graphs.iter().any(|core| {
+                core.get_node_properties(&id)
+                    .is_some_and(|row| sight.authority.row_sight(core, &id, &row) != RowSight::Full)
+            })
+        })
+    })
+}
+
+async fn request_sight<'a>(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &'a VerifiedRequestContext,
+    names: [&str; 2],
+) -> Result<RequestSight<'a>, String> {
+    for name in names {
+        medulla_server_api::api::reentry::ensure_graph_resident(state, name).await;
+    }
+    let current = state.read().await;
+    Ok(RequestSight {
+        authority: GraphReadAuthority::from_verified(verified, &current.isolation)?,
+        principal: verified.principal(),
+        graphs: names
+            .iter()
+            .filter_map(|name| current.registry.get(name))
+            .map(|entry| Arc::clone(&entry.core))
+            .collect(),
+    })
+}
+
 /// The branch as of `engine_version`: the fold of every commit up to it.
 pub fn read_at(
     branch: &str,
     chain: &[ChainEntry],
     engine_version: u64,
+    sight: &dyn ImageSight,
 ) -> Result<BranchSnapshot, ServerErrorCode> {
     let end =
         index_of_version(chain, engine_version).ok_or(ServerErrorCode::BranchVersionNotOnChain)?;
     let mut state = VersionState::default();
+    let mut writers = Writers::new();
     for (commit, payload) in &chain[..=end] {
-        state.apply_payload(payload.as_deref(), &image_ref(commit));
+        let changes = state.apply_payload(payload.as_deref(), &image_ref(commit));
+        note_writers(&mut writers, &changes, &commit.actor);
     }
+    state.withhold(&writers, sight);
     Ok(state.snapshot(branch, &chain[end].0))
 }
 
@@ -659,6 +838,7 @@ pub fn transactions(
     chain: &[ChainEntry],
     from_version: Option<u64>,
     to_version: Option<u64>,
+    sight: &dyn ImageSight,
 ) -> Result<Vec<KgTransaction>, ServerErrorCode> {
     let start = match from_version {
         None => 0,
@@ -676,10 +856,31 @@ pub fn transactions(
         return Err(ServerErrorCode::BranchVersionNotOnChain);
     }
     let mut state = VersionState::default();
+    let mut writers = Writers::new();
+    // The newest image of every node, also of a removed one.
+    let mut images = BTreeMap::<String, Vec<u8>>::new();
     let mut out = Vec::new();
     for (position, (commit, payload)) in chain[..end].iter().enumerate() {
-        let changes = state.apply_payload(payload.as_deref(), &image_ref(commit));
+        let mut changes = state.apply_payload(payload.as_deref(), &image_ref(commit));
+        note_writers(&mut writers, &changes, &commit.actor);
+        for change in &changes {
+            if let DiffEntity::Node { id } = &change.entity {
+                if let Some(image) = state.nodes.get(id) {
+                    images.insert(id.clone(), image.clone());
+                }
+            }
+        }
         if position >= start {
+            let told = |id: &String| {
+                let image = images.get(id);
+                let writer = writers.get(id).map(String::as_str);
+                sight.of(id, image.map(Vec::as_slice), writer) != RowSight::Hidden
+            };
+            changes.retain(|change| match &change.entity {
+                DiffEntity::Node { id } => told(id),
+                DiffEntity::Edge { source, target } => told(source) && told(target),
+                DiffEntity::Path { .. } | DiffEntity::Other { .. } => true,
+            });
             out.push(KgTransaction {
                 commit: commit.clone(),
                 changes,
@@ -695,8 +896,9 @@ pub fn diff(
     chain: &[ChainEntry],
     request: &BranchDiffRequest,
     page_size: u64,
+    sight: &dyn ImageSight,
 ) -> Result<KgDiff, ServerErrorCode> {
-    let spanned = transactions(chain, request.from_version, request.to_version)?;
+    let spanned = transactions(chain, request.from_version, request.to_version, sight)?;
     let to_version = match (request.to_version, chain.last()) {
         (Some(version), _) => version,
         (None, Some((head, _))) => head.engine_version,
@@ -738,13 +940,21 @@ async fn resolve_chain(
     req_id: u64,
     verified: &VerifiedRequestContext,
     reference: BranchRef,
-) -> Result<Vec<ChainEntry>, Response> {
+) -> Result<(Vec<ChainEntry>, RequestSight<'_>), Response> {
     let target = super::resolve_target(state, verified, reference)
         .await
         .map_err(|error| super::target_error_response(req_id, error))?;
-    load_chain(&target)
+    let chain = load_chain(&target)
         .await
-        .map_err(|error| Response::err(req_id, error))
+        .map_err(|error| Response::err(req_id, error))?;
+    let sight = request_sight(
+        state,
+        verified,
+        [&target.target_graph, &target.reference.graph],
+    )
+    .await
+    .map_err(|error| Response::err(req_id, error))?;
+    Ok((chain, sight))
 }
 
 /// `Method::BranchReadAt`: the branch as of one engine version on its chain.
@@ -759,11 +969,11 @@ pub async fn handle_branch_read_at(
         graph: request.graph,
         name: request.branch.clone(),
     };
-    let chain = match resolve_chain(state, req_id, verified, reference).await {
-        Ok(chain) => chain,
+    let (chain, sight) = match resolve_chain(state, req_id, verified, reference).await {
+        Ok(resolved) => resolved,
         Err(refused) => return refused,
     };
-    match read_at(&request.branch, &chain, request.engine_version) {
+    match read_at(&request.branch, &chain, request.engine_version, &sight) {
         Ok(snapshot) => {
             match ResultPayload::of::<
                 medulla_protocol_types_result_contract::result_contract::cluster::BranchReadAt,
@@ -789,12 +999,12 @@ pub async fn handle_branch_diff(
         graph: request.graph.clone(),
         name: request.branch.clone(),
     };
-    let chain = match resolve_chain(state, req_id, verified, reference).await {
-        Ok(chain) => chain,
+    let (chain, sight) = match resolve_chain(state, req_id, verified, reference).await {
+        Ok(resolved) => resolved,
         Err(refused) => return refused,
     };
     let page_size = medulla_server_api_knob_config::knob_config::knobs().branch_diff_page_size;
-    match diff(&request.branch, &chain, &request, page_size) {
+    match diff(&request.branch, &chain, &request, page_size, &sight) {
         Ok(feed) => {
             match ResultPayload::of::<
                 medulla_protocol_types_result_contract::result_contract::cluster::BranchDiff,
@@ -834,6 +1044,14 @@ mod tests {
     }
 
     /// A three-version chain: add a, add b plus an edge, remove a.
+    struct Everything;
+
+    impl ImageSight for Everything {
+        fn of(&self, _id: &str, _image: Option<&[u8]>, _writer: Option<&str>) -> RowSight {
+            RowSight::Full
+        }
+    }
+
     fn chain() -> Vec<ChainEntry> {
         let payloads = [node("a"), node("b"), edge("a", "b"), remove("a")];
         let versions = [1u64, 2, 3, 4];
@@ -864,19 +1082,22 @@ mod tests {
     #[test]
     fn as_of_reads_each_version_and_refuses_a_version_off_the_chain() {
         let chain = chain();
-        assert_eq!(ids(&read_at("feature/x", &chain, 1).unwrap()), ["a"]);
-        let two = read_at("feature/x", &chain, 2).unwrap();
+        assert_eq!(
+            ids(&read_at("feature/x", &chain, 1, &Everything).unwrap()),
+            ["a"]
+        );
+        let two = read_at("feature/x", &chain, 2, &Everything).unwrap();
         assert_eq!(ids(&two), ["a", "b"]);
         assert!(two.edges.is_empty());
-        let three = read_at("feature/x", &chain, 3).unwrap();
+        let three = read_at("feature/x", &chain, 3, &Everything).unwrap();
         assert_eq!(three.edges.len(), 1);
-        let four = read_at("feature/x", &chain, 4).unwrap();
+        let four = read_at("feature/x", &chain, 4, &Everything).unwrap();
         assert_eq!(ids(&four), ["b"]);
         // The removed node took its edge with it.
         assert!(four.edges.is_empty());
         assert_eq!(four.commit.id, "c3");
         assert_eq!(
-            read_at("feature/x", &chain, 9).unwrap_err(),
+            read_at("feature/x", &chain, 9, &Everything).unwrap_err(),
             ServerErrorCode::BranchVersionNotOnChain
         );
     }
@@ -893,7 +1114,14 @@ mod tests {
             to_version: to,
             offset: 0,
         };
-        let feed = diff("feature/x", &chain, &request(Some(1), Some(3)), 1000).unwrap();
+        let feed = diff(
+            "feature/x",
+            &chain,
+            &request(Some(1), Some(3)),
+            1000,
+            &Everything,
+        )
+        .unwrap();
         let spanned: Vec<&str> = feed.commits.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(spanned, ["c1", "c2"]);
         let shape: Vec<(DiffOperation, String)> = feed
@@ -909,7 +1137,7 @@ mod tests {
             ]
         );
         // Head diff from the baseline lists every change, deletion included.
-        let all = diff("feature/x", &chain, &request(None, None), 1000).unwrap();
+        let all = diff("feature/x", &chain, &request(None, None), 1000, &Everything).unwrap();
         assert_eq!(all.to_version, 4);
         let ops: Vec<DiffOperation> = all.entries.iter().map(|e| e.operation).collect();
         assert_eq!(
@@ -923,15 +1151,29 @@ mod tests {
             ]
         );
         // Bounded pages chain by offset.
-        let first = diff("feature/x", &chain, &request(None, None), 2).unwrap();
+        let first = diff("feature/x", &chain, &request(None, None), 2, &Everything).unwrap();
         assert_eq!((first.entries.len(), first.next_offset), (2, Some(2)));
         // An inverted or off-chain range refuses.
         assert_eq!(
-            diff("feature/x", &chain, &request(Some(3), Some(1)), 10).unwrap_err(),
+            diff(
+                "feature/x",
+                &chain,
+                &request(Some(3), Some(1)),
+                10,
+                &Everything
+            )
+            .unwrap_err(),
             ServerErrorCode::BranchVersionNotOnChain
         );
         assert_eq!(
-            diff("feature/x", &chain, &request(Some(7), None), 10).unwrap_err(),
+            diff(
+                "feature/x",
+                &chain,
+                &request(Some(7), None),
+                10,
+                &Everything
+            )
+            .unwrap_err(),
             ServerErrorCode::BranchVersionNotOnChain
         );
     }

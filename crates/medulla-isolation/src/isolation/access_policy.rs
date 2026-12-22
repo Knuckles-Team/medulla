@@ -493,6 +493,47 @@ impl IsolationLayer {
         )
     }
 
+    /// Whether the caller sees one row held as a property blob, for a reader that has no view
+    /// of the graph: the decision [`Self::filter_view`] takes for the same row. `groups` and
+    /// `assignments` are asked only when the row needs them.
+    #[cfg(feature = "security")]
+    pub fn admits_row<I>(
+        &self,
+        agent_id: &str,
+        id: &str,
+        blob: &[u8],
+        is_schema: bool,
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+        assignments: impl FnOnce() -> I,
+    ) -> bool
+    where
+        I: IntoIterator<Item = Vec<u8>>,
+    {
+        if let Some(allowed) = self.source_gate_for_blob(agent_id, blob, groups) {
+            return allowed;
+        }
+        let mut visibility = row_visibility(blob);
+        visibility.schema = is_schema;
+        self.can_see_row(agent_id, &visibility) || {
+            let assignments: Vec<Vec<u8>> = assignments().into_iter().collect();
+            super::steward_rows::stewarded_assets(agent_id, assignments.iter().map(Vec::as_slice))
+                .contains(id)
+        }
+    }
+
+    /// Whether `agent_id` may read the content of a row held as a property blob by the row
+    /// rules, as a reader that holds the markings `held`.
+    #[cfg(feature = "security")]
+    pub fn reads_content(
+        &self,
+        agent_id: &str,
+        blob: &[u8],
+        held: &std::collections::BTreeSet<String>,
+    ) -> bool {
+        self.can_see_row(agent_id, &row_visibility(blob))
+            && medulla_graph_core::row_markings::withheld_by_markings(blob, held).is_none()
+    }
+
     /// The source access gate: a governed source record is visible only to a caller its
     /// access properties admit; group references expand through the view's `source_group`
     /// nodes. A System caller bypasses it, as it bypasses every row rule.
@@ -511,8 +552,22 @@ impl IsolationLayer {
         source_gate(agent_id, self.is_system(agent_id), roles, view, id, groups)
     }
 
+    /// Narrow `view` to what `agent_id` may see by the row rules, for a reader that holds no
+    /// marking: the content of a marked row is withheld (MEDULLA-IDENTITY-R944). A request reads
+    /// through its verified authority, which knows the markings it holds.
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
+        self.filter_view_holding(agent_id, view, &std::collections::BTreeSet::new());
+    }
+
+    /// [`Self::filter_view`] for a reader that holds the markings `held`.
+    #[cfg(feature = "security")]
+    pub fn filter_view_holding(
+        &self,
+        agent_id: &str,
+        view: &mut medulla_graph_core::graph::GraphView,
+        held: &std::collections::BTreeSet<String>,
+    ) {
         let groups = std::cell::OnceCell::new();
         let stewards = std::cell::OnceCell::new();
         let hidden: HashSet<String> = view
@@ -529,6 +584,7 @@ impl IsolationLayer {
         }
         view.edge_properties
             .retain(|(source, target), _| !hidden.contains(source) && !hidden.contains(target));
+        medulla_graph_core::row_markings::withhold_marked_rows(view, held);
     }
 
     pub fn has_admin_capability(&self, agent_id: &str) -> bool {

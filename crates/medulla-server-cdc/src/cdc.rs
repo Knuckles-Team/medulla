@@ -447,6 +447,7 @@ impl CdcHub {
                 before: before.unwrap_or_default(),
                 after: after.unwrap_or_default(),
             };
+            mark_earlier_images(&mut feed.ring, &event);
             feed.ring.push_back(event.clone());
             if feed.ring.len() > feed.cap {
                 feed.ring.pop_front();
@@ -871,6 +872,51 @@ pub enum CdcPre {
         target_id: String,
         before: Option<Vec<u8>>,
     },
+}
+
+/// Give the markings a node row gets now to the images the ring still holds of it, so that a
+/// reader without them reads no content from before the row was marked, also after the row is
+/// gone (MEDULLA-IDENTITY-R944). A reader that holds them reads the images as before. An image
+/// that can not take the markings is emptied.
+fn mark_earlier_images(ring: &mut VecDeque<CdcEvent>, event: &CdcEvent) {
+    use medulla_graph_core::rls::{required_markings, RequiredMarkings, MARKINGS_KEY};
+    let (required, former) = (
+        required_markings(&event.after),
+        required_markings(&event.before),
+    );
+    if !event.target_id.is_empty()
+        || !event.had_after
+        || required == former
+        || required == RequiredMarkings::Names(Default::default())
+    {
+        return;
+    }
+    let mark = |image: &mut Vec<u8>| {
+        let marked = medulla_types::msgpack::decode_property_object(image)
+            .ok()
+            .and_then(|mut row| {
+                let markings = match (&required, required_markings(image)) {
+                    (RequiredMarkings::Names(new), RequiredMarkings::Names(held)) => {
+                        serde_json::json!(new.union(&held).collect::<Vec<_>>())
+                    }
+                    _ => serde_json::Value::Null,
+                };
+                row.insert(MARKINGS_KEY.to_string(), markings);
+                rmp_serde::to_vec_named(&row).ok()
+            });
+        *image = marked.unwrap_or_default();
+    };
+    for earlier in ring
+        .iter_mut()
+        .filter(|earlier| earlier.node_id == event.node_id && earlier.target_id.is_empty())
+    {
+        if earlier.had_before {
+            mark(&mut earlier.before);
+        }
+        if earlier.had_after {
+            mark(&mut earlier.after);
+        }
+    }
 }
 
 /// Read the canonical `relationship` field out of an edge property blob, if any
@@ -1658,6 +1704,51 @@ impl CdcStateExt for medulla_server_api::state::ServerState {
         self.cdc = std::sync::OnceLock::from(
             v.map(|h| Arc::new(h) as medulla_server_api::state::ErasedHandle),
         );
+    }
+}
+
+#[cfg(test)]
+mod marking_tests {
+    use super::*;
+    use medulla_graph_core::rls::{required_markings, RequiredMarkings};
+    use serde_json::json;
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn a_new_marking_holds_for_the_earlier_images_of_the_row() {
+        let blob = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        let hub = CdcHub::new();
+        let plain = blob(json!({"type": "Note", "secret": "x"}));
+        let marked = blob(json!({"type": "Note", "secret": "x", "_markings": ["pii"]}));
+        let mut emit = |node: &str, before: Option<&Vec<u8>>, after: Option<&Vec<u8>>| {
+            hub.emit(
+                "g",
+                CdcKind::UpdateNode,
+                node.to_string(),
+                String::new(),
+                before.cloned(),
+                after.cloned(),
+            );
+        };
+        emit("n", None, Some(&plain));
+        emit("other", None, Some(&plain));
+        emit("n", Some(&plain), Some(&marked));
+        emit("n", Some(&marked), None);
+        let events = hub.read("g", 0, 0).events;
+        let pii = RequiredMarkings::Names(["pii".to_string()].into());
+        for event in events.iter().filter(|event| event.node_id == "n") {
+            for (had, image) in [
+                (event.had_before, &event.before),
+                (event.had_after, &event.after),
+            ] {
+                assert!(!had || required_markings(image) == pii, "{event:?}");
+            }
+        }
+        let other = events
+            .iter()
+            .find(|event| event.node_id == "other")
+            .unwrap();
+        assert_eq!(other.after, plain);
     }
 }
 

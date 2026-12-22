@@ -189,6 +189,8 @@ pub(crate) async fn handle_uql(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     // MEDULLA-FEDERATED-QUERY-R078.7: the commit instant of that snapshot revision, from
     // the graph's version commit record; "at or before the snapshot" is measured against it.

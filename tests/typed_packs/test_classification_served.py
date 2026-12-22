@@ -80,6 +80,19 @@ def _props(client: Any, graph: str, node_id: str) -> dict[str, Any]:
     return _decode(client._send("GetNodeProperties", {"node_id": node_id}, graph))
 
 
+def _assert_marked(client: Any, graph: str, asset: str) -> None:
+    """A holder reads the marking on the asset, anybody else which one it lacks."""
+    holder = _connect(graph, scopes=["kg:read", "marking:pii"])
+    try:
+        assert _props(holder, graph, asset)["_markings"] == ["pii"]
+    finally:
+        holder.close()
+    assert _props(client, graph, asset) == {
+        "_redacted": True,
+        "_missing_markings": ["pii"],
+    }
+
+
 def _claim(asset: str, *categories: str, evidence: list[str] | None = None) -> dict:
     return {
         "asset": asset,
@@ -175,7 +188,7 @@ def test_methods_reach_handler_and_promotion_stamps_marking(served) -> None:
     )
     assert promoted["record"]["claim"]["state"] == "promoted"
     assert promoted["record"]["after_markings"] == ["pii"]
-    assert _props(client, graph, asset)["_markings"] == ["pii"]
+    _assert_marked(client, graph, asset)
 
     _node(client, graph, "marking:secret", {"type": "Marking"})
     _op(client, graph, {"op": "propose", "claim": _claim(asset, "secret")})
@@ -183,7 +196,7 @@ def test_methods_reach_handler_and_promotion_stamps_marking(served) -> None:
         client, graph, {"op": "reject", "claim_id": _claim_id(asset, "secret")}
     )
     assert rejected["record"]["claim"]["state"] == "rejected"
-    assert _props(client, graph, asset)["_markings"] == ["pii"]
+    _assert_marked(client, graph, asset)
 
 
 # proves R652.4: Refusal

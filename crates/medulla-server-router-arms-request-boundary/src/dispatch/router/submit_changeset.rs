@@ -89,10 +89,10 @@ mod served {
                 return Ok(None);
             };
             #[cfg(feature = "security")]
-            if !self.isolation.can_see_row(
-                &self.caller,
-                &medulla_graph_core::rls::row_visibility(&blob),
-            ) {
+            if !self
+                .isolation
+                .reads_content(&self.caller, &blob, &Default::default())
+            {
                 return Ok(None);
             }
             #[cfg(not(feature = "security"))]

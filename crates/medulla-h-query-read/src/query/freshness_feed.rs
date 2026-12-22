@@ -38,7 +38,11 @@ pub async fn handle_freshness_feed(ctx: &QueryHandlerCtx<'_>, request: FeedReque
 #[cfg(feature = "security")]
 fn row_filter(ctx: &QueryHandlerCtx<'_>) -> impl Fn(&[u8]) -> bool + Send + 'static {
     let (rls, caller) = (Arc::clone(ctx.rls), ctx.caller.to_string());
-    move |blob: &[u8]| rls.can_see_row(&caller, &medulla_graph_core::rls::row_visibility(blob))
+    let held = ctx
+        .read_authority
+        .map(|authority| authority.held_markings())
+        .unwrap_or_default();
+    move |blob: &[u8]| rls.reads_content(&caller, blob, &held)
 }
 
 #[cfg(not(feature = "security"))]

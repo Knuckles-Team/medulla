@@ -329,6 +329,11 @@ fn stage_internal_graph(
 > {
     let base_snapshot_for_delta = base_snapshot.clone();
     let staged = GraphCore::from_snapshot(base_snapshot, source_version)?;
+    // MEDULLA-IDENTITY-R944: a row the engine writes again keeps its markings.
+    let methods: Vec<Method> = methods
+        .into_iter()
+        .map(|method| medulla_server_api_knob_config::caller_rows::keep_markings(&staged, method))
+        .collect();
     for method in &methods {
         if strict_promotion {
             #[cfg(feature = "program-optimization")]

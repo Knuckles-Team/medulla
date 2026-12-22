@@ -26,7 +26,7 @@ fn names_a_forecast(
     read_authority: Option<&GraphReadAuthority>,
     revision: &str,
 ) -> bool {
-    if read_authority.is_some_and(|authority| !authority.node_visible(core, revision)) {
+    if read_authority.is_some_and(|authority| !authority.row_readable(core, revision)) {
         return false;
     }
     core.get_node_properties(revision)

@@ -15,6 +15,7 @@ use medulla_query_types::wire::BatchOperation;
 use medulla_server_api_knob_config::caller_rows::{
     AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
 };
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 use super::MutationCtx;
 
@@ -33,6 +34,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
         isolation: ctx.isolation,
         agent: caller,
         tenant: ctx.tenant_scope,
+        scopes: scopes_of(ctx.read_authority),
     };
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
@@ -59,18 +61,24 @@ pub fn with_readable_ends(
     tenant: &str,
     anonymous: bool,
     core: &GraphCore,
+    read_authority: Option<&GraphReadAuthority>,
     method: Method,
 ) -> Result<Method, String> {
+    if super::consensus_apply_is_authorized() {
+        return Ok(method);
+    }
+    // A row a write replaces keeps its markings, whoever writes it.
+    let method = medulla_server_api_knob_config::caller_rows::keep_markings(core, method);
     match caller {
-        Some(agent)
-            if !super::consensus_apply_is_authorized()
-                && !writer_is_system(isolation, caller, anonymous) =>
-        {
-            medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
+        Some(agent) if !anonymous => {
+            if !writer_is_system(isolation, caller, anonymous) {
+                medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
+            }
             RowWriter {
                 isolation,
                 agent,
                 tenant,
+                scopes: scopes_of(read_authority),
             }
             .with_readable_ends(core, method)
         }
@@ -115,18 +123,25 @@ fn claimed_labels(method: &Method) -> (Vec<&str>, bool) {
     }
 }
 
-/// The verified writer of `ctx`, or `None` for the engine itself and a replicated apply the
-/// leader has judged.
+/// The verified scopes of a request; none without a verified authority.
+fn scopes_of(read_authority: Option<&GraphReadAuthority>) -> &[String] {
+    read_authority
+        .and_then(GraphReadAuthority::carrier)
+        .map_or(&[], |carrier| carrier.scopes())
+}
+
+/// The verified writer of `ctx`, or `None` for a write without a caller and for a replicated
+/// apply the leader has judged. The rules themselves let `System` pass, except for the markings
+/// of a row.
 fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
-    if super::consensus_apply_is_authorized()
-        || writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
-    {
+    if ctx.anonymous || super::consensus_apply_is_authorized() {
         return None;
     }
     ctx.caller.map(|agent| RowWriter {
         isolation: ctx.isolation,
         agent,
         tenant: ctx.tenant_scope,
+        scopes: scopes_of(ctx.read_authority),
     })
 }
 
@@ -179,13 +194,14 @@ pub(super) fn statement_rows<'a>(
             staged.withhold_from_claims(writer.unclaimable(&staged, label, first));
         }
     }
-    let system = !runs_on_a_copy(method)?
+    let engine = !runs_on_a_copy(method)?
         || super::consensus_apply_is_authorized()
-        || writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous);
-    let caller = if system {
+        || (writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous)
+            && (ctx.anonymous || ctx.read_authority.is_none()));
+    let caller = if engine {
         StatementCaller::System
     } else {
-        StatementCaller::of(ctx.read_authority, ctx.graph_name, ctx.owner)?
+        StatementCaller::of(ctx.read_authority, ctx.core, ctx.graph_name, ctx.owner)?
     };
     // RDF has no word for the access keys of a row.
     let keys =

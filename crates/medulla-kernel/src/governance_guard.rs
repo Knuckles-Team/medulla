@@ -15,6 +15,7 @@
 //! judgement decides: every commit of a graph row passes it, whatever way it came in, and a
 //! commit that does not carry [`RecordWrites::Admitted`] writes no record.
 
+use medulla_graph_core::rls::MARKINGS_KEY;
 use medulla_mutation_types::governance_record::{
     governance_kind_of_id, governance_kind_of_row, governance_refusal, GovernanceKind, RecordWrites,
 };
@@ -63,9 +64,97 @@ pub fn refuse_generic_row_write(
     for write in node_writes(method)? {
         let stored = rows.stored(write.node_id())?;
         check_node_write(stored.as_deref(), &write)?;
+        // The leader judged a replicated entry; a replica applies it as it was admitted.
+        if !crate::kernel::dispatch_support::is_replicated_apply() {
+            // A connector takes back a marking it sent, so its key is judged at the request only.
+            refuse_lost_markings(&write, stored.as_deref(), MARKINGS_KEY)?;
+        }
         if !records.admitted() {
             judge_names(&write)?;
             refuse_governance_row(write.node_id(), stored.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
+/// The value `write` leaves under the markings `key` of a row stored as `stored`, and the stored
+/// one; `None` when the write removes the row or leaves the key alone.
+fn markings_change(
+    write: &NodeWrite<'_>,
+    stored: Option<&[u8]>,
+    key: &str,
+) -> Result<Option<(serde_json::Value, serde_json::Value)>, String> {
+    use serde_json::Value;
+    let of = |blob: &[u8]| -> Result<Option<Value>, String> {
+        // Most rows have no markings, and most writes name none.
+        if !blob.windows(key.len()).any(|part| part == key.as_bytes()) {
+            return Ok(None);
+        }
+        medulla_types::msgpack::decode_property_object(blob)
+            .map(|mut row| row.remove(key))
+            .map_err(|_| "INVALID_ARGUMENT: a node row does not decode".to_string())
+    };
+    let empty = |value: Option<Value>| match value {
+        None | Some(Value::Null) => Value::Array(Vec::new()),
+        Some(value) => value,
+    };
+    let (Some(stored), Some(incoming)) = (stored, write.incoming()) else {
+        return Ok(None);
+    };
+    let written = of(incoming)?;
+    if written.is_none() && !matches!(write, NodeWrite::Replace(..)) {
+        return Ok(None);
+    }
+    let (stored, written) = (empty(of(stored)?), empty(written));
+    Ok((stored != written).then_some((stored, written)))
+}
+
+/// Refuse a write that takes a marking off a stored row, whoever writes it
+/// (MEDULLA-IDENTITY-R944). Markings that are no list of names stay as they are.
+fn refuse_lost_markings(
+    write: &NodeWrite<'_>,
+    stored: Option<&[u8]>,
+    key: &str,
+) -> Result<(), String> {
+    match markings_change(write, stored, key)? {
+        Some((stored, written)) if !only_adds(&stored, &written) => Err(format!(
+            "ACCESS_DENIED: node '{}' keeps its markings",
+            write.node_id()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `written` holds every marking of `stored`.
+fn only_adds(stored: &serde_json::Value, written: &serde_json::Value) -> bool {
+    match (stored.as_array(), written.as_array()) {
+        (Some(stored), Some(written)) => stored.iter().all(|name| written.contains(name)),
+        _ => false,
+    }
+}
+
+/// Refuse a write that takes a marking off a stored row, and one that adds a marking to a row
+/// that is not the writer's by `owns`. Another writer proposes a classification claim, whose
+/// promotion adds it (MEDULLA-IDENTITY-R944). `keys` are the markings keys to judge.
+pub fn refuse_changed_markings(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    keys: &[&str],
+    owns: &dyn Fn(&[u8]) -> bool,
+) -> Result<(), String> {
+    for write in node_writes(method)? {
+        let stored = rows.stored(write.node_id())?;
+        for key in keys {
+            refuse_lost_markings(&write, stored.as_deref(), key)?;
+            if markings_change(&write, stored.as_deref(), key)?.is_some()
+                && !stored.as_deref().is_some_and(owns)
+            {
+                return Err(format!(
+                    "ACCESS_DENIED: only its owner marks node '{}'; propose a claim with \
+                     'ClassificationClaim' and have a steward promote it",
+                    write.node_id()
+                ));
+            }
         }
     }
     Ok(())

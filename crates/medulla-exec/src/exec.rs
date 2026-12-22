@@ -1698,7 +1698,14 @@ fn row_value(view: &GraphView, id: &str) -> Option<serde_json::Value> {
 #[cfg(feature = "geo")]
 fn spatial_scan(ctx: &PlanCtx, layer: &str, bbox: [f64; 4]) -> RowSet {
     if let Some(src) = ctx.spatial {
-        return RowSet::from_ids(src.query_bbox(layer, bbox));
+        // The index holds every row of the graph, so its hits are cut to the rows of the reader's
+        // view, and a row whose content is withheld is no hit (MEDULLA-IDENTITY-R944).
+        return RowSet::from_ids(src.query_bbox(layer, bbox).into_iter().filter(|id| {
+            ctx.view
+                .node_properties
+                .get(id)
+                .is_some_and(|blob| !medulla_graph_core::rls::is_withheld(blob))
+        }));
     }
     let view = ctx.view;
     let mut ids: Vec<String> = Vec::new();

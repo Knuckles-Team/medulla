@@ -157,6 +157,14 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
             Ok(m) => m,
             Err(_) => return RowVisibility::default_public(),
         };
+    // A redacted row in a copy made for one reader: its visibility was decided when the copy
+    // was made, and the notice holds no content.
+    if is_redaction_notice(&map) {
+        return RowVisibility {
+            tagged: true,
+            ..RowVisibility::default_public()
+        };
+    }
     let owner = map
         .get(RLS_OWNER_KEY)
         .or_else(|| map.get(RLS_OWNER_ID_KEY))
@@ -364,6 +372,136 @@ pub fn source_acl_stale_after_s() -> u64 {
         .get()
         .copied()
         .unwrap_or(DEFAULT_SOURCE_ACL_STALE_AFTER_S)
+}
+
+/// The node key that holds the markings a promoted classification claim stamped
+/// (MEDULLA-TYPED-PACKS-R652.3).
+pub const MARKINGS_KEY: &str = "_markings";
+/// The node key that holds the markings a connector sent with a source record.
+pub const SOURCE_ACCESS_MARKINGS_KEY: &str = "source_access_markings";
+/// The property a redacted node keeps in place of its stored properties.
+pub const REDACTED_KEY: &str = "_redacted";
+/// The property of a redacted node that names the markings the reader lacks.
+pub const MISSING_MARKINGS_KEY: &str = "_missing_markings";
+/// The property of a redacted node whose stored markings can not be read.
+pub const MARKINGS_UNREADABLE_KEY: &str = "_markings_unreadable";
+
+/// The scope prefix that grants one marking to a caller: a scope `marking:<name>`
+/// grants the marking `<name>`. A wildcard scope grants none, so a marking is
+/// always an explicit grant.
+pub const MARKING_SCOPE_PREFIX: &str = "marking:";
+
+/// The markings a verified request holds by its scopes: one per scope `marking:<name>`.
+pub fn markings_of_scopes(scopes: &[String]) -> std::collections::BTreeSet<String> {
+    scopes
+        .iter()
+        .filter_map(|scope| scope.strip_prefix(MARKING_SCOPE_PREFIX))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The markings a reader must hold to read the content of one row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequiredMarkings {
+    /// The union of the markings of a claim and of a connector; empty for an unmarked row.
+    Names(std::collections::BTreeSet<String>),
+    /// The row states markings in a form that is not a list of names. Nobody holds them.
+    Unreadable,
+}
+
+/// The markings of a stored row. A key that is absent or an empty list requires nothing; any
+/// other value than a list of names closes the row for everyone.
+pub fn required_markings(blob: &[u8]) -> RequiredMarkings {
+    use serde_json::Value;
+    let named = |key: &str| {
+        blob.windows(key.len())
+            .any(|window| window == key.as_bytes())
+    };
+    let mut names = std::collections::BTreeSet::new();
+    if !named(MARKINGS_KEY) && !named(SOURCE_ACCESS_MARKINGS_KEY) {
+        return RequiredMarkings::Names(names);
+    }
+    let Ok(row) = medulla_types::msgpack::decode_bounded::<std::collections::BTreeMap<String, Value>>(
+        blob,
+        medulla_types::msgpack::MsgpackLimits::new(
+            medulla_types::msgpack::MAX_PROPERTY_BYTES,
+            medulla_types::msgpack::MAX_PROPERTY_ITEMS,
+            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+        ),
+    ) else {
+        return RequiredMarkings::Unreadable;
+    };
+    for value in [MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY]
+        .iter()
+        .filter_map(|key| row.get(*key))
+    {
+        let Some(entries) = value.as_array() else {
+            return RequiredMarkings::Unreadable;
+        };
+        for entry in entries {
+            match entry.as_str() {
+                Some(name) if !name.trim().is_empty() => names.insert(name.to_string()),
+                _ => return RequiredMarkings::Unreadable,
+            };
+        }
+    }
+    RequiredMarkings::Names(names)
+}
+
+/// Whether `blob` is the notice a reader gets in place of a row whose markings it lacks. Such a
+/// row is there, and it is no hit of a search.
+pub fn is_withheld(blob: &[u8]) -> bool {
+    blob.windows(REDACTED_KEY.len())
+        .any(|window| window == REDACTED_KEY.as_bytes())
+        && medulla_types::msgpack::decode_property_object(blob)
+            .is_ok_and(|row| is_redaction_notice(&row.into_iter().collect()))
+}
+
+/// Whether `row` is what a reader without the markings gets: the notice and nothing else.
+fn is_redaction_notice(row: &std::collections::BTreeMap<String, serde_json::Value>) -> bool {
+    row.get(REDACTED_KEY) == Some(&serde_json::Value::Bool(true))
+        && row.keys().all(|key| {
+            [REDACTED_KEY, MISSING_MARKINGS_KEY, MARKINGS_UNREADABLE_KEY].contains(&key.as_str())
+        })
+}
+
+#[cfg(test)]
+mod required_markings_tests {
+    use super::*;
+    use serde_json::json;
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn both_keys_count_and_an_unreadable_value_closes_the_row() {
+        let read =
+            |value: serde_json::Value| required_markings(&rmp_serde::to_vec_named(&value).unwrap());
+        let names =
+            |of: &[&str]| RequiredMarkings::Names(of.iter().map(|name| name.to_string()).collect());
+        assert_eq!(read(json!({"name": "x"})), names(&[]));
+        assert_eq!(read(json!({"_markings": []})), names(&[]));
+        assert_eq!(
+            read(json!({"_markings": ["pii"], "source_access_markings": ["pii", "salary"]})),
+            names(&["pii", "salary"])
+        );
+        for bad in [
+            json!("pii"),
+            json!(null),
+            json!([1]),
+            json!(["pii", ""]),
+            json!({"a": 1}),
+        ] {
+            assert_eq!(
+                read(json!({"_markings": bad})),
+                RequiredMarkings::Unreadable
+            );
+            assert_eq!(
+                read(json!({"_markings": ["pii"], "source_access_markings": bad})),
+                RequiredMarkings::Unreadable
+            );
+        }
+        // The key as a value of another property is no marking.
+        assert_eq!(read(json!({"name": "_markings"})), names(&[]));
+    }
 }
 
 /// The source access properties of one record node.
