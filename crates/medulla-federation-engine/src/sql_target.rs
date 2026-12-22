@@ -263,13 +263,20 @@ mod tests {
         let allow = OutboundAllow::from_entries([format!("127.0.0.1:{port}")]);
 
         let other = other_port.local_addr().unwrap().port();
+        let mut reached = Vec::new();
         for dsn in misleading_addresses(port, other, &path) {
             let read = crate::federation::fetch_sql_columns(&dsn, "SELECT 1", &allow);
             assert!(read.is_err(), "{dsn} answered rows");
-            assert!(other_host.accept().is_err(), "{dsn} reached another host");
-            assert!(other_port.accept().is_err(), "{dsn} reached another port");
-            assert!(socket.accept().is_err(), "{dsn} reached a local socket");
+            let dialled = [
+                other_host.accept().is_ok(),
+                other_port.accept().is_ok(),
+                socket.accept().is_ok(),
+            ];
+            if dialled.contains(&true) {
+                reached.push(dsn);
+            }
         }
+        assert!(reached.is_empty(), "not allowed but dialled: {reached:#?}");
         std::fs::remove_dir_all(&directory).expect("remove the socket directory");
     }
 

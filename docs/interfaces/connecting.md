@@ -429,6 +429,38 @@ Peers answer each other over `/federated?local=1` (run-locally-only, no re-fan).
 the in-plan `Op::ForeignScan` federation (MEDULLA-KG.query.query-federation) — that composes a single foreign source into
 one query plan; `/federated` scatter-gathers a whole query across peer engines.
 
+### Attached files and external addresses (`federation`) {#attached-files}
+
+A registered source can read a file on the engine's host. The operator names the folders such
+files may lie in. Each list is empty by default, and an empty list refuses every file.
+
+| Source | Setting | Environment |
+|--------|---------|-------------|
+| SQLite file | `foreign.sqlite.allowed_roots` | `MEDULLA_FOREIGN_SQLITE_ALLOWED_ROOTS` |
+| DuckDB file | `foreign.duckdb.allowed_roots` | `MEDULLA_FOREIGN_DUCKDB_ALLOWED_ROOTS` |
+| Files of a Hive table | `foreign.metastore.allowed_roots` | `MEDULLA_FOREIGN_METASTORE_ALLOWED_ROOTS` |
+
+A value holds absolute folders with `:` between them. Set it at the start, as an environment
+variable or as `--knob foreign.sqlite.allowed_roots=/srv/attached`. The engine checks the
+resolved path of the file at the registration and at every read, after all links are followed.
+
+**Only the operator may write in these folders.** A hard link in an allowed folder looks like a
+file of that folder. DuckDB opens its file by name, right after the check. So anyone who can
+create files there can decide what the engine reads.
+
+An attached DuckDB file can reach only its own content. A view in it that reads another file does
+not work.
+
+A registered Iceberg source is refused with `CAPABILITY_UNSUPPORTED` in this version. The SQL
+function `iceberg()` reads the operator's catalog.
+
+The address of a SQL source takes these parameters and refuses every other one by its name:
+
+- PostgreSQL: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `dbname`, `application_name`,
+  `options`.
+- MySQL and MariaDB: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `charset`, `collation`,
+  `timezone`, `time-zone`.
+
 ### Natural-language query (`/nl`, `nl-query`)
 
 `POST /nl` on the **SPARQL** listener turns a natural-language string into a plan and runs it
