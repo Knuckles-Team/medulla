@@ -5,22 +5,58 @@
 //! it writes: a request that took an unreadable row for an absent one changes nothing. The notes
 //! live in the scope of `medulla_semantic_index::unreadable`, and the durable commit asks again.
 
-use medulla_semantic_index::unreadable::{admit_rows, note_row, RowFault};
+use medulla_semantic_index::unreadable::{admit_rows, note_row, RowFault, ROW_UNAVAILABLE};
 
 /// Record that the stored row `id` is there and can not be read.
 pub fn note(id: &str, reason: impl std::fmt::Display) {
     record(id, RowFault::Damaged, &reason);
 }
 
+/// Whether the store holds the row and can not read it, by the reason it gave.
+fn is_damaged(reason: &str) -> bool {
+    reason.contains("NODE_UNREADABLE")
+}
+
 /// Record that the store did not give the row `id`. A row the store itself can not read stays
 /// so; every other failure may pass.
 pub fn unavailable(id: &str, reason: &str) {
-    let fault = if reason.contains("NODE_UNREADABLE") {
+    let fault = if is_damaged(reason) {
         RowFault::Damaged
     } else {
         RowFault::Unavailable
     };
     record(id, fault, &reason);
+}
+
+/// Whether the row `id` is there when the store failed with `reason`: a row it can not read is,
+/// any other failure is noted and refused.
+pub fn stored(id: &str, reason: &str) -> Result<bool, String> {
+    if is_damaged(reason) {
+        return Ok(true);
+    }
+    unavailable(id, reason);
+    Err(ROW_UNAVAILABLE.to_string())
+}
+
+/// The row `id` as `read` takes it from its properties. A listing leaves a row out that `read`
+/// does not take; the log names it, except when its `tenant_id` names another tenant.
+pub fn listed<T>(
+    id: &str,
+    blob: &[u8],
+    tenant: Option<&str>,
+    read: impl FnOnce(&serde_json::Value) -> Option<T>,
+) -> Option<T> {
+    let node = medulla_types::msgpack::decode_property_value(blob).ok();
+    let row = node.as_ref().and_then(read);
+    if row.is_none() {
+        let stamp = node
+            .as_ref()
+            .and_then(|node| node.get("tenant_id")?.as_str());
+        if tenant.is_none() || stamp.is_none() || stamp == tenant {
+            tracing::warn!("the stored row {id:?} is left out of a list: it does not decode");
+        }
+    }
+    row
 }
 
 /// Work without a scope may only read: its commit would not be refused, so the log says it.
@@ -77,9 +113,7 @@ pub fn refuse_commit() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_semantic_index::unreadable::{
-        carry, refuse_if_read, Watched, ROW_DAMAGED, ROW_UNAVAILABLE,
-    };
+    use medulla_semantic_index::unreadable::{carry, refuse_if_read, Watched, ROW_DAMAGED};
     use std::future::Future;
     use std::task::{Context, Poll};
 

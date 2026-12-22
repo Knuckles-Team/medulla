@@ -222,9 +222,10 @@ async fn incident_defect_operations(
                     MAX_INCIDENTS_READ,
                 )
                 .into_iter()
-                .filter_map(|(_, blob)| {
-                    let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-                    medulla_source_types::lifecycle::defect_from_node(&node, tenant)
+                .filter_map(|(id, blob)| {
+                    medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
+                        medulla_source_types::lifecycle::defect_from_node(node, tenant)
+                    })
                 })
                 .filter(|defect| defect.repo == repo)
                 .collect();
@@ -236,11 +237,11 @@ async fn incident_defect_operations(
         // A second reading of the same batch files against the book this one just changed.
         let book = stored.entry(repo).or_default();
         let write = write.under_free_number(|id| {
-            loaded.core.has_node(id)
-                || book.iter().any(|defect| {
-                    medulla_source_types::lifecycle::defect_node_id(&defect.repo, &defect.id) == id
-                })
-        });
+            let booked = book.iter().any(|defect| {
+                medulla_source_types::lifecycle::defect_node_id(&defect.repo, &defect.id) == id
+            });
+            Ok(booked || loaded.core.is_stored(id)?)
+        })?;
         book.retain(|defect| defect.id != write.defect.id);
         book.push(write.defect.clone());
         book.sort_by(|left, right| left.id.cmp(&right.id));

@@ -71,7 +71,7 @@ fn read_revision(
     let id = revision_node_id(doc, revision);
     let row = store::shared_as_head(&raw_core.get_node_properties(&id)?, &head);
     (authority.row_sight(raw_core, &id, &row) == RowSight::Full)
-        .then(|| store::read(raw_core, doc, Some(revision)))
+        .then(|| store::read_of(&row))
         .flatten()
 }
 

@@ -144,6 +144,36 @@ fn visible_object(
     Some(node)
 }
 
+/// The delivery a decoded `Delivery` node holds.
+fn delivery_of(node: &Value) -> Option<Delivery> {
+    let record = node.get(DELIVERY_RECORD_PROPERTY)?.as_str()?;
+    decode_delivery(serde_json::from_str(record).ok()?).ok()
+}
+
+/// The delivery of the tenant stored at `id`, which a list of the rows in memory lacks. A row
+/// that is there and is no delivery the caller can read refuses the write: it is never replaced
+/// (MEDULLA-DURABLE-KERNEL-R086.13).
+fn stored_delivery(
+    core: &GraphCore,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    tenant: &str,
+    id: &str,
+) -> Result<Option<Delivery>, String> {
+    if !core.is_stored(id)? {
+        return Ok(None);
+    }
+    let delivery = core
+        .get_node_properties(id)
+        .filter(|blob| authority.can_see_node(blob, core.is_schema_node(id)))
+        .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+        .and_then(|node| delivery_of(&node))
+        .filter(|delivery| delivery.tenant == tenant && delivery.id == id);
+    if delivery.is_none() {
+        medulla_graph_core::unreadable::note(id, "the row is no delivery of the caller");
+    }
+    Ok(delivery)
+}
+
 /// Every delivery of the tenant the caller can see, ordered by id.
 fn load_deliveries(
     core: &GraphCore,
@@ -154,12 +184,10 @@ fn load_deliveries(
         .get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
         .into_iter()
         .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            let record = node.get(DELIVERY_RECORD_PROPERTY)?.as_str()?;
-            let delivery = decode_delivery(serde_json::from_str(record).ok()?).ok()?;
-            (delivery.tenant == tenant).then_some(delivery)
+        .filter_map(|(id, blob)| {
+            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), delivery_of)
         })
+        .filter(|delivery| delivery.tenant == tenant)
         .collect();
     deliveries.sort_by(|left, right| left.id.cmp(&right.id));
     deliveries
@@ -459,10 +487,8 @@ pub(in crate::dispatch::router) async fn boot_delivery_candidates(
     };
     core.get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
         .into_iter()
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            let record = node.get(DELIVERY_RECORD_PROPERTY)?.as_str()?;
-            let delivery = decode_delivery(serde_json::from_str(record).ok()?).ok()?;
+        .filter_map(|(id, blob)| {
+            let delivery = medulla_graph_core::unreadable::listed(&id, &blob, None, delivery_of)?;
             (delivery
                 .assignments
                 .iter()
@@ -566,12 +592,11 @@ pub(super) async fn open(
         let (core, authority) = read_graph(state, &target).await?;
         let deliveries = load_deliveries(&core, &authority, &tenant);
         let key = delivery_id(&tenant, &request.dispatch_decision_id, &request.slice_root);
-        let existing = deliveries.into_iter().find(|delivery| delivery.id == key);
+        let existing = match deliveries.into_iter().find(|delivery| delivery.id == key) {
+            Some(delivery) => Some(delivery),
+            None => stored_delivery(&core, &authority, &tenant, &key)?,
+        };
         let reopened = existing.is_some();
-        if !reopened && core.has_node(&key) {
-            // The row of this delivery is there and was not read as one: it is never replaced.
-            medulla_graph_core::unreadable::note(&key, "the row is no delivery of the caller");
-        }
         let input = OpenDelivery {
             tenant: &tenant,
             repo: &request.repo,
