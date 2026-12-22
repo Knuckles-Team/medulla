@@ -1495,7 +1495,13 @@ fn install_registration_step(
         step.clone(),
     );
     let state = state.clone();
-    tokio::spawn(async move {
+    // A one-shot step: its row finishes with the registration (MEDULLA-OBSERVE-R003.6).
+    let spec = medulla_observe::registry::tasks::TaskSpec {
+        name: "paper-intake-registration".to_string(),
+        owner: "server".to_string(),
+        kind: medulla_observe::registry::tasks::TaskKind::Maintenance,
+    };
+    medulla_observe::spawn::spawn(spec, async move {
         let (pending, anonymous) = {
             let current = state.read().await;
             (
