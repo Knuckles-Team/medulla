@@ -2,8 +2,10 @@
 #
 # Stage 1 installs the built `medulla` wheel (staged in docker/wheels by the release
 # workflow, else the exact published release) and takes the server executable it
-# carries at medulla/_bin/medulla-server. The final stage is a slim base carrying
-# only the binary.
+# carries at medulla/_bin/medulla-server and the database library beside it, which
+# the server loads from its own directory (MEDULLA-CONTRACT-R066.3.3). The final
+# stage is a slim base carrying only those two files; it runs the server once, so an
+# image whose server cannot load is never built.
 #
 # The image is a fixed point of its inputs (MEDULLA-CONTRACT-R053.14): both bases
 # are pinned by digest, and every file this build creates or rewrites is stamped
@@ -29,12 +31,15 @@ RUN set -eu; \
     fi; \
     server=$(find /opt/venv -path '*/site-packages/medulla/_bin/medulla-server' -type f); \
     test -n "${server}" && test -x "${server}"; \
-    "${server}" --version; \
-    cp "${server}" /medulla-server; \
+    library="$(dirname "${server}")/libduckdb.so"; \
+    test -s "${library}"; \
+    mkdir /server; \
+    install -m 0755 "${server}" /server/medulla-server; \
+    install -m 0644 "${library}" /server/libduckdb.so; \
     # Fixed point (MEDULLA-CONTRACT-R053.14): stamp the epoch onto everything this
     # stage created or rewrote so build-time mtimes never reach a layer.
-    touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" / /opt /root /medulla-server; \
-    for d in /opt/venv /root/.cache /wheels; do \
+    touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" / /opt /root; \
+    for d in /opt/venv /root/.cache /wheels /server; do \
       if [ -d "$d" ]; then \
         find "$d" -depth -exec touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" {} +; \
       fi; \
@@ -60,8 +65,13 @@ RUN set -eu; \
          if [ -e "$p" ]; then touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" "$p"; fi; \
        done \
     && touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" /var/lib /var/lib/medulla /var/lib/medulla/data
-COPY --from=builder /medulla-server /usr/local/bin/medulla-server
-RUN touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" /usr/local/bin /usr/local/bin/medulla-server
+COPY --from=builder /server/ /usr/local/bin/
+RUN set -eu; \
+    links=$(ldd /usr/local/bin/medulla-server /usr/local/bin/libduckdb.so); \
+    if printf '%s\n' "${links}" | grep 'not found'; then exit 1; fi; \
+    medulla-server --version; \
+    touch --no-dereference --date="@${SOURCE_DATE_EPOCH}" /usr/local/bin /usr/local/bin/medulla-server \
+      /usr/local/bin/libduckdb.so
 VOLUME ["/var/lib/medulla/data"]
 EXPOSE 9100 9101
 # The runtime has no interpreter: probe the TCP port with bash.
