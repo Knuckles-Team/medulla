@@ -44,13 +44,22 @@ impl IdentityStore {
             graph: graph.to_string(),
         };
         changed += usize::from(self.policy_bundles.remove(&scope.key()).is_some());
-        for bundle in self.policy_bundles.values_mut() {
+        // Only a bundle this call empties goes: a bundle cannot be bound without rules, and
+        // one left empty would keep its scope from another bundle. Others are not touched.
+        let mut emptied = Vec::new();
+        for (key, bundle) in &mut self.policy_bundles {
             let before = bundle.rules.len();
             bundle.rules.retain(|rule| !names(&rule.resource_scope));
-            changed += usize::from(bundle.rules.len() != before);
+            if bundle.rules.len() != before {
+                changed += 1;
+                if bundle.rules.is_empty() {
+                    emptied.push(key.clone());
+                }
+            }
         }
-        self.policy_bundles
-            .retain(|_, bundle| !bundle.rules.is_empty());
+        for key in emptied {
+            self.policy_bundles.remove(&key);
+        }
         let before = self.ownership_records.len();
         self.ownership_records
             .retain(|_, record| record.graph != graph);
@@ -64,7 +73,44 @@ mod tests {
 
     use super::super::tenant::read_write_grants;
     use super::{IdentityStore, EXACT_GRAPH_ROLE_PREFIX};
+    use medulla_identity_core_types::acl::{GrantEffect, RbacAction};
     use medulla_identity_core_types::identity::access::RoleRecord;
+    use medulla_identity_core_types::identity::policy_bundle::{
+        PolicyBundleScope, PolicyRule, PolicyRuleBundle, POLICY_BUNDLE_SCHEMA_VERSION,
+    };
+
+    fn bundle(scope: &str, graphs: &[&str]) -> PolicyRuleBundle {
+        PolicyRuleBundle {
+            schema_version: POLICY_BUNDLE_SCHEMA_VERSION,
+            bundle_id: scope.to_string(),
+            scope: PolicyBundleScope::Graph {
+                graph: scope.to_string(),
+            },
+            rules: graphs
+                .iter()
+                .map(|graph| PolicyRule {
+                    principal_group: "readers".to_string(),
+                    action: RbacAction::Read,
+                    resource_scope: ResourceSelector::Graph(graph.to_string()),
+                    effect: GrantEffect::Allow,
+                })
+                .collect(),
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R778
+    #[test]
+    fn a_graphs_end_leaves_a_foreign_empty_bundle_bound() {
+        let mut store = IdentityStore::default();
+        for bound in [bundle("shared", &["gone"]), bundle("foreign", &[])] {
+            store.policy_bundles.insert(bound.scope.key(), bound);
+        }
+        assert_eq!(store.end_graph_access("gone"), 1);
+        assert_eq!(
+            store.policy_bundles.keys().collect::<Vec<_>>(),
+            ["graph:foreign"]
+        );
+    }
 
     fn role(id: &str, graph: &str) -> RoleRecord {
         RoleRecord {
