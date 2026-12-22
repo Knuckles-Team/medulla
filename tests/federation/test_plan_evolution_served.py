@@ -113,11 +113,19 @@ def _register_table(graph, pg_source, query: str | None = None) -> tuple[str, st
     return table, name
 
 
-def _observe_shape(graph, name: str, joins: int = 7, reads: int = 12) -> None:
-    """Record one source's shape: joins first (bind join), then whole reads."""
+def _observe_shape(
+    graph, name: str, joins: int = 7, reads: int = 12, *, whole: bool = True
+) -> None:
+    """Record one source's shape: joins first (bind join), then whole reads.
+
+    A ``whole`` source answers every row, so a join keeps every local id. A source that
+    answers a random part of its rows joins to the local ids that part holds."""
     join = [{"Scan": {"label": "PeDoc"}}, _scan(name, True)]
+    local = {str(i) for i in range(1, LOCAL_IDS + 1)}
     for _ in range(joins):
-        assert len(graph.query.unified(join)) == LOCAL_IDS
+        rows = [row["id"] for row in graph.query.unified(join)]
+        assert len(rows) == len(set(rows)), rows
+        assert set(rows) == local if whole else set(rows) <= local, rows
     for _ in range(reads):
         assert len(graph.query.unified([_scan(name, False)])) > 0
 
@@ -240,7 +248,7 @@ def test_kept_plan_measurably_faster_and_mismatch_reverts(clean_graph, pg_source
             }
         },
     )
-    _observe_shape(clean_graph, unequal, joins=20, reads=30)
+    _observe_shape(clean_graph, unequal, joins=20, reads=30, whole=False)
 
     # The downtime tick keeps the measurably faster plan; a later query reads it.
     assert _kept_digest(clean_graph, name), "the plan_evolution job kept no plan"
@@ -280,7 +288,7 @@ def test_evolution_refusals(clean_graph, pg_source):
             }
         },
     )
-    _observe_shape(clean_graph, unequal, joins=20, reads=30)
+    _observe_shape(clean_graph, unequal, joins=20, reads=30, whole=False)
     before = _explain_baseline(clean_graph, unequal)
 
     # Give the downtime tick time to evaluate the shape; it refuses the candidate.
