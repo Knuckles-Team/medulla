@@ -261,6 +261,11 @@ fn codec_err<E: std::fmt::Display>(e: E) -> JobError {
     JobError::Codec(e.to_string())
 }
 
+/// Encode one job row under the limits [`decode_stored`] reads it with.
+fn encode_row<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
+    medulla_types::msgpack::encode_stored_row(value, MAX_STORED_JOB_BYTES).map_err(codec_err)
+}
+
 fn decode_stored<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     medulla_types::msgpack::decode_bounded(
         bytes,
@@ -399,7 +404,7 @@ fn claim_next_args_invalid(
 
 fn encode_job(job: &AnalyticsJob) -> Result<Vec<u8>> {
     validate_job(job)?;
-    medulla_types::msgpack::encode_stored_row(job, MAX_STORED_JOB_BYTES).map_err(codec_err)
+    encode_row(job)
 }
 
 fn decode_result(bytes: &[u8]) -> Result<TypedJobResult> {
@@ -425,7 +430,7 @@ fn decode_intent(bytes: &[u8]) -> Result<JobIntent> {
 
 fn encode_intent(intent: &JobIntent) -> Result<Vec<u8>> {
     validate_intent(intent)?;
-    medulla_types::msgpack::encode_stored_row(intent, MAX_STORED_JOB_BYTES).map_err(codec_err)
+    encode_row(intent)
 }
 
 pub(crate) fn now_ms() -> i64 {
@@ -3406,6 +3411,16 @@ mod tests {
     use crate::dev_scope_grant::{open_dev_store, open_dev_store_in_dir};
     use crate::model::{AlgoVersion, InputSnapshotHandle};
     use redb::ReadableTableMetadata;
+
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let row = vec![1_u8; 1_500_000];
+        let stored = encode_row(&row).unwrap();
+        assert_eq!(decode_stored::<Vec<u8>>(&stored).unwrap(), row);
+        let refused = encode_row(&"x".repeat(MAX_STORED_JOB_BYTES)).unwrap_err();
+        assert!(refused.to_string().contains("ENGINE_RESOURCE_EXHAUSTED"));
+    }
 
     #[test]
     fn stored_job_decoder_rejects_declared_allocation_bomb() {

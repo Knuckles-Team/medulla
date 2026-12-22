@@ -242,9 +242,15 @@ pub fn encode_stored_row<T: Serialize + ?Sized>(
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
     let bytes = rmp_serde::to_vec_named(value).map_err(|error| error.to_string())?;
-    validate_single_value(&bytes, MsgpackLimits::stored_row(max_bytes))
-        .map_err(|_| stored_row_too_large(max_bytes))?;
+    admit_stored_row(&bytes, max_bytes)?;
     Ok(bytes)
+}
+
+/// Refuse an encoded row over the limits its reader decodes it with, for a writer with an
+/// encoding of its own.
+pub fn admit_stored_row(bytes: &[u8], max_bytes: usize) -> Result<(), String> {
+    validate_single_value(bytes, MsgpackLimits::stored_row(max_bytes))
+        .map_err(|_| stored_row_too_large(max_bytes))
 }
 
 /// The refusal of a row over the limits of [`MsgpackLimits::stored_row`].

@@ -308,7 +308,22 @@ pub(super) async fn prepare_consensus_job_publication(
         promotion,
     };
     prepared.validate()?;
-    medulla_types::msgpack::encode_stored_row(&prepared, MAX_JOB_PUBLICATION_PLAN_BYTES)
+    encode_plan(&prepared)
+}
+
+/// Encode one publication plan under the limits [`decode_plan`] reads it with.
+#[cfg(feature = "raft")]
+fn encode_plan<T: serde::Serialize>(plan: &T) -> Result<Vec<u8>, String> {
+    medulla_types::msgpack::encode_stored_row(plan, MAX_JOB_PUBLICATION_PLAN_BYTES)
+}
+
+#[cfg(feature = "raft")]
+fn decode_plan<T: serde::de::DeserializeOwned>(bytes: &[u8], refusal: &str) -> Result<T, String> {
+    medulla_types::msgpack::decode_bounded(
+        bytes,
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_JOB_PUBLICATION_PLAN_BYTES),
+    )
+    .map_err(|_| refusal.to_string())
 }
 
 #[cfg(feature = "raft")]
@@ -316,11 +331,8 @@ pub fn decode_prepared_job_publication(bytes: &[u8]) -> Result<PreparedJobPublic
     if bytes.is_empty() || bytes.len() > MAX_JOB_PUBLICATION_PLAN_BYTES {
         return Err("job publication prepare result exceeds resource limits".to_string());
     }
-    let prepared: PreparedJobPublication = medulla_types::msgpack::decode_bounded(
-        bytes,
-        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_JOB_PUBLICATION_PLAN_BYTES),
-    )
-    .map_err(|_| "job publication prepare result is invalid".to_string())?;
+    let prepared: PreparedJobPublication =
+        decode_plan(bytes, "job publication prepare result is invalid")?;
     prepared.validate()?;
     Ok(prepared)
 }
@@ -350,8 +362,7 @@ pub fn build_job_publication_commands(
         fencing_token,
     };
     routed.validate()?;
-    let commit =
-        medulla_types::msgpack::encode_stored_row(&routed, MAX_JOB_PUBLICATION_PLAN_BYTES)?;
+    let commit = encode_plan(&routed)?;
     let finalize = rmp_serde::to_vec_named(&finalize).map_err(|error| error.to_string())?;
     if commit.len() > MAX_JOB_PUBLICATION_PLAN_BYTES
         || finalize.len() > MAX_JOB_PUBLICATION_PLAN_BYTES
@@ -366,11 +377,7 @@ pub(super) fn decode_routed_job_publication(bytes: &[u8]) -> Result<RoutedJobPub
     if bytes.is_empty() || bytes.len() > MAX_JOB_PUBLICATION_PLAN_BYTES {
         return Err("job publication commit plan exceeds resource limits".to_string());
     }
-    let plan: RoutedJobPublication = medulla_types::msgpack::decode_bounded(
-        bytes,
-        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_JOB_PUBLICATION_PLAN_BYTES),
-    )
-    .map_err(|_| "job publication commit plan is invalid".to_string())?;
+    let plan: RoutedJobPublication = decode_plan(bytes, "job publication commit plan is invalid")?;
     plan.validate()?;
     Ok(plan)
 }
@@ -592,6 +599,16 @@ mod publication_receipt_tests {
             identity,
             replayed: false,
         }
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_plan_that_is_written_can_be_read() {
+        let plan = vec![1_u8; 1_500_000];
+        let stored = encode_plan(&plan).unwrap();
+        assert_eq!(decode_plan::<Vec<u8>>(&stored, "refused").unwrap(), plan);
+        let refused = encode_plan(&"x".repeat(MAX_JOB_PUBLICATION_PLAN_BYTES)).unwrap_err();
+        assert!(refused.contains("ENGINE_RESOURCE_EXHAUSTED"));
     }
 
     #[test]
