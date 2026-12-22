@@ -853,6 +853,46 @@ impl VerifiedRequestContext {
         ))
     }
 
+    /// The person a verified identity token names, with the tenant, roles and scopes the token
+    /// carries: what a signed request of that person could claim at most
+    /// (MEDULLA-FEDERATED-QUERY-R740.7). A role counts as a scope, as it does for a signed
+    /// request. A token of another tenant, or of none, is refused.
+    #[cfg(feature = "oidc")]
+    pub fn authenticated_token_subject(
+        server: &ServerContext,
+        token: &crate::oidc::VerifiedTokenClaims,
+    ) -> Result<Self, String> {
+        let policy = server.request_policy()?;
+        let subject = token.subject.trim();
+        if subject.is_empty() {
+            return Err("the identity token names no subject".to_string());
+        }
+        let internal = medulla_types::tenant_identity::is_internal_form(&policy.expected_tenant);
+        if internal || token.tenant.as_deref() != Some(policy.expected_tenant.as_str()) {
+            return Err("the identity token is not of this tenant".to_string());
+        }
+        let mut roles: Vec<String> = token.roles.iter().cloned().collect();
+        roles.sort_unstable();
+        let mut scopes: Vec<String> = token.scopes.union(&token.roles).cloned().collect();
+        scopes.sort_unstable();
+        Ok(Self::from_verified_claims(
+            RequestContextClaims {
+                principal: subject.to_string(),
+                tenant: policy.expected_tenant.clone(),
+                audience: policy.expected_audience.clone(),
+                agent_id: subject.to_string(),
+                roles,
+                scopes,
+                policy_version: policy.expected_policy_version.clone(),
+                delegation: Vec::new(),
+                node: None,
+                priority: None,
+                delegation_id: None,
+            },
+            format!("identity-token:{subject}"),
+        ))
+    }
+
     /// Build the engine-owned authority for a native SQL connection after that
     /// protocol has completed its mandatory cryptographic password proof.
     ///

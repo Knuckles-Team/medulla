@@ -509,7 +509,8 @@ is mandatory for any served binary. Startup fails if it is absent.
 ## 8. Observability of the engine itself
 
 - **Metrics**: `--metrics-addr` exposes Prometheus counters/gauges (request/latency/in-flight,
-  per-graph gauges). Scrape it.
+  per-graph gauges). Scrape it. It has no login and carries graph names: bind it to an address that only
+  your monitoring reaches.
 - **Tracing/spans**: `otel` + `MEDULLA_OTLP_ENDPOINT` exports the engine's existing
   `tracing` spans over OTLP (additive; installs only when both are set).
 - **Slow queries**: `MEDULLA_SLOW_QUERY_MS`.
