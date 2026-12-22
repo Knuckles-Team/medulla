@@ -75,6 +75,7 @@ medulla-decision-run-types = { path = "../medulla-decision-run-types", features 
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 tempfile = "3"
 regex = "1"
+rmp-serde = "1"
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types" }
 

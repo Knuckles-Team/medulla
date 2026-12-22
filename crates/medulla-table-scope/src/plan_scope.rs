@@ -36,7 +36,7 @@ pub struct PlanScope {
     pub verified: bool,
     /// The canonical scopes of the other tenants the reader may read, resolved once from the
     /// stored tenant tree.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tenant_reach: Vec<String>,
 }
 

@@ -1215,7 +1215,7 @@ pub struct PlanScope {
     pub leaves: Vec<PlanScopeLeaf>,
     /// The canonical scopes of the other tenants the reader may read (its sharing ancestors),
     /// resolved once per request from the stored tenant tree.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tenant_reach: Vec<String>,
 }
 

@@ -21107,9 +21107,9 @@ class MethodMediaTombstoneParams(BaseModel):
 class MethodBrokerAckParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    consumer: str
+    consumer: str = ""
     node_id: str
-    now_ms: Annotated[int, Field(ge=0)]
+    now_ms: Annotated[int, Field(ge=0)] | None = None
     queue: str
 
 
@@ -21118,7 +21118,7 @@ class MethodBrokerAckTagParams(BaseModel):
 
     consumer: str
     delivery_tag: int
-    now_ms: Annotated[int, Field(ge=0)]
+    now_ms: Annotated[int, Field(ge=0)] | None = None
 
 
 class MethodBrokerConsumeParams(BaseModel):
@@ -21406,7 +21406,7 @@ class MethodConnectorPackParams(BaseModel):
 class MethodConsolidateParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    admit_receipt_digests: list[str]
+    admit_receipt_digests: list[str] = []
     episodic_ids: list[str]
     semantic_props_msgpack: _EgOctets
 

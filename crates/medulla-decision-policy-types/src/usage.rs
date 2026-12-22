@@ -62,11 +62,11 @@ pub struct UsageRecord {
     pub content_digest: String,
     /// The project the call was made for; empty when the caller named none
     /// (MEDULLA-DECISION-ENGINE-R801.9).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub project_id: String,
     /// The agent that made the call; empty when the caller named none
     /// (MEDULLA-DECISION-ENGINE-R801.9).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub agent_id: String,
 }
 
@@ -110,7 +110,7 @@ pub struct PriceEntry {
     /// letters); empty when the catalog named none. A cost is reported in the
     /// currency of the price that produced it and is never converted
     /// (MEDULLA-DECISION-ENGINE-R801.9).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub currency: String,
 }
 

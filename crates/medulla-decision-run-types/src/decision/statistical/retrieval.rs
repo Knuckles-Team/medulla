@@ -55,12 +55,12 @@ pub struct ReturnedEvidence {
     pub content_class: Option<String>,
     /// The unit's raw scorer output in parts per million, when the run
     /// recorded it; read by the rerank calibration fit (R822).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_score_ppm: Option<u32>,
     /// The retrieval source that produced the unit (a connector or index
     /// id); the per-source trust posterior is kept under it
     /// (MEDULLA-DECISION-ENGINE-R821).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
 
@@ -155,7 +155,7 @@ pub struct RetrievalOutcome {
     #[serde(default)]
     pub path: Option<RetrievalPathTemplate>,
     /// The scorer version whose raw scores `returned` carries (R822).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scorer_version: Option<String>,
 }
 
@@ -356,7 +356,10 @@ pub enum LearningWrite {
         capacity_cell: String,
         /// How soon the scheduled plan runs; `on_demand` is governance at
         /// schedule time too (MEDULLA-DECISION-ENGINE-R174.8.4).
-        #[serde(default = "default_refresh_priority")]
+        #[serde(
+            default = "default_refresh_priority",
+            skip_serializing_if = "is_default_refresh_priority"
+        )]
         priority: medulla_decision_policy_types::decision::statistical::retrieval_drift::RefreshPriority,
     },
     /// Register or replace the drift policy of a logical graph
@@ -476,6 +479,12 @@ impl LearningWrite {
 fn default_refresh_priority(
 ) -> medulla_decision_policy_types::decision::statistical::retrieval_drift::RefreshPriority {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::RefreshPriority::Downtime
+}
+
+fn is_default_refresh_priority(
+    priority: &medulla_decision_policy_types::decision::statistical::retrieval_drift::RefreshPriority,
+) -> bool {
+    *priority == default_refresh_priority()
 }
 
 /// What one learning write recorded.

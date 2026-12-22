@@ -588,6 +588,12 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: the wire round trip (MEDULLA-CONTRACT-R081.1), the toolchain pin and the touched-proof gate (MEDULLA-FORMAL-VERIFICATION-R001.1 and R001.2) and the decision to change a released wire shape, which `Wire change: yes` flags on the row that changes it.
   - Docs: n/a: the model file header states the window and the theorem.
   - Accept: `pytest tests/formal/test_schema_evolution.py -q` and `cargo test --locked -p medulla-prover --lib proof_check`.
+
+- [ ] T297 [US1] MEDULLA-CONTRACT-R081.3 Keep the signed body of a previous client.
+  - Files: `crates/medulla-server/src/transport/framing.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway_broker.rs`, the request types with a new field, new: `crates/medulla-capabilities/tests/previous_release_requests.rs`.
+  - Outcome: The recorded requests of the previous release must verify.
+  - Refusal triggers: INVALID_ARGUMENT, MEMORY_RECEIPT_REQUIRED.
+  - Accept: `cargo test --locked -p medulla-capabilities --all-features --test integration previous_release_requests`.
 - [ ] T233 [US1] MEDULLA-CONTRACT-R082 Add the `[profile.validate]` table to the root manifest and the `--profile` argument to `scripts/_kernel_build.py` (default release; validate builds into the warm target directory), and wire the bound tests
 - [ ] T234 [US1] MEDULLA-CONTRACT-R083.1 Add `scripts/validate.py` with the modes `targeted`, `affected` and `full`, the `.validate/last-results.json` store keyed by tree SHA (atomic write), the `.gitignore` entry, and the bound test `tests/test_validate_entry.py`. Bound test: `tests/test_validate_entry.py::test_the_three_modes_exist_and_results_are_keyed_by_tree_sha` (planned).
 - [ ] T235 [US1] MEDULLA-CONTRACT-R083.2 Implement the `targeted` mode: rerun only the last recorded failures (nextest by test id against the archive, pytest by node id), exit green only when all pass, print the full-run command, refuse with VALIDATE_NO_RESULTS when the tree has no results. Bound tests: `tests/test_validate_targeted.py::test_targeted_reruns_only_the_recorded_failures_and_prints_the_full_command`, `tests/test_validate_targeted.py::test_targeted_exits_green_only_when_every_rerun_passes` (planned).

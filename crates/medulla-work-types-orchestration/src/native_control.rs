@@ -128,7 +128,7 @@ pub struct CapacityAcquireRequest {
     pub token_budget: Option<u64>,
     /// How long a lease that cannot be granted now waits in its cell's queue; absent means
     /// the knob `capacity.build_slot.queue_ttl_ms` (MEDULLA-PLACEMENT-R786.4).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_ttl_ms: Option<u64>,
 }
 

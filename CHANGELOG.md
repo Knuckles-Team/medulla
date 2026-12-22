@@ -42,6 +42,43 @@ could not be restored from its next backup.
 A restore and a migration now compare the number and the content of the rows of every table before
 they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table otherwise.
 
+## Upgrading to 3.3.6: what an older client can and cannot do
+
+A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
+them with the name of the field and the advice to upgrade the client. Some answers have changed
+too: a program that reads one of the old names needs the 3.3.6 client.
+
+| Call | Request or answer | 3.3.5 | 3.3.6 | What to do |
+| --- | --- | --- | --- | --- |
+| `BrokerAck` | request | no `consumer` | `consumer` is needed | Name the consumer that holds the message. |
+| `Consolidate`; `SyncMemorySnapshot` over existing content | request | no receipts | `admit_receipt_digests` is needed (`MEMORY_RECEIPT_REQUIRED`) | Name the admission receipts. |
+| `ConnectorPack` import | request | `entries` | `pages` | Import with the 3.3.6 client. |
+| `ConnectorPack` retire | request | `uris` | `uri_pages` | Retire with the 3.3.6 client. |
+| `EncodeDocument` with a policy | request | no `space` | `space` is needed | Name the embedding space. |
+| `AnalyticsJob` `WorkerCheckpoint` | request | `stage` | `label` | Upgrade the client. |
+| `FinanceMarket` `signal_advance` | request | `state` | `checkpoint` | Upgrade the client. |
+| `PolicyEvolution` evaluation | request | `version_id`, `baseline_version_id` | `revision_ref`, `champion_revision_ref`, `subject`, `evaluator_kind` | Upgrade the client. |
+| `DecisionLog`, `Decide` with a harness configuration | both | part tag `status` | `decision` | Upgrade the client. |
+| `Decide` with a fan-out result | both | `status` | `outcome` | Upgrade the client. |
+| Decisions that abstain for a capability | both | `iri` | `capability` | Upgrade the client. |
+| `CommitWorkItemResult`, `CancelWorkItem` | answer | `status` | `outcome` | Read the new name. |
+| `ApplyChangeEnvelopes`, `ApplyChangeEnvelopeDrafts` | answer | `status` | `result` | Read the new name. |
+| `GetWorkItemOutcome` | answer | `status` | `availability` | Read the new name. |
+| `Uql` proof steps | answer | `stage` | `clause` | Read the new name. |
+| `Sparql`, `SparqlVirtual` | answer | a cell is text | a cell is a typed term (`kind`, `value`, `datatype`, `language`) | Upgrade the client; the 3.3.5 client cannot read the rows. |
+| `Health` | answer | `status` | `readiness` | Read `readiness`. |
+| Resource reservations | answer | `tombstone` | gone | Do not read it. |
+| `Backup` | answer | `aborted` | gone | Do not read it. |
+
+- Many answers have additional fields and some enums have new values. A program that checks an
+  answer against the closed models of 3.3.5 refuses them and needs the 3.3.6 client.
+- `IcvConfigure` from a 3.3.5 client does not know `inferences`: it switches off a check of
+  entailed triples that a 3.3.6 client has switched on. Renew the shapes with the 3.3.6 client.
+- Stop the 3.3.5 server cleanly before you open its store with 3.3.6. A log entry that is not
+  yet applied can hold one of the calls above in its old form.
+- A 3.3.6 client can talk to a 3.3.5 server as long as it uses no field, call or answer that is
+  new or renamed in 3.3.6.
+
 ---
 
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
@@ -272,6 +309,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   carries the raw rejected value and its source.
 
 ## [Unreleased]
+
+### Fixed
+- **Requests of a 3.3.5 client verify again.** A few new request fields were part of the signed
+  body even when they were empty, so the server answered `AUTH_BAD_SIGNATURE` to `UnifiedQuery`,
+  `ExplainPlan`, `AddTriples`, `AcquireCapacity`, `IndexRepository` and other calls of the
+  previous client. An empty new field is left out of the request now.
 
 ### Changed
 - **Stricter SHACL validation** — a property shape is checked over every node its `sh:path`
