@@ -468,7 +468,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
   - Negative: `process:read`, `process:run`, `process:approve` and `access:ownership` are absent from the catalog (`scope_entry` returns `None`); a caller without `access:share` is refused at the scope gate.
 - `MEDULLA-IDENTITY-R765.7`: planned L3 `tests/identity/test_tenant_role_one_form_served.py::test_a_member_of_a_tenant_with_any_id_works_with_its_graphs`.
 - `MEDULLA-IDENTITY-R761.1.5`: planned L2 `tests/test_job_authority_missing_served.py::test_a_job_without_authority_ends_with_its_own_code`.
-- `MEDULLA-IDENTITY-R777`: planned L3 `tests/identity/test_tenant_claim_form_served.py::test_a_claim_in_the_internal_form_is_refused`.
+- `MEDULLA-IDENTITY-R777`: L2 `crates/medulla-server-auth/src/auth/claims.rs::tests::a_claim_in_the_internal_form_is_refused_even_when_expected`.
 - `MEDULLA-IDENTITY-R742.3`: planned L1 `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs::a_person_delegates_to_one_schedule_for_at_most_ninety_days`.
 - `MEDULLA-IDENTITY-R744.1`: planned L3 `tests/identity/test_scheduled_run_delegation_served.py::test_a_scheduled_run_acts_as_its_person_until_the_right_is_lost`.
 - `MEDULLA-IDENTITY-R741.1`: planned L1 `crates/medulla-identity-core-types-store/src/tests/mfa_totp.rs::an_administrator_resets_a_lost_second_factor`.

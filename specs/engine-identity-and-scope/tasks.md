@@ -427,11 +427,11 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Release: 3.3.7.
   - Accept: `pytest tests/test_job_authority_missing_served.py::test_a_job_without_authority_ends_with_its_own_code -q`.
 - [ ] T179 [US1] MEDULLA-IDENTITY-R777 Refuse the internal form of a tenant at the boundary.
-  - Files: `crates/medulla-server-auth/src/auth/claims.rs`, `crates/medulla-types/src/tenant_identity.rs`, new: `tests/identity/test_tenant_claim_form_served.py`.
-  - Outcome: The first step must list the internal callers that send the text form.
+  - Files: `crates/medulla-server-auth/src/auth/claims.rs`, `crates/medulla-types/src/tenant_identity.rs`.
+  - Outcome: No claim in the internal form must pass the boundary.
   - Refusal triggers: ACCESS_DENIED.
-  - Release: 3.3.7.
-  - Accept: `pytest tests/identity/test_tenant_claim_form_served.py::test_a_claim_in_the_internal_form_is_refused -q`.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-server-auth a_claim_in_the_internal_form_is_refused_even_when_expected`.
 - [ ] T180 [US1] MEDULLA-IDENTITY-R742.3 Add the delegation of one schedule.
   - Files: `crates/medulla-identity-core-types/src/identity/delegation.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs`.
   - Outcome: The test must hold one refusal for each code.
