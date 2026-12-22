@@ -9,7 +9,8 @@
 //! stamped after `v`, or the live image when no replacement is stamped after `v`.
 //!
 //! Retention is bounded by the registry knob `graph.node_history_revisions`
-//! (installed once at startup through [`install_node_history_limit`]). Revisions
+//! (installed once at startup through [`install_node_history_limit`]). An image larger
+//! than [`REVISION_BYTES`] counts as several revisions, so the bound also holds in bytes. Revisions
 //! past the bound are dropped oldest first and raise the history floor, so a read
 //! below the floor refuses [`NodeHistoryError::Retired`] instead of answering from
 //! a history that no longer reaches back that far. A whole-image replacement
@@ -24,6 +25,9 @@ use parking_lot::Mutex;
 
 /// The default retention, equal to the registry knob's default.
 pub const DEFAULT_NODE_HISTORY_REVISIONS: usize = 200_000;
+
+/// The image bytes one revision of the bound stands for: at most 256 MB per graph by default.
+const REVISION_BYTES: usize = 1_280;
 
 pub(super) static NODE_HISTORY_LIMIT: AtomicUsize =
     AtomicUsize::new(DEFAULT_NODE_HISTORY_REVISIONS);
@@ -66,11 +70,17 @@ struct Inner {
     pending: Vec<(String, Image)>,
     /// Per node: `(stamp, prior image)` ascending by stamp. The prior image is the
     /// node's image through `stamp - 1`; `None` means the node did not exist.
-    revisions: HashMap<String, Vec<(u64, Image)>>,
+    revisions: HashMap<String, VecDeque<(u64, Image)>>,
     /// Every stamped revision, oldest first, for bounded eviction.
     order: VecDeque<(u64, String)>,
+    /// What the stamped revisions count against the bound.
+    weight: usize,
     /// The lowest version a read may ask for.
     floor: u64,
+}
+
+fn weight(image: &Image) -> usize {
+    1 + image.as_ref().map_or(0, |blob| blob.len() / REVISION_BYTES)
 }
 
 /// The per-graph node history.
@@ -105,22 +115,21 @@ impl NodeHistory {
             if !seen.insert(id.clone()) {
                 continue;
             }
-            inner
-                .revisions
-                .entry(id.clone())
-                .or_default()
-                .push((version, prior));
+            inner.weight += weight(&prior);
+            let revisions = inner.revisions.entry(id.clone()).or_default();
+            revisions.push_back((version, prior));
             inner.order.push_back((version, id));
         }
-        while inner.order.len() > limit {
+        while inner.weight > limit {
             let Some((stamp, id)) = inner.order.pop_front() else {
                 break;
             };
             if let Some(list) = inner.revisions.get_mut(&id) {
-                list.remove(0);
+                let dropped = list.pop_front();
                 if list.is_empty() {
                     inner.revisions.remove(&id);
                 }
+                inner.weight -= dropped.map_or(0, |(_, image)| weight(&image));
             }
             inner.floor = inner.floor.max(stamp);
         }
@@ -143,6 +152,7 @@ impl NodeHistory {
         inner.pending.clear();
         inner.revisions.clear();
         inner.order.clear();
+        inner.weight = 0;
         inner.floor = inner.floor.max(version);
     }
 
@@ -269,5 +279,26 @@ mod tests {
                 current: 9
             })
         );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R121.2
+    #[test]
+    fn large_images_leave_the_history_before_it_grows_past_its_bytes() {
+        let history = NodeHistory::default();
+        let large = Arc::new(vec![0_u8; 50_000 * REVISION_BYTES]);
+        let writes = 12_u64;
+        for version in 1..=writes {
+            history.record_prior("n", Some(Arc::clone(&large)));
+            history.stamp(version);
+        }
+        let kept = Arc::strong_count(&large) - 1;
+        assert!((1..=3).contains(&kept), "{kept} images are kept");
+        let at = |version| history.image_at("n", version, writes, || None);
+        assert_eq!(at(writes - 1), Ok(Some(Arc::clone(&large))));
+        let floor = history.floor();
+        assert_eq!(at(1), Err(NodeHistoryError::Retired { asked: 1, floor }));
+        history.reset(writes);
+        assert_eq!(Arc::strong_count(&large), 1);
+        assert_eq!(history.inner.lock().weight, 0);
     }
 }
