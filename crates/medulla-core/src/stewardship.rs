@@ -89,7 +89,9 @@ impl std::fmt::Display for StewardshipError {
             Self::IllegalTransition { from, to } => {
                 write!(f, "change request cannot move from {from:?} to {to:?}")
             }
-            Self::NoReviewers => f.write_str("no owner or steward governs the target"),
+            Self::NoReviewers => {
+                f.write_str("no owner or steward governs the target; assign an owner first")
+            }
             Self::TtlOutOfRange(days) => write!(
                 f,
                 "certification ttl {days} days is outside \

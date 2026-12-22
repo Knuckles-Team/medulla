@@ -391,6 +391,12 @@ properties and its owner. It is now refused with `NODE_ID_EXISTS` and the statem
 changes nothing. The same holds for a `MERGE` that finds no node of its label and would
 create one over a stored `id`. To change a node that exists, use `MERGE` with `SET`.
 
+## Unchanged in 3.3.6: a proposal needs an owner or a steward
+
+A proposed description and a change request for an asset that no owner and no steward governs are
+refused with `STEWARD_ROLE_MISSING`, also for an administrator. The refusal now says what to do:
+assign an owner first (`Stewardship` with `Assign`), then propose.
+
 ## New in 3.3.6: an engine with a storage fault is not ready
 
 After an I/O error, for example on a full disk, the engine refused every write and still reported
