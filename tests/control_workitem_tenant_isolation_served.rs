@@ -16,6 +16,7 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use medulla_decision_outcome_types::current_plan::CurrentPlanSnapshot;
 use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::result_contract::coordination::{
@@ -28,10 +29,14 @@ use medulla_result_types::epistemic_operations::{
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::CONTROL_GRAPH;
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
+use medulla_work_types::run_checkpoint::GetRunCheckpointRequest;
+use medulla_work_types::run_usage::SessionUsage;
 use medulla_work_types_orchestration::native_control::{
     NativeControlSchemaVersion, SubmitWorkItemRequest, SubmitWorkItemsRequest,
 };
-use medulla_work_types_orchestration::work_item_read::{WorkItemPage, WorkItemView};
+use medulla_work_types_orchestration::work_item_read::{
+    RunWorkItemView, WorkItemPage, WorkItemView,
+};
 
 const SECRET: &str = "control-workitem-tenant-isolation-secret";
 const TENANT_A: &str = "alpha";
@@ -306,6 +311,131 @@ async fn a_person_of_the_directory_makes_no_other_call_and_none_without_the_role
         let response = call_as(&state, TENANT_A, method).await;
         assert_denied_without_naming(&response, TENANT_B, label);
     }
+}
+
+const RUN: &str = "own-run";
+const CONTEXT: &str = "own-context";
+
+/// The three reads of an own run, for `named_tenant`.
+fn own_run_reads(named_tenant: &str) -> [(&'static str, Method); 3] {
+    let tenant = || named_tenant.to_string();
+    [
+        (
+            "admission",
+            Method::GetRunWorkItem {
+                tenant: tenant(),
+                run_id: RUN.into(),
+            },
+        ),
+        (
+            "usage",
+            Method::GetSessionUsage {
+                tenant: tenant(),
+                context_id: CONTEXT.into(),
+            },
+        ),
+        (
+            "plan",
+            Method::GetCurrentPlan {
+                tenant: tenant(),
+                run_id: RUN.into(),
+            },
+        ),
+    ]
+}
+
+/// `method` on the control graph as `agent` of `tenant`, with the right to read usage.
+async fn read_as(
+    state: &test_support::SharedState,
+    agent: &str,
+    tenant: &str,
+    method: Method,
+) -> Response {
+    let request = Request {
+        id: next_id(),
+        graph: CONTROL_GRAPH.to_string(),
+        auth_token: String::new(),
+        agent_id: Some(agent.to_string()),
+        method,
+        trace_id: None,
+    };
+    let scopes = [SCOPES, &["usage:read"]].concat();
+    let verified =
+        VerifiedRequestContext::verified_for_test_with_scopes_unique(agent, tenant, &scopes);
+    Box::pin(dispatch_verified_request(state, request, verified)).await
+}
+
+// spec: MEDULLA-IDENTITY-R763.7
+#[tokio::test]
+async fn a_person_reads_only_the_own_run() {
+    let state = served("idm:").await;
+    let colleague = "tenant-user-alpha-colleague";
+    state.write().await.isolation.register_agent(AgentIdentity {
+        agent_id: colleague.to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec![format!("idm:tenant:{TENANT_A}")],
+    });
+    let mut request = submission(TENANT_A, TENANT_A, RUN);
+    request.work_item_id = None;
+    request.run_id = Some(RUN.into());
+    request
+        .metadata
+        .insert("a2a_context_id".into(), serde_json::json!(CONTEXT));
+    let made = call_as(
+        &state,
+        TENANT_A,
+        Method::SubmitWorkItem {
+            request: Box::new(request),
+        },
+    )
+    .await;
+    assert_eq!(made.refusal_text(), None, "the run was not admitted");
+
+    let owner = principal(TENANT_A);
+    for (agent, tenant) in [
+        (owner.as_str(), TENANT_A),
+        (colleague, TENANT_A),
+        (principal(TENANT_B).as_str(), TENANT_B),
+    ] {
+        let [(_, admission), (_, usage), (_, plan)] = own_run_reads(tenant);
+        let run: Option<RunWorkItemView> = raw(
+            &read_as(&state, agent, tenant, admission).await,
+            "admission",
+        );
+        assert_eq!(
+            run.and_then(|run| run.admission.run_id).as_deref(),
+            (agent == owner).then_some(RUN),
+            "{agent}"
+        );
+        // The run has not ended and has no plan, so there is nothing to tell anybody.
+        let usage: SessionUsage = raw(&read_as(&state, agent, tenant, usage).await, "usage");
+        assert_eq!(
+            (usage.expected_runs, usage.recorded_runs),
+            (0, 0),
+            "{agent}"
+        );
+        let plan: Option<CurrentPlanSnapshot> =
+            raw(&read_as(&state, agent, tenant, plan).await, "plan");
+        assert!(plan.is_none(), "{agent}");
+    }
+
+    // Another tenant's name is refused, and the gate admits no other read of a run.
+    for (label, method) in own_run_reads(TENANT_A) {
+        let response = read_as(&state, &principal(TENANT_B), TENANT_B, method).await;
+        assert_denied_without_naming(&response, TENANT_A, label);
+    }
+    let checkpoint = Method::GetRunCheckpoint {
+        request: GetRunCheckpointRequest {
+            tenant: TENANT_A.into(),
+            work_item_id: "item".into(),
+            run_id: RUN.into(),
+            context_id: CONTEXT.into(),
+            current_claim: None,
+        },
+    };
+    let response = read_as(&state, &owner, TENANT_A, checkpoint).await;
+    assert_denied_without_naming(&response, TENANT_B, "checkpoint");
 }
 
 async fn only_own_control_work_items(state: test_support::SharedState) {
