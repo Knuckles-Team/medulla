@@ -1,4 +1,5 @@
 use super::*;
+use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
 use medulla_store::redb_layout::shard_filename;
 
 type BackupReport = medulla_persistence_shardops::backup::BackupReport;
@@ -159,24 +160,44 @@ impl RedbBackend {
         label: &str,
         extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
     ) -> Result<medulla_persistence_shardops::backup::BackupReport, String> {
-        std::fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
-        let boundaries_before = backup_boundaries(self)?;
+        self.backup_checked(dst_dir, engine_version, timestamp_secs, label, extra_stores)
+            .map_err(String::from)
+    }
+
+    /// [`Self::backup`], whose refusal names the check that failed
+    /// (MEDULLA-DURABLE-KERNEL-R862.11).
+    pub fn backup_checked(
+        &self,
+        dst_dir: &std::path::Path,
+        engine_version: &str,
+        timestamp_secs: u64,
+        label: &str,
+        extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
+    ) -> Result<medulla_persistence_shardops::backup::BackupReport, Refusal> {
+        let in_folder = RefusedCheck::BundleFolder.refusal();
+        let of_transactions = RefusedCheck::OpenTransactions.refusal();
+        std::fs::create_dir_all(dst_dir)
+            .map_err(|e| e.to_string())
+            .map_err(&in_folder)?;
+        let boundaries_before = backup_boundaries(self).map_err(&of_transactions)?;
         let mut report = BackupReport {
             shards: self.shards.len(),
             ..Default::default()
         };
         #[cfg(feature = "security")]
-        record_encryption_key(self, &mut report)?;
-        copy_shards(self, dst_dir, &mut report)?;
-        copy_owned_stores(self, dst_dir, extra_stores, &mut report)?;
-        ensure_backup_stable(self, &boundaries_before)?;
+        record_encryption_key(self, &mut report).map_err(RefusedCheck::DataKey.refusal())?;
+        copy_shards(self, dst_dir, &mut report).map_err(RefusedCheck::GraphStores.refusal())?;
+        copy_owned_stores(self, dst_dir, extra_stores, &mut report)
+            .map_err(RefusedCheck::OtherStores.refusal())?;
+        ensure_backup_stable(self, &boundaries_before).map_err(&of_transactions)?;
         medulla_persistence_shardops::backup::write_manifest(
             dst_dir,
             &report,
             engine_version,
             timestamp_secs,
             label,
-        )?;
+        )
+        .map_err(&in_folder)?;
         tracing::info!(
             "online backup complete: {} shards, {} graphs, {} non-shard durable store(s)",
             report.shards,

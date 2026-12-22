@@ -955,6 +955,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   Repeat the call.
 - **On 3.3.5, when a graph that existed is suddenly "not found":** do not delete it and do not set
   it up anew. Back up the data directory first, and start 3.3.6 with a copy of the directory.
+- **A refused `Backup` or `Restore` says why.** The answer has the code `BACKUP_REFUSED` and one sentence
+  for the check that failed. The server log has the details under the same `error_ref`.
 - **The server refuses node and edge properties that it could not read back.** The write is refused
   on every way into the store, also when a whole graph image is written.
 - **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**
