@@ -487,7 +487,33 @@ pub async fn commit_labelled_write_set(
     placement_epoch: u64,
     fencing_token: Option<u64>,
 ) -> Response {
+    let ready = || Ok(());
+    commit_labelled_write_set_if(
+        ctx,
+        write_set,
+        labels,
+        placement_epoch,
+        fencing_token,
+        ready,
+    )
+    .await
+}
+
+/// [`commit_labelled_write_set`] when `ready` still holds: it is asked under the graph write
+/// lock, so what a slow preparation read before it cannot have changed unseen. Its refusal is
+/// the answer.
+pub async fn commit_labelled_write_set_if(
+    ctx: GraphOpRouting<'_>,
+    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    placement_epoch: u64,
+    fencing_token: Option<u64>,
+    ready: impl FnOnce() -> Result<(), String> + Send,
+) -> Response {
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
+    if let Err(refusal) = ready() {
+        return Response::err(ctx.req_id, refusal);
+    }
     let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
         Ok(commit_ctx) => commit_ctx,
         Err(error) => return Response::err(ctx.req_id, error),
