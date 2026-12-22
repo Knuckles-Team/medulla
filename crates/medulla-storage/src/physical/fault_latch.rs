@@ -83,9 +83,10 @@ fn refusal(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::create_physical;
+    use crate::kernel::{create_physical, open_physical};
     use crate::owner::identity::PhysicalStoreIdentity;
     use crate::owner::layout::OwnerLayout;
+    use crate::physical::clean_marker::marker_path;
     use crate::physical::root::PhysicalStore;
     use medulla_storage_recovery::physical::storage_faults::storage_faults;
     use redb::backends::FileBackend;
@@ -181,6 +182,31 @@ mod tests {
             assert_eq!(store.begin_write().err(), Some(first.clone()));
         }
         assert_eq!(reported(), 1, "a store is reported once");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R884.1
+    #[test]
+    fn a_marker_that_stays_refuses_one_write_and_does_not_latch() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("marker-stays.redb");
+        let identity = || PhysicalStoreIdentity::new("physical:test:marker-stays").unwrap();
+        drop(create_physical(&path, identity(), None, OwnerLayout::LedgerOnly).unwrap());
+
+        // A folder in the place of the marker can not be removed as a file.
+        let marker = marker_path(&path);
+        if marker.exists() {
+            std::fs::remove_file(&marker).unwrap();
+        }
+        std::fs::create_dir(&marker).unwrap();
+        let store = open_physical(&path, identity(), None, OwnerLayout::LedgerOnly).unwrap();
+        let refusal = store.begin_write().unwrap().commit().unwrap_err();
+        assert!(!refusal.contains(STORAGE_FAULT_LATCHED), "{refusal}");
+
+        std::fs::remove_dir(&marker).unwrap();
+        store.begin_write().unwrap().commit().unwrap();
+        assert!(!storage_faults()
+            .iter()
+            .any(|(name, _)| name == "marker-stays.redb"));
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R884.1

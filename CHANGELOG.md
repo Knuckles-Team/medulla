@@ -49,8 +49,9 @@ create one over a stored `id`. To change a node that exists, use `MERGE` with `S
 
 After an I/O error, for example on a full disk, the engine refused every write and still reported
 ready. It now reports not ready: `/readyz` answers 503 and names the store file, and the refused
-writes have the code `STORAGE_FAULT_LATCHED`. `/healthz` stays 200. The state ends when the engine
-starts again after the repair. See
+writes have the code `STORAGE_FAULT_LATCHED`. `/healthz` stays 200, and nothing restarts the engine
+by itself: set an alert on the metric `medulla_storage_fault_latched`, which is 1 for each such file.
+The state ends when the engine starts again after the repair. See
 [engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
 
 ---

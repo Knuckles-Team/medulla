@@ -74,8 +74,14 @@ go on. The exception is the file `request-replay.redb` in the security folder: a
 served only after its nonce is safe on the disk, so signed reads, `Health` included, are refused
 with the same code while this file takes no writes. `/readyz` and `/healthz` answer in every case.
 
-`/healthz` stays 200, so a supervisor does not restart the engine in a loop. Repair the storage,
-then start the engine again: room on the disk alone does not end the state.
+`/healthz` stays 200, so a supervisor does not restart the engine in a loop. Nothing restarts the
+engine by itself, so set an alert on the metric. This Prometheus expression names each such file:
+
+```text
+max by (instance, store) (medulla_storage_fault_latched) == 1
+```
+
+Repair the storage, then start the engine again: room on the disk alone does not end the state.
 
 ## Log targets
 
