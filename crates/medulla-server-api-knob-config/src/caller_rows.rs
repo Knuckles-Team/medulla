@@ -336,7 +336,7 @@ fn batch_operations(operations_msgpack: &[u8]) -> Result<Vec<Value>, String> {
             medulla_types::msgpack::DEFAULT_MAX_DEPTH,
         ),
     )
-    .map_err(|error| format!("INVALID_ARGUMENT: batch operations do not decode: {error}"))
+    .map_err(|_| "INVALID_ARGUMENT: the batch operations do not decode".to_string())
 }
 
 fn is_edge_operation(operation: &Value) -> bool {
