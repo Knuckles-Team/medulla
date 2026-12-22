@@ -113,6 +113,7 @@ where
     // waiting out a concurrent key mutator must not be charged against
     // `CLUSTER_ACCEPTANCE_SCENARIO_TIMEOUT`.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock_blocking();
+    medulla_raft_xshard::harness::trace_capture::init();
     let scenario_thread = std::thread::Builder::new()
         .name(name.to_string())
         .stack_size(CLUSTER_ACCEPTANCE_STACK_BYTES)

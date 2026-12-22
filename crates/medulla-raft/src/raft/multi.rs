@@ -654,6 +654,23 @@ impl MultiRaft {
         Ok(multi)
     }
 
+    async fn end_leader_balancing(&self) {
+        let leader_task = self
+            .leader_balance_task
+            .lock_recovering(LEADER_BALANCE_TASK_LOCK)
+            .take();
+        if let Some(task) = leader_task {
+            task.abort();
+            let _ = task.await;
+        }
+    }
+
+    /// Keep this node from handing leadership over on its own, for a test that hands it over itself.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn stop_leader_balancing(&self) {
+        self.end_leader_balancing().await;
+    }
+
     /// Acquire the per-tenant migration lock for `graph_name` (CONCEPT:MEDULLA-KG.storage.100m-tenant), so a
     /// reshard and a hibernate of the SAME graph serialize. Lazily creates the lock.
     /// Returns an owned guard the caller holds for the duration of the migration.
@@ -1573,14 +1590,7 @@ impl MultiRaft {
             task.abort();
             let _ = task.await;
         }
-        let leader_task = self
-            .leader_balance_task
-            .lock_recovering(LEADER_BALANCE_TASK_LOCK)
-            .take();
-        if let Some(task) = leader_task {
-            task.abort();
-            let _ = task.await;
-        }
+        self.end_leader_balancing().await;
 
         let listener = {
             let mut listener = self.listener_handle.lock_recovering(LISTENER_HANDLE_LOCK);
