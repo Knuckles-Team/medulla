@@ -251,9 +251,8 @@ impl StatechartDef {
     /// The content-addressed definition id (CONCEPT:INT-P2-2), a pure function of the
     /// definition's bytes — so re-defining a byte-identical chart converges on the
     /// SAME id and its store write is idempotent (mirroring `medulla-jobs`' `result_ref`
-    /// determinism). Determinism note: the workspace builds `serde_json` with
-    /// `preserve_order`, so a `meta` value keeps the key order it was written in. The
-    /// digest therefore sorts every `meta` value first
+    /// determinism). Determinism note: the digest
+    /// sorts every `meta` value first, whatever map the build of `serde_json` uses
     /// (`medulla_types_contract::contract::sorted_value`); struct fields keep their
     /// declared order and list order is preserved.
     pub fn def_id(&self) -> DefId {
@@ -294,8 +293,7 @@ mod def_id_tests {
         .expect("a minimal chart decodes")
     }
 
-    /// The content-addressed id must not depend on the order a client wrote `meta` keys in
-    /// (3.3.5 sorted them; `preserve_order` keeps them).
+    /// The content-addressed id must not depend on the order a client wrote `meta` keys in.
     #[test]
     fn def_id_ignores_the_key_order_of_meta_values() {
         let first = chart(r#"{"z":1,"a":{"y":1,"b":[{"q":2,"p":null}]}}"#);

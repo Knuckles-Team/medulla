@@ -152,8 +152,7 @@ pub fn resource_recomputed_fingerprint(
     let inputs = resource_fingerprint_inputs(props, request)?;
     let resources = resource_fingerprint_resources(request, &inputs);
     let payload = resource_fingerprint_payload(request, &inputs, resources)?;
-    // The payload nests `Value` targets and a resources map; the canonical form sorts every depth
-    // (a `Value` keeps insertion order under `preserve_order`).
+    // The payload nests `Value` targets and a resources map; the canonical form sorts every depth.
     let bytes = medulla_types_contract::contract::canonical_json_bytes(
         &serde_json::to_value(&payload).map_err(|e| e.to_string())?,
     );

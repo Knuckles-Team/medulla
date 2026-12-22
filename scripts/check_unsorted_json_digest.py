@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Refuse a digest taken over unsorted JSON.
 
-The workspace builds `serde_json` with `preserve_order` (crates/medulla-workspace-hack),
-so a `serde_json::Map`, a `Value` object or a `json!{}` literal keeps INSERTION order.
-Hashing its `serde_json::to_vec` / `to_string` / `.to_string()` / `rmp_serde::to_vec*`
-bytes yields a digest that follows the order a client wrote its keys in, which no
-independent client can reproduce.
+A build of `serde_json` with `preserve_order` keeps a `serde_json::Map`, a `Value`
+object or a `json!{}` literal in INSERTION order, and one dependency that asks for the
+feature turns it on for every crate. In such a build, hashing its `serde_json::to_vec` /
+`to_string` / `.to_string()` / `rmp_serde::to_vec*` bytes yields a digest that follows
+the order a client wrote its keys in, which no independent client can reproduce.
 
 A second rule refuses a `DefaultHasher` result rendered into text (`format!` of
 `finish()`): such a hash is a stored or sent id, and std does not promise the algorithm

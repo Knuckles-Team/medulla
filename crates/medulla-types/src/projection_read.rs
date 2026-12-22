@@ -314,7 +314,7 @@ pub fn evaluate(
 
 /// SHA-256 (64 lowercase hex) over the canonical JSON of the rows in their given order.
 pub fn result_digest(rows: &[BTreeMap<String, Value>]) -> String {
-    // A cell is a `serde_json::Value`, which keeps insertion order under `preserve_order`.
+    // The canonical form sorts every `serde_json::Value` cell, whatever the build does.
     let canonical = medulla_types_contract::contract::canonical_value_of(rows)
         .map(|value| medulla_types_contract::contract::canonical_json(&value))
         .unwrap_or_default();

@@ -8,8 +8,8 @@ use crate::mutation_batch::MutationOperation;
 use sha2::{Digest, Sha256};
 
 /// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value
-/// (every object sorted at every depth, because the methods embed `serde_json::Value` fields that
-/// keep insertion order under `preserve_order`). The one encoding of both wake-up shapes.
+/// (every object sorted at every depth, also in the `serde_json::Value` fields the methods
+/// embed). The one encoding of both wake-up shapes.
 ///
 /// The engine-assigned `tx_from` of a written node is left out (MEDULLA-DURABLE-KERNEL-R078.1):
 /// the notice rides the batch's payload digest, so it is the same on every attempt, and a

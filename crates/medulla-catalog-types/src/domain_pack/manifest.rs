@@ -195,9 +195,9 @@ impl DomainPackManifest {
     /// Lowercase hex SHA-256 of the manifest body (every field but the digest).
     ///
     /// The body is the compact JSON of the struct fields in declared order. Every
-    /// `serde_json::Value` inside the cases is sorted at every depth first, because the
-    /// workspace builds `serde_json` with `preserve_order` and a Value keeps the order a
-    /// client wrote its keys in.
+    /// `serde_json::Value` inside the cases is sorted at every depth first, so the
+    /// digest does not depend on whether the build of `serde_json` keeps the order a client
+    /// wrote its keys in.
     pub fn compute_integrity(&self) -> String {
         use medulla_types_contract::contract::sorted_value;
         let mut cases = self.cases.clone();

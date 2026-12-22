@@ -141,8 +141,8 @@ mod tests {
         // The same properties in two wire orders must digest alike, and the
         // digest must equal the framed SHA-256 over the sorted compact JSON —
         // the form every client (ProposalPut evidence, VerifyIngestReadback,
-        // NodeBody) reproduces. Under `preserve_order` a plain
-        // `serde_json::to_string` would emit wire order and mismatch.
+        // NodeBody) reproduces. The sort is
+        // explicit, whatever map the build of `serde_json` uses.
         let first = blob(serde_json::json!({
             "type": "CodeFact",
             "name": "fact-1",
