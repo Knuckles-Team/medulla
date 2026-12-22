@@ -1,6 +1,7 @@
 use crate::kernel::StoreOpenOptions;
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
+use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
@@ -84,6 +85,8 @@ pub struct ValidatedWrite {
     /// [`Self::commit`] before redb's commit. Declared after `transaction` so
     /// the transaction drops first.
     marker: Option<Arc<CleanMarker>>,
+    /// The latch of the store: an I/O error of the commit sets it (R884.1).
+    fault: Arc<StorageFaultLatch>,
 }
 
 impl ValidatedWrite {
@@ -100,10 +103,15 @@ impl ValidatedWrite {
     /// so it leaves the marker in place and still valid.
     pub fn commit(self) -> Result<(), String> {
         if let Some(marker) = &self.marker {
-            marker.clear_before_commit()?;
+            marker
+                .clear_before_commit()
+                .map_err(|error| self.fault.record(&error))?;
         }
         let _phase = tracing::debug_span!("commit_phase", phase = "redb_commit").entered();
-        self.transaction.commit().map_err(|error| error.to_string())
+        let fault = self.fault;
+        self.transaction
+            .commit()
+            .map_err(|error| fault.of_commit(&error))
     }
 
     /// Discard the transaction.
@@ -159,6 +167,9 @@ pub struct PhysicalStore {
     table_authority_proven: AtomicBool,
     /// Set once [`Self::database`] handed out the raw database.
     raw_handle_issued: AtomicBool,
+    /// Set by the first I/O error of a write and never cleared
+    /// (MEDULLA-DURABLE-KERNEL-R884.1).
+    fault: Arc<StorageFaultLatch>,
     /// Clean-shutdown marker (R006.3). MUST stay the last field: its `Drop`
     /// has to run after `database` has been dropped. A live `ValidatedWrite`
     /// holds a second handle, which can only delay that `Drop`, never run it
@@ -285,6 +296,7 @@ impl PhysicalStore {
         if self.options.is_read_only() {
             return Err("store was opened read-only".to_string());
         }
+        self.fault.check()?;
         tracing::debug_span!("commit_phase", phase = "root_validation")
             .in_scope(|| self.validate_physical_root())?;
         let transaction = self.begin_durable_write()?;
@@ -293,6 +305,7 @@ impl PhysicalStore {
         Ok(ValidatedWrite {
             transaction,
             marker: self.marker.lock().expect(STORE_LOCK_POISONED).clone(),
+            fault: self.fault.clone(),
         })
     }
 
@@ -323,7 +336,7 @@ impl PhysicalStore {
         let mut transaction = self
             .open_database()?
             .begin_write()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| self.fault.of_begin(&error))?;
         transaction
             .set_durability(WRITE_DURABILITY)
             .map_err(|error| error.to_string())?;
@@ -360,6 +373,7 @@ impl PhysicalStore {
         owner_manifest: OwnerManifest,
     ) -> Self {
         Self {
+            fault: Arc::new(StorageFaultLatch::new(physical_path.clone())),
             database: std::sync::RwLock::new(Some(database)),
             handle,
             physical_path,

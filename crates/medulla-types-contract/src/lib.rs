@@ -44,6 +44,8 @@ pub mod run_metrics;
 pub mod runtime_limit;
 #[allow(missing_docs)]
 pub mod schedule_machine;
+/// The store files that refuse every write since an I/O error.
+pub mod storage_faults;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(missing_docs)]
 pub mod test_support;

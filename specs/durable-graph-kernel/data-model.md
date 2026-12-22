@@ -36,7 +36,7 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 ### StorageFaultLatch
 
 - Row: `MEDULLA-DURABLE-KERNEL-R884.1`.
-- Fields: store name, first failure time, trace id of the failed request.
+- Fields: path of the store file, time of the first fault. Reports and metrics show the file name only.
 - Rule: the latch is set once per process and never cleared. Only a process restart reopens the store.
 ## Spend ceiling cell
 

@@ -473,6 +473,8 @@ the ports: `foreign.engine.allowed_ports`, or `MEDULLA_FOREIGN_ENGINE_ALLOWED_PO
 ports with `,` between them, for example `7001,7002`. The list is empty by default, and then no
 remote engine is reached. Every other port is refused with `OUTBOUND_TARGET_DENIED` before a
 connection is opened. A value that is no list of ports stops the start with `KNOB_INVALID`.
+A caller who may register a source can reach every port in the list, so leave out the port of this
+engine and the ports of other services.
 
 #### Certificates of SQL servers {#sql-certificates}
 

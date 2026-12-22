@@ -19,6 +19,7 @@ pub fn certification_posture_set() -> bool {
 }
 
 /// One address of registered sources: how many sources name it, and whether it is refused.
+/// The address has no parameters, so sources that differ only in these share the last result.
 struct SourceAddress {
     sources: usize,
     refused: bool,
@@ -123,14 +124,15 @@ pub struct GraphReadiness {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct Blocker {
-    /// The graph the blocker belongs to; empty when it belongs to the process.
+    /// The graph the blocker belongs to; empty when it belongs to the process. With the reason
+    /// `STORAGE_FAULT_LATCHED` it is the file name of the faulted store.
     pub graph: String,
     /// The stored text of the graph's state; the wire key stays `state`
     /// (MEDULLA-CONTRACT-R063), for the reason on [`GraphReadiness`].
     #[serde(rename = "state")]
     pub state_text: String,
     /// The reason code: the degrade reason, or the upper-case state name of a graph still
-    /// opening, migrating or materializing, or `STATE_LOCK_BUSY`.
+    /// opening, migrating or materializing, or `STATE_LOCK_BUSY`, or `STORAGE_FAULT_LATCHED`.
     pub reason_code: String,
     /// Unix milliseconds since the blocker began; 0 for a process blocker.
     pub since_unix_ms: u64,

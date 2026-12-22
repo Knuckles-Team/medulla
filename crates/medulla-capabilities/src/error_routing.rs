@@ -72,6 +72,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "AUDIT_UNAVAILABLE",
     // A restore from the object root refuses a graph sealed under a key this store lacks.
     "OBJECT_SEAL_KEY_MISSING",
+    // Any durable write, and the ledger of request nonces that every read passes, can meet a
+    // store that an I/O error closed for writes (MEDULLA-DURABLE-KERNEL-R884.1).
+    "STORAGE_FAULT_LATCHED",
 ];
 
 /// A method-specific family wins over the wider domain family.

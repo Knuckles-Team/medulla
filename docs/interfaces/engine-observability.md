@@ -48,6 +48,7 @@ under one sequence number, and needs no sampler.
 | `PROFILE_UNAVAILABLE` | This build or platform has no stack sampler |
 | `PARTIAL_MATERIALIZATION` | A read met a graph that is only partly paged into memory; the detail carries the phase and the cursor |
 | `NO_PROGRESS` | A guarded loop made no progress; the message names the loop and its `file:line` |
+| `STORAGE_FAULT_LATCHED` | A store file refuses every write since an I/O error; the detail names the file |
 | `TRANSITION_REFUSED` | A state machine refused an event; the detail names the machine, the state, the event and the reason |
 
 An engine refusal that names no declared code answers `INTERNAL` with a detail ending in a cause
@@ -62,6 +63,19 @@ report is built without the server state lock, so `Health` answers within
 `observe.health_deadline_ms`; when the lock does not answer it names the holder under the blocker
 `STATE_LOCK_BUSY`. The observability listener serves the same report on `GET /readyz`: 200 when
 ready, 503 with the blockers otherwise. `GET /healthz` stays liveness.
+
+### A store that takes no more writes
+
+After an I/O error, for example on a full disk, the engine refuses every write to that store file
+with `STORAGE_FAULT_LATCHED` until it starts again. The report is then not ready: a blocker with
+this reason code holds the file name in `graph`. One log line at ERROR holds the full path and the
+cause, and the metric `medulla_storage_fault_latched` is 1 for the file. Reads of the other stores
+go on. The exception is the file `request-replay.redb` in the security folder: a signed read is
+served only after its nonce is safe on the disk, so signed reads, `Health` included, are refused
+with the same code while this file takes no writes. `/readyz` and `/healthz` answer in every case.
+
+`/healthz` stays 200, so a supervisor does not restart the engine in a loop. Repair the storage,
+then start the engine again: room on the disk alone does not end the state.
 
 ## Log targets
 

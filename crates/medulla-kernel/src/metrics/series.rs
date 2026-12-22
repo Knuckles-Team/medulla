@@ -264,6 +264,7 @@ pub struct KernelMetrics {
     pub(super) shard_writer_inflight: IntGaugeVec,
     pub(super) shard_writer_commit_seconds: HistogramVec,
     pub(super) refusal_unclassified_total: IntCounterVec,
+    pub(super) storage_fault_latched: IntGaugeVec,
     pub(super) semantic_worker_claimed_total: IntCounterVec,
     pub(super) semantic_worker_completed_total: IntCounterVec,
     pub(super) semantic_worker_refused_total: IntCounterVec,
@@ -857,6 +858,13 @@ impl KernelMetrics {
                 &registry,
                 "medulla_semantic_worker_lag_ms",
                 "Age of the oldest pending stage lease of the engine's semantic stage worker",
+            ),
+            storage_fault_latched: gauge_vec(
+                &registry,
+                "medulla_storage_fault_latched",
+                "Store files that refuse every write since an I/O error \
+                 (MEDULLA-DURABLE-KERNEL-R884.1)",
+                &["store"],
             ),
             refusal_unclassified_total: counter_vec(&registry,
             "medulla_refusal_unclassified_total",
