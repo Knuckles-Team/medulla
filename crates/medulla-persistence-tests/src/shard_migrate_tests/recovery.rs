@@ -567,14 +567,26 @@ async fn a_killed_restore_is_run_again() {
     restore_bundle(&bundle, &restored, 2, None).expect("the first restore");
     refuse_interrupted_restore(&restored).expect("a complete restore leaves no marker");
 
-    // The state of a kill after the first shard: the marker, a shard, and the staged copies.
-    let created = ["graph-0.redb", "graph-1.redb", "admin-mutations.redb"];
+    // The state of a kill after the first shard: the marker, which names every file of the run,
+    // the bundled stores, a shard, and the staged copies.
+    let created: Vec<String> = std::fs::read_dir(&restored)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".redb"))
+        .collect();
+    let cut_off = ["graph-1.redb", "admin-mutations.redb"];
+    for name in ["graph-0.redb", "node_info.redb"].iter().chain(&cut_off) {
+        assert!(
+            created.iter().any(|file| file == name),
+            "{name}: {created:?}"
+        );
+    }
     std::fs::write(
         restored.join(RESTORE_MARKER),
         serde_json::to_vec(&created).unwrap(),
     )
     .unwrap();
-    for name in &created[1..] {
+    for name in cut_off {
         std::fs::remove_file(restored.join(name)).unwrap();
     }
     std::fs::create_dir(restored.join(".restore-staging")).unwrap();
