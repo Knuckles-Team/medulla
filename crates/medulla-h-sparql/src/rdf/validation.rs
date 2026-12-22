@@ -225,11 +225,11 @@ fn load_shacl_shapes(core: &GraphCore, shapes: Option<&str>) -> Result<LoadedSha
     schema_digests.dedup();
     medulla_server_api::schema_compose::validate_and_compose(&sources)
         .and_then(|composed| {
-            if composed.shapes.is_empty() {
+            if composed.shapes().is_empty() {
                 return Err("no committed GraphSchema SHACL sources".to_string());
             }
             Ok(LoadedShaclShapes {
-                graph: composed.shapes.clone(),
+                graph: composed.shapes().clone(),
                 schema_digests,
                 composed_digest: Some(composed_digest),
             })

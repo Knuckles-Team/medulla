@@ -35,11 +35,13 @@
 //! ([`validate_icv`]), with a SPARQL **explain witness** per violation and a
 //! [`check_write`] guard for constraint-enforced transactions.
 
+pub mod compiled;
 mod decimal;
 
 pub mod icv;
 pub mod policy;
 pub mod radius;
+pub mod reads;
 pub mod report;
 pub mod shapes;
 mod sparql;
@@ -51,10 +53,11 @@ pub mod vocab;
 #[cfg(feature = "contract")]
 mod contract;
 
+pub use compiled::{CompiledPolicy, PolicyScope};
 pub use icv::{
     check_write, check_write_with_inferences, validate_icv, validate_icv_turtle,
     validate_icv_with_inferences, IcvReport, IcvViolation, WriteCheck,
 };
 pub use policy::{IcvPolicy, IcvPolicyRegistry, PolicyTargets};
 pub use report::{Severity, ValidationReport, ValidationResult};
-pub use validate::{graph_from_turtle, validate, validate_nodes, validate_turtle, CompiledShapes};
+pub use validate::{graph_from_turtle, validate, validate_nodes, validate_turtle};

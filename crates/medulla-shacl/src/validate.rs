@@ -20,7 +20,9 @@
 //! does not support, aborts the WHOLE validation run with `Err` rather than silently producing an incomplete or
 //! wrong report (CONCEPT:MEDULLA-KG.ontology.concept-6 — no masking).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, Term};
 use regex::RegexBuilder;
@@ -38,67 +40,18 @@ pub use focus::validate_nodes;
 /// Validate a data graph against a shapes graph (CONCEPT:MEDULLA-KG.ontology.concept-6). `Err`
 /// iff a `sh:path` or a `sh:sparql` constraint's query cannot be evaluated (see the module docs).
 pub fn validate(shapes_graph: &Graph, data_graph: &Graph) -> Result<ValidationReport, String> {
-    let v = Validator {
-        shapes: ShapesGraph::new(shapes_graph),
-        data: data_graph,
-    };
+    let v = Validator::new(ShapesGraph::new(shapes_graph), data_graph);
     let mut results = Vec::new();
     for shape_term in v.shapes.root_shapes() {
-        let shape = v.shapes.parse_shape(&shape_term);
-        if shape.deactivated {
-            continue;
-        }
-        for focus in v.focus_nodes(&shape) {
-            v.validate_focus(&shape, &focus, &mut results, 0)?;
+        let shape = v.shape(&shape_term);
+        if !shape.deactivated {
+            v.validate_root(&shape, &mut results)?;
         }
     }
     Ok(ValidationReport::from_results(results))
 }
 
-/// A shapes graph whose active root shapes are parsed once and reused across writes
-/// (MEDULLA-DURABLE-KERNEL-R064). [`validate`] re-parses every root shape on each call;
-/// this is the memoized variant the shape-validation bench measures against it. Both
-/// produce the same report for the same inputs.
-pub struct CompiledShapes<'a> {
-    shapes: ShapesGraph<'a>,
-    roots: Vec<Shape>,
-}
-
-impl<'a> CompiledShapes<'a> {
-    /// Parse every active root shape of `shapes_graph` once.
-    pub fn compile(shapes_graph: &'a Graph) -> Self {
-        let shapes = ShapesGraph::new(shapes_graph);
-        let roots = shapes
-            .root_shapes()
-            .iter()
-            .map(|term| shapes.parse_shape(term))
-            .filter(|shape| !shape.deactivated)
-            .collect();
-        CompiledShapes { shapes, roots }
-    }
-
-    /// Number of active root shapes held.
-    pub fn root_count(&self) -> usize {
-        self.roots.len()
-    }
-
-    /// Validate `data_graph` against the compiled shapes. `Err` as for [`validate`].
-    pub fn validate(&self, data_graph: &Graph) -> Result<ValidationReport, String> {
-        let v = Validator {
-            shapes: ShapesGraph::new(self.shapes.graph()),
-            data: data_graph,
-        };
-        let mut results = Vec::new();
-        for shape in &self.roots {
-            for focus in v.focus_nodes(shape) {
-                v.validate_focus(shape, &focus, &mut results, 0)?;
-            }
-        }
-        Ok(ValidationReport::from_results(results))
-    }
-}
-
-struct Validator<'a> {
+pub(crate) struct Validator<'a> {
     shapes: ShapesGraph<'a>,
     data: &'a Graph,
 }
@@ -106,12 +59,33 @@ struct Validator<'a> {
 /// Guard against pathological cyclic shape references.
 const MAX_DEPTH: usize = 40;
 
-impl Validator<'_> {
-    /// Focus nodes selected by a shape's targets.
+impl<'a> Validator<'a> {
+    pub(crate) fn new(shapes: ShapesGraph<'a>, data: &'a Graph) -> Self {
+        Validator { shapes, data }
+    }
+
+    pub(crate) fn shape(&self, id: &Term) -> Cow<'a, Shape> {
+        self.shapes.shape(id)
+    }
+
+    /// Validate every focus node the targets of `shape` select.
+    pub(crate) fn validate_root(
+        &self,
+        shape: &Shape,
+        out: &mut Vec<ValidationResult>,
+    ) -> Result<(), String> {
+        for focus in self.focus_nodes(shape) {
+            self.validate_focus(shape, &focus, out, 0)?;
+        }
+        Ok(())
+    }
+
+    /// Focus nodes selected by a shape's targets, each once and in target order.
     fn focus_nodes(&self, shape: &Shape) -> Vec<Term> {
         let mut out: Vec<Term> = Vec::new();
-        let push = |t: Term, out: &mut Vec<Term>| {
-            if !out.iter().any(|x| x == &t) {
+        let mut seen: HashSet<Term> = HashSet::new();
+        let mut push = |t: Term, out: &mut Vec<Term>| {
+            if seen.insert(t.clone()) {
                 out.push(t);
             }
         };
@@ -675,7 +649,7 @@ impl Validator<'_> {
     ) -> Result<(), String> {
         // Validate the value node against the referenced property shape and
         // surface its results directly (the SHACL sh:property semantics).
-        let property_shape = self.shapes.parse_shape(property_ref);
+        let property_shape = self.shape(property_ref);
         if !property_shape.deactivated {
             self.validate_focus(&property_shape, vn, out, depth + 1)?;
         }
@@ -700,7 +674,7 @@ impl Validator<'_> {
         if depth > MAX_DEPTH {
             return Ok(true);
         }
-        let shape = self.shapes.parse_shape(shape_ref);
+        let shape = self.shape(shape_ref);
         let mut tmp = Vec::new();
         self.validate_focus(&shape, focus, &mut tmp, depth + 1)?;
         Ok(tmp.is_empty())
@@ -722,7 +696,7 @@ impl Validator<'_> {
     ) -> Result<(), String> {
         let sc = self
             .shapes
-            .parse_sparql_constraint(constraint_ref)
+            .sparql_constraint(constraint_ref)
             .ok_or_else(|| format!("sh:sparql: constraint {constraint_ref} has no sh:select"))?;
         let path_term = match &shape.path {
             Some(Path::Predicate(p)) => Some(Term::NamedNode(p.clone())),
@@ -778,9 +752,9 @@ impl Validator<'_> {
         let mut allowed = shape.ignored_properties.clone();
         for c in &shape.constraints {
             if let Constraint::Property(prop_ref) = c {
-                let prop_shape = self.shapes.parse_shape(prop_ref);
-                if let Some(Path::Predicate(p)) = prop_shape.path {
-                    allowed.push(p);
+                let prop_shape = self.shape(prop_ref);
+                if let Some(Path::Predicate(p)) = &prop_shape.path {
+                    allowed.push(p.clone());
                 }
             }
         }

@@ -1106,7 +1106,7 @@ pub fn admission_radius(
     policy: Option<&medulla_shacl::policy::IcvPolicy>,
 ) -> medulla_shacl::radius::FocusRadius {
     policy.map_or(medulla_shacl::radius::FocusRadius::Bounded(1), |policy| {
-        medulla_shacl::radius::focus_radius(&policy.shapes)
+        policy.compiled().whole().radius()
     })
 }
 

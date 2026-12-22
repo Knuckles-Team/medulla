@@ -32,11 +32,8 @@ pub fn validate_nodes(
             "shape <{shape_iri}> is not declared in the shapes graph"
         ));
     }
-    let validator = Validator {
-        shapes: ShapesGraph::new(shapes_graph),
-        data: data_graph,
-    };
-    let shape = validator.shapes.parse_shape(&Term::NamedNode(shape_node));
+    let validator = Validator::new(ShapesGraph::new(shapes_graph), data_graph);
+    let shape = validator.shape(&Term::NamedNode(shape_node));
     let mut results = Vec::new();
     if !shape.deactivated {
         for focus in focus_nodes {
