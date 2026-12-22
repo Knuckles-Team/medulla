@@ -548,7 +548,7 @@ async fn stage_five_modalities(
 }
 
 /// CAPSTONE: one txn stages node + embedding + blob-ref + measurement + CONSTRUCT
-/// triple; `Commit` lands ALL FIVE atomically in ONE redb `WriteTransaction`; every
+/// triple + axiom + plan result; `Commit` lands ALL atomically in ONE redb `WriteTransaction`; every
 /// modality is durably present after a full backend reload (CONCEPT:MEDULLA-KG.backend.cross-modal-atomic-commit/361/362).
 #[cfg(all(feature = "tsdb", feature = "sparql"))]
 #[tokio::test(flavor = "multi_thread")]
@@ -593,6 +593,18 @@ async fn five_modality_atomic_commit() {
 
     let txn_id =
         stage_five_modalities(&state, "media", "m1", "sha256:abc", "sensor", &points).await;
+    // The two kinds left: axioms and plan results, as their stagers lower them.
+    {
+        let s = state.read().await;
+        let entry = s.open_txns.get(&txn_id).expect("open transaction");
+        let mut txn = entry.lock();
+        let lowered = |node_id: &str| Method::AddNode {
+            node_id: node_id.to_string(),
+            properties_msgpack: props(serde_json::json!({"type": "Lowered"})),
+        };
+        txn.axioms.push(lowered("axiom"));
+        txn.plan_writeback.push(lowered("plan-result"));
+    }
     // Nothing applied before commit.
     {
         let s = state.read().await;
@@ -634,6 +646,9 @@ async fn five_modality_atomic_commit() {
             core.has_node("<urn:a>") && core.has_node("<urn:b>"),
             "CONSTRUCT nodes landed"
         );
+        for lowered in ["axiom", "plan-result"] {
+            assert!(core.has_node(lowered), "{lowered} landed");
+        }
         let blob = core.get_node_properties("m1").unwrap();
         let p: serde_json::Map<String, serde_json::Value> = rmp_serde::from_slice(&blob).unwrap();
         assert_eq!(
@@ -694,6 +709,9 @@ async fn five_modality_atomic_commit() {
             core.has_node("<urn:a>") && core.has_node("<urn:b>"),
             "CONSTRUCT nodes durable"
         );
+        for lowered in ["axiom", "plan-result"] {
+            assert!(core.has_node(lowered), "{lowered} durable");
+        }
         let blob = core.get_node_properties("m1").unwrap();
         let p: serde_json::Map<String, serde_json::Value> = rmp_serde::from_slice(&blob).unwrap();
         assert_eq!(

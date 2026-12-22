@@ -209,6 +209,14 @@ pub(super) async fn commit_open_txn(
         .map(|owner| validate_txn_owner_scope(&txn, tenant_scope, owner))
         .unwrap_or_else(|| validate_txn_owner(&txn, tenant_scope, caller.unwrap_or_default()));
     owner_check.map_err(|error| Response::err(req_id, error))?;
+    if txn.is_multi_graph() && txn.is_cross_modal() {
+        return Err(Response::err(
+            req_id,
+            "INVALID_ARGUMENT: a transaction over several graphs writes only nodes and edges; it \
+             cannot carry vectors, blob references, measurements, axioms, constructs or plan \
+             results; use one transaction for each graph",
+        ));
+    }
     // Before the plan is sealed, so every route that commits it finds the owners in it.
     if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
         return Err(Response::err(req_id, error));

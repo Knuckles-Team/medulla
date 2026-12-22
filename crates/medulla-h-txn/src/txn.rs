@@ -440,6 +440,226 @@ mod keyed_recovery_window_tests {
         panic!("reopen transaction recovery backend");
     }
 
+    const LEDGER: &str = "several-graphs-ledger";
+    const JOURNAL: &str = "several-graphs-journal";
+
+    fn node(id: &str, value: u64) -> Method {
+        Method::AddNode {
+            node_id: id.to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({ "value": value }))
+                .expect("encode node"),
+        }
+    }
+
+    /// A store with the graphs [`LEDGER`] and [`JOURNAL`]; `LEDGER` holds `account` = 1.
+    async fn two_graphs(
+        label: &str,
+    ) -> (
+        Arc<RwLock<ServerState>>,
+        Arc<RedbBackend>,
+        Arc<medulla_graph_core::graph::GraphCore>,
+        PathBuf,
+    ) {
+        let dir = test_dir(label);
+        let (state, backend, ledger) = test_state(LEDGER, &dir, &recovery_posture());
+        state
+            .write()
+            .await
+            .registry
+            .create_graph(JOURNAL, GraphType::Global, None)
+            .expect("create the second graph");
+        open_txn(&state, &ledger, "seed", vec![node("account", 1)], vec![]).await;
+        assert!(committed(&commit_txn(&state, "seed").await));
+        (state, backend, ledger, dir)
+    }
+
+    /// Open the transaction `id` on [`LEDGER`] with writes to it and to [`JOURNAL`].
+    async fn open_txn(
+        state: &Arc<RwLock<ServerState>>,
+        ledger: &medulla_graph_core::graph::GraphCore,
+        id: &str,
+        to_ledger: Vec<Method>,
+        to_journal: Vec<Method>,
+    ) {
+        let mut txn = GraphTxnState::new(
+            ledger,
+            NewTxnArgs {
+                graph: LEDGER.to_string(),
+                tenant_scope: TENANT.to_string(),
+                begin_version: ledger.version(),
+                isolation: medulla_server_api::txn::IsolationLevel::Snapshot,
+                predicate: None,
+                agent: CALLER.to_string(),
+                now_ms: now_ms(),
+            },
+        );
+        for (graph, methods) in [(LEDGER, to_ledger), (JOURNAL, to_journal)] {
+            for method in methods {
+                txn.stage_in(ledger, graph, method, now_ms());
+            }
+        }
+        let open = state.read().await.open_txns.clone();
+        open.insert(id.to_string(), parking_lot::Mutex::new(txn));
+    }
+
+    async fn commit_txn(state: &Arc<RwLock<ServerState>>, id: &str) -> Response {
+        commit(state, 1, Some(CALLER), id, None, None, Some(TENANT)).await
+    }
+
+    fn committed(response: &Response) -> bool {
+        assert_eq!(response.error, None, "{response:?}");
+        match response.result.as_ref() {
+            Some(
+                ResultPayload::Bool(value) | ResultPayload::Json(serde_json::Value::Bool(value)),
+            ) => *value,
+            other => panic!("a commit answers a boolean, got {other:?}"),
+        }
+    }
+
+    async fn value_of(backend: &RedbBackend, graph: &str, id: &str) -> Option<u64> {
+        let stored = backend.read_node(graph, id).await.expect("read node")?;
+        let row = medulla_types::msgpack::decode_property_value(&stored).expect("decode node");
+        row["value"].as_u64()
+    }
+
+    /// A transaction that read a node which another writer then changed is refused, and nothing of
+    /// it is written, whether it writes one graph or two.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.5
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_commit_over_two_graphs_never_overwrites_a_newer_value() {
+        for to_journal in [vec![], vec![node("entry", 2)]] {
+            let (state, backend, ledger, dir) = two_graphs("txn-lost-update").await;
+            open_txn(
+                &state,
+                &ledger,
+                "late",
+                vec![node("account", 2)],
+                to_journal,
+            )
+            .await;
+            open_txn(&state, &ledger, "other", vec![node("account", 3)], vec![]).await;
+            assert!(committed(&commit_txn(&state, "other").await));
+
+            assert!(!committed(&commit_txn(&state, "late").await));
+
+            assert_eq!(value_of(&backend, LEDGER, "account").await, Some(3));
+            assert_eq!(value_of(&backend, JOURNAL, "entry").await, None);
+            close_test_state(state, backend, dir).await;
+        }
+    }
+
+    /// A commit that was cut off after its first graph writes the second one when it is repeated.
+    /// The write to the first graph is its own and not a conflict.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.5
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_repeated_commit_writes_the_graph_that_is_missing() {
+        use medulla_server_mutation::mutation_batch as batch;
+        let (state, backend, ledger, dir) = two_graphs("txn-cut-between").await;
+        open_txn(
+            &state,
+            &ledger,
+            "cut",
+            vec![node("account", 2)],
+            vec![node("entry", 2)],
+        )
+        .await;
+        let mut txn = state
+            .read()
+            .await
+            .open_txns
+            .get("cut")
+            .expect("open transaction")
+            .lock()
+            .clone();
+        super::receipts::bind_txn_rows(&state, Some(CALLER), &mut txn)
+            .await
+            .expect("bind rows");
+        let (receipt, _) = begin_txn_receipt(
+            Some(backend.clone()),
+            1,
+            Some(CALLER),
+            "cut",
+            &txn,
+            None,
+            None,
+        )
+        .expect("prepare the transaction");
+        let child = commit_multi_graph::child_batch_id(&receipt_coordinator_id(&receipt), LEDGER);
+        drop(receipt);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let principal = txn_receipt_principal(Some(CALLER)).expect("principal");
+        batch::commit_internal_graph_methods_with_nonce(
+            batch::InternalGraphCommitRequest::new(
+                Some(&persistence),
+                &ledger,
+                batch::CommitOrigin {
+                    request_id: 1,
+                    principal: Some(&principal),
+                },
+                batch::CommitScope {
+                    tenant: TENANT,
+                    graph: LEDGER,
+                },
+                &child,
+                txn.write_set.clone(),
+                &ResultPayload::Bool(true),
+            )
+            .with_row_owner(batch::RowOwner::Agent(CALLER)),
+        )
+        .await
+        .expect("write the first graph");
+
+        assert!(committed(&commit_txn(&state, "cut").await));
+
+        assert_eq!(value_of(&backend, LEDGER, "account").await, Some(2));
+        assert_eq!(value_of(&backend, JOURNAL, "entry").await, Some(2));
+        close_test_state(state, backend, dir).await;
+    }
+
+    /// What is no node and no edge is refused beside writes to a second graph, not dropped.
+    // spec: MEDULLA-DURABLE-KERNEL-R068.5
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_commit_over_two_graphs_never_drops_what_it_cannot_write() {
+        let kinds: [(&str, fn(&mut GraphTxnState)); 6] = [
+            ("vector", |txn| {
+                txn.vectors.push(("account".to_string(), vec![0.25, 0.75]));
+            }),
+            ("blob reference", |txn| {
+                txn.blob_refs
+                    .push(("account".to_string(), "sha256:abc".to_string()));
+            }),
+            ("measurement", |txn| {
+                txn.measurements
+                    .push(medulla_server_api::txn::StagedMeasurement {
+                        series: "sensor".to_string(),
+                        n_fields: 1,
+                        bucket_ns: 1,
+                        field_names: vec!["f0".to_string()],
+                        points: vec![(1, vec![10.0])],
+                    });
+            }),
+            ("axiom", |txn| txn.axioms.push(node("axiom", 1))),
+            ("construct", |txn| txn.constructs.push(node("construct", 1))),
+            ("plan result", |txn| {
+                txn.plan_writeback.push(node("plan", 1));
+            }),
+        ];
+        let (state, backend, ledger, dir) = two_graphs("txn-dropped-kind").await;
+        let open = state.read().await.open_txns.clone();
+        for (kind, stage) in kinds {
+            open_txn(&state, &ledger, kind, vec![], vec![node("entry", 2)]).await;
+            stage(&mut open.get(kind).expect("open transaction").lock());
+
+            let refused = commit_txn(&state, kind).await;
+
+            let error = refused.error.unwrap_or_else(|| panic!("{kind} is dropped"));
+            assert!(error.contains("INVALID_ARGUMENT"), "{kind}: {error}");
+            assert_eq!(value_of(&backend, JOURNAL, "entry").await, None, "{kind}");
+            assert!(open.contains_key(kind), "{kind}: the caller can roll back");
+        }
+        close_test_state(state, backend, dir).await;
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn prepared_lifecycle_retry_refuses_ambiguous_volatile_effect() {
