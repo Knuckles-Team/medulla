@@ -1208,7 +1208,8 @@ struct Judged<'t> {
 }
 
 impl<'t> Judged<'t> {
-    /// `held` tells whether the graph can have an instance of a class.
+    /// `held` tells whether the graph can have an instance of a class. It must answer from the
+    /// core the base is exported from: an instance only the export sees would go unchecked.
     fn of(
         sources: &Arc<GraphSchemaSources>,
         additions: &'t [Triple],
@@ -1610,6 +1611,46 @@ ex:PersonShape a sh:NodeShape ;
         let replaced = format!("{PREFIXES}{SHAPES}");
         configure(core.as_ref(), "graph", Some("graph"), "enforce", &replaced).unwrap();
         assert_eq!(unevaluable_shapes(&core, "graph"), Ok(Vec::new()));
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.2: a closed shape is left out only while no node of its class
+    /// exists, in the graph or in the write.
+    #[test]
+    fn a_closed_shape_is_checked_as_soon_as_its_class_has_a_node() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let policy = format!(
+            "{PREFIXES}ex:Sealed a sh:NodeShape ; sh:targetClass ex:Box ; sh:closed true ; \
+             sh:ignoredProperties ( <{rdf_type}> ) ; \
+             sh:property [ sh:path ex:size ; sh:maxCount 1 ] ."
+        );
+        let sealed = |stored: Vec<Triple>| {
+            let core = Arc::new(GraphCore::new());
+            configure(core.as_ref(), "graph", Some("graph"), "enforce", &policy).unwrap();
+            load(&core, stored);
+            core
+        };
+        let typed = triple("http://example.org/a", rdf_type, "http://example.org/Box");
+        let extra = triple(
+            "http://example.org/a",
+            "http://example.org/other",
+            "http://example.org/b",
+        );
+
+        let stored = sealed(vec![typed.clone()]);
+        assert!(check(&stored, "graph", std::slice::from_ref(&extra)).is_err());
+
+        let empty = sealed(Vec::new());
+        assert!(check(&empty, "graph", std::slice::from_ref(&extra)).is_ok());
+        assert!(check(&empty, "graph", &[typed.clone(), extra.clone()]).is_err());
+
+        // The node stops being one of the class, so the shape no longer holds for it.
+        let remove = |removals: &[Triple]| {
+            let core = sealed(vec![typed.clone()]);
+            let add = std::slice::from_ref(&extra);
+            check_before_write(&core, "graph", add, removals, EntailmentFreshness::Fresh)
+        };
+        assert!(remove(std::slice::from_ref(&typed)).is_ok());
+        assert!(remove(&[]).is_err());
     }
 
     /// MEDULLA-DURABLE-KERNEL-R064.2: a write that no shape of the shipped policy reads costs
