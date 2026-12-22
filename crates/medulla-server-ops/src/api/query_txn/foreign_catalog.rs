@@ -264,7 +264,8 @@ impl OwnedForeignRegistry {
             medulla_federation_engine::federation_opt::FragmentCacheScope::new(
                 self.cache_salt.clone(),
                 sources,
-            ),
+            )
+            .with_plan_owner(self.owner_scope.clone()),
         ));
     }
     /// Make every name in `names` that this query cannot read resolve to an
@@ -524,34 +525,21 @@ impl ForeignSourceCatalog {
         }
     }
 
-    /// The registry whose resolved sources carry the served-query cache salt `cache_salt`, or
-    /// `None` when no owner resolves to it any more: a registration, a grant or a revocation
-    /// since the salt was issued changes it. A plan-evolution run replays a recorded fragment
-    /// under this registry only, so a fragment whose authority moved is never replayed
+    /// The current registry of the verified owner `owner_scope`, or `None` when that owner
+    /// holds no source any more. A plan-evolution run replays a recorded fragment under this
+    /// registry only, so a source the owner lost is never replayed
     /// (MEDULLA-FEDERATED-QUERY-R091.3).
-    pub fn registry_for_cache_salt(
+    pub fn registry_of_owner(
         &self,
-        cache_salt: &str,
+        owner_scope: &str,
         isolation: &IsolationLayer,
     ) -> Option<OwnedForeignRegistry> {
-        let mut owners: Vec<(String, String)> = self
+        let agent_id = self
             .entries
             .iter()
-            .map(|entry| {
-                (
-                    entry.key().owner_scope.clone(),
-                    entry.value().owner_agent.clone(),
-                )
-            })
-            .collect();
-        owners.sort();
-        owners.dedup();
-        owners
-            .into_iter()
-            .map(|(owner_scope, agent_id)| {
-                self.registry_for_scope(&owner_scope, &agent_id, isolation)
-            })
-            .find(|owned| owned.cache_salt == cache_salt)
+            .find(|entry| entry.key().owner_scope == owner_scope)
+            .map(|entry| entry.value().owner_agent.clone())?;
+        Some(self.registry_for_scope(owner_scope, &agent_id, isolation))
     }
 
     /// Build a request-scoped registry with one already-admitted driver bound.
@@ -1387,6 +1375,39 @@ mod tests {
                 columns: Default::default(),
             },
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R091.3
+    #[test]
+    fn an_unrelated_registration_changes_the_cache_salt_and_not_the_plan_owner() {
+        let catalog = ForeignSourceCatalog::default();
+        let isolation = IsolationLayer::new();
+        let owner = carrier("agent-a");
+        let register = |name: &str| {
+            catalog
+                .register(
+                    &owner,
+                    name.into(),
+                    http_spec("https://a.example/x"),
+                    quota(),
+                    None,
+                )
+                .unwrap();
+        };
+        register("first");
+        let before = catalog.registry_for(&owner, &isolation);
+        register("second");
+        let after = catalog.registry_for(&owner, &isolation);
+        assert_ne!(before.cache_salt(), after.cache_salt());
+        assert_eq!(before.owner_scope(), after.owner_scope());
+        // The replay registry of the owner that observed under `before` still holds the source.
+        let replay = catalog
+            .registry_of_owner(before.owner_scope(), &isolation)
+            .expect("the owner still holds sources");
+        assert!(replay.registry().spec("first").is_some());
+        assert!(catalog
+            .registry_of_owner("another-owner", &isolation)
+            .is_none());
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R174.9.3.1

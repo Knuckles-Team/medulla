@@ -193,6 +193,7 @@ fn profile_remote_fragment_has_redacted_golden_output_and_provenance() {
         strategy: FetchStrategy::BindJoin,
         keys_pushed: 3,
         limit_pushed: Some(7),
+        filter_pushed: Vec::new(),
         requests: 2,
         rows_fetched: 5,
         rows_kept: 4,

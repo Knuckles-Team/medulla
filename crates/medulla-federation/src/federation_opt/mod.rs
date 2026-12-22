@@ -20,6 +20,7 @@
 //! `MEDULLA_FEDERATION_OPT=0` restores the naive full-fetch path (the equivalence
 //! oracle).
 pub mod engine;
+mod filter;
 pub mod gateway;
 mod http;
 mod limiter;

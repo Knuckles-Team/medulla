@@ -65,7 +65,7 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
                 "dsn": outside_postgres_dsn,
                 "query": "SELECT id, k FROM ext",
                 "id_field": "id",
-                "score_field": "k",
+                "columns": ["k"],
             }
         },
     )
@@ -83,6 +83,7 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
         clause for clause in _stage_clauses(report) if clause.startswith("REMOTE ")
     ]
     assert remote, "the profile has no foreign stage"
+    assert " filter=k " in remote[0], remote[0]
     fetched = re.search(r"fetched=(\d+)", remote[0])
     assert fetched is not None, remote[0]
     # Only a filter that ran in the outside database fetches 100 rows; an unfiltered

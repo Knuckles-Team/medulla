@@ -458,6 +458,16 @@ fn wall_clock_ms() -> i64 {
 /// of `Rank`, fusing RRF branches, …) WITHOUT re-touching the per-op arms or [`execute`];
 /// the differential oracle proves the rewritten plan returns the same result set.
 pub fn plan_optimize(plan: Plan, ctx: &PlanCtx) -> Plan {
+    // A predicate on a foreign source's own column belongs to that source, whichever way the
+    // rest of the plan is ordered (MEDULLA-FEDERATED-QUERY-R069.1).
+    #[cfg(feature = "federation")]
+    let plan = match ctx.federation {
+        Some(foreign) => Plan {
+            ops: foreign.claim_filters(plan.ops),
+            ..plan
+        },
+        None => plan,
+    };
     // Lane A fills the seam: the cross-modal cost optimizer rewrites the logical plan into a
     // cheaper-but-equivalent one (CONCEPT:MEDULLA-KG.query.xmodal-cost-optimizer). The runtime
     // kill-switch `MEDULLA_COST_OPT=0` short-circuits back to the Lane-0 identity
