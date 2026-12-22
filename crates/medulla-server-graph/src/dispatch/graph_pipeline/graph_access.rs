@@ -202,8 +202,8 @@ pub struct GraphOpAccess<'a> {
 /// `access::check_caller_is_known`'s doc). A registered caller falls through to
 /// existence, materialization validity, and then the real graph-type/owner-aware
 /// decision. The one exception to that decision is MEDULLA-IDENTITY-R763: a tenant
-/// principal's tenant-scoped WorkItem calls on the control graph pass the graph
-/// gate, because the per-row tenant rule below it decides them.
+/// principal's tenant-scoped WorkItem calls and the reads of its own runs on the control
+/// graph pass the graph gate, because the per-row rules below it decide them.
 pub fn check_graph_op_access(
     s: &ServerState,
     op: GraphOpAccess<'_>,
