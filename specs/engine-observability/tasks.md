@@ -112,21 +112,22 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
 - The contract spec holds the release symbol artifacts and the symbolization command (rows R060, R060.1 to R060.3).
 - The arbora spec holds the caller half of the trace id (consumer of R002.2).
 - [ ] T061 MEDULLA-OBSERVE-R006.12 Introspection reads the resolved knobs
-- [ ] T062 MEDULLA-OBSERVE-R007.6 Readiness reports storage_faulted with the store name.
+- [x] T062 MEDULLA-OBSERVE-R007.6 Readiness reports storage_faulted with the store name.
   - Files: `crates/medulla-observe/src/report.rs`, `crates/medulla-server-obs/src/obs/http/mod.rs`, `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`.
-  - Types: `Blocker { graph: String, state_text: String, reason_code: String, since_unix_ms: u64, task: Option<String> }` is unchanged; `report_of` pushes `Blocker { graph: <store file name>, state_text: process_blocker_state().to_string(), reason_code: "STORAGE_FAULT_LATCHED".to_string(), since_unix_ms: <latched at>, task: None }` for each `(store_file, since_unix_ms)` of `storage_faults().snapshot()`.
+  - Types: `Blocker { graph: String, state_text: String, reason_code: String, since_unix_ms: u64, task: Option<String> }` is unchanged; `report_of` pushes `Blocker { graph: <store file name>, state_text: process_blocker_state().to_string(), reason_code: "STORAGE_FAULT_LATCHED".to_string(), since_unix_ms: <latched at>, task: None }` for each `(store_file, since_unix_ms)` of `storage_faults()`.
   - Wire: `GET /readyz` body and `HealthReport.readiness`: `{ ready: false, blockers: [{ graph: "<store file>", state: "degraded", reason_code: "STORAGE_FAULT_LATCHED", since_unix_ms: <u64> }] }` with HTTP 503. Wire change: no (existing fields; one new reason code value).
   - Refusal triggers: none: the row has `Refuses: none.`; the 503 status is the probe's not-ready answer, not a refusal code.
   - Machine: the readiness state names come from `ReadinessMachine` of MEDULLA-OBSERVE-R004.2, edge D06 (Degrade from the initial state) gives `degraded`; the storage blocker adds no state and no edge, and it never clears in the process.
   - Storage: n/a: the report reads the in-memory fault registry and writes nothing. Migration: none.
   - Flags: no cargo feature and no knob; the answer is bounded by the existing `observe.health_deadline_ms`.
-  - Semantics: concurrency is a read of the registry under its own short mutex with no server state lock held; idempotency is a pure read, repeated probes return the same body; durability is none, the latch is process memory and the next boot reads the marker of MEDULLA-DURABLE-KERNEL-R884.2.
+  - Semantics: concurrency is a read of the registry under its own short mutex with no server state lock held; idempotency is a pure read, repeated probes return the same body; durability is none, the latch is process memory.
   - Limits: at most `MAX_HEALTH_BLOCKERS` = 100 blockers in one report; the probe answers within `observe.health_deadline_ms` (default 250 ms); a fault registry entry is at most one per store file.
-  - Observability: `GET /readyz` status 503 and the metric `storage_faults_latched` (gauge, label `store`); the log line of the latch is owned by MEDULLA-DURABLE-KERNEL-R884.1.
+  - Observability: `GET /readyz` status 503 and the metric `medulla_storage_fault_latched` (gauge, label `store`); the log line of the latch is owned by MEDULLA-DURABLE-KERNEL-R884.1.
   - Security: the body names a store file and a reason code only, never a payload, path or token; the probe is served on the observability listener, which gates by the verified tenant owner as for every observe read, and the file name names no tenant data.
   - Out of scope: the latch, the registry and the exit code (MEDULLA-DURABLE-KERNEL-R884.1 and R884.2) and the readiness report itself (MEDULLA-OBSERVE-R007.2).
+  - Release: 3.3.6.
   - Accept: `cargo test -p medulla-server-obs readyz_names_a_storage_faulted_store`; `cargo test -p medulla-observe report`.
-  - Docs: `specs/engine-observability/data-model.md`.
+  - Docs: `docs/interfaces/engine-observability.md`.
   - Depends: MEDULLA-OBSERVE-R007.2, MEDULLA-DURABLE-KERNEL-R884.1.
 - [ ] T063 MEDULLA-OBSERVE-R007.5 The report names the background warm-ups of the process.
   - Files: `crates/medulla-observe/src/registry/warmups.rs`, `crates/medulla-observe/src/report.rs`, `crates/medulla-observe/src/lib.rs`, `crates/medulla-types-contract/src/readiness_report.rs`.

@@ -66,6 +66,8 @@ mod retention;
 // Shard-writer inflight gauge and commit histogram (MEDULLA-DURABLE-KERNEL-R099.5).
 mod refusal;
 mod shard_writer;
+// Stores that refuse every write (MEDULLA-DURABLE-KERNEL-R884.1).
+mod storage_fault;
 // Automatic store migration at open (MEDULLA-DURABLE-KERNEL-R070.1).
 mod store_migration;
 // Uncertain-effect series (MEDULLA-DURABLE-KERNEL-R820.5).

@@ -7,6 +7,7 @@
 use medulla_types_contract::readiness_report::{
     Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
 };
+use medulla_types_contract::storage_faults::{storage_faults, STORAGE_FAULT_LATCHED};
 use medulla_types_contract::transition_refused::MachineState;
 
 use crate::machine::readiness::{ReadinessEvent, ReadinessState, STATE_LOCK_BUSY};
@@ -24,9 +25,12 @@ fn process_blocker_state() -> &'static str {
 /// The report of the readiness registry `rows`. `lock_busy` is `Some(holder)` when the server
 /// state lock did not answer in time: the report is then not ready and its first blocker is the
 /// process blocker `STATE_LOCK_BUSY`, which names the holder of the lock when one is known.
+/// `faults` names each store file that refuses every write since an I/O error, with the time of
+/// its first fault: each one is a blocker that stays (MEDULLA-OBSERVE-R007.6).
 pub fn report_of(
     rows: Vec<GraphReadinessRow>,
     lock_busy: Option<Option<String>>,
+    faults: Vec<(String, u64)>,
 ) -> ReadinessReport {
     let mut graphs = Vec::with_capacity(rows.len());
     let mut blockers = Vec::new();
@@ -39,6 +43,14 @@ pub fn report_of(
             task: holder,
         });
     }
+    let room = MAX_HEALTH_BLOCKERS - blockers.len();
+    blockers.extend(faults.into_iter().take(room).map(|(store, since)| Blocker {
+        graph: store,
+        state_text: process_blocker_state().to_string(),
+        reason_code: STORAGE_FAULT_LATCHED.to_string(),
+        since_unix_ms: since,
+        task: None,
+    }));
     for row in rows {
         let reason_code = row.reason.as_ref().map(|reason| reason.code.clone());
         if row.state != ReadinessState::Ready && blockers.len() < MAX_HEALTH_BLOCKERS {
@@ -78,7 +90,7 @@ pub fn report_of(
 
 /// The report of the process-wide readiness registry.
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
-    let mut report = report_of(crate::readiness().snapshot(), lock_busy);
+    let mut report = report_of(crate::readiness().snapshot(), lock_busy, storage_faults());
     report.warmups = crate::warmups().snapshot();
     if let Some(refused) = medulla_types_contract::readiness_report::refused_sources_entry() {
         report.warmups.push(refused);
@@ -139,7 +151,7 @@ mod certification_posture_tests {
     // spec: MEDULLA-DURABLE-KERNEL-R882
     #[test]
     fn a_report_names_the_certification_posture_only_when_it_is_set() {
-        let plain = report_of(Vec::new(), None);
+        let plain = report_of(Vec::new(), None, Vec::new());
         assert!(!plain.certification_posture);
         let plain_json = serde_json::to_value(&plain).expect("the report encodes");
         assert!(

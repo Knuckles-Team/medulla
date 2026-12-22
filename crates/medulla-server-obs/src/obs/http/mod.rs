@@ -369,17 +369,25 @@ fn control_response(method: &str, path: &str) -> Option<(&'static str, &'static 
     // state lock is held, within `observe.health_deadline_ms`. The body holds graph names,
     // state names and reason codes only.
     if path == "/readyz" && method == "GET" {
-        let report = medulla_observe::report::readiness_report(None);
-        let status = if report.ready {
-            "200 OK"
-        } else {
-            "503 Service Unavailable"
-        };
-        let body = serde_json::to_string(&report)
-            .unwrap_or_else(|_| "{\"ready\":false,\"graphs\":[],\"blockers\":[]}".to_string());
-        return Some((status, "application/json", body));
+        return Some(readyz_response(&medulla_observe::report::readiness_report(
+            None,
+        )));
     }
     None
+}
+
+/// The probe's answer for `report`: 200 when ready, 503 with the blockers otherwise.
+fn readyz_response(
+    report: &medulla_types_contract::readiness_report::ReadinessReport,
+) -> (&'static str, &'static str, String) {
+    let status = if report.ready {
+        "200 OK"
+    } else {
+        "503 Service Unavailable"
+    };
+    let body = serde_json::to_string(report)
+        .unwrap_or_else(|_| "{\"ready\":false,\"graphs\":[],\"blockers\":[]}".to_string());
+    (status, "application/json", body)
 }
 
 /// The literal 403 response body for a denied observability request — per-operation
@@ -569,6 +577,26 @@ mod readyz_tests {
     use super::*;
     use medulla_observe::machine::readiness::ReadinessEvent;
     use medulla_types_contract::readiness_report::ReadinessReport;
+
+    // spec: MEDULLA-OBSERVE-R007.6
+    #[test]
+    fn readyz_names_a_storage_faulted_store() {
+        let faults = vec![("graph-0.redb".to_string(), 7)];
+        let report = medulla_observe::report::report_of(Vec::new(), None, faults);
+        let (status, _, body) = readyz_response(&report);
+        assert_eq!(status, "503 Service Unavailable");
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["ready"], false);
+        assert_eq!(
+            value["blockers"],
+            serde_json::json!([{
+                "graph": "graph-0.redb",
+                "state": "degraded",
+                "reason_code": "STORAGE_FAULT_LATCHED",
+                "since_unix_ms": 7,
+            }])
+        );
+    }
 
     // spec: MEDULLA-OBSERVE-R007.4
     #[test]

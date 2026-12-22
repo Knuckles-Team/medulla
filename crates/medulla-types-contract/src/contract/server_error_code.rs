@@ -1056,6 +1056,9 @@ closed_error_codes! {
         /// MEDULLA-DURABLE-KERNEL-R068.1: a retry meets its own multi-graph saga still Prepared and the
         /// engine will not run it a second time; the refusal names the saga.
         SagaPreparedRequiresResolution => "SAGA_PREPARED_REQUIRES_RESOLUTION",
+        /// MEDULLA-DURABLE-KERNEL-R884.1: a store file refuses every write since an I/O error; only a
+        /// new start of the engine opens it again.
+        StorageFaultLatched => "STORAGE_FAULT_LATCHED",
         StateBudgetExceeded => "STATE_BUDGET_EXCEEDED",
         StatechartNoTransition => "STATECHART_NO_TRANSITION",
         /// MEDULLA-INCREMENTAL-VIEWS-R008.2: an incremental view disagreed with a recompute and fell back to recompute.

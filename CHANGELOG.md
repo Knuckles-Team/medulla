@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Upgrade note (3.3.6): sources that need a setting
 
 The engine starts as before, but it can refuse a source that worked until now. The refusal names
-the source and the setting, and `Health` counts registered sources whose connection is refused under `warmups` as
-`foreign_sources`.
+the source and the setting, and `Health` counts registered sources whose connection is refused
+under `warmups` as `foreign_sources`.
 
 - **SQL sources (PostgreSQL, MySQL, MariaDB): the certificate of the server is checked.** Until
   now the engine did not check it and went on in plain text when the server had no TLS. A server
@@ -18,8 +18,7 @@ the source and the setting, and `Health` counts registered sources whose connect
   authority in the address of the source: `sslrootcert=` for PostgreSQL, `ssl-ca=` for MySQL and
   MariaDB, with a file in a folder of `foreign.sql.allowed_roots`. To go on without the check, write
   `sslmode=require` (`ssl-mode=REQUIRED`), or `sslmode=disable` (`ssl-mode=DISABLED`) for a server
-  without TLS. `sslmode=prefer`, `sslmode=allow` and
-  `sslmode=verify-ca` are refused. See
+  without TLS. `sslmode=prefer`, `sslmode=allow` and `sslmode=verify-ca` are refused. See
   [Certificates of SQL servers](docs/interfaces/connecting.md#sql-certificates).
 - **Remote engines: the operator names the ports.** Until now a remote engine source could name any
   port of the host. Set `foreign.engine.allowed_ports` (environment:
@@ -45,6 +44,14 @@ A `CREATE` that names the `id` of a node the graph holds replaced that node, wit
 properties and its owner. It is now refused with `NODE_ID_EXISTS` and the statement
 changes nothing. The same holds for a `MERGE` that finds no node of its label and would
 create one over a stored `id`. To change a node that exists, use `MERGE` with `SET`.
+
+## New in 3.3.6: an engine with a storage fault is not ready
+
+After an I/O error, for example on a full disk, the engine refused every write and still reported
+ready. It now reports not ready: `/readyz` answers 503 and names the store file, and the refused
+writes have the code `STORAGE_FAULT_LATCHED`. `/healthz` stays 200. The state ends when the engine
+starts again after the repair. See
+[engine observability](docs/interfaces/engine-observability.md#a-store-that-takes-no-more-writes).
 
 ---
 

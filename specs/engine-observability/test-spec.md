@@ -93,7 +93,7 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 | `MEDULLA-OBSERVE-R012.2` | Spinning loop | `crates/medulla-server-served-tests/src/split_tests/observability.rs::chaos_stalled_task_and_spinning_loop_are_named` (planned) |
 | `MEDULLA-OBSERVE-R012.3` | The lazy-paging incident replays | `crates/medulla-server-served-tests/src/split_tests/observability.rs::frozen_paging_cursor_ends_typed_and_degrades_graph` (planned) |
 | `MEDULLA-OBSERVE-R013` | A guide and a drift test cover the feature | `tests/docs/test_engine_observability_doc.py::test_guide_matches_codes_knobs_and_sections` (planned) |
-| `MEDULLA-OBSERVE-R007.6` | Readiness reports storage_faulted with the store name | `crates/medulla-server-obs/src/obs/http/mod.rs::tests::readyz_names_a_storage_faulted_store` (planned) |
+| `MEDULLA-OBSERVE-R007.6` | Readiness reports storage_faulted with the store name | `crates/medulla-server-obs/src/obs/http/mod.rs::readyz_tests::readyz_names_a_storage_faulted_store` |
 
 ## Row test entries
 
@@ -102,7 +102,7 @@ Each row names its proving test. A test marked planned does not exist yet; its r
   - Fixture: a `WarmupRegistry` with providers `a` (state `ready`) and `b` (state read from a shared mutex, first `filling`).
   - Asserts: `snapshot()` lists `a` then `b`; after the mutex changes to `ready` a second snapshot shows `b` as `ready` with no re-registration; registering `a` again replaces its provider.
   - Negative: an empty registry gives an empty list, so `warmups` is omitted from the report body; a provider in state `filling` leaves `ReadinessReport.ready` unchanged.
-- `MEDULLA-OBSERVE-R007.6`: `crates/medulla-server-obs/src/obs/http/mod.rs::tests::readyz_names_a_storage_faulted_store` (L2, planned) proves the Outcome.
+- `MEDULLA-OBSERVE-R007.6`: `crates/medulla-server-obs/src/obs/http/mod.rs::readyz_tests::readyz_names_a_storage_faulted_store` (L2) proves the Outcome.
   - Tests: that test.
   - Fixture: the process fault registry with one latched entry for the store file `graph.redb` and a ready graph registry.
   - Asserts: `GET /readyz` answers `503 Service Unavailable`; the body has `ready: false` and exactly one blocker with `graph: "graph.redb"`, `state: "degraded"` and `reason_code: "STORAGE_FAULT_LATCHED"`; the body holds no path separator and no token.

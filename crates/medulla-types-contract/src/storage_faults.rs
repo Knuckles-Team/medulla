@@ -1,0 +1,69 @@
+//! The store files of this process that refuse every write since an I/O error
+//! (MEDULLA-DURABLE-KERNEL-R884.1).
+//!
+//! The storage layer notes a file here at the failed write. The readiness report and the metrics
+//! read the list, so no thread looks at the stores. A noted file stays for the life of the
+//! process: only a new start opens it again with a recovery scan.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// The reason code of the readiness blocker, and the code of each refused write.
+pub const STORAGE_FAULT_LATCHED: &str = "STORAGE_FAULT_LATCHED";
+
+/// Unix milliseconds of the first fault, by the path of the store file.
+static STORAGE_FAULTS: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+// Nothing panics while the lock is held, so a poisoned lock is a defect to show.
+const STORAGE_FAULTS_POISONED: &str = "the list of storage faults is poisoned";
+
+/// The file name of `path`, which is all that a report, a metric or a refusal shows of it.
+pub fn store_file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// Note that the store file at `path` refuses every write from now on. The first note wins.
+pub fn note_storage_fault(path: &Path) {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    STORAGE_FAULTS
+        .lock()
+        .expect(STORAGE_FAULTS_POISONED)
+        .entry(path.to_path_buf())
+        .or_insert(since);
+}
+
+/// The file name of each noted store, and the Unix milliseconds of its first fault.
+pub fn storage_faults() -> Vec<(String, u64)> {
+    STORAGE_FAULTS
+        .lock()
+        .expect(STORAGE_FAULTS_POISONED)
+        .iter()
+        .map(|(path, since)| (store_file_name(path), *since))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R884.1
+    #[test]
+    fn a_store_is_listed_once_by_its_file_name() {
+        let path = Path::new("/data/persist/listed-once.redb");
+        note_storage_fault(path);
+        let since = |faults: Vec<(String, u64)>| {
+            let mut found = faults.into_iter().filter(|(n, _)| n == "listed-once.redb");
+            let first = found.next().expect("the store is listed").1;
+            assert_eq!(found.next(), None);
+            first
+        };
+        let first = since(storage_faults());
+        assert!(first > 0);
+        note_storage_fault(path);
+        assert_eq!(since(storage_faults()), first);
+    }
+}

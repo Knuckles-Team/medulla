@@ -1342,7 +1342,7 @@ R889 rejects taking the lock inside `admit_maintenance`: the store crate sits be
 R086.4 keeps the single installation point in `recover_durable_catalog`; rejected a second install in the registry constructor because the registry must not depend on the persistence crate.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R086.4 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
-R884.1 rejects a polling thread that scans store health every second: it adds a thread and a latency, while the failed commit already knows the fault and can publish it. R884.1 rejects a global latch static: R888 forbids process-wide mutable statics in served code, so the latch is per physical store and reaches the process registry through a sink.
+R884.1 rejects a polling thread that scans store health every second: it adds a thread and a latency, while the failed commit already knows the fault and can publish it. The latch is one flag per physical store. The list of faulted files belongs to the process, like the readiness report that shows it, because the probe answers for the process. R884.1 rejects a sink in the open options: every caller that opens a store would have to pass it, and one that forgets it hides a fault.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R884.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R884.2 -->
 R884.2 rejects exiting with code 1: 1 is already the offline-tool failure code and a supervisor cannot tell a storage fault from a tool error, so the engine uses the sysexits value 74 for an I/O error. R884.2 rejects an in-process reopen of the faulted store: only a process restart re-runs the recovery scan on the whole store set.
