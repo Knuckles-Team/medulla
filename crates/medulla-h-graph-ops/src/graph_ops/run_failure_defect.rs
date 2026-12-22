@@ -10,7 +10,8 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_source_types::lifecycle::{
-    defect_from_node, handle_file_defect, Defect, DefectIntake, FileDefectRequest, DEFECT_TYPE,
+    defect_from_node, handle_file_defect, Defect, DefectFileOutcome, DefectIntake,
+    FileDefectRequest, DEFECT_TYPE,
 };
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -107,9 +108,10 @@ pub async fn plan_failed_run(
         .core
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
-        .filter_map(|(_, blob)| {
-            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            defect_from_node(&node, tenant_id)
+        .filter_map(|(id, blob)| {
+            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant_id), |node| {
+                defect_from_node(node, tenant_id)
+            })
         })
         .filter(|defect| defect.repo == request.repo)
         .collect();
@@ -119,11 +121,14 @@ pub async fn plan_failed_run(
     // (MEDULLA-DURABLE-KERNEL-R086.13).
     let write = seam
         .file_defect(existing, request)
-        .under_free_number(|id| ctx.core.has_node(id));
+        .under_free_number(|id| ctx.core.is_stored(id))?;
     let mut properties = write.node_properties()?;
     properties.insert("tenant_id".into(), tenant_id.into());
     // The person whose run opened the defect owns it; a later failure leaves the owner.
-    if let Some(owner) = ctx.caller.filter(|_| !ctx.core.has_node(&write.node_id())) {
+    if let Some(owner) = ctx
+        .caller
+        .filter(|_| write.outcome == DefectFileOutcome::Created)
+    {
         properties.insert("_owner".into(), owner.into());
     }
     fold_trace_and_defect(node_id, &props, &write.node_id(), properties).map(Some)

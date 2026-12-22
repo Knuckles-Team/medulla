@@ -634,9 +634,11 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
     };
     let mut deleted = 0u64;
     for (graph, core) in graphs {
-        for (_, blob) in core.get_nodes_by_label(PLAN_NODE_TYPE, 0) {
-            let plan: StoredPlan = rmp_serde::from_slice(&blob)
-                .map_err(|error| format!("SOURCE_RECONCILE_PLAN_INVALID: {error}"))?;
+        for (plan_id, blob) in core.get_nodes_by_label(PLAN_NODE_TYPE, 0) {
+            let Ok(plan) = rmp_serde::from_slice::<StoredPlan>(&blob) else {
+                tracing::warn!(%graph, plan = %plan_id, "reconcile sweep: the plan does not decode");
+                continue;
+            };
             // A plan that meets a record it can not read deletes nothing; the other plans go on
             // (MEDULLA-DURABLE-KERNEL-R086.13).
             let planned = medulla_server_api::request_scope::refuse_unreadable(|| {

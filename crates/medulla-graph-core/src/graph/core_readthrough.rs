@@ -60,6 +60,21 @@ impl GraphCore {
         }
     }
 
+    /// Whether a row `node_id` is there, in memory or only in the durable store. A row the store
+    /// holds and can not read is there; a store that does not answer refuses
+    /// (MEDULLA-DURABLE-KERNEL-R086.13).
+    pub fn is_stored(&self, node_id: &str) -> Result<bool, String> {
+        use medulla_graph_durable_tier::read_through::NodeReadOutcome;
+        if self.node_properties.contains_key(node_id) || self.has_node(node_id) {
+            return Ok(true);
+        }
+        match self.read_through_outcome(node_id) {
+            NodeReadOutcome::Present(_) => Ok(true),
+            NodeReadOutcome::Absent => Ok(false),
+            NodeReadOutcome::Unavailable(reason) => crate::unreadable::stored(node_id, &reason),
+        }
+    }
+
     fn read_through_outcome(
         &self,
         node_id: &str,
