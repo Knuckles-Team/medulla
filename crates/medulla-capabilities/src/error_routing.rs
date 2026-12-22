@@ -574,6 +574,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RegisterForeignSource",
         &["DUCKDB_FILE_DENIED", "SQLITE_FILE_DENIED"],
     ),
+    // MEDULLA-FEDERATED-QUERY-R043.1: a SQL source without a checked certificate refuses at its
+    // registration and at every read.
+    ("RegisterForeignSource", &["SOURCE_TLS_REQUIRED"]),
+    ("QueryForeignColumns", &["SOURCE_TLS_REQUIRED"]),
+    ("Uql", &["SOURCE_TLS_REQUIRED"]),
+    ("UnifiedQuery", &["SOURCE_TLS_REQUIRED"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a per-source quota outside its bounds is refused at
     // registration; MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: a source kind without change capture
     // refuses a capture request with its capability code.

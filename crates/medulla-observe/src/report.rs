@@ -73,6 +73,7 @@ pub fn report_of(
         blockers,
         warmups: Vec::new(),
         certification_posture: false,
+        refused_sources: 0,
     }
 }
 
@@ -82,12 +83,30 @@ pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     report.warmups = crate::warmups().snapshot();
     report.certification_posture =
         medulla_types_contract::readiness_report::certification_posture_set();
+    report.refused_sources = medulla_types_contract::readiness_report::refused_source_count();
     report
 }
 
 #[cfg(test)]
 mod certification_posture_tests {
     use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R043.1
+    #[test]
+    fn a_refused_source_is_counted_and_the_engine_stays_ready() {
+        use medulla_types_contract::readiness_report::note_source_refused;
+        note_source_refused("postgres://u@db.example:5432/sales", true);
+        note_source_refused("postgres://u@db.example:5432/sales", true);
+        let report = readiness_report(None);
+        assert_eq!(report.refused_sources, 1, "one address is counted once");
+        let mut named = report_of(Vec::new(), None);
+        named.refused_sources = report.refused_sources;
+        assert!(named.ready, "a refused source is no blocker");
+        let json = serde_json::to_value(&named).expect("the report encodes");
+        assert_eq!(json["refused_sources"], serde_json::json!(1));
+        note_source_refused("postgres://u@db.example:5432/sales", false);
+        assert_eq!(readiness_report(None).refused_sources, 0);
+    }
 
     // spec: MEDULLA-DURABLE-KERNEL-R882
     #[test]

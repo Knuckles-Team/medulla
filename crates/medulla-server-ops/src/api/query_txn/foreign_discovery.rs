@@ -31,7 +31,8 @@ use {
 /// Discovery could not produce a contract; the registration is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiscoveryRefusal {
-    /// `DISCOVERY_UNREACHABLE`.
+    /// `DISCOVERY_UNREACHABLE`, or `SOURCE_TLS_REQUIRED` for a SQL source without a checked
+    /// certificate.
     pub code: ServerErrorCode,
     /// The source the refusal names.
     pub source: String,
@@ -111,11 +112,31 @@ async fn live_catalog_hash(
         Ok(graph) => Ok(catalog_content_hash(&graph)),
         // The catalog readers word their refusals without the connection string, so the
         // reason travels with the refusal instead of being discarded.
-        Err(refusal) => Err(DiscoveryRefusal {
-            code: ServerErrorCode::DiscoveryUnreachable,
-            source: name.to_string(),
-            detail: format!("catalog could not be read: {}", refusal.detail),
-        }),
+        Err(refusal) => Err(sql_refusal(name, &refusal.detail)),
+    }
+}
+
+/// The refusal of a SQL source whose catalog could not be read for `detail`. A connection that
+/// needs a setting keeps its own code and its reason (MEDULLA-FEDERATED-QUERY-R043.1).
+#[cfg(feature = "federation-sql")]
+fn sql_refusal(name: &str, detail: &str) -> DiscoveryRefusal {
+    let setting = detail
+        .strip_prefix(medulla_catalog_source_types::source_refusals::SOURCE_TLS_REQUIRED)
+        .and_then(|rest| rest.strip_prefix(": "));
+    let (code, detail) = match setting {
+        Some(reason) => (
+            ServerErrorCode::SourceTlsRequired,
+            format!("is refused: {reason}"),
+        ),
+        None => (
+            ServerErrorCode::DiscoveryUnreachable,
+            format!("catalog could not be read: {detail}"),
+        ),
+    };
+    DiscoveryRefusal {
+        code,
+        source: name.to_string(),
+        detail,
     }
 }
 

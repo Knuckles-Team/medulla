@@ -439,6 +439,7 @@ files may lie in. Each list is empty by default, and an empty list refuses every
 | SQLite file | `foreign.sqlite.allowed_roots` | `MEDULLA_FOREIGN_SQLITE_ALLOWED_ROOTS` |
 | DuckDB file | `foreign.duckdb.allowed_roots` | `MEDULLA_FOREIGN_DUCKDB_ALLOWED_ROOTS` |
 | Files of a Hive table | `foreign.metastore.allowed_roots` | `MEDULLA_FOREIGN_METASTORE_ALLOWED_ROOTS` |
+| Certificate authority of a SQL source | `foreign.sql.allowed_roots` | `MEDULLA_FOREIGN_SQL_ALLOWED_ROOTS` |
 
 A value holds absolute folders with `:` between them. Set it at the start, as an environment
 variable or as `--knob foreign.sqlite.allowed_roots=/srv/attached`. The engine checks the
@@ -456,19 +457,35 @@ function `iceberg()` reads the operator's catalog.
 
 The address of a SQL source takes these parameters and refuses every other one by its name:
 
-- PostgreSQL: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `dbname`, `application_name`.
-- MySQL and MariaDB: `sslmode`, `ssl-mode`, `statement-cache-capacity`, `charset`, `collation`,
-  `timezone`, `time-zone`.
+- PostgreSQL: `sslmode`, `ssl-mode`, `sslrootcert`, `statement-cache-capacity`, `dbname`, `application_name`.
+- MySQL and MariaDB: `sslmode`, `ssl-mode`, `ssl-ca`, `statement-cache-capacity`, `charset`,
+  `collation`, `timezone`, `time-zone`.
 
 A SQL address takes nothing from the environment of the engine: no `PG*` variable and no password
 file. A PostgreSQL address without a user means the user `postgres`. While `PGSSLROOTCERT`,
 `PGSSLCERT`, `PGSSLKEY` or `PGOPTIONS` is set for the engine, it refuses PostgreSQL sources and
 names the variable.
 
-**By default the certificate of a SQL server is not checked.** The engine uses TLS when the server
-offers it and goes on in plain text when it does not. Set `sslmode=verify-full` for PostgreSQL, or
-`ssl-mode=VERIFY_IDENTITY` for MySQL and MariaDB. The engine then refuses a server without a valid
-certificate for its name. The certificate must come from an authority the engine's host trusts.
+#### Certificates of SQL servers {#sql-certificates}
+
+**The engine checks the certificate of every SQL server.** A server without TLS, or without a valid
+certificate for its name, is refused with `SOURCE_TLS_REQUIRED`. The refusal names the source and
+the setting. The certificate must come from an authority that the engine's host trusts, or from one
+that the address names.
+
+| Server | What to write in the address |
+|--------|------------------------------|
+| It has a certificate of your own authority, or a self-signed one | `sslrootcert=/srv/ca/db.pem` for PostgreSQL, `ssl-ca=/srv/ca/db.pem` for MySQL and MariaDB. The file must lie in a folder of `foreign.sql.allowed_roots`. |
+| Its certificate has another name | `sslmode=verify-ca`, or `ssl-mode=VERIFY_CA` for MySQL and MariaDB |
+| Its certificate cannot be checked | `sslmode=require`, or `ssl-mode=REQUIRED`. The connection is encrypted, but anyone on the way can pose as the server. |
+| It has no TLS | `sslmode=disable`, or `ssl-mode=DISABLED`. The password and all rows travel in plain text. |
+
+The list of sources shows the choice as `connection_security`: `verified`, `authority_only`,
+`unverified` or `plain_text`. The modes `prefer`, `allow` and `PREFERRED` are refused, because they
+fall back to plain text without a word.
+
+`Health` and `/readyz` count the refused sources as `refused_sources`. A refused source does not
+stop the start and does not make the engine not ready.
 
 ### Natural-language query (`/nl`, `nl-query`)
 

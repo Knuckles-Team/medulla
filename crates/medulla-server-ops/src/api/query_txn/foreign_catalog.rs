@@ -396,14 +396,16 @@ impl ForeignSourceCatalog {
             )
         })?;
         validate_search_capability(&spec)?;
-        verify_outbound_before_register(&spec, &self.allow)?;
+        verify_outbound_before_register(&spec, &self.allow).map_err(|error| {
+            medulla_catalog_source_types::source_refusals::with_source(&name, error)
+        })?;
         let key = CatalogKey {
             owner_scope: owner.owner_scope().to_string(),
             name,
         };
         let owner_agent = owner.agent_id().to_string();
         let tenant_scope = owner.tenant_scope().to_string();
-        self.entries.insert(
+        let replaced = self.entries.insert(
             key,
             OwnedSpec {
                 owner_agent,
@@ -415,6 +417,9 @@ impl ForeignSourceCatalog {
                 catalog: None,
             },
         );
+        if let Some(replaced) = replaced {
+            forget_refusal(&replaced.spec);
+        }
         Ok(())
     }
 
@@ -431,7 +436,8 @@ impl ForeignSourceCatalog {
         )
     }
 
-    /// Put `prior` back under `owner`'s `name`: the previous entry, or no entry at all.
+    /// Put `prior` back under `owner`'s `name`: the previous entry, or no entry at all. Readiness
+    /// goes on counting a source this refused, so the operator sees it.
     pub fn restore_registration(
         &self,
         owner: &CarrierAuthority,
@@ -457,12 +463,14 @@ impl ForeignSourceCatalog {
     /// a different key and is never touched. Returns whether the owner held one; a caller
     /// answers the same either way, so a detach reveals nothing about another catalog.
     pub fn detach(&self, owner: &CarrierAuthority, name: &str) -> bool {
-        self.entries
-            .remove(&CatalogKey {
-                owner_scope: owner.owner_scope().to_string(),
-                name: name.to_string(),
-            })
-            .is_some()
+        let removed = self.entries.remove(&CatalogKey {
+            owner_scope: owner.owner_scope().to_string(),
+            name: name.to_string(),
+        });
+        if let Some((_, removed)) = &removed {
+            forget_refusal(&removed.spec);
+        }
+        removed.is_some()
     }
 
     /// THE scoping chokepoint: the executor registry holding `caller`'s own
@@ -874,6 +882,7 @@ impl ForeignSourceCatalog {
                     kind: Self::kind_of(&value.spec),
                     owned,
                     probe_state: Self::probe_word(value.probe.state()),
+                    connection_security: connection_security(&value.spec),
                 })
             })
             .collect();
@@ -1145,6 +1154,26 @@ impl ForeignSourceCatalog {
             )
         })
     }
+}
+
+/// How the connection to a SQL source is secured, as its description shows it.
+fn connection_security(spec: &ForeignSourceSpec) -> Option<String> {
+    #[cfg(feature = "federation-sql")]
+    if let ForeignSourceSpec::Sql { dsn, .. } = spec {
+        return medulla_federation_engine::sql_target::SqlSecurity::of(dsn)
+            .map(|security| security.word().to_string());
+    }
+    let _ = spec;
+    None
+}
+
+/// Readiness no longer counts a source that was detached or replaced.
+fn forget_refusal(spec: &ForeignSourceSpec) {
+    #[cfg(feature = "federation-sql")]
+    if let ForeignSourceSpec::Sql { dsn, .. } = spec {
+        medulla_federation_engine::sql_target::forget_refusal(dsn);
+    }
+    let _ = spec;
 }
 
 /// `MEDULLA-UNIFIED-DATA-PLANE-R002.1` — the registration-time outbound gate. A `Sql` spec's
@@ -1695,6 +1724,33 @@ mod tests {
                 )
                 .expect("an allowed SQL destination must still register");
             assert!(catalog.spec_for(&a, "ok_sql").is_some());
+        }
+
+        // spec: MEDULLA-FEDERATED-QUERY-R043.1
+        #[test]
+        fn a_description_shows_how_the_connection_is_secured() {
+            let a = carrier("agent-a");
+            let catalog = ForeignSourceCatalog::with_allow(
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+                    "127.0.0.1:5432",
+                ]),
+            );
+            for (name, dsn, word) in [
+                ("checked", "postgres://u@127.0.0.1:5432/db", "verified"),
+                (
+                    "weaker",
+                    "postgres://u@127.0.0.1:5432/db?sslmode=require",
+                    "unverified",
+                ),
+            ] {
+                catalog
+                    .register(&a, name.into(), sql_spec(dsn), quota(), None)
+                    .expect("an allowed destination");
+                let view = catalog
+                    .visible_source(&a, &IsolationLayer::new(), name)
+                    .expect("the owner sees its source");
+                assert_eq!(view.connection_security.as_deref(), Some(word));
+            }
         }
     }
 }

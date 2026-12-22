@@ -37,6 +37,10 @@ pub struct ForeignSourceView {
     pub owned: bool,
     /// The catalog probe state, in snake case.
     pub probe_state: String,
+    /// How the connection to a SQL source is secured (MEDULLA-FEDERATED-QUERY-R043.1):
+    /// `verified`, `authority_only`, `unverified` or `plain_text`. Other kinds have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_security: Option<String>,
 }
 
 /// The answer of one probe: the state the source's catalog probe stands in.

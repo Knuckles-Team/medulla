@@ -18,6 +18,38 @@ pub fn certification_posture_set() -> bool {
     std::env::var_os(CERTIFICATION_POSTURE_ENV).as_deref() == Some(std::ffi::OsStr::new("1"))
 }
 
+/// The most refused sources one process remembers.
+pub const MAX_REFUSED_SOURCES: usize = 1024;
+
+static REFUSED_SOURCES: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Remember that the source at `address` is refused until its connection is set up, or forget
+/// it once a connection was opened. `address` holds no credential.
+pub fn note_source_refused(address: &str, refused: bool) {
+    let mut sources = REFUSED_SOURCES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !refused {
+        sources.remove(address);
+    } else if sources.len() < MAX_REFUSED_SOURCES {
+        sources.insert(address.to_string());
+    }
+}
+
+/// How many sources are refused now.
+pub fn refused_source_count() -> u32 {
+    let sources = REFUSED_SOURCES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    u32::try_from(sources.len()).unwrap_or(u32::MAX)
+}
+
+// serde hands `skip_serializing_if` a reference.
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
 /// The most blockers one report lists.
 pub const MAX_HEALTH_BLOCKERS: usize = 100;
 
@@ -82,6 +114,10 @@ pub struct ReadinessReport {
     /// engine that reports true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub certification_posture: bool,
+    /// How many foreign sources the engine refuses because their connection needs a setting
+    /// (MEDULLA-FEDERATED-QUERY-R043.1). It never makes the engine not ready.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub refused_sources: u32,
 }
 
 /// One background warm-up of the process.
