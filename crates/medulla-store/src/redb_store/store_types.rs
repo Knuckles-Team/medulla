@@ -287,6 +287,52 @@ impl<'a> DurableCrypto<'a> {
         Cow::Borrowed(plaintext)
     }
 
+    /// [`Self::seal`] for the payload of one node row: a payload this store could not open again
+    /// is refused, because one such row makes the whole graph unreadable.
+    ///
+    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes.
+    #[inline]
+    pub fn seal_node<'b>(
+        &self,
+        node_id: &str,
+        plaintext: &'b [u8],
+    ) -> Result<Cow<'b, [u8]>, String> {
+        match self.refuse_unopenable(plaintext) {
+            #[cfg(feature = "security")]
+            Err(UnsealFailure::SealedWithoutKey)
+                if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) => {}
+            Err(cause) => return Err(payload_refusal(&format!("node '{node_id}'"), cause)),
+            Ok(()) => {}
+        }
+        Ok(self.seal(plaintext))
+    }
+
+    /// [`Self::seal_node`] for the payload of one edge row.
+    #[inline]
+    pub fn seal_edge<'b>(
+        &self,
+        source_id: &str,
+        target_id: &str,
+        plaintext: &'b [u8],
+    ) -> Result<Cow<'b, [u8]>, String> {
+        self.refuse_unopenable(plaintext).map_err(|cause| {
+            payload_refusal(&format!("edge '{source_id}' -> '{target_id}'"), cause)
+        })?;
+        Ok(self.seal(plaintext))
+    }
+
+    /// The reason [`Self::open`] would give for the stored form of `plaintext`.
+    fn refuse_unopenable(&self, plaintext: &[u8]) -> Result<(), UnsealFailure> {
+        if plaintext.len() > MAX_DURABLE_MSGPACK_BYTES {
+            return Err(UnsealFailure::Oversize);
+        }
+        #[cfg(feature = "security")]
+        if self.cipher.is_none() && medulla_kernel::crypto::is_sealed(plaintext) {
+            return Err(UnsealFailure::SealedWithoutKey);
+        }
+        Ok(())
+    }
+
     /// Unseal a stored value blob. Plaintext is accepted only in a deployment whose
     /// configured current format is plaintext. A sealed blob without its cipher and
     /// an unsealed blob with an active cipher both fail closed.
@@ -337,6 +383,15 @@ impl<'a> DurableCrypto<'a> {
     }
 }
 
+/// The refusal of a payload that its store could not open again.
+fn payload_refusal(row: &str, cause: UnsealFailure) -> String {
+    let reason = match cause {
+        UnsealFailure::Oversize => "are above the size limit of a stored row",
+        _ => "are not a property map",
+    };
+    format!("INVALID_ARGUMENT: the properties of {row} {reason}")
+}
+
 /// Open a blob under an active cipher: framing first, then AEAD, then the
 /// plaintext bound.
 #[cfg(feature = "security")]
@@ -354,6 +409,51 @@ fn open_sealed(
         return Err(UnsealFailure::Oversize);
     }
     Ok(plaintext)
+}
+
+#[cfg(all(test, feature = "security"))]
+mod payload_tests {
+    use super::DurableCrypto;
+    use medulla_kernel::crypto::{ValueCipher, SERVED_MODALITY_ROW_PREFIX};
+
+    fn sealed_framing() -> Vec<u8> {
+        let mut bytes = vec![0xE6];
+        bytes.extend_from_slice(&[0u8; 40]);
+        bytes
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R798.2
+    #[test]
+    fn a_store_seals_only_a_payload_it_opens_again() {
+        let sealed = sealed_framing();
+        let map = rmp_serde::to_vec_named(&serde_json::json!({"name": "a"})).unwrap();
+        let media = format!("{SERVED_MODALITY_ROW_PREFIX}document_a");
+        let plain = DurableCrypto::none();
+
+        let node = plain.seal_node("a", &sealed).unwrap_err();
+        assert_eq!(
+            node,
+            "INVALID_ARGUMENT: the properties of node 'a' are not a property map"
+        );
+        let edge = plain.seal_edge("a", "b", &sealed).unwrap_err();
+        assert_eq!(
+            edge,
+            "INVALID_ARGUMENT: the properties of edge 'a' -> 'b' are not a property map"
+        );
+        assert_eq!(plain.seal_node("a", &map).unwrap().as_ref(), map);
+        assert_eq!(plain.seal_edge("a", "b", &map).unwrap().as_ref(), map);
+
+        let stored = plain.seal_node(&media, &sealed).unwrap();
+        assert_eq!(plain.unseal_node("g", &media, &stored).unwrap(), sealed);
+        assert!(plain.seal_edge(&media, &media, &sealed).is_err());
+
+        let cipher = ValueCipher::from_key_material(b"payload-test-key");
+        let keyed = DurableCrypto::new(Some(&cipher));
+        let stored = keyed.seal_node("a", &sealed).unwrap();
+        assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), sealed);
+        let stored = keyed.seal_edge("a", "b", &sealed).unwrap();
+        assert_eq!(keyed.unseal(&stored).unwrap(), sealed);
+    }
 }
 
 #[cfg(test)]
