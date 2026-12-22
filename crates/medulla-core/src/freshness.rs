@@ -68,17 +68,17 @@ pub fn foreign_source_freshness(
 }
 
 /// Every foreign source this graph holds a watermark node for, sorted by name. `visible` is the
-/// reader's row-security check over a watermark node's blob: a watermark node is ordinary graph
+/// reader's check of a watermark node by its id and row: a watermark node is ordinary graph
 /// data, so a reader sees only the ones its view would.
 pub fn foreign_freshness(
     core: &GraphCore,
     now_ms: u64,
-    visible: impl Fn(&[u8]) -> bool,
+    visible: impl Fn(&str, &[u8]) -> bool,
 ) -> Vec<ForeignSourceFreshness> {
     let mut sources: Vec<ForeignSourceFreshness> = core
         .get_nodes_by_label(FOREIGN_WATERMARK_LABEL, 0)
         .into_iter()
-        .filter(|(_, blob)| visible(blob))
+        .filter(|(id, blob)| visible(id, blob))
         .filter_map(|(_, blob)| {
             let props = medulla_types::msgpack::decode_property_value(&blob).ok()?;
             let source = props.get(FOREIGN_SOURCE_KEY)?.as_str()?.to_string();
@@ -146,7 +146,7 @@ mod tests {
         assert!(!status.stale);
         assert_eq!(status.watermark.as_deref(), Some("lsn-9"));
         assert!(foreign_source_freshness(&core, "crm", 20_000).stale);
-        assert_eq!(foreign_freshness(&core, 10_000, |_| true), vec![status]);
-        assert!(foreign_freshness(&core, 10_000, |_| false).is_empty());
+        assert_eq!(foreign_freshness(&core, 10_000, |_, _| true), vec![status]);
+        assert!(foreign_freshness(&core, 10_000, |_, _| false).is_empty());
     }
 }

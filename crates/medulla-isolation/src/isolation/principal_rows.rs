@@ -217,29 +217,37 @@ pub fn remove_kept_rows(view: &mut GraphView, reader: Option<&ReadPrincipal>, ag
     remove_edges_of_unseen_records(view);
 }
 
-/// An `InteractionNetwork` record also writes an edge between the two people, which repeats its
-/// relation and its weight. The edge goes with the record it names.
+/// The `InteractionNetwork` record that wrote the edge between two people. The edge repeats the
+/// relation and the weight of the record, so it goes with it.
+pub fn record_of_edge(source: &str, target: &str, blob: &[u8]) -> Option<String> {
+    if !source.starts_with(PRINCIPAL_NODE_PREFIX) || !target.starts_with(PRINCIPAL_NODE_PREFIX) {
+        return None;
+    }
+    let edge = medulla_types::msgpack::decode_property_object(blob).ok()?;
+    edge.get("weight_milli")?;
+    text(&edge, "record").map(str::to_owned)
+}
+
+/// Remove every edge whose record is not in `view`.
 fn remove_edges_of_unseen_records(view: &mut GraphView) {
-    let of_unseen = |view: &GraphView, blob: &[u8]| {
-        medulla_types::msgpack::decode_property_object(blob).is_ok_and(|edge| {
-            edge.contains_key("weight_milli")
-                && text(&edge, "record").is_some_and(|record| !view.node_map.contains_key(record))
-        })
+    let of_unseen = |view: &GraphView, (source, target): (&str, &str), blob: &[u8]| {
+        record_of_edge(source, target, blob)
+            .is_some_and(|record| !view.node_map.contains_key(&record))
     };
     let changed: Vec<(String, String)> = view
         .edge_properties
         .iter()
         .filter(|((source, target), edges)| {
-            source.starts_with(PRINCIPAL_NODE_PREFIX)
-                && target.starts_with(PRINCIPAL_NODE_PREFIX)
-                && edges.iter().any(|edge| of_unseen(view, edge))
+            edges
+                .iter()
+                .any(|edge| of_unseen(view, (source, target), edge))
         })
         .map(|(pair, _)| pair.clone())
         .collect();
     for (source, target) in changed {
         let left: Vec<Vec<u8>> = view.edge_properties[&(source.clone(), target.clone())]
             .iter()
-            .filter(|edge| !of_unseen(view, edge))
+            .filter(|edge| !of_unseen(view, (&source, &target), edge))
             .map(|edge| edge.as_ref().clone())
             .collect();
         view.overlay_remove_edge(&source, &target);
@@ -269,6 +277,18 @@ mod tests {
         let mut ids: Vec<String> = view.node_map.keys().cloned().collect();
         ids.sort();
         (ids, view.hidden_units)
+    }
+
+    // spec: MEDULLA-IDENTITY-R023.3
+    #[test]
+    fn only_the_edge_of_an_interaction_names_a_record() {
+        let blob = |row: Value| rmp_serde::to_vec_named(&row).unwrap();
+        let (ann, ben) = ("principal:ann", "principal:ben");
+        let edge = blob(json!({"type": "knows", "weight_milli": 7, "record": "net"}));
+        assert_eq!(record_of_edge(ann, ben, &edge), Some("net".to_owned()));
+        assert_eq!(record_of_edge("note", ben, &edge), None);
+        let other = blob(json!({"type": "knows", "record": "net"}));
+        assert_eq!(record_of_edge(ann, ben, &other), None);
     }
 
     /// Two principals of one agent: each reads its own rows and what is shared, and a reader

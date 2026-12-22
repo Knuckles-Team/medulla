@@ -214,18 +214,7 @@ pub(crate) async fn handle_uql(
     if let Some(response) =
         cached_served_response::<query_results::Uql>(req_id, ctx.core, ctx.graph_name, &key)
     {
-        if let Err(refused) = scope.narrow(
-            req_id,
-            ctx.core.version(),
-            snap,
-            &medulla_server_api_knob_config::read_scope::bound_variables(&binding),
-        ) {
-            return Ok(refused);
-        }
-        return Ok(match scope.close(response.error.is_none()) {
-            Ok(()) => response,
-            Err(code) => Response::err(req_id, code.as_str()),
-        });
+        return Ok(scope.answer_kept(req_id, ctx.core.version(), snap, &binding, response));
     }
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
@@ -324,11 +313,7 @@ pub(crate) async fn handle_uql(
             return Ok(Response::err(req_id, code.as_str()));
         }
     }
-    // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed.
-    Ok(match scope.close(response.error.is_none()) {
-        Ok(()) => response,
-        Err(code) => Response::err(req_id, code.as_str()),
-    })
+    Ok(scope.answered(req_id, response))
 }
 
 /// MEDULLA-DECISION-ENGINE-R144.8: the budget one `Uql` statement runs under. The applied
