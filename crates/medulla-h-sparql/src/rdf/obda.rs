@@ -1,3 +1,5 @@
+#[cfg(feature = "obda")]
+use medulla_protocol_types_result_contract::error_registry::classify_refusal;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
@@ -202,11 +204,15 @@ fn sparql_virtual(
 
     // Auto-detect standard R2RML Turtle (carries the `rr:` namespace) vs. the compact
     // MEDULLA-101 textual mapping form (`SOURCE`/`SUBJECT`/… directives).
-    let vg = if mapping.contains("r2rml#") || mapping.contains("TriplesMap") {
-        medulla_virtual_graph::obda::parse_r2rml_turtle(mapping)?
+    let parsed = if mapping.contains("r2rml#") || mapping.contains("TriplesMap") {
+        medulla_virtual_graph::obda::parse_r2rml_turtle(mapping)
     } else {
-        medulla_virtual_graph::obda::parse_mapping(mapping)?
+        medulla_virtual_graph::obda::parse_mapping(mapping)
     };
+    let vg = parsed.map_err(|error| classify_refusal("INVALID_ARGUMENT", "mapping: ", &error))?;
+    if let Some(refusal) = super::sparql::unparsed_query_refusal(query) {
+        return Err(refusal);
+    }
 
     let proj = medulla_rdf::sparql::Projection::raw();
     let outcome = medulla_virtual_graph::obda::run_outcome_virtual(&vg, &reg, query, &proj)?;

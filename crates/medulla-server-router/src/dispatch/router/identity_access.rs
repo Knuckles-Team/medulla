@@ -260,10 +260,16 @@ async fn dispatch_check_access(
             Err(refusal) => return Response::err(req_id, refusal),
         };
     let s = timed_read(ctx.state).await;
-    let Some(entry) = s.registry.get(&graph) else {
-        return Response::err(req_id, format!("Graph '{graph}' not found"));
-    };
     let caller = Some(ctx.verified_context.agent_id());
+    let Some(entry) = s.registry.get(&graph) else {
+        let refusal = medulla_server_auth::access::absent_graph_refusal(
+            &s.isolation,
+            caller,
+            &graph,
+            medulla_isolation::isolation::AccessLevel::Read,
+        );
+        return Response::err(req_id, refusal);
+    };
     let owner = entry.owner.as_deref();
     if let Err(denied) = medulla_server_auth::access::check_graph_access(
         &s.isolation,

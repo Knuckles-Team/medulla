@@ -483,3 +483,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: INTERNAL.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_graph_delete_grants.py -q`.
+- [ ] T193 [US1] MEDULLA-IDENTITY-R779 Refuse absent names and malformed arguments with a declared code.
+  - Files: `crates/medulla-server-auth/src/access.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/identity/test_refusal_codes_served.py`.
+  - Outcome: The test must ask every listed method for an absent name, and ask for names of others as an ordinary caller.
+  - Refusal triggers: ACCESS_DENIED, ARGUMENT_MAP_INVALID_SEMANTICS, ARGUMENT_MAP_NOT_FOUND, BLOB_NOT_FOUND, CHANNEL_NOT_FOUND, CONTINUOUS_QUERY_NOT_FOUND, CURSOR_INVALID, EDGE_INDEX_NOT_FOUND, GRAPH_NOT_FOUND, INVALID_ARGUMENT, MATVIEW_UNKNOWN, MINING_MODEL_NOT_FOUND.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_refusal_codes_served.py -q`.

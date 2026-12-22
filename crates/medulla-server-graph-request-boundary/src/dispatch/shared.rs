@@ -124,6 +124,30 @@ pub fn authorized_graph_read(
     Ok((entry.core.clone(), authority))
 }
 
+/// [`authorized_graph_read`] for a request whose graph may not exist: the absent graph is
+/// refused as one the caller has no share in (MEDULLA-IDENTITY-R779).
+pub fn authorized_named_graph_read(
+    state: &ServerState,
+    graph: &str,
+    verified: &VerifiedRequestContext,
+) -> Result<
+    (
+        Arc<medulla_graph_core::graph::GraphCore>,
+        GraphReadAuthority,
+    ),
+    String,
+> {
+    if state.registry.loaded(graph)?.is_none() {
+        return Err(medulla_server_auth::access::absent_graph_refusal(
+            &state.isolation,
+            Some(verified.agent_id()),
+            graph,
+            AccessLevel::Read,
+        ));
+    }
+    authorized_graph_read(state, graph, verified, "GRAPH_NOT_FOUND")
+}
+
 /// Encode a typed method result while preserving both operation and codec errors.
 pub fn typed_response<M: medulla_protocol_types_result_contract::result_contract::MethodResult>(
     req_id: u64,

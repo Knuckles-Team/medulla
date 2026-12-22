@@ -329,7 +329,7 @@ pub fn handle_serve(req_id: u64, core: &GraphCore, name: String, version: u64) -
     if core.get_node_properties(&model_id).is_none() {
         return Response::err(
             req_id,
-            format!("pipeline: model {model_id:?} not found (train version {version} first)"),
+            format!("MINING_MODEL_NOT_FOUND: model {model_id:?} not found (train version {version} first)"),
         );
     }
     let props = json!({
@@ -539,7 +539,7 @@ fn handle_evaluate(
     if model.family == "graphlearn" {
         return Response::err(
             req_id,
-            "pipeline: evaluate is for classify/estimator families; the graphlearn \
+            "INVALID_ARGUMENT: pipeline: evaluate is for classify/estimator families; the graphlearn \
              family's held-out AUC is recorded at train time (see compare)"
                 .to_string(),
         );
@@ -582,7 +582,7 @@ fn prepare_evaluation(
 ) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
     let (ids, rows) = build_features(core, source, x, feature_spec)?;
     if rows.is_empty() {
-        return Err("pipeline: no feature rows to evaluate".to_string());
+        return Err("INVALID_ARGUMENT: pipeline: no feature rows to evaluate".to_string());
     }
     let labels = resolve_labels_f64(core, &ids, y, label_property)?;
     if labels.len() != rows.len() {
@@ -733,9 +733,10 @@ fn resolve_version(core: &GraphCore, name: &str, version: u64) -> Result<u64, St
     }
     let blob = core
         .get_node_properties(&served_node_id(name))
+        .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
         .ok_or_else(|| {
             format!(
-                "pipeline: no served version for {name:?} — call serve or pass an explicit version"
+                "MINING_MODEL_NOT_FOUND: no served version for {name:?} — call serve or pass an explicit version"
             )
         })?;
     let v = medulla_types::msgpack::decode_property_value(&blob)
@@ -749,7 +750,8 @@ fn load_model(core: &GraphCore, name: &str, version: u64) -> Result<LoadedModel,
     let model_id = model_node_id(name, version);
     let blob = core
         .get_node_properties(&model_id)
-        .ok_or_else(|| format!("pipeline: model {model_id:?} not found"))?;
+        .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
+        .ok_or_else(|| format!("MINING_MODEL_NOT_FOUND: model {model_id:?} not found"))?;
     let v = medulla_types::msgpack::decode_property_value(&blob)
         .map_err(|e| format!("pipeline: decode model {model_id:?}: {e:?}"))?;
     let feature_spec: Vec<FeatureStep> = v
@@ -1383,7 +1385,7 @@ mod tests {
         match resp.result {
             Some(_) => panic!("alice must not resolve bob's private v1 model"),
             None => {
-                assert_opaque_internal(resp.error.as_deref(), resp.error_detail.as_deref());
+                assert_eq!(resp.error.as_deref(), Some("MINING_MODEL_NOT_FOUND"));
             }
         }
 

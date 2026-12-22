@@ -203,6 +203,12 @@ pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] = &[
     medulla_types_contract::refusal_code::RefusalCode::new(PLACEMENT_FACTS_INVALID),
     medulla_types_contract::refusal_code::RefusalCode::new(CAPACITY_UNAVAILABLE),
     medulla_types_contract::refusal_code::RefusalCode::new(NO_CAPABLE_HOST),
+    // The body refusals of `PlacementRequestBody::check`.
+    medulla_types_contract::refusal_code::RefusalCode::new("EMPTY_PLACEMENT_CANDIDATES"),
+    medulla_types_contract::refusal_code::RefusalCode::new("UNSUPPORTED_PLACEMENT_TARGET"),
+    medulla_types_contract::refusal_code::RefusalCode::new("DUPLICATE_PLACEMENT_TARGET"),
+    medulla_types_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_REPLICAS"),
+    medulla_types_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_DEMAND"),
 ];
 
 fn eliminate(

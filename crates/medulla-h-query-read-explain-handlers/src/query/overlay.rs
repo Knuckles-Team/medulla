@@ -34,7 +34,7 @@ pub async fn run_unified_overlaid_resolve_txn(
     let Some(entry) = s.open_txns.get(txn_id) else {
         return Err(Response::err(
             req_id,
-            format!("unknown transaction '{}'", txn_id),
+            medulla_server_auth::access::TRANSACTION_NOT_OF_CALLER,
         ));
     };
     let guard = entry.value().lock();
@@ -52,7 +52,7 @@ pub async fn run_unified_overlaid_resolve_txn(
         medulla_kernel::metrics::process().access_denied();
         return Err(Response::err(
             req_id,
-            "ACCESS_DENIED: transaction is not owned by caller",
+            medulla_server_auth::access::TRANSACTION_NOT_OF_CALLER,
         ));
     }
     let Some(g) = s.registry.get(&guard.graph) else {

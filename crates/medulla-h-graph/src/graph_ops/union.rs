@@ -82,7 +82,15 @@ async fn handle_diff_against(
     let s_lock = state.read().await;
     let other_entry = match s_lock.registry.get(&other_graph) {
         Some(e) => e,
-        None => return Response::err(req_id, format!("Other graph '{}' not found", other_graph)),
+        None => {
+            let refusal = medulla_server_auth::access::absent_graph_refusal(
+                &s_lock.isolation,
+                read_authority.actor(),
+                &other_graph,
+                AccessLevel::Read,
+            );
+            return Response::err(req_id, refusal);
+        }
     };
     // Diffing reads the other graph's content — gate it as a read.
     if let Err(denied) = check_graph_access(
