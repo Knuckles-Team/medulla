@@ -796,3 +796,43 @@ pub async fn test_state_with_backend(
     }
     state
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_core::registry::{GraphMaterial, GraphMaterializer};
+
+    /// A store that could load every graph again.
+    struct Loads;
+
+    impl GraphMaterializer for Loads {
+        fn materialize(&self, _graph: &str) -> Option<GraphMaterial> {
+            None
+        }
+    }
+
+    /// The store confirmed a version, and a writer moved the graph on before it left memory.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.6
+    #[test]
+    fn a_graph_that_left_the_confirmed_version_stays_in_memory() {
+        let mut state =
+            ServerState::new_for_test("test", medulla_isolation::isolation::IsolationLayer::new());
+        state.registry.set_materializer(Arc::new(Loads));
+        state
+            .registry
+            .create_graph(
+                "g",
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                None,
+            )
+            .unwrap();
+        let handle = state.registry.handle("g").unwrap();
+        handle.core.add_node("n".to_string(), Vec::new());
+        let confirmed = handle.core.version();
+
+        assert_eq!(retire(&mut state, &handle, confirmed + 1), None);
+        assert!(state.registry.is_resident("g"));
+        assert_eq!(retire(&mut state, &handle, confirmed), Some(1));
+        assert!(!state.registry.is_resident("g"));
+    }
+}

@@ -260,7 +260,11 @@
         "worker_ref",
         "now_ms",
         "lease_ms",
-        "max_tenant_in_flight"
+        "max_tenant_in_flight",
+        "expected_submitter"
+      ],
+      "optional_fields": [
+        "expected_submitter"
       ],
       "pointer": "#",
       "python_model": "ClaimWorkItemRequest",
@@ -289,7 +293,11 @@
         "policy_digest",
         "delegator_id",
         "selected_agent_id",
-        "delegation_id"
+        "delegation_id",
+        "submitter"
+      ],
+      "optional_fields": [
+        "submitter"
       ],
       "pointer": "#/$defs/claim_work_item_result",
       "python_model": "ClaimWorkItemResult",
@@ -1207,7 +1215,7 @@
       "schema": "development_lane"
     }
   ],
-  "catalog_sha256": "e733dcc92a04e68bae01c76b3d0173f5dda9f1ee6b362cf6225148a62f97a605",
+  "catalog_sha256": "9abad90d8926c0d5df1d3f8589e4b1e66226c44030766e56cdbe56bafcaa8ef8",
   "compatibility_policy": "current-only",
   "privacy_contract": {
     "content": "content-addressed-reference",

@@ -58,12 +58,20 @@ LEGACY_PROTOCOL_DEFAULT_HELPERS = (
     "default_decay_half_life",
 )
 
+# The fields a request of the previous release leaves out and signs without, by the
+# row that admits each: the engine's own clock decides. They are optional in exactly
+# one form.
+OMITTED_BY_THE_PREVIOUS_RELEASE: dict[tuple[str, str], str] = {
+    ("BrokerAckTag", "now_ms"): "MEDULLA-CONTRACT-R081.3",
+}
+_OMITTED_FORM = '#[serde(default, skip_serializing_if = "Option::is_none")]'
+
 # Wire fields the current protocol requires explicitly: none may be filled in
 # by a serde default, vanish from the canonical encoding, or (for `Option`)
 # conflate an omitted field with an explicit null.
 REQUIRED_PROTOCOL_FIELDS: dict[str, tuple[str, ...]] = {
     "CreateNodeIfAbsent": ("node_id", "properties_msgpack"),
-    "BrokerAckTag": ("delivery_tag", "consumer", "now_ms"),
+    "BrokerAckTag": ("delivery_tag", "consumer"),
     "BrokerNackTag": ("delivery_tag", "consumer", "requeue", "now_ms"),
     "BrokerRenewTag": ("delivery_tag", "consumer", "now_ms", "lease_ms"),
     "DecaySweep": ("half_life_secs", "floor", "prune"),
@@ -467,6 +475,14 @@ def check_protocol(protocol: str, wire: str) -> None:
         body = variant_body(protocol, variant)
         for name in fields:
             require_explicit_field(body, variant, name)
+    for (variant, name), row in OMITTED_BY_THE_PREVIOUS_RELEASE.items():
+        found = field(variant_body(protocol, variant), name)
+        require(
+            found is not None
+            and found[0].strip() == _OMITTED_FORM
+            and found[1] == "Option<u64>",
+            f"{variant}.{name} is not left out in the one form {row} admits",
+        )
     causal_attrs, _ = item(protocol, "enum", "CausalQueryModeWire")
     require(
         not derives(causal_attrs, "Default")

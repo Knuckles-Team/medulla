@@ -78,7 +78,8 @@ pub fn refuse_named_media_rows(method: &Method) -> Result<(), String> {
         &rows.creates,
         &rows.embeddings,
     ];
-    match named.into_iter().flatten().find(|id| is_media_row(id)) {
+    let media = named.into_iter().flatten().find(|id| is_media_row(id));
+    match media {
         Some(id) => Err(reserved(id)),
         None => Ok(()),
     }

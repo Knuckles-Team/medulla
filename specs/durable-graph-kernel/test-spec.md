@@ -627,6 +627,7 @@ Planned test names do not claim passing results. Each path is the post-split loc
 - `MEDULLA-DURABLE-KERNEL-R086.6`: Planned: `tests/safe_eviction_read_through.rs::production_eviction_retains_unconfirmed_candidates` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.6`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_graph_in_use_stays_in_memory_with_every_row` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.6`: Planned: `crates/medulla-persistence-tests/src/cold_offload_tests.rs::cold_offload_tests::an_idle_graph_leaves_memory_unless_it_is_in_use` (L2).
+- `MEDULLA-DURABLE-KERNEL-R086.6`: Planned: `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs::tests::a_graph_that_left_the_confirmed_version_stays_in_memory` (L1).
 - `MEDULLA-DURABLE-KERNEL-R086.7`: Planned: `tests/safe_eviction_read_through.rs::backend_failure_is_not_absence_evidence` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.8`: Planned: `tests/safe_eviction_read_through.rs::restarted_engine_reads_an_evicted_node` (L3).
 - `MEDULLA-DURABLE-KERNEL-R086.11`: Planned: `crates/medulla-server-served-tests/src/split_tests/whole_graph_eviction_served_tests.rs::a_second_graph_answers_the_same_in_and_out_of_memory` (L3).
