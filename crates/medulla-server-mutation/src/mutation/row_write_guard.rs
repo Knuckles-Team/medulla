@@ -108,9 +108,6 @@ pub(super) fn statement_rows<'a>(
         };
     let graph = Arc::clone(&staged);
     let rows = CallerRows::open(caller, keys, &graph, staged)?;
-    if matches!(method, Method::CypherQuery { .. }) {
-        rows.refuse_unseen_rows();
-    }
     if clears_the_graph(method) {
         rows.admit_clear()?;
     }

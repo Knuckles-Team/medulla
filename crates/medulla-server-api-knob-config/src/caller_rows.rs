@@ -530,7 +530,6 @@ pub struct CallerRows<'a> {
     seen: Arc<GraphCore>,
     before: Option<GraphSnapshot>,
     cleared: AtomicBool,
-    refuses_unseen: AtomicBool,
     /// The records the integrity guard wrote for this statement outside its rows.
     log: Mutex<Vec<Vec<u8>>>,
 }
@@ -565,7 +564,6 @@ impl<'a> CallerRows<'a> {
             seen,
             before,
             cleared: AtomicBool::new(false),
-            refuses_unseen: AtomicBool::new(false),
             log: Mutex::new(Vec::new()),
         })
     }
@@ -585,13 +583,6 @@ impl<'a> CallerRows<'a> {
             Some(before) => GraphCore::from_snapshot(before.clone(), self.image.version())
                 .map(|core| std::borrow::Cow::Owned(Arc::new(core))),
         }
-    }
-
-    /// The statement creates by id (a Cypher `CREATE` or `MERGE`): a writer whom the row rule
-    /// lets pass still does not write over a row the statement could not see
-    /// (MEDULLA-UNIFIED-DATA-PLANE-R941).
-    pub fn refuse_unseen_rows(&self) {
-        self.refuses_unseen.store(true, Ordering::Release);
     }
 
     /// Admit the removal of the whole content of the graph. A caller who is neither the owner of
@@ -676,7 +667,6 @@ impl<'a> CallerRows<'a> {
             image: &self.image,
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
             cleared,
-            refuses_unseen: self.refuses_unseen.load(Ordering::Acquire),
             empty: GraphCore::new(),
         };
         let mut log = std::mem::take(&mut *self.log.lock());
@@ -747,7 +737,6 @@ struct RowJudge<'a> {
     image: &'a GraphCore,
     seen_before: HashSet<&'a str>,
     cleared: bool,
-    refuses_unseen: bool,
     /// The graph after a clear: a new row is judged against it.
     empty: GraphCore,
 }
@@ -849,30 +838,20 @@ impl RowJudge<'_> {
                 .is_none_or(|row| row.keys().any(|key| !HELD_KEYS.contains(&key.as_str())))
     }
 
-    /// The row to write under `id`, or `None` when the statement writes nothing to it.
+    /// The row to write under `id`, or `None` when the statement writes nothing to it. A
+    /// statement writes no content to a row it could not see, whatever its writer may do: the
+    /// merge would drop the values it never read (MEDULLA-IDENTITY-R760.9).
     fn node(&self, id: &str, blob: &[u8]) -> Result<Option<Vec<u8>>, String> {
-        let stored = self.image.get_node_properties(id).unwrap_or_default();
-        let blob = if self.collides(id) {
-            let row = decode(blob).unwrap_or_default();
+        if self.collides(id) {
             // A link names its target without writing it, and the marker of the graph is the
             // engine's own row.
-            if row.is_empty() || is_marker(id, self.graph) {
+            if decode(blob).unwrap_or_default().is_empty() || is_marker(id, self.graph) {
                 return Ok(None);
             }
-            // An ordinary writer may hold a share that the row rule admits for a row the
-            // statement could not see, so no writer creates over one.
-            if self.refuses_unseen {
-                return Err(if self.privileged {
-                    format!("NODE_ID_EXISTS: node `{id}` already exists")
-                } else {
-                    absent(id)
-                });
-            }
-            // The row as the rule admits it: the statement's values over the stored ones.
-            let mut merged = decode(&stored).unwrap_or_default();
-            merged.extend(row);
-            self.keep_keys(&stored, encode(merged)?)?
-        } else if self.image.has_node(id) {
+            return Err(absent(id));
+        }
+        let blob = if self.image.has_node(id) {
+            let stored = self.image.get_node_properties(id).unwrap_or_default();
             self.keep_keys(&stored, blob.to_vec())?
         } else {
             blob.to_vec()
