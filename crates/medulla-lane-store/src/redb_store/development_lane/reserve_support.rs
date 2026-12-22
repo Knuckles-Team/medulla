@@ -7,7 +7,9 @@ use super::rows::LaneRows;
 use super::types::{LaneDecision, Scope, ScopeCounter};
 use super::validation::decision_name;
 use super::{DurableLaneHold, DurableLanePolicy, MAX_COUNT, MAX_DISK_BYTES, MAX_TTL_MS};
-use medulla_protocol_types::protocol::DevelopmentLaneWorkItemKind;
+use medulla_protocol_types::protocol::{
+    DevelopmentLaneWorkItemKind, DEVELOPMENT_LANE_CLEANUP_KIND, DEVELOPMENT_LANE_LIFECYCLE_KIND,
+};
 use medulla_resource_store::redb_store::resource::resource_decode;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHoldHostTargetKind;
@@ -20,8 +22,8 @@ use medulla_store::redb_store::DurableCrypto;
 
 pub fn work_item_kind_name(kind: DevelopmentLaneWorkItemKind) -> &'static str {
     match kind {
-        DevelopmentLaneWorkItemKind::Lifecycle => "lane.lifecycle",
-        DevelopmentLaneWorkItemKind::Cleanup => "lane.cleanup",
+        DevelopmentLaneWorkItemKind::Lifecycle => DEVELOPMENT_LANE_LIFECYCLE_KIND,
+        DevelopmentLaneWorkItemKind::Cleanup => DEVELOPMENT_LANE_CLEANUP_KIND,
     }
 }
 
