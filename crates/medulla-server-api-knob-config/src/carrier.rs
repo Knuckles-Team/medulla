@@ -481,9 +481,9 @@ impl GraphReadAuthority {
         };
         let reach = match (self.reach.get(), self.source.get()) {
             (Some(reach), _) => reach,
-            (None, Some(core)) => self.reach.get_or_init(|| {
-                crate::read_scope::tenant_reach(&core.analysis_snapshot(), carrier.log_owner().0)
-            }),
+            (None, Some(core)) => self
+                .reach
+                .get_or_init(|| crate::read_scope::tenant_reach_of(core, carrier.log_owner().0)),
             (None, None) => return Vec::new(),
         };
         let own = carrier.log_owner().0;
@@ -684,28 +684,29 @@ impl GraphReadAuthority {
     }
 
     /// Whether the caller sees the row at all: what [`Self::filter_view`] decides before it asks
-    /// for the markings, for one row and without a view.
-    pub(crate) fn row_admitted(&self, core: &GraphCore, id: &str, blob: &[u8]) -> bool {
+    /// for the markings, for one row and without a view. `rights` keeps what the graph says about
+    /// rights for the other rows of the same read.
+    pub(crate) fn row_admitted(
+        &self,
+        core: &GraphCore,
+        rights: &crate::rights_rows::Rights,
+        id: &str,
+        blob: &[u8],
+    ) -> bool {
         #[cfg(feature = "security")]
         {
             self.isolation.admits_row(
                 &self.actor,
-                id,
                 blob,
                 core.is_schema_node(id),
-                &mut || {
-                    Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
-                        &core.analysis_snapshot(),
-                        &|agent| self.isolation.is_system(agent),
-                    ))
-                },
-                || crate::caller_rows::stored_assignments(core),
+                &mut || rights.groups(core, &|agent| self.isolation.is_system(agent)),
+                || rights.stewards(core, &self.actor, id),
             ) && self.tenant_admits_blob(blob)
                 && !self.kept_by_another(id, blob)
         }
         #[cfg(not(feature = "security"))]
         {
-            let _ = (core, id, blob);
+            let _ = (core, rights, id, blob);
             true
         }
     }
@@ -781,8 +782,7 @@ impl GraphReadAuthority {
     /// row whose content the request may not read. An answer that gives or uses content asks
     /// [`Self::row_readable`].
     pub fn row_exists(&self, core: &GraphCore, node_id: &str) -> bool {
-        self.sight_of(core, node_id)
-            .is_some_and(|sight| sight != crate::row_sight::RowSight::Hidden)
+        crate::row_sight::RowReads::new(core, self).exists(node_id)
     }
 
     /// Whether the caller may read the content of the row `node_id`, without building a
@@ -791,14 +791,8 @@ impl GraphReadAuthority {
         self.sight_of(core, node_id) == Some(crate::row_sight::RowSight::Full)
     }
 
-    /// What the caller sees of the row `node_id`; `None` when the graph has none. A row without
-    /// properties holds no content and is judged as the bulk filter judges it.
     fn sight_of(&self, core: &GraphCore, node_id: &str) -> Option<crate::row_sight::RowSight> {
-        if let Some(blob) = core.get_node_properties(node_id) {
-            return Some(self.row_sight(core, node_id, &blob));
-        }
-        core.has_node(node_id)
-            .then_some(crate::row_sight::RowSight::Full)
+        crate::row_sight::RowReads::new(core, self).sight_of(node_id)
     }
 
     /// [`Self::readable_image`] against the graph this authority reads. Without an attached graph
@@ -844,7 +838,7 @@ impl GraphReadAuthority {
                 (RowSight::Full, RowSight::Full) => Some(image.to_vec()),
             };
         };
-        if !self.row_admitted(core, node_id, image) {
+        if !self.row_admitted(core, &Default::default(), node_id, image) {
             return None;
         }
         let ends = [node_id, target].map(|end| self.sight_of(core, end));
@@ -1004,10 +998,9 @@ impl GraphReadAuthority {
     ) -> Option<bool> {
         self.isolation
             .source_gate_for_blob(&self.actor, properties_msgpack, &mut || {
-                Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
-                    &core.analysis_snapshot(),
-                    &|agent| self.isolation.is_system(agent),
-                ))
+                Arc::new(crate::rights_rows::source_groups(core, &|agent| {
+                    self.isolation.is_system(agent)
+                }))
             })
     }
 
@@ -1043,12 +1036,16 @@ impl GraphReadAuthority {
             });
         let tenant = carrier.log_owner().0;
         owner.is_none_or(|owner| {
+            // Most rows are of the reader's own tenant, and those need no reach.
+            if medulla_types::tenant_identity::same_tenant(&owner, tenant) {
+                return true;
+            }
             let unresolved = std::collections::BTreeSet::new();
             let reach = match (self.reach.get(), self.source.get()) {
                 (Some(reach), _) => reach,
-                (None, Some(core)) => self.reach.get_or_init(|| {
-                    crate::read_scope::tenant_reach(&core.analysis_snapshot(), tenant)
-                }),
+                (None, Some(core)) => self
+                    .reach
+                    .get_or_init(|| crate::read_scope::tenant_reach_of(core, tenant)),
                 (None, None) => &unresolved,
             };
             crate::read_scope::tenant_admits(&owner, tenant, reach)

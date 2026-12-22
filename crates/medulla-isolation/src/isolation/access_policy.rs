@@ -568,30 +568,23 @@ impl IsolationLayer {
 
     /// Whether the caller sees one row held as a property blob, for a reader that has no view
     /// of the graph: the decision [`Self::filter_view`] takes for the same row. `groups` and
-    /// `assignments` are asked only when the row needs them.
+    /// `stewards`, whether the caller is a steward of this row, are asked only when the row
+    /// needs them.
     #[cfg(feature = "security")]
-    pub fn admits_row<I>(
+    pub fn admits_row(
         &self,
         agent_id: &str,
-        id: &str,
         blob: &[u8],
         is_schema: bool,
         groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
-        assignments: impl FnOnce() -> I,
-    ) -> bool
-    where
-        I: IntoIterator<Item = Vec<u8>>,
-    {
+        stewards: impl FnOnce() -> bool,
+    ) -> bool {
         if let Some(allowed) = self.source_gate_for_blob(agent_id, blob, groups) {
             return allowed;
         }
         let mut visibility = row_visibility(blob);
         visibility.schema = is_schema;
-        self.can_see_row(agent_id, &visibility) || {
-            let assignments: Vec<Vec<u8>> = assignments().into_iter().collect();
-            super::steward_rows::stewarded_assets(agent_id, assignments.iter().map(Vec::as_slice))
-                .contains(id)
-        }
+        self.can_see_row(agent_id, &visibility) || stewards()
     }
 
     /// Whether `agent_id` may read the content of a row held as a property blob by the row

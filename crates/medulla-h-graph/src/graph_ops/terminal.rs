@@ -122,17 +122,7 @@ pub async fn try_handle(
     // silently report 0 for every graph on every request once `security` is
     // compiled in, regardless of how many mutations actually landed.
     let raw_ledger_len = core.ledger.lock().len() as u64;
-    // Kept for the SAME reason as `raw_ledger_len` above, but for a different gap:
-    // `GraphReadAuthority::build_projection` builds its filtered view from
-    // `core.analysis_snapshot()`, which enumerates only the RAM-resident topology.
-    // `EvictLRU`'s per-node residency eviction (`GraphCore::evict_resident_nodes`)
-    // fully removes an evicted node from `topo.node_map` — not merely its
-    // properties — relying entirely on `read_through_get` for a direct point read.
-    // The projection snapshot can therefore never "discover" an evicted-but-durable
-    // node's id to re-fetch it, so `Method::GetNodeProperties` falls back to this
-    // RAW core (read-through intact) on a projected-core miss, re-applying the
-    // SAME single-row RLS check `filter_view` would have (`can_see_node`) so the
-    // fallback narrows visibility exactly like the bulk path, never widens it.
+    // The ledger and the residency questions below the projection are asked of the graph itself.
     let raw_core = core.clone();
     // Keep the projection inside the terminal handler: any future internal caller
     // must supply a GraphReadAuthority and receives the same pre-compute projection
@@ -162,15 +152,32 @@ pub async fn try_handle(
             );
         }
         Method::HasNodesBatch { node_ids } if node_ids.len() <= MAX_BATCH_IDS => {
-            let out: Vec<bool> = node_ids
-                .iter()
-                .map(|id| read_authority.row_exists(&core, id))
-                .collect();
+            let rows =
+                medulla_server_api_knob_config::row_sight::RowReads::new(&core, read_authority);
+            let out: Vec<bool> = node_ids.iter().map(|id| rows.exists(id)).collect();
             return Response::ok(
                 req_id,
                 ResultPayload::of_ref::<
                     medulla_protocol_types_result_contract::result_contract::graph::HasNodesBatch,
                 >(&out),
+            );
+        }
+        // MEDULLA-IDENTITY-R944: a row read by its id asks for the sight of that row, so it
+        // needs no copy of the graph.
+        Method::GetNodeProperties { node_id } => {
+            return super::nodes::handle_get_node_properties(
+                req_id,
+                &core,
+                read_authority,
+                node_id,
+            );
+        }
+        Method::GetNodePropertiesBatch { node_ids } => {
+            return super::nodes::handle_get_node_properties_batch(
+                req_id,
+                &core,
+                read_authority,
+                node_ids,
             );
         }
         _ => {}
