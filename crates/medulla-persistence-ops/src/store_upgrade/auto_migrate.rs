@@ -32,7 +32,9 @@ use medulla_storage::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
+use super::check::{
+    check_free_space, check_receipts, check_store, classify_stores, Finding, Format,
+};
 use super::discover::{discover, StoreFile};
 use super::progress::told;
 use super::remembered::Remembered;
@@ -253,7 +255,7 @@ fn staging_options() -> ApplyOptions {
         staging_dir: std::env::var_os(AUTO_MIGRATE_STAGING_ENV)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from),
-        max_store_bytes: None,
+        ..ApplyOptions::default()
     }
 }
 
