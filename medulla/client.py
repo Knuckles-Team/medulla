@@ -17356,10 +17356,14 @@ class RbacClient:
         """Share one node of the client's graph (MEDULLA-IDENTITY-R023.13.3).
 
         ``scope`` is ``"private"`` or ``"tenant"`` (``"placement"`` is refused);
-        ``grantees`` names principals when ``scope`` is ``"tenant"`` (none means every
-        member of the owner's tenant); ``commons=True`` promotes the node to the
+        ``grantees`` names the only readers beside the owner when ``scope`` is
+        ``"tenant"``: principals, or ``team:<name>`` for a registered team. None means
+        every member of the owner's tenant, but on a node shared with names it withdraws
+        the last of them, and then only the owner reads the node; revoke the share first
+        to open it to everyone. ``commons=True`` promotes the node to the
         ``__commons__`` graph. Only the node's owner or a ``kg:admin`` holder may
-        share. Returns ``"share_granted"``."""
+        share. Returns ``"share_granted"``, followed by who reads the node when the
+        share is with names."""
         grant = {
             "node_id": node_id,
             "scope": scope,

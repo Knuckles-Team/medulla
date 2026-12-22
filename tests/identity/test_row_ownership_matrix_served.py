@@ -47,7 +47,7 @@ WRITER, OTHER = "matrix-writer", "matrix-other"
 REPLACES = CREATES.keys() - ADDS_TO_A_ROW
 
 #: Row kinds: who stores the row, its access keys, and whether the writer reads it.
-ROWS: dict[str, tuple[str, dict[str, str], bool]] = {
+ROWS: dict[str, tuple[str, dict[str, object], bool]] = {
     "own": ("writer", {}, True),
     "own private": ("writer", {"_shared_scope": "private"}, True),
     "of another agent": ("other", {}, True),
@@ -56,6 +56,12 @@ ROWS: dict[str, tuple[str, dict[str, str], bool]] = {
     "granted to a third": (
         "other",
         {"_shared_scope": "private", "_grants": "matrix-third"},
+        False,
+    ),
+    "shared by name": ("other", {"_shared_scope": "org", "_grants": [WRITER]}, True),
+    "shared by name with a third": (
+        "other",
+        {"_shared_scope": "org", "_grants": ["matrix-third"]},
         False,
     ),
     "private of another agent": ("other", {"_shared_scope": "private"}, False),

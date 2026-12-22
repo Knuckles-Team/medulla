@@ -5,7 +5,7 @@ Consumer: arbora ARBORA-IDENTITY-R651
 
 ## Wire shape
 
-Arbora calls `Method::RbacAdmin` with `{"ShareGrant":{"node_id","scope","commons","grantees"}}` or `{"ShareRevoke":{"node_id"}}` (`RbacAdminOp::ShareGrant(ShareGrant)` / `RbacAdminOp::ShareRevoke(ShareRevoke)`); `grantees` is at most 64 principal id strings and must be empty for `private` and when `commons` is true (`commons` defaults to false and requires scope `tenant`). Medulla commits through the graph gateway, appends a reservation and an outcome `OP_AUDIT` event to the graph's audit chain (R023.13.5) and replies with the acknowledgement text `share_granted` or `share_revoked`; the scope values are `private` and `tenant` (`placement` is refused); `commons` promotes a copy to the `__commons__` graph.
+Arbora calls `Method::RbacAdmin` with `{"ShareGrant":{"node_id","scope","commons","grantees"}}` or `{"ShareRevoke":{"node_id"}}` (`RbacAdminOp::ShareGrant(ShareGrant)` / `RbacAdminOp::ShareRevoke(ShareRevoke)`); `grantees` is at most 64 principal id strings and must be empty for `private` and when `commons` is true (`commons` defaults to false and requires scope `tenant`). Medulla commits through the graph gateway, appends a reservation and an outcome `OP_AUDIT` event to the graph's audit chain (R023.13.5) and replies with the acknowledgement text `share_granted` or `share_revoked`; a share with names answers `share_granted: ` followed by who reads the node (`MEDULLA-IDENTITY-R760.15`): the owner and the named readers only, or the owner only once the last name is withdrawn; the scope values are `private` and `tenant` (`placement` is refused); `commons` promotes a copy to the `__commons__` graph.
 
 ## Refusal codes
 
