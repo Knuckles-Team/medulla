@@ -31,8 +31,22 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `Uql` proof steps | answer | `stage` | `clause` | Read the new name. |
 | `Sparql`, `SparqlVirtual` | answer | a cell is text | a cell is a typed term (`kind`, `value`, `datatype`, `language`) | Upgrade the client; the 3.3.5 client cannot read the rows. |
 | `Health` | answer | `status` | `readiness` | Read `readiness`. |
-| Resource reservations | answer | `tombstone` | gone | Do not read it. |
+| Resource reservations (`ResourceReservationStatus`) | answer | `tombstone` | gone | Do not read it. |
 | `Backup` | answer | `aborted` | gone | Do not read it. |
+| `PageRank`, `GetShortestPath`, `CommunityDetection` | answer | a list, or nothing | an object with `scores`, `path` or `communities`, and `scope` | Upgrade the client; the 3.3.5 client hands on the object instead of the list. |
+| `Identity` second factor | request | `enroll_totp`, `confirm_totp`, `verify_totp` | `enroll`, `confirm`, `verify` | Upgrade the client. |
+| `AuditAppend` | request | any `status` text | `reserved`, `ok`, `error` or `denied` | Send one of the four. |
+| `ForeignSourceSpec` Cypher | request | backends `Neo4j`, `FalkorDb` | only `Age` (`FOREIGN_CYPHER_BACKEND_UNKNOWN`) | Use an `Age` source. |
+| `DataPrepDeclare` | answer | `content_digest` always | absent for a refused declaration (`refusal_code`, `refused`) | Read `refused` first. |
+| `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
+| `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
+| `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
+| `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
+| `SourceIngest` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
+| `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
+| `FinanceMarket` replay | answer | flip record `status` | `kind` | Read the new name. |
+| `ApproveEntityLink` | answer | `application` is one of a fixed list | any application name | Accept unknown names. |
+| `ConnectorPack` retire | answer | `retired` | `retired_pages` | Retire with the 3.3.6 client. |
 
 - Many answers have additional fields and some enums have new values. A program that checks an
   answer against the closed models of 3.3.5 refuses them and needs the 3.3.6 client.

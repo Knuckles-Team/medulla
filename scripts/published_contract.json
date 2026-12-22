@@ -1,0 +1,270 @@
+{
+  "release": "3.3.5",
+  "file": "medulla-3.3.5-cp39-abi3-manylinux_2_28_x86_64.whl",
+  "url": "https://files.pythonhosted.org/packages/32/79/7f3e6fef0f5318b259cdd3056a8b4d1a1ecfee6e67b2e9f75ab28bb30248/medulla-3.3.5-cp39-abi3-manylinux_2_28_x86_64.whl",
+  "sha256": "cd416a7c53e4615afe15bb4ffb42b3a68f3c0fd001b27baf938d9b9478a4c763",
+  "accepted": [
+    {
+      "call": "PageRank",
+      "changes": [
+        "answer PageRankResult removed"
+      ]
+    },
+    {
+      "call": "GetShortestPath",
+      "changes": [
+        "answer GetShortestPathResult removed"
+      ]
+    },
+    {
+      "call": "CommunityDetection",
+      "changes": [
+        "answer CommunityDetectionResult removed"
+      ]
+    },
+    {
+      "call": "Identity",
+      "changes": [
+        "request MethodIdentityParams.op variant family=mfa,op=confirm_totp removed",
+        "request MethodIdentityParams.op variant family=mfa,op=enroll_totp removed",
+        "request MethodIdentityParams.op variant family=mfa,op=verify_totp removed"
+      ]
+    },
+    {
+      "call": "AuditAppend",
+      "changes": [
+        "request MethodAuditAppendParams.status closed"
+      ]
+    },
+    {
+      "call": "ForeignSourceSpec",
+      "changes": [
+        "request ForeignSourceSpecCypherBody.backend value FalkorDb removed",
+        "request ForeignSourceSpecCypherBody.backend value Neo4j removed"
+      ]
+    },
+    {
+      "call": "DataPrepDeclare",
+      "changes": [
+        "answer DataPrepDeclareReceipt.content_digest optional"
+      ]
+    },
+    {
+      "call": "DocumentDelete",
+      "changes": [
+        "answer DocumentDeleteReceipt.index_pending removed"
+      ]
+    },
+    {
+      "call": "SyncMemorySnapshot",
+      "changes": [
+        "answer SyncOutcomeAcknowledged.state removed",
+        "answer SyncOutcomeObserved.state removed"
+      ]
+    },
+    {
+      "call": "MutationOutbox",
+      "changes": [
+        "answer MutationOutboxStatusView.status removed"
+      ]
+    },
+    {
+      "call": "SemanticIndex",
+      "changes": [
+        "answer SemanticIndexResponse.outcome type",
+        "answer SemanticOutboxStatus.status removed"
+      ]
+    },
+    {
+      "call": "SourceIngest",
+      "changes": [
+        "answer SourceMappingReceipt.connector_pack_digest removed"
+      ]
+    },
+    {
+      "call": "AnalyticsJob",
+      "changes": [
+        "answer AnalyticsJobRecord.cancel_requested removed",
+        "answer AnalyticsJobRecord.lease removed",
+        "answer AnalyticsJobRecord.not_before_ms removed",
+        "answer ClaimedAnalyticsJob.cancel_requested removed",
+        "answer ClaimedAnalyticsJob.lease removed",
+        "answer ClaimedAnalyticsJob.not_before_ms removed",
+        "answer JobCheckpoint.stage removed",
+        "answer JobOpWorkerCheckpointBody.stage removed",
+        "request JobOpWorkerCheckpointBody.label required",
+        "request JobOpWorkerCheckpointBody.stage removed"
+      ]
+    },
+    {
+      "call": "FinanceMarket",
+      "changes": [
+        "answer FinanceMarketOpSignalAdvance.state removed",
+        "answer FlipRecord.status removed",
+        "request FinanceMarketOpSignalAdvance.checkpoint required",
+        "request FinanceMarketOpSignalAdvance.state removed"
+      ]
+    },
+    {
+      "call": "ApproveEntityLink",
+      "changes": [
+        "answer EntityRef.application open"
+      ]
+    },
+    {
+      "call": "ConnectorPack",
+      "changes": [
+        "answer ConnectorPackIndex.entries removed",
+        "answer ConnectorPackRetireRequest.uris removed",
+        "answer PackRetireResult.retired removed",
+        "request ConnectorPackIndex.entries removed",
+        "request ConnectorPackIndex.pages required",
+        "request ConnectorPackRetireRequest.uri_pages required",
+        "request ConnectorPackRetireRequest.uris removed"
+      ]
+    },
+    {
+      "call": "EncodeDocument",
+      "changes": [
+        "answer MethodEncodeDocumentParams.token_ids optional",
+        "request DocumentEncodingPolicy.space required"
+      ]
+    },
+    {
+      "call": "PolicyEvolution",
+      "changes": [
+        "answer PolicyEvaluation.baseline_version_id removed",
+        "answer PolicyEvaluation.version_id removed",
+        "request PolicyEvaluation.baseline_version_id removed",
+        "request PolicyEvaluation.evaluator_kind required",
+        "request PolicyEvaluation.revision_ref required",
+        "request PolicyEvaluation.subject required",
+        "request PolicyEvaluation.version_id removed"
+      ]
+    },
+    {
+      "call": "DecisionLog",
+      "changes": [
+        "answer AbstainReasonUncoveredCapability.iri removed",
+        "answer HarnessAdoptionStored.supersedes_ref removed",
+        "answer HarnessConfigAnswer.action_space type",
+        "answer HarnessConfigAnswer.context_policy type",
+        "answer HarnessConfigAnswer.hard_threshold type",
+        "answer HarnessConfigAnswer.plan_scaffold type",
+        "answer HarnessConfigAnswer.recent_window_fraction type",
+        "answer HarnessConfigAnswer.soft_threshold type",
+        "answer HarnessConfigAnswer.tool_subset type",
+        "request AbstainReasonUncoveredCapability.capability required",
+        "request AbstainReasonUncoveredCapability.iri removed",
+        "request HarnessConfigAnswer.action_space variant status=abstained removed",
+        "request HarnessConfigAnswer.action_space variant status=decided removed",
+        "request HarnessConfigAnswer.context_policy variant status=abstained removed",
+        "request HarnessConfigAnswer.context_policy variant status=decided removed",
+        "request HarnessConfigAnswer.hard_threshold variant status=abstained removed",
+        "request HarnessConfigAnswer.hard_threshold variant status=decided removed",
+        "request HarnessConfigAnswer.plan_scaffold variant status=abstained removed",
+        "request HarnessConfigAnswer.plan_scaffold variant status=decided removed",
+        "request HarnessConfigAnswer.recent_window_fraction variant status=abstained removed",
+        "request HarnessConfigAnswer.recent_window_fraction variant status=decided removed",
+        "request HarnessConfigAnswer.soft_threshold variant status=abstained removed",
+        "request HarnessConfigAnswer.soft_threshold variant status=decided removed",
+        "request HarnessConfigAnswer.tool_subset variant status=abstained removed",
+        "request HarnessConfigAnswer.tool_subset variant status=decided removed",
+        "request StatisticalOutcomeAdvisory.ranked_total required"
+      ]
+    },
+    {
+      "call": "Decide",
+      "changes": [
+        "answer FanoutSubtaskResult.status removed",
+        "request FanoutSubtaskResult.outcome required",
+        "request FanoutSubtaskResult.status removed"
+      ]
+    },
+    {
+      "call": "ApplyChangeEnvelopes",
+      "changes": [
+        "answer ChangeEnvelopeBatch.results type"
+      ]
+    },
+    {
+      "call": "GetWorkItemOutcome",
+      "changes": [
+        "answer WorkItemOutcomeView.terminal_event type"
+      ]
+    },
+    {
+      "call": "CommitWorkItemResult",
+      "changes": [
+        "answer WorkItemTransition_WorkItemCommitStatus removed"
+      ]
+    },
+    {
+      "call": "CancelWorkItem",
+      "changes": [
+        "answer WorkItemTransition_WorkItemCancelStatus removed"
+      ]
+    },
+    {
+      "call": "Uql",
+      "changes": [
+        "answer UqlProofStepReasonBody.stage removed",
+        "answer UqlProofStepSparqlBody.stage removed",
+        "answer UqlProofStepUnprovedBody.stage removed"
+      ]
+    },
+    {
+      "call": "Sparql",
+      "changes": [
+        "answer SparqlResult.rows type"
+      ]
+    },
+    {
+      "call": "Health",
+      "changes": [
+        "answer HealthReport.status removed"
+      ]
+    },
+    {
+      "call": "Backup",
+      "changes": [
+        "answer RecoveryStoreCounts.aborted removed"
+      ]
+    },
+    {
+      "call": "ResourceReservationStatus",
+      "changes": [
+        "answer ResourceReservationRecord.tombstone removed",
+        "answer ResourceReservationResult.tombstone removed"
+      ]
+    }
+  ],
+  "model_only": [
+    {
+      "reason": "the server of the last release already answered this object; its model said a list",
+      "changes": [
+        "answer DiscoverResult type"
+      ]
+    },
+    {
+      "reason": "the server of the last release already read this as a map",
+      "changes": [
+        "request AgentComponentDraft.attributes not null"
+      ]
+    },
+    {
+      "reason": "a field the server stamps itself; no client sends it",
+      "changes": [
+        "request GovernedActor.tenant required",
+        "request SyncStamp.committed_at_ms required"
+      ]
+    },
+    {
+      "reason": "the server of the last release already had this closed set of states",
+      "changes": [
+        "request ListControlLeasesRequest.status closed",
+        "request UserStatusChange.status closed"
+      ]
+    }
+  ]
+}
