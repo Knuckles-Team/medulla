@@ -251,7 +251,7 @@ asyncio.run(main())
 | — | `MEDULLA_MYSQL_AUTH` | `native` | Mandatory native-password proof; any other value or missing key material fails startup |
 | — | Bolt auth token | `epistemic` | Fresh hex-MessagePack `Health` request carrying the current `eg2.` envelope; its signed graph/tenant/audience/policy/scopes become the session authority |
 | — | MSSQL/AMQP/MQTT/STOMP protocol auth | fixed HMAC derivation | Mandatory domain-separated credential proof from `GRAPH_SERVICE_AUTH_SECRET`; missing key material fails startup |
-| `--auth-secret` | `GRAPH_SERVICE_AUTH_SECRET` | — (**required**) | Non-empty HMAC-SHA256 secret for `eg2.` envelopes |
+| `--auth-secret` | `GRAPH_SERVICE_AUTH_SECRET` | — (**required**) | Non-empty HMAC-SHA256 secret for `eg2.` envelopes. Changing it hides every media record stored before (see `architecture/modality_serving.md`). |
 | — | `MEDULLA_ENCRYPTION_KEY` | unset (plaintext values) | ChaCha20-Poly1305 key material for redb value blobs; keep it in the deployment secret/KMS boundary and never log or persist it |
 | — | `MEDULLA_ENCRYPTION_KEY_ID` | `legacy` | Stable, non-secret KMS object identifier pinned into encrypted shards and backup manifests |
 | — | `MEDULLA_ENCRYPTION_KEY_VERSION` | `1` | Stable, non-secret key version pinned into encrypted shards and backup manifests; changing ID/version requires an offline re-encryption rotation |

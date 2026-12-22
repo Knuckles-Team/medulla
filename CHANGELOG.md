@@ -573,8 +573,14 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   stores, the server logs an error that names the service and the command to run.
 - **Media records need an encryption key.** Set `MEDULLA_ENCRYPTION_KEY` before the first start of a
   server that stores media records. Without it, the server refuses to write one with
-  `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. The records
-  also depend on `GRAPH_SERVICE_AUTH_SECRET`: after a change of it they are no longer shown.
+  `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. A graph with
+  media records that an earlier version wrote without the key was "not found" after a restart; it
+  opens again, with its media records.
+- **Before you change `GRAPH_SERVICE_AUTH_SECRET`: earlier media records are lost to the server.**
+  They are sealed with a key that comes from this secret, the tenant and the policy version
+  (`MEDULLA_POLICY_VERSION`). After a change of one of them the server no longer finds the earlier
+  media records and reports no error. Keep the old value: with it the records are shown again. If
+  you must change the secret, for example because it was disclosed, ingest the media again.
 - **Work items survive the upgrade; use them with the client of this version.** A waiting item can
   be claimed and a leased one keeps its lease. The answer of `work_items.get` has the new field
   `effect_receipt`, and the answer of `work_items.claim` names the identity that the item was

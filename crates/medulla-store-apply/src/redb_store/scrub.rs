@@ -146,8 +146,8 @@ fn scrub_graph(
             walk.exhausted = false;
             break;
         }
-        if let Err(cause) = crypto.open(value.value()) {
-            findings.push(NodeUnreadable::new(graph, id, cause));
+        if let Err(unreadable) = crypto.unseal_node(graph, id, value.value()) {
+            findings.push(unreadable);
         }
         walk.scanned += 1;
         walk.last = Some(id.to_string());
