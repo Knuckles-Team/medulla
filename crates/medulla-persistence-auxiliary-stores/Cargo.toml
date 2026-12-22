@@ -13,6 +13,7 @@ name = "medulla_persistence_auxiliary_stores"
 path = "src/lib.rs"
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -129,5 +130,4 @@ medulla-server-blob = { path = "../medulla-server-blob", features = ["test-suppo
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 tempfile = "3"
-futures-util = { version = "0.3", default-features = false }
 tracing-subscriber = { version = "0.3" }

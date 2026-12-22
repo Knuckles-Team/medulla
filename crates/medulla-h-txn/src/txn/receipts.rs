@@ -698,6 +698,7 @@ pub(super) async fn authorize_txn_plan(
     if consensus_apply_is_authorized() {
         return Ok(());
     }
+    let _open = medulla_server_api::api::reentry::open_graphs(state, txn.touched_graphs()).await?;
     let s = state.read().await;
     for graph in txn.touched_graphs() {
         let entry = s
@@ -756,7 +757,7 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
         false => TxnWriter::Agent(writer),
     };
     let mut replaced = Vec::new();
-    if let Some(entry) = s.registry.get(&txn.graph) {
+    if let Some(entry) = s.registry.loaded(&txn.graph)? {
         let core = entry.core.as_ref();
         for methods in [
             &mut txn.write_set,
@@ -773,7 +774,7 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Ve
         }
     }
     for (graph, methods) in &mut txn.extra_writes {
-        if let Some(entry) = s.registry.get(graph) {
+        if let Some(entry) = s.registry.loaded(graph)? {
             bind_methods(&writer, entry.core.as_ref(), methods, &mut replaced)?;
         }
     }
@@ -934,7 +935,7 @@ pub(super) fn refuse_txn_rows(
         .map(|methods| (&txn.graph, methods))
         .chain(extra)
     {
-        let Some(entry) = s.registry.get(graph) else {
+        let Some(entry) = s.registry.loaded(graph)? else {
             continue;
         };
         for method in methods {

@@ -70,53 +70,18 @@ pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
     total
 }
 
-/// Evict each graph's oldest resident nodes down to `max_nodes`.
-///
-/// Every candidate must first be confirmed in the authoritative store. Missing
-/// persistence or a failed/partial presence query fails closed and leaves the
-/// resident projection intact.
-pub async fn evict_oversized_all<S: ResidentProjectionHost + Send + Sync>(
+/// How many nodes the graphs in memory hold above `max_nodes` each, all graphs together
+/// (MEDULLA-DURABLE-KERNEL-R086.6). Such a graph keeps every row: without some of them its
+/// rules, queries and counts would answer wrongly.
+pub async fn nodes_over_cap<S: ResidentProjectionHost + Send + Sync>(
     state: &Arc<RwLock<S>>,
     max_nodes: usize,
 ) -> usize {
-    let (backend, entries) = {
-        let state = state.read().await;
-        let entries = state.resident_graphs();
-        (state.durable_presence(), entries)
-    };
-    let Some(backend) = backend else {
-        return 0;
-    };
-
-    let mut evicted = 0usize;
-    let mut deferred = 0usize;
-    for (name, core) in entries {
-        let candidates = core.lru_eviction_candidates(max_nodes);
-        if candidates.is_empty() {
-            continue;
-        }
-        let presence = match backend.durable_node_presence(&sanitize(&name), &candidates) {
-            Ok(presence) if presence.len() == candidates.len() => presence,
-            Ok(_) | Err(_) => {
-                deferred += candidates.len();
-                continue;
-            }
-        };
-        deferred += presence.iter().filter(|present| !**present).count();
-        let durable = candidates
-            .into_iter()
-            .zip(presence)
-            .filter_map(|(node_id, present)| present.then_some(node_id))
-            .collect::<Vec<_>>();
-        evicted += core.evict_resident_nodes(&durable);
-    }
-    if deferred > 0 {
-        tracing::warn!(
-            deferred,
-            "resident nodes retained because authoritative durability was not confirmed"
-        );
-    }
-    evicted
+    let graphs = state.read().await.resident_graphs();
+    graphs
+        .iter()
+        .map(|(_, core)| core.node_count().saturating_sub(max_nodes))
+        .sum()
 }
 
 #[cfg(test)]

@@ -394,7 +394,10 @@ async fn run_query(
         );
     }
     // Gather cores under a brief read lock, then snapshot off-lock.
-    let (default_core, named_cores) = registry_cores(state, default_graph).await;
+    let (default_core, named_cores) = match registry_cores(state, default_graph).await {
+        Ok(cores) => cores,
+        Err(refusal) => return ("503 Service Unavailable", "text/plain", refusal),
+    };
     let query = query.to_string();
     let outcome = tokio::task::spawn_blocking(move || {
         let default_view = default_core.analysis_snapshot();
@@ -425,24 +428,25 @@ async fn run_query(
 }
 
 /// The default graph's core (an empty graph if absent) and every registry graph's
-/// core by name, gathered under one brief read lock.
+/// core by name. A graph that is not in memory is opened first.
 async fn registry_cores(
     state: &Arc<RwLock<ServerState>>,
     default_graph: &str,
-) -> (Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>) {
-    let s = state.read().await;
-    let default_core = s
-        .registry
-        .get(default_graph)
-        .map(|e| e.core.clone())
-        .unwrap_or_else(|| Arc::new(GraphCore::new()));
-    let named: Vec<(String, Arc<GraphCore>)> = s
-        .registry
-        .list()
-        .into_iter()
-        .filter_map(|(name, _)| s.registry.get(&name).map(|e| (name, e.core.clone())))
-        .collect();
-    (default_core, named)
+) -> Result<(Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>), String> {
+    let names: Vec<String> = {
+        let s = state.read().await;
+        s.registry
+            .list()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    };
+    let named = medulla_server_api::api::reentry::open_graphs(state, names).await?;
+    let default_core = named
+        .iter()
+        .find(|(name, _)| name == default_graph)
+        .map_or_else(|| Arc::new(GraphCore::new()), |(_, core)| core.clone());
+    Ok((default_core, named))
 }
 
 /// Evaluate a parsed dataset query, binding the outbound `SERVICE` client when the

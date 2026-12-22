@@ -184,6 +184,14 @@ impl KernelMetrics {
         self.budget_evictions.inc_by(n);
     }
 
+    /// Set how many nodes the graphs in memory hold above the per-graph cap
+    /// (MEDULLA-DURABLE-KERNEL-R086.6). Returns whether this is new: it was 0 before.
+    pub fn set_nodes_over_cap(&self, nodes: u64) -> bool {
+        let before = self.nodes_over_cap.get();
+        self.nodes_over_cap.set(bounded_i64(nodes));
+        before == 0 && nodes > 0
+    }
+
     /// Record one graph hibernated by the budget enforcer (CONCEPT:MEDULLA-KG.compute.lane-v).
     pub fn budget_hibernated(&self) {
         self.budget_hibernations.inc();

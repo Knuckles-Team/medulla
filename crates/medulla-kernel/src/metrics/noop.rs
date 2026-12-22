@@ -44,6 +44,9 @@ impl KernelMetrics {
     }
     pub fn budget_evicted(&self, _n: u64) {}
     pub fn budget_hibernated(&self) {}
+    pub fn set_nodes_over_cap(&self, _nodes: u64) -> bool {
+        false
+    }
     pub fn slow_query(&self) {}
     pub fn drop_graph(&self, _graph: &str) {}
     pub fn checkpoint_completed(&self, _seconds: f64) {}

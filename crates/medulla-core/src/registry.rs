@@ -629,6 +629,11 @@ impl GraphRegistry {
         self.materializer = Some(materializer);
     }
 
+    /// Whether a graph that left memory is loaded again with its rows on its next access.
+    pub fn can_load_again(&self) -> bool {
+        self.materializer.is_some()
+    }
+
     /// Create a new named graph — eagerly resident (the caller is about to use it).
     /// Errs if the name is already known, whether resident OR catalog-only (a
     /// lazily-registered-but-not-yet-opened graph is still "already exists").
@@ -1448,12 +1453,36 @@ impl GraphRegistry {
         }
     }
 
-    /// Get a reference to a graph entry. Resident-only — a catalog-only (not yet
-    /// materialized) graph is NOT returned here; callers that must transparently
-    /// lazily-open should go through `server::persistence::cold_offload::lazy_open`
-    /// first (see `dispatch_graph_op`).
+    /// The graph `name` with all its rows in memory. `None` also for a graph the catalog knows
+    /// that is not loaded, or not yet completely: ask [`Self::loaded`] when the difference
+    /// matters, and open it first (`reentry::open_graphs`).
     pub fn get(&self, name: &str) -> Option<&GraphEntry> {
+        self.graphs.get(name).filter(|_| self.holds_every_row(name))
+    }
+
+    /// The graph `name` as it is in memory, also while its rows are still being loaded: for the
+    /// loader, a replicated apply and the eviction, never for an answer or a decision.
+    pub fn get_in_any_phase(&self, name: &str) -> Option<&GraphEntry> {
         self.graphs.get(name)
+    }
+
+    /// [`Self::get`] that tells a graph nobody created (`Ok(None)`) from one that exists and is
+    /// not completely in memory, which refuses with `PARTIAL_MATERIALIZATION`
+    /// (MEDULLA-DURABLE-KERNEL-R086.11).
+    pub fn loaded(&self, name: &str) -> Result<Option<&GraphEntry>, String> {
+        match self.get(name) {
+            None if self.exists(name) => Err(format!(
+                "{}: graph '{name}' is still opening; retry",
+                medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
+            )),
+            entry => Ok(entry),
+        }
+    }
+
+    fn holds_every_row(&self, name: &str) -> bool {
+        self.materialization
+            .get(name)
+            .is_none_or(|manifest| manifest.read().is_ok_and(|value| value.valid()))
     }
 
     /// Set or clear the import that is still writing `name` (MEDULLA-DURABLE-KERNEL-R877.3), on the

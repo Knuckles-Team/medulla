@@ -226,7 +226,7 @@ pub fn check_graph_op_access(
         access,
         state_machine_authorized,
     )?;
-    let Some(entry) = s.registry.get(graph_name) else {
+    let Some(entry) = s.registry.get_in_any_phase(graph_name) else {
         return Err(Box::new(Response::err(
             req_id,
             format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"),

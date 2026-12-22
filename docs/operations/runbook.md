@@ -104,7 +104,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_MEMORY_BUDGET` / `…_TENANT_BUDGET` / `…_MEMCAP_INTERVAL` / `…_BUDGET_INTERVAL` | Per-tenant memory budget + autoscale signals (MEDULLA-KG.compute.lane-v, `cost`). |
 | `MEDULLA_COLD_OFFLOAD_SECS` | Cold-tier offload idle threshold (KG-2.233 `cold-tier`). |
 | `MEDULLA_TXN_TTL_SECS` / `…_TXN_MAX_PER_AGENT` / `…_TXN_MAX_PER_GRAPH` | Interactive-transaction TTL / caps. |
-| `MEDULLA_MAX_NODES_PER_GRAPH` / `…_MAX_RESPONSE_NODES` | Per-graph node ceiling / response cap. |
+| `MEDULLA_MAX_NODES_PER_GRAPH` / `…_MAX_RESPONSE_NODES` | Nodes per graph above which `medulla_nodes_over_cap` counts and the server warns (the graph stays whole) / response cap. |
 | `MEDULLA_MAX_REQUEST_BYTES` / `…_MAX_RESPONSE_BYTES` | Native protocol frame limits (bounded by a hard engine ceiling). |
 | `MEDULLA_CONNECTION_IO_TIMEOUT_SECS` / `…_TLS_HANDSHAKE_TIMEOUT_SECS` | Native connection `I/O` and TLS-handshake deadlines. The connection deadline closes a silent client only while none of its requests is in flight. |
 | `MEDULLA_GRAPHQL_MAX_CONNECTIONS` | GraphQL SSE process-wide cap across handshakes and sessions; `1..=10000`, default `128`, outside the range fails startup. |

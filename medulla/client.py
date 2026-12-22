@@ -9154,7 +9154,11 @@ class LifecycleClient:
         await _gen.storage.send_from_msgpack(self._client, {"msgpack": msgpack_bytes})
 
     async def evict_lru(self, max_nodes: int) -> int:
-        """Evict oldest nodes to enforce max_nodes cap. Returns eviction count."""
+        """Take the graph out of memory when it holds more than ``max_nodes`` nodes.
+
+        It leaves whole or stays; the next access loads it again. Returns the number
+        of nodes that left memory, 0 when it stayed.
+        """
         return await _gen.graph.send_evict_l_r_u(self._client, {"max_nodes": max_nodes})
 
     async def decay_sweep(

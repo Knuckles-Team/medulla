@@ -2305,18 +2305,10 @@ async fn causal_estimate_and_rank_by_provenance_gated_out_return_not_built() {
     assert_not_built(&resp, "RankByProvenance");
 }
 
-#[cfg(feature = "redb")]
+// spec: MEDULLA-DURABLE-KERNEL-R086.6
 #[tokio::test]
-async fn memory_cap_evicts_graphs_over_cap() {
-    // Reads the ambient encryption env at its durable open, so the env must hold
-    // still for this whole body. READ guard: it excludes only a key MUTATOR, never
-    // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+async fn a_graph_above_the_cap_is_reported_and_keeps_every_row() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    // E3: a graph above the per-graph cap is evicted (LRU) back down to it;
-    // under the cap is a no-op. A cap of 0 is NOT a no-op — `evict_oversized_all`
-    // (via `GraphCore::lru_eviction_candidates`) treats `max_nodes` literally:
-    // "at or below the cap" for a cap of 0 means every durably-confirmed
-    // resident node is a candidate, so it evicts everything still resident.
     let state = test_state();
     for i in 0..6 {
         assert_ok(
@@ -2327,24 +2319,18 @@ async fn memory_cap_evicts_graphs_over_cap() {
             .await,
         );
     }
-    assert_eq!(
-        medulla_kernel::persist::evict_oversized_all(&state, 4).await,
-        2,
-        "6 nodes capped at 4 -> evict 2"
-    );
-    assert_eq!(
-        medulla_kernel::persist::evict_oversized_all(&state, 4).await,
-        0
-    );
-    assert_eq!(
-        medulla_kernel::persist::evict_oversized_all(&state, 100).await,
-        0
-    );
-    assert_eq!(
-        medulla_kernel::persist::evict_oversized_all(&state, 0).await,
-        4,
-        "cap 0 evicts every durably-confirmed resident node, not a no-op"
-    );
+    let over = |cap| medulla_kernel::persist::nodes_over_cap(&state, cap);
+    assert_eq!(over(4).await, 2);
+    assert_eq!(over(100).await, 0);
+    let held = state
+        .read()
+        .await
+        .registry
+        .get("__commons__")
+        .unwrap()
+        .core
+        .node_count();
+    assert_eq!(held, 6, "nothing leaves memory");
 }
 
 #[cfg(feature = "redb")]

@@ -542,7 +542,7 @@ async fn visible_pack_graphs(
             .into_iter()
             .filter(|name| name != graph_name)
             .collect();
-        Ok(medulla_server_api::api::reentry::resident_graph_cores(state, names).await)
+        medulla_server_api::api::reentry::open_graphs(state, names).await
     }
     #[cfg(not(feature = "redb"))]
     {
