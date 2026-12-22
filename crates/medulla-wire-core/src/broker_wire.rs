@@ -357,7 +357,7 @@ pub async fn ack_message(
             queue: queue.to_string(),
             node_id: node_id.to_string(),
             consumer: consumer.to_string(),
-            now_ms: current_time_ms(),
+            now_ms: Some(current_time_ms()),
         },
     )
     .await;

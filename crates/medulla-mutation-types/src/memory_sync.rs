@@ -248,7 +248,7 @@ pub struct MemorySnapshotHead {
     pub provenance: SnapshotProvenance,
     pub retain_until_ms: Option<u64>,
     /// What the document holds, as its writer declared it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "MemoryDocKind::is_note")]
     pub doc_kind: MemoryDocKind,
 }
 
@@ -326,6 +326,14 @@ pub enum MemoryDocKind {
     SearchState,
 }
 
+impl MemoryDocKind {
+    /// Whether this is the default kind, which the wire leaves out.
+    #[must_use]
+    pub fn is_note(&self) -> bool {
+        *self == Self::Note
+    }
+}
+
 /// One sync request.
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -336,12 +344,12 @@ pub struct SyncRequest {
     /// What the document is. The type carries the meaning: a `SearchState`
     /// document is validated as a search state before its revision commits
     /// (MEDULLA-DECISION-ENGINE-R149.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "MemoryDocKind::is_note")]
     pub doc_kind: MemoryDocKind,
     pub action: SyncAction,
     /// The memory-change receipts that admit a submit over existing content or a
     /// resolution that writes a revision (MEDULLA-DURABLE-KERNEL-R863).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub admit_receipt_digests: Vec<String>,
 }
 

@@ -182,12 +182,14 @@ macro_rules! __eg_method_chunk_1 {
     /// status, current tag, and owner are fenced atomically, and the ack takes the same lease check
     /// as `BrokerAck` at `now_ms`. Returns `Bool(true)` when the message is acked by this call or
     /// was already acked by this consumer, `Bool(false)` for an absent, stale, or foreign-owned
-    /// generation, and `TRANSITION_REFUSED` when the lease does not hold.
+    /// generation, and `TRANSITION_REFUSED` when the lease does not hold. A request without
+    /// `now_ms` is decided at the engine clock.
     #[cfg(feature = "broker")]
     BrokerAckTag {
         delivery_tag: i64,
         consumer: String,
-        now_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        now_ms: Option<u64>,
     },
 
     /// Nack a claimed message by its positive `delivery_tag` (CONCEPT:MEDULLA-KG.compute.publisher-confirms-consumer-qos). The caller
@@ -256,7 +258,8 @@ macro_rules! __eg_method_chunk_1 {
         semantic_props_msgpack: Vec<u8>,
         /// The receipt digests that admit this change (MEDULLA-DECISION-ENGINE-R141.104):
         /// one `Admit` benchmark receipt bound to the cluster and the head the
-        /// request was planned at. Hard cutover: no default.
+        /// request was planned at. A change that names none is refused by the gate.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         admit_receipt_digests: Vec<String>,
     },
 

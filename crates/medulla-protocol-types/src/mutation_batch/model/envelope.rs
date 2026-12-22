@@ -655,6 +655,8 @@ fn clock_normalized_method(
         | Method::ReclaimWorkItemResources { .. }
         | Method::UpdateResourceHost { .. }
         | crate::capacity_lease_writes!() => method.clone(),
+        #[cfg(feature = "broker")]
+        Method::BrokerAck { .. } | Method::BrokerAckTag { .. } => method.clone(),
         other => return Cow::Borrowed(other),
     };
     match &mut owned {
@@ -670,6 +672,9 @@ fn clock_normalized_method(
         Method::ReclaimExpiredCapacity { request } => request.now_ms = 0,
         Method::UpdateCapacityCell { request } => request.now_ms = 0,
         Method::ThrottleCapacityCell { request } => request.now_ms = 0,
+        // The dispatch fills the ack clock a request leaves out.
+        #[cfg(feature = "broker")]
+        Method::BrokerAck { now_ms, .. } | Method::BrokerAckTag { now_ms, .. } => *now_ms = None,
         _ => unreachable!("the clone arm above and this blanking arm must name the same methods"),
     }
     Cow::Owned(owned)

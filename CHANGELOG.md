@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Upgrading to 3.3.6: which programs need the new client
+
+A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones below. It refuses such
+a request with `INVALID_ARGUMENT`, names the missing field and says that the client must be
+upgraded.
+
+- `BrokerAck` (`broker.ack`): an ack must name its `consumer`. Without it any caller could end
+  the delivery of another consumer. `BrokerAckTag` from an older client keeps working.
+- `Consolidate` (`memory.consolidate`), and `SyncMemorySnapshot` over existing content: the
+  change must name its admission receipts (`admit_receipt_digests`), else it is refused with
+  `MEMORY_RECEIPT_REQUIRED`.
+- `ConnectorPack` import and retire: entries are sent as pages.
+- `EncodeDocument` with a `policy`: the policy names its embedding `space`.
+- `AnalyticsJob` `WorkerCheckpoint`: the progress text is `label`, not `stage`.
+- `DecisionLog` records with a harness configuration, and `PolicyEvolution` evaluations: renamed
+  fields.
+
+---
+
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
 
 If the engine stops between the row and metadata phases of a multi-graph write, the
@@ -141,6 +160,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   carries the raw rejected value and its source.
 
 ## [Unreleased]
+
+### Fixed
+- **Requests of a 3.3.5 client verify again.** A few new request fields were part of the signed
+  body even when they were empty, so the server answered `AUTH_BAD_SIGNATURE` to `UnifiedQuery`,
+  `ExplainPlan`, `AddTriples`, `AcquireCapacity`, `IndexRepository` and other calls of the
+  previous client. An empty new field is left out of the request now.
 
 ### Changed
 - **Stricter SHACL validation** — a property shape is checked over every node its `sh:path`
