@@ -17926,7 +17926,9 @@ class JobsClient:
             )
         ).payload
 
-    async def schedule_resume(self, graph: str, name: str) -> dict[str, Any]:
+    async def schedule_resume(
+        self, graph: str, name: str, *, seen: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Resume a paused schedule; windows that passed while paused do not fire.
 
         Idempotent; owner only. It also confirms a schedule of an earlier release,
@@ -17935,11 +17937,17 @@ class JobsClient:
         An administrator who resumes such a schedule of somebody else TAKES IT OVER:
         it then belongs to the administrator and runs with the administrator's rights.
         The answer names the new owner. An ``agent_run`` schedule is refused there.
+
+        ``seen`` is the answer of :meth:`schedule_get` that the caller has read. When
+        the schedule is another one by now, the call is refused with ``CONFLICT`` and
+        the present schedule. An administrator must pass it to take a schedule over.
         """
+        body: dict[str, Any] = {"graph": graph, "name": name}
+        if seen is not None:
+            body["seen"] = seen
         return (
             await _gen.coordination.send_analytics_job(
-                self._client,
-                {"op": {"ScheduleResume": {"graph": graph, "name": name}}},
+                self._client, {"op": {"ScheduleResume": body}}
             )
         ).payload
 
