@@ -409,13 +409,19 @@ pub(super) fn bnode_var(b: &spargebra::term::BlankNode) -> String {
     format!("__bnode__{}", b.as_str())
 }
 
+/// Whether the IRI `n` names the node `node_id`: the term the key binds to a variable,
+/// so an IRI a query answered matches again when it is written into the next query.
+fn names_node(n: &spargebra::term::NamedNode, node_id: &str) -> bool {
+    matches!(Binding::from_node_key(node_id), Binding::Iri(iri) if iri == n.as_str())
+}
+
 pub(super) fn bind_subject(pat: &TermPattern, node_id: &str, sol: &mut Solution) -> bool {
     match pat {
         TermPattern::Variable(v) => {
             sol.insert(v.as_str().to_string(), Binding::from_node_key(node_id));
             true
         }
-        TermPattern::NamedNode(n) => format!("<{}>", n.as_str()) == node_id,
+        TermPattern::NamedNode(n) => names_node(n, node_id),
         TermPattern::BlankNode(b) => {
             sol.insert(bnode_var(b), Binding::from_node_key(node_id));
             true
@@ -444,7 +450,7 @@ pub(super) fn bind_object_node(pat: &TermPattern, node_id: &str, sol: &mut Solut
             sol.insert(v.as_str().to_string(), Binding::from_node_key(node_id));
             true
         }
-        TermPattern::NamedNode(n) => format!("<{}>", n.as_str()) == node_id,
+        TermPattern::NamedNode(n) => names_node(n, node_id),
         TermPattern::BlankNode(b) => {
             sol.insert(bnode_var(b), Binding::from_node_key(node_id));
             true
