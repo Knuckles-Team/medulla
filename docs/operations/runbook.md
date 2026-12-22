@@ -291,6 +291,13 @@ medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${GRAPH_SERV
 medulla-server restore --bundle "${BACKUP_BUNDLE:?}" --persist-dir "${TARGET_PERSIST_DIR:?}" --shards 8
 ```
 
+A bundle of an earlier 3.x version restores too, also after it was copied to another disk or host:
+the restore brings its own copy of each store to the current layout and only reads the bundle.
+Restore into a target directory outside `/tmp`, because the layout upgrade refuses that directory.
+A refused restore prints its reason and leaves no store file. After a restore that was killed, run
+the same command again; until then the server refuses to start on the directory with
+`RESTORE_INCOMPLETE`.
+
 The wire request always states `target_shards`; restoring at the bundle's own K is a
 1:1 verbatim row import, while a different K re-shards on
 restore (MEDULLA-030 routing). **PITR**: the backup is the base image; replay the durable change

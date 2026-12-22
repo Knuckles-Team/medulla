@@ -201,6 +201,35 @@ pub fn rebind_copied_store(path: &Path, copied_from: &Path) -> Result<(), String
                 .to_string(),
         );
     }
+    rebind(path, &adopted, |root| {
+        if *root != copied_from_root {
+            return Err(
+                "rebind_copied_store target does not carry the root of the store it was \
+                 copied from"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    })
+}
+
+/// [`rebind_copied_store`] for a private copy whose original is not on this host any more.
+///
+/// The caller has proven the bytes of the copy another way: restore compares them with the digest
+/// in the manifest of the bundle. A bundle that was moved to another disk carries the root of a
+/// file that does not exist here, so there is no original to compare the root with.
+pub fn rebind_verified_copy(path: &Path) -> Result<(), String> {
+    let (adopted, _) = StoreIncarnation::derive(path)?;
+    rebind(path, &adopted, |_| Ok(()))
+}
+
+/// Write the root `adopted` and rebind the serving scopes in one commit, after `admit` accepts
+/// the root the file carries.
+fn rebind(
+    path: &Path,
+    adopted: &StoreIncarnation,
+    admit: impl FnOnce(&StoreIncarnation) -> Result<(), String>,
+) -> Result<(), String> {
     let database = redb::Database::open(path).map_err(|error| error.to_string())?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
     wtx.set_durability(redb::Durability::Immediate)
@@ -209,15 +238,9 @@ pub fn rebind_copied_store(path: &Path, copied_from: &Path) -> Result<(), String
         let root = wtx
             .open_table(STORE_ROOT)
             .map_err(|error| error.to_string())?;
-        if require_persisted_root(&root)? != copied_from_root {
-            return Err(
-                "rebind_copied_store target does not carry the root of the store it was \
-                 copied from"
-                    .to_string(),
-            );
-        }
+        admit(&require_persisted_root(&root)?)?;
     }
-    write_adopted_root(&wtx, &adopted)?;
-    rebind_serving_scopes(&wtx, &adopted)?;
+    write_adopted_root(&wtx, adopted)?;
+    rebind_serving_scopes(&wtx, adopted)?;
     wtx.commit().map_err(|error| error.to_string())
 }

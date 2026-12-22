@@ -491,6 +491,134 @@ async fn copied_bundle_restores_by_content() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Rewrite the manifest of `bundle`: `change` gets the counts of every store file in it.
+fn change_declared_counts(bundle: &std::path::Path, change: impl Fn(&mut serde_json::Value)) {
+    let path = bundle.join("MANIFEST.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    for shard in manifest["shard_counts"].as_array_mut().unwrap() {
+        change(shard);
+    }
+    change(&mut manifest["admin_mutations"]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+}
+
+/// MEDULLA-DURABLE-KERNEL-R862.1: a bundle with the shard layout and the retired count of version
+/// 3.3.3 restores with every graph, from files that were copied. Every other unknown field, and a
+/// retired count that is not 0, is refused by name.
+// spec: MEDULLA-DURABLE-KERNEL-R862.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bundle_of_an_earlier_version_restores() {
+    use medulla_persistence_shardops::backup::{read_manifest, restore_bundle};
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = local_test_dir("r862-1-old");
+    let bundle = seeded_bundle(&root, &["alpha", "beta"]).await;
+    let declared = read_manifest(&bundle).expect("the bundle as written");
+
+    change_declared_counts(&bundle, |counts| counts["aborted"] = 0.into());
+    let read = read_manifest(&bundle).expect("the retired count is accepted");
+    assert_eq!(read.shard_counts, declared.shard_counts);
+    assert_eq!(read.admin_mutations, declared.admin_mutations);
+    let earlier = &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
+    give_earlier_layouts(
+        &bundle,
+        &[("graph-0.redb", earlier), ("graph-1.redb", earlier)],
+    );
+    let copied = copy_of(&bundle);
+    let restored = root.join("restored");
+    let report = restore_bundle(&copied, &restored, 1, None).expect("it restores");
+    assert_eq!(report.migration.graphs, 2);
+    assert!(!restored.join(".restore-upgrade").exists());
+    let backend =
+        RedbBackend::open_with_shards(restored.to_string_lossy().to_string(), 256, 1).unwrap();
+    for graph in ["alpha", "beta"] {
+        let dump = backend.read_graph_dump_blocking(graph).unwrap();
+        assert!(dump.is_some(), "graph {graph} missing after the restore");
+    }
+    backend.shutdown();
+
+    change_declared_counts(&bundle, |counts| counts["aborted"] = 1.into());
+    let error = read_manifest(&bundle).unwrap_err();
+    assert!(error.contains("`aborted` is not 0"), "{error}");
+
+    change_declared_counts(&bundle, |counts| {
+        counts["aborted"] = 0.into();
+        counts["surprise"] = 0.into();
+    });
+    let error = read_manifest(&bundle).unwrap_err();
+    assert!(error.contains("unknown field `surprise`"), "{error}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// MEDULLA-DURABLE-KERNEL-R862.1: a restore that was killed leaves its marker. The engine does not
+/// start on the directory, and the next restore removes the remains and completes.
+// spec: MEDULLA-DURABLE-KERNEL-R862.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_killed_restore_is_run_again() {
+    use medulla_persistence_shardops::backup::restore_bundle;
+    use medulla_persistence_shardops::restore_run::{refuse_interrupted_restore, RESTORE_MARKER};
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = std::env::temp_dir().join(format!("medulla-r862-1-kill-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bundle = seeded_bundle(&root, &["alpha", "beta"]).await;
+    let restored = root.join("restored");
+    restore_bundle(&bundle, &restored, 2, None).expect("the first restore");
+    refuse_interrupted_restore(&restored).expect("a complete restore leaves no marker");
+
+    // The state of a kill after the first shard: the marker, a shard, and the staged copies.
+    let created = ["graph-0.redb", "graph-1.redb", "admin-mutations.redb"];
+    std::fs::write(
+        restored.join(RESTORE_MARKER),
+        serde_json::to_vec(&created).unwrap(),
+    )
+    .unwrap();
+    for name in &created[1..] {
+        std::fs::remove_file(restored.join(name)).unwrap();
+    }
+    std::fs::create_dir(restored.join(".restore-staging")).unwrap();
+    std::fs::write(restored.join(".restore-staging/graph-0.redb"), b"half").unwrap();
+    let refusal = refuse_interrupted_restore(&restored).unwrap_err();
+    assert!(refusal.starts_with("RESTORE_INCOMPLETE"), "{refusal}");
+
+    let report = restore_bundle(&bundle, &restored, 1, None).expect("the restore runs again");
+    assert_eq!(report.migration.graphs, 2);
+    refuse_interrupted_restore(&restored).expect("the marker is gone");
+    assert!(!restored.join(".restore-staging").exists());
+
+    // Without a marker the files belong to someone else, and nothing is removed.
+    let refusal = restore_bundle(&bundle, &restored, 1, None).unwrap_err();
+    assert!(refusal.contains("graph-0.redb"), "{refusal}");
+    assert!(restored.join("admin-mutations.redb").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// MEDULLA-DURABLE-KERNEL-R862.1: the upgrade of a copy runs once; a second run changes no byte.
+// spec: MEDULLA-DURABLE-KERNEL-R862.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_is_upgraded_once() {
+    use medulla_persistence_shardops::store_copy_upgrade::upgrade_verified_copy;
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = local_test_dir("r862-1-once");
+    let bundle = seeded_bundle(&root, &["alpha"]).await;
+    let earlier = &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
+    give_earlier_layouts(&bundle, &[("graph-0.redb", earlier)]);
+    let copy = copy_of(&bundle).join("graph-0.redb");
+    let upgrade = || {
+        let identity = medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
+        let layout = medulla_storage::OwnerLayout::GraphShard;
+        upgrade_verified_copy(&copy, identity, layout, None, &root).unwrap();
+        file_sha256(&copy).unwrap()
+    };
+    let before = file_sha256(&copy).unwrap();
+    let once = upgrade();
+    assert_ne!(once, before);
+    assert_eq!(upgrade(), once);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// MEDULLA-DURABLE-KERNEL-R862.1: one changed byte in one bundle shard refuses
 /// `ARCHIVE_DIGEST_MISMATCH` naming that file and leaves the destination empty.
 // spec: MEDULLA-DURABLE-KERNEL-R862.1

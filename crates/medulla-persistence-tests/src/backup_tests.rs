@@ -256,7 +256,50 @@ async fn backup_restore_carries_non_shard_durable_stores() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let root = std::env::temp_dir().join(format!("medulla-backup-sib-{}", std::process::id()));
+    non_shard_stores_survive(&root, |bundle| bundle.to_path_buf()).await;
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The access-control and key-value stores of a bundle that version 3.3.3 wrote come back with
+/// their rows, from copied files, and no file of the bundle changes.
+// spec: MEDULLA-DURABLE-KERNEL-R862.1
+#[cfg(feature = "kv")]
+#[tokio::test(flavor = "multi_thread")]
+async fn non_shard_stores_in_an_earlier_layout_are_restored() {
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = crate::shard_migrate_tests::local_test_dir("backup-sib-old");
+    let digests = std::cell::RefCell::new(Vec::new());
+    let copy = |bundle: &Path| {
+        crate::shard_migrate_tests::give_earlier_layouts(
+            bundle,
+            &[
+                (
+                    "graph-0.redb",
+                    &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
+                ),
+                ("rbac.redb", &medulla_storage::RBAC_BEFORE_DATA_PRODUCTS),
+                ("kv.redb", &medulla_storage::KV_BEFORE_NAMESPACE_COLD),
+            ],
+        );
+        let copied = crate::shard_migrate_tests::copy_of(bundle);
+        *digests.borrow_mut() = crate::shard_migrate_tests::digests_of(&copied);
+        copied
+    };
+    let copied = non_shard_stores_survive(&root, copy).await;
+    assert_eq!(
+        crate::shard_migrate_tests::digests_of(&copied),
+        *digests.borrow(),
+        "the restore changed a file of the bundle"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Back up a store with an identity and a key-value row, restore the bundle `prepare` answers with
+/// and read both again. Answers with the restored bundle.
+#[cfg(feature = "kv")]
+async fn non_shard_stores_survive(root: &Path, prepare: impl Fn(&Path) -> PathBuf) -> PathBuf {
+    let _ = std::fs::remove_dir_all(root);
     let src = root.join("live");
     let bundle = root.join("bundle");
     let restored = root.join("restored");
@@ -334,6 +377,7 @@ async fn backup_restore_carries_non_shard_durable_stores() {
         "the manifest must state that blob bytes are not captured"
     );
 
+    let bundle = prepare(&bundle);
     let restore = restore_bundle(&bundle, &restored, 1, None).expect("restore");
     for expected in ["rbac.redb", "kv.redb", "node_info.redb"] {
         assert!(
@@ -370,7 +414,7 @@ async fn backup_restore_carries_non_shard_durable_stores() {
         Some(&b"value"[..]),
         "KV row survived the round trip"
     );
-    let _ = std::fs::remove_dir_all(&root);
+    bundle
 }
 
 /// The SQL tables and grants of every tenant live in files of their own beside the graph

@@ -78,11 +78,11 @@ pub use owner::lineage::{
     AGENT_LIBRARY_BEFORE_CAPABILITY_REWARD, AGENT_LIBRARY_BEFORE_CONCEPT_LINEAGE,
     AGENT_LIBRARY_BEFORE_CONNECTOR_PACKS, AGENT_LIBRARY_BEFORE_MCP_CATALOG,
     AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES, ALL_LAYOUTS, BLOB_BEFORE_HOLDERS,
-    GRAPH_SHARD_BEFORE_AUDIT_REQUESTS, GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-    GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD,
-    RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
-    SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES, SQL_BEFORE_SOURCE_CHECKPOINTS,
-    SQL_BEFORE_TRIGGER_REACTIONS,
+    GRAPH_SHARD_BEFORE_AUDIT_REQUESTS, GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
+    GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS, GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE,
+    KV_BEFORE_NAMESPACE_COLD, RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS,
+    SEMANTIC_INDEX_BEFORE_PROMOTION, SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES,
+    SQL_BEFORE_SOURCE_CHECKPOINTS, SQL_BEFORE_TRIGGER_REACTIONS,
 };
 pub use owner::offline_upgrade::problems::Problems;
 pub use owner::offline_upgrade::{
@@ -92,7 +92,8 @@ pub use owner::offline_upgrade::{
     OFFLINE_STORE_UPGRADES, OFFLINE_UPGRADE_APPLY_COMMAND, OFFLINE_UPGRADE_INSPECT_COMMAND,
 };
 pub use owner::persisted_layout::{
-    create_predecessor_owner_file, refuse_known_predecessor, write_fixture_rows, LayoutPredecessor,
+    create_predecessor_owner_file, reduce_to_predecessor, refuse_known_predecessor,
+    write_fixture_rows, LayoutPredecessor,
 };
 pub use owner::registry::{
     declared_table_names, owner_table_names, AGENT_COMPONENT_HEADS, AGENT_COMPONENT_REVISIONS,
@@ -140,7 +141,8 @@ pub use recovery::archiver::{
     archive_store_pass, last_committed_sequences, ArchivePassReport, ArchivePolicy, ArchiveSegment,
 };
 pub use recovery::authority::{
-    rebind_copied_store, store_closed_cleanly, store_open_skips_the_scan, store_root_is_current,
+    rebind_copied_store, rebind_verified_copy, store_closed_cleanly, store_open_skips_the_scan,
+    store_root_is_current,
 };
 pub use recovery::backup::{
     backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,

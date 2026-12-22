@@ -551,6 +551,8 @@ pub fn acquire_persist_lock(
 fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock::PersistDirLock) {
     use medulla_persistence_ops::store_upgrade as upgrade;
 
+    medulla_persistence_shardops::restore_run::refuse_interrupted_restore(std::path::Path::new(dir))
+        .unwrap_or_else(|error| exit_with(error, 1));
     let step = medulla_observe::startup().step("store_migration", "");
     let enabled = upgrade::auto_migrate_enabled().unwrap_or_else(|error| exit_with(error, 2));
     if !enabled {

@@ -30,7 +30,7 @@ pub(super) enum Finding {
     /// inspected again alone, right before its upgrade.
     Remembered(&'static OfflineStoreUpgrade),
     /// No upgrade run may touch the store. Its line of the report, and the refusal.
-    Refused(StoreReport, AutoMigrationError),
+    Refused(Box<(StoreReport, AutoMigrationError)>),
     /// The store holds bytes that show no format.
     Unread(String),
     /// The file has no bytes; the ordinary open of the store creates it.
@@ -38,6 +38,10 @@ pub(super) enum Finding {
 }
 
 impl Finding {
+    fn refusal(report: StoreReport, error: AutoMigrationError) -> Self {
+        Self::Refused(Box::new((report, error)))
+    }
+
     /// The store waits for a change that a run would make.
     pub(super) fn waits(&self) -> bool {
         match self {
@@ -50,7 +54,7 @@ impl Finding {
     /// Why `inspect` can not call the store ready.
     pub(super) fn problem(&self, store: &StoreFile) -> Option<AutoMigrationError> {
         match self {
-            Self::Refused(_, error) => Some(error.clone()),
+            Self::Refused(refusal) => Some(refusal.1.clone()),
             Self::Unread(detail) => Some(AutoMigrationError::Refused {
                 file: store.name.clone(),
                 detail: detail.clone(),
@@ -82,7 +86,7 @@ impl Finding {
                     _ => report,
                 }
             }
-            Self::Refused(report, _) => report.clone(),
+            Self::Refused(refusal) => refusal.0.clone(),
             Self::Unread(reason) => StoreReport::classified(&store.name, &Err(reason.clone())),
             Self::Empty => StoreReport::classified(&store.name, &Err("the file is empty".into())),
         }
@@ -255,7 +259,7 @@ pub(super) fn check_store(store: &StoreFile, format: Format, staging: &Staging) 
             check_unclean(store, staging)
         }),
         Format::Undeclared(reason) => Finding::Unread(reason),
-        Format::Damaged(detail) => Finding::Refused(
+        Format::Damaged(detail) => Finding::refusal(
             StoreReport::classified(&store.name, &Err(detail.clone())),
             AutoMigrationError::Damaged {
                 path: store.path.clone(),
@@ -270,14 +274,14 @@ fn check_declared(store: &StoreFile, format: OwnerStoreFormat, staging: &Staging
     let format = Ok(format);
     match &format {
         Ok(OwnerStoreFormat::Current(layout)) => check_current(store, *layout),
-        Ok(OwnerStoreFormat::NoUpgrade(predecessor)) => Finding::Refused(
+        Ok(OwnerStoreFormat::NoUpgrade(predecessor)) => Finding::refusal(
             StoreReport::classified(&store.name, &format),
             AutoMigrationError::TooOld {
                 file: store.name.clone(),
                 detail: format!("{}. {}", predecessor.label, predecessor.operator_step()),
             },
         ),
-        Ok(OwnerStoreFormat::Unknown(layout)) => Finding::Refused(
+        Ok(OwnerStoreFormat::Unknown(layout)) => Finding::refusal(
             StoreReport::classified(&store.name, &format),
             AutoMigrationError::TooNew {
                 file: store.name.clone(),
@@ -319,7 +323,7 @@ fn check_unclean(store: &StoreFile, staging: &Staging) -> Finding {
 }
 
 fn refused(store: &StoreFile, layout: OwnerLayout, problem: String) -> Finding {
-    Finding::Refused(
+    Finding::refusal(
         StoreReport::new(
             &store.name,
             Some(layout),

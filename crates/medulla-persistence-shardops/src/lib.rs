@@ -64,6 +64,14 @@ pub mod rebalance;
 #[cfg(feature = "redb")]
 pub mod backup;
 
+// The registered offline upgrade of one private store copy, shared by restore and `store-upgrade`.
+#[cfg(feature = "redb")]
+pub mod store_copy_upgrade;
+
+// One run of a restore, its marker, and what a run that was cut off leaves behind.
+#[cfg(feature = "redb")]
+pub mod restore_run;
+
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;
