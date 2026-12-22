@@ -23,7 +23,8 @@ use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::authority_guard::{
-    refuse_authority_forgery, refuse_forged_stamps, WriteCaller,
+    keep_stored_access, refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
+    WriteCaller,
 };
 use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_kernel::graph_delta::GraphRowDelta;
@@ -264,6 +265,7 @@ impl RowWriter<'_> {
                 .contains(node_id)
         };
         refuse_forged_stamps(method, rows, self.agent, self.tenant, false)?;
+        refuse_forged_schedule(method, rows, self.agent, self.tenant)?;
         refuse_authority_forgery(
             method,
             rows,
@@ -280,6 +282,11 @@ impl RowWriter<'_> {
     /// does for a missing row.
     pub fn with_readable_ends(&self, core: &GraphCore, method: Method) -> Result<Method, String> {
         let reader = RowReader::new(self, core);
+        let method = if reader.privileged {
+            method
+        } else {
+            self.with_stored_access(core, method)?
+        };
         let unseen = edge_ends(&reader, &method)?;
         let method = replace_ends(method, |id| {
             if unseen.contains(&id) {
@@ -302,6 +309,56 @@ impl RowWriter<'_> {
                 id
             }
         }))
+    }
+
+    /// `method` with the stored owner and visibility of every row of somebody else it writes
+    /// ([`keep_stored_access`]). The row rules judge the result against the rows as they stand at
+    /// the commit, so a key that changed since is refused.
+    fn with_stored_access(&self, core: &GraphCore, mut method: Method) -> Result<Method, String> {
+        let keep = |id: &str, row: &mut Row, replaces: bool| -> Result<bool, String> {
+            Ok(core
+                .stored(id)?
+                .is_some_and(|stored| keep_stored_access(&stored, row, self.agent, replaces)))
+        };
+        match &mut method {
+            Method::AddNode {
+                node_id,
+                properties_msgpack,
+            } => {
+                if let Some(mut row) = decode(properties_msgpack) {
+                    if keep(node_id, &mut row, true)? {
+                        *properties_msgpack = encode(row)?;
+                    }
+                }
+            }
+            Method::BatchUpdate { operations_msgpack } => {
+                let Ok(mut operations) = batch_operations(operations_msgpack) else {
+                    // The apply refuses a batch that does not decode.
+                    return Ok(method);
+                };
+                let mut changed = false;
+                for operation in &mut operations {
+                    let replaces = match operation.get("op").and_then(Value::as_str) {
+                        Some("add_node") => true,
+                        Some("upsert_node") => false,
+                        _ => continue,
+                    };
+                    let Some(id) = operation.get("id").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let id = id.to_owned();
+                    if let Some(Value::Object(row)) = operation.get_mut("properties") {
+                        changed |= keep(&id, row, replaces)?;
+                    }
+                }
+                if changed {
+                    *operations_msgpack =
+                        rmp_serde::to_vec_named(&operations).map_err(|error| error.to_string())?;
+                }
+            }
+            _ => {}
+        }
+        Ok(method)
     }
 
     /// The pending rows of `label` a claim of this writer passes over. `first` ends the search at

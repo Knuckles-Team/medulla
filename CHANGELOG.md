@@ -384,9 +384,10 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ## Upgrade note (3.3.6): stored rows and who reads them
 
-An upgrade changes no stored row, and nobody loses sight of one. The rows below were written by a
-3.3.5 server and read there, then read again after a 3.3.6 server opened the same store. The
-answers are the same in both.
+An upgrade changes no stored row. Who reads one stays the same too, with one exception: a row that
+is shared with named persons and states no visibility is read only by its owner and these persons,
+see the next section. The rows below were written by a 3.3.5 server and read there, then read again
+after a 3.3.6 server opened the same store. The answers are the same in both.
 
 | Written in 3.3.5 by | Writer reads it | Another member | Graph administrator | System |
 | --- | --- | --- | --- | --- |
@@ -465,6 +466,12 @@ a share gives no separate right to change. Only the owner removes a row or chang
 it. A private row, a row of another tenant and a row whose marking the caller does not hold
 answer every write as a missing row does. A claim passes over them, and a sweep leaves them as
 they are (MEDULLA-IDENTITY-R760.5).
+
+Every key that decides who reads a row belongs to its owner: `_owner_id`, `_owner`,
+`_shared_scope`, `_grants` and `_visibility`. A new row names its writer as the owner or nobody.
+When a second person writes a shared row whole or merges into it, the row keeps its owner and its
+visibility. A stored schedule is changed and removed by its owner only, by any method, and the
+agent and tenant it runs for are its writer's.
 
 A row that names no owner stays as it was: only the system identity reads and changes it, unless
 its own tags make it public. No stored row is changed by the upgrade. A broker message is
