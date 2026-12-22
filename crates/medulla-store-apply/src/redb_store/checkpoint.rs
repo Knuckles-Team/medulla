@@ -387,7 +387,7 @@ pub fn apply_checkpoint(
 /// unsealed path.
 struct RestoreTables<'m, 'g> {
     member: &'m medulla_transaction::AdmittedOwnerWrite<'g, medulla_storage::GraphShardOwner>,
-    rows: &'m [medulla_storage::TableRows],
+    rows: &'m [medulla_storage_recovery::tables::TableRows],
 }
 
 impl medulla_storage::GraphTableVisitor for RestoreTables<'_, '_> {
@@ -431,7 +431,7 @@ pub fn restore_graph_rows(
     graph: &str,
     nodes: &[(String, Vec<u8>)],
     edges: &[(String, String, Vec<u8>)],
-    tables: &[medulla_storage::TableRows],
+    tables: &[medulla_storage_recovery::tables::TableRows],
     graph_version: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {

@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::owner::graph_rows::TableRows;
+use crate::tables::TableRows;
 
 /// Rows of one page.
 pub const BATCH_ROWS: usize = 1_000;

@@ -308,8 +308,8 @@ impl ObjectArchive {
                     })
                 }
             };
-            let segment: crate::recovery::archiver::ArchiveSegment = rmp_serde::from_slice(&bytes)
-                .map_err(|e| ArchiveRefusal::Remote {
+            let segment: ArchiveSegment =
+                rmp_serde::from_slice(&bytes).map_err(|e| ArchiveRefusal::Remote {
                     detail: format!("archive segment decode: {e}"),
                 })?;
             scopes.push(segment.scope_key);
@@ -357,4 +357,31 @@ impl ObjectArchive {
         }
         Ok(plain)
     }
+}
+
+/// The three `archive.*` knobs of one archiver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArchivePolicy {
+    /// Upper bound on one encoded segment; a record is never split, so one
+    /// record larger than this forms its own segment.
+    pub segment_bytes: u64,
+    /// Segment retention in seconds (`MEDULLA-ENGINE-PARITY-R016.4`).
+    pub retain_s: u64,
+    /// Seconds between archive passes.
+    pub interval_s: u64,
+}
+
+/// One archive segment: the stored ledger bytes of consecutive committed
+/// records of one scope, exactly as the `ledger_batches` table holds them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveSegment {
+    pub scope_key: String,
+    pub records: Vec<serde_bytes::ByteBuf>,
+}
+
+/// What one archive pass wrote.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArchivePassReport {
+    pub segments_written: u64,
+    pub records_archived: u64,
 }

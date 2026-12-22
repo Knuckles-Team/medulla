@@ -613,7 +613,7 @@ pub fn read_graph_dump_page(
 pub fn read_graph_table_rows(
     shard: &Shard,
     graph: &str,
-) -> Result<Vec<medulla_storage::TableRows>, String> {
+) -> Result<Vec<medulla_storage_recovery::tables::TableRows>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     medulla_storage::export_graph_table_rows(&read)

@@ -5,7 +5,7 @@
 
 #![cfg(feature = "object-archive")]
 
-use medulla_storage::object::archive::{ArchiveRefusal, ObjectArchive};
+use medulla_storage_recovery::object::archive::{ArchiveRefusal, ObjectArchive};
 use object_store::memory::InMemory;
 use object_store::{ObjectStore, ObjectStoreExt};
 use std::sync::Arc;

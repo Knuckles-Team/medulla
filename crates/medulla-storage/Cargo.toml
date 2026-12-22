@@ -52,10 +52,6 @@ test-support = []
 rustix = { version = "1.1.5", features = ["fs", "process"] }
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
-[[test]]
-name = "integration"
-path = "tests/integration.rs"
-
 [dev-dependencies]
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

@@ -11,13 +11,13 @@
 //! tenant scope the file has served, with its high mark seeded from the old
 //! counter so the next insert continues above the old high mark.
 
-use super::super::offline_upgrade::problems::Problems;
 use super::super::registry::{
     SERIAL_SEQUENCE_CACHE, SERIAL_SEQUENCE_INCREMENT, SERIAL_SEQUENCE_START,
     SQL_BOOTSTRAP_RESOURCE, SQL_CATALOG, SQL_SEQ, SQL_SEQUENCES,
 };
 use crate::physical::binding::decode_binding;
 use medulla_mutation_types::mutation_scope::MutationScope;
+use medulla_storage_recovery::row_upgrade::problems::Problems;
 use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_storage_schema::sql_names::{sequence_row_key, serial_sequence_name};
 use redb::{ReadableTable, WriteTransaction};

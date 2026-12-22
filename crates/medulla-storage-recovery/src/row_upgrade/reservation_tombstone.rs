@@ -21,9 +21,9 @@
 //! → `offline_upgrade` for the predecessor → `commit_upgrade` → `reservation_tombstone::convert`.
 
 use super::stored_rows::{check_rows, rewrite_rows, RowConversion};
-use crate::owner::graph_shard::RESOURCE_RESERVATIONS;
+use crate::physical::integrity::StoredRowCipher;
+use crate::shard_tables::RESOURCE_RESERVATIONS;
 use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 use redb::{ReadTransaction, WriteTransaction};
 use serde::Deserialize;
 use serde_json::Value;
@@ -82,7 +82,7 @@ const CONVERSION: RowConversion = RowConversion {
 
 /// Rewrite every row of `resource_reservations` in the current shape. Any row that disagrees or
 /// cannot be read fails the call, and the caller's transaction is not committed.
-pub(crate) fn convert(
+pub fn convert(
     write: &WriteTransaction,
     cipher: Option<&dyn StoredRowCipher>,
 ) -> Result<(), String> {
@@ -90,9 +90,6 @@ pub(crate) fn convert(
 }
 
 /// The refusal [`convert`] would give, read from the scratch copy of an inspection.
-pub(crate) fn check(
-    read: &ReadTransaction,
-    cipher: Option<&dyn StoredRowCipher>,
-) -> Result<(), String> {
+pub fn check(read: &ReadTransaction, cipher: Option<&dyn StoredRowCipher>) -> Result<(), String> {
     check_rows(read, &CONVERSION, cipher)
 }

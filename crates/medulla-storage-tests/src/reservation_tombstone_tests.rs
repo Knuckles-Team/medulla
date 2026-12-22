@@ -1,4 +1,3 @@
-use medulla_storage::owner::graph_shard::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL;
 use medulla_storage::owner::offline_upgrade::{
@@ -6,6 +5,7 @@ use medulla_storage::owner::offline_upgrade::{
 };
 use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use medulla_storage_recovery::shard_tables::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use redb::{ReadableDatabase, ReadableTable};
 use serde_json::json;
 use serde_json::Value;
