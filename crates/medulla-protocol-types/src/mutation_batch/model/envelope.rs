@@ -534,7 +534,7 @@ pub fn canonical_method_bytes_for_test(
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     let tree = medulla_types_contract::contract::canonical_value_of(method)?;
     Ok((
-        super::canonical_msgpack::canonical_msgpack(method)?,
+        super::canonical_msgpack(method)?,
         rmp_serde::to_vec_named(&tree).map_err(|error| error.to_string())?,
     ))
 }
@@ -716,7 +716,7 @@ fn digest_operations(
                 // A method embeds `serde_json::Value` fields. The canonical form sorts them
                 // itself, whatever the build, so a retry whose client wrote nested keys in
                 // another order is a replay, not a conflict.
-                super::canonical_msgpack::canonical_msgpack(normalized.as_ref())?
+                super::canonical_msgpack(normalized.as_ref())?
             }
             OperationByteForm::DirectMsgpack => {
                 rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?

@@ -4,7 +4,11 @@
 //! outbox bytes even when either `redb` or `server` is compiled alone. Keep
 //! this pure module above both feature-gated owners.
 
-use crate::mutation_batch::MutationOperation;
+use std::borrow::Cow;
+
+use crate::mutation_batch::{canonical_msgpack, without_node_transaction_time, MutationOperation};
+use crate::protocol::Method;
+use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use sha2::{Digest, Sha256};
 
 /// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value
@@ -15,20 +19,26 @@ use sha2::{Digest, Sha256};
 /// the notice rides the batch's payload digest, so it is the same on every attempt, and a
 /// consumer that checks it against the committed operations finds the same bytes.
 pub fn canonical_operations_bytes(operations: &[MutationOperation]) -> Result<Vec<u8>, String> {
+    /// A [`MutationOperation`] whose method is borrowed where nothing is left out.
+    #[derive(serde::Serialize)]
+    struct Operation<'a> {
+        ordinal: u32,
+        surface: &'a MutationSurface,
+        domain: &'a DurabilityDomain,
+        method: Cow<'a, Method>,
+    }
     let content = operations
         .iter()
         .map(|operation| {
-            Ok(MutationOperation {
+            Ok(Operation {
                 ordinal: operation.ordinal,
-                surface: operation.surface,
-                domain: operation.domain,
-                method: crate::mutation_batch::without_node_transaction_time(&operation.method)?
-                    .into_owned(),
+                surface: &operation.surface,
+                domain: &operation.domain,
+                method: without_node_transaction_time(&operation.method)?,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let value = medulla_types_contract::contract::canonical_value_of(&content)?;
-    rmp_serde::to_vec_named(&value).map_err(|error| error.to_string())
+    canonical_msgpack(&content)
 }
 
 /// Encode the ordinary digest-only projection notice.
@@ -93,6 +103,13 @@ mod tests {
         let retry = write(serde_json::json!({"type": "Doc", "tx_from": 2}));
         let other = write(serde_json::json!({"type": "Note", "tx_from": 1}));
         let bytes = |operations: &[MutationOperation]| canonical_operations_bytes(operations);
+        let plain = write(serde_json::json!({"type": "Doc"}));
+        let tree = medulla_types_contract::contract::canonical_value_of(&plain).unwrap();
+        assert_eq!(
+            bytes(&first).unwrap(),
+            rmp_serde::to_vec_named(&tree).unwrap(),
+            "a store holds notices with a digest over this form"
+        );
         assert_eq!(bytes(&first).unwrap(), bytes(&retry).unwrap());
         assert_ne!(bytes(&first).unwrap(), bytes(&other).unwrap());
     }
