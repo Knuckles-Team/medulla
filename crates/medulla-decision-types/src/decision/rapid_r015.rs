@@ -78,14 +78,6 @@ impl StatisticalHeadKind {
         }
     }
 
-    /// The production `HeadKind` this closed name corresponds to.
-    pub fn to_head_kind(self) -> HeadKind {
-        match self {
-            Self::WeightedFeatures => HeadKind::WeightedFeatures,
-            Self::ListwiseLogistic => HeadKind::ListwiseLogistic,
-        }
-    }
-
     /// Whether `kind` is one of this closed set's two members -- the
     /// ladder's head registry routed through the same name space
     /// [`Self::parse`] validates, rather than compared ad hoc. The resident
@@ -148,10 +140,6 @@ mod tests {
         assert_eq!(
             StatisticalHeadKind::from_head_kind(HeadKind::OptionAttention),
             None
-        );
-        assert_eq!(
-            StatisticalHeadKind::WeightedFeatures.to_head_kind(),
-            HeadKind::WeightedFeatures
         );
     }
 }
