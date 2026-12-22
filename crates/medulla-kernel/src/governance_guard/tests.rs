@@ -1,4 +1,5 @@
 use super::*;
+use medulla_mutation_types::governance_record::GOVERNANCE_RECORD_KINDS;
 
 fn msgpack(value: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&value).unwrap()
@@ -51,7 +52,7 @@ fn refused(method: &Method, kind: &str) {
 // spec: MEDULLA-IDENTITY-R760.8
 #[test]
 fn a_create_of_each_governance_kind_is_refused_by_label_and_by_id() {
-    for (label, id) in [
+    let kinds = [
         ("ApprovalReceipt", "approval-receipt:t:x"),
         ("OrderConfirmation", "order-confirmation:t:x"),
         ("ApprovalReauth", "approval-reauth:t:x"),
@@ -61,9 +62,16 @@ fn a_create_of_each_governance_kind_is_refused_by_label_and_by_id() {
         ("PlaybookRun", "playbook-run:t:p:r"),
         ("FleetServerRegistration", "fleet-server:t:x"),
         ("FleetServerRegistrationEvent", "fleet-server-event:t:x"),
+        ("WalletEffectReservation", "wallet-effect:t:x"),
         // This kind has no reserved id; its label alone names it.
         ("governance_rule", ""),
-    ] {
+    ];
+    // Every kind of the list is tried, one added later as well.
+    assert!(kinds
+        .iter()
+        .map(|(label, _)| *label)
+        .eq(GOVERNANCE_RECORD_KINDS.iter().map(|kind| kind.label)));
+    for (label, id) in kinds {
         // By label on an innocent id, and by id under an innocent label.
         refused(&add("innocent", serde_json::json!({"type": label})), label);
         refused(
