@@ -570,3 +570,4 @@ Crate split: the generated-contract machinery goes first. Then each subsystem mo
 ### Withdrawn verification evidence
 
 - `MEDULLA-CONTRACT-R080.3`: The lease that keeps a reused chunk during a sweep is planned for 3.3.7; acceptance stays open.
+- `MEDULLA-CONTRACT-R089`: The inventory check of ignored tests and its scheduled lanes are planned for 3.3.7; acceptance stays open.
