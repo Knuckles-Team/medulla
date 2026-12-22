@@ -847,7 +847,7 @@ mod universal_row_read_tests {
     }
 
     /// The equivalence oracle for the `HasNode`/`HasNodesBatch` point-lookup fast
-    /// path (`GraphReadAuthority::node_visible`).
+    /// path (`GraphReadAuthority::row_exists`).
     ///
     /// That fast path exists so a boolean membership question stops paying for a
     /// whole `O(V log V + E log E + V*d)` projection. The ONLY thing that makes it
@@ -881,10 +881,10 @@ mod universal_row_read_tests {
                 "does-not-exist",
             ] {
                 assert_eq!(
-                    authority.node_visible(&core, node_id),
+                    authority.row_exists(&core, node_id),
                     projected.has_node(node_id),
                     "point-lookup fast path disagreed with the projection for \
-                     actor={agent_id} node={node_id}: node_visible() is the \
+                     actor={agent_id} node={node_id}: row_exists() is the \
                      short-circuit `HasNode`/`HasNodesBatch` take instead of \
                      building a filtered core, so any disagreement is an RLS \
                      divergence between the two read paths"

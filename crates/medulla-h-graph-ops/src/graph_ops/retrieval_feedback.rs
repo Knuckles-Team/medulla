@@ -62,7 +62,14 @@ pub async fn handle_record(
     let mut readable = ctx.core.analysis_snapshot();
     ctx.isolation
         .filter_view(ctx.caller.unwrap_or(principal), &mut readable);
-    if !readable.node_map.contains_key(document_ref.as_str()) {
+    // The feedback of a document is about its content: one whose content is withheld answers as an
+    // absent one (MEDULLA-IDENTITY-R944).
+    let readable_document = readable.node_map.contains_key(document_ref.as_str())
+        && !readable
+            .node_properties
+            .get(document_ref.as_str())
+            .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob));
+    if !readable_document {
         return Some(Response::err(
             ctx.req_id,
             format!(

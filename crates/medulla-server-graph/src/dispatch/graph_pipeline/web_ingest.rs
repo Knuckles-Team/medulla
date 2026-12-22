@@ -152,7 +152,7 @@ fn slice_ontology(
 fn visible_node(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
     ctx.read_authority
         .as_ref()
-        .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
+        .is_none_or(|authority| authority.row_readable(ctx.core, node_id))
 }
 
 #[cfg(not(all(feature = "query", feature = "decide", feature = "blob")))]
@@ -170,7 +170,7 @@ fn slice_ontology(
 fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
     ctx.read_authority
         .as_ref()
-        .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
+        .is_none_or(|authority| authority.row_readable(ctx.core, node_id))
 }
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]

@@ -706,6 +706,8 @@ pub(crate) async fn handle_context_compile(
             ctx.caller,
             #[cfg(feature = "security")]
             ctx.rls,
+            #[cfg(feature = "security")]
+            ctx.read_authority,
         ),
         None,
     ));

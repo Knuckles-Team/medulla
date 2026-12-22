@@ -24,7 +24,7 @@ const LABELS: EnvelopeLabels = EnvelopeLabels {
 fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
     ctx.read_authority
         .as_ref()
-        .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
+        .is_none_or(|authority| authority.row_readable(ctx.core, node_id))
 }
 
 fn held(ctx: &GraphOpRouting<'_>, node_id: &str) -> Option<serde_json::Value> {

@@ -277,7 +277,7 @@ pub(super) async fn handle_sparql(
     let hash = sparql_cache_hash(
         &cache_key,
         #[cfg(feature = "security")]
-        &read_view_key(rls, authority, caller),
+        &authority.map_or_else(|| rls.read_key(caller), |a| a.answer_cache_key()),
     );
     // MEDULLA-FEDERATED-QUERY-R706.12: a request under shape policies is evaluated, so its
     // record is owed and its answer is never cached or served from the cache.
@@ -670,10 +670,7 @@ pub(super) fn rls_filter(
     caller: &str,
     view: &mut GraphView,
 ) {
-    match authority {
-        Some(authority) => authority.filter_view(view),
-        None => rls.filter_view(caller, view),
-    }
+    medulla_server_api_knob_config::row_sight::narrow_view(authority, rls, caller, view);
 }
 
 /// The filtered-view cache key: actor with its rights plus tenant scope, so two tenants never

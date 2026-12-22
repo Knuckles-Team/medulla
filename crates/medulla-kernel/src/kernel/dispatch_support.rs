@@ -27,6 +27,34 @@ tokio::task_local! {
     static RECORD_WRITES: RecordWrites;
 }
 
+/// Work of the engine that writes a row whose markings its caller lacks. It is always named: a
+/// write outside such a scope is judged by the markings the request holds
+/// (MEDULLA-IDENTITY-R944).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkedRowWork {
+    /// A promoted classification claim adds its markings to its asset.
+    ClaimStamp,
+    /// The synchronization of a source writes the records it owns.
+    SourceSync,
+}
+
+tokio::task_local! {
+    static MARKED_ROW_WORK: MarkedRowWork;
+}
+
+/// Run `future` as the named `work` on marked rows.
+pub async fn with_marked_row_work<F: std::future::Future>(
+    work: MarkedRowWork,
+    future: F,
+) -> F::Output {
+    MARKED_ROW_WORK.scope(work, future).await
+}
+
+/// The named work on marked rows the current task runs, if any.
+pub fn marked_row_work() -> Option<MarkedRowWork> {
+    MARKED_ROW_WORK.try_with(|work| *work).ok()
+}
+
 /// Serve `future` for a writer that may, or may not, write governance records
 /// (MEDULLA-IDENTITY-R760.8). The dispatcher sets it once from the verified identity of the
 /// request, and the replicated apply sets it from the entry the leader judged.

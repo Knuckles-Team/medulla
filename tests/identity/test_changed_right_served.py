@@ -185,6 +185,7 @@ async def test_a_changed_right_acts_on_the_next_read(
 @pytest.mark.spec("MEDULLA-IDENTITY-R943")
 @pytest.mark.asyncio
 async def test_a_grant_on_the_graph_taken_away_refuses_the_next_read() -> None:
+    """The person keeps the role by its name, and the role loses its grant."""
     word = f"w{uuid.uuid4().hex}"
     node, person, role = f"right-{word}", f"usr:right-{word}", f"suite:right-{word}"
     graph = {"Graph": "__commons__"}
@@ -274,29 +275,45 @@ async def test_a_tenant_that_stops_sharing_is_not_read_from_a_kept_answer() -> N
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R943")
+@pytest.mark.parametrize("way", ["uql", "unified", "cypher", "graphql"])
 @pytest.mark.asyncio
-async def test_a_marking_that_is_not_held_any_more_hides_the_row() -> None:
+async def test_a_marking_that_is_not_held_any_more_hides_the_row(way: str) -> None:
+    """The answer kept for the request with the marking is not given to the other."""
     word = f"w{uuid.uuid4().hex}"
     node, person = f"right-{word}", f"usr:right-{word}"
     register_commons_agents(person)
     system = _system()
     held = await _connect(person, scopes=["*", "marking:right-secret"])
     lost = await _connect(person)
-    query = f"MATCH (:RightNote) WHERE word = '{word}'"
+    ways: dict[str, Callable[[MedullaClient], Awaitable[Any]]] = {
+        "uql": lambda client: client.query.uql(f"MATCH (:Right_{word})"),
+        "unified": lambda client: client.query.unified(
+            [{"Scan": {"label": f"Right_{word}"}}]
+        ),
+        "cypher": lambda client: client.query.cypher_read(
+            f"MATCH (n) WHERE n.word = '{word}' RETURN n.id AS id"
+        ),
+        "graphql": lambda client: client.query.graphql(f"{{ Right_{word} {{ id }} }}"),
+    }
+    read = ways[way]
     try:
         system.nodes.add(
             node,
             {
-                "type": "RightNote",
+                "type": f"Right_{word}",
                 "word": word,
                 "_owner_id": "usr:elsewhere",
                 "_shared_scope": "org",
                 "_markings": ["right-secret"],
             },
         )
-        assert node in str(await held.query.uql(query))
-        assert node not in str(await lost.query.uql(query))
-        assert node in str(await held.query.uql(query))
+        assert node in str(await read(held))
+        try:
+            answer = str(await read(lost))
+        except EngineResponseError as refused:
+            answer = str(refused)
+        assert node not in answer
+        assert node in str(await read(held))
     finally:
         await held.close()
         await lost.close()

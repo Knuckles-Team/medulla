@@ -386,6 +386,8 @@ pub async fn serve(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
     let snap = match scope.narrow(req_id, version, snap, &["spec_report".to_string()]) {

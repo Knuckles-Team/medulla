@@ -23,7 +23,7 @@ GRAPH = "__commons__"
 MARKING = "row-sight"
 VECTOR = [0.25, 0.5, 0.75, 1.0]
 #: The rows by kind: whose they are, and how they are shared.
-KINDS = ("own", "private", "shared", "marked", "foreign")
+KINDS = ("own", "private", "shared", "marked", "sourced", "foreign")
 
 
 def _connect(context: dict[str, object]) -> SyncMedullaClient:
@@ -70,7 +70,8 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
     """Write the rows, and remove them afterwards."""
     word = f"w{uuid.uuid4().hex}"
     author, reader = f"usr:a-{word}", f"usr:r-{word}"
-    system = _connect(request_context())
+    # The engine's own identity needs the marking like everybody else, to clean up.
+    system = _connect(request_context(scopes=["*", f"marking:{MARKING}"]))
     clients = [system]
     ids: dict[str, str] = {}
     try:
@@ -92,6 +93,15 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
             "marked": (
                 setup.author,
                 {"_shared_scope": "org", "_markings": [MARKING]},
+            ),
+            # Shared by its own keys, and closed to everybody by its source.
+            "sourced": (
+                setup.author,
+                {
+                    "_shared_scope": "org",
+                    "source_access_public": False,
+                    "source_access_read_roles": [f"nobody-{word}"],
+                },
             ),
             "foreign": (
                 system,

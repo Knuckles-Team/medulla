@@ -29,15 +29,7 @@ use {
 
 use crate::carrier::GraphReadAuthority;
 
-/// The node key that holds the markings a promoted classification claim stamped
-/// (MEDULLA-TYPED-PACKS-R652.3). The one definition; the claim handler writes it.
-pub const MARKINGS_KEY: &str = "_markings";
-/// The property a redacted node keeps in place of its stored properties.
-pub const REDACTED_KEY: &str = "_redacted";
-/// The scope prefix that grants one marking to a caller: a scope `marking:<name>`
-/// grants the marking `<name>`. A wildcard scope grants none, so a marking is
-/// always an explicit grant.
-pub const MARKING_SCOPE_PREFIX: &str = "marking:";
+pub use medulla_graph_core::rls::{MARKINGS_KEY, MARKING_SCOPE_PREFIX, REDACTED_KEY};
 
 /// The label of a principal-owned knowledge unit node.
 pub const KNOWLEDGE_UNIT_LABEL: &str = "KnowledgeUnit";
@@ -194,20 +186,15 @@ impl ReadCaller {
     }
 }
 
-/// The node ids whose stamped `_markings` the caller does not hold
-/// (MEDULLA-TYPED-PACKS-R652.6). A marked node the caller lacks clearance for is
-/// redacted, not refused: it stays in the view as an id with no properties.
+/// The rows whose markings the caller does not hold (MEDULLA-IDENTITY-R944). Such a row is
+/// redacted, not refused: it stays in the view as an id with the names of what is missing.
 fn redacted_nodes(view: &GraphView, caller: &ReadCaller) -> Vec<String> {
-    nodes_with(view, MARKINGS_KEY.as_bytes())
-        .filter_map(|(id, map)| {
-            let markings: Vec<String> = map
-                .get(MARKINGS_KEY)?
-                .as_array()?
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect();
-            (!markings.is_empty() && !caller.holds_all(&markings)).then(|| id.clone())
+    view.node_properties
+        .iter()
+        .filter(|(_, blob)| {
+            crate::row_sight::withheld_by_markings(blob, &caller.held_markings).is_some()
         })
+        .map(|(id, _)| id.clone())
         .collect()
 }
 
@@ -443,17 +430,7 @@ pub fn scope_view(
     narrowed
         .edge_properties
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
-    if !redacted.is_empty() {
-        let placeholder = Arc::new(
-            rmp_serde::to_vec_named(&serde_json::json!({ (REDACTED_KEY): true }))
-                .unwrap_or_default(),
-        );
-        for id in &redacted {
-            narrowed
-                .node_properties
-                .insert(id.clone(), Arc::clone(&placeholder));
-        }
-    }
+    crate::row_sight::withhold_marked_rows(&mut narrowed, &caller.held_markings);
     Ok(ScopedView {
         view: Arc::new(narrowed),
         hidden_count: hidden_units,

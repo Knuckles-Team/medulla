@@ -1141,6 +1141,8 @@ impl QueryHandlerCtx<'_> {
                     self.caller,
                     #[cfg(feature = "security")]
                     self.rls,
+                    #[cfg(feature = "security")]
+                    self.read_authority,
                 );
                 let reader = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
                     self.read_authority,

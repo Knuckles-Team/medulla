@@ -699,8 +699,9 @@ async fn run_transaction_statement(
     let owner = context.owner.clone();
     let result = tokio::task::spawn_blocking(move || {
         // A statement that writes matches the rows its caller may read, as one that reads does.
-        let caller = StatementCaller::of(Some(&read_authority), &graph, owner.as_deref())?;
         let complete = Arc::new(GraphCore::from_snapshot(snapshot, version)?);
+        let caller =
+            StatementCaller::of(Some(&read_authority), &complete, &graph, owner.as_deref())?;
         let staged = seen_rows(caller, &complete)?;
         for write in prior {
             medulla_cypher::cypher::exec_cypher_write_params(&staged, &write.query, &write.params)?;

@@ -715,7 +715,12 @@ async fn run_nl_query(
     #[cfg_attr(not(feature = "security"), allow(unused_mut))]
     let mut snap = core.analysis_snapshot();
     #[cfg(feature = "security")]
-    ctx.rls.filter_view(ctx.caller, &mut snap);
+    medulla_server_api_knob_config::row_sight::narrow_view(
+        ctx.read_authority,
+        ctx.rls,
+        ctx.caller,
+        &mut snap,
+    );
     #[cfg(feature = "federation")]
     let foreign_sources = nl_foreign_sources(ctx.state, ctx.read_authority).await;
     #[cfg(not(feature = "federation"))]
