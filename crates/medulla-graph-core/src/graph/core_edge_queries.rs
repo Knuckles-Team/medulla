@@ -263,6 +263,17 @@ impl GraphCore {
             .unwrap_or_default()
     }
 
+    /// Whether an edge from `source_id` to `target_id` stores the relationship `name`.
+    pub fn holds_relationship(&self, source_id: &str, target_id: &str, name: &str) -> bool {
+        self.edge_properties
+            .get(&(source_id.to_string(), target_id.to_string()))
+            .is_some_and(|held| {
+                held.iter().any(|blob| {
+                    medulla_types::msgpack::decode_edge_relationship(blob).as_deref() == Some(name)
+                })
+            })
+    }
+
     pub fn edge_count(&self) -> usize {
         // Topology and edge-property rows are updated in the same GraphTxn. The
         // StableGraph maintains its cardinality, so this is O(1) instead of walking

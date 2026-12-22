@@ -196,3 +196,40 @@ async def test_a_dataset_write_runs_the_catalog_guards_on_every_graph() -> None:
     finally:
         await in_b.close()
         await client.close()
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.3")
+@pytest.mark.asyncio
+async def test_a_loaded_graph_is_a_set() -> None:
+    """A repeated load changes nothing, a graph named twice answers once, and a
+    deleted relation is gone."""
+    graph = f"{EX}g/{uuid.uuid4().hex[:8]}/set"
+    # A body repeats a triple, and the whole body is sent twice.
+    line = f"<{EX}a> <{EX}p> <{EX}b> .\n"
+    body = line + line + f'<{EX}a> <{EX}q> <{EX}b> .\n<{EX}a> <{EX}l> "x" .\n'
+    everything = "SELECT ?s ?p ?o WHERE { ?s ?p ?o }"
+    counted = f"SELECT (COUNT(*) AS ?n) WHERE {{ <{EX}a> ?p ?o }}"
+
+    client = await _connect(graph)
+    try:
+        await client.tenants.create(graph)
+        await client.rdf.icv_configure(SHAPES)
+        await client.rdf.add_triples(ntriples=body)
+        first = await client.rdf.sparql(everything)
+        assert await client.edges.count() == 2
+        await client.rdf.add_triples(ntriples=body)
+        assert await client.edges.count() == 2
+        again = await client.rdf.sparql(everything)
+        assert sorted(map(str, again.rows)) == sorted(map(str, first.rows))
+        for uris in (None, [graph]):
+            answer = await client.rdf.sparql(
+                counted, graph=graph if uris else None, default_graph_uris=uris
+            )
+            assert solution_values(answer) == [{"n": "3"}]
+
+        delete = f"DELETE DATA {{ {line} }}"
+        await client.apply_mutation("sparql_http_update_v1", delete)
+        assert await client.edges.count() == 1
+        assert solution_values(await client.rdf.sparql(counted)) == [{"n": "2"}]
+    finally:
+        await client.close()
