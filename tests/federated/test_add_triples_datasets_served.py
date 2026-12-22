@@ -131,6 +131,7 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
 CATALOG = "https://knuckles-team.github.io/ontology/catalog#"
 CONNECTOR_PACK = "https://knuckles-team.github.io/ontology/connector-pack#"
 SKOS = "http://www.w3.org/2004/02/skos/core#"
+XSD = "http://www.w3.org/2001/XMLSchema#"
 
 
 def _article(version: int) -> str:
@@ -148,8 +149,9 @@ def _article(version: int) -> str:
         f'  <{CONNECTOR_PACK}digest> "{"ab" * 32}" ;\n'
         f'  <{CATALOG}flag> "owner_missing" ; <{SKOS}prefLabel> "invoices" .\n'
         f"<{domain}> a <{CATALOG}BusinessDomain> .\n"
-        f"<{article}> a <{CATALOG}Article> ;\n"
-        f'  <{CATALOG}author> "usr:writer" ; <{CATALOG}articleVersion> {version} ;\n'
+        f"<{article}> a <{CATALOG}ArticleAsset> ;\n"
+        f'  <{CATALOG}author> "usr:writer" ;\n'
+        f'  <{CATALOG}articleVersion> "{version}"^^<{XSD}nonNegativeInteger> ;\n'
         f'  <{CATALOG}articleStatus> "draft" ;\n'
         f"  <{CATALOG}aboutAsset> <{asset}> ; <{CATALOG}inBusinessDomain> <{domain}> ."
     )

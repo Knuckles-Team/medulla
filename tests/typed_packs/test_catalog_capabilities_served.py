@@ -751,7 +751,7 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
             f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
             # An article id is no minted asset IRI, so the writer states its ownership.
             '  cat:flag "owner_missing" ;\n'
-            f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
+            f'  cat:author "usr:writer" ; cat:articleVersion "{version}"^^<http://www.w3.org/2001/XMLSchema#nonNegativeInteger> ;\n'
             f'  cat:articleStatus "{status}" ;\n'
             f"  cat:aboutAsset <{asset}> ; cat:inBusinessDomain <{domain}> .\n"
         )

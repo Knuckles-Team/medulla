@@ -227,6 +227,16 @@ pub(super) fn materialize_parent_asset_types(triples: &mut Vec<oxrdf::Triple>) {
     }
 }
 
+/// The version a stored property cell holds. A literal that is not an `xsd:integer` or a
+/// string, such as the `xsd:nonNegativeInteger` the article shape requires, is stored as a
+/// typed cell whose `value` is its lexical form.
+fn stored_version(cell: &serde_json::Value) -> Option<u64> {
+    let value = cell.get("value").unwrap_or(cell);
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+}
+
 /// Refuse an article write that lowers the stored `cat:articleVersion`, or that creates an
 /// article in any status but `draft` (MEDULLA-TYPED-PACKS-R108.13). The refusal leads with
 /// `ARTICLE_VERSION_INVALID`; a refused batch commits nothing.
@@ -268,10 +278,7 @@ pub(super) fn guard_article_versions(
                 let held = node
                     .get(&version_key)
                     .or_else(|| node.get("articleVersion"))
-                    .and_then(|v| {
-                        v.as_u64()
-                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                    });
+                    .and_then(stored_version);
                 if let (Some(incoming), Some(held)) = (incoming, held) {
                     if incoming < held {
                         return Err(refuse(format!(
@@ -554,6 +561,25 @@ mod tests {
         guard_catalog_write(&mut ownerless, None)
             .expect("an ownerless node is flagged, not refused");
         assert_eq!(ownerless.len(), before + 1);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R108.13
+    #[test]
+    fn a_lower_article_version_is_refused_against_the_stored_typed_cell() {
+        let xsd = "http://www.w3.org/2001/XMLSchema#nonNegativeInteger";
+        let article = |version: u32| {
+            parse(&format!(
+                "@prefix cat: <{CAT}> .\n<article:a> a cat:ArticleAsset ; \
+                 cat:articleStatus \"draft\" ; cat:articleVersion \"{version}\"^^<{xsd}> .\n"
+            ))
+        };
+        let core = medulla_graph_core::graph::GraphCore::new();
+        guard_article_versions(&article(2), &core).expect("a new draft is admitted");
+        let mut iris = medulla_rdf::mapping::IriStore::default();
+        medulla_rdf::mapping::load_triples(&core, &mut iris, "g", article(2)).expect("loads");
+        let refusal = guard_article_versions(&article(1), &core).unwrap_err();
+        assert!(refusal.starts_with("ARTICLE_VERSION_INVALID"), "{refusal}");
+        guard_article_versions(&article(3), &core).expect("a higher version passes the guard");
     }
 
     // spec: MEDULLA-TYPED-PACKS-R805.3
