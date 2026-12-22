@@ -365,6 +365,17 @@ pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGua
     }
 }
 
+/// One lane for each native write counter of a tenant (MEDULLA-DURABLE-KERNEL-R925). A blob
+/// or KV write reads the version of its counter and commits later; the writer holds this lane
+/// across both, so two writes of one tenant do not refuse each other with `WRITE_CONFLICT`.
+///
+/// Its stripes are apart from those of [`lock_graph`], so a holder of a graph lane can take it.
+/// It is the inner lock of the two: its holder takes no further lock of either table.
+pub async fn lock_native_writes(domain: &str, tenant: &str) -> OwnedMutexGuard<()> {
+    static LOCKS: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
+    striped_lock(&LOCKS, &format!("{domain}\u{1f}{tenant}")).await
+}
+
 /// The guard of [`lock_graph`]: it dereferences to the stripe's mutex guard and clears the
 /// lock site's holder when dropped.
 pub type GraphLockGuard = medulla_observe::registry::locks::Held<OwnedMutexGuard<()>>;
