@@ -161,10 +161,27 @@ pub async fn archive_bounds(
 /// Apply the archived records of every scope, in order, to the restored
 /// directory `persist_dir` up to `target`. Records the restored ledger already holds
 /// (by batch id) are skipped, a scope stops at its first record past the target, and
-/// each kept record is committed through the live commit path.
+/// each kept record is committed through the live commit path. It returns only when the store is
+/// closed, so the caller can open it at once; a store that did not close is an error.
 pub async fn replay_archive(
     persist_dir: &Path,
     shards: usize,
+    archive: &ObjectArchive,
+    tenant: &str,
+    target: &ReplayTarget,
+) -> Result<ReplayReport, String> {
+    let backend =
+        RedbBackend::open_with_shards(persist_dir.to_string_lossy().into_owned(), 1024, shards)?;
+    let replayed = replay_into(&backend, archive, tenant, target).await;
+    let closed = backend.close();
+    let report = replayed?;
+    closed?;
+    Ok(report)
+}
+
+/// Apply the archived records of every scope to the open `backend`.
+async fn replay_into(
+    backend: &RedbBackend,
     archive: &ObjectArchive,
     tenant: &str,
     target: &ReplayTarget,
@@ -173,8 +190,6 @@ pub async fn replay_archive(
         ReplayTarget::Time(time) => Some(rfc3339_to_ms(time)?),
         ReplayTarget::Sequence(_) => None,
     };
-    let backend =
-        RedbBackend::open_with_shards(persist_dir.to_string_lossy().into_owned(), 1024, shards)?;
     let restored = backend.last_committed_sequences()?;
     let mut report = ReplayReport::default();
     let scopes = archive
@@ -226,7 +241,7 @@ pub async fn replay_archive(
                 // looked up.
                 if restored_end.is_some_and(|end| seq <= end)
                     && PersistenceBackend::read_mutation_batch(
-                        &backend,
+                        backend,
                         graph.as_str(),
                         &record.batch.batch_id,
                     )

@@ -96,11 +96,8 @@ pub struct ChangeEnvelopesPayload {
     pub(crate) write_count: Option<medulla_store::redb_store::write_ledger::WriteCount>,
 }
 
-/// How long a shard writer may take to tear down after acknowledging
-/// `Cmd::Shutdown` before shutdown stops waiting on it and says so. Teardown
-/// after the ack is a redb close, not data work, so this is short.
-pub(super) const SHARD_WRITER_JOIN_TIMEOUT: std::time::Duration =
-    std::time::Duration::from_secs(60);
+/// How often a stop that waits for a shard writer says so in the log.
+pub(super) const SHARD_CLOSE_PROGRESS: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// A bounded page request over one graph's durable rows — every
 /// [`Cmd::ReadGraphDumpPage`] field except the routing `graph` name and the
@@ -440,9 +437,8 @@ pub enum Cmd {
         write: Box<medulla_transaction::OutboxWrite>,
         done: oneshot::Sender<Result<medulla_transaction::OutboxWriteReply, String>>,
     },
-    Shutdown {
-        reply: std::sync::mpsc::SyncSender<()>,
-    },
+    /// Commit what is buffered and end the writer thread.
+    Shutdown,
     // ── Raft log/meta (CONCEPT:MEDULLA-KG.storage.one-fsync-covers-raft) — all on the writer thread because redb
     // holds an EXCLUSIVE per-process file lock, so log + M2 graph data must go
     // through the ONE thread that owns the shard. ─────────────────────────────

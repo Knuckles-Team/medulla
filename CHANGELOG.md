@@ -453,6 +453,14 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   without sign-in, keeps its record and its stored grants, and the upgrade names it in the log.
   An administrator gives a role access to such a graph with
   `client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")`.
+- **A stop ends with exit code 0 only when every store is closed.** The engine now waits for each
+  store, however long that takes, and says every 10 seconds which one it waits for. After a store
+  was written, its rows are read once while it closes, so a large store can need minutes. Give the
+  engine a termination grace period that is longer. `Shutdown complete` and exit code 0 mean that
+  every store is closed. Exit code 75 means that one is not; the log names it. No answered write is
+  lost then, and the next start repairs and reads that store. A second stop signal ends the engine
+  at once with code 75. Every store is closed before its rows are read, so an engine that is killed
+  while it reads has closed its stores: the next start reads them again and repairs nothing.
 - **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
   checks all of them for everything that can refuse an upgrade. If one has a problem, the start
   stops, names every problem and changes nothing, and the earlier release still opens the data

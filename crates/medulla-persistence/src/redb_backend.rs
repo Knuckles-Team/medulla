@@ -95,6 +95,8 @@ mod scrub_api;
 #[cfg(test)]
 mod scrub_api_tests;
 pub mod shard_writer;
+#[cfg(all(test, feature = "raft"))]
+mod shutdown_tests;
 #[cfg(feature = "tsdb")]
 pub mod timeseries;
 mod trait_capabilities;
