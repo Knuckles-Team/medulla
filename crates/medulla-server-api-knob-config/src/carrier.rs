@@ -545,7 +545,7 @@ impl GraphReadAuthority {
                 .map(|carrier| crate::caller_rows::RowWriter {
                     isolation: &self.isolation,
                     agent: &self.actor,
-                    tenant: &carrier.log_owner().0,
+                    tenant: carrier.log_owner().0,
                 })
         }
         #[cfg(not(feature = "security"))]
