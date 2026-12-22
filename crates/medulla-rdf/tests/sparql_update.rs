@@ -126,7 +126,6 @@ fn update_forms_parse() {
     );
 }
 
-// spec: MEDULLA-FEDERATED-QUERY-R707.2
 /// A `LOAD` gets one refusal for every address, `LOAD SILENT` passes, and neither names a graph
 /// that has to exist.
 // spec: MEDULLA-FEDERATED-QUERY-R707.7
@@ -145,6 +144,7 @@ fn a_load_is_refused_without_its_address() {
     }
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R707.2
 /// A multi-operation update is ONE atomic unit at the engine boundary: when the
 /// third operation fails, the first two — already applied on the shadow replay —
 /// must not leak into the real store. The whole-store image comparison proves no
