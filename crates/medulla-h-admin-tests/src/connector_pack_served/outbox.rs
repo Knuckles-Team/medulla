@@ -976,6 +976,83 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
         .unwrap();
 }
 
+/// An ontology whose Turtle is small and whose composed form, one full statement per line,
+/// is over the bound of a graph's schema.
+fn ontology_over_the_bound_when_composed(schema: &str) -> Content {
+    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    let class = format!("https://example.org/{}", "wide".repeat(256));
+    let comments = (0..=bound / class.len())
+        .map(|index| format!("\"{index}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let body = format!(
+        "<{class}> a <http://www.w3.org/2002/07/owl#Class> ; \
+         <http://www.w3.org/2000/01/rdf-schema#subClassOf> \
+         <https://knuckles-team.github.io/ontology/core#DomainEntity> ; \
+         <http://www.w3.org/2000/01/rdf-schema#comment> {comments} .\n"
+    );
+    assert!(body.len() < bound / 32, "the document itself is small");
+    Content {
+        body: body.into_bytes(),
+        ..ontology_entry(schema)
+    }
+}
+
+// spec: MEDULLA-TYPED-PACKS-R009
+/// A pack whose documents fit and whose composed schema does not: the import is accepted, its
+/// tool is found, can be read and can be pinned by a new component, and attach refuses with
+/// the code of the size.
+#[tokio::test]
+async fn a_schema_over_its_bound_when_composed_leaves_the_tools_of_the_pack_usable() {
+    use medulla_agent_types::agent_component::ComponentDependency;
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "schema-pack-composed";
+    bind(&served, schema, ADMIN).await;
+    let entries = [
+        tool(schema, "b", "Tool b."),
+        ontology_over_the_bound_when_composed(schema),
+    ];
+    let projection = import_and_project(&served, schema, &entries).await;
+    let (code, detail) = match projection {
+        PackProjectionState::Failed { code, detail } => (code, detail.unwrap()),
+        other => panic!("the composed schema is over the bound: {other:?}"),
+    };
+    assert_eq!(code, "ATTACH_PACK_SCHEMA_TOO_LARGE", "{detail}");
+    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    assert!(
+        detail.contains("composed ONTOLOGY projection has")
+            && detail.contains(&format!("maximum is {bound}")),
+        "{detail}"
+    );
+
+    let tool_b = format!("mcp:{schema}/tool/b");
+    assert!(searchable_ids(&served).await.contains(&tool_b));
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let published = store
+        .current_component(TENANT, &tool_b)
+        .unwrap()
+        .expect("the tool is published");
+    let mut user =
+        medulla_persistence_records::agent_component::test_component_draft(TENANT, "tool:user");
+    user.requires = vec![ComponentDependency {
+        component_id: tool_b,
+        kind: AgentComponentKind::Tool,
+        definition_digest: published.definition_digest,
+    }];
+    publish_native(&served, "native:user", user, None).await;
+
+    let refused = store
+        .resolve_visible_connector_schema_head(TENANT, &ResourceId::new(schema).unwrap())
+        .unwrap_err();
+    assert!(
+        refused.starts_with("ATTACH_PACK_SCHEMA_TOO_LARGE: "),
+        "what needs the schema refuses with the same code: {refused}"
+    );
+}
+
 // spec: MEDULLA-TYPED-PACKS-R009, MEDULLA-DECISION-ENGINE-R814.4
 /// The size of a schema hides no other fault: a system prompt that names no class or
 /// capability is judged first, and its pack stays hidden.
