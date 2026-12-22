@@ -233,6 +233,22 @@ impl TableStore {
         Ok(dropped)
     }
 
+    /// The table whose serial column draws from the sequence `name`, if one does.
+    pub fn serial_sequence_table(&self, name: &str) -> Result<Option<String>, String> {
+        for table in self.list_tables()? {
+            let Some(schema) = self.get_schema(&table)? else {
+                continue;
+            };
+            let owns = |column: &medulla_tables::schema::Column| {
+                column.serial && medulla_storage::serial_sequence_name(&table, &column.name) == name
+            };
+            if schema.columns().iter().any(owns) {
+                return Ok(Some(table));
+            }
+        }
+        Ok(None)
+    }
+
     /// Forget every in-memory block.
     pub(super) fn forget_all_sequence_blocks(&self) -> Result<(), String> {
         self.blocks()?.clear();

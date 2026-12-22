@@ -355,6 +355,9 @@ pub struct TableStore {
     /// (MEDULLA-FEDERATED-QUERY-R077.5); `None` on a tenant store and on every projection
     /// that serves no `NEAREST` statement.
     nearest: Option<Arc<super::nearest::NearestRanking>>,
+    /// Where the SQL sequence functions of one statement over a projection draw from
+    /// (MEDULLA-ENGINE-PARITY-R013.2); `None` means this store's own sequences.
+    sequence_source: Option<Arc<dyn medulla_tables::sequence::SequenceSource>>,
 }
 
 /// One row from an immutable redb read snapshot. The physical id is an ordering
@@ -463,6 +466,7 @@ impl TableStore {
             deferred_fk: Arc::default(),
             column_usage: Arc::default(),
             nearest: None,
+            sequence_source: None,
         };
         store.verify_schema_migrations()?;
         store.restore_ann_generations()?;
@@ -521,7 +525,27 @@ impl TableStore {
         let mut view = self.clone();
         view.ann = Arc::new(self.ann.fork());
         view.nearest = None;
+        view.sequence_source = None;
         view
+    }
+
+    /// This handle, with the SQL sequence functions drawing from `source`: a projection is a
+    /// copy, so a value taken or set in it would never reach the store it copies.
+    #[must_use]
+    pub fn with_sequence_source(
+        mut self,
+        source: Arc<dyn medulla_tables::sequence::SequenceSource>,
+    ) -> Self {
+        self.sequence_source = Some(source);
+        self
+    }
+
+    /// What `nextval` and `setval` of a statement over this handle draw from.
+    pub fn sequence_source(&self) -> Arc<dyn medulla_tables::sequence::SequenceSource> {
+        match &self.sequence_source {
+            Some(source) => Arc::clone(source),
+            None => Arc::new(self.clone()),
+        }
     }
 
     /// What a cached read projection of this store is keyed on: the catalog fingerprint

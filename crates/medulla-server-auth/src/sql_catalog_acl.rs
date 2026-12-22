@@ -68,6 +68,7 @@ pub use ann_projection::{alterable_index_table, authorized_read_store_for_query,
 pub use projection_cache::{projection_cache_stats, ProjectionCacheStats};
 // EH-066: read-only relations (the decision record views) beside the caller's tables.
 pub mod relations;
+mod sequences;
 pub use relations::{wants_read_only_relations, ReadOnlyRelations, SharedRelations};
 #[cfg(feature = "security")]
 mod identity_view;
@@ -2533,7 +2534,14 @@ fn project_read_store(
             (std::sync::Arc::new(file), ranking)
         }
     };
-    let mut store = file.store().per_call_view();
+    let mut store = file
+        .store()
+        .per_call_view()
+        .with_sequence_source(std::sync::Arc::new(sequences::CallerSequences {
+            authority: authority.clone(),
+            persist_dir: persist_dir.to_path_buf(),
+            tenant,
+        }));
     if let Some(ranked) = ranking {
         store = store.with_nearest(std::sync::Arc::new(ranked));
     }
