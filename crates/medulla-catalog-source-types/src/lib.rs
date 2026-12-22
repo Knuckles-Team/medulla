@@ -214,3 +214,5 @@ pub mod architecture_view;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod asset_usage;
 pub mod catalog_relevance;
+// MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3 - the one check of files a foreign source may read.
+pub mod allowed_files;

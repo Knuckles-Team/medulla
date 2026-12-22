@@ -34,6 +34,7 @@ use medulla_protocol_types_result_contract::change_envelope::{
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::knob_config::{allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS};
 use medulla_server_ops::api::query_txn::foreign_catalog::SqliteCaptureSource;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use sha2::{Digest, Sha256};
@@ -324,6 +325,7 @@ pub async fn poll_source(
     let (captured, checkpoint) = tokio::task::spawn_blocking(move || {
         let captured = poll_watermark(
             Path::new(&path),
+            allowed_roots(FOREIGN_SQLITE_ALLOWED_ROOTS),
             &table,
             &watermark,
             &mut checkpoint,

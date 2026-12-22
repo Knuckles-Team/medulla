@@ -53,10 +53,19 @@ fn checksum(big_endian: bool, data: &[u8], seed: (u32, u32)) -> (u32, u32) {
     (s0, s1)
 }
 
+/// How a read opens the main file and its WAL: the caller may refuse a file here.
+pub type Opener<'a> = &'a dyn Fn(&Path) -> std::io::Result<std::fs::File>;
+
+fn read_all(path: &Path, open: Opener<'_>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open(path)?.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// The salts of the WAL header at `wal`, or `None` for an absent, short or invalid header.
-fn read_salts(wal: &Path) -> std::result::Result<Option<Salts>, std::io::Error> {
+fn read_salts(wal: &Path, open: Opener<'_>) -> std::result::Result<Option<Salts>, std::io::Error> {
     let mut header = [0u8; WAL_HEADER];
-    let mut file = match std::fs::File::open(wal) {
+    let mut file = match open(wal) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
@@ -106,13 +115,18 @@ impl WalSnapshot {
     /// the database file the WAL belongs to; it is only checked to exist-or-be-new.
     pub fn open(main: &Path, wal: &Path) -> std::result::Result<Self, SqliteReadRefusal> {
         let _ = main;
-        let bytes = match std::fs::read(wal) {
+        Self::open_via(wal, &|path| std::fs::File::open(path))
+    }
+
+    /// [`WalSnapshot::open`] with the files opened by `open`.
+    fn open_via(wal: &Path, open: Opener<'_>) -> std::result::Result<Self, SqliteReadRefusal> {
+        let bytes = match read_all(wal, open) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e.into()),
         };
         let snapshot = Self::parse(&bytes);
-        if read_salts(wal)? != snapshot.salts {
+        if read_salts(wal, open)? != snapshot.salts {
             return Err(SqliteReadRefusal::SnapshotUnstable);
         }
         Ok(snapshot)
@@ -200,16 +214,17 @@ impl WalSnapshot {
 pub(crate) fn read_stable(
     main: &Path,
     wal: &Path,
+    open: Opener<'_>,
     busy_timeout: Duration,
     observe: &mut dyn FnMut(u32),
 ) -> Result<Vec<u8>> {
     let started = Instant::now();
     let mut attempt = 0u32;
     loop {
-        let before = read_salts(wal).map_err(SqliteReadRefusal::from)?;
-        let main_bytes = std::fs::read(main)?;
+        let before = read_salts(wal, open).map_err(SqliteReadRefusal::from)?;
+        let main_bytes = read_all(main, open)?;
         observe(attempt);
-        match WalSnapshot::open(main, wal) {
+        match WalSnapshot::open_via(wal, open) {
             Ok(snapshot) if snapshot.salts == before => return Ok(snapshot.overlay(main_bytes)),
             Ok(_) | Err(SqliteReadRefusal::SnapshotUnstable) => {}
             Err(other) => return Err(other.into()),

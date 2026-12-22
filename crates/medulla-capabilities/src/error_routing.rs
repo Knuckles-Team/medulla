@@ -569,7 +569,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-UNIFIED-DATA-PLANE-R020.2.2: a DuckDB file outside its allowlist is refused at
     // registration; a warehouse read refuses a kind the engine does not serve, an unreadable
     // source, a drifted schema and a denied file with these typed codes.
-    ("RegisterForeignSource", &["DUCKDB_FILE_DENIED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3: a SQLite file has the same rule at both calls.
+    (
+        "RegisterForeignSource",
+        &["DUCKDB_FILE_DENIED", "SQLITE_FILE_DENIED"],
+    ),
     // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a per-source quota outside its bounds is refused at
     // registration; MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: a source kind without change capture
     // refuses a capture request with its capability code.
@@ -584,6 +588,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SOURCE_UNAVAILABLE",
             "SCHEMA_DRIFT",
             "DUCKDB_FILE_DENIED",
+            "SQLITE_FILE_DENIED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R077.6.4: a pinned read of `information_schema.vector_advice`.

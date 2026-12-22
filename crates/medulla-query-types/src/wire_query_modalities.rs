@@ -511,9 +511,9 @@ pub enum ForeignSourceSpec {
         capabilities: ForeignOperationCapabilities,
     },
     /// One table of a local SQLite file, read in place through the lock-free WAL
-    /// snapshot reader (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3). Registration refuses a
-    /// path outside `foreign.sqlite.allowed_roots` (`SQLITE_FILE_DENIED`). The row id is
-    /// the SQLite rowid.
+    /// snapshot reader (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3). Registration and every
+    /// read refuse a file or a `-wal` file outside `foreign.sqlite.allowed_roots`
+    /// (`SQLITE_FILE_DENIED`). The row id is the SQLite rowid.
     SqliteFile {
         /// Path of the database file.
         path: String,

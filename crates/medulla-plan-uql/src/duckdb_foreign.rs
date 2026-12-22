@@ -8,10 +8,10 @@
 //! parameter, never spliced into the statement.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use duckdb::types::Value as DuckValue;
 use duckdb::{AccessMode, Config, Connection};
+use medulla_catalog_source_types::allowed_files::AllowedFile;
 use medulla_federation_engine::federation_opt::{
     ColumnPredicate, Comparison, ForeignRow, ForeignRows,
 };
@@ -45,16 +45,22 @@ fn unavailable(error: impl std::fmt::Display) -> DuckdbReadError {
     DuckdbReadError::Unavailable(format!("duckdb could not read the source: {class}"))
 }
 
-/// Open the DuckDB file at `path` read-only and closed in itself. The settings are part of the
-/// open call, so no statement runs before they hold, and the locked configuration keeps them.
-fn open(path: &Path) -> Result<Connection, DuckdbReadError> {
+/// Open the DuckDB file read-only and closed in itself. The settings are part of the open call,
+/// so no statement runs before they hold, and the locked configuration keeps them. DuckDB opens
+/// the path by itself, so the path must still name the checked file afterwards.
+fn open(file: &AllowedFile) -> Result<Connection, DuckdbReadError> {
     let config = Config::default()
         .access_mode(AccessMode::ReadOnly)
         .and_then(|config| config.enable_external_access(false))
         .and_then(|config| config.enable_autoload_extension(false))
         .and_then(|config| config.with("lock_configuration", "true"))
         .map_err(unavailable)?;
-    Connection::open_with_flags(path, config).map_err(unavailable)
+    let conn = Connection::open_with_flags(&file.path, config).map_err(unavailable)?;
+    if file.is_still_named() {
+        Ok(conn)
+    } else {
+        Err(unavailable("the source file was exchanged"))
+    }
 }
 
 /// Split `schema.table` (or a bare `table`) into its schema and table names.
@@ -133,17 +139,17 @@ fn row_id(value: &serde_json::Value, ordinal: usize) -> String {
     }
 }
 
-/// Read `columns` of `table` in the DuckDB file at `path`, keyed by the `id_column` value
+/// Read `columns` of `table` in the DuckDB `file`, keyed by the `id_column` value
 /// (the row ordinal when `id_column` is empty). `filters` are pushed into the statement for
 /// columns whose type holds the value; the caller's residual filter still decides rows.
 pub fn fetch(
-    path: &Path,
+    file: &AllowedFile,
     table: &str,
     columns: &[String],
     id_column: &str,
     filters: &[ColumnPredicate],
 ) -> Result<ForeignRows, DuckdbReadError> {
-    let conn = open(path)?;
+    let conn = open(file)?;
     let (schema, name) = split_table(table);
 
     // The table's declared columns and types.
@@ -258,6 +264,7 @@ pub fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_catalog_source_types::allowed_files;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
     #[test]
@@ -271,7 +278,8 @@ mod tests {
                 .execute_batch("CREATE TABLE t AS SELECT 7 AS a")
                 .unwrap();
         }
-        let conn = open(&own).unwrap();
+        let file = allowed_files::open(&own, std::slice::from_ref(&dir)).unwrap();
+        let conn = open(&file).unwrap();
         let read = || conn.query_row("SELECT a FROM t", [], |row| row.get::<_, i32>(0));
         assert_eq!(read().unwrap(), 7);
         for statement in [

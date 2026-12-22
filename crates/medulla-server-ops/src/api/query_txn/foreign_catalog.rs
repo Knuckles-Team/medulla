@@ -1258,19 +1258,10 @@ fn verify_file_root(
     denied: medulla_types_contract::contract::ServerErrorCode,
     key: &str,
 ) -> Result<(), String> {
-    let Ok(canonical) = std::fs::canonicalize(path) else {
-        return Err(format!(
-            "{denied}: source file path is not an existing file"
-        ));
-    };
-    let under_root = roots
-        .iter()
-        .any(|root| std::fs::canonicalize(root).is_ok_and(|root| canonical.starts_with(root)));
-    if under_root {
-        Ok(())
-    } else {
-        Err(format!("{denied}: source file is outside {key}"))
-    }
+    use medulla_catalog_source_types::allowed_files;
+    allowed_files::resolve(std::path::Path::new(path), roots)
+        .map(|_| ())
+        .map_err(|refusal| format!("{denied}: {}", refusal.text(key)))
 }
 
 /// Compare the approved operation to the catalog spec before binding host data.

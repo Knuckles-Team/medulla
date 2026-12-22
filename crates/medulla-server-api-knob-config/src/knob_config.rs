@@ -9,6 +9,8 @@
 
 use std::sync::OnceLock;
 
+use medulla_catalog_source_types::allowed_files;
+
 use medulla_types_contract::contract::ServerErrorCode;
 
 /// Whether the evolution loop may change a knob.
@@ -1259,11 +1261,11 @@ pub fn resolution_knobs_from(
 /// live under (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3). It is a path list, not a scalar, so
 /// it is read here beside the scalar table; the default is the empty list, which refuses
 /// every path.
-pub const FOREIGN_SQLITE_ALLOWED_ROOTS: &str = "foreign.sqlite.allowed_roots";
+pub use allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS;
 
 /// The list-valued key naming the directories an attached DuckDB database file may live
 /// under (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2); the default is the empty list.
-pub const FOREIGN_DUCKDB_ALLOWED_ROOTS: &str = "foreign.duckdb.allowed_roots";
+pub use allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
 
 /// The string-valued server config key naming the graph an ingest is written to when no
 /// connector, repository or tenant routing record names one (MEDULLA-INGEST-WORKER-R605.2).
@@ -1378,7 +1380,7 @@ pub fn usage_text(key: &str) -> Option<&'static str> {
 }
 
 /// Every list-valued path key, read beside the scalar table.
-pub const ROOT_LIST_KEYS: [&str; 2] = [FOREIGN_SQLITE_ALLOWED_ROOTS, FOREIGN_DUCKDB_ALLOWED_ROOTS];
+pub use allowed_files::ROOT_LIST_KEYS;
 
 /// The environment name a path-list key falls back to: `foreign.sqlite.allowed_roots`
 /// reads `MEDULLA_FOREIGN_SQLITE_ALLOWED_ROOTS`.
@@ -1417,30 +1419,15 @@ pub fn load_allowed_roots(
     Ok(roots)
 }
 
-static SQLITE_ROOTS: OnceLock<Vec<std::path::PathBuf>> = OnceLock::new();
-static DUCKDB_ROOTS: OnceLock<Vec<std::path::PathBuf>> = OnceLock::new();
-
-fn roots_slot(key: &str) -> Option<&'static OnceLock<Vec<std::path::PathBuf>>> {
-    match key {
-        FOREIGN_SQLITE_ALLOWED_ROOTS => Some(&SQLITE_ROOTS),
-        FOREIGN_DUCKDB_ALLOWED_ROOTS => Some(&DUCKDB_ROOTS),
-        _ => None,
-    }
-}
-
-/// Hand the startup-loaded roots of `key` to the registration gate; the first install wins.
+/// Hand the startup-loaded roots of `key` to the one file check; the first install wins.
 pub fn install_allowed_roots(key: &str, roots: Vec<std::path::PathBuf>) {
-    if let Some(slot) = roots_slot(key) {
-        let _ = slot.set(roots);
-    }
+    allowed_files::install(key, roots);
 }
 
 /// The roots of `key` an attached file may live under; empty until installed (and for an
 /// unknown key), so every path is refused.
 pub fn allowed_roots(key: &str) -> &'static [std::path::PathBuf] {
-    roots_slot(key)
-        .and_then(OnceLock::get)
-        .map_or(&[], Vec::as_slice)
+    allowed_files::roots(key)
 }
 
 static INSTALLED: OnceLock<KnobConfig> = OnceLock::new();

@@ -4,15 +4,17 @@
 //! file in place, through the lock-free WAL snapshot reader of `medulla-sqlite-format`
 //! (R015.2.2.1): the file is opened read-only and never written, so a concurrent writer
 //! never sees this reader. The row id is the SQLite rowid; the exposed columns come from
-//! the spec (every declared column when it lists none). The registration gate
-//! (`foreign.sqlite.allowed_roots`) lives where the spec is persisted; this module only
-//! reads.
+//! the spec (every declared column when it lists none). Registration and every read check the
+//! file and its `-wal` file against `foreign.sqlite.allowed_roots` with the same function.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use medulla_catalog_source_types::allowed_files::{
+    self, FileRefusal, FOREIGN_SQLITE_ALLOWED_ROOTS,
+};
 use medulla_exec_incremental::rowset::RowSet;
 use medulla_sqlite_format::{Reader, Value};
 
@@ -46,15 +48,56 @@ fn json_value(value: &Value) -> serde_json::Value {
     }
 }
 
+/// Typed refusal: a SQLite file, or its `-wal` file, outside `foreign.sqlite.allowed_roots`.
+pub const SQLITE_FILE_DENIED: &str = "SQLITE_FILE_DENIED";
+
+fn denied(refusal: FileRefusal) -> String {
+    let text = refusal.text(FOREIGN_SQLITE_ALLOWED_ROOTS);
+    format!("{SQLITE_FILE_DENIED}: {text}")
+}
+
+/// Open the SQLite file at `path` through its `-wal` file for one read. Both must lie under
+/// `roots`, and the check holds for the opened files at every retry. A missing `-wal` file is
+/// an empty one. The `-shm` file is never read.
+pub fn open_reader(
+    path: &Path,
+    roots: &[PathBuf],
+    busy_timeout: Duration,
+) -> Result<Reader, String> {
+    let main = allowed_files::resolve(path, roots).map_err(denied)?;
+    let mut wal = main.clone().into_os_string();
+    wal.push("-wal");
+    let wal = PathBuf::from(wal);
+    if allowed_files::resolve(&wal, roots) == Err(FileRefusal::Outside) {
+        return Err(denied(FileRefusal::Outside));
+    }
+    let open = |file: &Path| {
+        allowed_files::open(file, roots)
+            .map(|allowed| allowed.file)
+            .map_err(|refusal| match refusal {
+                FileRefusal::Missing => std::io::ErrorKind::NotFound.into(),
+                FileRefusal::Outside => std::io::Error::other(denied(refusal)),
+            })
+    };
+    Reader::open_with_wal_via(&main, &wal, &open, busy_timeout).map_err(|e| e.to_string())
+}
+
 /// Read `table` of the SQLite file at `path` as foreign rows keyed by rowid. `columns`
 /// names the exposed columns (empty exposes every declared column); a name the table does
 /// not declare is an error, never a silent absence.
-pub fn fetch(path: &str, table: &str, columns: &[String]) -> Result<ForeignRows, String> {
-    let main = PathBuf::from(path);
-    let mut wal = main.clone().into_os_string();
-    wal.push("-wal");
-    let reader = Reader::open_with_wal(&main, &PathBuf::from(wal), busy_timeout())
-        .map_err(|e| format!("federation: sqlite source '{table}': {e}"))?;
+pub fn fetch(
+    path: &str,
+    roots: &[PathBuf],
+    table: &str,
+    columns: &[String],
+) -> Result<ForeignRows, String> {
+    let reader = open_reader(Path::new(path), roots, busy_timeout()).map_err(|e| {
+        if e.starts_with(SQLITE_FILE_DENIED) {
+            e
+        } else {
+            format!("federation: sqlite source '{table}': {e}")
+        }
+    })?;
     let declared: Vec<String> = reader
         .table_columns(table)
         .map_err(|e| format!("federation: sqlite source '{table}': {e}"))?
@@ -111,6 +154,7 @@ impl ForeignSource for SqliteFileSource<'_> {
     }
 
     fn fetch_columns(&self) -> Result<ForeignRows, String> {
-        fetch(self.path, self.table, self.columns)
+        let roots = allowed_files::roots(FOREIGN_SQLITE_ALLOWED_ROOTS);
+        fetch(self.path, roots, self.table, self.columns)
     }
 }

@@ -30,5 +30,5 @@ mod writer;
 pub use error::{Error, Result, SqliteReadRefusal};
 pub use reader::Reader;
 pub use value::{ColumnDef, Row, Value};
-pub use wal::WalSnapshot;
+pub use wal::{Opener, WalSnapshot};
 pub use writer::Writer;

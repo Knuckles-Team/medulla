@@ -49,6 +49,11 @@ fn sqlite(db: &Path, script: &str) -> String {
     String::from_utf8_lossy(&out.stdout).to_string()
 }
 
+/// The folder of `db` as the only allowed one.
+fn roots(db: &Path) -> Vec<std::path::PathBuf> {
+    vec![db.parent().expect("a folder").to_path_buf()]
+}
+
 fn checkpoint(position: u64) -> ConsumerCheckpoint {
     ConsumerCheckpoint {
         consumer_id: "attached-sqlite".to_string(),
@@ -78,37 +83,42 @@ fn watermark_poll_emits_each_change_once() {
     );
 
     let mut cp = checkpoint(0);
-    let first = poll_watermark(&db, "t", "updated_at", &mut cp, BUSY).unwrap();
+    let first = poll_watermark(&db, &roots(&db), "t", "updated_at", &mut cp, BUSY).unwrap();
     assert_eq!(rowids(&first), ["1", "2", "3"]);
     assert!(first.iter().all(|e| e.source_position == "12"));
     assert_eq!(cp.position, 12);
-    assert!(poll_watermark(&db, "t", "updated_at", &mut cp, BUSY)
-        .unwrap()
-        .is_empty());
+    assert!(
+        poll_watermark(&db, &roots(&db), "t", "updated_at", &mut cp, BUSY)
+            .unwrap()
+            .is_empty()
+    );
 
     // An insert and an update: one envelope each, in watermark order.
     sqlite(
         &db,
         "INSERT INTO t VALUES (4,'d',13); UPDATE t SET v='B', updated_at=14 WHERE id=2;",
     );
-    let next = poll_watermark(&db, "t", "updated_at", &mut cp, BUSY).unwrap();
+    let next = poll_watermark(&db, &roots(&db), "t", "updated_at", &mut cp, BUSY).unwrap();
     assert_eq!(rowids(&next), ["4", "2"]);
     assert!(next.iter().all(|e| e.source_position == "14"));
 
     // A restart resumes from the stored position: nothing is emitted twice.
     let mut restarted = checkpoint(cp.position);
-    assert!(poll_watermark(&db, "t", "updated_at", &mut restarted, BUSY)
-        .unwrap()
-        .is_empty());
+    assert!(
+        poll_watermark(&db, &roots(&db), "t", "updated_at", &mut restarted, BUSY)
+            .unwrap()
+            .is_empty()
+    );
 
     // The rowid watermark sees only new rows.
     let mut by_rowid = checkpoint(2);
-    let tail = poll_watermark(&db, "t", "rowid", &mut by_rowid, BUSY).unwrap();
+    let tail = poll_watermark(&db, &roots(&db), "t", "rowid", &mut by_rowid, BUSY).unwrap();
     assert_eq!(rowids(&tail), ["3", "4"]);
 
     // A missing or unindexed watermark column is refused with the registered code.
     for (table, column) in [("t", "no_such_column"), ("u", "updated_at")] {
-        let refusal = poll_watermark(&db, table, column, &mut checkpoint(0), BUSY).unwrap_err();
+        let refusal =
+            poll_watermark(&db, &roots(&db), table, column, &mut checkpoint(0), BUSY).unwrap_err();
         assert!(matches!(refusal, CaptureRefusal::WatermarkInvalid { .. }));
         assert_eq!(refusal.code(), Some("SQLITE_WATERMARK_INVALID"));
     }
@@ -148,12 +158,15 @@ fn live_file_reads_and_capture_under_concurrent_writer() {
     let mut cp = checkpoint(0);
     let mut seen = BTreeSet::new();
     let mut poll = |cp: &mut ConsumerCheckpoint| {
-        for id in rowids(&poll_watermark(&db, "t", "updated_at", cp, BUSY).expect("poll")) {
+        for id in
+            rowids(&poll_watermark(&db, &roots(&db), "t", "updated_at", cp, BUSY).expect("poll"))
+        {
             assert!(seen.insert(id.clone()), "rowid {id} captured twice");
         }
     };
     while !writers.iter().all(|w| w.is_finished()) {
-        sqlite_foreign::fetch(db.to_str().unwrap(), "t", &[]).expect("a live read never errors");
+        sqlite_foreign::fetch(db.to_str().unwrap(), &roots(&db), "t", &[])
+            .expect("a live read never errors");
         poll(&mut cp);
     }
     for writer in writers {
@@ -163,7 +176,7 @@ fn live_file_reads_and_capture_under_concurrent_writer() {
     assert_eq!(seen.len(), WRITERS * PER_WRITER);
 
     // The rows equal the `sqlite3` result.
-    let rows = sqlite_foreign::fetch(db.to_str().unwrap(), "t", &[]).unwrap();
+    let rows = sqlite_foreign::fetch(db.to_str().unwrap(), &roots(&db), "t", &[]).unwrap();
     let mut ours: Vec<(i64, String)> = rows
         .rows()
         .iter()
@@ -183,4 +196,116 @@ fn live_file_reads_and_capture_under_concurrent_writer() {
     let theirs = sqlite(&db, "SELECT id||'|'||w||'|'||v FROM t ORDER BY id;");
     let ours: Vec<String> = ours.into_iter().map(|(_, line)| line).collect();
     assert_eq!(ours.join("\n"), theirs.trim_end());
+}
+
+/// The served path: registered with `Method::RegisterForeignSource`, read with
+/// `Method::QueryForeignColumns`, both through `dispatch`.
+#[cfg(all(unix, feature = "server", feature = "security"))]
+mod served_roots {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    use crate::{common, test_support};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+    use medulla_query_types::wire::{ForeignColumnRow, ForeignSourceSpec};
+    use medulla_server_api_knob_config::knob_config::{
+        install_allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS,
+    };
+
+    const SECRET: &str = "attached-sqlite-secret";
+
+    async fn call(state: &test_support::SharedState, id: u64, method: Method) -> Response {
+        test_support::dispatch(state, test_support::commons_request(SECRET, id, method)).await
+    }
+
+    async fn register(state: &test_support::SharedState, id: u64, path: &Path) -> Response {
+        let source = ForeignSourceSpec::SqliteFile {
+            path: path.to_str().unwrap().to_string(),
+            table: "t".to_string(),
+            columns: vec!["v".to_string()],
+            watermark: Some("rowid".to_string()),
+        };
+        let method = Method::RegisterForeignSource {
+            name: "notes".to_string(),
+            source,
+            quota: None,
+            acceleration: None,
+        };
+        call(state, id, method).await
+    }
+
+    async fn read(state: &test_support::SharedState, id: u64) -> Response {
+        let method = Method::QueryForeignColumns {
+            name: "notes".to_string(),
+            columns: vec!["v".to_string()],
+            predicates: Vec::new(),
+        };
+        call(state, id, method).await
+    }
+
+    fn values(response: &Response) -> Vec<serde_json::Value> {
+        let Some(ResultPayload::Raw(bytes)) = &response.result else {
+            panic!("read refused: {:?}", response.error);
+        };
+        let rows: Vec<ForeignColumnRow> = rmp_serde::from_slice(bytes).expect("msgpack rows");
+        rows.into_iter()
+            .map(|row| row.columns["v"].clone())
+            .collect()
+    }
+
+    fn assert_denied(response: &Response) {
+        let refusal = response.error.as_deref().expect("a refusal");
+        assert!(refusal.starts_with("SQLITE_FILE_DENIED"), "{refusal}");
+        assert!(!refusal.contains("outside-value"), "{refusal}");
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_registered_sqlite_file_is_read_only_under_an_allowed_root() {
+        common::configure_authority();
+        let base = std::fs::canonicalize(test_support::fresh_dir("r015-2-2-3-roots")).unwrap();
+        let (root, other) = (base.join("in"), base.join("out"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        install_allowed_roots(FOREIGN_SQLITE_ALLOWED_ROOTS, vec![root.clone()]);
+        let table =
+            |value: &str| format!("CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('{value}');");
+        let (db, outside) = (root.join("n.db"), other.join("o.db"));
+        sqlite(&db, &table("own-value"));
+        sqlite(&outside, &table("outside-value"));
+        let state = test_support::durable_state(SECRET, common::current_isolation());
+
+        assert_denied(&register(&state, 1, &outside).await);
+        assert_denied(&register(&state, 2, &root.join("../out/o.db")).await);
+        let registered = register(&state, 3, &db).await;
+        assert!(registered.error.is_none(), "{:?}", registered.error);
+        assert_eq!(values(&read(&state, 4).await), ["own-value"]);
+
+        // The registered name is exchanged for a link out of the folder.
+        let kept = root.join("kept.db");
+        std::fs::rename(&db, &kept).unwrap();
+        symlink(&outside, &db).unwrap();
+        assert_denied(&read(&state, 5).await);
+        let poll = |db: &Path| {
+            let roots = [root.clone()];
+            poll_watermark(db, &roots, "t", "rowid", &mut checkpoint(0), BUSY)
+        };
+        let refused = poll(&db).unwrap_err().to_string();
+        assert!(refused.contains("SQLITE_FILE_DENIED"), "{refused}");
+
+        // The file is back, and its `-wal` file is a link out of the folder.
+        std::fs::remove_file(&db).unwrap();
+        std::fs::rename(&kept, &db).unwrap();
+        assert_eq!(values(&read(&state, 6).await), ["own-value"]);
+        let wal = root.join("n.db-wal");
+        symlink(&outside, &wal).unwrap();
+        assert_denied(&read(&state, 7).await);
+        assert!(poll(&db)
+            .unwrap_err()
+            .to_string()
+            .contains("SQLITE_FILE_DENIED"));
+        std::fs::remove_file(&wal).unwrap();
+        assert_eq!(poll(&db).unwrap().len(), 1);
+    }
 }
