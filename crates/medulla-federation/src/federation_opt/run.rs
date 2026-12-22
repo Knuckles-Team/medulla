@@ -908,6 +908,13 @@ mod cache_tests {
         session.set_cache_scope(None);
         assert_eq!(fetch_one(&remote, &session, caps, &request).requests, 1);
         assert_eq!(remote.calls.load(Ordering::SeqCst), 5);
+        // A scope without an entry for the source names the owner and keeps no copy.
+        let owner_only = FragmentCacheScope::new("owner-one".into(), HashMap::new());
+        session.set_cache_scope(Some(Arc::new(owner_only)));
+        for _ in 0..2 {
+            assert_eq!(fetch_one(&remote, &session, caps, &request).requests, 1);
+        }
+        assert_eq!(remote.calls.load(Ordering::SeqCst), 7);
     }
 }
 

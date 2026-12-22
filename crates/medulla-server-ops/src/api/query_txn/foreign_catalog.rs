@@ -250,7 +250,8 @@ pub struct OwnedForeignRegistry {
 }
 
 impl OwnedForeignRegistry {
-    /// Install the EH-400 freshness proof for this query's named sources.
+    /// Install the verified owner of this query's fragments with the EH-400 freshness proof of
+    /// its named sources. A source `sources` leaves out is read live and never kept.
     #[cfg(feature = "result-cache")]
     pub fn install_fragment_cache(
         &mut self,

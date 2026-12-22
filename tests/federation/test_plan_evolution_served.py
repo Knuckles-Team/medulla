@@ -25,6 +25,9 @@ from medulla.client import SyncMedullaClient
 KNOBS = {
     "MEDULLA_DOWNTIME_TICK_SECS": "1",
     "MEDULLA_DOWNTIME_IDLE_QUIET_SECS": "10",
+    # A window offers this share of the tick's CPU time, and the job type below budgets
+    # one second of it: the whole core for the one-second tick.
+    "MEDULLA_DOWNTIME_WINDOW_CPU_PERMILLE": "1000",
     "MEDULLA_FEDERATION_MIN_REPLAYS": "5",
 }
 
