@@ -498,11 +498,16 @@ pub async fn execute_consensus_transaction(execution: TransactionExecution<'_>) 
         control_graph_type,
         prepared_bytes,
     } = execution;
-    let fanout =
-        match medulla_h_txn::txn::build_consensus_transaction_fanout(state, prepared_bytes).await {
-            Ok(fanout) => fanout,
-            Err(error) => return Response::err(request_id, error),
-        };
+    let fanout = match medulla_h_txn::txn::build_consensus_transaction_fanout(
+        state,
+        authority.agent_id(),
+        prepared_bytes,
+    )
+    .await
+    {
+        Ok(fanout) => fanout,
+        Err(error) => return Response::err(request_id, error),
+    };
     let coordination = TransactionCoordination {
         multi: &multi,
         authority,

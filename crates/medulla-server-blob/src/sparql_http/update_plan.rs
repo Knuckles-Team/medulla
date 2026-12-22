@@ -252,7 +252,11 @@ fn settle_graph(
         &NodeWriter {
             principal: Some(carrier.agent_id()),
             tenant: carrier.tenant_scope(),
-            owner: OwnerStamp::WithTenant,
+            owner: if writer.system {
+                OwnerStamp::Never
+            } else {
+                OwnerStamp::WithTenant
+            },
         },
     )?;
     let after_msgpack = image.to_msgpack()?;

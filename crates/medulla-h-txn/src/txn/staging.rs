@@ -523,7 +523,10 @@ pub(super) async fn stage_plan_writeback(
             );
         }
         if !anchor_view.has_node(&anchor_id) {
-            return Response::err(req_id, "TxnPlanWriteback: anchor is not visible");
+            return Response::err(
+                req_id,
+                format!("NODE_NOT_FOUND: node '{anchor_id}' not found"),
+            );
         }
     }
     let methods = match plan_writeback_to_methods(&projected, plan, &anchor_id, &relationship) {
@@ -561,7 +564,7 @@ pub(crate) fn materialize_belief_to_methods(
     node_id: &str,
 ) -> Result<(Vec<Method>, f64), String> {
     if !core.has_node(node_id) {
-        return Err(format!("node '{node_id}' not found"));
+        return Err(format!("NODE_NOT_FOUND: node '{node_id}' not found"));
     }
     let view = core.analysis_snapshot();
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(&view);
@@ -626,7 +629,7 @@ pub(super) async fn stage_materialize_belief(
     let projected = read_authority.project_core(&core);
     let (methods, confidence) = match materialize_belief_to_methods(&projected, &node_id) {
         Ok(m) => m,
-        Err(e) => return Response::err(req_id, format!("TxnMaterializeBelief: {e}")),
+        Err(e) => return Response::err(req_id, e),
     };
     if let Some(e) = s.open_txns.get(txn_id) {
         e.value()

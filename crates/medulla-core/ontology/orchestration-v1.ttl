@@ -503,7 +503,7 @@
     rdfs:domain :WorkItem ;
     rdfs:range xsd:string .
 
-:contextWindow a owl:DatatypeProperty ;
+:contextWindowTokens a owl:DatatypeProperty ;
     rdfs:domain :Model ;
     rdfs:range xsd:integer .
 
@@ -1345,7 +1345,7 @@
 
 :ModelProfile a owl:Class ;
     rdfs:label "Model Profile"@en ;
-    rdfs:comment "A model with its measured or declared profile; :usesModel and :contextWindow apply."@en ;
+    rdfs:comment "A model with its measured or declared profile; :usesModel and :contextWindowTokens apply."@en ;
     rdfs:subClassOf :Model .
 
 :needsSkill a owl:ObjectProperty ;

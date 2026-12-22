@@ -11,4 +11,4 @@
 :agentCheck a :Agent ; :hasSkill :skillVerify ; :usesModel :profileLocal ; :hasPrompt :promptCheck .
 :skillApply a :Skill . :skillVerify a :Skill .
 :promptApply a :Prompt . :promptCheck a :Prompt .
-:profileLocal a :ModelProfile ; :contextWindow 32768 .
+:profileLocal a :ModelProfile ; :contextWindowTokens 32768 .

@@ -551,16 +551,11 @@ pub async fn handle_unified_query(
         ));
     }
     if foreign_execution.is_some() || !foreign_executions.is_empty() {
-        let bytes = match rmp_serde::to_vec_named(&plan) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                return Ok(Response::err(
-                    req_id,
-                    format!("INTERNAL: plan digest serialization failed: {error}"),
-                ));
-            }
-        };
-        let expected = medulla_types_contract::contract::Digest256::sha256(&bytes);
+        let expected =
+            match medulla_server_ops::api::query_txn::query_support::canonical_plan_digest(&plan) {
+                Ok(digest) => digest,
+                Err(error) => return Ok(Response::err(req_id, error)),
+            };
         if foreign_execution
             .iter()
             .chain(foreign_executions.as_slice())
@@ -568,7 +563,10 @@ pub async fn handle_unified_query(
         {
             return Ok(Response::err(
                 req_id,
-                "FOREIGN_READ_QUERY_MISMATCH: query digest differs",
+                format!(
+                    "FOREIGN_READ_QUERY_MISMATCH: {}",
+                    medulla_server_ops::api::query_txn::query_support::STALE_PLAN_PIN
+                ),
             ));
         }
     }

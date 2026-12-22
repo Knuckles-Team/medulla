@@ -114,6 +114,32 @@ async fn an_imported_pack_maps_source_ingest_records_of_the_same_tenant() {
     assert_eq!(receipt.disposition, SourceIngestionDisposition::Committed);
 }
 
+// spec: MEDULLA-IDENTITY-R760.6
+/// An ingested row that names no visibility carries its tenant and no owner, so an agent of the
+/// tenant does not read it.
+#[tokio::test]
+async fn an_ingested_row_without_a_visibility_is_not_read_by_a_member() {
+    const READER: &str = "agent:reader";
+    let (served, _guard) = pack_graph("ingest-owner").await;
+    let ingested = ingest(&served, "ingest-owner:ingest", &first_ingest()).await;
+    accepted(ok("SourceIngest", ingested));
+    let state = served.state.read().await;
+    let backend = state.persistence.clone().expect("a durable store");
+    let (stored, _) = backend
+        .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(GRAPH))
+        .await
+        .unwrap()
+        .expect("the ingest graph");
+    assert!(!stored.nodes.is_empty());
+    for (id, blob) in stored.nodes {
+        let row = medulla_types::msgpack::decode_property_value(&blob).unwrap();
+        assert!(row.get("_owner_id").is_none(), "{id}: {row}");
+        assert!(row.get("tenant").is_some(), "{id}: {row}");
+        let visibility = medulla_graph_core::rls::row_visibility(&blob);
+        assert!(!state.isolation.can_see_row(READER, &visibility), "{id}");
+    }
+}
+
 /// The ontology a connector ships beside its declaration: relations are read
 /// from its object properties, not from the declaration.
 fn relations_ontology() -> Content {

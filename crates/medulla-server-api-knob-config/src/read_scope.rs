@@ -363,6 +363,25 @@ pub fn remove_nodes(view: &mut GraphView, hidden: &BTreeSet<String>) {
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
 }
 
+/// Lay the uncommitted writes of an open transaction over the rows its caller may read.
+///
+/// `narrow` removes the rows the caller may not read. An id that such a row holds stays absent
+/// even when the transaction writes to it: the commit refuses that write, and a row laid over it
+/// would take the links and the embedding of the stored one.
+pub fn overlay_own_writes(
+    view: &mut GraphView,
+    narrow: impl Fn(&mut GraphView),
+    overlay: impl FnOnce(&mut GraphView),
+) {
+    let mut hidden: BTreeSet<String> = view.node_map.keys().cloned().collect();
+    narrow(view);
+    hidden.retain(|id| !view.node_map.contains_key(id));
+    overlay(view);
+    narrow(view);
+    hidden.retain(|id| view.node_map.contains_key(id));
+    remove_nodes(view, &hidden);
+}
+
 /// The outcome of narrowing a view to what the caller may read.
 pub struct ScopedView {
     /// The narrowed view (the input view when nothing was hidden).
@@ -533,6 +552,37 @@ mod tests {
         remove_nodes(&mut view, &hidden);
         assert!(view.has_node("mine") && view.has_node("mine-scoped"));
         assert!(view.has_node("unstamped") && !view.has_node("theirs"));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.9
+    /// A transaction reads its own writes, and a write under the id of a hidden row brings neither
+    /// the row nor its links into the view.
+    #[test]
+    fn a_write_over_a_hidden_row_shows_nothing_of_it() {
+        let core = GraphCore::new();
+        for id in ["mine", "hidden"] {
+            put(&core, id, serde_json::json!({"node_type": "Doc", "of": id}));
+        }
+        let link = rmp_serde::to_vec_named(&serde_json::json!({"relationship": "ABOUT"})).unwrap();
+        core.add_edge("hidden".into(), "mine".into(), link).unwrap();
+        let row = |of: &str| {
+            rmp_serde::to_vec_named(&serde_json::json!({"node_type": "Doc", "of": of})).unwrap()
+        };
+        let narrow = |view: &mut GraphView| {
+            let marked: BTreeSet<String> = nodes_with(view, b"of")
+                .filter(|(_, map)| text(map, "of") == Some("hidden"))
+                .map(|(id, _)| id.clone())
+                .collect();
+            remove_nodes(view, &marked);
+        };
+        let mut view = core.analysis_snapshot();
+        overlay_own_writes(&mut view, narrow, |view| {
+            view.overlay_add_node("hidden".into(), row("staged"));
+            view.overlay_add_node("staged".into(), row("staged"));
+        });
+        assert!(view.has_node("mine") && view.has_node("staged"));
+        assert!(!view.has_node("hidden"));
+        assert!(view.edge_properties.is_empty());
     }
 
     /// Verifies MEDULLA-IDENTITY-R610.4: Refusal: unscopable read query

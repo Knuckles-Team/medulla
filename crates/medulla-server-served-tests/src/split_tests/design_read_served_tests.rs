@@ -1,5 +1,5 @@
 // The served design proofs (MEDULLA-MEDIA-VOCAB-R001.104): `SkillSequence` and `DesignArtifact`
-// records are committed through `SourceIngest`, then read back as a `source:read` reader.
+// records are committed through `SourceIngest`, then read back by a reader that holds `source:read` and `kg:read`.
 
 use medulla_protocol_types::protocol::Method;
 use medulla_types::design_read::{
@@ -97,7 +97,7 @@ async fn sequence_and_artifact_reads_are_tenant_scoped() {
             served
                 .verified_for_tenant(
                     tenant,
-                    &["source:read"],
+                    &["source:read", "kg:read"],
                     Method::DesignSkillSequenceRead {
                         request: Box::new(request),
                     },
@@ -114,7 +114,7 @@ async fn sequence_and_artifact_reads_are_tenant_scoped() {
             served
                 .verified_for_tenant(
                     tenant,
-                    &["source:read"],
+                    &["source:read", "kg:read"],
                     Method::DesignArtifactRead {
                         request: Box::new(request),
                     },

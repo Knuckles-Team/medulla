@@ -410,16 +410,19 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   forwards `SpawnDelegation.oidc_token` onto the envelope in `on`-mode delegation.
 
 ### Changed
-- **RDF rows written by an agent are readable in their graph.** A row that an agent creates
-  with an RDF write now carries that agent as its owner, like a row created with `nodes.add`.
-  The writer and the other readers of the same graph in the same tenant can read it. Rows
-  stored by an earlier version stay as they were. To keep a row private, create the node with
-  `_shared_scope: private` before you add its triples, or write to a graph that only you may
-  read.
-- **A write statement sees and changes only what its caller may.** This holds for SPARQL
-  updates, Cypher and GraphQL writes, RDF writes, the graph store protocol and change
-  envelopes. Clearing a graph that holds rows of others needs the graph's owner or an
-  administrator.
+- **A node that an agent creates with Cypher, GraphQL, SPARQL, triples, SQL `INSERT INTO nodes`, a
+  change envelope or a transaction belongs to that agent, like one created with `nodes.add`.** In
+  3.3.5 such a node had no owner, so without a visibility of its own no agent could read it, not
+  even its author. Now its author can read it, and unless the node is private so can every agent
+  of the tenant that may read the graph. Stored nodes do not change. To keep a node private,
+  create it with `_shared_scope: private`; SPARQL and triples cannot name that key, so create the
+  node first, or write to a graph that only you may read. Nodes that the engine writes for an
+  ingest, and nodes of a `System` identity, get no owner, as in 3.3.5.
+- **A write statement or transaction sees and changes only what its caller may.** This holds for
+  SPARQL updates, Cypher and GraphQL writes, RDF writes, the graph store protocol, change
+  envelopes and transactions. Clearing a graph that holds rows of others needs the graph's owner
+  or an administrator. In a replicated deployment a refused transaction names the row as not
+  existing.
 - **Import connector packs again after the upgrade.** A connector pack stored by an earlier
   version is not visible until it is imported again: queries do not see its ontology, and
   `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
@@ -439,7 +442,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than
-  one million bytes was stored, and the store then refused to open after a hard stop. Reader
+  one million values was stored, and the store then refused to open at the next start. Reader
   and writer now share one limit: a stored mutation record may hold 64 MiB, a write over it
   refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored, and a store with such a
   record of an earlier release opens. A graph holds up to 384 MiB of node vectors, about 78,000
@@ -474,6 +477,20 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   evaluated by the source, also when the column has the same name as a node property (`name`,
   `type`). Such a query now filters on the source's column. Registrations without declared
   columns do not change.
+- **The Agent Library reaches the graph.** Published agents, A2A agent cards, guardrail rules and
+  model profiles are now written to the tenant's graph as the member who published them. A row
+  whose publisher holds no role in the tenant is rejected once and does not hold up the others.
+- **A shape that only warns is recorded.** A write that breaks a shape with the severity
+  `sh:Warning` commits, and `IcvViolations` returns the warning. A library member without a
+  declared capability and a model profile without a measured shell proficiency or stopping
+  behaviour are such warnings; they were refused before.
+- **`:contextWindow` is now `:contextWindowTokens`.** The ontology property has the name the
+  model profile shape reads. Change queries that read the old name.
+- **Digests of a plan from an earlier `EXPLAIN` are not accepted for a foreign read.** The digest
+  of a plan no longer depends on the order in which its keys were written, so it differs from the
+  one 3.3.5 returned for the same plan. A query over a foreign read that was opened with the old
+  digest is refused with `FOREIGN_READ_QUERY_MISMATCH` or `FOREIGN_READ_PLAN_MISMATCH`. Run
+  `EXPLAIN` again and open the read with the digests it returns.
 - **Documentation points at the Medulla names.** Prose, links and deployment
   examples in `README.md`, `docs/`, `specs/README.md` and `docker/` now use the
   current repository, Pages, PyPI and container names: `Knuckles-Team/medulla`,

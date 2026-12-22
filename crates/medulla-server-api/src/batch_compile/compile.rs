@@ -279,15 +279,14 @@ pub fn compile_methods_with_source_dirty(
         },
     )
     .map_err(|refusal| refusal.to_string())?;
-    // MEDULLA-IDENTITY-R727.2: a node a verified writer creates carries the writer's tenant
-    // and owner, stamped once here for every writer.
+    // MEDULLA-IDENTITY-R760.6: a node of a batch carries the writer's tenant. A writer that
+    // owns its rows has named itself on them before they are compiled.
     let methods = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_all(
         methods,
         &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
             principal: ctx.principal,
             tenant: ctx.tenant,
-            owner:
-                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+            owner: medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Never,
         },
     );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
@@ -983,7 +982,7 @@ pub fn recorded_state_operation(
         &node_stamp::NodeWriter {
             principal,
             tenant,
-            owner: node_stamp::OwnerStamp::WithTenant,
+            owner: node_stamp::OwnerStamp::Never,
         },
     ))
 }
@@ -1125,6 +1124,43 @@ mod tests {
             .outbox
             .iter()
             .all(|intent| intent.topic != "catalog.trust_flag"));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.6
+    /// A row the engine compiles gets the tenant and no owner, so compiling it changes nothing
+    /// about who reads it.
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_compiled_row_names_no_owner_and_keeps_its_readers() {
+        let isolation = medulla_isolation::isolation::IsolationLayer::new();
+        for (access, read) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({"_shared_scope": "org"}), true),
+            (serde_json::json!({"_shared_scope": "private"}), false),
+        ] {
+            let mut row = access.clone();
+            row["type"] = "Doc".into();
+            let method = Method::AddNode {
+                node_id: "doc:1".into(),
+                properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+            };
+            let batch = compile_methods(source_context(), vec![method]).unwrap();
+            let Method::AddNode {
+                properties_msgpack, ..
+            } = &batch.operations[0].method
+            else {
+                panic!("{:?}", batch.operations[0].method);
+            };
+            let stored = medulla_types::msgpack::decode_property_value(properties_msgpack).unwrap();
+            assert_eq!(stored["tenant"], "tenant-a", "{access}");
+            assert!(stored.get("_owner_id").is_none(), "{access}");
+            let visibility = medulla_graph_core::rls::row_visibility(properties_msgpack);
+            assert_eq!(
+                isolation.can_see_row("member", &visibility),
+                read,
+                "{access}"
+            );
+        }
     }
 
     #[test]

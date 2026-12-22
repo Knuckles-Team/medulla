@@ -729,6 +729,52 @@ async fn an_edit_made_while_a_generation_is_building_is_indexed_when_it_settles(
     );
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R756.2
+// spec: MEDULLA-FEDERATED-QUERY-R756.4
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_committed_after_the_source_read_is_indexed_without_another_commit() {
+    const OLD: &str = "ownership borrow lifetimes";
+    const NEW: &str = "graph traversal paths";
+    let served = bookmark_served(
+        "semantic-worker-edit-in-gap",
+        Some(override_of(Arc::new(WordEmbedder))),
+    )
+    .await;
+    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    write(&served, &[bookmark("alpha", OLD, 1, "f11e")]).await;
+    search_until(&served, OLD, 5, |found| first_is(found, "bookmark:alpha")).await;
+
+    // One pass has read the bookmark and has not claimed the wakeups: the edit commits there.
+    let wake = served.state().read().await.semantic_wake.clone();
+    let passes = wake.subscribe_passes();
+    let (held, go_on) = medulla_server::semantic_stage_worker::test_gate::hold_next_pass();
+    wake.signal();
+    tokio::time::timeout(BOUND, held)
+        .await
+        .expect("a pass reads the source")
+        .expect("the pass is held");
+    let before = *passes.borrow();
+    write(&served, &[bookmark("alpha", NEW, 2, "f22e")]).await;
+    go_on.send(()).expect("the held pass goes on");
+    search_until(&served, NEW, 5, |found| first_is(found, "bookmark:alpha")).await;
+
+    // The wakeup the held pass released starts a bounded number of passes, and then the worker
+    // is idle. The window only gives a loop time to show: a retry runs every 100 ms.
+    const MOST_PASSES: u64 = 12;
+    let mut later = wake.subscribe_passes();
+    let looped = tokio::time::timeout(
+        Duration::from_secs(2),
+        later.wait_for(|count| count - before > MOST_PASSES),
+    )
+    .await;
+    assert!(
+        looped.is_err(),
+        "the worker loops: {} passes, {:?}",
+        *wake.subscribe_passes().borrow() - before,
+        snapshot()
+    );
+}
+
 // spec: MEDULLA-FEDERATED-QUERY-R756.6
 // spec: MEDULLA-FEDERATED-QUERY-R756.7
 #[tokio::test(flavor = "multi_thread")]

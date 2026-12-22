@@ -8669,6 +8669,7 @@ dependencies = [
  "medulla-exec-incremental",
  "medulla-graph-core",
  "medulla-graphql",
+ "medulla-identity-core-types",
  "medulla-isolation",
  "medulla-kernel",
  "medulla-mutation-types",

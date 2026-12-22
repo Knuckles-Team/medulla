@@ -147,7 +147,9 @@ pub(super) async fn commit_with_owner(
         },
     };
 
-    let response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
+    let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
+    response.error = response.error.map(super::receipts::as_sent);
+    response.error_detail = response.error_detail.map(super::receipts::as_sent);
     tag_commit_response(
         response,
         CommitResponseOptions {
@@ -197,7 +199,7 @@ pub(super) async fn commit_open_txn(
         open_map,
         attempt_nonce,
     } = args;
-    let txn = txn_mutex.into_inner();
+    let mut txn = txn_mutex.into_inner();
     // Until parent preparation succeeds, preserve the historical retry contract:
     // an encryption/configuration/fsync error puts staging back in RAM.  Once the
     // atomic Prepared+encrypted-plan commit returns, the durable plan becomes the
@@ -207,6 +209,10 @@ pub(super) async fn commit_open_txn(
         .map(|owner| validate_txn_owner_scope(&txn, tenant_scope, owner))
         .unwrap_or_else(|| validate_txn_owner(&txn, tenant_scope, caller.unwrap_or_default()));
     owner_check.map_err(|error| Response::err(req_id, error))?;
+    // Before the plan is sealed, so every route that commits it finds the owners in it.
+    if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
+        return Err(Response::err(req_id, error));
+    }
     if let Err(error) = authorize_txn_plan(state, caller, &txn).await {
         return Err(Response::err(req_id, error));
     }

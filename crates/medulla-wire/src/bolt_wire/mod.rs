@@ -46,6 +46,7 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::caller_rows::{seen_rows, StatementCaller};
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
@@ -695,8 +696,12 @@ async fn run_transaction_statement(
     let version = transaction.base_version;
     let prior = transaction.writes.clone();
     let current = statement.clone();
+    let owner = context.owner.clone();
     let result = tokio::task::spawn_blocking(move || {
-        let staged = GraphCore::from_snapshot(snapshot, version)?;
+        // A statement that writes matches the rows its caller may read, as one that reads does.
+        let caller = StatementCaller::of(Some(&read_authority), &graph, owner.as_deref())?;
+        let complete = Arc::new(GraphCore::from_snapshot(snapshot, version)?);
+        let staged = seen_rows(caller, &complete)?;
         for write in prior {
             medulla_cypher::cypher::exec_cypher_write_params(&staged, &write.query, &write.params)?;
         }
@@ -979,16 +984,18 @@ mod tests {
             }
         }
 
-        isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
-            agent_id: "service:bolt-test".to_owned(),
-            role: medulla_identity_core_types::acl::AgentRole::Agent,
-            teams: Vec::new(),
-            roles: if cfg!(feature = "security") {
-                vec!["commons-user".to_owned()]
-            } else {
-                Vec::new()
-            },
-        });
+        for agent in ["service:bolt-test", "service:bolt-other"] {
+            isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+                agent_id: agent.to_owned(),
+                role: medulla_identity_core_types::acl::AgentRole::Agent,
+                teams: Vec::new(),
+                roles: if cfg!(feature = "security") {
+                    vec!["commons-user".to_owned()]
+                } else {
+                    Vec::new()
+                },
+            });
+        }
         isolation
     }
 
@@ -1073,13 +1080,20 @@ mod tests {
     }
 
     fn signed_session_request(graph: &str) -> medulla_protocol_types::protocol::Request {
+        signed_session_request_as(graph, "service:bolt-test")
+    }
+
+    fn signed_session_request_as(
+        graph: &str,
+        agent: &str,
+    ) -> medulla_protocol_types::protocol::Request {
         medulla_server_auth::auth::sign_current_test_request(
             "test",
             medulla_protocol_types::protocol::Request {
                 id: next_conn_id(),
                 graph: graph.to_string(),
                 auth_token: String::new(),
-                agent_id: Some("service:bolt-test".to_string()),
+                agent_id: Some(agent.to_string()),
                 method: Method::Health,
                 trace_id: None,
             },
@@ -1234,7 +1248,11 @@ mod tests {
     }
 
     fn hello() -> PackValue {
-        let request = signed_session_request("__commons__");
+        hello_as("service:bolt-test")
+    }
+
+    fn hello_as(agent: &str) -> PackValue {
+        let request = signed_session_request_as("__commons__", agent);
         PackValue::Structure {
             tag: MSG_HELLO,
             fields: vec![PackValue::map(vec![
@@ -1412,6 +1430,91 @@ mod tests {
         })
         .await;
         assert_eq!(TestClient::tag_of(&c.recv().await), MSG_SUCCESS);
+    }
+
+    /// Run `query` as `agent` in an explicit transaction that ends with `end`. Returns the
+    /// records, or the text of the first failure.
+    #[cfg(feature = "security")]
+    async fn in_transaction(
+        state: &Arc<RwLock<ServerState>>,
+        agent: &str,
+        query: &str,
+        end: u8,
+    ) -> Result<Vec<String>, String> {
+        let mut c = spawn_conn(state.clone());
+        c.handshake().await;
+        let message = |tag, fields| PackValue::Structure { tag, fields };
+        let mut records = Vec::new();
+        for step in [
+            hello_as(agent),
+            message(MSG_BEGIN, vec![PackValue::map(vec![])]),
+            run(query),
+            pull_all(),
+            message(end, vec![]),
+        ] {
+            c.send(&step).await;
+            loop {
+                let answer = c.recv().await;
+                match TestClient::tag_of(&answer) {
+                    MSG_SUCCESS => break,
+                    MSG_RECORD => records.push(format!("{answer:?}")),
+                    _ => return Err(format!("{answer:?}")),
+                }
+            }
+        }
+        c.close().await;
+        Ok(records)
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.9
+    /// A Bolt transaction answers for a row its principal cannot read as for a missing one,
+    /// changes no such row, and owns the row it creates.
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn a_bolt_transaction_changes_only_what_its_principal_may() {
+        const AGENT: &str = "service:bolt-test";
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let state = test_state(false);
+        let core = {
+            let state = state.read().await;
+            state.registry.get("__commons__").unwrap().core.clone()
+        };
+        for (agent, id) in [("service:bolt-other", "theirs"), (AGENT, "own")] {
+            let create = format!(
+                "CREATE (n:Note {{id: '{id}', text: 'text of {id}', _shared_scope: 'private'}})"
+            );
+            in_transaction(&state, agent, &create, MSG_COMMIT)
+                .await
+                .expect(id);
+            let row = core.get_node_properties(id).expect(id);
+            let row = medulla_types::msgpack::decode_property_value(&row).unwrap();
+            assert_eq!(row["_owner_id"], agent);
+        }
+        let before = core.get_node_properties("theirs");
+
+        let read = "MATCH (n:Note {id: '{id}'}) SET n.seen = 1 RETURN n.text AS text";
+        let own = in_transaction(&state, AGENT, &read.replace("{id}", "own"), MSG_ROLLBACK).await;
+        assert!(own.unwrap()[0].contains("text of own"));
+        for query in [
+            read,
+            "MATCH (n:Note) WHERE n.text CONTAINS 'theirs' OR n.id = '{id}' SET n.seen = 1 RETURN n.id AS id",
+            "MATCH (n:Note {id: '{id}'}) DETACH DELETE n",
+        ] {
+            for end in [MSG_ROLLBACK, MSG_COMMIT] {
+                let theirs = query.replace("{id}", "theirs");
+                let theirs = in_transaction(&state, AGENT, &theirs, end).await;
+                let missing = query.replace("{id}", "absent");
+                let missing = in_transaction(&state, AGENT, &missing, end).await;
+                assert_eq!(theirs, missing, "{query}");
+                assert!(theirs.is_ok(), "{query}: {theirs:?}");
+                assert_eq!(core.get_node_properties("theirs"), before, "{query}");
+            }
+        }
+
+        let create = "CREATE (n:Note {id: 'theirs'}) RETURN n.id AS id";
+        let taken = in_transaction(&state, AGENT, create, MSG_COMMIT).await;
+        assert!(taken.is_err(), "{taken:?}");
+        assert_eq!(core.get_node_properties("theirs"), before);
     }
 
     #[tokio::test]

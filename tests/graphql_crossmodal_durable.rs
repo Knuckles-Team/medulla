@@ -550,3 +550,123 @@ async fn graphql_native_staging_consumes_nonce_and_replays_by_key() {
     drop(state);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Run one GraphQL document on the commons graph as `agent`; its `data`, or its error.
+#[cfg(feature = "security")]
+async fn gql_as(
+    state: &test_support::SharedState,
+    agent: &str,
+    query: &str,
+) -> Result<serde_json::Value, String> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(700);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let method = Method::GraphQl {
+        query: query.to_string(),
+        variables: None,
+    };
+    let request = common::signed_request_as(SECRET, id, "__commons__", agent, method);
+    let answer = gql_response(state, request).await;
+    match (answer.error, answer.result) {
+        (Some(error), _) => Err(format!("{error} {:?}", answer.error_detail)),
+        (None, Some(ResultPayload::Raw(bytes))) => {
+            Ok(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap()["data"].clone())
+        }
+        (None, other) => panic!("{query}: {other:?}"),
+    }
+}
+
+/// Embed the row `id` in one GraphQL transaction of `agent`.
+#[cfg(feature = "security")]
+async fn embed_in_transaction(
+    state: &test_support::SharedState,
+    agent: &str,
+    id: &str,
+) -> Result<serde_json::Value, String> {
+    let begun = gql_as(state, agent, "mutation { beginTransaction { txnId } }").await?;
+    let txn = begun["beginTransaction"]["txnId"].as_str().unwrap();
+    let embed = format!(
+        "mutation {{ stageEmbedding(txnId: \"{txn}\", id: \"{id}\", vector: [0.1, 0.2, 0.3]) {{ staged }} }}"
+    );
+    gql_as(state, agent, &embed).await?;
+    let commit = format!("mutation {{ commitTransaction(txnId: \"{txn}\") {{ committed }} }}");
+    gql_as(state, agent, &commit).await
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+/// A GraphQL transaction and a single GraphQL mutation answer for a row of another agent as
+/// for a missing one, and change no such row.
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn a_graphql_mutation_changes_only_what_its_caller_may() {
+    let dir = test_support::fresh_dir("medulla-gqlxm-rows");
+    let dir_s = dir.to_string_lossy().to_string();
+    let backend = test_support::open_redb_backend(dir_s.clone()).unwrap();
+    let isolation = test_support::wire_isolation(&["gql-a", "gql-b"]);
+    let state = test_support::state_with(SECRET, isolation, Some(dir_s), Some(backend.clone()));
+    for (agent, id) in [("gql-a", "mine"), ("gql-b", "theirs")] {
+        let row = serde_json::json!({"type": "Note", "_shared_scope": "private"});
+        let method = Method::AddNode {
+            node_id: id.to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+        };
+        let request = common::signed_request_as(SECRET, 690, "__commons__", agent, method);
+        let written = gql_response(&state, request).await;
+        assert!(written.error.is_none(), "{id}: {written:?}");
+    }
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    let before = core.get_node_properties("theirs");
+
+    let theirs = embed_in_transaction(&state, "gql-a", "theirs").await;
+    assert!(theirs.is_err(), "{theirs:?}");
+    assert_eq!(
+        theirs.map_err(|error| error.replace("theirs", "absent")),
+        embed_in_transaction(&state, "gql-a", "absent").await
+    );
+    let mine = embed_in_transaction(&state, "gql-a", "mine").await;
+    assert!(mine.is_ok(), "{mine:?}");
+
+    for mutation in [
+        "mutation { updateNode(id: \"{id}\", props: {text: \"taken\"}) { id } }",
+        "mutation { deleteNode(id: \"{id}\") { id deleted } }",
+    ] {
+        let theirs = gql_as(&state, "gql-a", &mutation.replace("{id}", "theirs")).await;
+        let absent = gql_as(&state, "gql-a", &mutation.replace("{id}", "absent")).await;
+        assert_eq!(
+            format!("{theirs:?}").replace("theirs", "absent"),
+            format!("{absent:?}"),
+            "{mutation}"
+        );
+        assert_eq!(core.get_node_properties("theirs"), before, "{mutation}");
+    }
+
+    // Inside an open transaction a query and a derived write read the rows of the caller.
+    let begun = gql_as(&state, "gql-a", "mutation { beginTransaction { txnId } }").await;
+    let begun = begun.unwrap();
+    let txn = begun["beginTransaction"]["txnId"].as_str().unwrap();
+    let notes = format!(
+        "mutation {{ unifiedQuery(txnId: \"{txn}\", uql: \"MATCH (:Note)\") {{ rows {{ id }} }} }}"
+    );
+    let construct = format!(
+        "mutation {{ sparqlConstruct(txnId: \"{txn}\", query: \"CONSTRUCT {{ ?s <urn:copy> ?o }} WHERE {{ ?s ?p ?o }}\") {{ staged }} }}"
+    );
+    let seen = gql_as(&state, "gql-a", &notes).await.unwrap().to_string();
+    assert!(seen.contains("mine") && !seen.contains("theirs"), "{seen}");
+    gql_as(&state, "gql-a", &construct).await.unwrap();
+    let again = gql_as(&state, "gql-a", &notes).await.unwrap().to_string();
+    assert!(
+        again.contains("mine") && !again.contains("theirs"),
+        "{again}"
+    );
+
+    let create = "mutation { createNode(label: \"Note\", id: \"created\", props: {}) { id } }";
+    gql_as(&state, "gql-a", create).await.unwrap();
+    let created = core.get_node_properties("created").expect("the own row");
+    let created = medulla_types::msgpack::decode_property_value(&created).unwrap();
+    assert_eq!(created["_owner_id"], "gql-a");
+
+    backend.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}

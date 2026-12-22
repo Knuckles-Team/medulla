@@ -174,6 +174,7 @@ pub mod freshness_feed;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use freshness_feed::*;
 #[cfg(any(
+    feature = "cypher",
     feature = "epistemic-tms",
     feature = "evidence-graph",
     feature = "epistemic-causal"

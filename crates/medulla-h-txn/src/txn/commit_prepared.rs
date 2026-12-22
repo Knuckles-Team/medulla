@@ -81,10 +81,14 @@ pub(super) async fn commit_prepared(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     caller: Option<&str>,
-    txn: GraphTxnState,
+    mut txn: GraphTxnState,
     receipt: TxnReceipt,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
+    // A plan sealed before a restart may hold rows without an owner.
+    if let Err(error) = super::receipts::bind_txn_rows(state, caller, &mut txn).await {
+        return Response::err(req_id, error);
+    }
     let s = state.read().await;
     let coordinator_id = receipt_coordinator_id(&receipt);
 
