@@ -109,8 +109,8 @@ def _entries(
 ) -> tuple[str, list[ConnectorPackEntryContent]]:
     """One fixture pack, its connector renamed per test.
 
-    A connector's pack head is engine-wide, so a first import under a name an
-    earlier test already imported is refused PACK_HEAD_CONFLICT: every test
+    A connector's pack head is engine-wide, so a first import of other content under
+    a name an earlier test already imported is refused PACK_HEAD_CONFLICT: every test
     imports its own connector names."""
     text = (FIXTURES / fixture).read_text()
     for name, renamed in renames.items():
