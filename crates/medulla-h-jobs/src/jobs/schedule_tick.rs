@@ -14,6 +14,7 @@
 //! inside the group spacing records a `skipped` tick with its reason and submits nothing. The
 //! tick node and the schedule's `ScheduleRun` record (cursor, last fired window, active work
 //! item, budget usage) are written in one batch, so two leaders cannot both fire a window.
+//! A window whose work is refused records a `refused` tick with the code of the refusal.
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
@@ -35,9 +36,25 @@ use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 const SERVICE: &str = "scheduler";
+/// The recorded outcome of a due window whose work the engine refused to submit.
+const REFUSED: &str = "refused";
 pub(super) const TICK_NODE_TYPE: &str = "ScheduleTick";
 /// Longest time a cached schedule list is kept without a re-read.
 const SCHEDULE_REREAD_MS: u64 = 60_000;
+
+/// The code a refusal starts with; `INTERNAL` for one that names none.
+fn refusal_code(error: &str) -> &str {
+    let code = error.split(':').next().unwrap_or_default();
+    let is_code = !code.is_empty()
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
+    if is_code {
+        code
+    } else {
+        "INTERNAL"
+    }
+}
 
 /// The graph node id of one acknowledged tick.
 pub(super) fn tick_node_id(tenant: &str, name: &str, window_ms: u64) -> String {
@@ -76,6 +93,8 @@ struct ScheduleCache {
     /// (a new process, or a pass that was due while another engine led) is scanned from each
     /// schedule's cursor, so the windows nobody acted on are recorded as missed.
     followed: std::collections::BTreeSet<String>,
+    /// Graphs whose schedules that wait for their owner this engine has reported.
+    reported: std::collections::BTreeSet<String>,
     /// When each graph's stored queries were last re-linted (MEDULLA-FEDERATED-QUERY-R708.9).
     relinted_at: BTreeMap<String, u64>,
     /// A retention (days) a harness injects in place of the process environment's.
@@ -222,6 +241,18 @@ async fn tick_pass(
         }
         relint_stored_queries(state, &graph, &core, cache, host, now_ms, poll_s).await?;
         let schedules = cache.schedules(&graph, &core, now_ms);
+        if cache.reported.insert(graph.clone()) && !state.read().await.local_anonymous {
+            let waiting = schedules
+                .iter()
+                .filter(|record| super::schedules::waits_for_owner(record))
+                .count();
+            if waiting > 0 {
+                eprintln!(
+                    "schedules: {waiting} of graph '{graph}' wait for their owner and fire \
+                     nothing; ScheduleResume confirms one"
+                );
+            }
+        }
         let mut due = Vec::new();
         for record in &schedules {
             let run = load_run(&core, record);
@@ -309,14 +340,26 @@ async fn tick_pass(
                 group_run_active,
                 group_last_fired_ms,
             };
-            let outcome = decide_window(&record, &run, &facts);
+            let decided = decide_window(&record, &run, &facts);
+            let (mut outcome, mut reason) = (decided.as_str(), decided.reason().to_string());
             let mut job_id = String::new();
-            if outcome == TickOutcome::Fired {
-                job_id = submit_scheduled_job(state, &graph, &record, window).await?;
-                run.active_job = Some(job_id.clone());
-                run.last_fired_ms = Some(window);
-                if let Some(group) = record.exclusion_group.clone() {
-                    fired_groups.insert((record.tenant.clone(), group), record.name.clone());
+            if decided == TickOutcome::Fired {
+                match submit_scheduled_job(state, &graph, &record, window).await {
+                    Ok(submitted) => {
+                        job_id = submitted;
+                        run.active_job = Some(job_id.clone());
+                        run.last_fired_ms = Some(window);
+                        if let Some(group) = record.exclusion_group.clone() {
+                            fired_groups
+                                .insert((record.tenant.clone(), group), record.name.clone());
+                        }
+                    }
+                    // A refusal ends this window only; the other schedules still fire.
+                    Err(error) => {
+                        eprintln!("schedule tick {tick_id} refused: {error}");
+                        outcome = REFUSED;
+                        reason = refusal_code(&error).to_string();
+                    }
                 }
             }
             run.cursor_ms = Some(window);
@@ -330,8 +373,8 @@ async fn tick_pass(
             );
             fields.insert("window_start_ms".into(), window.into());
             fields.insert("host".into(), host.into());
-            fields.insert("outcome".into(), outcome.as_str().into());
-            fields.insert("reason".into(), outcome.reason().into());
+            fields.insert("outcome".into(), outcome.into());
+            fields.insert("reason".into(), reason.into());
             fields.insert("job_id".into(), job_id.into());
             fields.insert("used_run_s".into(), run.used_run_s.into());
             fields.insert("used_tokens".into(), run.used_tokens.into());
@@ -679,7 +722,8 @@ fn upsert(id: &str, fields: serde_json::Map<String, Value>) -> Value {
 /// grant is gone (MEDULLA-IDENTITY-R762), and the submit path's graph check
 /// resolves the caller from the persisted store (MEDULLA-IDENTITY-R765.3), so
 /// the tick dispatches as the owner and never as a fixed service actor. A
-/// schedule that names no originator is refused with a typed code.
+/// schedule that names no originator, or another one than its owner, is refused
+/// with a typed code: a stored record may be older than the guard of its write.
 async fn owner_context(
     state: &Arc<RwLock<ServerState>>,
     record: &ScheduleRecord,
@@ -687,6 +731,13 @@ async fn owner_context(
 ) -> Result<VerifiedRequestContext, String> {
     if state.read().await.local_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
+    }
+    if super::schedules::waits_for_owner(record) {
+        return Err(
+            "SCHEDULE_NO_ORIGINATOR: the schedule names no originator that is its owner; its \
+             fired window is refused"
+                .to_string(),
+        );
     }
     let tenant = medulla_types::tenant_identity::tenant_scope_of(&record.tenant);
     let authority = medulla_jobs::actor_authority::actor_authority(
@@ -1558,6 +1609,71 @@ mod schedule_lifecycle_tick_tests {
             assert!(refused.starts_with("SCHEDULE_NO_ORIGINATOR"), "{refused}");
             assert_eq!(store.task_queue_load(TENANT, queue).unwrap().queued, 0);
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    /// A stored schedule in the name of somebody else records a refused window, and the other
+    /// schedules of the pass still fire.
+    #[tokio::test]
+    async fn a_stored_schedule_of_somebody_else_is_refused_and_stops_no_other() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        create(&state, &clock, "runs", "association.refresh", None).await;
+        let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+        let own = core.nodes_by_property("type", "Schedule").unwrap();
+        let node = decode_node(&core, &own[0]).unwrap();
+        let record: ScheduleRecord =
+            serde_json::from_str(node["schedule_body"].as_str().unwrap()).unwrap();
+        let somebody =
+            medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
+                "somebody",
+            );
+        // Both names sort before the schedule that must still fire. The first record is one of a
+        // release without the originator field, the second names two people.
+        let planted = [
+            ("a-older", String::new()),
+            ("b-mixed", record.originator.clone()),
+        ];
+        for (name, originator) in &planted {
+            let foreign = ScheduleRecord {
+                name: name.to_string(),
+                owner: somebody.clone(),
+                originator: originator.clone(),
+                ..record.clone()
+            };
+            let mut fields = node.as_object().unwrap().clone();
+            fields.insert("name".into(), (*name).into());
+            fields.insert("_owner".into(), somebody.clone().into());
+            let body = serde_json::to_string(&foreign).unwrap();
+            fields.insert("schedule_body".into(), body.into());
+            let id = ScheduleRecord::node_id(&foreign.tenant, name);
+            commit(&state, GRAPH, vec![upsert(&id, fields)])
+                .await
+                .unwrap();
+        }
+
+        let mut cache = ScheduleCache::default();
+        let mut last_ms = clock.now_ms();
+        clock.advance_ms(EVERY_MS / 4);
+        wake(&state, &mut cache, &mut last_ms, &clock).await;
+
+        for (name, _) in &planted {
+            let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+            let id = tick_node_id(&record.tenant, name, clock.now_ms() - EVERY_MS / 4);
+            let tick = decode_node(&core, &id).expect("the window is recorded");
+            assert_eq!(tick["outcome"], REFUSED, "{name}: {tick}");
+            assert_eq!(tick["reason"], "SCHEDULE_NO_ORIGINATOR", "{name}: {tick}");
+            assert_eq!(tick["job_id"], "", "{name}: {tick}");
+        }
+        let fired = ticks(&state, &clock, "runs").await.ticks;
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        assert!(fired[0].work_item_id.is_some(), "{fired:?}");
+    }
+
+    #[test]
+    fn a_refused_window_records_the_code_and_no_text() {
+        assert_eq!(refusal_code("ACCESS_DENIED: row 'x'"), "ACCESS_DENIED");
+        assert_eq!(refusal_code("the store of tenant x is busy"), "INTERNAL");
+        assert_eq!(refusal_code(""), "INTERNAL");
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.8
