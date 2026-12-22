@@ -1,4 +1,5 @@
 use super::*;
+use medulla_storage::StoreOpenOptions;
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(60);

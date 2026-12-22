@@ -1,4 +1,5 @@
 use super::*;
+use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_store::redb_layout::shard_filename;
 
 type ShardSpec = (usize, String, String);
