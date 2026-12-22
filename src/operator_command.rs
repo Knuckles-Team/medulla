@@ -175,6 +175,9 @@ impl OperatorCommand {
                     staging_dir,
                     max_store_bytes,
                     progress: Some(|line| eprintln!("{line}")),
+                    refused_settings: refused_settings(
+                        std::env::var("MEDULLA_RAFT_NODE_ID").ok().as_deref(),
+                    ),
                     ..ApplyOptions::default()
                 },
             ),
@@ -228,6 +231,20 @@ impl OperatorCommand {
         }
         report.exit_code
     }
+}
+
+/// The settings of this environment with which the server refuses to start
+/// (MEDULLA-DURABLE-KERNEL-R070): this version runs as one server.
+fn refused_settings(raft_node_id: Option<&str>) -> Vec<String> {
+    raft_node_id
+        .filter(|value| !value.trim().is_empty())
+        .map(|_| {
+            "MEDULLA_RAFT_NODE_ID is set: this version runs as one server and cannot join a \
+             replicated deployment; remove the MEDULLA_RAFT_* settings"
+                .to_string()
+        })
+        .into_iter()
+        .collect()
 }
 
 /// Run `identity-mode set`: read the password from stdin, convert, print the report.
@@ -334,6 +351,21 @@ mod tests {
             },
         };
         assert_eq!(command.run(), store_upgrade::EXIT_FAILED);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070
+    #[test]
+    fn a_replicated_deployment_is_a_problem_of_the_check() {
+        assert!(refused_settings(None).is_empty());
+        assert!(refused_settings(Some(" ")).is_empty());
+        let data_dir = tempfile::tempdir().unwrap();
+        let options = ApplyOptions {
+            refused_settings: refused_settings(Some("1")),
+            ..ApplyOptions::default()
+        };
+        let report = store_upgrade::inspect(data_dir.path(), &options);
+        assert_eq!(report.exit_code, store_upgrade::EXIT_FAILED);
+        assert!(report.render().contains("MEDULLA_RAFT_NODE_ID is set"));
     }
 
     // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.3

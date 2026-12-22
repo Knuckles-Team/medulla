@@ -98,6 +98,8 @@ pub struct ApplyOptions {
     pub progress: Option<fn(&str)>,
     /// The free bytes at a path; the file system answers without one.
     pub available_bytes: Option<fn(&Path) -> Result<u64, String>>,
+    /// Settings with which the server refuses to start, as `inspect` reports them.
+    pub refused_settings: Vec<String>,
 }
 
 /// Check every store under `data_dir` as an upgrade run would, and list all problems. No store is
@@ -171,6 +173,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
         .refused
         .iter()
         .map(|refused| refused.error.to_string());
+    let problems = problems.chain(options.refused_settings.iter().cloned());
     Ok(Report::checked(
         &data_dir,
         reports,
