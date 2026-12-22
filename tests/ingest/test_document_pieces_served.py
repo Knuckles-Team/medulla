@@ -155,7 +155,10 @@ async def test_no_facts_are_kept_of_a_marked_document() -> None:
         assert await derived() == set()
 
         # Nothing is derived afterwards, and the answer counts it.
-        for page, source in enumerate((document_id, f"{document_id}#0-16"), start=2):
+        ((piece_id, _),) = await holder.nodes.list_by_label("KnowledgeAtom", 0)
+        atom_id = (await holder.nodes.properties(piece_id) or {})["atom_id"]
+        sources = (document_id, f"{document_id}#0-16", piece_id, atom_id)
+        for page, source in enumerate(sources, start=2):
             later = await _submit(client, facts(page, source), f"later-{page}")
             assert (later.facts.created, later.facts.marked_document) == (0, 1)
         with pytest.raises(EngineResponseError, match="ENRICHMENT_UNAVAILABLE"):

@@ -754,7 +754,8 @@ pub fn leave_out_marked(
     facts.retain(|fact| {
         let source = fact.evidence.source_ref.as_str();
         let row = source.split_once('#').map_or(source, |(row, _)| row);
-        !(all || marked(source) || marked(row))
+        // A worker cites the text piece by the id of its atom.
+        !(all || marked(source) || marked(row) || marked(&atom_node_id(row)))
     });
     (before - facts.len()) as u64
 }
