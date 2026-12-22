@@ -131,3 +131,30 @@ async def test_receipt_counts_stored_superseded_refused() -> None:
         assert (await _row_versions(client))["row-1"]["row_version"]["version"] == 2
     finally:
         await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R901.2")
+@pytest.mark.asyncio
+async def test_other_readers_hold_at_an_unchanged_row_version() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+
+    def page(number: int, previous: int | None, readers: list[str]) -> dict[str, Any]:
+        batch = _versioned(connector, number, previous, [("row-1", 1)])
+        batch["records"][0]["payload"]["_governance"] = {
+            "classification": "internal",
+            "access_public": False,
+            "access_read_roles": readers,
+        }
+        return batch
+
+    try:
+        await _submit(client, page(2, None, ["usr:first"]), "first")
+        await _submit(client, page(3, 2, ["usr:second"]), "second")
+        row = (await _row_versions(client))["row-1"]
+        assert row["source_access_read_roles"] == ["usr:second"]
+        assert row["row_version"]["version"] == 1
+        again = await _submit(client, page(4, 3, ["usr:second"]), "again")
+        assert again.affected_count == 0
+    finally:
+        await _close(client, graph)

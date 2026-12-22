@@ -49,9 +49,9 @@ use medulla_h_ingest_transcript::source_ingestion::{
     read_held_concepts, read_held_containers, read_held_pairs, read_held_records,
     read_held_row_versions, receipt_method, reconcile_batch, relationship_tombstone_receipts,
     require_provenance, resolve_mappings, row_version_node_ids, short_digest, source_marker_id,
-    source_node_id, source_scoped_id, stage_source_toc, stamp_record, stream_content_digest,
-    tombstone_receipts, AdmissionSinks, AdmittedRecord, AdmittedRecords, BlobTarget,
-    EnvelopeContents, PaperLookups, PermissionReports, QuarantineInputs, RawAdmissions,
+    source_node_id, source_scoped_id, stage_source_toc, stamp_record, stored_pieces,
+    stream_content_digest, tombstone_receipts, AdmissionSinks, AdmittedRecord, AdmittedRecords,
+    BlobTarget, EnvelopeContents, PaperLookups, PermissionReports, QuarantineInputs, RawAdmissions,
     ReceiptReports, RelationshipAdmissionContext, ResolvedIngestionMappings, SourceLiveSetMarker,
 };
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -1362,6 +1362,12 @@ fn admit_records(
         // atom node takes the record's policy (MEDULLA-INGEST-WORKER-R003.3).
         if let Some(document) = context.documents.get(item.lineage.object_id.as_str()) {
             let (atom_methods, atom_node_ids) = documents::atom_methods(document)?;
+            admitted.methods.extend(
+                stored_pieces(&ctx.core, &document.record_node_id)
+                    .into_iter()
+                    .filter(|node_id| !atom_node_ids.contains(node_id))
+                    .map(|node_id| Method::RemoveNode { node_id }),
+            );
             admitted.methods.extend(atom_methods);
             for atom_node_id in atom_node_ids {
                 let mut atom_policy = item.policy.clone();
@@ -1465,12 +1471,22 @@ fn admit_record(
                     node_id: &node_id,
                 };
                 let evidence_digest = Digest256::sha256(&raw).to_hex();
-                match row_version::admit_row_version(
-                    lookups.held_row_versions.get(&node_id),
-                    &member,
-                    &evidence_digest,
-                    &ids,
-                ) {
+                let held = lookups.held_row_versions.get(&node_id);
+                // Other readers hold at once, also when the row itself did not change.
+                let changed = held.filter(|held| {
+                    governance
+                        .as_ref()
+                        .is_some_and(|sent| held.access_differs(&sent.properties))
+                });
+                let admitted =
+                    match row_version::admit_row_version(held, &member, &evidence_digest, &ids) {
+                        Ok(row_version::RowVersionOutcome::Replay) if changed.is_some() => {
+                            row_version::admit_row_version(None, &member, &evidence_digest, &ids)
+                                .map(|outcome| outcome.superseding(changed))
+                        }
+                        other => other,
+                    };
+                match admitted {
                     Err(_) => {
                         row_versions.refused += 1;
                         return Ok(None);
@@ -1576,6 +1592,10 @@ fn admit_record(
                 .into(),
         );
         properties.insert("chunk_count".into(), document.chunk_count.into());
+        properties.insert(
+            medulla_graph_core::row_markings::TEXT_VERSION_KEY.into(),
+            document.document.document_id.clone().into(),
+        );
         if !document.visual_units.is_empty() {
             properties.insert(
                 "visual_units".into(),

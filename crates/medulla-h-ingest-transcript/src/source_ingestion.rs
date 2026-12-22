@@ -1890,6 +1890,8 @@ pub(crate) fn tombstone_method(
         "source_tombstoned": true,
         "source_withdrawal_reason": reason,
         "source_withdrawal_checkpoint": checkpoint_digest,
+        // No text is current any more, so no piece of it is read.
+        (medulla_graph_core::row_markings::TEXT_VERSION_KEY): null,
     });
     Ok(Method::CompareAndSetNodeFields {
         node_id: node_id.to_string(),
@@ -1918,6 +1920,11 @@ pub fn admit_tombstones(
             withdrawal.entity.stream.as_str(),
             &withdrawal.entity.record_id,
         )?;
+        admitted.methods.extend(
+            stored_pieces(&ctx.core, &node_id)
+                .into_iter()
+                .map(|node_id| Method::RemoveNode { node_id }),
+        );
         admitted.methods.push(tombstone_method(
             &node_id,
             &withdrawal.reason,
@@ -1932,6 +1939,21 @@ pub fn admit_tombstones(
         admitted.tombstone_count += 1;
     }
     Ok(())
+}
+
+/// The text pieces the graph holds of the document `node_id`, of any version of its text.
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub fn stored_pieces(core: &medulla_graph_core::graph::GraphCore, node_id: &str) -> Vec<String> {
+    let mut pieces = core.get_predecessors(node_id).unwrap_or_default();
+    pieces.retain(|id| {
+        core.get_node_properties(id).is_some_and(|row| {
+            medulla_graph_core::row_markings::piece_of(&row)
+                .is_some_and(|piece| piece.document_id() == Some(node_id))
+        })
+    });
+    pieces.sort_unstable();
+    pieces.dedup();
+    pieces
 }
 
 /// Add the delete methods, lineage and policies of the relationships the batch withdraws.

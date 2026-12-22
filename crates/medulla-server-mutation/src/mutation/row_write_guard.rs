@@ -226,11 +226,22 @@ pub(super) fn statement_rows<'a>(
             AccessKeys::Judged
         };
     let graph = Arc::clone(&staged);
-    let rows = CallerRows::open(caller, keys, &graph, staged)?;
+    let rows =
+        CallerRows::open_with_results(caller, keys, &graph, staged, results_of(ctx, method))?;
     if clears_the_graph(method) {
         rows.admit_clear()?;
     }
     Ok(rows)
+}
+
+/// The reader whose kept results a stored-query call answers from and replaces.
+fn results_of(ctx: &MutationCtx<'_>, method: &Method) -> Option<String> {
+    #[cfg(all(feature = "query", feature = "security"))]
+    if matches!(method, Method::StoredQueryCall { .. }) {
+        return ctx.read_authority.map(GraphReadAuthority::result_reader);
+    }
+    let _ = (ctx, method);
+    None
 }
 
 /// Refuse a staged row delta that creates, changes or removes a governance record unless a

@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 
 use medulla_identity_core_types_relations::segment::{ShareScope, UnitPrincipal};
 use medulla_query_types::wire::{UqlParam, UqlResult, UqlRow};
+use medulla_server_api_knob_config::caller_rows::RESULT_ID_PREFIX;
 use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_source_types::stored_query::{
     args_digest, decode_list_cursor, encode_list_cursor, lint_stored_query, needs_run, refuse,
@@ -61,7 +62,7 @@ fn head_node(name: &str) -> String {
 }
 
 fn result_node(name: &str, version: u32, digest: &str) -> String {
-    format!("stored_query_result:{name}:{version}:{digest}")
+    format!("{RESULT_ID_PREFIX}{name}:{version}:{digest}")
 }
 
 /// The digest one caller keeps the result of one binding under: the one key of everything kept
@@ -69,23 +70,25 @@ fn result_node(name: &str, version: u32, digest: &str) -> String {
 /// A result outlives the graph version it was made at, so a call after one of them changed runs
 /// again.
 fn result_digest(ctx: &QueryHandlerCtx<'_>, bound: &BTreeMap<String, Value>) -> String {
+    let digest_of =
+        |reader: &str| args_digest(&BTreeMap::from([("reader".to_string(), json!(reader))]));
     #[cfg(feature = "security")]
     let reader = ctx.read_authority.map_or_else(
-        || ctx.rls.read_key(ctx.caller),
-        GraphReadAuthority::view_cache_key,
+        || digest_of(&ctx.rls.read_key(ctx.caller)),
+        GraphReadAuthority::result_reader,
     );
     #[cfg(not(feature = "security"))]
-    let reader = ctx.caller;
+    let reader = digest_of(ctx.caller);
     let reach = ctx.read_authority.map_or_else(String::new, |authority| {
         let mut reach = authority.tenant_reach_scopes();
         reach.sort_unstable();
         reach.join("\u{1f}")
     });
-    let reader = BTreeMap::from([
-        ("reader".to_string(), json!(reader)),
+    let asked = BTreeMap::from([
+        ("args".to_string(), json!(bound)),
         ("reach".to_string(), json!(reach)),
     ]);
-    format!("{}:{}", args_digest(&reader), args_digest(bound))
+    format!("{reader}:{}", args_digest(&asked))
 }
 
 /// When a record the caller reads now closes (`GraphView::kept_until_ms`). A result made from it
@@ -249,6 +252,13 @@ fn load_result(
     now: u64,
 ) -> Option<StoredResult> {
     let props = props_of(core, &result_node(name, version, digest))?;
+    // The engine names no owner in what it keeps, so a row with one was written by somebody.
+    if ["_owner", "_owner_id"]
+        .iter()
+        .any(|key| props.get(*key).is_some())
+    {
+        return None;
+    }
     let until = props.get(KEPT_UNTIL_PROPERTY).and_then(Value::as_u64);
     if until.is_some_and(|until| until <= now) {
         return None;
