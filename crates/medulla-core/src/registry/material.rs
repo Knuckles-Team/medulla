@@ -2,8 +2,9 @@
 //! that record how far that load got (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5).
 //!
 //! An image arrives either whole ([`load_material`]) or one bounded page at a time
-//! ([`apply_material_page`]); both go through the SAME `add_node`/`add_edge`/semantic-store
-//! calls, so a paged open is byte-identical to an eager one. The manifest is what makes a
+//! ([`apply_material_page`]); both go through the SAME `add_node_no_ledger`/`add_edge_no_ledger`/
+//! semantic-store calls, so a paged open is byte-identical to an eager one. Loading a row is no
+//! write: it adds no entry to the mutation ledger and moves no usage counter. The manifest is what makes a
 //! partial image safe to serve: it stays PARTIAL and not valid until the final page has
 //! rebuilt the secondary indexes, and a source snapshot that moves mid-load fails the image
 //! rather than letting a mixed snapshot be advertised.
@@ -135,18 +136,17 @@ pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphM
         core.install_schema_sources(sources);
     }
     for (node_id, props) in material.nodes {
-        core.add_node(node_id, props);
+        core.add_node_no_ledger(node_id, props);
     }
     for (src, tgt, props) in material.edges {
-        let _ = core.add_edge(src, tgt, props);
+        let _ = core.add_edge_no_ledger(src, tgt, props);
     }
     if !material.semantic.is_empty() {
         *core.semantic_store.write() = load_vectors(graph, &material.semantic);
     }
 }
 
-/// Replay one [`MaterialPage`] into `core` via the SAME `add_node`/`add_edge`/
-/// semantic-store calls [`GraphRegistry::open_lazy`]'s full-material path uses
+/// Replay one [`MaterialPage`] into `core` via the SAME row and semantic-store calls [`GraphRegistry::open_lazy`]'s full-material path uses
 /// (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5) — shared by
 /// [`GraphRegistry::open_lazy_paged`] and [`GraphRegistry::page_in`] so a paged
 /// open is byte-identical, one page at a time, to the eager/full-material one.
@@ -155,10 +155,10 @@ pub(super) fn apply_material_page(graph: &str, core: &Arc<GraphCore>, page: &Mat
         core.install_schema_sources(Arc::clone(sources));
     }
     for (node_id, props) in &page.nodes {
-        core.add_node(node_id.clone(), props.clone());
+        core.add_node_no_ledger(node_id.clone(), props.clone());
     }
     for (src, tgt, props) in &page.edges {
-        let _ = core.add_edge(src.clone(), tgt.clone(), props.clone());
+        let _ = core.add_edge_no_ledger(src.clone(), tgt.clone(), props.clone());
     }
     if !page.semantic.is_empty() {
         *core.semantic_store.write() = load_vectors(graph, &page.semantic);
@@ -166,7 +166,7 @@ pub(super) fn apply_material_page(graph: &str, core: &Arc<GraphCore>, page: &Mat
 }
 
 #[cfg(test)]
-mod load_vectors_tests {
+mod tests {
     use super::*;
 
     // spec: MEDULLA-DURABLE-KERNEL-R895.1
@@ -185,5 +185,46 @@ mod load_vectors_tests {
         let named = report.iter().find(|row| row.name == "vectors:damaged");
         assert_eq!(named.map(|row| row.state_text.as_str()), Some("failed"));
         assert!(medulla_semantic_index::unreadable::count() > 0);
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R154.1
+    #[test]
+    fn loading_a_graph_is_no_write_of_its_rows() {
+        let row = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        let counter = row(serde_json::json!({"bytes": 40}));
+        // In the order of the store: the usage counter of a tenant comes before its memories.
+        let nodes = vec![
+            ("memory-quota:t".to_string(), counter.clone()),
+            (
+                "memory:t:1".to_string(),
+                row(serde_json::json!({"tenant_scope": "t"})),
+            ),
+        ];
+        let edges = vec![(nodes[0].0.clone(), nodes[1].0.clone(), Vec::new())];
+        let whole = Arc::new(GraphCore::new());
+        load_material(
+            "whole",
+            &whole,
+            GraphMaterial {
+                nodes: nodes.clone(),
+                edges: edges.clone(),
+                ..GraphMaterial::default()
+            },
+        );
+        let paged = Arc::new(GraphCore::new());
+        let page = MaterialPage {
+            nodes,
+            edges,
+            ..MaterialPage::default()
+        };
+        apply_material_page("paged", &paged, &page);
+        for core in [whole, paged] {
+            assert_eq!((core.node_count(), core.edge_count()), (2, 1));
+            assert_eq!(
+                core.get_node_properties("memory-quota:t"),
+                Some(counter.clone())
+            );
+            assert_eq!(core.ledger_len(), 0);
+        }
     }
 }

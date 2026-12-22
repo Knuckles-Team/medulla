@@ -39,10 +39,11 @@ impl GraphCore {
     /// be the dominant cost of the ~2.4-15s rebuild time the miss-cost histogram
     /// (`medulla_projection_cache_miss_build_seconds`) measured live.
     ///
-    /// Use ONLY for synthetic/throwaway construction whose ledger is discarded
-    /// before ever being read (`build_projection` today) — never for a mutation
-    /// whose ledger must reflect real history. Functionally identical to
-    /// `add_node` otherwise (same node_map/graph/node_properties/bloom updates).
+    /// Use it for a row that is no write of the graph: a throwaway projection, and a
+    /// row loaded from the store. It also leaves the memory usage counter of a tenant
+    /// alone, which already counts a stored row. Never use it for a mutation whose
+    /// ledger must reflect real history. The updates of node_map, graph,
+    /// node_properties and bloom are those of `add_node`.
     pub fn add_node_no_ledger(&self, node_id: String, properties_msgpack: Vec<u8>) {
         {
             let mut topo = self.topo.write();
