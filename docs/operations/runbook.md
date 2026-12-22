@@ -179,6 +179,9 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    file with the ending `.clean`. After a stop that was cut off, the marker of a store is
    missing; the next start then reads the whole store once, which takes minutes for a large
    one. Start and stop the earlier release again before you go on.
+   `store-upgrade inspect` on the stopped original says for each store what the next start does:
+   `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
+   whole store`, or `not closed cleanly`. A copy never has a valid marker.
 3. Copy the data directory byte for byte to another disk. This copy is the way back.
 4. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
    copy. Go on only with `result: ready`.

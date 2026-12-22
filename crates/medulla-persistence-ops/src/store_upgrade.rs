@@ -55,8 +55,8 @@ use auto_migrate::check_stores;
 use check::{check_free_space, check_receipts, check_store, classify_stores, Finding};
 use discover::{discover, store_identity, StoreFile};
 pub use report::{
-    Report, StoreReport, StoreStatus, Verdict, EXIT_BLOCKED, EXIT_FAILED, EXIT_NOTHING_TO_DO,
-    EXIT_NO_WAY_BACK, EXIT_UNDETERMINED,
+    Closed, Report, StoreReport, StoreStatus, Verdict, EXIT_BLOCKED, EXIT_FAILED,
+    EXIT_NOTHING_TO_DO, EXIT_NO_WAY_BACK, EXIT_UNDETERMINED,
 };
 
 /// One line per owner-store layout, in registry order:
@@ -159,7 +159,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
     let mut no_way_back = Vec::new();
     let mut reports = Vec::with_capacity(stores.len());
     for (store, format) in found {
-        let closed = format.closed_cleanly();
+        let closed = format.closed(store);
         let mut finding = check_store(store, format, &staging);
         match check_receipts(store, &finding, &staging) {
             Ok(reasons) => no_way_back.extend(reasons),
@@ -169,7 +169,7 @@ fn inspect_stores(data_dir: &Path, options: &ApplyOptions) -> Result<Report, Str
             problems.refuse(store, error);
         }
         let mut report = finding.report(store);
-        report.closed_cleanly = closed;
+        report.closed = closed;
         reports.push(report);
     }
     staging.remove_if_empty();

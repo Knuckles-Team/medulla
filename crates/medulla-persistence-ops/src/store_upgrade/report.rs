@@ -83,6 +83,28 @@ impl std::fmt::Display for StoreStatus {
     }
 }
 
+/// How the engine left a store file, and so what the next start does with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Closed {
+    /// The file is complete and its marker is valid.
+    Cleanly,
+    /// The file is complete; its marker is missing or belongs to another state of the file, as
+    /// in every copy.
+    WithoutMarker,
+    NotCleanly,
+}
+
+impl Closed {
+    fn note(self) -> &'static str {
+        match self {
+            Self::Cleanly => "closed cleanly, a start without an upgrade is short",
+            Self::WithoutMarker => "complete, but the next start reads the whole store",
+            Self::NotCleanly => "not closed cleanly, the next start reads the whole store",
+        }
+    }
+}
+
 /// One store file's line in the report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StoreReport {
@@ -96,9 +118,9 @@ pub struct StoreReport {
     #[serde(rename = "status")]
     pub outcome: StoreStatus,
     pub detail: String,
-    /// Whether the engine that used the file closed it; `inspect` fills it in.
+    /// How the engine that used the file left it; `inspect` fills it in.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub closed_cleanly: Option<bool>,
+    pub closed: Option<Closed>,
 }
 
 impl StoreReport {
@@ -113,7 +135,7 @@ impl StoreReport {
             layout: layout.map(OwnerLayout::canonical_name),
             outcome: status,
             detail,
-            closed_cleanly: None,
+            closed: None,
         }
     }
 
@@ -263,11 +285,10 @@ impl Report {
                 store.layout.unwrap_or("unidentified"),
                 store.outcome,
                 store.detail,
-                match store.closed_cleanly {
-                    Some(true) => "; closed cleanly",
-                    Some(false) => "; not closed cleanly",
-                    None => "",
-                }
+                store
+                    .closed
+                    .map(|closed| format!("; {}", closed.note()))
+                    .unwrap_or_default()
             ));
         }
         if let Some(error) = &self.error {

@@ -18,7 +18,7 @@ use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
 use super::discover::StoreFile;
 use super::owner_record::{self, OwnerRecords};
 use super::progress::told;
-use super::report::StoreReport;
+use super::report::{Closed, StoreReport};
 use super::{admit, candidates, Staging, StoreStatus};
 
 /// What an upgrade run would do with one store.
@@ -135,11 +135,16 @@ pub(super) enum Format {
 }
 
 impl Format {
-    /// Whether the engine closed the file; unknown for a file that opens as no store.
-    pub(super) fn closed_cleanly(&self) -> Option<bool> {
+    /// How the engine left the file; unknown for a file that opens as no store.
+    pub(super) fn closed(&self, store: &StoreFile) -> Option<Closed> {
         match self {
-            Self::Declared(_) | Self::Undeclared(_) => Some(true),
-            Self::Unclean => Some(false),
+            Self::Declared(_) | Self::Undeclared(_)
+                if medulla_storage::store_open_skips_the_scan(&store.path) =>
+            {
+                Some(Closed::Cleanly)
+            }
+            Self::Declared(_) | Self::Undeclared(_) => Some(Closed::WithoutMarker),
+            Self::Unclean => Some(Closed::NotCleanly),
             Self::Damaged(_) | Self::Empty => None,
         }
     }
