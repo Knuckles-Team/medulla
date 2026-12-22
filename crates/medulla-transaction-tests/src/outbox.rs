@@ -494,9 +494,87 @@ fn an_idle_poll_writes_nothing_and_new_work_is_still_claimed() {
     });
     assert_eq!(idle, 0, "an idle poll opened a write transaction");
 
+    // Retention ran before the stream went idle: the delivered row behind the
+    // resolved prefix is gone.
+    let read = fixture.kernel.read_scope(&owner).unwrap();
+    let pruned = read_delivery_row(&read, owner.identity(), "projection", "batch-0", 0);
+    assert!(pruned.is_none(), "{pruned:?}");
+    drop(read);
+
+    // A row committed just after an empty poll belongs to the very next one.
     let batch = event_batch(owner.identity(), "batch-new", 2, 1);
     apply_batch(&fixture, &owner, &batch);
     assert_eq!(batch_ids(&poll(60_010).claims), ["batch-new"]);
+}
+
+/// A lost worker leaves one leased row on an otherwise idle stream. Polls between
+/// the lease deadlines write nothing, each deadline still spends an attempt, and the
+/// spent row is dead-lettered by a poll alone.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn polls_alone_expire_and_dead_letter_the_one_row_of_an_idle_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner, claimed) = seeded_and_claimed(&path, "incarnation:outbox:idle-dead", 1);
+    let poll = |now_ms: u64| claim_once(&fixture, &owner, "projection", &mut budget(4, now_ms));
+
+    let mut now_ms = claimed[0].lease_until_ms;
+    let mut attempt = claimed[0].attempt;
+    let dead = loop {
+        let held = write_transactions(&fixture, || {
+            assert!(poll(now_ms - 1).claims.is_empty());
+        });
+        assert_eq!(
+            held, 0,
+            "a poll under a live lease opened a write transaction"
+        );
+        let outcome = poll(now_ms);
+        let Some(lease) = outcome.claims.first() else {
+            break outcome.dead_lettered;
+        };
+        assert_eq!(lease.attempt, attempt + 1);
+        attempt = lease.attempt;
+        now_ms = lease.lease_until_ms;
+    };
+    assert_eq!(dead.len(), 1);
+    assert_eq!(dead[0].batch_id, "batch-0");
+}
+
+/// Commits race the polls of a stream that keeps running dry: every row is claimed
+/// once and in order, whichever side of an empty snapshot its commit falls on.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn a_commit_racing_an_empty_poll_is_never_lost() {
+    const ROWS: u64 = 40;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let identity = native_identity("tenant-a", "incarnation:outbox:idle-race");
+    let (fixture, owner) = ledger_fixture(&path, identity);
+    fixture
+        .mutations
+        .outbox_subscribe(&owner, "projection", TOPIC)
+        .unwrap();
+    let mut claimed = Vec::new();
+    std::thread::scope(|scope| {
+        let producer = scope.spawn(|| emit(&fixture, &owner, ROWS));
+        loop {
+            let finished = producer.is_finished();
+            let round = claim_once(&fixture, &owner, "projection", &mut budget(8, 10));
+            for lease in &round.claims {
+                fixture.mutations.outbox_ack(&owner, lease, 11).unwrap();
+            }
+            let empty = round.claims.is_empty();
+            claimed.extend(round.claims);
+            // Only a poll that began after the last commit may end the loop.
+            if finished && empty {
+                break;
+            }
+        }
+    });
+    let expected: Vec<String> = (0..ROWS)
+        .map(|version| format!("batch-{version}"))
+        .collect();
+    assert_eq!(batch_ids(&claimed), expected);
 }
 
 #[test]
