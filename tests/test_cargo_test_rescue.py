@@ -121,6 +121,8 @@ EMPTY = (
 )
 
 
+# spec: MEDULLA-CONTRACT-R028.1
+@pytest.mark.spec("MEDULLA-CONTRACT-R028.1")
 @pytest.mark.parametrize(
     ("output", "selection", "unmatched"),
     [
