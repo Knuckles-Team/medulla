@@ -224,15 +224,28 @@ def _check_sql_wire_read_contract(wire: str) -> None:
     # `execute` and `execute_read` delegate to `execute_statement`, which owns
     # the carrier-authority, ACL and dispatch sequence this gate orders.
     wire_execute = rust_function(wire, "async fn execute_statement(")
+    # Every wire read takes its rows from `readable_view`, which narrows them to
+    # the verified actor, also after the open transaction's writes are laid over.
+    wire_readable = rust_function(wire, "async fn readable_view(")
+    read_scope = read("crates/medulla-server-api-knob-config/src/read_scope.rs")
+    overlay_own_writes = rust_function(read_scope, "pub fn overlay_own_writes(")
     require(
         all(
             (
-                "self.filter_view_for_verified_actor(&mut snap).await?"
-                in wire_sql_read,
-                "self.filter_view_for_verified_actor(&mut view).await?"
-                in wire_overlay_read,
-                "self.filter_view_for_verified_actor(&mut view).await?"
-                in wire_uql_read,
+                ".readable_view(" in wire_sql_read,
+                "self.readable_view(" in wire_overlay_read,
+                "self.readable_view(" in wire_uql_read,
+                all(
+                    ".analysis_snapshot(" not in body
+                    for body in (wire_sql_read, wire_overlay_read, wire_uql_read)
+                ),
+                "self.verified_actor()?;" in wire_readable,
+                "carrier.row_filter(&state.isolation, &view)" in wire_readable,
+                "read_scope::overlay_own_writes(" in wire_readable,
+                "None => narrow(&mut view)," in wire_readable,
+                overlay_own_writes.count("narrow(view);") == 2,
+                overlay_own_writes.find("overlay(view);")
+                < overlay_own_writes.rfind("narrow(view);"),
                 re.search(
                     r"exec_sql_typed_with_tables(?:_in_graph(?:_sessions)?)?\(\s*&snap,"
                     r"\s*projection\.store\(\),",
@@ -772,7 +785,7 @@ def main() -> None:
                 'carrier.namespace("timeseries-graph", graph)' in query,
                 "with_tsdb_scope(tenant, graph)" in query,
                 "pub fn with_tsdb_scope" in plan_exec_incremental,
-                "Op::TsScan { series, from, to } => Ok(tsdb_scan_op("
+                "Op::TsScan { series, from, to } => tsdb_scan_op("
                 in plan_tsdb_dispatch,
                 "SeriesKey::new(tenant, graph, series)" in plan_tsdb_scan,
                 ".range_scoped(" in plan_tsdb_scan,
