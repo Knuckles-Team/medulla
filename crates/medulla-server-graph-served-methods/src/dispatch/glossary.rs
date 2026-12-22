@@ -624,7 +624,7 @@ async fn propose_description(
     .await?
     .ok_or_else(|| {
         format!(
-            "{}: no owner or steward governs '{}'",
+            "{}: no owner or steward governs '{}'; assign an owner first",
             medulla_types_contract::contract::ServerErrorCode::StewardRoleMissing.as_str(),
             proposal.target
         )
