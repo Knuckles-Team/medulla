@@ -298,6 +298,21 @@ A refused restore prints its reason and leaves no store file. After a restore th
 the same command again; until then the server refuses to start on the directory with
 `RESTORE_INCOMPLETE`.
 
+A restore carries every table of every graph, the read-audit chains and the observer logs. Before it
+reports success it compares the number and the content of the rows of every table in the new files
+with those of the bundle, and prints how long the comparison took. A difference refuses the restore
+with `MOVE_INCOMPLETE` and names the table and the graph. A graph with an explicit placement in
+`catalog.redb` lands on the shard where the engine will look for it. A store that was itself restored
+can be backed up and restored again.
+
+A restore brings back the graph versions of the backup. The numbering then passes versions that clients
+read before the restore. After a restore, every client must read again before it sends a write that
+expects a version. Restart Arbora and all other clients of the store before they write.
+
+`medulla-server store-upgrade graph-copy` is not a backup. It copies the rows of one graph to an
+object root, and not its record of finished requests, its read-audit chain, the observer log, the
+cross-shard decisions or the other stores.
+
 The wire request always states `target_shards`; restoring at the bundle's own K is a
 1:1 verbatim row import, while a different K re-shards on
 restore (MEDULLA-030 routing). **PITR**: the backup is the base image; replay the durable change

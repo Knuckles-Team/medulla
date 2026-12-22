@@ -29,7 +29,7 @@ fn migration_moves_change_authority_and_the_kernel_ledger_with_its_graph() {
     let source_path = src.join("graph-0.redb");
     let (batch_id, source_version) = seed_graph(&source_path, "aux-graph", "aux");
 
-    let report = migrate_shards(&src, &dst, 4).unwrap();
+    let report = migrate_shards(&src, &dst, 4, None).unwrap();
     assert_eq!(report.graphs, 1);
 
     let home = dst.join(format!("graph-{}.redb", shard_index("aux-graph", 4)));
@@ -74,7 +74,7 @@ fn two_source_shards_move_their_own_ledgers_independently() {
     let (alpha_batch, alpha_version) = seed_graph(&src.join("graph-0.redb"), "alpha", "alpha");
     let (beta_batch, beta_version) = seed_graph(&src.join("graph-1.redb"), "beta", "beta");
 
-    let report = migrate_shards(&src, &dst, 1).expect("migrate K=2 -> K=1");
+    let report = migrate_shards(&src, &dst, 1, None).expect("migrate K=2 -> K=1");
     assert_eq!(report.source_shards, 2);
     assert_eq!(report.graphs, 2);
 
@@ -184,7 +184,7 @@ async fn migration_preserves_provenance_anchor_and_matview_state() {
         "source has the node pre-migration"
     );
 
-    let report = migrate_shards(&src, &dst, 2).expect("migrate K=1 -> K=2");
+    let report = migrate_shards(&src, &dst, 2, None).expect("migrate K=1 -> K=2");
     assert_eq!(report.graphs, 1);
     assert_eq!(report.nodes, 1);
 
@@ -270,7 +270,7 @@ async fn migration_preserves_resource_lane_capacity_and_capability_tables() {
         1
     );
 
-    let report = migrate_shards(&src, &dst, 2).expect("migrate K=1 -> K=2");
+    let report = migrate_shards(&src, &dst, 2, None).expect("migrate K=1 -> K=2");
     assert_eq!(report.graphs, 1);
     assert_eq!(
         report.capability_and_resource, 5,
@@ -322,7 +322,7 @@ fn shard_migration_carries_decision_certificates() {
         put_xshard_decision_certificate(&shard, "txn-cert", b"sealed certificate bytes").unwrap();
     }
 
-    migrate_shards(&src, &dst, 2).expect("migrate K=1 -> K=2");
+    migrate_shards(&src, &dst, 2, None).expect("migrate K=1 -> K=2");
 
     // File-wide control rows land on destination shard 0.
     let shard = Shard::open(&dst.join("graph-0.redb")).expect("open destination shard 0");

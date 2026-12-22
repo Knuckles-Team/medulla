@@ -4,7 +4,9 @@ use super::readiness::{
     parse_ready_marker, write_ready_marker, ReadyMigration, IN_PLACE_READY_MARKER,
 };
 use super::swap::swap_ready_shards;
-use super::{discover_source_shards, migrate_shards_inner, MigrationFault, MigrationReport};
+use super::{
+    discover_source_shards, migrate_shards_inner, placements_of, MigrationFault, MigrationReport,
+};
 use medulla_store::redb_layout::validate_shard_count;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +43,46 @@ fn copy_source_snapshot(src_paths: &[PathBuf], snapshot: &Path) -> Result<(), St
         })?;
     }
     Ok(())
+}
+
+/// Rebind each working copy in `copies` against the live file it was copied from.
+fn rebind_working_copies(src_paths: &[PathBuf], copies: &Path) -> Result<(), String> {
+    for source in src_paths {
+        let name = source
+            .file_name()
+            .ok_or_else(|| format!("source shard has no filename: {}", source.display()))?;
+        let copy = copies.join(name);
+        medulla_storage::rebind_copied_store(&copy, source).map_err(|error| {
+            format!(
+                "rebind migration build source {} failed: {error}",
+                copy.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// Write the store under `src_dir` at shard count `new_k` into `dst_dir`, and leave the source
+/// as it is.
+///
+/// A move empties its source, so it runs on a working copy inside `dst_dir`, which is removed
+/// at the end. After an error `dst_dir` holds an unfinished set: remove it and start again.
+pub fn copy_to_shards(
+    src_dir: &Path,
+    dst_dir: &Path,
+    new_k: usize,
+) -> Result<MigrationReport, String> {
+    let new_k = validate_shard_count(new_k)?;
+    let src_paths = discover_source_shards(src_dir)?;
+    let placements = placements_of(src_dir)?;
+    std::fs::create_dir_all(dst_dir).map_err(|error| error.to_string())?;
+    super::refuse_existing_destination_shards(dst_dir)?;
+    let work = dst_dir.join(".shard-migrate-source");
+    copy_source_snapshot(&src_paths, &work)?;
+    rebind_working_copies(&src_paths, &work)?;
+    let report = migrate_shards_inner(&work, dst_dir, new_k, placements.as_ref(), None)?;
+    std::fs::remove_dir_all(&work).map_err(|error| error.to_string())?;
+    Ok(report)
 }
 
 /// Migrate the store under `persist_dir` to `new_k` in place
@@ -171,6 +213,7 @@ fn build_ready_migration(
     fault: Option<MigrationFault>,
 ) -> Result<(ReadyMigration, MigrationReport), String> {
     let src_paths = discover_source_shards(base)?;
+    let placements = placements_of(base)?;
     let backup = unique_backup_dir(base)?;
     let snapshot = backup.join("source");
     copy_source_snapshot(&src_paths, &snapshot)?;
@@ -189,20 +232,9 @@ fn build_ready_migration(
     // rebound here. Both copies still carry the ORIGINAL source root, so each
     // working copy is rebound against the live source, not the intermediate snapshot.
     copy_source_snapshot(&snapshot_paths, &build_source)?;
-    for source in &src_paths {
-        let name = source
-            .file_name()
-            .ok_or_else(|| format!("source shard has no filename: {}", source.display()))?;
-        let copy = build_source.join(name);
-        medulla_storage::rebind_copied_store(&copy, source).map_err(|error| {
-            format!(
-                "rebind migration build source {} failed: {error}",
-                copy.display()
-            )
-        })?;
-    }
+    rebind_working_copies(&src_paths, &build_source)?;
     std::fs::create_dir_all(tmp).map_err(|error| error.to_string())?;
-    let report = match migrate_shards_inner(&build_source, tmp, new_k, fault) {
+    let report = match migrate_shards_inner(&build_source, tmp, new_k, placements.as_ref(), fault) {
         Ok(report) => report,
         Err(error) => {
             // Preserve both the immutable source snapshot and any partial

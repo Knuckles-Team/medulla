@@ -318,6 +318,11 @@ pub async fn copy_graph(
 /// The object root every copied graph sits under: `<ROOT>/<tenant>/<graph>`.
 pub const COPY_ROOT: &str = "root";
 
+/// What the output of `graph-copy` says about its limits.
+pub const NOT_A_BACKUP: &str = "this copy is not a full backup: it holds the rows of one graph, \
+    and not its record of finished requests, its read-audit chain, the observer log, the \
+    cross-shard decisions or the other stores; use Backup and restore for those";
+
 /// What `graph-copy` was asked to do.
 #[derive(Debug, Clone)]
 pub struct GraphCopyOptions {
@@ -393,7 +398,7 @@ pub fn graph_copy(data_dir: &std::path::Path, options: &GraphCopyOptions) -> sup
                 None,
                 StoreStatus::Upgraded,
                 format!(
-                    "copied {} rows in {} batches to {}, digest {}",
+                    "copied {} rows in {} batches to {}, digest {}; {NOT_A_BACKUP}",
                     copied.rows, copied.batches, options.to, copied.digest
                 ),
             )],

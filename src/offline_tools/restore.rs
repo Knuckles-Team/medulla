@@ -231,6 +231,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                 r.admin_mutations.encrypted_private_payloads,
                 m.xshard_decisions,
             );
+            println!("restore: {mig}");
             #[cfg(feature = "object-store")]
             if let Some((archive, target)) = archive_replay {
                 match archive_runtime().block_on(backup_replay::replay_archive(
