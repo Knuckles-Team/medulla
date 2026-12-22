@@ -207,6 +207,7 @@ pub struct PublicationReceipt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_catalog_types::fleet_catalog::rendered::RENDERED_SKILL_PACKAGE_SCHEMA_VERSION;
 
     fn entry(run: &str, content: &[u8], passed: bool) -> RunHistoryEntry {
         RunHistoryEntry {
