@@ -1018,6 +1018,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.3` | `tests/federated/test_stored_query_served.py::test_put_then_call` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.4` | `tests/federated/test_stored_query_served.py::test_stored_query_refusals` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.5` | `tests/federated/test_stored_query_served.py::test_staleness_reported` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R708.5` | `tests/federated/test_stored_query_served.py::test_a_kept_result_belongs_to_the_caller_who_ran_the_query` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.6` | `cargo bench -p medulla-plan --bench stored_query` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.7` | `tests/federated/test_stored_query_served.py::test_workspace_share_schedule_and_lint` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R709` | `tests/federated/test_geosparql_served.py::test_within_query` |
@@ -1106,6 +1107,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R703.7` | `tests/retrieval/test_access_check_served.py::test_discover_excludes_checked_at_read_sources` |
 | Behavior | `MEDULLA-FEDERATED-QUERY-R706.7` | `tests/federated/test_policy_mask_served.py::test_cross_tenant_policy_not_applied` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.8` | `tests/federated/test_stored_query_served.py::test_share_scope_limits_calls` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R708.8` | `tests/federated/test_stored_query_served.py::test_a_stored_query_is_a_graph_row_only_inside_its_share_scope` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.9` | `tests/federated/test_stored_query_served.py::test_workspace_share_schedule_and_lint` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.11` | `crates/medulla-source-types/src/stored_query.rs::tests::period_floor_is_the_supplied_minimum` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.10` | `crates/medulla-source-types/src/stored_query.rs::tests::sql_and_sparql_text_binds_typed_literals` |
