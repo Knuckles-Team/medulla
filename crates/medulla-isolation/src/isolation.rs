@@ -220,6 +220,8 @@ pub mod ownership;
 pub mod row_write;
 pub mod share;
 pub mod steward_rows;
+// MEDULLA-IDENTITY-R023.2: the rows a principal keeps to itself.
+pub mod principal_rows;
 pub mod system_identities;
 // MEDULLA-TYPED-PACKS-R652.2: marking propagation along lineage.
 pub mod marking_propagation;

@@ -13,8 +13,6 @@ use medulla_graph_core::graph::GraphView;
 use serde_json::{Map, Value};
 use {
     medulla_identity_core_types_relations::segment::visible_units,
-    medulla_identity_core_types_relations::segment::KnowledgeUnit,
-    medulla_identity_core_types_relations::segment::ShareScope,
     medulla_identity_core_types_relations::segment::UnitOutOfScope,
     medulla_identity_core_types_relations::segment::UnitPrincipal,
     medulla_identity_core_types_relations::segment::MAX_AUDITED_UNIT_IDS,
@@ -30,15 +28,17 @@ use {
 use crate::carrier::GraphReadAuthority;
 
 pub use medulla_graph_core::rls::{MARKINGS_KEY, MARKING_SCOPE_PREFIX, REDACTED_KEY};
+use medulla_isolation::isolation::principal_rows::{
+    is_label, kept_from, node_unit, METADATA_LABELS,
+};
+pub use medulla_isolation::isolation::principal_rows::{
+    ReadPrincipal, KNOWLEDGE_UNIT_LABEL, OWNER_TENANT_KEY,
+};
 
-/// The label of a principal-owned knowledge unit node.
-pub const KNOWLEDGE_UNIT_LABEL: &str = "KnowledgeUnit";
 /// The label of a stored tenant parent link node (keys `tenant`, `parent`, `shared`).
 pub const TENANT_PARENT_LABEL: &str = "TenantParent";
 /// The node key that places a node in a tenant's graph.
 pub const TENANT_KEY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
-/// The node key naming the tenant of a unit's owner.
-pub const OWNER_TENANT_KEY: &str = "owner_tenant";
 
 /// The verified reader of one served read.
 #[derive(Debug, Clone)]
@@ -92,45 +92,6 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 fn text<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     map.get(key).and_then(Value::as_str)
-}
-
-fn is_label(map: &Map<String, Value>, label: &str) -> bool {
-    ["node_type", "type"]
-        .iter()
-        .any(|key| text(map, key) == Some(label))
-}
-
-/// A `KnowledgeUnit` node and its owner as the visibility rules see them.
-pub fn node_unit(id: &str, map: &Map<String, Value>) -> Option<(KnowledgeUnit, UnitPrincipal)> {
-    if !is_label(map, KNOWLEDGE_UNIT_LABEL) {
-        return None;
-    }
-    let owner = text(map, "owner")?.to_owned();
-    let share_scope: ShareScope = serde_json::from_value(map.get("share_scope")?.clone()).ok()?;
-    let access_labels: BTreeSet<String> = map
-        .get("access_labels")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    let unit = KnowledgeUnit {
-        id: id.to_owned(),
-        owner: owner.clone(),
-        version: map.get("version").and_then(Value::as_u64).unwrap_or(1),
-        supersedes: text(map, "supersedes").map(str::to_owned),
-        access_labels,
-        share_scope,
-    };
-    let owner_principal = UnitPrincipal {
-        id: owner,
-        // Units live in one graph, so owner and reader share the placement.
-        placement: String::new(),
-        tenant: text(map, OWNER_TENANT_KEY).unwrap_or_default().to_owned(),
-    };
-    Some((unit, owner_principal))
 }
 
 /// Decoded node objects of `view` whose blob contains `needle`.
@@ -198,40 +159,21 @@ fn redacted_nodes(view: &GraphView, caller: &ReadCaller) -> Vec<String> {
         .collect()
 }
 
-/// The typed principal metadata labels (MEDULLA-IDENTITY-R023.8).
-const METADATA_LABELS: [&str; 3] = ["Preference", "ClientMetadata", "InteractionNetwork"];
+/// The principal `id` of `tenant` as the rows of principals name their owner.
+#[must_use]
+pub fn read_principal(id: &str, tenant: &str) -> ReadPrincipal {
+    let persistence_id = crate::mutation_batch::identity_metadata::principal_persistence_id(id);
+    ReadPrincipal::new(id, persistence_id, tenant)
+}
 
-/// Metadata node ids the caller may not read: a record is its owner's, except a
-/// `Preference` shared at `tenant` or `placement` scope, which reaches readers in
-/// the owner's tenant (every reader of the graph for `placement`).
+/// The ids of the principal metadata the caller may not read: a record is its owner's, except a
+/// shared `Preference` (MEDULLA-IDENTITY-R023.8).
 fn hidden_metadata(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
-    // Metadata rows hold the owner's hashed identity and its tenant scope
-    // (MEDULLA-IDENTITY-R023.10), so the reader is compared in that domain.
-    let reader =
-        crate::mutation_batch::identity_metadata::principal_persistence_id(&caller.principal.id);
-    let reader_tenant = medulla_types::tenant_identity::tenant_scope_of(&caller.principal.tenant);
+    let reader = read_principal(&caller.principal.id, &caller.principal.tenant);
     let mut hidden = BTreeSet::new();
     for label in METADATA_LABELS {
         for (id, map) in nodes_with(view, label.as_bytes()) {
-            if !is_label(&map, label) {
-                continue;
-            }
-            let owner = text(&map, "owner").unwrap_or_default();
-            let owner_tenant = text(&map, OWNER_TENANT_KEY).unwrap_or_default();
-            // Ownership is the pair (tenant, principal): the same principal id in
-            // another tenant is a different owner.
-            if !caller.principal.id.is_empty() && owner == reader && owner_tenant == reader_tenant {
-                continue;
-            }
-            let shared = label == "Preference"
-                && match text(&map, "share") {
-                    Some("placement") => true,
-                    Some("tenant") => {
-                        !caller.principal.tenant.is_empty() && owner_tenant == reader_tenant
-                    }
-                    _ => false,
-                };
-            if !shared {
+            if is_label(&map, label) && kept_from(id, &map, Some(&reader), "") {
                 hidden.insert(id.clone());
             }
         }
@@ -374,36 +316,6 @@ pub fn overlay_own_writes(
     }
 }
 
-/// `view` without the knowledge units and the principal metadata of other principals, for a read
-/// that has no plan to scope (MEDULLA-IDENTITY-R023.2, R023.8).
-pub fn without_rows_of_others(
-    view: Arc<GraphView>,
-    authority: Option<&GraphReadAuthority>,
-) -> Arc<GraphView> {
-    if authority.is_none() {
-        return view;
-    }
-    let caller = ReadCaller::from_authority(authority, "");
-    let mut hidden = scan_units(&view, &caller).hidden;
-    hidden.extend(hidden_metadata(&view, &caller));
-    if hidden.is_empty() {
-        return view;
-    }
-    let mut narrowed = (*view).clone();
-    remove_nodes(&mut narrowed, &hidden);
-    narrowed.reader = principal_reader(&narrowed.reader, &caller);
-    Arc::new(narrowed)
-}
-
-/// The reader of a copy narrowed to one principal: one agent carries several, and each has a copy
-/// of its own.
-fn principal_reader(reader: &str, caller: &ReadCaller) -> String {
-    format!(
-        "{reader}\0principal\0{}\0{}",
-        caller.principal.tenant, caller.principal.id
-    )
-}
-
 /// The outcome of narrowing a view to what the caller may read.
 pub struct ScopedView {
     /// The narrowed view (the input view when nothing was hidden).
@@ -439,7 +351,8 @@ pub fn scope_view(
         hidden.extend(foreign_tenant_nodes(&view, tenant.as_str(), &reach));
     }
     let scan = scan_units(&view, caller);
-    let hidden_units = scan.hidden.len();
+    // The units of other principals are gone already from a copy made for the request.
+    let hidden_count = view.hidden_units + scan.hidden.len();
     hidden.extend(scan.hidden);
     hidden.extend(hidden_metadata(&view, caller));
     let mut unit_ids = scan.visible;
@@ -451,7 +364,7 @@ pub fn scope_view(
     if hidden.is_empty() && redacted.is_empty() {
         return Ok(ScopedView {
             view,
-            hidden_count: 0,
+            hidden_count,
             unit_ids,
         });
     }
@@ -466,10 +379,14 @@ pub fn scope_view(
         .edge_properties
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
     crate::row_sight::withhold_marked_rows(&mut narrowed, &caller.held_markings);
-    narrowed.reader = principal_reader(&narrowed.reader, caller);
+    // This copy lacks superseded units, which the one it was made from still holds.
+    narrowed.reader = format!(
+        "{}\0scoped\0{}\0{}",
+        narrowed.reader, caller.principal.tenant, caller.principal.id
+    );
     Ok(ScopedView {
         view: Arc::new(narrowed),
-        hidden_count: hidden_units,
+        hidden_count,
         unit_ids,
     })
 }
@@ -490,10 +407,10 @@ pub fn check_unit_read(
     let is_unit = view
         .node_row_object(id)
         .is_some_and(|map| is_label(&map, KNOWLEDGE_UNIT_LABEL));
-    if !is_unit || scan_units(&view, caller).visible.iter().any(|v| v == id) {
-        Ok(())
-    } else {
+    if is_unit && scan_units(&view, caller).hidden.contains(id) {
         Err(UnitOutOfScope(id.to_owned()))
+    } else {
+        Ok(())
     }
 }
 

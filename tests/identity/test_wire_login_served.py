@@ -254,6 +254,20 @@ def test_an_open_sql_session_follows_a_changed_right(engine, autocommit: bool) -
             },
         )
 
+        # Open by its row, and kept by the principal it belongs to: no answer names it.
+        system.nodes.add(
+            f"unit-{word}",
+            {
+                "type": "KnowledgeUnit",
+                "word": word,
+                "owner": f"usr:else-{word}",
+                "owner_tenant": request_context()["tenant"],
+                "version": 1,
+                "share_scope": "private",
+                "_shared_scope": "org",
+            },
+        )
+
         def told() -> bool:
             query = f"SELECT id FROM nodes WHERE word = '{word}'"
             rows = [session.execute(query).fetchall() for _ in range(2)]

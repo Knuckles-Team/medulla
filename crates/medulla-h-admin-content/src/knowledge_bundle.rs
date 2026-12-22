@@ -18,7 +18,7 @@ use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::{CarrierAuthority, GraphReadAuthority};
 use medulla_server_blob::blob::engine_bodies::read_owned_blob;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_blob::blob::stream::stream_blob_put_owned;
@@ -209,22 +209,17 @@ fn embeddings_part(core: &GraphCore, view: &GraphView) -> Result<EmbeddingsPart,
     Ok(EmbeddingsPart { space, records })
 }
 
-/// The caller's row-projected snapshot of an opened graph.
+/// The caller's row-projected snapshot of an opened graph. A bundle outlives the request, so the
+/// content of a marked row is withheld from a holder too (MEDULLA-IDENTITY-R944).
 fn projected_snapshot(
     core: &GraphCore,
     isolation: &medulla_isolation::isolation::IsolationLayer,
-    agent_id: &str,
-) -> GraphView {
-    let view = core.analysis_snapshot();
-    #[cfg(feature = "security")]
-    let view = {
-        let mut view = view;
-        isolation.filter_view(agent_id, &mut view);
-        view
-    };
-    #[cfg(not(feature = "security"))]
-    let _ = (isolation, agent_id);
-    view
+    verified: &VerifiedRequestContext,
+) -> Result<GraphView, String> {
+    let mut view = core.analysis_snapshot();
+    GraphReadAuthority::from_verified(verified, isolation)?.filter_view(&mut view);
+    medulla_graph_core::row_markings::withhold_marked_rows(&mut view, &BTreeSet::new());
+    Ok(view)
 }
 
 fn part_ref(entry: &str, bytes: &[u8]) -> PartRef {
@@ -309,7 +304,7 @@ pub async fn export_bundle(
         )
         .await?;
         // One snapshot of the caller's view holds every part of this graph.
-        let view = projected_snapshot(&core, &isolation, &agent_id);
+        let view = projected_snapshot(&core, &isolation, verified)?;
         let triples = medulla_rdf::mapping::export_view_triples(&view)?;
         let (triple_bytes, triple_count) = canonical_nquads(&triples)?;
         total_triples += triple_count;

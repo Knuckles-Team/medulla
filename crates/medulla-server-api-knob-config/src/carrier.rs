@@ -5,6 +5,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::row_visibility;
+#[cfg(feature = "security")]
+use medulla_isolation::isolation::principal_rows::ReadPrincipal;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_types_contract::contract::{Digest256, Nonce};
 use std::sync::Arc;
@@ -45,6 +47,9 @@ pub struct CarrierAuthority {
     can_write: bool,
     /// The verified token's scopes, sorted (MEDULLA-FEDERATED-QUERY-R724).
     scopes: Vec<String>,
+    /// The verified request principal, as knowledge units name their owner.
+    #[cfg(feature = "security")]
+    principal: String,
     /// The verified identity actor: the identity store decides from it, against
     /// its current state, whether its SQL relations are visible.
     #[cfg(feature = "security")]
@@ -154,6 +159,8 @@ impl CarrierAuthority {
             can_read,
             can_write,
             scopes: sorted_scopes,
+            #[cfg(feature = "security")]
+            principal: context.principal().to_string(),
             #[cfg(feature = "security")]
             identity_actor: crate::identity_view::identity_actor(context),
         })
@@ -276,12 +283,29 @@ impl CarrierAuthority {
             .then(|| crate::read_scope::tenant_reach(complete, tenant));
         let held = medulla_graph_core::rls::markings_of_scopes(self.scopes());
         move |view: &mut GraphView| {
-            isolation.filter_view_holding(&self.agent_id, view, &held);
+            isolation.filter_view_holding(
+                &self.agent_id,
+                view,
+                &held,
+                Some(&self.read_principal()),
+            );
             if let Some(reach) = reach.as_ref() {
                 let foreign = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
                 crate::read_scope::remove_nodes(view, &foreign);
             }
+            view.reader = format!(
+                "{}\0{}\0{held:?}\0{}",
+                isolation.read_key(&self.agent_id),
+                self.tenant_scope,
+                self.principal
+            );
         }
+    }
+
+    /// The principal the carrier reads for (MEDULLA-IDENTITY-R023.3).
+    #[cfg(feature = "security")]
+    pub(crate) fn read_principal(&self) -> ReadPrincipal {
+        crate::read_scope::read_principal(&self.principal, self.log_owner().0)
     }
 
     /// The verified identity actor, for the identity store's own check.
@@ -619,8 +643,12 @@ impl GraphReadAuthority {
                     self.reach
                         .get_or_init(|| crate::read_scope::tenant_reach(view, tenant))
                 });
-            self.isolation
-                .filter_view_holding(&self.actor, view, &self.held_markings());
+            self.isolation.filter_view_holding(
+                &self.actor,
+                view,
+                &self.held_markings(),
+                self.read_principal().as_ref(),
+            );
             // The engine's own System principal reads every tenant; any other reader sees
             // only its own tenant's rows and those its tenant tree reaches.
             if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
@@ -635,6 +663,23 @@ impl GraphReadAuthority {
         {
             view.reader = self.view_cache_key();
         }
+    }
+
+    /// The verified principal the request reads for (MEDULLA-IDENTITY-R023.3).
+    #[cfg(feature = "security")]
+    fn read_principal(&self) -> Option<ReadPrincipal> {
+        self.carrier.as_ref().map(CarrierAuthority::read_principal)
+    }
+
+    /// Whether another principal keeps the row to itself, also when the same agent carries both.
+    #[cfg(feature = "security")]
+    fn kept_by_another(&self, id: &str, blob: &[u8]) -> bool {
+        medulla_isolation::isolation::principal_rows::blob_kept_from(
+            id,
+            blob,
+            || self.read_principal(),
+            &self.actor,
+        )
     }
 
     /// Whether the caller sees the row at all: what [`Self::filter_view`] decides before it asks
@@ -654,6 +699,7 @@ impl GraphReadAuthority {
                 },
                 || crate::caller_rows::stored_assignments(core),
             ) && self.tenant_admits_blob(blob)
+                && !self.kept_by_another(id, blob)
         }
         #[cfg(not(feature = "security"))]
         {
@@ -663,28 +709,22 @@ impl GraphReadAuthority {
     }
 
     /// The key a cached projection or filtered view is stored under. It takes everything
-    /// [`Self::filter_view`] decides by: the actor with its rights, the tenant it reads as and
-    /// the markings the request holds. A copy made under other rights, for another tenant or
-    /// with other markings is not read (MEDULLA-IDENTITY-R943).
+    /// [`Self::filter_view`] decides by: the actor with its rights, the tenant it reads as, the
+    /// markings the request holds and the principal it reads for. A copy that differs in one of
+    /// them is not read (MEDULLA-IDENTITY-R943). An answer made from the copy is kept under the
+    /// same key.
     #[cfg(feature = "security")]
     pub fn view_cache_key(&self) -> String {
         let markings: Vec<String> = self.held_markings().into_iter().collect();
         format!(
-            "{}\u{1f}{}\u{1f}{}",
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}",
             self.isolation.read_key(&self.actor),
             self.carrier
                 .as_ref()
                 .map_or("", CarrierAuthority::tenant_scope),
-            markings.join("\0")
+            markings.join("\0"),
+            self.principal
         )
-    }
-
-    /// The key an answer computed for this reader is kept under. An answer is read from a view
-    /// narrowed further than the kept one, to the units and the metadata of the verified
-    /// principal, and one agent may carry several principals (MEDULLA-IDENTITY-R943).
-    #[cfg(feature = "security")]
-    pub fn answer_cache_key(&self) -> String {
-        format!("{}\0principal\0{}", self.view_cache_key(), self.principal)
     }
 
     /// perf/row-visibility-index (B-sweep) — the `FilteredViewCache`-aware
@@ -902,6 +942,7 @@ impl GraphReadAuthority {
         vis.schema = is_schema;
         self.isolation.can_see_row(&self.actor, &vis)
             && self.tenant_admits_blob(properties_msgpack)
+            && !self.kept_by_another("", properties_msgpack)
             && crate::row_sight::withheld_by_markings(properties_msgpack, &self.held_markings())
                 .is_none()
     }
@@ -1002,6 +1043,7 @@ impl GraphReadAuthority {
         self.filter_view(&mut view);
         let mut projected = GraphCore::new();
         projected.kept_until_ms = view.kept_until_ms;
+        projected.hidden_units = view.hidden_units;
 
         // Stable ordering makes serialized projections and adversarial tests
         // deterministic even though the source maps are concurrent hash maps.
@@ -1114,14 +1156,15 @@ mod memory_snapshot_owner_tests {
 mod reader_key_tests {
     use super::*;
 
-    /// Two requests that differ in one part of the reader never meet under one key.
+    /// Two requests that differ in one part of the reader never meet under one key: one agent
+    /// carries several principals, and each has a copy of its own.
     // spec: MEDULLA-IDENTITY-R943
     #[test]
     fn the_tenant_the_markings_and_the_principal_are_each_in_the_key() {
         let isolation = IsolationLayer::new();
         let key = |context: VerifiedRequestContext| {
             let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
-            (authority.view_cache_key(), authority.answer_cache_key())
+            authority.view_cache_key()
         };
         let scoped = VerifiedRequestContext::verified_for_test_with_scopes;
         let plain = key(scoped("a", "tenant-a", &["marking:one"]));
@@ -1131,18 +1174,13 @@ mod reader_key_tests {
             scoped("a", "tenant-a", &["marking:two"]),
             scoped("a", "tenant-a", &[]),
             scoped("b", "tenant-a", &["marking:one"]),
+            VerifiedRequestContext::verified_for_test_as_principal(
+                "a",
+                "tenant-a",
+                &["marking:one"],
+            ),
         ] {
-            let other = key(other);
-            assert_ne!(plain.0, other.0);
-            assert_ne!(plain.1, other.1);
+            assert_ne!(plain, key(other));
         }
-        // The narrowing by principal comes after the kept view.
-        let own = key(VerifiedRequestContext::verified_for_test_as_principal(
-            "a",
-            "tenant-a",
-            &["marking:one"],
-        ));
-        assert_eq!(plain.0, own.0);
-        assert_ne!(plain.1, own.1);
     }
 }

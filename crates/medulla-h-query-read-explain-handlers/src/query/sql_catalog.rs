@@ -569,7 +569,7 @@ pub fn rls_snapshot(
 /// managed agents, teams, roles), and the key holds both. Two requests with the same key
 /// get the byte-identical filtered view, and an answer computed before a change of the
 /// caller's rights is not served after it. A verified read adds its tenant, principal and
-/// markings (`GraphReadAuthority::answer_cache_key`), because its answer is narrowed by them too. A build without the `security` feature uses the plain `(kind, payload)`.
+/// markings (`GraphReadAuthority::view_cache_key`), because its answer is narrowed by them too. A build without the `security` feature uses the plain `(kind, payload)`.
 #[cfg(all(
     feature = "result-cache",
     any(feature = "query", feature = "cypher", feature = "graphql")
@@ -583,10 +583,8 @@ pub fn rls_cache_hash(
 ) -> u128 {
     #[cfg(feature = "security")]
     {
-        let reader = authority.map_or_else(
-            || rls.read_key(caller),
-            GraphReadAuthority::answer_cache_key,
-        );
+        let reader =
+            authority.map_or_else(|| rls.read_key(caller), GraphReadAuthority::view_cache_key);
         let salted_kind = format!("rls:{reader}:{kind}");
         ResultCache::hash_query(&salted_kind, payload)
     }

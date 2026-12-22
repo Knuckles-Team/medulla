@@ -1,8 +1,9 @@
-"""Every read method withholds the content of a marked row (MEDULLA-IDENTITY-R944).
+"""Every read method withholds a marked row and the rows of another principal.
 
 The methods come from the engine's own list of row reads. Each has a case here,
-judged by the secret of the marked row, or stands under the reason why another case
-proves it. A new read method without either is a failure.
+judged by the secret of the row, or stands under the reason why another case proves it
+(MEDULLA-IDENTITY-R944, MEDULLA-IDENTITY-R023.3). A new read method without either is a
+failure.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import pytest
 from identity.row_sight_setup import (
     GRAPH,
     MARKING,
+    OF_PRINCIPAL,
     VECTOR,
     RowSightSetup,
     row_sight_setup,
@@ -29,8 +31,7 @@ LISTS = (
     Path(__file__).resolve().parents[2]
     / "crates/medulla-server-auth/src/access/read_classification.rs"
 )
-#: The parameters of one read of the marked row, by its id and the label of all the
-#: rows.
+#: The parameters of one read of a row, by its id and its label.
 Params = Callable[[str, str], dict[str, Any]]
 
 
@@ -38,7 +39,7 @@ def _plan(label: str) -> dict[str, Any]:
     return {"ops": [{"Scan": {"label": label}}]}
 
 
-#: The reads that give a holder the content of the marked row.
+#: The reads that give the content of a row to whom may read it.
 CONTENT: dict[str, Params] = {
     "GetNodeProperties": lambda i, _: {"node_id": i},
     "GetNodePropertiesBatch": lambda i, _: {"node_ids": [i]},
@@ -167,8 +168,11 @@ def rows() -> Iterator[RowSightSetup]:
         yield setup
 
 
-def _told(client: SyncMedullaClient, rows: RowSightSetup, method: str) -> set[str]:
-    params = {**CONTENT, **OTHER}[method](rows.ids["marked"], rows.label)
+def _told(
+    client: SyncMedullaClient, rows: RowSightSetup, method: str, kind: str = "marked"
+) -> set[str]:
+    label = OF_PRINCIPAL.get(kind, rows.label)
+    params = {**CONTENT, **OTHER}[method](rows.ids[kind], label)
     try:
         answer = client._send(method, params, GRAPH)
     except EngineResponseError as refused:
@@ -180,10 +184,36 @@ def _told(client: SyncMedullaClient, rows: RowSightSetup, method: str) -> set[st
 @pytest.mark.parametrize("method", [*CONTENT, *OTHER])
 def test_a_read_method_withholds_the_content(rows: RowSightSetup, method: str) -> None:
     """The marked row and the rows of others tell nothing to a plain reader."""
-    unreadable = {"marked", "private", "sourced", "foreign"}
+    unreadable = {"marked", "private", "sourced", "foreign", *OF_PRINCIPAL}
     assert _told(rows.reader, rows, method) & unreadable == set()
     if method in CONTENT:
         assert "marked" in _told(rows.holder, rows, method)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.3")
+@pytest.mark.parametrize("kind", list(OF_PRINCIPAL))
+@pytest.mark.parametrize("method", [*CONTENT, *OTHER])
+def test_a_read_method_keeps_the_rows_of_another_principal(
+    rows: RowSightSetup, method: str, kind: str
+) -> None:
+    """One agent carries both; asked for the row itself, the reader is told nothing."""
+    assert _told(rows.reader, rows, method, kind) & set(OF_PRINCIPAL) == set()
+    if method in CONTENT:
+        assert kind in _told(rows.principal, rows, method, kind)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.4")
+@pytest.mark.parametrize("kind", list(OF_PRINCIPAL))
+def test_a_row_of_another_principal_answers_as_an_absent_one(
+    rows: RowSightSetup, kind: str
+) -> None:
+    """A read by id does not tell a kept row from one that was never written."""
+
+    def ask(node: str) -> Any:
+        return rows.reader._send("GetNodeProperties", {"node_id": node}, GRAPH)
+
+    assert ask(rows.ids[kind]) == ask(f"never-{rows.word}")
+    assert not rows.reader.nodes.has(rows.ids[kind])
 
 
 FILTERS: dict[str, Callable[[SyncMedullaClient, str, str], Any]] = {

@@ -248,7 +248,7 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
     requests; the key is compared for it in `carrier.rs`.
     """
     word = f"w{uuid.uuid4().hex}"
-    unit = f"unit-{word}"
+    unit, near = f"unit-{word}", f"near-{word}"
     system = _connect()
     owner, other = (_connect(principal=f"usr:{who}-{word}") for who in ("a", "b"))
     ways: dict[str, Callable[[SyncMedullaClient], Any]] = {
@@ -259,6 +259,10 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
         ),
         "sql": lambda c: c.query.sql(f"SELECT id FROM nodes WHERE word = '{word}'"),
         "sparql": lambda c: c.rdf.sparql(f"SELECT ?s WHERE {{ ?s ?p '{word}' }}"),
+        "graphql": lambda c: c.query.graphql("{ KnowledgeUnit { id } }"),
+        "text": lambda c: c.query.uql(f"MATCH () |> TEXT 'beacon{word}' |> LIMIT 9"),
+        "bundle": lambda c: _bundle(c, word),
+        "neighbours": lambda c: c._send("GetNeighbors", {"node_id": near}, None),
     }
     try:
         system.nodes.add(
@@ -270,14 +274,18 @@ def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
                 "version": 1,
                 "share_scope": "private",
                 "word": word,
+                "name": f"beacon{word}",
             },
         )
+        system.nodes.add(near, {"type": "KeptNote", "_shared_scope": "org"})
+        system.edges.add(near, unit, {"relationship": "ABOUT"})
         for way, read in ways.items():
             for _ in range(2):
                 assert unit in _text(read(owner)), way
                 assert unit not in _text(read(other)), way
     finally:
-        system.nodes.remove(unit)
+        for node in (unit, near):
+            system.nodes.remove(node)
         for client in (system, owner, other):
             client.close()
 

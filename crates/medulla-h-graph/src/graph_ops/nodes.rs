@@ -171,8 +171,9 @@ fn handle_get_node_properties(
             Err(error) => return durable_read_unavailable(req_id, &error),
         },
     };
-    // MEDULLA-IDENTITY-R023.4: a knowledge unit the caller may not see refuses with the
-    // unit id only. The caller comes from the verified read authority.
+    // MEDULLA-IDENTITY-R023.4: a unit another principal keeps to itself is absent above, like
+    // every row the caller may not see. Of the units it may see, a superseded version refuses
+    // with the unit id only.
     if let Some(blob) = props.as_ref() {
         let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
             Some(read_authority),
