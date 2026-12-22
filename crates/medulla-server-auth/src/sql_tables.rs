@@ -38,8 +38,7 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 mod ann_maintenance;
 pub use ann_maintenance::sweep_ann_generations;
 
-/// Directory, under the persistence directory, that holds every SQL catalog file.
-pub const SQL_CATALOG_DIR: &str = "sql-catalog";
+pub use medulla_table_store::tables::SQL_CATALOG_DIR;
 
 /// One carrier-owned native SQL-owner mutation: compiled at the owner scope's
 /// current version under the verified carrier's idempotency identity.
@@ -218,6 +217,61 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
         .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
     stores.insert(key, store.clone());
     Ok(store)
+}
+
+/// One served SQL catalog file as an online backup copies it. Every tenant's tables and
+/// grants live in files of their own under [`SQL_CATALOG_DIR`], beside the graph shards.
+pub struct SqlCatalogBundle {
+    /// `sql-catalog/<file>`: the name under the persistence directory and in the bundle.
+    name: String,
+    path: PathBuf,
+}
+
+impl medulla_server_api::api::persistence::BundledStoreSource for SqlCatalogBundle {
+    fn file_name(&self) -> &str {
+        &self.name
+    }
+
+    fn copy_into(&self, destination: &Path) -> Result<u64, String> {
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            medulla_direct_state::durable_directory::restrict_to_owner(parent, true)
+                .map_err(|error| error.to_string())?;
+        }
+        // The registry lock is held while a file no request has opened yet is copied, so no
+        // request opens it meanwhile; a file already open is copied through its live handle.
+        let stores = registry()
+            .lock()
+            .map_err(|_| "owner-scoped SQL catalog registry is unavailable".to_string())?;
+        match stores.get(&registry_key(&self.path)).cloned() {
+            Some(store) => {
+                drop(stores);
+                store.backup_into(destination)
+            }
+            None => TableStore::backup_closed_file(&self.path, destination),
+        }
+    }
+}
+
+/// Every SQL catalog file under `persist_dir`, by name, for a backup bundle.
+pub fn bundled_catalogs(persist_dir: &Path) -> Result<Vec<SqlCatalogBundle>, String> {
+    let entries = match std::fs::read_dir(persist_dir.join(SQL_CATALOG_DIR)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("read SQL catalog directory failed: {error}")),
+    };
+    // A name outside the served form (a clean-shutdown marker) is no catalog of this directory.
+    let mut catalogs = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("read SQL catalog entry failed: {error}"))?;
+        let name = format!("{SQL_CATALOG_DIR}/{}", entry.file_name().to_string_lossy());
+        if medulla_table_store::tables::is_sql_catalog_file(&name) {
+            let path = persist_dir.join(SQL_CATALOG_DIR).join(entry.file_name());
+            catalogs.push(SqlCatalogBundle { name, path });
+        }
+    }
+    catalogs.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(catalogs)
 }
 
 /// The resolved `sql_advice.*` knobs as the settings one tenant's usage counters

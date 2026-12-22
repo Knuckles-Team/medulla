@@ -473,6 +473,22 @@ impl TableStore {
         Ok(store)
     }
 
+    /// Copy this store's committed image into the fresh file `destination` for a backup
+    /// bundle, returning the number of ledger batches copied.
+    pub fn backup_into(&self, destination: &Path) -> Result<u64, String> {
+        self.authority.backup_into(destination)
+    }
+
+    /// [`Self::backup_into`] for a store file at `path` that nothing in this process has open.
+    pub fn backup_closed_file(path: &Path, destination: &Path) -> Result<u64, String> {
+        let kernel = medulla_storage::StorageKernel::open_owner::<medulla_storage::SqlOwner>(
+            path,
+            medulla_storage::PhysicalStoreIdentity::new(medulla_storage::SQL_PHYSICAL_STORE)?,
+            None,
+        )?;
+        medulla_storage::backup_recovery_store(&kernel, destination).map(|kept| kept.batches)
+    }
+
     /// Open a fresh store at a unique temp path — for tests and ephemeral use.
     ///
     /// Compiled only under `cfg(test)` or the off-by-default `dev-scope-grant`

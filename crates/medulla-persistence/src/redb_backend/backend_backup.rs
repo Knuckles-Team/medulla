@@ -102,14 +102,11 @@ fn copy_store(
         return Ok(());
     }
     let name = store.file_name();
-    match medulla_persistence_shardops::durable_stores::lookup(name).map(|entry| entry.scope) {
-        Some(medulla_persistence_shardops::durable_stores::BackupScope::Bundled) => {}
-        _ => {
-            return Err(format!(
-                "{name} is not a registered bundled durable store; declare it in \
-                 durable_stores::DURABLE_STORES before backing it up"
-            ));
-        }
+    if !medulla_persistence_shardops::durable_stores::is_bundled(name) {
+        return Err(format!(
+            "{name} is not a registered bundled durable store; declare it in \
+             durable_stores::DURABLE_STORES before backing it up"
+        ));
     }
     if report.bundled_stores.contains_key(name) {
         return Err(format!("duplicate bundled durable store {name}"));
@@ -147,7 +144,8 @@ impl RedbBackend {
     /// hold bundle shard files (it refuses to overwrite).
     ///
     /// `extra_stores` carries the durable stores this backend does NOT own but that a
-    /// restore is incomplete without — `rbac.redb` (identity/RBAC) and `kv.redb`. redb
+    /// restore is incomplete without — `rbac.redb` (identity/RBAC), `kv.redb` and
+    /// the SQL catalog files of every tenant. redb
     /// takes an exclusive per-file lock, so this path cannot open them itself; the
     /// caller (which holds the live `ServerState`) hands in the live handles. The
     /// stores this backend DOES own (`node_info.redb`, `catalog.redb`) are added here.
