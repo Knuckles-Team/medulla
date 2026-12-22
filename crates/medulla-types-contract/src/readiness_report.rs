@@ -18,32 +18,59 @@ pub fn certification_posture_set() -> bool {
     std::env::var_os(CERTIFICATION_POSTURE_ENV).as_deref() == Some(std::ffi::OsStr::new("1"))
 }
 
-/// The most refused sources one process remembers.
-pub const MAX_REFUSED_SOURCES: usize = 1024;
+/// One address of registered sources: how many sources name it, and whether it is refused.
+struct SourceAddress {
+    sources: usize,
+    refused: bool,
+}
 
-static REFUSED_SOURCES: std::sync::Mutex<std::collections::BTreeSet<String>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
+static SOURCE_ADDRESSES: std::sync::Mutex<std::collections::BTreeMap<String, SourceAddress>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 // Nothing panics while the lock is held, so a poisoned lock is a defect to show.
-const REFUSED_SOURCES_POISONED: &str = "the set of refused sources is poisoned";
+const SOURCE_ADDRESSES_POISONED: &str = "the addresses of the registered sources are poisoned";
 
-/// Remember that the source at `address` is refused until its connection is set up, or forget
-/// it once a connection was opened. `address` holds no credential.
-pub fn note_source_refused(address: &str, refused: bool) {
-    let mut sources = REFUSED_SOURCES.lock().expect(REFUSED_SOURCES_POISONED);
-    if !refused {
-        sources.remove(address);
-    } else if sources.len() < MAX_REFUSED_SOURCES {
-        sources.insert(address.to_string());
+/// The catalogue holds one more source at `address`, which holds no credential.
+pub fn source_registered(address: &str) {
+    let mut addresses = SOURCE_ADDRESSES.lock().expect(SOURCE_ADDRESSES_POISONED);
+    addresses
+        .entry(address.to_string())
+        .or_insert(SourceAddress {
+            sources: 0,
+            refused: false,
+        })
+        .sources += 1;
+}
+
+/// The catalogue holds one source less at `address`.
+pub fn source_removed(address: &str) {
+    let mut addresses = SOURCE_ADDRESSES.lock().expect(SOURCE_ADDRESSES_POISONED);
+    if let Some(known) = addresses.get_mut(address) {
+        known.sources -= 1;
+        if known.sources == 0 {
+            addresses.remove(address);
+        }
     }
 }
 
-/// How many sources are refused now.
+/// Note whether the last connection to `address` was refused. An address that no registered
+/// source names is not noted, so a caller cannot fill the count.
+pub fn note_source_refused(address: &str, refused: bool) {
+    let mut addresses = SOURCE_ADDRESSES.lock().expect(SOURCE_ADDRESSES_POISONED);
+    if let Some(known) = addresses.get_mut(address) {
+        known.refused = refused;
+    }
+}
+
+/// How many registered sources are refused now.
 pub fn refused_source_count() -> usize {
-    REFUSED_SOURCES
+    SOURCE_ADDRESSES
         .lock()
-        .expect(REFUSED_SOURCES_POISONED)
-        .len()
+        .expect(SOURCE_ADDRESSES_POISONED)
+        .values()
+        .filter(|known| known.refused)
+        .map(|known| known.sources)
+        .sum()
 }
 
 /// The name the report lists the refused sources under.

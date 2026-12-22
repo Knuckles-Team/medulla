@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use medulla_catalog_source_types::allowed_files::{self, FOREIGN_SQL_ALLOWED_ROOTS};
 use medulla_catalog_source_types::source_refusals::{
-    note_source_refused, SOURCE_TLS_REQUIRED, TLS_REFUSAL,
+    note_source_refused, source_registered, source_removed, SOURCE_TLS_REQUIRED, TLS_REFUSAL,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlPool, MySqlPoolOptions, MySqlSslMode,
@@ -69,8 +69,6 @@ const MAX_AUTHORITY_BYTES: u64 = 1024 * 1024;
 pub enum SqlSecurity {
     /// TLS; the certificate is checked for the name of the server. The default.
     Verified,
-    /// TLS; the certificate is checked, the name of the server is not.
-    AuthorityOnly,
     /// TLS without any check of the certificate.
     Unverified,
     /// No TLS.
@@ -82,7 +80,6 @@ impl SqlSecurity {
     pub fn word(self) -> &'static str {
         match self {
             Self::Verified => "verified",
-            Self::AuthorityOnly => "authority_only",
             Self::Unverified => "unverified",
             Self::PlainText => "plain_text",
         }
@@ -101,16 +98,25 @@ impl SqlSecurity {
         };
         match (postgres, mode.to_ascii_lowercase().as_str()) {
             (true, "verify-full") | (false, "verify_identity") => Ok(Self::Verified),
-            (true, "verify-ca") | (false, "verify_ca") => Ok(Self::AuthorityOnly),
             (true, "require") | (false, "required") => Ok(Self::Unverified),
             (true, "disable") | (false, "disabled") => Ok(Self::PlainText),
+            // The driver trusts the authorities of the host as well, so without the name any
+            // public certificate would pass.
+            (true, "verify-ca") => Err(format!(
+                "{SOURCE_TLS_REQUIRED}: an sslmode that does not check the name of the server \
+                 is not served; use verify-full with sslrootcert, or require"
+            )),
+            (false, "verify_ca") => Err(format!(
+                "{SOURCE_TLS_REQUIRED}: an sslmode that does not check the name of the server \
+                 is not served; use verify_identity with ssl-ca, or required"
+            )),
             (true, _) => Err(format!(
                 "{SOURCE_TLS_REQUIRED}: the sslmode of the address is unknown or can fall back \
-                 to plain text; use verify-full, verify-ca, require or disable"
+                 to plain text; use verify-full, require or disable"
             )),
             (false, _) => Err(format!(
                 "{SOURCE_TLS_REQUIRED}: the sslmode of the address is unknown or can fall back \
-                 to plain text; use verify_identity, verify_ca, required or disabled"
+                 to plain text; use verify_identity, required or disabled"
             )),
         }
     }
@@ -118,7 +124,6 @@ impl SqlSecurity {
     fn postgres(self) -> PgSslMode {
         match self {
             Self::Verified => PgSslMode::VerifyFull,
-            Self::AuthorityOnly => PgSslMode::VerifyCa,
             Self::Unverified => PgSslMode::Require,
             Self::PlainText => PgSslMode::Disable,
         }
@@ -127,7 +132,6 @@ impl SqlSecurity {
     fn mysql(self) -> MySqlSslMode {
         match self {
             Self::Verified => MySqlSslMode::VerifyIdentity,
-            Self::AuthorityOnly => MySqlSslMode::VerifyCa,
             Self::Unverified => MySqlSslMode::Required,
             Self::PlainText => MySqlSslMode::Disabled,
         }
@@ -285,6 +289,7 @@ enum Options {
 #[derive(Clone)]
 pub struct SqlTarget {
     options: Options,
+    security: SqlSecurity,
     /// The address without its password and parameters: what readiness counts it by.
     counted_as: String,
     /// The name of the server, without the brackets of an IPv6 address.
@@ -307,6 +312,9 @@ impl SqlTarget {
         allow: &OutboundAllow,
         lookup: impl FnOnce(&str, u16) -> Result<Vec<SocketAddr>, String>,
     ) -> Result<Self, String> {
+        if dsn.len() > crate::federation::MAX_FEDERATED_SQL_DSN_BYTES {
+            return Err(INVALID.to_string());
+        }
         let url = url::Url::parse(dsn).map_err(|_| REFUSED.to_string())?;
         let postgres = is_postgres(&url).ok_or_else(|| REFUSED.to_string())?;
         // Without a host the driver falls back to a default of its own.
@@ -323,14 +331,8 @@ impl SqlTarget {
                 return Err(parameter_refusal(&name));
             }
         }
-        let secured = SqlSecurity::of_url(&url, postgres).and_then(|security| {
-            let authority = certificate_authority(&url, postgres, security)?;
-            Ok((security, authority))
-        });
-        if secured.is_err() {
-            note_source_refused(&counted_as(&url), true);
-        }
-        let (security, authority) = secured?;
+        let security = SqlSecurity::of_url(&url, postgres)?;
+        let authority = certificate_authority(&url, postgres, security)?;
         let options = if postgres {
             let mut options = postgres_options(&url)?.ssl_mode(security.postgres());
             if let Some(pem) = authority {
@@ -364,6 +366,7 @@ impl SqlTarget {
             check_sql_host(&authority, port, allow, lookup).map_err(|_| REFUSED.to_string())?;
         Ok(Self {
             options,
+            security,
             counted_as: counted_as(&url),
             server,
             addresses,
@@ -380,6 +383,12 @@ impl SqlTarget {
             .await
             .map_err(|_| ConnectFailure::TimedOut)?;
         match &opened {
+            // Without TLS the stream has no certificate to refuse: the server sent nonsense.
+            Err(ConnectFailure::NoCheckedTls) if self.security == SqlSecurity::PlainText => {
+                return Err(ConnectFailure::Driver(sqlx::Error::Protocol(
+                    "the server sent invalid data".to_string(),
+                )));
+            }
             Ok(_) => note_source_refused(&self.counted_as, false),
             Err(ConnectFailure::NoCheckedTls) => note_source_refused(&self.counted_as, true),
             Err(_) => {}
@@ -481,10 +490,17 @@ fn counted_as(url: &url::Url) -> String {
     bare.into()
 }
 
-/// Forget a refusal of the source at `dsn`: it was detached or replaced.
-pub fn forget_refusal(dsn: &str) {
+/// Tell readiness that the catalogue holds one more source at `dsn`.
+pub fn registered(dsn: &str) {
     if let Ok(url) = url::Url::parse(dsn) {
-        note_source_refused(&counted_as(&url), false);
+        source_registered(&counted_as(&url));
+    }
+}
+
+/// Tell readiness that the catalogue holds one source less at `dsn`.
+pub fn removed(dsn: &str) {
+    if let Ok(url) = url::Url::parse(dsn) {
+        source_removed(&counted_as(&url));
     }
 }
 
@@ -603,7 +619,7 @@ mod tests {
         let check = |dsn: &str| SqlTarget::check(dsn, &allow).map(|_| ());
         for dsn in [
             "postgres://u:p@127.0.0.1/db?sslmode=disable&application_name=x", // sanitizer:ignore
-            "postgres://u@127.0.0.1/db?sslmode=verify-ca",
+            "postgres://u@127.0.0.1/db?sslmode=verify-full",
             "postgresql://u@127.0.0.1:5432/db?dbname=other",
             "mysql://u@127.0.0.1/db?charset=utf8mb4&ssl-mode=REQUIRED",
             "mariadb://u@127.0.0.1:3306/db",
@@ -752,6 +768,7 @@ mod tests {
             (request, rest)
         });
         let dsn = format!("postgres://caller:word@127.0.0.1:{port}/db"); // sanitizer:ignore
+        registered(&dsn);
         let refusal = crate::federation::fetch_sql_columns(&dsn, "SELECT 1", &allow).unwrap_err();
         assert!(refusal.starts_with(SOURCE_TLS_REQUIRED), "{refusal}");
         assert!(refusal.contains("sslrootcert") && refusal.contains("sslmode"));
@@ -760,7 +777,7 @@ mod tests {
         assert_eq!(request, [0, 0, 0, 8, 4, 210, 22, 47], "TLS is asked for");
         assert!(rest.is_empty(), "nothing is sent without TLS: {rest:?}");
         assert_eq!(refused_source_count(), 1);
-        forget_refusal(&dsn);
+        removed(&dsn);
         assert_eq!(refused_source_count(), 0);
     }
 
@@ -770,11 +787,9 @@ mod tests {
         let words = |dsn: &str| SqlSecurity::of(dsn).map(SqlSecurity::word);
         for (dsn, word) in [
             ("postgres://h/db", "verified"),
-            ("postgres://h/db?sslmode=verify-ca", "authority_only"),
             ("postgres://h/db?ssl-mode=require", "unverified"),
             ("postgres://h/db?sslmode=disable", "plain_text"),
             ("mysql://h/db", "verified"),
-            ("mysql://h/db?ssl-mode=VERIFY_CA", "authority_only"),
             ("mariadb://h/db?ssl-mode=REQUIRED", "unverified"),
             ("mariadb://h/db?sslmode=disabled", "plain_text"),
         ] {
@@ -784,6 +799,8 @@ mod tests {
         for (scheme, query) in [
             ("postgres", "sslmode=prefer"),
             ("postgres", "sslmode=allow"),
+            ("postgres", "sslmode=verify-ca"),
+            ("mysql", "ssl-mode=VERIFY_CA"),
             ("postgres", "sslmode=verify_identity"),
             ("mysql", "ssl-mode=PREFERRED"),
             ("mysql", "ssl-mode=verify-full"),
@@ -792,11 +809,11 @@ mod tests {
             assert_eq!(words(&dsn), None, "{dsn}");
             let refusal = SqlTarget::check(&dsn, &allow).err().expect("refused");
             assert!(refusal.starts_with(SOURCE_TLS_REQUIRED), "{refusal}");
-            forget_refusal(&dsn);
         }
         let two = "postgres://u@127.0.0.1/db?sslmode=verify-full&ssl-mode=disable";
         assert!(SqlTarget::check(two, &allow).is_err(), "two modes");
-        forget_refusal(two);
+        let long = format!("postgres://u@127.0.0.1/{}", "d".repeat(8 * 1024));
+        assert!(SqlTarget::check(&long, &allow).is_err(), "over 8 KiB");
 
         let target = SqlTarget::check("postgres://u@127.0.0.1/db", &allow).expect("allowed");
         let Options::Postgres(options) = target.options else {
@@ -827,9 +844,7 @@ mod tests {
         let allow = OutboundAllow::from_entries(["127.0.0.1"]);
         let check = |scheme: &str, query: String| {
             let dsn = format!("{scheme}://u@127.0.0.1/db?{query}");
-            let answer = SqlTarget::check(&dsn, &allow).map(|_| ());
-            forget_refusal(&dsn);
-            answer
+            SqlTarget::check(&dsn, &allow).map(|_| ())
         };
         let inside = folder.join("ca.pem").display().to_string();
         for (scheme, name) in [("postgres", "sslrootcert"), ("mysql", "ssl-ca")] {

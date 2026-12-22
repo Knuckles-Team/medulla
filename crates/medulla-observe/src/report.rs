@@ -96,7 +96,10 @@ mod certification_posture_tests {
     // spec: MEDULLA-FEDERATED-QUERY-R043.1
     #[test]
     fn a_refused_source_is_counted_and_the_engine_stays_ready() {
-        use medulla_types_contract::readiness_report::{note_source_refused, REFUSED_SOURCES_NAME};
+        use medulla_types_contract::readiness_report::{
+            note_source_refused, source_registered, source_removed, REFUSED_SOURCES_NAME,
+        };
+        const ADDRESS: &str = "postgres://u@db.example:5432/sales";
         let listed = || {
             let report = readiness_report(None);
             assert!(
@@ -109,15 +112,28 @@ mod certification_posture_tests {
                 .find(|entry| entry.name == REFUSED_SOURCES_NAME)
         };
         assert_eq!(listed(), None);
-        note_source_refused("postgres://u@db.example:5432/sales", true);
-        note_source_refused("postgres://u@db.example:5432/sales", true);
-        let entry = listed().expect("the refused source is listed");
+        note_source_refused(ADDRESS, true);
+        assert_eq!(listed(), None, "no registered source names the address");
+        source_registered(ADDRESS);
+        source_registered(ADDRESS);
+        assert_eq!(listed(), None);
+        note_source_refused(ADDRESS, true);
+        let entry = listed().expect("the refused sources are listed");
         assert_eq!(entry.state_text, "failed");
         let reason = entry.reason.expect("a reason");
-        assert!(reason.contains("setting: 1;"), "one address counts once");
+        assert!(
+            reason.contains("setting: 2;"),
+            "each source counts: {reason}"
+        );
         assert!(!reason.contains("db.example"), "{reason}");
-        note_source_refused("postgres://u@db.example:5432/sales", false);
+        source_removed(ADDRESS);
+        let reason = listed()
+            .and_then(|entry| entry.reason)
+            .expect("one is left");
+        assert!(reason.contains("setting: 1;"), "{reason}");
+        note_source_refused(ADDRESS, false);
         assert_eq!(listed(), None);
+        source_removed(ADDRESS);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R882

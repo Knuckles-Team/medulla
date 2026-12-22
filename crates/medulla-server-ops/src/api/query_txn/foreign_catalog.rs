@@ -405,6 +405,7 @@ impl ForeignSourceCatalog {
         };
         let owner_agent = owner.agent_id().to_string();
         let tenant_scope = owner.tenant_scope().to_string();
+        count_source(&spec, true);
         let replaced = self.entries.insert(
             key,
             OwnedSpec {
@@ -418,7 +419,7 @@ impl ForeignSourceCatalog {
             },
         );
         if let Some(replaced) = replaced {
-            forget_refusal(&replaced.spec);
+            count_source(&replaced.spec, false);
         }
         Ok(())
     }
@@ -436,8 +437,7 @@ impl ForeignSourceCatalog {
         )
     }
 
-    /// Put `prior` back under `owner`'s `name`: the previous entry, or no entry at all. Readiness
-    /// goes on counting a source this refused, so the operator sees it.
+    /// Put `prior` back under `owner`'s `name`: the previous entry, or no entry at all.
     pub fn restore_registration(
         &self,
         owner: &CarrierAuthority,
@@ -448,13 +448,15 @@ impl ForeignSourceCatalog {
             owner_scope: owner.owner_scope().to_string(),
             name: name.to_string(),
         };
-        match prior.0 {
+        let displaced = match prior.0 {
             Some(entry) => {
-                self.entries.insert(key, entry);
+                count_source(&entry.spec, true);
+                self.entries.insert(key, entry)
             }
-            None => {
-                self.entries.remove(&key);
-            }
+            None => self.entries.remove(&key).map(|(_, entry)| entry),
+        };
+        if let Some(displaced) = displaced {
+            count_source(&displaced.spec, false);
         }
     }
 
@@ -468,7 +470,7 @@ impl ForeignSourceCatalog {
             name: name.to_string(),
         });
         if let Some((_, removed)) = &removed {
-            forget_refusal(&removed.spec);
+            count_source(&removed.spec, false);
         }
         removed.is_some()
     }
@@ -1167,13 +1169,18 @@ fn connection_security(spec: &ForeignSourceSpec) -> Option<String> {
     None
 }
 
-/// Readiness no longer counts a source that was detached or replaced.
-fn forget_refusal(spec: &ForeignSourceSpec) {
+/// Tell readiness that the catalogue holds one more source, or one less. Only sources in the
+/// catalogue are counted as refused (MEDULLA-FEDERATED-QUERY-R043.1).
+fn count_source(spec: &ForeignSourceSpec, held: bool) {
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        medulla_federation_engine::sql_target::forget_refusal(dsn);
+        if held {
+            medulla_federation_engine::sql_target::registered(dsn);
+        } else {
+            medulla_federation_engine::sql_target::removed(dsn);
+        }
     }
-    let _ = spec;
+    let _ = (spec, held);
 }
 
 /// `MEDULLA-UNIFIED-DATA-PLANE-R002.1` — the registration-time outbound gate. A `Sql` spec's
@@ -1724,6 +1731,41 @@ mod tests {
                 )
                 .expect("an allowed SQL destination must still register");
             assert!(catalog.spec_for(&a, "ok_sql").is_some());
+        }
+
+        // spec: MEDULLA-FEDERATED-QUERY-R043.1
+        #[test]
+        fn refused_registrations_never_fill_the_count() {
+            use medulla_catalog_source_types::source_refusals::{
+                note_source_refused, refused_source_count,
+            };
+            let a = carrier("agent-a");
+            let catalog = ForeignSourceCatalog::with_allow(
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+                    "127.0.0.1:5433",
+                ]),
+            );
+            let register = |name: &str, dsn: &str| {
+                catalog.register(&a, name.into(), sql_spec(dsn), quota(), None)
+            };
+            for n in 0..1025 {
+                let dsn = format!("postgres://u@127.0.0.1:5433/db{n}?sslmode=prefer");
+                let refusal = register("many", &dsn).expect_err("a refused mode");
+                assert!(refusal.contains("source 'many'"), "{refusal}");
+            }
+            assert_eq!(refused_source_count(), 0);
+
+            // Two sources at one address count as two; each detach takes one away.
+            let dsn = "postgres://u@127.0.0.1:5433/db";
+            register("one", dsn).expect("an allowed destination");
+            register("two", dsn).expect("an allowed destination");
+            register("two", dsn).expect("registered again");
+            note_source_refused(dsn, true);
+            assert_eq!(refused_source_count(), 2);
+            assert!(catalog.detach(&a, "one"));
+            assert_eq!(refused_source_count(), 1);
+            assert!(catalog.detach(&a, "two"));
+            assert_eq!(refused_source_count(), 0);
         }
 
         // spec: MEDULLA-FEDERATED-QUERY-R043.1
