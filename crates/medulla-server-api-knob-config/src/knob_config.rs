@@ -324,7 +324,7 @@ knobs! {
     wire_login_cache_ttl_s: u64 = "wire_login.cache_ttl_s", U64(5), [0, 60], "s", Tunable;
     /// Wire listener: milliseconds a pgwire client may take to finish startup and authentication before the connection is dropped (MEDULLA-ENGINE-PARITY-R006.2).
     pgwire_startup_timeout_ms: u64 = "pgwire.startup_timeout_ms", U64(60000), [1000, 600000], "ms", Tunable;
-    /// Graph node history: how many replaced node images each graph keeps so a row recorded at a graph version can be re-read at that version (MEDULLA-DECISION-ENGINE-R121.2); an image counts once more for each 1,280 bytes. 0 keeps none.
+    /// Graph node history: how many replaced node images each graph keeps so a row recorded at a graph version can be re-read at that version (MEDULLA-DECISION-ENGINE-R121.2); an image counts once more for each 1,280 bytes, so the default keeps about 256 MB per graph, not for all graphs together. 0 keeps none, and a decision recorded at an earlier version is then not replayed.
     graph_node_history_revisions: u64 = "graph.node_history_revisions", U64(200_000), [0, 100_000_000], "revisions", Tunable;
     /// Data product proposals: principals that must each have queried every asset of a cluster.
     data_product_cluster_min_principals: u64 = "data_product.cluster_min_principals", U64(3), [2, 50], "principals", Tunable;
