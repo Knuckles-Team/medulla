@@ -77,4 +77,5 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-direct-state = { path = "../medulla-direct-state", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["test-support", "server"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
+medulla-storage = { path = "../medulla-storage", features = ["test-support"] }
 tempfile = "3"

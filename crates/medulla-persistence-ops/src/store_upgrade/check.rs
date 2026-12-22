@@ -8,10 +8,9 @@
 
 use std::path::Path;
 
-use medulla_storage::recovery::receipts::receipts_no_earlier_release_reads;
 use medulla_storage::{
-    classify_owner_store_format, InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout,
-    OwnerStoreFormat,
+    classify_owner_store_format, receipts_no_earlier_release_reads, InspectedStoreUpgrade,
+    OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat,
 };
 
 use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
