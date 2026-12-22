@@ -44,6 +44,9 @@ they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table
 
 ## Upgrading to 3.3.6: what an older client can and cannot do
 
+The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
+records. They come with the connector's next release.
+
 ### Check these first: three answers change their shape and nothing fails
 
 A 3.3.5 client does not refuse these answers. It hands the object to the program, which
@@ -60,9 +63,6 @@ A request that names `node_ids` also gets a `scope` object in the answer. The 3.
 returns `PageRankView`, `ShortestPathView` and `CommunityDetectionView`.
 
 ### All other changes
-
-The pack of a connector that was released before scion-sdk 0.18 is imported without its seed
-records. They come with the connector's next release.
 
 A 3.3.6 server accepts the requests of a 3.3.5 client, except the ones in this table. It refuses
 them with the name of the field and the advice to upgrade the client. Some answers have changed
@@ -97,7 +97,7 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
 | `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
 | `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
-| `SourceIngest` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
+| `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
 | `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |
 | `FinanceMarket` replay | answer | flip record `status` | `kind` | Read the new name. |
 | `ApproveEntityLink` | answer | `application` is one of a fixed list | any application name | Accept unknown names. |
@@ -143,7 +143,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_transition_control_lease`, `decode_ts_define_series`, `decode_txn_uql`, `decode_uql`,
   `decode_watch`, `send_agent_assemble`, `send_connector_pack_import`, `send_fleet_catalog_list`,
   `send_fleet_catalog_lookup`, `send_graph_schema_classes`, `send_policy_evolution_get`.
-- Only an answer that uses a new option or a new value is refused:
+- Only an answer that uses a new option or a new value is refused: `decode_add_triples`,
   `decode_apply_change_envelope`, `decode_apply_change_envelope_draft`, `decode_decision_eval`,
   `decode_decision_fit`, `decode_foreign_read_open`, `decode_get_current_plan`,
   `decode_get_session_usage`, `decode_identity`, `decode_list_graphs`,
@@ -181,6 +181,28 @@ These readers need the 3.3.6 client. Without it, read the raw result.
 - **When a connector gets another service identity**, the new one can neither open nor unmark the
   records the first one brought in. Import them again as `System`.
 - Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
+
+---
+
+## Changed (3.3.6): a work item belongs to the person who submitted it
+
+- A person reads the work items they submitted in full. Of other people's items in the tenant
+  they see the id, kind, status, version and time; `input_ref` and `metadata` are empty. Only the
+  submitter or an administrator cancels an item.
+- An administrator here is the System role or a stored Admin grant on `__control__` through a role
+  that is no tenant role. A stored Read grant opens the items for reading only.
+- Items submitted before the upgrade have no submitter: only such an administrator, a holder of
+  that Read grant, or the system identity sees them. So let running work finish, or give the right
+  first.
+- A submit or cancel sent before the upgrade and repeated afterwards with the same idempotency key
+  is refused with `IDEMPOTENCY_CONFLICT`.
+- A receipt in `CommitWorkItemResult` names only its own class and the tenant of its item. The
+  commit is refused when the receipt's properties carry a field that the engine or the row rules
+  own, such as an owner, sharing, markings or `trace_ref`. The references belong in the outcome
+  bundle.
+- A whole graph image (state algorithm `sha256`) is no longer accepted as a write. An old
+  replicated log entry of that form is refused; no write path of this engine commits one
+  (MEDULLA-IDENTITY-R763).
 
 ---
 
