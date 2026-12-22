@@ -124,6 +124,10 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
         self.failed.lock().contains(graph_name)
     }
 
+    fn note_failed_load(&self, graph_name: &str) {
+        self.remember_failure(graph_name);
+    }
+
     fn forget_load(&self, graph_name: &str) {
         self.forget_failure(graph_name);
     }
