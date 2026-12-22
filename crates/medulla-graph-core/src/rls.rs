@@ -155,7 +155,13 @@ pub fn row_visibility(blob: &[u8]) -> RowVisibility {
             ),
         ) {
             Ok(m) => m,
-            Err(_) => return RowVisibility::default_public(),
+            // Nobody can say whose such a row is, so no field of the answer opens it.
+            Err(_) => {
+                return RowVisibility {
+                    public: false,
+                    ..RowVisibility::default_public()
+                }
+            }
         };
     // A redacted row in a copy made for one reader: its visibility was decided when the copy
     // was made, and the notice holds no content.
