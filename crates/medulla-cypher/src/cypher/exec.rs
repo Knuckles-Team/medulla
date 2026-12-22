@@ -3458,7 +3458,12 @@ fn realize_node(
     };
     let blob =
         rmp_serde::to_vec_named(&Value::Object(props)).map_err(|e| format!("encode node: {e}"))?;
-    core.add_node(id.clone(), blob);
+    // MEDULLA-UNIFIED-DATA-PLANE-R941: a create never replaces a stored node.
+    if !core.create_node_if_absent(id.clone(), blob) {
+        return Err(format!(
+            "NODE_ID_EXISTS: node `{id}` already exists; change it with MERGE and SET"
+        ));
+    }
     *mutated = true;
     if let Some(var) = &node.var {
         binding.insert(var.clone(), id.clone());
@@ -7287,27 +7292,20 @@ mod tests {
         assert_eq!(col0(&qr), vec!["lyon", "paris"]);
     }
 
-    /// A label mismatch at the SAME graph-key id (an edge case only reachable via
-    /// two different labels sharing one literal `id`) must behave IDENTICALLY to the
-    /// pre-existing full-scan-only `apply_merge`: the fast path declines (its
-    /// `label_ok` check fails) and falls through to the unchanged full scan, which
-    /// also finds no label-matching candidate and creates via `realize_node` —
-    /// `core.add_node` on an existing graph key REPLACES that node's blob wholesale.
-    /// This test pins that documented (if surprising) contract is unchanged by the
-    /// fast path, not a new divergence it introduces.
+    /// A label mismatch at the SAME graph-key id: the fast path declines (its `label_ok`
+    /// check fails), the full scan finds no candidate and the merge would create over a
+    /// stored node, which is refused (MEDULLA-UNIFIED-DATA-PLANE-R941).
     #[test]
-    fn merge_fast_path_label_mismatch_falls_back_like_full_scan() {
+    fn merge_fast_path_label_mismatch_refuses_like_full_scan() {
         let core = GraphCore::new();
         exec_cypher_write(&core, "CREATE (n:Person {id: 'x', name: 'Original'})").unwrap();
-        exec_cypher_write(&core, "MERGE (m:City {id: 'x', name: 'NewCity'})").unwrap();
+        let refused =
+            exec_cypher_write(&core, "MERGE (m:City {id: 'x', name: 'NewCity'})").unwrap_err();
+        assert!(refused.starts_with("NODE_ID_EXISTS: "), "{refused}");
 
-        // No :Person node with id 'x' remains — the merge fell through to
-        // `realize_node`, which overwrote the graph-key `x` node's blob entirely.
-        let persons = exec_cypher_write(&core, "MATCH (p:Person) RETURN p.id").unwrap();
-        assert!(persons.rows.is_empty());
-        let cities = exec_cypher_write(&core, "MATCH (c:City) RETURN c.id, c.name").unwrap();
-        assert_eq!(cities.rows.len(), 1);
-        assert_eq!(ids(&cities, 0), vec!["x"]);
+        let persons = exec_cypher_write(&core, "MATCH (p:Person) RETURN p.id, p.name").unwrap();
+        assert_eq!(ids(&persons, 0), vec!["x"]);
+        assert_eq!(ids(&persons, 1), vec!["Original"]);
     }
 
     // ── realistic-scale benchmark: labelled id-IN start (LANE perf/engine-node-id-index) ──

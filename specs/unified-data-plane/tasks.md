@@ -527,7 +527,7 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Accept: `cargo test -p medulla-protocol-types-debezium-bridge cdc_lag`.
   - Docs: n/a: the module doc comment of `cdc_lag.rs` is the only document that changes.
   - Depends: MEDULLA-UNIFIED-DATA-PLANE-R021.3, MEDULLA-OBSERVE-R007.
-- [ ] T247 [US1] MEDULLA-UNIFIED-DATA-PLANE-R941 Refuse a `CREATE` whose `id` exists.
+- [x] T247 [US1] MEDULLA-UNIFIED-DATA-PLANE-R941 Refuse a `CREATE` whose `id` exists.
   - Files: `crates/medulla-cypher/src/cypher/exec.rs`, `crates/medulla-server-api-knob-config/src/mutation_batch/node_stamp.rs`, new: `tests/test_cypher_create_existing_id.py`.
   - Outcome: A stored node must keep every property and its owner.
   - Refusal triggers: NODE_ID_EXISTS.
