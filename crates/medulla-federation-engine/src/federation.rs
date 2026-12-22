@@ -1530,7 +1530,6 @@ impl PgSnapshot {
         target: &SqlTarget,
         bound: &crate::federation_opt::SnapshotBound,
     ) -> Result<(sqlx::postgres::PgConnection, String), String> {
-        use sqlx::Connection;
         let mut conn = target
             .postgres(FEDERATED_SQL_CONNECT_TIMEOUT)
             .await
