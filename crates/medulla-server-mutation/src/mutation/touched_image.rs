@@ -137,7 +137,11 @@ pub(super) async fn resident_base(
         return Ok(None);
     };
     match whole_of(ctx, stored) {
-        Ok(base) => Ok(Some(base)),
+        Ok(base) => {
+            #[cfg(debug_assertions)]
+            stored_rows_are_the_same(ctx.graph_name, persistence, fname, &base.0).await;
+            Ok(Some(base))
+        }
         Err(doubt) => {
             medulla_kernel::metrics::process().stored_image_write(doubt.reason());
             Ok(None)
@@ -166,9 +170,135 @@ fn whole_of(ctx: &MutationCtx<'_>, stored: u64) -> Result<(GraphSnapshot, u64), 
     Ok((image, stored))
 }
 
+/// In a build with debug assertions every base taken from memory is compared with the stored
+/// rows, so each test that writes also tests this path. Stops at the first row that differs.
+#[cfg(debug_assertions)]
+async fn stored_rows_are_the_same(
+    graph: &str,
+    persistence: &Arc<dyn PersistenceBackend>,
+    fname: &str,
+    memory: &GraphSnapshot,
+) {
+    // A store that cannot be read says nothing about the rows; the commit meets the same error.
+    let Ok(Some((stored, _))) = persistence.read_authoritative_graph_snapshot(fname).await else {
+        return;
+    };
+    if let Some(difference) = first_difference(&stored, memory) {
+        panic!(
+            "graph '{graph}' in memory is not the stored graph at the same version: {difference}"
+        );
+    }
+}
+
+/// The first row that differs between two images, by kind and id and without its content. Rows
+/// that differ only in how the same value is encoded are equal.
+#[cfg(debug_assertions)]
+fn first_difference(stored: &GraphSnapshot, memory: &GraphSnapshot) -> Option<String> {
+    use medulla_kernel::graph_delta::GraphRowDelta;
+    if stored.ledger != memory.ledger {
+        let (stored, memory) = (stored.ledger.len(), memory.ledger.len());
+        return Some(format!(
+            "the ledger, {stored} stored entries and {memory} in memory"
+        ));
+    }
+    let differs = |delta: &GraphRowDelta| {
+        !delta.operations().is_empty() || delta.schema_sources_update().is_some()
+    };
+    match GraphRowDelta::between(stored, memory) {
+        Ok(delta) if !differs(&delta) => return None,
+        _ => {}
+    }
+    let delta = match GraphRowDelta::between(&canonical(stored), &canonical(memory)) {
+        Ok(delta) => delta,
+        Err(error) => return Some(error),
+    };
+    if delta.operations().is_empty() {
+        return delta
+            .schema_sources_update()
+            .map(|_| "the schema sources".to_string());
+    }
+    delta.operations().first().map(|operation| match operation {
+        Method::AddNode { node_id, .. } => format!("node '{node_id}' is not stored like this"),
+        Method::RemoveNode { node_id } => format!("node '{node_id}' is only stored"),
+        Method::AddEdge {
+            source_id,
+            target_id,
+            ..
+        } => format!("an edge '{source_id}' to '{target_id}' is not stored like this"),
+        Method::RemoveEdge {
+            source_id,
+            target_id,
+        } => format!("the edges '{source_id}' to '{target_id}' are stored differently"),
+        Method::AddEmbedding { node_id, .. } => {
+            format!("the vector of '{node_id}' is not stored like this")
+        }
+        _ => "the declared vector space".to_string(),
+    })
+}
+
+/// `image` with each property row in one encoding: decoded, its keys in order.
+#[cfg(debug_assertions)]
+fn canonical(image: &GraphSnapshot) -> GraphSnapshot {
+    fn ordered(value: serde_json::Value) -> serde_json::Value {
+        use serde_json::Value;
+        match value {
+            Value::Object(fields) => {
+                let fields: std::collections::BTreeMap<_, _> = fields.into_iter().collect();
+                Value::Object(fields.into_iter().map(|(k, v)| (k, ordered(v))).collect())
+            }
+            Value::Array(items) => Value::Array(items.into_iter().map(ordered).collect()),
+            other => other,
+        }
+    }
+    let row = |blob: &Arc<Vec<u8>>| match medulla_types::msgpack::decode_property_value(blob) {
+        Ok(value) => Arc::new(ordered(value).to_string().into_bytes()),
+        Err(_) => Arc::clone(blob),
+    };
+    let mut image = image.clone();
+    for (_, blob) in &mut image.nodes {
+        *blob = row(blob);
+    }
+    for (_, _, blob) in &mut image.edges {
+        *blob = row(blob);
+    }
+    image
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// MEDULLA-DURABLE-KERNEL-R064.5: a row that differs is named, and another encoding of the
+    /// same row is no difference.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_row_that_differs_between_memory_and_store_is_named() {
+        use medulla_graph_core::graph::GraphCore;
+        let image = |rows: &[(&str, serde_json::Value)]| {
+            let core = GraphCore::new();
+            for (id, row) in rows {
+                let blob = rmp_serde::to_vec_named(row).expect("encode");
+                core.add_node((*id).to_string(), blob);
+            }
+            core.snapshot()
+        };
+        let row = |state: u8| serde_json::json!({"state": state});
+        let stored = image(&[("a", row(1)), ("b", row(1))]);
+        assert_eq!(first_difference(&stored, &stored.clone()), None);
+        let other = first_difference(&stored, &image(&[("a", row(1)), ("b", row(2))]));
+        assert!(other.is_some_and(|text| text.contains("'b'")));
+        let missing = first_difference(&stored, &image(&[("b", row(1))]));
+        assert!(missing.is_some_and(|text| text.contains("'a'")));
+
+        // {"x": 1, "y": 2} in both orders of its keys.
+        let (one, two) = (b"\x82\xa1x\x01\xa1y\x02", b"\x82\xa1y\x02\xa1x\x01");
+        let encoded = |blob: &[u8]| {
+            let core = GraphCore::new();
+            core.add_node("a".to_string(), blob.to_vec());
+            core.snapshot()
+        };
+        assert_eq!(first_difference(&encoded(one), &encoded(two)), None);
+    }
 
     #[test]
     fn only_a_write_that_names_its_one_row_has_a_small_image() {
