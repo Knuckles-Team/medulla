@@ -111,11 +111,19 @@ pub type RowsReadTable = redb::ReadOnlyTable<(&'static str, u64), &'static [u8]>
 
 /// Largest encoded value one stored SQL record may decode from.
 pub const MAX_SQL_STORED_VALUE_BYTES: usize = 64 * 1024 * 1024;
-const MAX_SQL_STORED_VALUE_ITEMS: usize = 1_000_000;
 /// Most rows one SQL collection pass may gather.
 pub const MAX_SQL_SCAN_ROWS: usize = 100_000;
 /// Most encoded bytes one SQL collection pass may gather.
 pub const MAX_SQL_SCAN_BYTES: usize = 64 * 1024 * 1024;
+
+/// Encode one SQL record of `kind` under the limits [`decode_stored`] reads it with.
+pub fn encode_stored<T: serde::Serialize + ?Sized>(
+    value: &T,
+    kind: &'static str,
+) -> Result<Vec<u8>, String> {
+    medulla_types::msgpack::encode_stored_row(value, MAX_SQL_STORED_VALUE_BYTES)
+        .map_err(|error| format!("{error} (SQL {kind})"))
+}
 
 /// Decode one stored SQL record of `kind` under the stored-value resource limits.
 pub fn decode_stored<T: serde::de::DeserializeOwned>(
@@ -124,11 +132,7 @@ pub fn decode_stored<T: serde::de::DeserializeOwned>(
 ) -> Result<T, String> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_SQL_STORED_VALUE_BYTES,
-            MAX_SQL_STORED_VALUE_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_SQL_STORED_VALUE_BYTES),
     )
     .map_err(|_| format!("stored SQL {kind} is invalid or exceeds resource limits"))
 }

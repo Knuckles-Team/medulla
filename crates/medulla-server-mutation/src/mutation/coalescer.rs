@@ -508,7 +508,7 @@ where
     let ledger_writer = medulla_server_api::request_scope::current_writer();
 
     let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> =
-        Box::pin(async move {
+        Box::pin(medulla_server_api::request_scope::carried(async move {
             // Never re-enqueue from inside a job that is the dequeued unit of
             // work; this context is only used for the direct commit below.
             let owned_ctx = owned.borrow();
@@ -522,7 +522,7 @@ where
                 }
                 None => commit_mutation_body(&owned_ctx, &plan, &method, apply).await,
             }
-        });
+        }));
 
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
     let writer = coalescer.writer_for(ctx.graph_name);

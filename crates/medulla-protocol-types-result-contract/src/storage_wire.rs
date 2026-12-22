@@ -70,6 +70,9 @@ pub struct BackupReceipt {
     pub xshard_decisions: u64,
     /// Non-shard durable stores copied into the bundle, as `file name -> rows copied`.
     pub bundled_stores: BTreeMap<String, u64>,
+    /// Stores that this engine holds on disk and the bundle does NOT carry, as `file name ->
+    /// why`. A restore of the bundle comes up without their rows.
+    pub excluded_stores: BTreeMap<String, String>,
     /// Admin coordinator batches carried.
     pub admin_batches: u64,
     /// Admin coordinator parents still prepared.

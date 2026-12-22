@@ -85,8 +85,9 @@ pub use owner::lineage::{
     SQL_BEFORE_TRIGGER_REACTIONS,
 };
 pub use owner::offline_upgrade::{
-    classify_owner_store_format, offline_upgrades_for, registered_offline_upgrade,
-    InspectedStoreUpgrade, OfflineStoreUpgrade, OfflineUpgradeInspectionOptions, OwnerStoreFormat,
+    classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
+    offline_upgrades_for, registered_offline_upgrade, InspectedStoreUpgrade, OfflineStoreUpgrade,
+    OfflineUpgradeInspectionOptions, OwnerStoreFormat, RecoveredFormat, UnreadStore,
     OFFLINE_STORE_UPGRADES, OFFLINE_UPGRADE_APPLY_COMMAND, OFFLINE_UPGRADE_INSPECT_COMMAND,
 };
 pub use owner::persisted_layout::{
@@ -136,7 +137,7 @@ pub use recovery::adopt::{
 pub use recovery::archiver::{
     archive_store_pass, last_committed_sequences, ArchivePassReport, ArchivePolicy, ArchiveSegment,
 };
-pub use recovery::authority::{rebind_copied_store, store_root_is_current};
+pub use recovery::authority::{rebind_copied_store, store_closed_cleanly, store_root_is_current};
 pub use recovery::backup::{
     backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,
 };

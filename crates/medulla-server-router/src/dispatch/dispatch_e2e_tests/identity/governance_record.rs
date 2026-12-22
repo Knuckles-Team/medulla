@@ -326,9 +326,11 @@ async fn an_agent_cannot_redirect_an_edge_of_a_record_or_clear_the_graph_that_ho
     assert!(note.error.is_none(), "{:?}", note.error);
 
     // An edge into or out of the record, and its removal, by an agent.
+    // The reserved id decides, so a record the graph does not hold answers the same.
     for (source, target) in [
         ("note-1", "playbook-run:t:p:r1"),
         ("playbook-run:t:p:r1", "note-1"),
+        ("note-1", "playbook-run:t:p:absent"),
     ] {
         refused_naming(
             &call(

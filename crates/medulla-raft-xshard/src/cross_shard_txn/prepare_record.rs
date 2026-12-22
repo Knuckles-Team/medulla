@@ -3,10 +3,9 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{
-    prepared_slices_exceed_limits, GraphSlice, GroupId, MAX_PREPARED_TXN_BYTES,
-    MAX_PREPARED_TXN_ITEMS,
-};
+use medulla_types::msgpack::encode_stored_row;
+
+use super::{prepared_slices_exceed_limits, GraphSlice, GroupId, MAX_PREPARED_TXN_BYTES};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,11 +33,7 @@ fn digest(transaction: &str, participant: GroupId, payload: &[u8]) -> [u8; 32] {
 fn decode<T: serde::de::DeserializeOwned>(blob: &[u8]) -> Result<T, String> {
     medulla_types::msgpack::decode_bounded(
         blob,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_PREPARED_TXN_BYTES,
-            MAX_PREPARED_TXN_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_PREPARED_TXN_BYTES),
     )
     .map_err(|_| "invalid durable cross-shard prepare record".to_string())
 }
@@ -51,7 +46,7 @@ pub(super) fn encode_prepared_slices(
     if prepared_slices_exceed_limits(slices) {
         return Err("cross-shard prepare exceeds limits".to_string());
     }
-    let payload = rmp_serde::to_vec_named(slices).map_err(|e| e.to_string())?;
+    let payload = encode_stored_row(slices, MAX_PREPARED_TXN_BYTES)?;
     let record = PrepareRecord {
         version: 1,
         owner: "graph-shard".to_string(),
@@ -60,11 +55,7 @@ pub(super) fn encode_prepared_slices(
         digest: digest(transaction, participant, &payload),
         payload,
     };
-    let blob = rmp_serde::to_vec_named(&record).map_err(|e| e.to_string())?;
-    if blob.len() > MAX_PREPARED_TXN_BYTES {
-        return Err("cross-shard prepare exceeds limits".to_string());
-    }
-    Ok(blob)
+    encode_stored_row(&record, MAX_PREPARED_TXN_BYTES)
 }
 
 pub(super) fn decode_prepared_slices(

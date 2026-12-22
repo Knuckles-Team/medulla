@@ -40,6 +40,23 @@ const BUNDLE_BLOB_MAX: usize = BUNDLE_DOCUMENT_BYTES_MAX as usize + (2 << 30);
 /// The class of graph bookkeeping nodes a bundle never carries.
 const NAMED_GRAPH_PREFIX: &str = "__named_graph__:";
 
+/// The properties of an exported node without the tenant, the owner and the grantees it had where
+/// it came from: they name principals of that deployment, and the import stamps its own. A
+/// private node stays private.
+fn without_source_identity(properties: &Value) -> Value {
+    let mut properties = properties.clone();
+    if let Some(row) = properties.as_object_mut() {
+        for key in [
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+            medulla_isolation::isolation::share::OWNER_ID_KEY,
+            medulla_isolation::isolation::share::GRANTS_KEY,
+        ] {
+            row.remove(key);
+        }
+    }
+    properties
+}
+
 fn refusal(code: &str, detail: impl std::fmt::Display) -> String {
     format!("{code}: {detail}")
 }
@@ -497,9 +514,10 @@ pub async fn plan_import(
         })?;
         for row in &provenance {
             operations.push(match row.get("kind").and_then(Value::as_str) {
-                Some("node") => {
-                    json!({"op": "upsert_node", "id": row["id"], "properties": row["properties"]})
-                }
+                Some("node") => json!({
+                    "op": "upsert_node", "id": row["id"],
+                    "properties": without_source_identity(&row["properties"]),
+                }),
                 Some("edge") => json!({
                     "op": "upsert_edge", "source": row["source"], "target": row["target"],
                     "properties": row["properties"],
@@ -737,6 +755,18 @@ mod tests {
         let body = read_owned_blob(&*store, &owner, stored, 1 << 20).unwrap();
         assert_eq!(body, b"source document");
         assert_eq!(plan.receipt().triples, 2);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R877.2
+    #[test]
+    fn an_imported_node_names_no_principal_of_its_source() {
+        assert_eq!(
+            without_source_identity(&json!({
+                "type": "Note", "tenant": "a", "_owner_id": "x", "_grants": ["y"],
+                "_shared_scope": "private",
+            })),
+            json!({"type": "Note", "_shared_scope": "private"})
+        );
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R877.3

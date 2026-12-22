@@ -901,3 +901,85 @@ async fn backup_census_includes_decision_certificates() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The stored vector bytes of `graph` in one shard file.
+fn stored_vectors(path: &Path, graph: &str) -> Vec<u8> {
+    let shard = Shard::open(path).expect("open shard for inspection");
+    let handle = shard.graph(graph).expect("bind graph");
+    let read = shard.read(&handle).expect("scoped read");
+    let rows = read
+        .scoped_owner_table(medulla_store::redb_store::SEMANTIC)
+        .expect("vector table");
+    let row = rows.get(graph).expect("read").expect("vector row");
+    row.value().to_vec()
+}
+
+/// A graph whose stored vectors can not be read is carried by a backup as it is: the restored
+/// file holds the same bytes, the graph opens in the same state, and a commit that read the
+/// vectors refuses on both sides and leaves the bytes alone.
+// spec: MEDULLA-DURABLE-KERNEL-R895.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_carries_unreadable_vectors_and_the_restored_graph_refuses_them() {
+    use medulla_semantic_index::unreadable;
+
+    const DAMAGED: &[u8] = b"not a vector store";
+    let root = tempfile::tempdir().expect("tempdir");
+    let live = root.path().join("live");
+    let bundle = root.path().join("bundle");
+    let restored = root.path().join("restored");
+    std::fs::create_dir_all(&live).expect("live dir");
+    seed(&live.to_string_lossy(), 1, &["alpha"]).await;
+    let shard_file = medulla_store::redb_layout::shard_filename(0);
+    {
+        let shard = Shard::open(&live.join(&shard_file)).expect("open shard");
+        let members = shard.graph_members(&["alpha"]).expect("bind graph");
+        let (group, batches) = shard.admit_maintenance(&members, "damage").expect("admit");
+        let write =
+            medulla_store::redb_store::shard::ShardWrite::open(&shard, &group, &members, &batches)
+                .expect("open write");
+        write
+            .graph("alpha")
+            .expect("graph member")
+            .open_scoped_table(medulla_store::redb_store::SEMANTIC)
+            .expect("vector table")
+            .insert("alpha", DAMAGED)
+            .expect("damaged row");
+        write.finish().expect("finish");
+        shard.commit_drain(group, &batches, 1).expect("commit");
+    }
+
+    let backend = RedbBackend::open(live.to_string_lossy().to_string(), 256).expect("reopen");
+    backend
+        .backup(&bundle, "test-engine", 1_700_000_000, "damaged", &[])
+        .expect("backup");
+    backend.shutdown();
+    restore_bundle(&bundle, &restored, 1, None).expect("restore");
+
+    for dir in [&live, &restored] {
+        let backend = RedbBackend::open(dir.to_string_lossy().to_string(), 256).expect("open");
+        let dump = backend
+            .read_graph_dump_blocking("alpha")
+            .expect("read")
+            .expect("the graph");
+        assert_eq!(dump.nodes.len(), 2, "the rows are served");
+        let vectors = medulla_core::registry::load_vectors("alpha", &dump.semantic);
+        assert!(vectors.is_unreadable());
+        let method = Method::AddNode {
+            node_id: "derived".to_string(),
+            properties_msgpack: props(serde_json::json!({})),
+        };
+        let (answer, refused) = unreadable::Watched::new(async {
+            drop(vectors.semantic_search(&[1.0], 1));
+            backend.record_durable("alpha", &method).await
+        })
+        .await;
+        assert_eq!(answer, Err(unreadable::REFUSAL.to_string()));
+        assert!(refused);
+        backend
+            .record_durable("alpha", &method)
+            .await
+            .expect("a write that read no vector commits");
+        backend.shutdown();
+        assert_eq!(stored_vectors(&dir.join(&shard_file), "alpha"), DAMAGED);
+    }
+}

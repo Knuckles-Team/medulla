@@ -69,21 +69,28 @@ pub struct CommittedSeries<'a> {
 }
 
 impl CommittedSeries<'_> {
-    fn range(&self, series: &str, from_ns: i64, to_ns: i64) -> Vec<(i64, Vec<f64>)> {
+    /// No store or scope holds no points; a store that can not read them refuses.
+    fn range(
+        &self,
+        series: &str,
+        from_ns: i64,
+        to_ns: i64,
+    ) -> Result<Vec<(i64, Vec<f64>)>, String> {
         let (Some(store), Some(tenant), Some(graph)) = (self.store, self.tenant, self.graph) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        store
+        let points = store
             .range_scoped(
                 &medulla_tsdb::store::SeriesKey::new(tenant, graph, series),
                 from_ns,
                 to_ns,
             )
-            .unwrap_or_default()
+            .map_err(|error| error.to_string())?;
+        Ok(points
             .into_iter()
             .filter(|p| !p.values.is_empty())
             .map(|p| (p.ts, p.values))
-            .collect()
+            .collect())
     }
 }
 
@@ -91,10 +98,15 @@ impl CommittedSeries<'_> {
     /// The latest committed point of `series` at or before `at_ns`, `None` when the store,
     /// its scope or the series holds none (MEDULLA-FEDERATED-QUERY-R078.7). Several versions
     /// of one timestamp read as the last one, the latest correction.
-    pub fn latest_at_or_before(&self, series: &str, at_ns: i64) -> Option<(i64, Vec<f64>)> {
-        self.range(series, 0, at_ns.saturating_add(1))
+    pub fn latest_at_or_before(
+        &self,
+        series: &str,
+        at_ns: i64,
+    ) -> Result<Option<(i64, Vec<f64>)>, String> {
+        Ok(self
+            .range(series, 0, at_ns.saturating_add(1))?
             .into_iter()
-            .max_by_key(|(ts, _)| *ts)
+            .max_by_key(|(ts, _)| *ts))
     }
 }
 
@@ -105,8 +117,8 @@ impl CommittedSeries<'_> {
 /// plan (tsdb-in-plan fusion, CONCEPT:MEDULLA-KG.query.native-time-series).
 ///
 /// Bounds are `f64` SECONDS on the wire; the store's range is half-open `[from, to)` in
-/// nanoseconds. No store, an unknown series or an empty point contribute nothing: degrade,
-/// never err. Rows are ordered by series (in request order), then by timestamp.
+/// nanoseconds. No store, an unknown series or an empty point contribute nothing;
+/// a stored series that can not be read refuses with its name. Rows are ordered by series (in request order), then by timestamp.
 ///
 /// Several committed versions of one point (a correction, a derived series' revision,
 /// EH-524) read as the LATEST one. CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your — when a
@@ -119,7 +131,7 @@ pub fn tsdb_scan_op(
     series: &[String],
     from: f64,
     to: f64,
-) -> RowSet {
+) -> Result<RowSet, String> {
     const NS_PER_S: f64 = 1e9;
     let from_ns = (from.max(0.0) * NS_PER_S) as i64;
     let to_ns = (to.max(0.0) * NS_PER_S) as i64;
@@ -129,7 +141,7 @@ pub fn tsdb_scan_op(
         // The store keeps every version of a point (equal timestamps in arrival order):
         // the last one is the latest correction. Staged points then shadow committed.
         let mut merged: BTreeMap<i64, Vec<f64>> =
-            committed.range(sid, from_ns, to_ns).into_iter().collect();
+            committed.range(sid, from_ns, to_ns)?.into_iter().collect();
         merged.extend(
             staged
                 .map(|s| s.range(sid, from_ns, to_ns))
@@ -141,7 +153,7 @@ pub fn tsdb_scan_op(
             values.entry(id).or_insert_with(|| value_channels(&vals));
         }
     }
-    RowSet::from_scored(scored).with_values(values)
+    Ok(RowSet::from_scored(scored).with_values(values))
 }
 
 /// A point's fields as the `v0..vk` channels.

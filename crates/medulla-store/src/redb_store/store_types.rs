@@ -6,6 +6,11 @@ use medulla_mutation_types::mutation_scope::{
 use medulla_protocol_types::mutation_batch::{MutationBatchRecord, MutationBatchStatus};
 use medulla_storage::GraphShardOwner;
 
+/// Encode one durable value under the limits [`decode_durable`] reads it with.
+pub fn encode_durable<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, String> {
+    medulla_types::msgpack::encode_stored_row(value, MAX_DURABLE_MSGPACK_BYTES)
+}
+
 pub fn decode_durable<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     medulla_types::msgpack::decode_bounded(bytes, durable_msgpack_limits())
         .map_err(|_| "durable value is invalid or exceeds resource limits".to_string())
@@ -354,4 +359,17 @@ fn open_sealed(
         return Err(UnsealFailure::Oversize);
     }
     Ok(plaintext)
+}
+
+#[cfg(test)]
+mod stored_row_tests {
+    use super::{decode_durable, encode_durable};
+
+    // spec: MEDULLA-DURABLE-KERNEL-R895
+    #[test]
+    fn a_vector_store_of_five_million_numbers_is_read_again() {
+        let numbers = vec![0.25_f32; 5_000_000];
+        let bytes = encode_durable(&numbers).expect("the row is within its byte limit");
+        assert_eq!(decode_durable::<Vec<f32>>(&bytes).unwrap(), numbers);
+    }
 }

@@ -570,10 +570,20 @@ fn authorize_importer(
         .or_else(|| {
             bootstrap.and_then(|configured| bootstrap_importer(configured, connector.as_str()))
         });
-    match configured {
-        Some(importer) if importer == verified.agent_id() => Ok(()),
-        _ => Err("IMPORTER_MISMATCH: connector is not bound to this agent".to_string()),
+    if configured.as_deref() == Some(verified.agent_id()) {
+        return Ok(());
     }
+    // Both callers proved the pack administration role, which may read every binding.
+    let bound = configured.map_or_else(
+        || "has no importer".to_string(),
+        |importer| format!("belongs to importer '{importer}'"),
+    );
+    Err(format!(
+        "IMPORTER_MISMATCH: connector '{}' {bound}, and the caller is '{}'; a pack administrator \
+         must bind the caller with ConnectorPack.Bind",
+        connector.as_str(),
+        verified.agent_id()
+    ))
 }
 
 /// The operator's bootstrap importer for a connector with no binding, from

@@ -7,7 +7,7 @@ macro_rules! persistence_mutations {
             let cmd = Cmd::Mutation {
                 graph: graph_fname.to_string(),
                 method: Box::new(method.clone()),
-                write_count: current_write_count(graph_fname),
+                write_count: current_write_count(graph_fname)?,
                 done: done_tx,
             };
             // Blocking send = backpressure: park until the bounded channel has room
@@ -61,7 +61,7 @@ macro_rules! persistence_mutations {
                     staged_segments: None,
                     result_msgpack: result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms,
-                    write_count: current_write_count(graph_fname),
+                    write_count: current_write_count(graph_fname)?,
                     // No authoritative_state -> audit is gated per-operation from the
                     // (identity-preserving) method itself downstream; this flag is inert.
                     audited: true,
@@ -103,7 +103,7 @@ macro_rules! persistence_mutations {
                     staged_segments: None,
                     result_msgpack: result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms,
-                    write_count: current_write_count(graph_fname),
+                    write_count: current_write_count(graph_fname)?,
                     audited,
                     origin_method,
                     pre_bound: false,
@@ -139,7 +139,7 @@ macro_rules! persistence_mutations {
                     staged_segments: Some(segments),
                     result_msgpack: result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms,
-                    write_count: current_write_count(graph_fname),
+                    write_count: current_write_count(graph_fname)?,
                     audited,
                     origin_method: None,
                     pre_bound: false,
@@ -173,7 +173,7 @@ macro_rules! persistence_mutations {
                     measurements: args.measurements.to_vec(),
                     result_msgpack: args.result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms: args.committed_at_ms,
-                    write_count: current_write_count(graph_fname),
+                    write_count: current_write_count(graph_fname)?,
                 }),
                 done,
             };

@@ -79,12 +79,29 @@ pub struct EmbeddingScope<'a> {
     pub shard: u32,
 }
 
+/// The lowercase words a node was written with: its `name`, `description` and `text`
+/// properties. The node id is not a word of the node: every new id would count as growth of the
+/// vocabulary. The write path and the refresh read the words here, so a refreshed reference and
+/// the writes held against it use one definition.
+pub fn written_words(core: &medulla_graph_core::graph::GraphCore, node_id: &str) -> Vec<String> {
+    let properties = core
+        .get_node_properties(node_id)
+        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .unwrap_or_default();
+    ["name", "description", "text"]
+        .iter()
+        .filter_map(|key| properties.get(*key)?.as_str())
+        .flat_map(str::split_whitespace)
+        .map(str::to_lowercase)
+        .collect()
+}
+
 /// Report one committed embedding to the installed drift monitors
 /// (MEDULLA-DECISION-ENGINE-R174.8.3). The one reporting point: the single `AddEmbedding`
 /// commit and the ChangeEnvelope projection both pass through it, so a write path cannot
-/// reach the semantic store without the monitors seeing it. The node's text tokens are read
-/// from `core`, which therefore holds the node when this is called. With no signal source
-/// installed it does nothing.
+/// reach the semantic store without the monitors seeing it. The node's words
+/// ([`written_words`]) are read from `core`, which therefore holds the node when this is
+/// called. With no signal source installed it does nothing.
 pub fn report_embedding_write(
     core: &medulla_graph_core::graph::GraphCore,
     scope: &EmbeddingScope<'_>,
@@ -95,11 +112,8 @@ pub fn report_embedding_write(
     let Some(signals) = discover_signals() else {
         return;
     };
-    let (name, description, node_type) = crate::candidate_rank::node_text(core, node_id);
-    let tokens: Vec<String> = format!("{name} {description}")
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect();
+    let (_, _, node_type) = crate::candidate_rank::node_text(core, node_id);
+    let tokens = written_words(core, node_id);
     signals.observe_write(&WrittenVector {
         tenant: scope.tenant,
         graph: scope.graph,
@@ -110,4 +124,39 @@ pub fn report_embedding_write(
         tokens: &tokens,
         version,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies MEDULLA-DECISION-ENGINE-R174.8.3: the monitors read the words a node was
+    /// written with, and its id is not one of them.
+    // spec: MEDULLA-DECISION-ENGINE-R174.8.3
+    #[test]
+    fn written_words_are_the_text_of_the_node_and_not_its_id() {
+        let core = medulla_graph_core::graph::GraphCore::new();
+        let write = |id: &str, properties: serde_json::Value| {
+            core.add_node(
+                id.to_string(),
+                rmp_serde::to_vec_named(&properties).unwrap(),
+            );
+        };
+        write(
+            "doc-1",
+            serde_json::json!({"type": "Document", "text": "Known words"}),
+        );
+        write(
+            "doc-2",
+            serde_json::json!({"name": "Title", "description": "a line", "text": "body"}),
+        );
+        write("doc-3", serde_json::json!({"type": "Document"}));
+        assert_eq!(written_words(&core, "doc-1"), ["known", "words"]);
+        assert_eq!(
+            written_words(&core, "doc-2"),
+            ["title", "a", "line", "body"]
+        );
+        assert!(written_words(&core, "doc-3").is_empty());
+        assert!(written_words(&core, "absent").is_empty());
+    }
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from medulla import client as wire
 from medulla.generated import models
 
 pytestmark = pytest.mark.no_engine
@@ -63,3 +64,38 @@ def test_the_refusal_codes_are_the_nine_engine_codes_in_check_order() -> None:
         "CAPACITY_LIMIT_EXCEEDED",
         "CAPACITY_HEADROOM_EXCEEDED",
     ]
+
+
+@pytest.mark.spec("MEDULLA-PLACEMENT-R786.7")
+def test_the_lease_client_knows_every_word_of_the_contract() -> None:
+    assert wire._CAPACITY_DECISIONS == {d.value for d in models.CapacityDecision}
+    assert wire._CAPACITY_PRIORITIES == {p.value for p in models.LeasePriority}
+    assert wire._CAPACITY_RESOURCE_CLASSES == {
+        c.value for c in models.CapacityResourceClass
+    }
+
+
+@pytest.mark.spec("MEDULLA-PLACEMENT-R786.6", "MEDULLA-PLACEMENT-R786.7")
+def test_the_lease_client_reads_an_answer_with_every_field_of_the_contract() -> None:
+    lease = wire.CapacityLeaseClient
+    acquired: dict[str, object] = {
+        "schema_version": "1",
+        "decision": "accepted",
+        "leases": [],
+        "available": [],
+        "message": None,
+        "queue_position": 1,
+    }
+    assert set(acquired) == set(models.CapacityAcquireResult.model_fields)
+    assert lease._acquire_result(acquired) == acquired
+    status: dict[str, object] = {
+        "schema_version": "1",
+        "cells": [],
+        "leases": [],
+        "next_cursor": None,
+        "transitions": [],
+    }
+    assert set(status) == set(models.CapacityStatusResult.model_fields)
+    assert lease._capacity_status_result("CapacityStatus", status) == status
+    with pytest.raises(ValueError):
+        lease._acquire_result({**acquired, "unknown": 1})

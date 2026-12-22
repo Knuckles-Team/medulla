@@ -784,6 +784,8 @@ closed_error_codes! {
         /// An interactive query touched more nodes than `query.interactive_node_budget` (MEDULLA-FEDERATED-QUERY-R731).
         QueryBudgetExceeded => "QUERY_BUDGET_EXCEEDED",
         PackRecordUndecodable => "PACK_RECORD_UNDECODABLE",
+        /// A stored chunk of a time series is damaged; the text names the series (MEDULLA-FEDERATED-QUERY-R081.103.5).
+        SeriesChunkUnreadable => "SERIES_CHUNK_UNREADABLE",
         PackProjectionStoreBusy => "PACK_PROJECTION_STORE_BUSY",
         PackRevisionNotVisible => "PACK_REVISION_NOT_VISIBLE",
         PackTooLarge => "PACK_TOO_LARGE",

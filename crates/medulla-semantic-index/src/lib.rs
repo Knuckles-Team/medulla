@@ -19,3 +19,4 @@ pub mod semantic;
 pub mod semantic_ann;
 #[cfg(test)]
 pub(crate) mod test_threads;
+pub mod unreadable;

@@ -553,20 +553,11 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
         let mut due = Vec::new();
-        for row in heads
-            .range((tenant_id, "")..)
-            .map_err(|error| error.to_string())?
-        {
-            let (key, value) = row.map_err(|error| error.to_string())?;
-            let (row_tenant, connector) = key.value();
-            if row_tenant != tenant_id {
-                break;
-            }
-            let head: ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    value.value(),
-                    "connector pack head",
-                )?;
+        for (connector, head) in super::undecodable::tenant_heads(&heads, tenant_id)? {
+            // A head that does not decode is replaced by an import, not projected again.
+            let Ok(head) = head else {
+                continue;
+            };
             let Some(retry) = head.projection_retry.as_ref() else {
                 continue;
             };
@@ -575,7 +566,7 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
                 && retry.next_attempt_ms <= now_ms
                 && head.head.visible_record_id.as_deref() != Some(head.head.record_id.as_str())
             {
-                due.push(ResourceId::new(connector).map_err(|error| error.to_string())?);
+                due.push(connector);
             }
         }
         Ok(due)

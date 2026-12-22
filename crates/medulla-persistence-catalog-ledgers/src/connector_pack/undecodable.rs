@@ -58,6 +58,34 @@ fn decode_or_skip<T: DeserializeOwned>(
     }
 }
 
+/// The connector-pack heads of one read snapshot.
+type PackHeads = redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>;
+
+/// Every stored pack head of `tenant` in connector order, each with its row or the typed reason
+/// it does not decode. The one scan over the packs of a tenant: a read of all packs decides per
+/// head, so a head in a retired format never stops it for the others
+/// (MEDULLA-TYPED-PACKS-R041.2).
+pub(super) fn tenant_heads(
+    heads: &PackHeads,
+    tenant: &str,
+) -> Result<Vec<(ResourceId, Result<ConnectorPackHeadRow, String>)>, String> {
+    let mut found = Vec::new();
+    for row in heads
+        .range((tenant, "")..)
+        .map_err(|error| error.to_string())?
+    {
+        let (key, value) = row.map_err(|error| error.to_string())?;
+        let (row_tenant, connector) = key.value();
+        if row_tenant != tenant {
+            break;
+        }
+        let head = decode_pack_row(value.value(), "connector pack head", connector);
+        let connector = ResourceId::new(connector).map_err(|error| error.to_string())?;
+        found.push((connector, head));
+    }
+    Ok(found)
+}
+
 /// Pack reads that choose how a stored row that no longer decodes is treated, over the Agent Library store.
 pub trait ConnectorPackUndecodableExt {
     /// The binding revision the next import of `connector` commits at. With an
@@ -345,6 +373,8 @@ impl ConnectorPackPlantRowExt for AgentLibraryStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connector_pack::admin::ConnectorPackAdminExt;
+    use crate::connector_pack::projection::ConnectorPackProjectionRetryExt;
     use crate::connector_pack::ConnectorPackCatalogExt;
     use medulla_persistence_records::agent_fixtures::{mutation_context, open_agent_store};
 
@@ -406,5 +436,36 @@ mod tests {
             .unwrap();
         assert!(replaced.head.is_none());
         assert_eq!(replaced.members, PackMemberCounts::default());
+        // The list of the visible packs leaves the pack out and serves the others.
+        assert_eq!(
+            store.visible_connector_pack_graphs("tenant-a").unwrap(),
+            Vec::<String>::new()
+        );
+        // Neither the body reconcile an import starts with nor the projection retries of the
+        // other packs stop at it.
+        assert!(store
+            .connector_pack_held_bodies("tenant-a")
+            .unwrap()
+            .is_empty());
+        assert!(store
+            .due_connector_pack_retries("tenant-a", u64::MAX)
+            .unwrap()
+            .is_empty());
+        // It declares no class, so a refused import answers with its own reason.
+        assert!(!store
+            .connector_declares_class("tenant-a", &connector, "Bookmark")
+            .unwrap());
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R023.1
+    #[test]
+    fn a_head_in_the_earlier_format_is_refused_by_the_version_of_its_receipt() {
+        let version = std::collections::BTreeMap::from([("schema_version", 2u8)]);
+        let row = std::collections::BTreeMap::from([("head", &version), ("receipt", &version)]);
+        let bytes = rmp_serde::to_vec_named(&row).unwrap();
+        let error = decode_stored::<ConnectorPackHeadRow>(&bytes, "head").unwrap_err();
+        assert!(error.starts_with(PACK_RECORD_UNDECODABLE), "{error}");
+        assert!(error.contains("schema version 2"), "{error}");
+        assert!(error.contains("re-import the pack"), "{error}");
     }
 }

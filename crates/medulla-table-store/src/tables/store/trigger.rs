@@ -44,7 +44,6 @@ use sha2::{Digest, Sha256};
 use super::{
     delete_in_at, get_schema_in, insert_in_at, insert_plain_in, map_err,
     resolve_update_assignments, row_map, update_rows_in_at, SqlWrite, TableStore, CATALOG,
-    MAX_SQL_STORED_VALUE_BYTES,
 };
 
 /// The resolved registry knob `tables.trigger_depth_max`. The store cannot see
@@ -542,10 +541,7 @@ fn delete_event(
 /// change does not alter the table's shape.
 fn put_triggers_in(wtx: &SqlWrite<'_>, schema: &TableSchema) -> Result<(), String> {
     schema.validate()?;
-    let blob = rmp_serde::to_vec_named(schema).map_err(|e| format!("encode schema: {e}"))?;
-    if blob.len() > MAX_SQL_STORED_VALUE_BYTES {
-        return Err("encoded SQL schema exceeds storage value limit".to_string());
-    }
+    let blob = encode_stored(schema, "schema")?;
     let mut catalog = wtx.open_table(CATALOG)?;
     catalog
         .insert(schema.name.as_str(), blob.as_slice())

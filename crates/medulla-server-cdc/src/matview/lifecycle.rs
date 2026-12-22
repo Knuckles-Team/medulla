@@ -42,7 +42,10 @@ pub fn materialize(
     semantic: &SemanticStore,
 ) -> Result<Vec<(String, Option<f32>)>, String> {
     let ctx = medulla_exec_incremental::exec::PlanCtx::new(view, semantic);
-    let out = medulla_exec::exec::execute(&def.plan, &ctx)?;
+    // The rows are kept, so a plan that needs vectors which can not be read keeps none.
+    let out = medulla_semantic_index::unreadable::refuse_if_read(|| {
+        medulla_exec::exec::execute(&def.plan, &ctx)
+    })??;
     Ok(out.rows().iter().map(|r| (r.id.clone(), r.score)).collect())
 }
 

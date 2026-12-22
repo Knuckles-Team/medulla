@@ -316,9 +316,7 @@ async fn commit_plan(
             medulla_server_graph::dispatch::graph_client::write(
                 state,
                 &target,
-                medulla_protocol_types::mutation_batch::planned_from_stored_rows(
-                    Method::BatchUpdate { operations_msgpack },
-                )?,
+                Method::BatchUpdate { operations_msgpack },
             )
             .await?;
         }

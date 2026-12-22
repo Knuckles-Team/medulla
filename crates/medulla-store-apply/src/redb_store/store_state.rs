@@ -678,8 +678,11 @@ fn apply_snapshot_semantic_row(
     snapshot: &medulla_graph_core::graph::GraphSnapshot,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let semantic_bytes =
-        rmp_serde::to_vec_named(&snapshot.semantic_store).map_err(|e| e.to_string())?;
+    // The stored bytes that could not be read stay as they are.
+    if snapshot.semantic_store.is_unreadable() {
+        return Ok(());
+    }
+    let semantic_bytes = encode_vectors(&snapshot.semantic_store)?;
     let sealed_semantic = crypto.seal(&semantic_bytes);
     let mut semantic = write
         .graph(graph_fname)?

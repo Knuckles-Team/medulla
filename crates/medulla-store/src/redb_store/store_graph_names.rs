@@ -103,11 +103,7 @@ pub fn fixture_operation_envelope(
 }
 
 pub fn durable_msgpack_limits() -> medulla_types::msgpack::MsgpackLimits {
-    medulla_types::msgpack::MsgpackLimits::new(
-        MAX_DURABLE_MSGPACK_BYTES,
-        MAX_DURABLE_MSGPACK_ITEMS,
-        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-    )
+    medulla_types::msgpack::MsgpackLimits::stored_row(MAX_DURABLE_MSGPACK_BYTES)
 }
 
 pub fn property_string<'a>(

@@ -420,6 +420,51 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   updates, Cypher and GraphQL writes, RDF writes, the graph store protocol and change
   envelopes. Clearing a graph that holds rows of others needs the graph's owner or an
   administrator.
+- **Import connector packs again after the upgrade.** A connector pack stored by an earlier
+  version is not visible until it is imported again: queries do not see its ontology, and
+  `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
+  the stored pack. Packs can be imported one at a time and in any order.
+- **Only the bound importer imports a pack.** The upgrade keeps the importer of each stored
+  pack. If your deployment now imports with another identity, the import is refused with
+  `IMPORTER_MISMATCH`, which names the bound importer and the caller. Before the upgrade, compare
+  the importing identity of the old and the new deployment. If they differ, a pack
+  administrator binds the new one with `ConnectorPack.Bind`.
+- **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
+  could not read a chunk of a time series that an earlier version stored: a range read was
+  refused, and a UQL `TSSCAN` answered without its points. The points were never removed. If you
+  upgraded to 3.3.4 or 3.3.5, this version gives you the old points back, also in a series that
+  holds chunks of both forms. Nothing needs to be done; a chunk takes the current form at its
+  next append. A damaged chunk now refuses with `SERIES_CHUNK_UNREADABLE` and the name of the
+  series.
+- **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
+  `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
+- **What the engine stores, it can read again.** A write whose answer or request held more than
+  one million bytes was stored, and the store then refused to open after a hard stop. Reader
+  and writer now share one limit: a stored mutation record may hold 64 MiB, a write over it
+  refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored, and a store with such a
+  record of an earlier release opens. A graph holds up to 384 MiB of node vectors, about 78,000
+  vectors of 1,024 numbers or 209,000 of 384; a write over it is refused and named. If stored
+  vectors can not be read, the graph serves its rows, refuses vector reads, vector writes and
+  writes that depend on them, and keeps the bytes; `Health` names it and the gauge
+  `medulla_vector_stores_unreadable` counts it.
+- **A backup says what it leaves out.** The answer of `Backup` names in `excluded_stores` each
+  store on disk that the bundle does not carry, with the reason: time series, jobs, statecharts
+  and blobs among them. For a full copy, stop the engine and copy the data directory.
+- **A copy of a store that was not closed cleanly can be rebound.** `store-upgrade rebind`
+  recovers such a copy first when it holds the bytes of its source; the source is not written.
+- **The Python lease client reads the whole answer.** `capacity_leases.acquire` returns
+  `queue_position`, `.status` returns `transitions`, and both accept build slots.
+- **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
+  not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
+  write reads the RDF resources of the graph and leaves the other rows out.
+- **Rows without an owner stay without one.** An earlier version stored some rows without
+  `_owner_id`: RDF rows, imported rows, and rows of a change envelope that named no owner. The
+  upgrade gives them no owner. A system identity reads and changes them, and an importer with an
+  administrator grant can import them again. For everyone else a change of such a row answers
+  "does not exist". To give another reader access, a system identity can grant a share.
+- **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
+  each store and then migrates it, in the same start. A store file that can not be recovered
+  stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier

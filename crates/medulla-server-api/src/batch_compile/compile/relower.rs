@@ -91,6 +91,28 @@ pub fn replace_with_rows(
     reseal(batch)
 }
 
+/// Put `methods` in the place of the operations of `batch`, one for one, and mint its envelope
+/// again. Each method is of the kind it replaces.
+pub fn replace_methods(batch: &mut MutationBatch, methods: Vec<Method>) -> Result<(), String> {
+    if methods.len() != batch.operations.len() {
+        return Err("INVALID_ARGUMENT: the batch changed its number of operations".to_string());
+    }
+    for (operation, method) in batch.operations.iter_mut().zip(methods) {
+        operation.method = method;
+    }
+    let payload = medulla_kernel::projection_wakeup::projection_payload_for_operations(
+        &identity_normalized_operations(&batch.operations)?,
+    )?;
+    if let Some(projection) = batch
+        .outbox
+        .iter_mut()
+        .find(|intent| intent.topic == PROJECTION_TOPIC)
+    {
+        projection.payload = payload;
+    }
+    reseal(batch)
+}
+
 /// Give `batch` the operations and the outbox `committed` was lowered to, so the kernel sees the
 /// retry as the byte-identical replay it is.
 pub fn replace_with_committed(

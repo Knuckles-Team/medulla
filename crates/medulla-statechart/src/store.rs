@@ -99,7 +99,6 @@ const INSTANCES: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("statechart_instances");
 
 const MAX_STORED_BYTES: usize = 16 * 1024 * 1024;
-const MAX_STORED_ITEMS: usize = 1_000_000;
 const MAX_ID_BYTES: usize = 256;
 const MAX_STRING_BYTES: usize = 4 * 1024;
 const MAX_LIST_ITEMS: usize = 100_000;
@@ -179,7 +178,7 @@ fn now_ms() -> i64 {
 fn decode_stored<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(MAX_STORED_BYTES, MAX_STORED_ITEMS, 64),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_STORED_BYTES),
     )
     .map_err(|_| codec_err("stored statechart record is invalid"))
 }
@@ -211,11 +210,8 @@ fn encode_instance(instance: &MachineInstance) -> Result<Vec<u8>> {
 }
 
 fn encode_bounded<T: Serialize>(value: &T, limit_error: &str) -> Result<Vec<u8>> {
-    let bytes = rmp_serde::to_vec_named(value).map_err(codec_err)?;
-    if bytes.len() > MAX_STORED_BYTES {
-        return Err(codec_err(limit_error));
-    }
-    Ok(bytes)
+    medulla_types::msgpack::encode_stored_row(value, MAX_STORED_BYTES)
+        .map_err(|refused| codec_err(format!("{limit_error}: {refused}")))
 }
 
 fn open_statechart_kernel(path: &Path, physical: PhysicalStoreIdentity) -> Result<StorageKernel> {

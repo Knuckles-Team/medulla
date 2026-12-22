@@ -250,7 +250,8 @@ pub fn compile_methods_with_outbox(
 
 pub use graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis};
 pub use relower::{
-    lowered_from, replace_with_committed, replace_with_rows, submitted_payload_digest,
+    lowered_from, replace_methods, replace_with_committed, replace_with_rows,
+    submitted_payload_digest,
 };
 
 /// [`compile_methods_with_outbox`] with the commit's node row delta named, so the

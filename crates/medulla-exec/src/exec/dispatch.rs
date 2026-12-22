@@ -599,7 +599,7 @@ pub(super) fn apply_timeseries(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<
             clock,
             tolerance_ns,
         } => Ok(sensor_align_op(ctx.view, streams, clock, *tolerance_ns)),
-        Op::TsScan { series, from, to } => Ok(tsdb_scan_op(
+        Op::TsScan { series, from, to } => tsdb_scan_op(
             &CommittedSeries {
                 store: ctx.tsdb,
                 tenant: ctx.tsdb_tenant,
@@ -609,7 +609,7 @@ pub(super) fn apply_timeseries(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<
             series,
             *from,
             *to,
-        )),
+        ),
         _ => unreachable!("apply routed a non timeseries Op here"),
     }
 }

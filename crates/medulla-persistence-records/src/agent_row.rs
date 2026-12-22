@@ -31,31 +31,19 @@
 /// carries up to `MAX_NODES` nodes, each with its own pinned contracts, and a
 /// template carries a complete base agent draft.
 const MAX_AGENT_ROW_BYTES: usize = 16 * 1024 * 1024;
-/// Most MessagePack items one agent-hierarchy row may contain.
-const MAX_AGENT_ROW_ITEMS: usize = 200_000;
 
 /// Most bytes one connector-pack row may occupy. A pack has no entry cap (MEDULLA-TYPED-PACKS-R023.1:
 /// the craft-suite connector serves 9,852 tools), so its head, which carries the pack's whole
 /// index, is read under a bound sized for the largest legal pack, not for an agent row.
 const MAX_PACK_ROW_BYTES: usize = 256 * 1024 * 1024;
-/// Most MessagePack items one connector-pack row may contain.
-const MAX_PACK_ROW_ITEMS: usize = 16_000_000;
 
 /// The decode policy every connector-pack row is read under (MEDULLA-TYPED-PACKS-R023.1).
 const PACK_ROW_LIMITS: medulla_types::msgpack::MsgpackLimits =
-    medulla_types::msgpack::MsgpackLimits::new(
-        MAX_PACK_ROW_BYTES,
-        MAX_PACK_ROW_ITEMS,
-        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-    );
+    medulla_types::msgpack::MsgpackLimits::stored_row(MAX_PACK_ROW_BYTES);
 
 /// The one decode policy every agent-hierarchy row is read under.
 const AGENT_ROW_LIMITS: medulla_types::msgpack::MsgpackLimits =
-    medulla_types::msgpack::MsgpackLimits::new(
-        MAX_AGENT_ROW_BYTES,
-        MAX_AGENT_ROW_ITEMS,
-        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-    );
+    medulla_types::msgpack::MsgpackLimits::stored_row(MAX_AGENT_ROW_BYTES);
 
 /// Decode one agent-hierarchy row, bounded.
 ///
@@ -159,10 +147,10 @@ mod pack_row_bound_tests {
 
     // spec: MEDULLA-TYPED-PACKS-R023.1
     #[test]
-    fn a_pack_row_past_the_agent_row_item_bound_decodes_under_the_pack_bound() {
-        // A pack has no entry cap: a head carrying a ten-thousand-entry index holds more
-        // MessagePack items than any agent row may.
-        let items: Vec<u32> = (0..(MAX_AGENT_ROW_ITEMS as u32 + 1_000)).collect();
+    fn a_pack_row_past_the_agent_row_bound_decodes_under_the_pack_bound() {
+        // A pack has no entry cap: a head carrying a ten-thousand-entry index may be larger
+        // than any agent row.
+        let items = vec![1_u32; MAX_AGENT_ROW_BYTES + 1];
         let bytes = rmp_serde::to_vec(&items).expect("encode");
         assert!(decode_with_reason_under::<Vec<u32>>(&bytes, AGENT_ROW_LIMITS).is_err());
         assert_eq!(

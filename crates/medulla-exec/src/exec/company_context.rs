@@ -214,7 +214,7 @@ fn latest_point_row(ctx: &PlanCtx, series_id: &str) -> Result<Option<(i64, Strin
         graph: ctx.tsdb_graph,
     };
     let Some((ts_ns, _)) =
-        committed.latest_at_or_before(series_id, at_ms.saturating_mul(NS_PER_MS))
+        committed.latest_at_or_before(series_id, at_ms.saturating_mul(NS_PER_MS))?
     else {
         return Ok(None);
     };

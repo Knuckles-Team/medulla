@@ -144,55 +144,35 @@ impl RowWriter<'_> {
         if self.privileged() {
             return Ok(method);
         }
-        let unseen: HashSet<String> = self.edge_ends(core, &method)?.into_iter().collect();
-        if unseen.is_empty() {
-            return Ok(method);
-        }
-        let end = |id: String| {
+        let unseen = self.edge_ends(core, &method)?;
+        replace_ends(method, |id| {
             if unseen.contains(&id) {
-                missing_id(core, id)
+                missing_id(core, &id)
             } else {
                 id
             }
-        };
-        Ok(match method {
-            Method::RemoveEdge {
-                source_id,
-                target_id,
-                relationship,
-            } => Method::RemoveEdge {
-                source_id: end(source_id),
-                target_id: end(target_id),
-                relationship,
-            },
-            Method::InvalidateEdge {
-                source_id,
-                target_id,
-                relationship,
-                invalid_at,
-                tx_now,
-            } => Method::InvalidateEdge {
-                source_id: end(source_id),
-                target_id: end(target_id),
-                relationship,
-                invalid_at,
-                tx_now,
-            },
-            Method::BatchUpdate { operations_msgpack } => {
-                let mut operations = batch_operations(&operations_msgpack)?;
-                for operation in operations.iter_mut().filter(|row| is_edge_operation(row)) {
-                    for key in ["source", "target"] {
-                        if let Some(id) = operation.get(key).and_then(Value::as_str) {
-                            operation[key] = end(id.to_owned()).into();
-                        }
-                    }
-                }
-                Method::BatchUpdate {
-                    operations_msgpack: rmp_serde::to_vec_named(&operations)
-                        .map_err(|error| format!("encode batch: {error}"))?,
-                }
+        })
+    }
+
+    /// The same for an operation of a change envelope, whose commit refuses a missing end of a
+    /// new edge itself. `ends` keeps the replaced ids, so the refusal names what the caller sent.
+    pub fn with_readable_envelope_ends(
+        &self,
+        core: &GraphCore,
+        method: Method,
+        ends: &mut ReplacedEnds,
+    ) -> Result<Method, String> {
+        if self.privileged() {
+            return Ok(method);
+        }
+        replace_ends(method, |id| {
+            if core.has_node(&id) && !self.reads(core, &id) {
+                let missing = missing_id(core, &id);
+                ends.0.insert(missing.clone(), id);
+                missing
+            } else {
+                id
             }
-            other => other,
         })
     }
 
@@ -319,12 +299,111 @@ fn refuse_unseen_ends(
     Ok(true)
 }
 
-/// An id made from `id` that names no node of `core`.
-fn missing_id(core: &GraphCore, mut id: String) -> String {
-    while core.has_node(&id) {
-        id.push('\0');
+/// The ids that stand for the ends a writer cannot read, with the ids it sent.
+#[derive(Debug, Default)]
+pub struct ReplacedEnds(HashMap<String, String>);
+
+impl ReplacedEnds {
+    /// Whether no end was replaced.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
-    id
+
+    /// Add the ids `other` replaced.
+    pub fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+
+    /// `text` with the ids the caller sent.
+    pub fn restore(&self, text: &str) -> String {
+        self.0
+            .iter()
+            .fold(text.to_string(), |text, (missing, sent)| {
+                text.replace(missing.as_str(), sent)
+            })
+    }
+}
+
+/// `method` with `end` applied to the ends of the edges it adds, removes or invalidates.
+fn replace_ends(method: Method, mut end: impl FnMut(String) -> String) -> Result<Method, String> {
+    Ok(match method {
+        Method::AddEdge {
+            source_id,
+            target_id,
+            properties_msgpack,
+        } => Method::AddEdge {
+            source_id: end(source_id),
+            target_id: end(target_id),
+            properties_msgpack,
+        },
+        Method::RemoveEdge {
+            source_id,
+            target_id,
+            relationship,
+        } => Method::RemoveEdge {
+            source_id: end(source_id),
+            target_id: end(target_id),
+            relationship,
+        },
+        Method::InvalidateEdge {
+            source_id,
+            target_id,
+            relationship,
+            invalid_at,
+            tx_now,
+        } => Method::InvalidateEdge {
+            source_id: end(source_id),
+            target_id: end(target_id),
+            relationship,
+            invalid_at,
+            tx_now,
+        },
+        Method::BatchUpdate { operations_msgpack } => {
+            let Ok(mut operations) = batch_operations(&operations_msgpack) else {
+                // The apply refuses a batch that does not decode.
+                return Ok(Method::BatchUpdate { operations_msgpack });
+            };
+            let mut changed = false;
+            for operation in operations.iter_mut().filter(|row| is_edge_operation(row)) {
+                for key in ["source", "target"] {
+                    let Some(id) = operation.get(key).and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let written = end(id.to_owned());
+                    if written != id {
+                        operation[key] = written.into();
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                return Ok(Method::BatchUpdate { operations_msgpack });
+            }
+            Method::BatchUpdate {
+                operations_msgpack: rmp_serde::to_vec_named(&operations)
+                    .map_err(|error| format!("encode batch: {error}"))?,
+            }
+        }
+        other => other,
+    })
+}
+
+/// An id made from `id` that names no node of `core`. It is no longer than `id` where `id` has
+/// the room, and it holds no control character, so every rule for ids that admits `id` admits it.
+fn missing_id(core: &GraphCore, id: &str) -> String {
+    let mut number = 0_u64;
+    loop {
+        let tail = format!("~{number}");
+        let mut head = id.to_string();
+        for _ in 0..tail.len() {
+            head.pop();
+        }
+        let missing = head + &tail;
+        if !core.has_node(&missing) {
+            return missing;
+        }
+        number += 1;
+    }
 }
 
 fn batch_operations(operations_msgpack: &[u8]) -> Result<Vec<Value>, String> {
@@ -579,10 +658,7 @@ impl<'a> CallerRows<'a> {
         let writer = authority.row_writer().ok_or_else(|| {
             "ACCESS_DENIED: a write statement requires a verified caller".to_string()
         })?;
-        let empty = GraphCore::new().snapshot();
         let cleared = self.cleared.load(Ordering::Acquire);
-        let base = if cleared { &empty } else { before };
-        let delta = GraphRowDelta::between(base, &self.seen.snapshot())?;
         let judge = RowJudge {
             writer,
             privileged: writer.privileged(),
@@ -591,14 +667,20 @@ impl<'a> CallerRows<'a> {
             image: &self.image,
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
             cleared,
+            empty: GraphCore::new(),
         };
         let mut log = std::mem::take(&mut *self.log.lock());
+        if cleared {
+            // Every row is new: the graph takes them as they stand, without a row difference.
+            let rows = judge.snapshot_after_clear(self.seen.snapshot(), &mut log)?;
+            self.image.replace_snapshot(rows)?;
+            ViolationLog::append(&[&*self.image], log).apply(&self.image);
+            return Ok(self.image);
+        }
+        let delta = GraphRowDelta::between(before, &self.seen.snapshot())?;
         let (records, operations) = judge.split_log(delta.operations());
         log.extend(records);
         let operations = judge.judge(&operations)?;
-        if cleared {
-            self.image.clear();
-        }
         delta.with_operations(operations)?.apply_to(&self.image)?;
         // The numbers of the records follow the log of the graph, which the statement does not see.
         ViolationLog::append(&[&*self.image], log).apply(&self.image);
@@ -655,6 +737,8 @@ struct RowJudge<'a> {
     image: &'a GraphCore,
     seen_before: HashSet<&'a str>,
     cleared: bool,
+    /// The graph after a clear: a new row is judged against it.
+    empty: GraphCore,
 }
 
 impl RowJudge<'_> {
@@ -740,7 +824,7 @@ impl RowJudge<'_> {
 
     /// Whether the image holds a row under `id` that the statement did not see.
     fn collides(&self, id: &str) -> bool {
-        !self.cleared && !self.seen_before.contains(id) && self.image.has_node(id)
+        !self.seen_before.contains(id) && self.image.has_node(id)
     }
 
     /// Whether the image holds more than a name under `id`: a row a link once named and nobody
@@ -756,9 +840,6 @@ impl RowJudge<'_> {
 
     /// The row to write under `id`, or `None` when the statement writes nothing to it.
     fn node(&self, id: &str, blob: &[u8]) -> Result<Option<Vec<u8>>, String> {
-        if self.cleared {
-            return self.node_after_clear(id, blob).map(Some);
-        }
         let stored = self.image.get_node_properties(id).unwrap_or_default();
         let blob = if self.collides(id) {
             let row = decode(blob).unwrap_or_default();
@@ -783,6 +864,27 @@ impl RowJudge<'_> {
         Ok(Some(blob))
     }
 
+    /// The rows a statement wrote after it cleared the graph, each judged as a creation. The
+    /// records of the integrity guard among them go to `log`.
+    fn snapshot_after_clear(
+        &self,
+        mut rows: GraphSnapshot,
+        log: &mut Vec<Vec<u8>>,
+    ) -> Result<GraphSnapshot, String> {
+        let written = std::mem::take(&mut rows.nodes);
+        rows.nodes.reserve(written.len());
+        for (id, blob) in written {
+            if self.keys == AccessKeys::Held && is_record(&id) {
+                log.push(blob.to_vec());
+                continue;
+            }
+            let row = self.node_after_clear(&id, &blob)?;
+            let blob = if row == *blob { blob } else { Arc::new(row) };
+            rows.nodes.push((id, blob));
+        }
+        Ok(rows)
+    }
+
     /// A row written after the statement cleared the graph: a creation, judged as one. An id the
     /// graph held before keeps its ownership and access keys.
     fn node_after_clear(&self, id: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
@@ -791,8 +893,7 @@ impl RowJudge<'_> {
                 node_id: id.to_string(),
                 properties_msgpack: blob.to_vec(),
             };
-            self.writer
-                .refuse_unprivileged(&GraphCore::new(), &method)?;
+            self.writer.refuse_unprivileged(&self.empty, &method)?;
         }
         match self.image.get_node_properties(id) {
             Some(stored) => self.keep_keys(&stored, blob.to_vec()),
@@ -972,6 +1073,47 @@ mod tests {
             kept.with_readable_ends(&core, remove).unwrap(),
             Method::RemoveEdge { target_id, .. } if target_id == "private"
         ));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.9
+    #[test]
+    fn a_missing_id_passes_the_rules_of_the_id_it_stands_for() {
+        let core = GraphCore::new();
+        for id in ["n", "node", "a-longer-id", "\u{e9}\u{e9}\u{e9}"] {
+            core.add_node(id.into(), Vec::new());
+            let first = missing_id(&core, id);
+            core.add_node(first.clone(), Vec::new());
+            let second = missing_id(&core, id);
+            assert!(!core.has_node(&second) && first != second);
+            assert!(second.len() <= id.len().max(2), "{second}");
+            assert!(!second.chars().any(char::is_control));
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.9
+    #[test]
+    fn an_envelope_edge_with_an_unreadable_end_names_the_id_the_caller_sent() {
+        let (bob, core) = (authority("bob"), image());
+        let mut ends = ReplacedEnds::default();
+        let add = Method::AddEdge {
+            source_id: "shared".into(),
+            target_id: "private".into(),
+            properties_msgpack: Vec::new(),
+        };
+        let writer = bob.row_writer().unwrap();
+        let Method::AddEdge {
+            source_id,
+            target_id,
+            ..
+        } = writer
+            .with_readable_envelope_ends(&core, add, &mut ends)
+            .unwrap()
+        else {
+            panic!("a new edge stays a new edge");
+        };
+        assert_eq!(source_id, "shared");
+        assert!(!core.has_node(&target_id));
+        assert_eq!(ends.restore(&format!("'{target_id}' x")), "'private' x");
     }
 
     // spec: MEDULLA-IDENTITY-R760.9

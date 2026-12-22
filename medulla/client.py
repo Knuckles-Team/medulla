@@ -1078,10 +1078,27 @@ _ACQUIRE_CAPACITY_FIELDS = frozenset(
     }
 )
 _CAPACITY_PRIORITIES = frozenset(
-    {"interactive", "orchestration", "hydration", "background_ingestion"}
+    {
+        "interactive",
+        "orchestration",
+        "hydration",
+        "background_ingestion",
+        "land_gate",
+        "train",
+        "lane",
+    }
 )
 _CAPACITY_RESOURCE_CLASSES = frozenset(
-    {"llm_generator", "llm_embedding", "gpu", "worker", "cpu", "broker"}
+    {
+        "llm_generator",
+        "llm_embedding",
+        "gpu",
+        "worker",
+        "cpu",
+        "broker",
+        "build_slot",
+        "memory",
+    }
 )
 # A caller authors only the draft of an envelope's mutation; the engine mints
 # its scope identity, version expectation and admission envelope from the
@@ -3791,6 +3808,8 @@ _CAPACITY_DECISIONS = frozenset(
         "released",
         "renewed",
         "reclaimed",
+        "started",
+        "revoked",
         "exhausted",
         "stale_epoch",
         "stale_fence",
@@ -5719,14 +5738,17 @@ class CapacityLeaseClient:
                 _integer(f"AcquireCapacity.{field}", value[field])
                 if value[field] > 1_000_000_000_000:
                     raise ValueError(f"AcquireCapacity.{field} exceeds native bound")
+        if value.get("queue_ttl_ms") is not None:
+            _integer("AcquireCapacity.queue_ttl_ms", value["queue_ttl_ms"], minimum=1)
 
     @staticmethod
     def _acquire_result(result: Any) -> dict[str, Any]:
         """The AcquireCapacity answer: a decision plus bounded lease/available lists."""
-        answer = _exact_mapping(
+        answer = _closed_mapping(
             "AcquireCapacity result",
             result,
             frozenset({"schema_version", "decision", "leases", "available", "message"}),
+            frozenset({"queue_position"}),
         )
         if (
             answer["schema_version"] != "1"
@@ -5743,8 +5765,11 @@ class CapacityLeaseClient:
         return answer
 
     async def acquire(self, request: dict[str, Any]) -> dict[str, Any]:
-        value = _exact_mapping(
-            "AcquireCapacity request", request, _ACQUIRE_CAPACITY_FIELDS
+        value = _closed_mapping(
+            "AcquireCapacity request",
+            request,
+            _ACQUIRE_CAPACITY_FIELDS,
+            frozenset({"queue_ttl_ms"}),
         )
         if value["schema_version"] != "1":
             raise ValueError("AcquireCapacity schema_version must be 1")
@@ -5873,10 +5898,11 @@ class CapacityLeaseClient:
     @staticmethod
     def _capacity_status_result(method: str, result: Any) -> dict[str, Any]:
         """The *Status answer: bounded cell and lease pages."""
-        answer = _exact_mapping(
+        answer = _closed_mapping(
             f"{method} result",
             result,
             frozenset({"schema_version", "cells", "leases", "next_cursor"}),
+            frozenset({"transitions"}),
         )
         if (
             answer["schema_version"] != "1"

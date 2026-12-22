@@ -390,6 +390,9 @@ impl AgentLibraryStore {
     }
 }
 
+/// Most bytes one stored decision artifact may occupy.
+const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
+
 /// Decode one stored decision artifact.
 pub fn decode_artifact<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
@@ -397,14 +400,14 @@ pub fn decode_artifact<T: serde::de::DeserializeOwned>(
 ) -> Result<T, String> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(16 * 1024 * 1024, 1_000_000, 64),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_ARTIFACT_BYTES),
     )
     .map_err(|_| format!("CORRUPT_DECISION_ARTIFACT: invalid {noun}"))
 }
 
 /// Encode one decision artifact for storage.
 pub fn encode_artifact<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, String> {
-    rmp_serde::to_vec_named(value).map_err(|error| error.to_string())
+    medulla_types::msgpack::encode_stored_row(value, MAX_ARTIFACT_BYTES)
 }
 
 /// The store key of one governed pointer row (EH-396, EH-397): `pointer:<key>`

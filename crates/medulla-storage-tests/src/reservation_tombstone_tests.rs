@@ -1,4 +1,4 @@
-use medulla_storage::owner::graph_shard::RESOURCE_RESERVATIONS;
+use medulla_storage::owner::graph_shard::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL;
 use medulla_storage::owner::offline_upgrade::{
@@ -213,5 +213,94 @@ fn an_encrypted_shard_without_the_key_fails_naming_its_row() {
     assert_eq!(
         upgrade(&path).unwrap_err(),
         "RESERVATION_ROW_UNREADABLE: graph-a/live"
+    );
+}
+
+fn old_lease(state: &str) -> Vec<u8> {
+    rmp_serde::to_vec_named(&json!({
+        "lease_id": "l", "state": state, "fence_token": u64::MAX, "expires_at_ms": 7,
+    }))
+    .unwrap()
+}
+
+// spec: MEDULLA-PLACEMENT-R786.2
+#[test]
+fn capacity_leases_of_the_earlier_machine_are_rewritten() {
+    let directory = medulla_direct_state::direct_state::private_local_tempdir();
+    for sealed in [false, true] {
+        let path = directory
+            .path()
+            .join(format!("graph-{}.redb", u8::from(sealed)));
+        create_predecessor_owner_file(
+            &path,
+            identity(),
+            &GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
+        )
+        .unwrap();
+        let states = [
+            ("active", "granted"),
+            ("reclaimed", "expired"),
+            ("released", "released"),
+        ];
+        let database = redb::Database::open(&path).unwrap();
+        let write = database.begin_write().unwrap();
+        for (before, _) in states {
+            let row = old_lease(before);
+            let row = if sealed { MarkerCipher.seal(&row) } else { row };
+            write
+                .open_table(CAPACITY_LEASES)
+                .unwrap()
+                .insert(("graph-a", before), row.as_slice())
+                .unwrap();
+        }
+        write.commit().unwrap();
+        drop(database);
+        let inspection = if sealed {
+            options(&path).with_row_cipher(std::sync::Arc::new(MarkerCipher))
+        } else {
+            options(&path)
+        };
+        upgrade_with(&path, inspection).unwrap();
+        let database = redb::Database::open(&path).unwrap();
+        let read = database.begin_read().unwrap();
+        let table = read.open_table(CAPACITY_LEASES).unwrap();
+        for (before, after) in states {
+            let stored = table.get(("graph-a", before)).unwrap().unwrap();
+            let plain = if sealed {
+                MarkerCipher.unseal(stored.value()).unwrap()
+            } else {
+                stored.value().to_vec()
+            };
+            let lease: Value = rmp_serde::from_slice(&plain).unwrap();
+            assert_eq!(lease["state"], after);
+            assert_eq!(lease["fence_token"], u64::MAX);
+            assert_eq!(lease["expires_at_ms"], 7);
+        }
+    }
+}
+
+// spec: MEDULLA-PLACEMENT-R786.2
+#[test]
+fn an_unreadable_capacity_lease_fails_the_upgrade_with_its_id() {
+    let directory = medulla_direct_state::direct_state::private_local_tempdir();
+    let path = directory.path().join("graph-0.redb");
+    create_predecessor_owner_file(
+        &path,
+        identity(),
+        &GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
+    )
+    .unwrap();
+    let database = redb::Database::open(&path).unwrap();
+    let write = database.begin_write().unwrap();
+    write
+        .open_table(CAPACITY_LEASES)
+        .unwrap()
+        .insert(("graph-a", "l"), [0xc1].as_slice())
+        .unwrap();
+    write.commit().unwrap();
+    drop(database);
+    assert_eq!(
+        upgrade(&path).unwrap_err(),
+        "CAPACITY_LEASE_ROW_UNREADABLE: graph-a/l"
     );
 }

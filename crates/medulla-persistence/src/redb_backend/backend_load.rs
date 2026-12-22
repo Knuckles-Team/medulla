@@ -227,7 +227,7 @@ impl RedbBackend {
                 staged_segments: None,
                 result_msgpack: result_msgpack.map(ToOwned::to_owned),
                 committed_at_ms,
-                write_count: super::backend_write_ledger::current_write_count(graph_fname),
+                write_count: super::backend_write_ledger::current_write_count(graph_fname)?,
                 audited: true,
                 origin_method: None,
                 pre_bound: true,
@@ -299,9 +299,8 @@ fn restore_graph_dump(core: &GraphCore, dump: GraphDump) -> Result<(), String> {
         let _ = core.add_edge(src, tgt, props);
     }
     if !dump.semantic.is_empty() {
-        if let Ok(store) = decode_durable_semantic(&dump.semantic) {
-            *core.semantic_store.write() = store;
-        }
+        *core.semantic_store.write() =
+            medulla_core::registry::load_vectors(&dump.name, &dump.semantic);
     }
     Ok(())
 }

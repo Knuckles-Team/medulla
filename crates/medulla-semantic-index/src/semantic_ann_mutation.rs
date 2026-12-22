@@ -16,6 +16,7 @@ impl SemanticStore {
 
     /// Raw stored embedding for `node_id`, if present.
     pub fn get_embedding(&self, node_id: &str) -> Option<Vec<f32>> {
+        self.note_read();
         self.arena.get(node_id).map(|row| row.to_vec())
     }
 
@@ -41,6 +42,9 @@ impl SemanticStore {
     /// width before any resident state is touched. Callers that already hold a
     /// read guard can use this admission check without cloning the corpus.
     pub fn validate_embedding(&self, embedding: &[f32]) -> Result<(), EmbeddingDimensionError> {
+        if self.is_unreadable() {
+            return Err(EmbeddingDimensionError::Unreadable);
+        }
         let expected_dim = self
             .space
             .as_ref()

@@ -28,7 +28,7 @@ use medulla_jobs::ResourceBudget;
 use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
 use medulla_protocol_types::protocol::Method;
 use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome};
-use medulla_server_api::downtime::FOREGROUND_ACTIVITY;
+use medulla_server_api::downtime::{ForegroundActivity as ServedActivity, FOREGROUND_ACTIVITY};
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::DowntimeJobRequest;
 use medulla_work_types_orchestration::downtime::{
@@ -249,8 +249,10 @@ impl PreconditionEval for ViewEval<'_> {
 
 /// Choose the types to run now: the idle window over every `idle` type, and each
 /// distinct declared window over the `declared` types that name it. The leased
-/// types are those whose lease has not yet lapsed.
+/// types are those whose lease has not yet lapsed. `served` is the request activity that
+/// closes the idle window.
 pub fn plan_tick(
+    served: &ServedActivity,
     types: &[DowntimeJobType],
     declared: &BTreeMap<String, DowntimeWindow>,
     memory: &TickMemory,
@@ -258,7 +260,7 @@ pub fn plan_tick(
     knobs: TickKnobs,
     now_ms: i64,
 ) -> TickPlan {
-    let reading = FOREGROUND_ACTIVITY.reading(now_ms.max(0) as u64);
+    let reading = served.reading(now_ms.max(0) as u64);
     let held: BTreeSet<String> = memory
         .leased_until
         .iter()
@@ -690,6 +692,7 @@ fn plan_from_graph(
         projection: &projection,
     };
     let mut plan = plan_tick(
+        &FOREGROUND_ACTIVITY,
         &types,
         &declared_windows(&type_rows),
         memory,
@@ -863,8 +866,9 @@ mod tests {
         assert_eq!(types[0].preconditions, ["ASK { }"]);
 
         let mut memory = TickMemory::default();
-        // A quiet foreground leaves the idle window open at the epoch.
+        // No request was served, which leaves the idle window open at the epoch.
         let plan = plan_tick(
+            &ServedActivity::new(),
             &types,
             &BTreeMap::new(),
             &memory,
@@ -911,6 +915,7 @@ mod tests {
 
         // Inside the lease period the leased types are held and not selected again.
         let again = plan_tick(
+            &ServedActivity::new(),
             &types,
             &BTreeMap::new(),
             &memory,
@@ -980,7 +985,15 @@ mod tests {
             let effects = &effects;
             async move {
                 let mut memory = TickMemory::default();
-                let plan = plan_tick(&types, &BTreeMap::new(), &memory, &NotFalse, knobs(), at_ms);
+                let plan = plan_tick(
+                    &ServedActivity::new(),
+                    &types,
+                    &BTreeMap::new(),
+                    &memory,
+                    &NotFalse,
+                    knobs(),
+                    at_ms,
+                );
                 apply_plan(effects, &mut memory, plan, at_ms).await
             }
         };
@@ -1031,6 +1044,7 @@ mod tests {
 
         let mut memory = TickMemory::default();
         let mut plan = plan_tick(
+            &ServedActivity::new(),
             &types,
             &BTreeMap::new(),
             &memory,

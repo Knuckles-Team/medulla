@@ -122,7 +122,6 @@ const META_MAX_JOB_SEQUENCE: &str = "max_job_sequence";
 const UNCONSTRAINED_CAPABILITY_ANCHOR: &str = "0";
 
 const MAX_STORED_JOB_BYTES: usize = 64 * 1024 * 1024;
-const MAX_STORED_JOB_ITEMS: usize = 1_000_000;
 const MAX_JOB_ID_BYTES: usize = 256;
 /// Largest job identifier-like string, and the largest checkpoint label (MEDULLA-CQ-ORCH-R811.6).
 pub const MAX_JOB_STRING_BYTES: usize = 4 * 1024;
@@ -265,7 +264,7 @@ fn codec_err<E: std::fmt::Display>(e: E) -> JobError {
 fn decode_stored<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     medulla_types::msgpack::decode_bounded(
         bytes,
-        medulla_types::msgpack::MsgpackLimits::new(MAX_STORED_JOB_BYTES, MAX_STORED_JOB_ITEMS, 64),
+        medulla_types::msgpack::MsgpackLimits::stored_row(MAX_STORED_JOB_BYTES),
     )
     .map_err(|_| codec_err("stored analytics-job record is invalid"))
 }
@@ -400,11 +399,7 @@ fn claim_next_args_invalid(
 
 fn encode_job(job: &AnalyticsJob) -> Result<Vec<u8>> {
     validate_job(job)?;
-    let bytes = rmp_serde::to_vec_named(job).map_err(codec_err)?;
-    if bytes.len() > MAX_STORED_JOB_BYTES {
-        return Err(codec_err("analytics-job record exceeds storage limits"));
-    }
-    Ok(bytes)
+    medulla_types::msgpack::encode_stored_row(job, MAX_STORED_JOB_BYTES).map_err(codec_err)
 }
 
 fn decode_result(bytes: &[u8]) -> Result<TypedJobResult> {
@@ -430,11 +425,7 @@ fn decode_intent(bytes: &[u8]) -> Result<JobIntent> {
 
 fn encode_intent(intent: &JobIntent) -> Result<Vec<u8>> {
     validate_intent(intent)?;
-    let bytes = rmp_serde::to_vec_named(intent).map_err(codec_err)?;
-    if bytes.len() > MAX_STORED_JOB_BYTES {
-        return Err(codec_err("analytics-job intent exceeds storage limits"));
-    }
-    Ok(bytes)
+    medulla_types::msgpack::encode_stored_row(intent, MAX_STORED_JOB_BYTES).map_err(codec_err)
 }
 
 pub(crate) fn now_ms() -> i64 {

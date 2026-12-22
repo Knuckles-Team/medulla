@@ -36,7 +36,8 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
 }
 
 /// `method` as its caller may write it: an end of an edge the caller cannot read is replaced by
-/// a missing one (MEDULLA-IDENTITY-R760.9). The engine itself and a replicated apply the leader
+/// a missing one (MEDULLA-IDENTITY-R760.9). An end with the reserved id of a governance record
+/// is refused by that id first (R760.8), stored or not. The engine itself and a replicated apply the leader
 /// has judged write `method` as it is.
 pub fn with_readable_ends(
     isolation: &medulla_isolation::isolation::IsolationLayer,
@@ -51,6 +52,7 @@ pub fn with_readable_ends(
             if !super::consensus_apply_is_authorized()
                 && !writer_is_system(isolation, caller, anonymous) =>
         {
+            medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
             RowWriter {
                 isolation,
                 agent,

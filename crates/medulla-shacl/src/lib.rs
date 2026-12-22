@@ -55,6 +55,6 @@ pub use icv::{
     check_write, check_write_with_inferences, validate_icv, validate_icv_turtle,
     validate_icv_with_inferences, IcvReport, IcvViolation, WriteCheck,
 };
-pub use policy::{IcvPolicy, IcvPolicyRegistry};
+pub use policy::{IcvPolicy, IcvPolicyRegistry, PolicyTargets};
 pub use report::{Severity, ValidationReport, ValidationResult};
 pub use validate::{graph_from_turtle, validate, validate_nodes, validate_turtle, CompiledShapes};

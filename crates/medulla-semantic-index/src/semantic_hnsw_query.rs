@@ -4,6 +4,7 @@ use super::*;
 
 impl SemanticStore {
     pub fn semantic_search(&self, query_embedding: &[f32], n_results: usize) -> Vec<(String, f32)> {
+        self.note_read();
         if n_results == 0 {
             return Vec::new();
         }
@@ -32,6 +33,7 @@ impl SemanticStore {
         n_results: usize,
         allow: impl Fn(&str) -> bool + Sync,
     ) -> Vec<(String, f32)> {
+        self.note_read();
         if n_results == 0 {
             return Vec::new();
         }

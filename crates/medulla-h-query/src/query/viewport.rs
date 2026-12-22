@@ -58,6 +58,7 @@ async fn read_source(
     request: &ViewportRequest,
     read: Read,
 ) -> Result<Source, ViewportError> {
+    use medulla_tsdb::point::TsError;
     use medulla_tsdb::store::SeriesKey;
     request.validate()?;
     let carrier = ctx
@@ -76,6 +77,10 @@ async fn read_source(
     let graph = carrier.namespace("timeseries-graph", ctx.graph_name);
     let key = SeriesKey::new(&tenant, &graph, &request.source_id);
     let unavailable = |detail: &str| ViewportError::IndexUnavailable(detail.to_string());
+    let unread = |error: TsError| match error {
+        TsError::ChunkUnreadable { .. } => ViewportError::IndexUnavailable(error.to_string()),
+        _ => unavailable("the source could not be read"),
+    };
     let meta = store
         .meta_scoped(&key)
         .map_err(|_| unavailable("the source could not be read"))?
@@ -120,12 +125,12 @@ async fn read_source(
         };
         let blocks = store
             .range_blocks_scoped(&key, from, to, &foldable)
-            .map_err(|_| unavailable("the source could not be read"))?;
+            .map_err(unread)?;
         (Vec::new(), blocks)
     } else {
         let points = store
             .range_scoped(&key, from, to)
-            .map_err(|_| unavailable("the source could not be read"))?;
+            .map_err(unread)?;
         (points, Vec::new())
     };
     Ok(Source {

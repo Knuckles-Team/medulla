@@ -69,6 +69,73 @@ async fn registry_serves_one_method_per_domain() {
     }
 }
 
+/// A graph whose stored vectors can not be read serves its rows and refuses its vectors:
+/// a search never answers an empty result.
+// spec: MEDULLA-DURABLE-KERNEL-R895.1
+#[cfg(all(test, feature = "security"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_with_unreadable_vectors_serves_rows_and_refuses_a_search() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_isolation::isolation::IsolationLayer;
+    use medulla_protocol_types::protocol::Request;
+    use medulla_server_auth::auth::sign_current_test_request;
+    use std::sync::Arc;
+
+    const SECRET: &str = "unreadable-vectors-secret";
+    let mut isolation = IsolationLayer::new();
+    isolation.register_agent(AgentIdentity {
+        agent_id: "root".to_string(),
+        role: AgentRole::System,
+        teams: Vec::new(),
+        roles: Vec::new(),
+    });
+    let state = Arc::new(RwLock::new(
+        crate::dispatch::test_support::new_state_for_test(SECRET, isolation),
+    ));
+    let core = {
+        let state = state.read().await;
+        let entry = state
+            .registry
+            .get("__commons__")
+            .expect("the commons graph");
+        Arc::clone(&entry.core)
+    };
+    core.add_node("kept".to_string(), Vec::new());
+    core.semantic_store.write().mark_unreadable();
+    for (id, method, refused) in [
+        (
+            1_u64,
+            Method::SemanticSearch {
+                query_embedding: vec![1.0, 0.0],
+                n_results: 1,
+            },
+            true,
+        ),
+        (
+            2,
+            Method::HasNode {
+                node_id: "kept".to_string(),
+            },
+            false,
+        ),
+    ] {
+        let request = sign_current_test_request(
+            SECRET,
+            Request {
+                id,
+                graph: "__commons__".into(),
+                auth_token: String::new(),
+                agent_id: Some("root".to_string()),
+                method,
+                trace_id: None,
+            },
+        );
+        let response = Box::pin(dispatch(&state, request)).await;
+        let expected = refused.then_some(medulla_server_api::request_scope::VECTORS_UNREADABLE);
+        assert_eq!(response.error.as_deref(), expected, "request {id}");
+    }
+}
+
 // ── Admin-scope enforcement dispatch round-trip (CONCEPT:MEDULLA-KG.compute.feature, MEDULLA-P0-6) ──────
 //
 // Drives `Method::RegisterIdentity` and `Method::RbacAdmin` through the SAME

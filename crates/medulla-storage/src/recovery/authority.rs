@@ -125,6 +125,16 @@ fn rebind_serving_scopes(wtx: &WriteTransaction, adopted: &StoreIncarnation) -> 
     Ok(())
 }
 
+/// Whether the store file at `path` was closed cleanly. A file that was not needs the recovery
+/// of a writable open first. It opens the file read-only and writes nothing.
+pub fn store_closed_cleanly(path: &Path) -> Result<bool, String> {
+    match redb::ReadOnlyDatabase::open(path) {
+        Ok(_) => Ok(true),
+        Err(redb::DatabaseError::RepairAborted) => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 /// Whether the file at `path` already carries the root derived from its own
 /// path. It opens the file read-only and writes nothing. A copied store that
 /// has not been rebound answers `false`; a store at its native path, or one

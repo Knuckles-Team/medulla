@@ -3,6 +3,7 @@ use super::graph_pipeline::dispatch_graph_op;
 use super::graph_pipeline::GraphOpRouting;
 use crate::dispatch::*;
 use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
+use medulla_server_api_knob_config::caller_rows::{ReplacedEnds, RowWriter};
 #[cfg(feature = "raft")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
@@ -484,7 +485,10 @@ async fn commit_change_envelope_batch_results(
     backend: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     fname: &str,
-    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+    (envelopes, ends): (
+        &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+        &ReplacedEnds,
+    ),
     committed_at_ms: u64,
 ) -> Vec<txn_results::ChangeEnvelopeOutcome> {
     match backend
@@ -504,7 +508,7 @@ async fn commit_change_envelope_batch_results(
             })
             .collect(),
         Err((failing_index, error)) => {
-            change_envelope_abort_entries(envelopes, failing_index, &error)
+            change_envelope_abort_entries(envelopes, failing_index, &ends.restore(&error))
         }
     }
 }
@@ -603,16 +607,21 @@ fn harness_boundary_envelope(
 /// (MEDULLA-IDENTITY-R760.4, R760.5). The mutation is judged operation by operation
 /// against the stored rows, exactly as a routed row write is. A replicated apply was judged
 /// on the leader that accepted the request.
-async fn refuse_envelope_rows(
+///
+/// An end of an edge the caller may not read is replaced by a missing one, so the commit answers
+/// as it does for a missing end (MEDULLA-IDENTITY-R760.9). The replaced ids are returned: a
+/// refusal of the commit names the ids the caller sent.
+async fn admit_envelope_rows(
     state: &Arc<RwLock<ServerState>>,
     (caller, tenant): (Option<&str>, &str),
     state_machine_authorized: bool,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
-    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+    envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     lowered: &LoweredEnvelopes,
-) -> Result<(), String> {
+) -> Result<ReplacedEnds, String> {
+    let mut ends = ReplacedEnds::default();
     if state_machine_authorized {
-        return Ok(());
+        return Ok(ends);
     }
     let (system, isolation) = {
         let current = state.read().await;
@@ -627,7 +636,7 @@ async fn refuse_envelope_rows(
     };
     let writer = match caller {
         _ if system => None,
-        Some(agent) => Some(medulla_server_api_knob_config::caller_rows::RowWriter {
+        Some(agent) => Some(RowWriter {
             isolation: &isolation,
             agent,
             tenant,
@@ -636,9 +645,12 @@ async fn refuse_envelope_rows(
             return Err("ACCESS_DENIED: a change envelope requires a verified caller".to_string())
         }
     };
-    for (index, envelope) in envelopes.iter().enumerate() {
+    for (index, envelope) in envelopes.iter_mut().enumerate() {
         // The rows of an RDF envelope passed the rule when they were written.
         let judged = lowered.contains(&index);
+        if let (Some(writer), false) = (writer, judged) {
+            replace_unreadable_ends(writer, core, envelope, &mut ends)?;
+        }
         for operation in &envelope.mutation.operations {
             medulla_kernel::governance_guard::refuse_governance_write(
                 &operation.method,
@@ -650,7 +662,30 @@ async fn refuse_envelope_rows(
             }
         }
     }
-    Ok(())
+    Ok(ends)
+}
+
+/// Put a missing id in the place of every end of an edge of `envelope` that `writer` cannot read.
+fn replace_unreadable_ends(
+    writer: RowWriter<'_>,
+    core: &medulla_graph_core::graph::GraphCore,
+    envelope: &mut medulla_protocol_types::change_envelope::ChangeEnvelope,
+    ends: &mut ReplacedEnds,
+) -> Result<(), String> {
+    let mut replaced = ReplacedEnds::default();
+    let methods = envelope
+        .mutation
+        .operations
+        .iter()
+        .map(|operation| {
+            writer.with_readable_envelope_ends(core, operation.method.clone(), &mut replaced)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if replaced.is_empty() {
+        return Ok(());
+    }
+    ends.extend(replaced);
+    medulla_server_api::batch_compile::replace_methods(&mut envelope.mutation, methods)
 }
 
 pub async fn apply_one_change_envelope(
@@ -778,18 +813,19 @@ async fn apply_one_change_envelope_inner(
     }
     // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
     // writes, so it is judged as the writes it commits.
-    if let Err(error) = refuse_envelope_rows(
+    let ends = match admit_envelope_rows(
         ctx.state,
         (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         core,
-        std::slice::from_ref(&envelope),
+        std::slice::from_mut(&mut envelope),
         &lowered,
     )
     .await
     {
-        return Response::err(req_id, error);
-    }
+        Ok(ends) => ends,
+        Err(error) => return Response::err(req_id, error),
+    };
     // MEDULLA-REPO-INGEST-R002.651.2: a supersession edge and its mark come as a
     // pair and name known facts; a refusal returns before any durable work.
     if let Err(error) =
@@ -811,7 +847,7 @@ async fn apply_one_change_envelope_inner(
     .await
     {
         Ok(prepared) => prepared,
-        Err(error) => return Response::err(req_id, error),
+        Err(error) => return Response::err(req_id, ends.restore(&error)),
     };
     #[cfg(not(feature = "raft"))]
     let _ = known_replay;
@@ -836,7 +872,10 @@ async fn apply_one_change_envelope_inner(
     )
     .await
     {
-        return resp;
+        return match resp.refusal_text() {
+            Some(refusal) if !ends.is_empty() => Response::err(req_id, ends.restore(&refusal)),
+            _ => resp,
+        };
     }
 
     let committed_result = {
@@ -876,7 +915,7 @@ async fn apply_one_change_envelope_inner(
                 medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INTERNAL",
                     "ApplyChangeEnvelope atomic commit failed: ",
-                    &error,
+                    &ends.restore(&error),
                 ),
             );
         }
@@ -1227,7 +1266,6 @@ async fn apply_change_envelope_batch(
             );
         }
     }
-    #[cfg(feature = "shacl")]
     let mut envelopes = envelopes;
     #[cfg(feature = "shacl")]
     let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
@@ -1265,18 +1303,19 @@ async fn apply_change_envelope_batch(
         }
     }
     // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
-    if let Err(error) = refuse_envelope_rows(
+    let ends = match admit_envelope_rows(
         ctx.state,
         (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         &core,
-        &envelopes,
+        &mut envelopes,
         &lowered,
     )
     .await
     {
-        return Response::err(req_id, error);
-    }
+        Ok(ends) => ends,
+        Err(error) => return Response::err(req_id, error),
+    };
     let committed_at_ms = envelopes.iter().fold(
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         |acc, e| acc.max(e.mutation.created_at_ms),
@@ -1288,9 +1327,14 @@ async fn apply_change_envelope_batch(
         );
     };
     let fname = medulla_kernel::persist::sanitize(graph_name);
-    let results =
-        commit_change_envelope_batch_results(backend, &core, &fname, &envelopes, committed_at_ms)
-            .await;
+    let results = commit_change_envelope_batch_results(
+        backend,
+        &core,
+        &fname,
+        (&envelopes, &ends),
+        committed_at_ms,
+    )
+    .await;
     Response::ok(
         req_id,
         ResultPayload::of::<txn_results::ApplyChangeEnvelopes>(txn_results::ChangeEnvelopeBatch {

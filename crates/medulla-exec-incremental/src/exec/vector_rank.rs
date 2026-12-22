@@ -276,6 +276,9 @@ fn check_pair(
 /// F4 (CONCEPT:MEDULLA-KG.compute.rank-dim-mismatch-guard): a query whose width differs
 /// from the store's embedding width is a typed error, not a silent empty ranking.
 fn check_width(semantic: &SemanticStore, query: &[f32]) -> Result<(), String> {
+    if semantic.is_unreadable() {
+        return Err(medulla_semantic_index::unreadable::REFUSAL.to_string());
+    }
     let store_dim = semantic.dim();
     if store_dim == 0 || query.len() == store_dim {
         return Ok(());

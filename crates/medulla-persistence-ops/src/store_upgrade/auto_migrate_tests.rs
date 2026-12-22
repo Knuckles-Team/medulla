@@ -6,10 +6,10 @@
 
 use std::ops::ControlFlow;
 
-use super::auto_migrate::{migrate_with, parse_switch, read_journal_states};
+use super::auto_migrate::{migrate_with, parse_switch, read_journal_states, Step};
 use super::tests::{
-    confirmed as options, data_dir, file_digest as digest, get, identity, old_agent_library,
-    old_graph_shard, statuses,
+    confirmed as options, data_dir, file_digest as digest, get, identity, leave_unclean,
+    old_agent_library, old_graph_shard, statuses,
 };
 use super::*;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
@@ -90,6 +90,32 @@ fn open_migrates_a_previous_patch_store_under_the_held_lock_and_keeps_rows() {
 
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
 #[test]
+fn the_first_open_also_migrates_a_store_that_was_not_closed_cleanly() {
+    let dir = data_dir();
+    let (shard, library) = previous_patch_store(dir.path());
+    leave_unclean(&library);
+    let held = lock(dir.path());
+
+    let migration = migrate_on_open(dir.path(), &held).unwrap();
+
+    let upgraded: Vec<_> = migration
+        .stores
+        .iter()
+        .map(|store| (store.file.as_str(), store.outcome))
+        .collect();
+    assert_eq!(
+        upgraded,
+        [
+            ("graph-0.redb", StoreStatus::Upgraded),
+            (AGENT_LIBRARY_FILE, StoreStatus::Upgraded)
+        ]
+    );
+    assert_rows_kept(&shard, &library);
+    assert_eq!(refuse_upgradable_stores(dir.path()), Ok(()));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
 fn open_is_idempotent_and_writes_nothing_on_a_current_store() {
     let dir = data_dir();
     let (shard, library) = previous_patch_store(dir.path());
@@ -135,7 +161,11 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
 
     // Stop after the first store: the state a crash between two upgrades
     // leaves. The shard is current, the library is not, the journal stays.
-    let first = migrate_with(dir.path(), &held, options(), |_| ControlFlow::Break(())).unwrap();
+    let first = migrate_with(dir.path(), &held, options(), |step| match step {
+        Step::Journaled => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    })
+    .unwrap();
     assert_eq!(first.stores.len(), 1);
     assert_eq!(
         read_journal_states(dir.path()),
@@ -165,6 +195,102 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
     assert_rows_kept(&shard, &library);
     drop(held);
     assert_eq!(inspect(dir.path()).exit_code, EXIT_NOTHING_TO_DO);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn a_run_stopped_after_any_step_is_finished_by_the_next_open() {
+    let mut seen = Vec::new();
+    for stop in 0.. {
+        let dir = data_dir();
+        let (shard, library) = previous_patch_store(dir.path());
+        leave_unclean(&library);
+        let held = lock(dir.path());
+        let mut steps = Vec::new();
+        migrate_with(dir.path(), &held, options(), |step| {
+            steps.push(step);
+            if steps.len() > stop {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        })
+        .unwrap();
+
+        let next = migrate_on_open(dir.path(), &held).unwrap();
+
+        assert!(next.refused.is_empty(), "{steps:?}: {:?}", next.refused);
+        assert_rows_kept(&shard, &library);
+        assert_eq!(
+            get(
+                &library,
+                AGENT_LIBRARY_REVISIONS,
+                ("tenant-a", "agent-b", 2)
+            ),
+            b"committed before the kill",
+            "{steps:?}"
+        );
+        assert_eq!(refuse_upgradable_stores(dir.path()), Ok(()), "{steps:?}");
+        assert_eq!(read_journal_states(dir.path()), None, "{steps:?}");
+        if steps.len() <= stop {
+            seen = steps;
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            Step::Recovered,
+            Step::Planned,
+            Step::Upgraded,
+            Step::Journaled,
+            Step::Upgraded,
+            Step::Journaled,
+            Step::Finished,
+        ]
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn a_damaged_store_stops_the_start_by_path_and_is_left_as_it_is() {
+    let dir = data_dir();
+    let (_, library) = previous_patch_store(dir.path());
+    std::fs::write(&library, b"these bytes are no store").unwrap();
+    let before = digest(&library);
+    let held = lock(dir.path());
+
+    let migration = migrate_on_open(dir.path(), &held).unwrap();
+
+    let refusal = migration.startup_refusal().expect("a damaged store");
+    assert_eq!(refusal.code(), "STORE_RECOVERY_FAILED");
+    assert!(
+        refusal.to_string().contains(&library.display().to_string()),
+        "{refusal}"
+    );
+    assert_eq!(digest(&library), before);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn an_empty_store_file_stops_the_start_only_beside_graphs_that_hold_nodes() {
+    let dir = data_dir();
+    let library = dir.path().join(AGENT_LIBRARY_FILE);
+    std::fs::write(&library, b"").unwrap();
+    let held = lock(dir.path());
+    let first = migrate_on_open(dir.path(), &held).unwrap();
+    assert!(first.refused.is_empty(), "{:?}", first.refused);
+
+    old_graph_shard(dir.path());
+    let beside_data = migrate_on_open(dir.path(), &held).unwrap();
+
+    let refusal = beside_data.startup_refusal().expect("an emptied store");
+    assert_eq!(refusal.code(), "STORE_RECOVERY_FAILED");
+    assert!(
+        refusal.to_string().contains(AGENT_LIBRARY_FILE),
+        "{refusal}"
+    );
+    assert_eq!(std::fs::metadata(&library).unwrap().len(), 0);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
