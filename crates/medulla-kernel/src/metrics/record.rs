@@ -120,6 +120,12 @@ impl KernelMetrics {
         self.whole_image_writes.with_label_values(&[reason]).inc();
     }
 
+    /// Count one write whose base image was read from the store, because the graph in memory was
+    /// not certain to be the stored one (MEDULLA-DURABLE-KERNEL-R064.5).
+    pub fn stored_image_write(&self, reason: &str) {
+        self.stored_image_writes.with_label_values(&[reason]).inc();
+    }
+
     /// Record a QoS-admitted request finishing dispatch after `seconds` (W2.4): observes
     /// the per-class latency histogram and releases the per-class in-flight gauge.
     pub fn qos_dispatch_finished(&self, class: &str, seconds: f64) {
