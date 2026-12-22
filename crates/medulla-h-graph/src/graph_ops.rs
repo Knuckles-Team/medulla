@@ -56,11 +56,4 @@ pub mod terminal;
 mod union;
 mod wallet_trust;
 
-#[cfg(any(
-    feature = "query",
-    feature = "cypher",
-    feature = "graphql",
-    feature = "rdf"
-))]
-pub use medulla_h_graph_gateway::graph_ops::precheck_replicated_put;
 pub use terminal::try_handle;
