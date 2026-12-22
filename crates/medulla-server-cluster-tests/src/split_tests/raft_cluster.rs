@@ -1224,6 +1224,8 @@ mod placement_admin_wire_rpc {
             let started = node::start(cluster_cfg(node_id, &ports), state.clone())
                 .await
                 .expect("start raft node");
+            // The test hands the leadership over itself, once.
+            started.multi.stop_leader_balancing().await;
             states.insert(node_id, state);
             nodes.insert(node_id, started);
         }
