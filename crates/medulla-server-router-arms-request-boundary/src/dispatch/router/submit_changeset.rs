@@ -122,9 +122,10 @@ mod served {
         verified: &VerifiedRequestContext,
         repo: &str,
     ) -> Result<Option<RepoGraph>, String> {
-        medulla_server_api::api::reentry::ensure_graph_resident(state, repo).await;
+        let _open =
+            medulla_server_api::api::reentry::open_graphs(state, vec![repo.to_string()]).await?;
         let guard = state.read().await;
-        let Some(entry) = guard.registry.get(repo) else {
+        let Some(entry) = guard.registry.loaded(repo)? else {
             return Ok(None);
         };
         medulla_server_auth::access::check_graph_access(

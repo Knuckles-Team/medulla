@@ -15,6 +15,9 @@ pub struct QueryGraphNames {
     pub from_named: Vec<String>,
     /// The IRI constants of the `GRAPH <iri>` patterns, in any nesting.
     pub graph_constants: Vec<String>,
+    /// A `GRAPH ?variable` pattern ranges over every named graph the evaluation is given, because
+    /// the query has no `FROM NAMED` clause.
+    pub every_graph: bool,
 }
 
 /// Parse `query` and list the graph names it holds. A query that does not parse refuses with
@@ -36,7 +39,12 @@ pub fn query_graph_names(query: &str) -> Result<QueryGraphNames, String> {
         | spargebra::Query::Describe { pattern, .. }
         | spargebra::Query::Ask { pattern, .. } => pattern,
     };
-    walk_pattern(pattern, &mut names.graph_constants);
+    let mut variable = false;
+    walk_pattern(pattern, &mut names.graph_constants, &mut variable);
+    names.every_graph = variable
+        && parsed
+            .dataset()
+            .is_none_or(|dataset| dataset.named.is_none());
     Ok(names)
 }
 
@@ -46,42 +54,43 @@ fn push_once(into: &mut Vec<String>, name: &str) {
     }
 }
 
-fn walk_pattern(pattern: &GraphPattern, out: &mut Vec<String>) {
+fn walk_pattern(pattern: &GraphPattern, out: &mut Vec<String>, variable: &mut bool) {
     match pattern {
         GraphPattern::Graph { name, inner } => {
-            if let NamedNodePattern::NamedNode(node) = name {
-                push_once(out, node.as_str());
+            match name {
+                NamedNodePattern::NamedNode(node) => push_once(out, node.as_str()),
+                NamedNodePattern::Variable(_) => *variable = true,
             }
-            walk_pattern(inner, out);
+            walk_pattern(inner, out, variable);
         }
         GraphPattern::Join { left, right }
         | GraphPattern::Union { left, right }
         | GraphPattern::Minus { left, right } => {
-            walk_pattern(left, out);
-            walk_pattern(right, out);
+            walk_pattern(left, out, variable);
+            walk_pattern(right, out, variable);
         }
         GraphPattern::LeftJoin {
             left,
             right,
             expression,
         } => {
-            walk_pattern(left, out);
-            walk_pattern(right, out);
+            walk_pattern(left, out, variable);
+            walk_pattern(right, out, variable);
             if let Some(expression) = expression {
-                walk_expression(expression, out);
+                walk_expression(expression, out, variable);
             }
         }
         // A filter or a bind follows the patterns it applies to in the query text, so the
         // inner pattern is read first to keep the names in first-seen order.
         GraphPattern::Filter { expr, inner } => {
-            walk_pattern(inner, out);
-            walk_expression(expr, out);
+            walk_pattern(inner, out, variable);
+            walk_expression(expr, out, variable);
         }
         GraphPattern::Extend {
             inner, expression, ..
         } => {
-            walk_pattern(inner, out);
-            walk_expression(expression, out);
+            walk_pattern(inner, out, variable);
+            walk_expression(expression, out, variable);
         }
         GraphPattern::OrderBy { inner, .. }
         | GraphPattern::Project { inner, .. }
@@ -89,14 +98,14 @@ fn walk_pattern(pattern: &GraphPattern, out: &mut Vec<String>) {
         | GraphPattern::Reduced { inner }
         | GraphPattern::Slice { inner, .. }
         | GraphPattern::Group { inner, .. }
-        | GraphPattern::Service { inner, .. } => walk_pattern(inner, out),
+        | GraphPattern::Service { inner, .. } => walk_pattern(inner, out, variable),
         GraphPattern::Bgp { .. } | GraphPattern::Path { .. } | GraphPattern::Values { .. } => {}
     }
 }
 
-fn walk_expression(expression: &Expression, out: &mut Vec<String>) {
+fn walk_expression(expression: &Expression, out: &mut Vec<String>, variable: &mut bool) {
     match expression {
-        Expression::Exists(pattern) => walk_pattern(pattern, out),
+        Expression::Exists(pattern) => walk_pattern(pattern, out, variable),
         Expression::Or(a, b)
         | Expression::And(a, b)
         | Expression::Equal(a, b)
@@ -109,24 +118,25 @@ fn walk_expression(expression: &Expression, out: &mut Vec<String>) {
         | Expression::Subtract(a, b)
         | Expression::Multiply(a, b)
         | Expression::Divide(a, b) => {
-            walk_expression(a, out);
-            walk_expression(b, out);
+            walk_expression(a, out, variable);
+            walk_expression(b, out, variable);
         }
         Expression::In(first, rest) => {
-            walk_expression(first, out);
-            rest.iter().for_each(|item| walk_expression(item, out));
+            walk_expression(first, out, variable);
+            rest.iter()
+                .for_each(|item| walk_expression(item, out, variable));
         }
         Expression::UnaryPlus(inner) | Expression::UnaryMinus(inner) | Expression::Not(inner) => {
-            walk_expression(inner, out)
+            walk_expression(inner, out, variable)
         }
         Expression::If(a, b, c) => {
-            walk_expression(a, out);
-            walk_expression(b, out);
-            walk_expression(c, out);
+            walk_expression(a, out, variable);
+            walk_expression(b, out, variable);
+            walk_expression(c, out, variable);
         }
-        Expression::Coalesce(items) | Expression::FunctionCall(_, items) => {
-            items.iter().for_each(|item| walk_expression(item, out))
-        }
+        Expression::Coalesce(items) | Expression::FunctionCall(_, items) => items
+            .iter()
+            .for_each(|item| walk_expression(item, out, variable)),
         _ => {}
     }
 }
@@ -150,6 +160,15 @@ mod tests {
             names.graph_constants,
             vec!["http://ex/c", "http://ex/d#x%2F"]
         );
+        assert!(!names.every_graph, "FROM NAMED bounds the variable");
+        for (query, every) in [
+            ("ASK { GRAPH ?g { ?s ?p ?o } }", true),
+            ("ASK { FILTER NOT EXISTS { GRAPH ?g { ?s ?p ?o } } }", true),
+            ("ASK { GRAPH <http://ex/c> { ?s ?p ?o } }", false),
+        ] {
+            let names = query_graph_names(query).expect("parses");
+            assert_eq!(names.every_graph, every, "{query}");
+        }
         assert_eq!(
             query_graph_names("ASK { ?s ?p ?o }").expect("parses"),
             QueryGraphNames::default()

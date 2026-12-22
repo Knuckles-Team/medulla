@@ -57,6 +57,35 @@ fn visible_node(
     medulla_types::msgpack::decode_property_value(&blob).ok()
 }
 
+/// The landing policy of `branch` of `repo`, or `None` when no such row is stored. A policy the
+/// caller may not see, one that can not be read and one that can not be decoded refuse: whether a
+/// policy applies does not depend on who asks.
+fn stored_policy(
+    core: &medulla_graph_core::graph::GraphCore,
+    authority: &GraphReadAuthority,
+    repo: &str,
+    branch: &str,
+) -> Result<Option<LandingPolicy>, PublishError> {
+    let id = landing_policy_node_id(repo, branch);
+    let stored = core
+        .get_node_properties_checked(&id)
+        .map_err(|error| PublishError::Failed(format!("DURABLE_READ_UNAVAILABLE: {error}")))?;
+    if stored.is_none() {
+        return Ok(None);
+    }
+    visible_node(core, authority, &id)
+        .and_then(|node| {
+            serde_json::from_str(node.get(LANDING_POLICY_RECORD_PROPERTY)?.as_str()?).ok()
+        })
+        .map(Some)
+        .ok_or_else(|| {
+            PublishError::Failed(
+                "ACCESS_DENIED: the caller cannot read the landing policy of the target branch"
+                    .to_string(),
+            )
+        })
+}
+
 /// Decide whether `source_head` of `source_chain` may land on `branch` of `repo`.
 pub async fn check(
     state: &Arc<RwLock<ServerState>>,
@@ -66,24 +95,15 @@ pub async fn check(
     source_chain: &[ChainEntry],
     source_head: &str,
 ) -> Result<(), PublishError> {
-    medulla_server_api::api::reentry::ensure_graph_resident(state, repo).await;
-    let (core, authority) = {
-        let current = state.read().await;
-        let Some(entry) = current.registry.get(repo) else {
-            return Ok(());
-        };
-        let authority = GraphReadAuthority::from_verified(verified, &current.isolation)
-            .map_err(PublishError::Failed)?;
-        (Arc::clone(&entry.core), authority)
+    let open = medulla_server_api::api::reentry::open_graphs(state, vec![repo.to_string()])
+        .await
+        .map_err(PublishError::Failed)?;
+    let Some((_, core)) = open.into_iter().next() else {
+        return Ok(());
     };
-    let Some(policy) = visible_node(&core, &authority, &landing_policy_node_id(repo, branch))
-        .and_then(|node| {
-            serde_json::from_str::<LandingPolicy>(
-                node.get(LANDING_POLICY_RECORD_PROPERTY)?.as_str()?,
-            )
-            .ok()
-        })
-    else {
+    let authority = GraphReadAuthority::from_verified(verified, &state.read().await.isolation)
+        .map_err(PublishError::Failed)?;
+    let Some(policy) = stored_policy(&core, &authority, repo, branch)? else {
         return Ok(());
     };
     let head_changeset = source_chain

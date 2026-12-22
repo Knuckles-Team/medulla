@@ -12170,6 +12170,7 @@ dependencies = [
  "medulla-graphql",
  "medulla-h-admin",
  "medulla-h-admin-schema",
+ "medulla-h-graph",
  "medulla-h-query-read",
  "medulla-h-query-read-explain-handlers",
  "medulla-h-retrieve",

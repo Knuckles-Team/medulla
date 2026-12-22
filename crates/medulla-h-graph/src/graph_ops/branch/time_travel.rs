@@ -805,18 +805,14 @@ async fn request_sight<'a>(
     verified: &'a VerifiedRequestContext,
     names: [&str; 2],
 ) -> Result<RequestSight<'a>, String> {
-    for name in names {
-        medulla_server_api::api::reentry::ensure_graph_resident(state, name).await;
-    }
+    let open =
+        medulla_server_api::api::reentry::open_graphs(state, names.map(str::to_string).to_vec())
+            .await?;
     let current = state.read().await;
     Ok(RequestSight {
         authority: GraphReadAuthority::from_verified(verified, &current.isolation)?,
         principal: verified.principal(),
-        graphs: names
-            .iter()
-            .filter_map(|name| current.registry.get(name))
-            .map(|entry| Arc::clone(&entry.core))
-            .collect(),
+        graphs: open.into_iter().map(|(_, core)| core).collect(),
     })
 }
 
