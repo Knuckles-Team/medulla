@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,19 +52,19 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
         for step in steps
         if "xtask verify-release-wheels" in step.get("run", "")
     )
-    assert gate.endswith("--require-macos")
+    assert "verify-release-wheels dist" in gate
     named = next(
         step["run"]
         for step in steps
         if step.get("name") == "Require the wheel of every platform"
     )
-    for tag in (
-        "manylinux_2_28_x86_64",
-        "manylinux_2_28_aarch64",
-        "win_amd64",
-        "macosx_11_0_arm64",
-    ):
+    for tag in ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "win_amd64"):
         assert tag in named, tag
+    # macOS comes from the announced file name until 3.3.7 (MEDULLA-CONTRACT-R070.15).
+    assert any(
+        step.get("run") == "python3 scripts/check_release_artifact_set.py dist"
+        for step in steps
+    )
     assert (
         "RELEASE_WHEEL_SET_INCOMPLETE"
         in (ROOT / "tools/xtask/src/verify_release_wheels.rs").read_text()
@@ -87,7 +88,7 @@ def test_every_platform_is_required_and_nothing_leaves_an_incomplete_run() -> No
         job = jobs[name]
         assert "continue-on-error" not in job, name
         legs = job["strategy"]["matrix"]["include"]
-        assert "macos-aarch64" in {leg["name"] for leg in legs}, name
+        assert {leg["name"] for leg in legs} == {"linux-aarch64", "windows-x86_64"}
         assert not any("optional" in leg for leg in legs), name
         # One failed leg does not stop the others: their files stay for a repeat.
         assert job["strategy"]["fail-fast"] is False, name
@@ -128,10 +129,19 @@ def test_the_wheel_smoke_step_asserts_the_version_and_the_windows_server_binary(
 
 
 def _artifact_set(directory: Path) -> subprocess.CompletedProcess[bytes]:
+    """The real gate in a tree of its own, where no file is announced for later."""
+    root = directory.parent / "root"
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    for name in (
+        "check_release_artifact_set.py",
+        "release_candidate_set.py",
+        "release_publication_recovery.py",
+    ):
+        shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
     return subprocess.run(
         [
             sys.executable,
-            str(ROOT / "scripts/check_release_artifact_set.py"),
+            str(root / "scripts/check_release_artifact_set.py"),
             str(directory),
         ],
         capture_output=True,

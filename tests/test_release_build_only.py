@@ -57,7 +57,6 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     uploaded = steps[upload]["with"]["path"]
     for member in (
         "dist/*.whl",
-        "dist/*.tar.gz",
         "dist/publication.json",
         "dist/candidate.json",
         "dist/SHA256SUMS",

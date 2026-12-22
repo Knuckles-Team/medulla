@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import tomllib
 import yaml
 
 pytestmark = [pytest.mark.no_engine, pytest.mark.spec("MEDULLA-CONTRACT-R070.13")]
@@ -25,9 +27,17 @@ def _digest(content: bytes) -> str:
 PLATFORMS = {"linux/amd64": _digest(b"amd64"), "linux/arm64": _digest(b"arm64")}
 
 
-def _run(folder: Path) -> subprocess.CompletedProcess[str]:
-    script = ROOT / "scripts/release_candidate_set.py"
-    arguments = [folder / "dist", folder / "images.json", folder / "proofs"]
+def _run(folder: Path, *arguments: object) -> subprocess.CompletedProcess[str]:
+    root = folder / "root"
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    (root / "Cargo.toml").write_text('[package]\nversion = "1.2.3"\n')
+    script = root / "scripts/release_candidate_set.py"
+    shutil.copy(ROOT / "scripts/release_candidate_set.py", script)
+    arguments = arguments or (
+        folder / "dist",
+        folder / "images.json",
+        folder / "proofs",
+    )
     context = {
         "GITHUB_REF_NAME": "v1.2.3",
         "GITHUB_SHA": "a" * 40,
@@ -91,6 +101,119 @@ def test_a_proof_of_other_bytes_refuses_the_set(staged: Path) -> None:
     assert done.returncode != 0 and "START_PROOF_FOREIGN" in done.stderr
 
 
+ARCHIVE = "medulla-1.2.3.tar.gz"
+
+
+def _announce(folder: Path, **changes: object) -> None:
+    entry = {
+        "version": "1.2.3",
+        "decided": "2026-01-02",
+        "reason": "the machine is too small",
+        "files": [WHEELS[1], ARCHIVE],
+    }
+    (folder / "root/.github").mkdir(parents=True, exist_ok=True)
+    (folder / "root/.github/release-follows.json").write_text(
+        json.dumps(entry | changes)
+    )
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.15")
+def test_the_set_names_what_follows_and_a_second_set_holds_exactly_that(
+    staged: Path,
+) -> None:
+    _announce(staged)
+    done = _run(staged)
+    assert done.returncode != 0 and "RELEASE_FOLLOWS_DIFFER" in done.stderr
+
+    later, proofs = staged / "later", staged / "later-proofs"
+    later.mkdir()
+    proofs.mkdir()
+    for name in (WHEELS[1], ARCHIVE):
+        (staged / "dist" / name).rename(later / name)
+    (staged / "proofs/3.json").rename(proofs / "wheel.json")
+    assert _run(staged).returncode == 0
+    first = json.loads((staged / "dist/candidate.json").read_text())
+    assert [item["name"] for item in first["follows"]] == [WHEELS[1], ARCHIVE]
+    assert {item["decided"] for item in first["follows"]} == {"2026-01-02"}
+
+    done = _run(staged, "--follow", later, proofs)
+    assert done.returncode == 0, done.stderr
+    second = json.loads((later / "candidate.json").read_text())
+    assert [item["name"] for item in second["starts"]] == [WHEELS[1]]
+    assert not {"follows", "images", "github_release"} & set(second)
+    assert (second["commit"], second["version"]) == (first["commit"], first["version"])
+    notes = _run(staged, "--notes").stdout
+    assert WHEELS[1] in notes and ARCHIVE in notes and "too small" in notes
+
+    (later / "extra.whl").write_bytes(b"not announced")
+    done = _run(staged, "--follow", later, proofs)
+    assert done.returncode != 0 and "RELEASE_FOLLOWS_DIFFER" in done.stderr
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.15")
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"version": "1.2.2"},
+        {"files": ["medulla-1.2.2.tar.gz"]},
+        {"files": []},
+        {"reason": ""},
+        {"decided": "soon"},
+    ],
+)
+def test_an_announcement_is_dated_and_for_one_version_only(
+    staged: Path, change: dict
+) -> None:
+    _announce(staged, **change)
+    assert _run(staged).returncode != 0
+    assert not (staged / "dist/candidate.json").exists()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.15")
+def test_macos_holds_up_nothing_only_while_its_wheel_is_announced() -> None:
+    """The next version needs the macOS wheel in the first set again."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())["jobs"]
+    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    entry = json.loads((ROOT / ".github/release-follows.json").read_text())
+    assert entry["version"] == manifest["package"]["version"] == "3.3.6"
+
+    def needs(name: str) -> set[str]:
+        direct = jobs[name].get("needs", [])
+        direct = {direct} if isinstance(direct, str) else set(direct)
+        return direct.union(*map(needs, direct))
+
+    apart = {"server-binary-macos", "build-macos"}
+    for name in ("server-image", "candidate-set", "github-release"):
+        assert not needs(name) & apart, name
+    assert apart < needs("follow-set") and "candidate-set" in needs("follow-set")
+    for name in ("server-binary", "build"):
+        assert jobs[name]["steps"] == jobs[f"{name}-macos"]["steps"]
+        assert jobs[name]["env"] == jobs[f"{name}-macos"]["env"]
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.15")
+def test_only_the_announced_files_may_be_absent(tmp_path: Path) -> None:
+    names = [
+        f"medulla-3.3.6-cp39-abi3-{tag}.whl"
+        for tag in ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "win_amd64")
+    ]
+
+    def gate() -> subprocess.CompletedProcess[str]:
+        script = ROOT / "scripts/check_release_artifact_set.py"
+        command = [sys.executable, str(script), str(tmp_path)]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    for name in names:
+        (tmp_path / name).write_bytes(b"wheel")
+    done = gate()
+    assert done.returncode == 0, done.stderr
+    assert "follows later: medulla-3.3.6.tar.gz" in done.stdout
+    for name in names:
+        (tmp_path / name).unlink()
+        assert "RELEASE_WHEEL_SET_INCOMPLETE" in gate().stderr
+        (tmp_path / name).write_bytes(b"wheel")
+
+
 def test_every_native_job_starts_what_it_built_and_hands_on_the_proof() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())["jobs"]
 
@@ -114,7 +237,7 @@ def test_every_native_job_starts_what_it_built_and_hands_on_the_proof() -> None:
     assert "wheel-linux-x86_64.json" in image["run"]
     assert "start-proof-image-${{ matrix.arch }}" in uploads("server-image")
     staged = [s.get("with", {}).get("pattern") for s in jobs["candidate-set"]["steps"]]
-    assert "start-proof-*" in staged
+    assert "start-proof-{image,wheel-linux,wheel-windows}-*" in staged
     assert "release_candidate_set.py dist" in step("candidate-set", "preflight")["run"]
 
 
