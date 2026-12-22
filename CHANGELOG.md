@@ -424,6 +424,17 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   version is not visible until it is imported again: queries do not see its ontology, and
   `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
   the stored pack. Packs can be imported one at a time and in any order.
+- **Only the bound importer imports a pack.** The upgrade keeps the importer of each stored
+  pack. If your deployment now imports with another identity, the import is refused with
+  `IMPORTER_MISMATCH`, which names the bound importer and the caller. Before the upgrade, compare
+  the importing identity of the old and the new deployment. If they differ, a pack
+  administrator binds the new one with `ConnectorPack.Bind`.
+- **Time series of version 3.3.3 and earlier are readable again.** Versions 3.3.4 and 3.3.5
+  refused a series that an earlier version stored. The points were never removed. This version
+  reads them, and stores each chunk in the current form at its next append.
+- **RDF writes work in a graph that holds job results.** The result rows of an analytics job are
+  not RDF resources. Version 3.3.5 refused every RDF write to a graph that held one; now the
+  write reads the RDF resources of the graph and leaves the other rows out.
 - **Rows without an owner stay without one.** An earlier version stored some rows without
   `_owner_id`: RDF rows, imported rows, and rows of a change envelope that named no owner. The
   upgrade gives them no owner. A system identity reads and changes them, and an importer with an
