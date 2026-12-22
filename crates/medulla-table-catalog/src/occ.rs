@@ -76,7 +76,7 @@ pub fn parse_history_commits(raw: Option<&str>) -> usize {
 #[derive(Debug, Default)]
 struct OccState {
     /// The sequence of the latest recorded write set, committed or still in progress.
-    commit_seq: u64,
+    recorded: u64,
     /// The highest sequence whose rows are committed: the snapshot a `BEGIN` pins.
     published: u64,
     /// The highest commit sequence that fell off the ring.
@@ -100,7 +100,7 @@ impl OccLog {
         Self {
             history: parse_history_commits(raw.as_deref()),
             state: Mutex::new(OccState {
-                commit_seq: epoch,
+                recorded: epoch,
                 published: epoch,
                 evicted_through: epoch,
                 ring: VecDeque::new(),
@@ -169,8 +169,8 @@ impl OccLog {
             return None;
         }
         let mut state = self.state();
-        state.commit_seq += 1;
-        let commit_seq = state.commit_seq;
+        state.recorded += 1;
+        let commit_seq = state.recorded;
         state.ring.push_back(CommittedWrites { commit_seq, writes });
         while state.ring.len() > self.history {
             if let Some(old) = state.ring.pop_front() {
@@ -183,11 +183,11 @@ impl OccLog {
     /// Undo [`Self::record`] for a commit that did not reach its commit point.
     pub fn retract(&self, commit_seq: u64) {
         let mut state = self.state();
-        if state.commit_seq == commit_seq {
+        if state.recorded == commit_seq {
             if let Some(last) = state.ring.back() {
                 if last.commit_seq == commit_seq {
                     state.ring.pop_back();
-                    state.commit_seq -= 1;
+                    state.recorded -= 1;
                 }
             }
         }
