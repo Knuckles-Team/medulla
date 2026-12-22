@@ -114,6 +114,12 @@ pub fn is_tenant_role(role: &str) -> bool {
         })
 }
 
+/// The tenant a tenant role names in clear, `None` for any other role and for the digest naming.
+pub fn tenant_of_role(role: &str) -> Option<&str> {
+    role.strip_prefix(TENANT_ROLE_PREFIX)
+        .filter(|tenant| !tenant.trim().is_empty())
+}
+
 // Keep ordinary role IDs stable. The disjoint fallback namespace preserves exact
 // tenant bytes without imposing identity identifier limits on graph names.
 //
