@@ -663,6 +663,15 @@ bound; it does not say that the rest of the schema is right, because the bound i
 same pack fails again with the same bound, so import a pack with a smaller schema. A pack that the
 import refuses stays out, and an earlier version of it stays in place (MEDULLA-TYPED-PACKS-R009).
 
+## Changed (3.3.6): a connector pack that names a renamed core class
+
+3.3.6 renamed or merged some core classes, for example `infrastructure#Host` into
+`core#Machine`. A pack that names an old class or property is read with the current one, so a
+connector released before 3.3.6 still comes in. Its relations keep the names of the connector's
+own resources. The answer of the import, the pack status and the engine log name each old term,
+with the code `UNRESOLVED_CAPABILITY_IRI`, which the 3.3.5 client knows
+(MEDULLA-TYPED-PACKS-R105.10.6).
+
 ## Known limitation (3.3.6): a catalog placement moves no data
 
 `CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only. For a graph

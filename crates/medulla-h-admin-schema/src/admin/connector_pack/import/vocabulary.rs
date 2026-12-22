@@ -142,6 +142,8 @@ mod compose {
                     let bytes = super::super::validation::section_bytes(archive, &entry.body)?;
                     let text = std::str::from_utf8(bytes)
                         .map_err(|_| "MALFORMED_BODY: schema entry is not UTF-8".to_string())?;
+                    let text = crate::admin::connector_pack::admitted::admitted_text(text)
+                        .map_err(|error| format!("MALFORMED_BODY: {}: {error}", entry.uri))?;
                     documents.push(crate::graph_schema::PackSchemaDocument {
                         uri: entry.uri.clone(),
                         body: std::sync::Arc::from(text),
