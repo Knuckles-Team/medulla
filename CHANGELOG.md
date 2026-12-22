@@ -439,6 +439,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   holds chunks of both forms. Nothing needs to be done; a chunk takes the current form at its
   next append. A damaged chunk now refuses with `SERIES_CHUNK_UNREADABLE` and the name of the
   series.
+- **Every graph name of an earlier version is upgraded.** A graph with a canonical tenant name
+  (`tenant__<slug>__default`, `tenant__<slug>____commons__`) records its owning tenant. A graph
+  whose name begins with `tenant__` in another form, such as the `tenant__local` of an install
+  without sign-in, keeps its record and its stored grants, and the upgrade names it in the log.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than
