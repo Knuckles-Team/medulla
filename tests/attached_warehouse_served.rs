@@ -44,7 +44,6 @@ fn allowed_root() -> &'static PathBuf {
         let root = std::fs::canonicalize(test_support::fresh_dir("r020-2-2-duckdb-root"))
             .expect("canonical allowed root");
         install_allowed_roots(FOREIGN_DUCKDB_ALLOWED_ROOTS, vec![root.clone()]);
-        medulla_plan::warehouse_reader::set_duckdb_allowed_roots(vec![root.clone()]);
         medulla_plan::warehouse_reader::register();
         root
     })

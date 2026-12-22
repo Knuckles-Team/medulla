@@ -44,6 +44,18 @@ impl Reader {
         Self::open_with_wal_observed(main, wal, busy_timeout, &mut |_| {})
     }
 
+    /// [`Reader::open_with_wal`] with every file opened by `open`, at each retry again, so the
+    /// caller judges the file that is read and not only its name.
+    pub fn open_with_wal_via(
+        main: &Path,
+        wal: &Path,
+        open: crate::wal::Opener<'_>,
+        busy_timeout: Duration,
+    ) -> Result<Self> {
+        let bytes = crate::wal::read_stable(main, wal, open, busy_timeout, &mut |_| {})?;
+        Self::from_bytes(bytes)
+    }
+
     /// [`Reader::open_with_wal`] with `observe(attempt)` called after each read and before
     /// the salts are re-checked, so a test can race a checkpoint into the read.
     pub fn open_with_wal_observed(
@@ -52,7 +64,9 @@ impl Reader {
         busy_timeout: Duration,
         observe: &mut dyn FnMut(u32),
     ) -> Result<Self> {
-        Self::from_bytes(crate::wal::read_stable(main, wal, busy_timeout, observe)?)
+        let open = |path: &Path| std::fs::File::open(path);
+        let bytes = crate::wal::read_stable(main, wal, &open, busy_timeout, observe)?;
+        Self::from_bytes(bytes)
     }
 
     /// Parse an in-memory `.db` image (used by tests and `open`).

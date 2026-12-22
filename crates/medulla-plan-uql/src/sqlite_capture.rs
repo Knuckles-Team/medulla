@@ -15,7 +15,8 @@ use std::time::Duration;
 
 use medulla_durable::change_envelope::{ChangeEnvelope, ChangeOp};
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
-use medulla_sqlite_format::{Reader, Value};
+use medulla_federation_engine::sqlite_foreign::open_reader;
+use medulla_sqlite_format::Value;
 
 /// A watermark cannot observe a delete.
 pub const CAPTURE_DELETES: bool = false;
@@ -70,20 +71,15 @@ impl std::fmt::Display for CaptureRefusal {
 
 impl std::error::Error for CaptureRefusal {}
 
-fn wal_path(main: &Path) -> PathBuf {
-    let mut wal = main.as_os_str().to_owned();
-    wal.push("-wal");
-    PathBuf::from(wal)
-}
-
-/// Poll `table` of the SQLite file at `path` once. `watermark` is [`ROWID`] or the name of
-/// an indexed integer column (`updated_at`). Returns one envelope per row whose watermark
+/// Poll `table` of the SQLite file at `path` once. The file and its `-wal` file must lie under
+/// `roots`. `watermark` is [`ROWID`] or the name of an indexed integer column (`updated_at`). Returns one envelope per row whose watermark
 /// is greater than `checkpoint.position`, ordered by watermark then rowid, and advances
 /// the checkpoint to the maximum watermark seen. A rowid watermark emits `Insert` (a rowid
 /// is only ever new); a column watermark emits `Update` (an insert and an update look the
 /// same to it). Rows with a NULL, negative or non-integer watermark are not captured.
 pub fn poll_watermark(
     path: &Path,
+    roots: &[PathBuf],
     table: &str,
     watermark: &str,
     checkpoint: &mut ConsumerCheckpoint,
@@ -95,7 +91,7 @@ pub fn poll_watermark(
         reason: reason.to_string(),
     };
     let read = |e: medulla_sqlite_format::Error| CaptureRefusal::Read(e.to_string());
-    let reader = Reader::open_with_wal(path, &wal_path(path), busy_timeout).map_err(read)?;
+    let reader = open_reader(path, roots, busy_timeout).map_err(CaptureRefusal::Read)?;
     let slot = if watermark == ROWID {
         None
     } else {

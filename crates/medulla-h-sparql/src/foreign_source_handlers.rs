@@ -1067,8 +1067,8 @@ async fn query_columns(
     }
 }
 
-/// The typed refusals of a warehouse source read and the fixed text each carries.
-const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
+/// The typed refusals of a warehouse or attached-file source read and the fixed text each carries.
+const WAREHOUSE_REFUSALS: [(&str, &str); 5] = [
     (
         medulla_federation_engine::warehouse_foreign::CAPABILITY_UNSUPPORTED,
         "foreign source kind or transport is not served by the engine",
@@ -1084,6 +1084,10 @@ const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
     (
         "DUCKDB_FILE_DENIED",
         "duckdb file is outside foreign.duckdb.allowed_roots",
+    ),
+    (
+        medulla_federation_engine::sqlite_foreign::SQLITE_FILE_DENIED,
+        "sqlite file or its -wal file is outside foreign.sqlite.allowed_roots",
     ),
 ];
 
@@ -1181,6 +1185,7 @@ mod tests {
             "SOURCE_UNAVAILABLE",
             "SCHEMA_DRIFT",
             "DUCKDB_FILE_DENIED",
+            "SQLITE_FILE_DENIED",
         ] {
             let mapped = column_query_error(&format!("{code}: backend detail"));
             assert!(mapped.starts_with(&format!("{code}: ")), "{mapped}");

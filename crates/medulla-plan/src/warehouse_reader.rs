@@ -7,8 +7,7 @@
 //! pushed filters and the projection) or the read-only DuckDB file reader. `snowflake` and
 //! `bigquery` are served by connectors and refuse `CAPABILITY_UNSUPPORTED`.
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use medulla_federation_engine::federation_opt::{
     ColumnPredicate, Comparison, ForeignRow, ForeignRows,
@@ -28,37 +27,6 @@ use crate::warehouse_pushdown::{
 
 /// Typed refusal: a DuckDB file outside `foreign.duckdb.allowed_roots`.
 pub const DUCKDB_FILE_DENIED: &str = "DUCKDB_FILE_DENIED";
-
-static DUCKDB_ROOTS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
-
-/// Install the startup-loaded `foreign.duckdb.allowed_roots`. This crate is below the server
-/// config, so the server hands the value down once at startup.
-pub fn set_duckdb_allowed_roots(roots: Vec<PathBuf>) {
-    if let Ok(mut slot) = DUCKDB_ROOTS.write() {
-        *slot = roots;
-    }
-}
-
-/// The canonical path of `path` when it lies under an allowed root.
-#[cfg_attr(not(feature = "source-duckdb"), allow(dead_code))]
-fn path_under_allowed_roots(path: &str) -> Result<PathBuf, String> {
-    let denied = |why: &str| format!("{DUCKDB_FILE_DENIED}: {why}");
-    let canonical = std::fs::canonicalize(path)
-        .map_err(|_| denied("duckdb file path is not an existing file"))?;
-    let roots = DUCKDB_ROOTS
-        .read()
-        .map_err(|_| denied("the allowed roots are unavailable"))?;
-    if roots
-        .iter()
-        .any(|root| std::fs::canonicalize(root).is_ok_and(|root| canonical.starts_with(root)))
-    {
-        Ok(canonical)
-    } else {
-        Err(denied(
-            "duckdb file is outside foreign.duckdb.allowed_roots",
-        ))
-    }
-}
 
 fn compare(comparison: Comparison) -> IcebergCompare {
     match comparison {
@@ -124,15 +92,21 @@ fn row_id(
 
 #[cfg(feature = "source-duckdb")]
 fn read_duckdb(request: &WarehouseRead<'_>) -> Result<ForeignRows, String> {
+    use medulla_catalog_source_types::allowed_files::{self, FOREIGN_DUCKDB_ALLOWED_ROOTS};
     use medulla_plan_uql::duckdb_foreign::{fetch, DuckdbReadError};
+    use std::path::Path;
     let path = request
         .config
         .fields
         .get("database_path")
         .map_or("", String::as_str);
-    let canonical = path_under_allowed_roots(path)?;
+    let roots = allowed_files::roots(FOREIGN_DUCKDB_ALLOWED_ROOTS);
+    let file = allowed_files::open(Path::new(path), roots).map_err(|refusal| {
+        let text = refusal.text(FOREIGN_DUCKDB_ALLOWED_ROOTS);
+        format!("{DUCKDB_FILE_DENIED}: {text}")
+    })?;
     fetch(
-        &canonical,
+        &file,
         request.table,
         &request.columns,
         request.id_column,
