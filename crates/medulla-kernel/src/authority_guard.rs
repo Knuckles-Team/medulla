@@ -18,11 +18,16 @@ use std::collections::BTreeSet;
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_graph_core::graph::props_carry_label;
 
+use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
 use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
 
 /// The row keys whose change is a change of access.
 pub const ACCESS_KEYS: [&str; 3] = ["_owner_id", "_shared_scope", "_grants"];
+
+/// The property of a source record that names the identity which first brought it in. Only the
+/// ingest writes it, and it opens the row to no reader (MEDULLA-IDENTITY-R944).
+pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A
@@ -43,6 +48,7 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         "owner",
         "owner_tenant",
         "share_scope",
+        BROUGHT_IN_BY_KEY,
         rls::RLS_SCHEMA_KEY,
         rls::MARKINGS_KEY,
         rls::SOURCE_ACCESS_MARKINGS_KEY,
@@ -126,6 +132,17 @@ pub fn refuse_authority_forgery(
             .any(|row| props_carry_label(row, TENANT_PARENT_LABEL))
         {
             return denied("only an administrator writes a link between tenants");
+        }
+        // The members of a source group read what a source closed to the group.
+        if write
+            .node_id()
+            .starts_with(medulla_graph_core::rls::SOURCE_GROUP_NODE_PREFIX)
+            && marked_row_work() != Some(MarkedRowWork::SourceSync)
+        {
+            return denied("only the ingest of a source writes a source group");
+        }
+        if names_another_bringer(current.as_ref(), after.as_ref(), caller.agent_id) {
+            return denied("only the ingest of a source names who brought a record in");
         }
         let assets = assignment_assets([current.as_ref(), after.as_ref()]);
         if !assets.is_empty() {
@@ -211,6 +228,20 @@ pub fn refuse_forged_stamps(
 
 type Row = serde_json::Map<String, serde_json::Value>;
 
+/// Whether a write changes who brought a record in. The ingest alone names it, itself and only
+/// on a record that names nobody yet. A removal of the row changes nothing here.
+fn names_another_bringer(current: Option<&Row>, after: Option<&Row>, agent_id: &str) -> bool {
+    let Some(after) = after else {
+        return false;
+    };
+    let named = current.and_then(|row| row.get(BROUGHT_IN_BY_KEY));
+    let written = after.get(BROUGHT_IN_BY_KEY);
+    let ingest = marked_row_work() == Some(MarkedRowWork::SourceSync)
+        && named.is_none()
+        && written.and_then(|by| by.as_str()) == Some(agent_id);
+    named != written && !ingest
+}
+
 /// The asset ids named by the assignment rows among `rows`, empty when none is an assignment.
 fn assignment_assets(rows: [Option<&Row>; 2]) -> BTreeSet<String> {
     rows.into_iter()
@@ -286,6 +317,45 @@ mod tests {
             node_id: "assign".into(),
             properties_msgpack: assignment(principal),
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[tokio::test]
+    async fn only_an_ingest_names_who_brought_a_record_in_and_only_itself() {
+        use crate::kernel::dispatch_support::with_marked_row_work;
+        let rows = Rows(vec![
+            ("bobs", blob(serde_json::json!({BROUGHT_IN_BY_KEY: "bob"}))),
+            ("open", blob(serde_json::json!({"_owner_id": "alice"}))),
+        ]);
+        let admits = |node: &str, row: serde_json::Value| {
+            let method = Method::AddNode {
+                node_id: node.into(),
+                properties_msgpack: blob(row),
+            };
+            refuse_authority_forgery(&method, &rows, caller("alice", false)).is_ok()
+        };
+        let by = |name: &str| serde_json::json!({BROUGHT_IN_BY_KEY: name, "_owner_id": "alice"});
+        assert!(!admits(
+            "source_group:eng",
+            serde_json::json!({"_owner_id": "alice"})
+        ));
+        for node in ["new", "open"] {
+            assert!(
+                !admits(node, by("alice")) && !admits(node, by("bob")),
+                "{node}"
+            );
+        }
+        assert!(!admits("bobs", serde_json::json!({"text": "x"})));
+        assert!(admits(
+            "bobs",
+            serde_json::json!({BROUGHT_IN_BY_KEY: "bob", "text": "x"})
+        ));
+        with_marked_row_work(MarkedRowWork::SourceSync, async {
+            assert!(admits("source_group:eng", by("alice")));
+            assert!(admits("new", by("alice")) && admits("open", by("alice")));
+            assert!(!admits("new", by("bob")) && !admits("bobs", by("alice")));
+        })
+        .await;
     }
 
     // spec: MEDULLA-IDENTITY-R760.4
