@@ -804,7 +804,18 @@ async fn try_handle_validation(
         Method::IcvViolations { limit } => {
             let limit = usize::try_from(*limit).unwrap_or(usize::MAX);
             let view = medulla_query_types::rdf_report::IcvViolationsView {
-                violations: medulla_server_api::icv_guard::icv_violations(core, limit),
+                violations: {
+                    // A record about a row the caller may not read is not its to read.
+                    let hidden = read_authority
+                        .filter(|authority| authority.row_level_security_active())
+                        .map(|authority| authority.hidden_rows(core, graph_name))
+                        .unwrap_or_default();
+                    let mut records =
+                        medulla_server_api::icv_guard::icv_violations(core, usize::MAX);
+                    records.retain(|record| !hidden.contains(&record.focus_node));
+                    records.truncate(limit);
+                    records
+                },
             };
             Some(Response::ok(
                 req_id,

@@ -431,6 +431,19 @@ def test_a_graphql_mutation_answers_as_for_an_absent_row(
 
 
 FUTURE_MS = 4_102_444_800_000
+
+
+def _apply_edge(client: SyncMedullaClient, method: str, a: str, b: str) -> str:
+    params: dict = {"source_id": a, "target_id": b}
+    if method == "AddEdge":
+        params["properties_msgpack"] = msgpack.packb({"relationship": "KNOWS"})
+    else:
+        params["relationship"] = None
+    graph = client._client._graph_name
+    client.changes.apply(_envelope(graph, (method, params)))
+    return "applied"
+
+
 EDGE_WRITES = {
     "add": lambda c, a, b: c.edges.add(a, b, {"relationship": "KNOWS"}),
     "remove": lambda c, a, b: c.edges.remove(a, b),
@@ -463,6 +476,8 @@ EDGE_WRITES = {
     "batch-remove": lambda c, a, b: c.lifecycle.batch_update(
         [{"op": "remove_edge", "source": a, "target": b}]
     ),
+    "envelope-add": lambda c, a, b: _apply_edge(c, "AddEdge", a, b),
+    "envelope-remove": lambda c, a, b: _apply_edge(c, "RemoveEdge", a, b),
 }
 
 
@@ -505,6 +520,29 @@ def test_a_constraint_message_names_no_unreadable_row(scene: Scene) -> None:
     assert private.strip("<>") not in str(refused.value)
     # A row the writer cannot read does not stand in the way of its own correct write.
     scene.other.rdf.add_triples(turtle=f'{mine} a <urn:scope:Note> ; <{NOTE}> "n" .')
+
+
+def test_the_violation_log_answers_only_what_its_reader_may_read(scene: Scene) -> None:
+    scene.admin.rdf.icv_configure(
+        "@prefix sh: <http://www.w3.org/ns/shacl#> . "
+        "<urn:scope:Shape> a sh:NodeShape ; sh:targetClass <urn:scope:Note> ; "
+        f"sh:property [ sh:path <{NOTE}> ; sh:minCount 1 ] .",
+        mode="record",
+    )
+    private = scene.add_private("private", "for the owner")
+    scene.owner.rdf.add_triples(turtle=f'{private} <{LABEL}> "more" .')
+    scene.owner.rdf.add_triples(turtle=f"{private} a <urn:scope:Note> .")
+    mine = scene.iri("mine")
+    scene.other.rdf.add_triples(turtle=f"{mine} a <urn:scope:Note> .")
+
+    def focus(client: SyncMedullaClient) -> set[str]:
+        return {record["focus_node"] for record in client.rdf.icv_violations()}
+
+    assert focus(scene.other) == {mine}
+    assert mine in focus(scene.owner)
+    record = "__icv_violation__:00000000000000000000"
+    with pytest.raises(EngineResponseError):
+        scene.other.nodes.add(record, {"type": "IcvViolation", "focus_node": private})
 
 
 def test_a_caller_of_another_tenant_runs_no_statement(scene: Scene) -> None:

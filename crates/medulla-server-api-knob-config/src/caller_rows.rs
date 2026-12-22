@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use crate::violation_rows::{is_record, ViolationLog};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
 use medulla_isolation::isolation::row_write::WriteShape;
@@ -22,6 +23,7 @@ use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
 use medulla_protocol_types::protocol::Method;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+use parking_lot::Mutex;
 use serde_json::{Map, Value};
 
 use crate::carrier::GraphReadAuthority;
@@ -86,6 +88,10 @@ impl RowWriter<'_> {
             return Err(absent(id));
         }
         for (node_id, fields) in written_nodes(method)? {
+            // The engine alone writes its violation log.
+            if crate::violation_rows::is_record(&node_id) {
+                return Err(absent(&node_id));
+            }
             let Some(stored) = core.get_node_properties(&node_id) else {
                 continue;
             };
@@ -330,7 +336,7 @@ fn batch_operations(operations_msgpack: &[u8]) -> Result<Vec<Value>, String> {
             medulla_types::msgpack::DEFAULT_MAX_DEPTH,
         ),
     )
-    .map_err(|error| format!("INVALID_ARGUMENT: batch operations do not decode: {error}"))
+    .map_err(|_| "INVALID_ARGUMENT: the batch operations do not decode".to_string())
 }
 
 fn is_edge_operation(operation: &Value) -> bool {
@@ -445,6 +451,8 @@ pub struct CallerRows<'a> {
     seen: Arc<GraphCore>,
     before: Option<GraphSnapshot>,
     cleared: AtomicBool,
+    /// The records the integrity guard wrote for this statement outside its rows.
+    log: Mutex<Vec<Vec<u8>>>,
 }
 
 impl<'a> CallerRows<'a> {
@@ -477,6 +485,7 @@ impl<'a> CallerRows<'a> {
             seen,
             before,
             cleared: AtomicBool::new(false),
+            log: Mutex::new(Vec::new()),
         })
     }
 
@@ -525,8 +534,24 @@ impl<'a> CallerRows<'a> {
     /// Remove the whole content of the graph, when [`Self::admit_clear`] admits it.
     pub fn clear(&self) -> Result<(), String> {
         self.admit_clear()?;
+        // What the guard recorded about the new content outlives the old content.
+        self.keep_log(&self.seen);
         self.seen.clear();
         Ok(())
+    }
+
+    /// Keep the records the integrity guard wrote to `judged`, a copy the commit does not read.
+    pub fn keep_log(&self, judged: &GraphCore) {
+        let Some(before) = self.before.as_ref() else {
+            return;
+        };
+        let held: HashSet<&str> = before.nodes.iter().map(|(id, _)| id.as_str()).collect();
+        self.log.lock().extend(
+            crate::violation_rows::records(judged)
+                .into_iter()
+                .filter(|(id, _)| !held.contains(id.as_str()))
+                .map(|(_, record)| record),
+        );
     }
 
     fn holds_rows_of_others(&self, agent: &str, graph: &str) -> bool {
@@ -567,11 +592,16 @@ impl<'a> CallerRows<'a> {
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
             cleared,
         };
-        let operations = judge.judge(delta.operations())?;
+        let mut log = std::mem::take(&mut *self.log.lock());
+        let (records, operations) = judge.split_log(delta.operations());
+        log.extend(records);
+        let operations = judge.judge(&operations)?;
         if cleared {
             self.image.clear();
         }
         delta.with_operations(operations)?.apply_to(&self.image)?;
+        // The numbers of the records follow the log of the graph, which the statement does not see.
+        ViolationLog::append(&[&*self.image], log).apply(&self.image);
         Ok(self.image)
     }
 }
@@ -628,6 +658,28 @@ struct RowJudge<'a> {
 }
 
 impl RowJudge<'_> {
+    /// The records of the integrity guard among `operations`, and the other operations. RDF has
+    /// no word for the id of a record, so only the guard writes one there; in any other language
+    /// the row may come from the statement, and it is judged.
+    fn split_log(&self, operations: &[Method]) -> (Vec<Vec<u8>>, Vec<Method>) {
+        let mut records = Vec::new();
+        let mut rows = Vec::with_capacity(operations.len());
+        for operation in operations {
+            match operation {
+                Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                } if self.keys == AccessKeys::Held && is_record(node_id) => {
+                    records.push(properties_msgpack.clone());
+                }
+                Method::RemoveNode { node_id }
+                    if self.keys == AccessKeys::Held && is_record(node_id) => {}
+                other => rows.push(other.clone()),
+            }
+        }
+        (records, rows)
+    }
+
     fn judge(&self, operations: &[Method]) -> Result<Vec<Method>, String> {
         let mut admitted = Vec::with_capacity(operations.len());
         let mut unseen_edges: HashMap<(&str, &str), Vec<Vec<u8>>> = HashMap::new();
@@ -855,6 +907,34 @@ mod tests {
             .add_node("private".into(), blob(json!({"text": "changed"})));
         assert_eq!(rows.settle().err().unwrap(), absent("private"));
         assert_eq!(row(&core, "private")["text"], "one");
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.1
+    #[test]
+    fn a_guard_record_joins_the_log_the_statement_does_not_see() {
+        use crate::violation_rows::{records, LABEL};
+        let (bob, core) = (authority("bob"), image());
+        let record = |text: &str| blob(json!({"type": LABEL, "message": text}));
+        ViolationLog::append(&[&*core], vec![record("old")]).apply(&core);
+        let id = records(&core)[0].0.clone();
+
+        // The guard numbers its record on the rows the statement sees, which hold no log.
+        let rows = open(&bob, None, &core);
+        assert!(!rows.core().has_node(&id));
+        ViolationLog::append(&[&**rows.core()], vec![record("new")]).apply(rows.core());
+        let settled = rows.settle().unwrap();
+        let log = records(&settled);
+        assert_eq!(log.len(), 2);
+        assert_eq!(row(&settled, &log[0].0)["message"], "old");
+        assert_eq!(row(&settled, &log[1].0)["message"], "new");
+
+        // A caller writes no such row itself.
+        let forged = Method::AddNode {
+            node_id: "__icv_violation__:00000000000000000009".into(),
+            properties_msgpack: record("forged"),
+        };
+        let writer = bob.row_writer().unwrap();
+        assert!(writer.refuse(&core, &forged).is_err());
     }
 
     // spec: MEDULLA-IDENTITY-R760.9

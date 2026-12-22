@@ -17,6 +17,7 @@ pub mod carrier;
 
 /// The rows a write statement sees and changes (MEDULLA-IDENTITY-R760.9).
 pub mod caller_rows;
+pub mod violation_rows;
 
 pub mod client_session;
 
