@@ -25,6 +25,8 @@ use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_U
 
 use super::facts::uri_prefix;
 use super::json::parse_bounded_json;
+#[cfg(feature = "rdf")]
+use crate::admin::connector_pack::admitted::admit;
 
 #[cfg(feature = "rdf")]
 pub mod core_classes;
@@ -587,8 +589,50 @@ impl<'a> IndexValidator<'a> {
                     self.proof_payloads.push((entry.uri.clone(), payload));
                 }
             }
-            self.ontologies.push(text.to_string());
+            let text = self.admit_text(entry, text);
+            self.ontologies.push(text);
         }
+    }
+
+    /// `text` as the engine reads it (`admitted`). What that changes is a warning of the import
+    /// and a line in the log, never silent.
+    #[cfg(feature = "rdf")]
+    fn admit_text(&mut self, entry: &PackEntry, text: &str) -> String {
+        // The document parsed before this call, so it parses here too.
+        let Ok(admitted) = admit(text) else {
+            return text.to_string();
+        };
+        if !admitted.renamed.is_empty() {
+            let renamed: Vec<String> = admitted
+                .renamed
+                .iter()
+                .map(|(old, current)| format!("{old} as {current}"))
+                .collect();
+            let lead = format!("{} retired term(s) are read as: ", renamed.len());
+            self.warn_admitted(entry, class_list_detail(&lead, &renamed));
+        }
+        admitted.text.unwrap_or_else(|| text.to_string())
+    }
+
+    #[cfg(not(feature = "rdf"))]
+    fn admit_text(&mut self, _entry: &PackEntry, text: &str) -> String {
+        text.to_string()
+    }
+
+    /// The code is one that clients of the previous release know: they refuse an unknown one.
+    #[cfg(feature = "rdf")]
+    fn warn_admitted(&mut self, entry: &PackEntry, detail: String) {
+        tracing::warn!(
+            connector = self.request.index.connector.as_str(),
+            uri = %entry.uri,
+            %detail,
+            "a pack document is read with changes"
+        );
+        self.warnings.push(PackWarning {
+            code: PackWarningCode::UnresolvedCapabilityIri,
+            uri: Some(entry.uri.clone()),
+            detail,
+        });
     }
 
     fn validate_shapes(&mut self, entry: &PackEntry, text: &str) {
@@ -604,7 +648,8 @@ impl<'a> IndexValidator<'a> {
                 });
             }
         }
-        self.shapes.push(text.to_string());
+        let text = self.admit_text(entry, text);
+        self.shapes.push(text);
     }
 
     fn validate_schemas(&mut self, entry: &PackEntry) {

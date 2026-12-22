@@ -17,6 +17,8 @@ pub mod connector_pack_projection;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod graph_schema;
 
+pub mod retired_terms;
+
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

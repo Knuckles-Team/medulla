@@ -394,6 +394,14 @@ fn projection_documents_from_store(
             medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
         };
         push_schema_document(target, total_length, &body.uri, text, bound)?;
+        if matches!(body.kind, PackEntryKind::Ontology | PackEntryKind::Shapes) {
+            // The bound judges the author's bytes; the graph gets the document as admitted.
+            let read = medulla_h_admin_schema::admin::connector_pack::admitted::admitted_text(text)
+                .map_err(|error| format!("ATTACH_PACK_SCHEMA_INVALID: {}: {error}", body.uri))?;
+            if let Some(document) = target.last_mut() {
+                document.body = Arc::from(read);
+            }
+        }
     }
     Ok((
         PackProjectionDocuments {
