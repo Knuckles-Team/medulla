@@ -481,9 +481,9 @@ impl GraphReadAuthority {
         };
         let reach = match (self.reach.get(), self.source.get()) {
             (Some(reach), _) => reach,
-            (None, Some(core)) => self
-                .reach
-                .get_or_init(|| crate::read_scope::tenant_reach_of(core, carrier.log_owner().0)),
+            (None, Some(core)) => self.reach.get_or_init(|| {
+                crate::read_scope::tenant_reach(&core.analysis_snapshot(), carrier.log_owner().0)
+            }),
             (None, None) => return Vec::new(),
         };
         let own = carrier.log_owner().0;
@@ -694,9 +694,10 @@ impl GraphReadAuthority {
                 blob,
                 core.is_schema_node(id),
                 &mut || {
-                    Arc::new(crate::rights_rows::source_groups(core, &|agent| {
-                        self.isolation.is_system(agent)
-                    }))
+                    Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
+                        &core.analysis_snapshot(),
+                        &|agent| self.isolation.is_system(agent),
+                    ))
                 },
                 || crate::caller_rows::stored_assignments(core),
             ) && self.tenant_admits_blob(blob)
@@ -1003,9 +1004,10 @@ impl GraphReadAuthority {
     ) -> Option<bool> {
         self.isolation
             .source_gate_for_blob(&self.actor, properties_msgpack, &mut || {
-                Arc::new(crate::rights_rows::source_groups(core, &|agent| {
-                    self.isolation.is_system(agent)
-                }))
+                Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
+                    &core.analysis_snapshot(),
+                    &|agent| self.isolation.is_system(agent),
+                ))
             })
     }
 
@@ -1041,16 +1043,12 @@ impl GraphReadAuthority {
             });
         let tenant = carrier.log_owner().0;
         owner.is_none_or(|owner| {
-            // Most rows are of the reader's own tenant, and those need no reach.
-            if medulla_types::tenant_identity::same_tenant(&owner, tenant) {
-                return true;
-            }
             let unresolved = std::collections::BTreeSet::new();
             let reach = match (self.reach.get(), self.source.get()) {
                 (Some(reach), _) => reach,
-                (None, Some(core)) => self
-                    .reach
-                    .get_or_init(|| crate::read_scope::tenant_reach_of(core, tenant)),
+                (None, Some(core)) => self.reach.get_or_init(|| {
+                    crate::read_scope::tenant_reach(&core.analysis_snapshot(), tenant)
+                }),
                 (None, None) => &unresolved,
             };
             crate::read_scope::tenant_admits(&owner, tenant, reach)

@@ -131,7 +131,6 @@ impl GraphCore {
     fn retire_caches_at(&self, version: u64) {
         self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
         self.invalidate_indexes();
-        self.node_history.note_published();
         self.invalidate_edge_key_index();
         #[cfg(feature = "result-cache")]
         self.dep_clock.note_version_bump(version);
@@ -172,7 +171,6 @@ impl GraphCore {
         if invalidate_node_indexes {
             self.invalidate_node_indexes_if_stale(new_version);
         }
-        self.node_history.note_published();
         // Unconditional (unlike the node-derived caches above): a pure edge batch
         // is exactly the case `mark_dirty_preserving_indexes` exists for, and it
         // is exactly the case that changes this index.

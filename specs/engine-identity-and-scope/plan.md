@@ -379,6 +379,7 @@ none
 
 ### Withdrawn verification evidence
 
+- `MEDULLA-IDENTITY-R760.7`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
 ### 3.3.7 hardening decisions
 
@@ -392,7 +393,7 @@ Decision MEDULLA-IDENTITY-R764.2: the model proves totality over the evaluator's
 Decision MEDULLA-IDENTITY-R764.3: the model proves the single path over the registration interface as data and the architecture census of MEDULLA-CONTRACT keeps the Rust side honest; the rejected alternative is a runtime assertion only, which would not prove the property for inputs the tests never reach.
 <!-- /frag:MEDULLA-IDENTITY-R764.3 -->
 <!-- frag:MEDULLA-IDENTITY-R760.7 -->
-Decision R760.7: a row read by its id asks the one row rule on the stored graph and copies nothing; the rejected alternative is reading it from the copy of the graph made for the caller, which every write makes stale and the next read builds again over all rows.
+Decision R760.7: the stewardship leg is a new method beside `can_see_node` that is used by the one point-read caller; the rejected alternative is adding `node_id` to `can_see_node`, which edits about 40 callers, several of which pass no id.
 <!-- /frag:MEDULLA-IDENTITY-R760.7 -->
 <!-- frag:MEDULLA-IDENTITY-R766 -->
 Decision R766: `access:share` is added and the three process names reuse `workflow:read`, `runs:control` and `approvals:decide`; the rejected alternative is three new process scopes, which would split the one approval authority and the run-control authority.
