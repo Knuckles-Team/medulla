@@ -208,7 +208,7 @@ pub use lowering::{
 pub use parsing::parse_jsonld;
 pub use parsing::{
     from_nquads, from_trig, parse_nquads, parse_ntriples, parse_trig, parse_turtle,
-    parse_turtle_bounded, parse_turtle_for_composition,
+    parse_turtle_bounded, parse_turtle_for_composition, parse_turtle_with_base,
 };
 #[cfg(feature = "rdf-xml")]
 pub use parsing::{from_rdfxml, parse_rdfxml};
