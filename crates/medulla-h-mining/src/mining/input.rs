@@ -165,20 +165,24 @@ pub(crate) struct MiningTsdbBind<'a> {
 /// writeback` mechanism: the retrieval legs (vector rank / graph traverse / SQL
 /// filter / OWL reason / …) run FIRST, compute-near-data, over the SAME snapshot
 /// the mining op then reads embeddings from — ONE round-trip, no client
-/// marshalling between "retrieve the candidate set" and "mine it". A plan
-/// execution error degrades to an empty row set (never panics/propagates) —
-/// consistent with every other mining source's "no match ⇒ empty" contract —
-/// EXCEPT for a plan-sourced `Op::TsScan` leg (CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent):
-/// that ONE case now returns a typed `Err` when the server genuinely has no live
-/// tsdb store (or no verified carrier authority) bound, rather than silently
-/// degrading to empty — a `TsScan`-bearing mining plan is otherwise
-/// indistinguishable from "your query legitimately matched nothing".
+/// marshalling between "retrieve the candidate set" and "mine it".
+///
+/// A plan that fails returns its error (MEDULLA-DURABLE-KERNEL-R082.13): an empty result
+/// means that the plan ran and found no row. A `TsScan` leg on a server without a time-series
+/// store is one such error (CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent).
 #[cfg(feature = "query")]
 pub(super) fn gather_plan_rows(
     core: &Arc<GraphCore>,
     plan: &medulla_query_types::wire::Plan,
     #[cfg(feature = "tsdb")] tsdb: MiningTsdbBind<'_>,
 ) -> Result<(Vec<Vec<f64>>, Vec<String>), String> {
+    // MEDULLA-DURABLE-KERNEL-R082.13: no registered source is bound here, so a plan that
+    // names one is refused by that name.
+    if let Some(name) = plan.ops.iter().find_map(named_source) {
+        return Err(format!(
+            "CAPABILITY_UNSUPPORTED: mining cannot read the registered source '{name}'"
+        ));
+    }
     let snap = core.analysis_snapshot();
     // CONCEPT:MEDULLA-KG.query.served-vector-index-binding / served-text-index-binding — push the
     // vector leg into the LIVE persistent `SemanticStore` via a guard, reused for the embedding
@@ -241,7 +245,16 @@ pub(super) fn gather_plan_rows(
         medulla_server_ops::api::query_txn::query_support::execute_rows,
     ) {
         Ok(rows) => rows,
-        Err(_) => return Ok((Vec::new(), Vec::new())),
+        // MEDULLA-DURABLE-KERNEL-R082.13: a failed plan is never read as a plan without rows.
+        Err(error) => {
+            return Err(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INVALID_ARGUMENT",
+                    "mining: the plan failed: ",
+                    &error,
+                ),
+            )
+        }
     };
     let mut feats: Vec<Vec<f64>> = Vec::with_capacity(rows.len());
     let mut ids: Vec<String> = Vec::with_capacity(rows.len());
@@ -275,6 +288,15 @@ pub(super) fn gather_plan_rows(
         }
     }
     Ok((feats, ids))
+}
+
+/// The registered source one stage of a plan names.
+#[cfg(feature = "query")]
+fn named_source(op: &medulla_query_types::wire::Op) -> Option<&str> {
+    match op {
+        medulla_query_types::wire::Op::Foreign { name } => Some(name),
+        _ => None,
+    }
 }
 
 /// WAL-replay counterpart of [`gather_plan_rows`] — the pre-L34 behavior, kept for

@@ -1407,3 +1407,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.
+- [ ] T3203 [US1] MEDULLA-DURABLE-KERNEL-R082.13 Return the error of the plan.
+  - Files: `crates/medulla-h-mining/src/mining/input.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `tests/test_mining_sources.py`.
+  - Outcome: The test must run a served `MineCluster` with a named source.
+  - Refusal triggers: CAPABILITY_UNSUPPORTED.
+  - Accept: `pytest tests/test_mining_sources.py::test_a_failed_plan_is_an_error -q`.

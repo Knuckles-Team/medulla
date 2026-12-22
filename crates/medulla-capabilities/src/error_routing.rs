@@ -993,6 +993,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "READBACK_STALE",
         ],
     ),
+    // MEDULLA-DURABLE-KERNEL-R082.13: a mining plan that names a registered source.
+    ("MineCluster", &["CAPABILITY_UNSUPPORTED"]),
+    ("MineAnomaly", &["CAPABILITY_UNSUPPORTED"]),
+    ("MineClassifyFit", &["CAPABILITY_UNSUPPORTED"]),
+    ("MineClassifyPredict", &["CAPABILITY_UNSUPPORTED"]),
+    ("MineReduce", &["CAPABILITY_UNSUPPORTED"]),
     // MEDULLA-REPO-INGEST-R002.651.4.
     ("ProcessConformance", &["PROCESS_MODEL_UNKNOWN"]),
     // MEDULLA-SUPPLY-VOCAB-R009.3: ecosystem package risk propagation.
