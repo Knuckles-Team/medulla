@@ -307,7 +307,7 @@ async fn only_own_control_work_items(state: test_support::SharedState) {
     for tenant in [TENANT_A, TENANT_B] {
         for (index, submission) in [
             (0, submit as fn(&str, &str, &str) -> Method),
-            (1, submit_batch),
+            (1, submit_batch as fn(&str, &str, &str) -> Method),
         ] {
             let method = submission(tenant, tenant, &item_id(tenant, index));
             let response = call_as(&state, tenant, method).await;
