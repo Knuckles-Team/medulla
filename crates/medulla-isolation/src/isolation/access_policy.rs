@@ -68,7 +68,7 @@ pub(crate) struct SourceGroupMemo {
 #[cfg(feature = "security")]
 pub(crate) fn source_gate(
     agent_id: &str,
-    is_system: bool,
+    is_system: &dyn Fn(&str) -> bool,
     roles: &[String],
     view: &medulla_graph_core::graph::GraphView,
     id: &str,
@@ -82,7 +82,7 @@ pub(crate) fn source_gate(
         return None;
     }
     let access = rls::source_access(blob)?;
-    if is_system {
+    if is_system(agent_id) {
         return Some(true);
     }
     let stale_after_s = rls::source_acl_stale_after_s();
@@ -93,7 +93,7 @@ pub(crate) fn source_gate(
         &mut || {
             groups
                 .groups
-                .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view)))
+                .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view, is_system)))
                 .clone()
         },
         access_clock_ms(),
@@ -364,7 +364,7 @@ impl IsolationLayer {
 
     /// The key under which anything this layer filtered for `agent_id` may be kept: the caller
     /// and a digest of the rights the row rules read of it (its role with the agents it manages,
-    /// its teams and its roles). The digest comes from the layer that filters, and a layer does
+    /// its teams and its roles) and of who is `System`. The digest comes from the layer that filters, and a layer does
     /// not change once a request holds it, so a copy built during a change of rights is kept
     /// under the rights it was built with (MEDULLA-IDENTITY-R943).
     #[cfg(feature = "security")]
@@ -385,8 +385,15 @@ impl IsolationLayer {
             };
             (role, sorted(&identity.teams), sorted(&identity.roles))
         });
+        // A source group brought in by `System` counts for every record.
+        let systems: std::collections::BTreeSet<&String> = self
+            .agents
+            .iter()
+            .filter(|(_, identity)| identity.role == AgentRole::System)
+            .map(|(id, _)| id)
+            .collect();
         // The Debug form names every field, so two different sets of rights never read alike.
-        let digest = sha2::Sha256::digest(format!("{rights:?}").as_bytes());
+        let digest = sha2::Sha256::digest(format!("{rights:?}{systems:?}").as_bytes());
         format!("{agent_id}\u{1f}{}", hex::encode(digest))
     }
 
@@ -565,7 +572,14 @@ impl IsolationLayer {
             .agents
             .get(agent_id)
             .map_or(&[], |identity| identity.roles.as_slice());
-        source_gate(agent_id, self.is_system(agent_id), roles, view, id, groups)
+        source_gate(
+            agent_id,
+            &|agent| self.is_system(agent),
+            roles,
+            view,
+            id,
+            groups,
+        )
     }
 
     /// Narrow `view` to what `agent_id` may see by the row rules, for a reader that holds no

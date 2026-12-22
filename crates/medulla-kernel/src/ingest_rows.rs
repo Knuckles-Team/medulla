@@ -13,15 +13,23 @@ use crate::sealed_guard::{decode_row, StoredNodeRows};
 
 type Row = Map<String, Value>;
 
-/// The ids of the rows that name who brought them in: records, bookmarks, papers and groups.
-const NAMED: [&str; 4] = ["source:", "source_group:", "bookmark:", "paper:"];
+/// The ids of the rows that name who brought them in: records, bookmarks, papers, groups,
+/// ontology proposals and the threads and messages of a transcript.
+const NAMED: [&str; 7] = [
+    "source:",
+    "source_group:",
+    "bookmark:",
+    "paper:",
+    "ontology_proposal:",
+    "transcript-message:",
+    "transcript-thread:",
+];
 
-/// The ids of the rows every ingest may replace. An id is a digest over the tenant and the
-/// parts of the row, or an id the engine checked, so it reaches no row of another writer.
-const SHARED: [&str; 23] = [
-    "action:",
+/// The ids of the rows every ingest may replace: an id is a digest over the tenant and the parts
+/// of the row, or an id the engine checked. A record of an action is not among them: it is
+/// written once, and another content under its key is refused.
+const SHARED: [&str; 17] = [
     "candidate_claim:",
-    "chunk:",
     "chunk_facts:",
     "fact_entity:",
     "fact_pair:",
@@ -29,8 +37,6 @@ const SHARED: [&str; 23] = [
     "knowledge_atom:",
     "lsh-bucket:",
     "media-tag:",
-    "ontology_proposal:",
-    "policycandidate:",
     "rejected_candidate:",
     "skill-compilation:",
     "skill-directory:",
@@ -40,8 +46,6 @@ const SHARED: [&str; 23] = [
     "source-live-set:",
     "source-reconcile-plan:",
     "source-relationship:",
-    "transcript-message:",
-    "transcript-thread:",
 ];
 
 /// The property every ingested record carries: its id at the source.
@@ -51,13 +55,8 @@ fn ownerless(row: &Row) -> bool {
     row.get("_owner_id").or(row.get("_owner")).is_none()
 }
 
-/// The identity that first brought `row` in. A row with an owner was written by somebody else
-/// than an ingest, so a name in it counts for nothing.
 fn bringer(row: &Row) -> Option<&str> {
-    if !ownerless(row) {
-        return None;
-    }
-    row.get(BROUGHT_IN_BY_KEY)?.as_str()
+    medulla_graph_core::rls::bringer(|key| row.get(key))
 }
 
 /// The same of a stored row.
@@ -121,7 +120,7 @@ pub fn name_who_brought_in(
         let before = stored.filter(ownerless).unwrap_or_default();
         let named = bringer(&before);
         if whole {
-            if is_stub(&row) {
+            if id.starts_with("paper:") && is_stub(&row) {
                 continue;
             }
             for key in ["_shared_scope", "_grants"] {
@@ -191,8 +190,12 @@ mod tests {
             "source:new",
             "source_group:new",
             "bookmark:new",
+            "ontology_proposal:new",
+            "transcript-thread:new",
         ] {
-            let row = sent(&rows, id, claims());
+            let mut claims = claims();
+            claims["stub"] = true.into();
+            let row = sent(&rows, id, claims);
             assert_eq!(row[BROUGHT_IN_BY_KEY], "alice", "{id}");
             assert!(!row.contains_key("_shared_scope"), "{id}");
         }
@@ -214,7 +217,18 @@ mod tests {
             serde_json::json!({SOURCE_RECORD_ID: "1"})
         ));
         assert!(shared("paper:1", serde_json::json!({"stub": true})));
-        for id in ["tool:x", "bookmark:1", "paper:1", "source_group:1", "note"] {
+        for id in [
+            "tool:x",
+            "bookmark:1",
+            "paper:1",
+            "source_group:1",
+            "ontology_proposal:1",
+            "policycandidate:repo:1",
+            "chunk:1",
+            "action:1",
+            "transcript-thread:1",
+            "note",
+        ] {
             assert!(!shared(id, none()), "{id}");
         }
         assert!(!shared(

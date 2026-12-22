@@ -649,6 +649,7 @@ impl<'a> RowReader<'a> {
                     Arc::clone(self.groups.get_or_init(|| {
                         Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
                             &self.core.analysis_snapshot(),
+                            &|agent| self.writer.isolation.is_system(agent),
                         ))
                     }))
                 })?;

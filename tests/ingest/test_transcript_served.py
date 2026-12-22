@@ -10,12 +10,17 @@ without it is refused and sees no text, and another tenant sees nothing.
 
 from __future__ import annotations
 
+import copy
 import os
 import uuid
 from typing import Any
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import (
+    register_commons_agents,
+    request_context,
+    tenant_request_context,
+)
 
 from medulla.client import EngineResponseError, MedullaClient
 from medulla.generated.ingestion import decode_transcript_read, send_transcript_read
@@ -139,3 +144,48 @@ async def test_thread_messages_are_shared_within_scope() -> None:
             if other_client is not None:
                 await other_client.close()
         await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_an_ordinary_identity_sends_a_grown_thread_again() -> None:
+    """A thread gets one more message from who sent it, and from nobody else."""
+    connector = _connector()
+    concept = f"concept-{uuid.uuid4().hex[:8]}"
+    system, graph = await _ingest_client(connector)
+    word = uuid.uuid4().hex
+    agent, intruder = f"usr:source-{word}", f"usr:other-{word}"
+    register_commons_agents(agent, intruder, graph=graph)
+    source = await _connect(graph, request_context(agent_id=agent, scopes=["*"]))
+    other = await _connect(graph, request_context(agent_id=intruder, scopes=["*"]))
+    reader = await _connect(graph, request_context(scopes=READ_SCOPES))
+    grown = _transcript_batch(connector, 2, 1, concept, "claude")
+    items = grown["extension"]["transcripts"]
+    items[0]["thread"]["thread"]["message_ids"].append("m3")
+    third = copy.deepcopy(items[-1])
+    third["message"].update(
+        {"message_id": "m3", "event_time_ms": 3000, "storage_time_ms": 3005}
+    )
+    third["message"]["text"] = "text of m3"
+    third["message"]["provenance"] = {
+        "source_record_id": "record-m3",
+        "source_uri": "demo://session-1/m3",
+    }
+    items.append(third)
+    try:
+        await system.nodes.add(concept, {"type": "Concept", "_shared_scope": "org"})
+        first = _transcript_batch(connector, 1, None, concept, "claude")
+        await _submit(source, first, "first")
+        with pytest.raises((EngineResponseError, AssertionError)):
+            await _submit(other, grown, "other")
+        view = await _read(reader, connector)
+        assert view.thread is not None and view.thread.message_count == 2
+        await _submit(source, grown, "grown")
+        view = await _read(reader, connector)
+        assert view.thread is not None
+        texts = [message.text for message in view.thread.messages]
+        assert texts == ["text of m1", "text of m2", "text of m3"]
+    finally:
+        for each in (source, other, reader):
+            await each.close()
+        await _close(system, graph)

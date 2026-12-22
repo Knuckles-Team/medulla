@@ -10,19 +10,34 @@ from __future__ import annotations
 
 import os
 import time
+import uuid
 
 import pytest
-from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    register_commons_agents,
+    request_context,
+)
 
 from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 
-from .test_source_governance_served import _governed, _record
+from .test_source_governance_served import (
+    CLOSED,
+    _connect,
+    _documents,
+    _governed,
+    _record,
+)
 from .test_source_stream_versions_served import (
     STREAM,
     _close,
     _connector,
+    _declaration,
     _ingest_client,
     _submit,
+    connect,
+    import_entries,
 )
 
 MEMBER = "usr:carol"
@@ -263,3 +278,54 @@ async def test_stale_restricted_record_fails_closed() -> None:
     finally:
         await client.close()
         await _close(owner, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_a_group_opens_only_the_records_of_who_sent_it() -> None:
+    """Another ingesting identity sends the same group id and reads nothing by it."""
+    connector, second = _connector(), _connector()
+    system, graph = await _ingest_client(connector)
+    admin = await connect()
+    try:
+        await import_entries(admin, second, [_declaration(second)])
+    finally:
+        await admin.close()
+    word = uuid.uuid4().hex
+    source, intruder, member, late = (
+        f"usr:{name}-{word}" for name in ("source", "intruder", "member", "late")
+    )
+    register_commons_agents(source, intruder, member, late, graph=graph)
+    clients = [
+        await _connect(graph, {"agent_id": agent, "scopes": ["*"]})
+        for agent in (source, intruder, member, late)
+    ]
+    sender, other, reader, added = clients
+    closed = {**CLOSED, "access_read_roles": [f"group:{GROUP}"]}
+    try:
+        page = _governed(connector, 2, None, [_record(connector, "r", closed)])
+        await _submit(sender, page, "records")
+        await _submit(sender, _groups_batch(connector, 1, [member]), "groups")
+        assert "r" in await _documents(reader)
+
+        # Under a connector of its own, and under this one with another source.
+        await _submit(other, _groups_batch(second, 1, [intruder]), "own")
+        elsewhere = _groups_batch(connector, 2, [intruder])
+        elsewhere["extension"]["groups"][0]["source"] = "elsewhere"
+        await _submit(other, elsewhere, "elsewhere")
+        assert "r" not in await _documents(other)
+        assert "r" in await _documents(reader)
+
+        # A group the engine's own identity sent counts for every record.
+        assert "r" not in await _documents(added)
+        await _submit(system, _groups_batch(second, 2, [late]), "system")
+        assert "r" not in await _documents(added), "the group keeps its first sender"
+        whole = _groups_batch(connector, 3, [late])
+        whole["extension"]["groups"][0]["source"] = "everywhere"
+        await _submit(system, whole, "whole")
+        assert "r" in await _documents(added)
+        assert "r" not in await _documents(other)
+    finally:
+        for each in clients:
+            await each.close()
+        await _close(system, graph)
