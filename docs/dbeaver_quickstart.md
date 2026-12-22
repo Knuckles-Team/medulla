@@ -20,7 +20,8 @@ export MEDULLA_PGWIRE_ADDR=127.0.0.1:5433
 medulla-server --persist-dir ~/medulla-data --metrics-addr 127.0.0.1:9101
 ```
 
-(Or `docker compose -f docker/compose.standalone.yml up -d`, which publishes `5433`.)
+(Or `docker compose -f docker/compose.standalone.yml up -d`, which publishes `5433`. It also needs a data
+key in `MEDULLA_ENCRYPTION_KEY`, for example `openssl rand -hex 32`. Keep the key.)
 
 Port `5433` (not `5432`) is the documented convention so it never clashes with a real
 Postgres on the same host.
