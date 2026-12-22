@@ -86,6 +86,8 @@ pub struct RowWriter<'a> {
     pub isolation: &'a IsolationLayer,
     /// The verified agent id.
     pub agent: &'a str,
+    /// The persistence id of the principal the agent acts for; `None` where it is not in hand.
+    pub principal: Option<&'a str>,
     /// The verified tenant, raw or as its opaque scope.
     pub tenant: &'a str,
     /// The verified scopes, which name the markings the writer holds. Empty holds none.
@@ -269,7 +271,7 @@ impl RowWriter<'_> {
                 .contains(node_id)
         };
         refuse_forged_stamps(method, rows, self.agent, self.tenant, false)?;
-        refuse_forged_schedule(method, rows, self.agent, self.tenant)?;
+        refuse_forged_schedule(method, rows, self.agent, self.principal, self.tenant)?;
         refuse_authority_forgery(
             method,
             rows,
@@ -2010,6 +2012,7 @@ mod tests {
         let root = RowWriter {
             isolation: &layer,
             agent: "root",
+            principal: None,
             tenant: "t",
             scopes: &[],
         };
@@ -2071,6 +2074,7 @@ mod tests {
         let root = RowWriter {
             isolation: &layer,
             agent: "root",
+            principal: None,
             tenant: "t",
             scopes: &[],
         };

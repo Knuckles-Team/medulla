@@ -651,6 +651,7 @@ async fn admit_envelope_rows(
         Some(agent) => Some(RowWriter {
             isolation: &isolation,
             agent,
+            principal: None,
             tenant,
             scopes,
         }),

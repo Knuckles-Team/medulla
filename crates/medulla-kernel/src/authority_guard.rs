@@ -31,7 +31,10 @@ pub const ACCESS_KEYS: [&str; 5] = [
     "_visibility",
 ];
 
-/// The keys that name the owner of a row, in the order the owner is read here.
+/// The keys that name the owner of a row, in the order the owner is read here. The row rule
+/// reads `_owner` first. Here `_owner_id` decides, because it was guarded in every release and
+/// `_owner` was not: where an older row names two people, the guarded name may change who
+/// reads it.
 const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
 
 /// The label of a stored schedule, and the property that holds its record.
@@ -244,11 +247,13 @@ pub fn refuse_forged_stamps(
 /// Refuse a write of a stored schedule by anyone but its owner, and a schedule that names another
 /// agent or tenant than its writer's (MEDULLA-IDENTITY-R760.4). The jobs of a schedule run as the
 /// agent its record names, so its content is authority like the access keys of a row. A record
-/// that names no agent runs nothing. A privileged caller is not judged.
+/// that names no agent runs nothing; it is the record of an agent that acts for `principal`, the
+/// persistence id of the writer's principal. A privileged caller is not judged.
 pub fn refuse_forged_schedule(
     method: &Method,
     rows: &dyn StoredNodeRows,
     agent_id: &str,
+    principal: Option<&str>,
     tenant_scope: &str,
 ) -> Result<(), String> {
     let Some(method) = as_written(method, rows)? else {
@@ -274,8 +279,12 @@ pub fn refuse_forged_schedule(
             return denied("only its owner may change it");
         }
         let names_another = |authority: ScheduleAuthority| {
-            !(authority.originator.is_empty() || authority.originator == agent_id)
-                || !medulla_types::tenant_identity::same_tenant(&authority.tenant, tenant_scope)
+            let own = if authority.originator.is_empty() {
+                Some(authority.owner.as_str()) == principal
+            } else {
+                authority.originator == agent_id && names_agent(&authority.owner, agent_id)
+            };
+            !own || !medulla_types::tenant_identity::same_tenant(&authority.tenant, tenant_scope)
         };
         if after
             .as_ref()
@@ -292,6 +301,8 @@ pub fn refuse_forged_schedule(
 #[derive(serde::Deserialize)]
 struct ScheduleAuthority {
     tenant: String,
+    #[serde(default)]
+    owner: String,
     #[serde(default)]
     originator: String,
 }
@@ -702,20 +713,32 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R760.4
     #[test]
     fn a_schedule_is_written_by_its_owner_and_names_nobody_else() {
-        let schedule = |originator: &str, tenant: &str| {
-            let body = serde_json::json!({"name": "s", "tenant": tenant, "originator": originator});
+        let record = |owner: &str, originator: &str, tenant: &str| {
+            let body = serde_json::json!({
+                "name": "s", "tenant": tenant, "owner": owner, "originator": originator,
+            });
             blob(serde_json::json!({
                 "type": "Schedule", "schedule_body": body.to_string(), "_owner": "owner",
             }))
         };
+        let schedule = |who: &str, tenant: &str| record(who, who, tenant);
         let put = |id: &str, row: Vec<u8>| Method::AddNode {
             node_id: id.into(),
             properties_msgpack: row,
         };
         let stored = Rows(vec![("held", schedule("owner", "t"))]);
-        let judge = |method: &Method, who: &str| refuse_forged_schedule(method, &stored, who, "t");
+        let judge = |method: &Method, who: &str| {
+            refuse_forged_schedule(method, &stored, who, Some("principal:sha256:chief"), "t")
+        };
         judge(&put("fresh", schedule("mallory", "t")), "mallory").unwrap();
-        judge(&put("fresh", schedule("", "t")), "mallory").unwrap();
+        // The record of an agent that acts for a principal names that principal and no agent.
+        let delegated = put("fresh", record("principal:sha256:chief", "", "t"));
+        judge(&delegated, "mallory").unwrap();
+        assert!(refuse_forged_schedule(&delegated, &stored, "mallory", None, "t").is_err());
+        for owner in ["", "owner", "principal:sha256:other"] {
+            assert!(judge(&put("fresh", record(owner, "", "t")), "mallory").is_err());
+            assert!(judge(&put("fresh", record(owner, "mallory", "t")), "mallory").is_err());
+        }
         assert!(judge(&put("fresh", schedule("owner", "t")), "mallory").is_err());
         assert!(judge(&put("fresh", schedule("mallory", "u")), "mallory").is_err());
         let pause = Method::CompareAndSetNodeFields {
@@ -740,6 +763,6 @@ mod tests {
         let ordinary = blob(serde_json::json!({"type": "Schedule", "name": "opening hours"}));
         let stored = Rows(vec![("hours", ordinary.clone())]);
         let change = put("hours", blob(serde_json::json!({"type": "Schedule"})));
-        refuse_forged_schedule(&change, &stored, "mallory", "t").unwrap();
+        refuse_forged_schedule(&change, &stored, "mallory", None, "t").unwrap();
     }
 }

@@ -970,11 +970,17 @@ async fn submit_queue_task(
     payload: String,
     max_attempts: Option<u32>,
 ) -> Result<(String, bool), String> {
+    // The task belongs to the agent the record names, like the job of any other kind; a record
+    // that names none queues nothing.
+    let owner = owner_context(state, record, run_id.to_string()).await?;
+    let actor = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&owner)?
+        .actor_scope()
+        .to_string();
     let store = outbox_job_store(state).await?;
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms() as i64;
     let spec = medulla_jobs::TaskSubmit {
         tenant: record.tenant.clone(),
-        actor: record.owner.clone(),
+        actor,
         tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
             &record.tenant,
         ),
@@ -1508,6 +1514,50 @@ mod schedule_lifecycle_tick_tests {
         .await;
         assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
         (state, clock)
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.3
+    /// A schedule that names no agent queues no task, whoever its record names as the owner.
+    #[tokio::test]
+    async fn a_schedule_without_an_originator_queues_no_task() {
+        let (state, clock) = Box::pin(ticked_state()).await;
+        let store = outbox_job_store(&state).await.unwrap();
+        for (task_kind, queue) in [
+            (
+                medulla_jobs::schedule::AGENT_RUN_TASK_KIND,
+                medulla_jobs::schedule::AGENT_RUN_QUEUE,
+            ),
+            (
+                medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND,
+                PAPER_INTAKE_QUEUE,
+            ),
+        ] {
+            let record = ScheduleRecord {
+                name: task_kind.to_string(),
+                owner: "principal:sha256:somebody".to_string(),
+                originator: String::new(),
+                tenant: TENANT.to_string(),
+                spec: medulla_jobs::schedule::ScheduleSpec::Interval {
+                    every_ms: EVERY_MS,
+                    start_ms: 0,
+                },
+                task_kind: task_kind.to_string(),
+                state: Default::default(),
+                resumed_ms: 0,
+                budget: medulla_jobs::schedule_run::ScheduleBudget {
+                    max_run_s: 60,
+                    max_tokens: 1,
+                    period_s: 60,
+                },
+                exclusion_group: None,
+                min_spacing_s: 0,
+            };
+            let refused = submit_scheduled_job(&state, GRAPH, &record, clock.now_ms())
+                .await
+                .unwrap_err();
+            assert!(refused.starts_with("SCHEDULE_NO_ORIGINATOR"), "{refused}");
+            assert_eq!(store.task_queue_load(TENANT, queue).unwrap().queued, 0);
+        }
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.8
