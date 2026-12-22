@@ -215,22 +215,13 @@ mod one_store {
     const RESP_VALUE: &str = "wire-value";
     const S3_OBJECT: &[u8] = b"one store behind the S3 surface, read by digest";
 
-    fn server_bin() -> std::path::PathBuf {
-        if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-            return path.into();
-        }
-        let exe = std::env::current_exe().unwrap_or_default();
-        exe.parent()
-            .and_then(std::path::Path::parent)
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("medulla-server")
-    }
-
     struct Addresses {
         pg: String,
         bolt: String,
         resp: String,
         s3: String,
+        /// The object-store settings of a `blob-s3` server; empty in every other build.
+        objects: Vec<(&'static str, String)>,
     }
 
     /// One running `medulla-server` over `dir`, listening on all four protocols.
@@ -256,14 +247,11 @@ mod one_store {
             serde_json::json!({"key": ADMIN_SIGNER_KEY, "allowed_roles": [], "may_grant_system": true}),
         );
             let signers = serde_json::Value::Object(signers);
-            let mut command = std::process::Command::new(server_bin());
+            let mut command = test_support::isolated_server_command();
             command
                 .arg("--socket-path")
                 .arg(&socket)
-                .env_clear()
-                .env("PATH", std::env::var("PATH").unwrap_or_default())
-                // A build against the prebuilt DuckDB library finds it here.
-                .envs(std::env::var_os("LD_LIBRARY_PATH").map(|path| ("LD_LIBRARY_PATH", path)))
+                .envs(addresses.objects.iter().map(|(name, value)| (*name, value)))
                 .env("GRAPH_SERVICE_AUTH_SECRET", AUTH_SECRET)
                 .env("GRAPH_SERVICE_PERSIST_DIR", dir.join("persist"))
                 .env("MEDULLA_SIGNER_KEYS_JSON", signers.to_string())
@@ -693,7 +681,14 @@ mod one_store {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn write_each_protocol_read_native() {
         let dir = test_support::fresh_dir("wire-one-store");
+        // A `blob-s3` server keeps its chunks in a bucket only, so it gets one.
+        #[cfg(feature = "blob-s3")]
+        let bucket = crate::loopback_bucket::LoopbackBucket::start();
         let addresses = Addresses {
+            #[cfg(feature = "blob-s3")]
+            objects: bucket.server_settings(),
+            #[cfg(not(feature = "blob-s3"))]
+            objects: Vec::new(),
             pg: test_support::ephemeral_listener_addr().await,
             bolt: test_support::ephemeral_listener_addr().await,
             resp: test_support::ephemeral_listener_addr().await,
@@ -731,7 +726,16 @@ mod one_store {
         resp_write(&addresses.resp).await;
         let s3_digest = s3_write(&addresses.s3).await;
 
+        #[cfg(feature = "blob-s3")]
+        assert!(
+            bucket.holds(S3_OBJECT),
+            "the object's chunk arrived in the bucket"
+        );
+        #[cfg(feature = "blob-s3")]
+        let reads_before = bucket.reads();
         read_native(&server.socket, &s3_digest).await;
+        #[cfg(feature = "blob-s3")]
+        assert!(bucket.reads() > reads_before, "read back from the bucket");
 
         // Restart the binary over the same data directory; all four read back again.
         server.stop();

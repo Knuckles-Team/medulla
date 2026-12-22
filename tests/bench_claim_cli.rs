@@ -1,6 +1,7 @@
 //! MEDULLA-DURABLE-KERNEL-R042.100.2 -- `bench-claim admit` refuses each missing
 //! or invalid measurement field with its stable code, through the real binary.
 
+use crate::test_support::server_bin;
 use medulla_mutation_types_harness_metrics::benchmark_claim::{
     sha256_hex, BenchmarkMeasurement, ResourceKind, MEASUREMENT_CURRENCY_EXPONENT_INVALID,
     MEASUREMENT_ELAPSED_NOT_POSITIVE, MEASUREMENT_PRICE_TABLE_MISSING,
@@ -12,17 +13,6 @@ use std::path::Path;
 use std::process::Command;
 
 const TABLE: &str = r#"{"version":1,"currency":"USD","minor_unit_exponent":2,"prices":{"cpu_ms":{"unit":"ms","unit_price":500000}}}"#;
-
-fn bin() -> std::path::PathBuf {
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(Path::parent)
-        .unwrap_or_else(|| Path::new("."))
-        .join("medulla-server")
-}
 
 fn good() -> BenchmarkMeasurement {
     let d = |c: char| c.to_string().repeat(64);
@@ -59,7 +49,7 @@ fn admit(
 ) -> (bool, String) {
     let mpath = dir.join("m.json");
     std::fs::write(&mpath, serde_json::to_string(m).unwrap()).unwrap();
-    let mut cmd = Command::new(bin());
+    let mut cmd = Command::new(server_bin());
     cmd.arg("bench-claim").arg("admit").arg(&mpath);
     if let Some(t) = table {
         let tpath = dir.join("t.json");
@@ -360,7 +350,7 @@ fn receipt(root: &Path, release: &str, case: &str, digest: &str, p50: f64, p99: 
 
 /// Run `compare`; returns (exit success, stdout).
 fn compare(root: &Path, release: &str) -> (bool, String) {
-    let out = Command::new(bin())
+    let out = Command::new(server_bin())
         .arg("bench-claim")
         .arg("compare")
         .arg(root)

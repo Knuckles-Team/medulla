@@ -1320,7 +1320,13 @@ async fn serve_with_store_inner(
         tokio::spawn(async move {
             let resp =
                 match tokio::time::timeout(HTTP_READ_TIMEOUT, read_request(&mut stream)).await {
-                    Ok(Some(req)) => handle(&server, &store, &auth, &req),
+                    // A handler commits to disk and may wait for a remote object store, so it
+                    // runs off the listener's workers.
+                    Ok(Some(req)) => {
+                        tokio::task::spawn_blocking(move || handle(&server, &store, &auth, &req))
+                            .await
+                            .unwrap_or_else(|_| internal("the request handler stopped"))
+                    }
                     _ => S3Response::error(ReplyStatus::BadRequest, "InvalidRequest", "malformed"),
                 };
             let head = format!(

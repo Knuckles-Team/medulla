@@ -9,26 +9,14 @@
 //! manifest — fail-closed at the CLI boundary, not just at the type level.
 #![cfg(all(feature = "server", feature = "security", feature = "redb"))]
 
-use std::path::{Path, PathBuf};
+use crate::test_support::server_bin;
+use std::path::Path;
 use std::process::{Command, Output};
 
 #[cfg(feature = "security")]
 use medulla_kernel::crypto;
 #[allow(unused_imports)]
 use medulla_server_api::api::persistence::PersistenceBackend;
-
-fn server_bin() -> PathBuf {
-    // `cargo test` defines this at compile time; `cargo check`/`clippy` may
-    // not, so fall back on the layout cargo actually produces.
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(std::path::Path::parent)
-        .unwrap_or_else(|| Path::new("."))
-        .join("medulla-server")
-}
 
 fn run(args: &[&str]) -> Output {
     Command::new(server_bin())

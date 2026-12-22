@@ -2,25 +2,15 @@
 //! build identity, equal to what `scripts/read_build_id.py` reads from the same file, and
 //! runs before any server setup.
 
-use std::path::{Path, PathBuf};
+use crate::test_support::server_bin;
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-
-fn bin() -> PathBuf {
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(Path::parent)
-        .unwrap_or_else(|| Path::new("."))
-        .join("medulla-server")
-}
 
 // spec: MEDULLA-CONTRACT-R060.5
 #[test]
 fn build_id_flag_matches_the_artifact_reader() {
-    let binary = bin();
+    let binary = server_bin();
     let flag = Command::new(&binary).arg("--build-id").output().unwrap();
     assert!(
         flag.status.success(),
@@ -53,7 +43,7 @@ fn build_id_flag_runs_before_server_setup() {
     let dir = tempfile::tempdir().unwrap();
     let persist = dir.path().join("persist");
     let started = Instant::now();
-    let output = Command::new(bin())
+    let output = Command::new(server_bin())
         .arg("--build-id")
         .env("GRAPH_SERVICE_PERSIST_DIR", &persist)
         .current_dir(dir.path())

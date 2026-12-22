@@ -46,17 +46,6 @@ const ADMIN_SIGNER_KEY: &str = "gramps-pilot-signing-key";
 const REVIEWER: &str = "native-hosting-test";
 const POSTGRES_DSN_ENV: &str = "MEDULLA_CONFORMANCE_POSTGRES_DSN";
 
-fn server_bin() -> std::path::PathBuf {
-    if let Some(path) = option_env!("CARGO_BIN_EXE_medulla-server") {
-        return path.into();
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .and_then(std::path::Path::parent)
-        .unwrap_or_else(|| std::path::Path::new("."))
-        .join("medulla-server")
-}
-
 /// The pgwire password of the pilot identity: derived from the served secret, never printed
 /// and never written to a log or an artifact.
 fn pgwire_password() -> String {
@@ -108,15 +97,10 @@ impl RunningServer {
             std::fs::set_permissions(&backup_root, std::fs::Permissions::from_mode(0o700))
                 .expect("private backup root");
         }
-        let mut command = std::process::Command::new(server_bin());
+        let mut command = test_support::isolated_server_command();
         command
             .arg("--socket-path")
             .arg(&socket)
-            .env_clear()
-            .env("PATH", std::env::var("PATH").unwrap_or_default())
-            // The loader path is infrastructure, not configuration: a server linked against a
-            // prebuilt shared library finds it through the path cargo hands this test.
-            .envs(std::env::var_os("LD_LIBRARY_PATH").map(|path| ("LD_LIBRARY_PATH", path)))
             // A server built with the object-store blob backend names its bucket at start. The
             // pilot never stores a blob, so the bucket is named and never contacted.
             .env("MEDULLA_BLOB_S3_BUCKET", "gramps-pilot-unused")
@@ -995,7 +979,7 @@ async fn p4_restore_and_p5_schema() {
     engine_a.stop();
     let restored_persist = root.join("restored").join("persist");
     std::fs::create_dir_all(&restored_persist).expect("restored dir");
-    let status = std::process::Command::new(server_bin())
+    let status = std::process::Command::new(test_support::server_bin())
         .args(["restore", "--bundle"])
         .arg(&bundle)
         .arg("--persist-dir")

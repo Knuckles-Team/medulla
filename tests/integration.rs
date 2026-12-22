@@ -8,6 +8,17 @@
 mod bolt_client;
 mod common;
 #[cfg(all(
+    unix,
+    feature = "blob-s3",
+    feature = "pgwire",
+    feature = "bolt-wire",
+    feature = "redis-wire",
+    feature = "s3-api",
+    feature = "kv"
+))]
+#[path = "common/loopback_bucket.rs"]
+mod loopback_bucket;
+#[cfg(all(
     feature = "program-optimization",
     feature = "jobs",
     feature = "redb",
