@@ -172,42 +172,6 @@ impl GraphCore {
         let host = self.analysis_snapshot();
         vf2_match_views(&host, pattern, max_results, max_steps)
     }
-
-    /// The least-recently-added node ids that would be evicted to bring the graph
-    /// down to `max_nodes` — the same set (and order) `evict_lru` removes, but
-    /// WITHOUT dropping them (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised). Used by the authoritative
-    /// eviction path, which must confirm each candidate is durable BEFORE
-    /// dropping it (commit-before-ack makes that the common case; the check is the
-    /// no-data-loss guarantee). Empty when the graph is at/under the cap.
-    pub fn lru_eviction_candidates(&self, max_nodes: usize) -> Vec<String> {
-        let mut indexed: Vec<(String, NodeIndex)> = {
-            let topo = self.topo.read();
-            if topo.node_map.len() <= max_nodes {
-                return Vec::new();
-            }
-            topo.node_map.iter().map(|(k, &v)| (k.clone(), v)).collect()
-        };
-        let to_evict = indexed.len() - max_nodes;
-        // Nodes with the lowest NodeIndex were inserted earliest → approximate LRU.
-        // Partition in expected O(N); a full O(N log N) ordering is unnecessary
-        // because eviction consumes the set as one batch.
-        if to_evict < indexed.len() {
-            indexed.select_nth_unstable_by_key(to_evict, |(_, index)| *index);
-            indexed.truncate(to_evict);
-        }
-        indexed.into_iter().map(|(id, _)| id).collect()
-    }
-
-    /// Evict nodes down to `max_nodes` by removing the least-recently-added.
-    ///
-    /// CONCEPT:MEDULLA-KG.compute.graph-compute-engine — Memory pressure defense. When the in-memory graph
-    /// grows beyond `max_nodes`, this method removes the oldest nodes (by
-    /// insertion order in `node_map`) until the count is at or below the cap.
-    /// Returns the number of evicted nodes.
-    pub fn evict_lru(&self, max_nodes: usize) -> usize {
-        let evict_ids = self.lru_eviction_candidates(max_nodes);
-        self.evict_resident_nodes(&evict_ids)
-    }
 }
 
 /// One schema-reference count step (a schema-defining triple inserted or deleted).

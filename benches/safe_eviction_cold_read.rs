@@ -1,7 +1,7 @@
-//! Cold-read latency of an evicted node through the served durable read-through
+//! Cold-read latency of a node that is not in memory through the served durable read-through
 //! (MEDULLA-DURABLE-KERNEL-R086.9).
 //!
-//! A 100,000-node durable graph is evicted down to one resident node, then 1,000 evicted nodes are
+//! A 100,000-node durable graph keeps one node in memory, then 1,000 of the other nodes are
 //! read through the served `GetNodeProperties` dispatch of an already-signed request. Each sample
 //! is the process CPU time the read consumed (engines in this binary run one at a time, so that is
 //! the read's own work on every thread it touches); wall time is printed beside it. Budget: p99 at
@@ -83,14 +83,12 @@ async fn body() {
         .registry
         .set_read_through_factory(factory);
     write_nodes(&state).await;
-    test_support::call_ok(
-        &state,
-        SECRET,
-        410,
-        GRAPH,
-        Method::EvictLRU { max_nodes: 1 },
-    )
-    .await;
+    // Memory without these rows, as while a graph is still being loaded.
+    {
+        let guard = state.read().await;
+        let core = &guard.registry.get(GRAPH).expect("graph").core;
+        core.evict_resident_nodes(&core.node_ids()[1..]);
+    }
 
     let mut cpu = Vec::with_capacity(SAMPLE);
     let mut wall = Vec::with_capacity(SAMPLE);

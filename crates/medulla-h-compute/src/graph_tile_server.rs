@@ -188,6 +188,11 @@ async fn resolve_source(
         .get("graph")
         .cloned()
         .unwrap_or_else(|| "__commons__".to_string());
+    let Ok(_open) =
+        medulla_server_api::api::reentry::open_graphs(&state, vec![graph_name.clone()]).await
+    else {
+        return Box::new(RealClusterSource::empty());
+    };
     let (core, persistence) = {
         let s = state.read().await;
         let core = s.registry.get(&graph_name).map(|entry| entry.core.clone());

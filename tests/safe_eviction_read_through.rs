@@ -41,16 +41,12 @@ async fn attach_read_through(
     state: &test_support::SharedState,
     backend: &test_support::SharedPersistence,
 ) {
-    let factory = Arc::new(
-        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
-            backend.clone(),
-        ),
-    );
-    state
-        .write()
-        .await
-        .registry
-        .set_read_through_factory(factory);
+    test_support::install_read_through(state, backend.clone()).await;
+}
+
+/// Whether `graph` is in memory.
+async fn resident(state: &test_support::SharedState, graph: &str) -> bool {
+    state.read().await.registry.is_resident(graph)
 }
 
 fn core(
@@ -172,23 +168,23 @@ async fn selected_residents_body() {
     let version = core(&state, GRAPH).version();
 
     let response = evict(&state, 30, GRAPH, 3).await;
-    assert_eq!(evicted_count(&response), 5);
-    assert!(
-        response.error_detail.is_none(),
-        "every candidate was confirmed"
-    );
-    assert_eq!(core(&state, GRAPH).node_count(), 3);
+    assert_eq!(evicted_count(&response), 8, "the graph leaves whole");
+    assert!(response.error_detail.is_none(), "the store has every row");
+    assert!(!resident(&state, GRAPH).await);
 
     let mut after = Vec::new();
     for node in &ids {
         after.push(backend.read_node(&fname, node).await.expect("durable read"));
     }
     assert_eq!(before, after, "eviction leaves the durable rows unchanged");
-    assert_eq!(
-        core(&state, GRAPH).version(),
-        version,
-        "eviction dirties nothing"
-    );
+    assert!(props(&get(&state, 31, GRAPH, "n0").await).is_some());
+    let reopened = core(&state, GRAPH);
+    assert_eq!(reopened.node_count(), 8, "it is loaded again whole");
+    assert_eq!(reopened.version(), version, "and at the same version");
+    drop(reopened);
+    let small = evict(&state, 32, GRAPH, 8).await;
+    assert_eq!(evicted_count(&small), 0, "a graph within the cap stays");
+    assert!(small.error_detail.is_none() && resident(&state, GRAPH).await);
     close(dir, backend, state).await;
 }
 
@@ -217,7 +213,8 @@ async fn evicted_blob_reads_body() {
     for (i, node) in ids.iter().enumerate() {
         served.push(props(&get(&state, 300 + i as u64, GRAPH, node).await));
     }
-    assert_eq!(evicted_count(&evict(&state, 500, GRAPH, 1).await), 100);
+    // Memory without these rows, as while a graph is still being loaded.
+    core(&state, GRAPH).evict_resident_nodes(&ids[1..]);
     let resident = core(&state, GRAPH).node_count();
     assert_eq!(resident, 1);
 
@@ -242,7 +239,7 @@ async fn evicted_blob_reads_body() {
         }
     }
     core(&state, GRAPH).set_read_through(Arc::new(Down));
-    let refused = get(&state, 900, GRAPH, &ids[0]).await;
+    let refused = get(&state, 900, GRAPH, &ids[1]).await;
     assert_eq!(refused.error.as_deref(), Some("DURABLE_READ_UNAVAILABLE"));
     assert!(
         refused.result.is_none(),
@@ -321,6 +318,7 @@ async fn served_scope_body() {
 
     evict(&state, 30, GRAPH, 1).await;
     evict(&state, 31, OTHER, 1).await;
+    assert!(!resident(&state, GRAPH).await && !resident(&state, OTHER).await);
 
     assert_eq!(props(&get(&state, 40, GRAPH, "shared").await), one);
     assert_eq!(props(&get(&state, 41, OTHER, "shared").await), two);
@@ -356,6 +354,11 @@ impl PersistenceBackend for PresenceFault {
         Ok(())
     }
 
+    /// The version of the graph in memory, so only the presence answer decides.
+    async fn read_mutation_graph_version(&self, _graph_fname: &str) -> Result<Option<u64>, String> {
+        Ok(Some(0))
+    }
+
     fn durable_node_presence(
         &self,
         _graph_fname: &str,
@@ -377,12 +380,14 @@ fn production_eviction_retains_unconfirmed_candidates() {
 async fn unconfirmed_candidates_body() {
     // A presence probe: `n` candidates in, one confirmation each (or a fault) out.
     type PresenceFault = fn(usize) -> Result<Vec<bool>, String>;
-    let faults: [Option<PresenceFault>; 4] = [
+    let faults: [Option<PresenceFault>; 5] = [
         None,
         Some(|_| Err("injected presence fault".to_string())),
         Some(|n| Ok(vec![true; n.saturating_sub(1)])),
         Some(|n| Ok(vec![false; n])),
+        Some(|n| Ok(vec![true; n])),
     ];
+    let confirmed = faults.len() - 1;
     for (case, fault) in faults.into_iter().enumerate() {
         let persistence: Option<test_support::SharedPersistence> =
             fault.map(|f| Arc::new(PresenceFault(f)) as test_support::SharedPersistence);
@@ -396,6 +401,13 @@ async fn unconfirmed_candidates_body() {
                 None,
             )
             .expect("create the in-memory graph");
+        if let Some(backend) = &persistence {
+            registry.set_materializer(Arc::new(
+                medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
+                    backend.clone(),
+                ),
+            ));
+        }
         let state = test_support::state_with_registry(
             SECRET,
             common::current_isolation(),
@@ -411,8 +423,15 @@ async fn unconfirmed_candidates_body() {
                 test_support::json_bytes(serde_json::json!({"type": "Row", "i": i})),
             );
         }
+        assert_eq!(graph.version(), 0);
         let resident_before = graph.node_ids();
+        drop(graph);
         let response = evict(&state, base + 10, GRAPH, 1).await;
+        if case == confirmed {
+            assert_eq!(evicted_count(&response), 4);
+            assert!(!resident(&state, GRAPH).await, "a confirmed graph leaves");
+            continue;
+        }
         assert_eq!(
             evicted_count(&response),
             0,
@@ -421,15 +440,15 @@ async fn unconfirmed_candidates_body() {
         assert_eq!(
             response.error_detail.as_deref(),
             Some("EVICTION_UNCONFIRMED"),
-            "case {case}: candidates remain, the cap is not reported reached"
+            "case {case}: the graph stays, and the answer says so"
         );
-        let mut resident_after = graph.node_ids();
+        let mut resident_after = core(&state, GRAPH).node_ids();
         let mut expected = resident_before;
         resident_after.sort();
         expected.sort();
         assert_eq!(
             resident_after, expected,
-            "case {case}: every candidate stays resident"
+            "case {case}: every node stays in memory"
         );
     }
 }
@@ -505,7 +524,7 @@ async fn restarted_engine_body() {
     let committed = props(&get(&state, 400, GRAPH, target).await).expect("committed properties");
     assert_eq!(
         evicted_count(&evict(&state, 410, GRAPH, 1).await),
-        (NODE_COUNT - 1) as u64
+        NODE_COUNT as u64
     );
 
     let restarted = restart_read_through(&dir, backend, state).await;
@@ -560,10 +579,9 @@ async fn journey_body() {
 
     assert_eq!(
         evicted_count(&evict(&state, 410, GRAPH, 1).await),
-        (NODE_COUNT - 1) as u64
+        NODE_COUNT as u64
     );
-    let resident_after = core(&state, GRAPH).node_count();
-    assert_eq!(resident_after, 1, "residency after eviction");
+    assert!(!resident(&state, GRAPH).await, "residency after eviction");
 
     // Scope: the same node id in another graph is not served.
     assert!(
@@ -571,20 +589,26 @@ async fn journey_body() {
         "an evicted read never crosses graphs"
     );
 
-    // Cold reads: a sample of evicted nodes reads from the durable tier. The 5 ms p99 of this
-    // row is measured in the release profile by `benches/safe_eviction_cold_read.rs`; a latency
-    // bound does not belong in the debug test build.
+    // Reads after the eviction load the graph again, page by page; a node whose page is not
+    // loaded yet reads from the durable tier or answers `PARTIAL_MATERIALIZATION`, never "absent".
     for n in 0..SAMPLE {
         let node = format!("k{:06}", (n * 97) % NODE_COUNT);
-        let response = get(&state, 1_000 + n as u64, GRAPH, &node).await;
-        assert!(
-            props(&response).is_some(),
-            "{node} reads from the durable tier"
-        );
+        let mut response = get(&state, 1_000 + n as u64, GRAPH, &node).await;
+        let mut retry = 10_000 + n as u64 * 1_000;
+        while response
+            .refusal_text()
+            .is_some_and(|text| text.contains("PARTIAL_MATERIALIZATION"))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            retry += 1;
+            response = get(&state, retry, GRAPH, &node).await;
+        }
+        assert!(props(&response).is_some(), "{node} is read back");
     }
-    assert!(
-        core(&state, GRAPH).node_count() <= resident_after,
-        "cold reads never repopulate RAM"
+    assert_eq!(
+        core(&state, GRAPH).node_count(),
+        NODE_COUNT,
+        "the graph is in memory whole again"
     );
 
     // Restart read.

@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Changed (3.3.6): a graph is in memory whole or not at all
+
+`MEDULLA_MAX_NODES_PER_GRAPH` no longer removes single nodes of a graph from memory. A graph leaves
+memory whole, when it is idle, when room is needed or by `EvictLRU`, and only while nobody uses it
+and the store has every row. The next request opens it again.
+
+- **Before you upgrade:** a graph with more nodes than the setting now needs memory for all of them.
+  Plan for at least 2 GiB per million nodes, more with long properties or vectors. The default of the
+  setting is the number of nodes that fit in half of the reserved memory at 2,048 bytes each.
+- **What you see:** the new gauge `medulla_nodes_over_cap` counts the nodes above the setting, and the
+  server logs one warning. Add memory or divide the data over several graphs.
+- `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
+  and the answer carries the detail `EVICTION_UNCONFIRMED`.
+- A request that names a second graph opens it first. While that graph is still being opened, the
+  request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
+
+---
+
 ## Upgrade note (3.3.6): sources that need a setting
 
 ## Not in 3.3.6: a cluster
