@@ -379,8 +379,10 @@ pub fn graph_copy(data_dir: &std::path::Path, options: &GraphCopyOptions) -> sup
             store,
             COPY_ROOT,
         ));
-        medulla_server_api::api::persistence::PersistenceBackend::shutdown(&backend);
-        copied.map_err(|refusal| refusal.to_string())
+        let closed = backend.close();
+        let copied = copied.map_err(|refusal| refusal.to_string())?;
+        closed?;
+        Ok::<_, String>(copied)
     })();
     match result {
         Ok(copied) => Report::finished(

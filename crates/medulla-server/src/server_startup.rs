@@ -348,11 +348,20 @@ pub fn detect_capacity_and_log_startup(
     capacity
 }
 
-/// Flush any bounded writer work that had not yet crossed its acknowledgement
-/// barrier once the accept loop has exited.
+/// The exit code of a stop that left a store unclosed, was cut off by a second signal, or did not
+/// end by itself (MEDULLA-DURABLE-KERNEL-R006.9). No answered write is lost in any of these cases.
+pub const EXIT_UNCLEAN_STOP: i32 = 75;
+
+/// How often a stop that waits for a store says so in the log.
+#[cfg(feature = "redb")]
+const CLOSE_PROGRESS: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Commit the writer work that is not answered yet and close every store, once the accept loop has
+/// exited. It waits as long as the stores need.
 pub fn flush_durable_state(
     server: &medulla_server_api_knob_config::server_context::ServerContext,
     persistence: Persistence,
+    persist_dir: Option<&str>,
 ) {
     info!("Accept loop stopped — flushing durable state");
     match server.seal_replay_ledger() {
@@ -361,28 +370,119 @@ pub fn flush_durable_state(
             "Request replay handoff failed; the next start refuses the last accepted second: {error}"
         ),
     }
+    // Every store makes its closing commit at once, on its own thread, and only then scans its rows
+    // for the clean marker. A stop that the platform cuts off during a scan leaves closed files.
+    #[cfg(feature = "redb")]
+    let closing = persist_dir.map(|dir| begin_store_closes(std::path::Path::new(dir)));
     if let Some(p) = &persistence {
         p.shutdown();
     }
-    info!("Shutdown complete");
+    #[cfg(feature = "redb")]
+    closing.into_iter().flatten().for_each(finish_store_close);
+    #[cfg(not(feature = "redb"))]
+    let _ = persist_dir;
 }
 
-/// The shutdown watchdog's ceiling in seconds: the process exits this long
-/// after the durable flush if the runtime teardown has not finished. The
-/// served-test stop ceiling is 120 s (tests/conftest.py), so the engine
-/// leaves on its own well inside it instead of being killed and reported.
+/// One store that closes on its own thread, with its name.
+#[cfg(feature = "redb")]
+type ClosingStore = (String, std::thread::JoinHandle<()>);
+
+/// Start to close every open store except the graph shards, which the persistence backend stops.
+/// Some of these stores sit in process-wide slots that nothing drops.
+#[cfg(feature = "redb")]
+fn begin_store_closes(persist_dir: &std::path::Path) -> Vec<ClosingStore> {
+    medulla_storage::open_stores(persist_dir)
+        .into_iter()
+        .filter(|store| !store.is_graph_shard())
+        .filter_map(|store| {
+            let name = store.path().display().to_string();
+            let thread = std::thread::Builder::new()
+                .name("store-close".to_string())
+                .spawn(move || store.close());
+            match thread {
+                Ok(thread) => Some((name, thread)),
+                Err(error) => {
+                    tracing::error!(store = %name, "a store can not be closed: {error}");
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
+#[cfg(feature = "redb")]
+fn finish_store_close((name, thread): ClosingStore) {
+    let waited = medulla_kernel::bounded_join::join_reporting(
+        thread,
+        "closing the store",
+        CLOSE_PROGRESS,
+        |elapsed| {
+            info!(
+                store = %name,
+                waited_s = elapsed.as_secs(),
+                "still closing a store: its rows are read once before it is marked clean"
+            );
+        },
+    );
+    if let Err(error) = waited {
+        tracing::error!(store = %name, "a store did not close cleanly: {error}");
+    }
+}
+
+/// What a finished engine hands to the end of the process: the lock on its data directory, so
+/// that no other engine opens a store before [`finish_shutdown`] has looked at it.
+pub struct StoppedEngine {
+    pub persist_dir: Option<String>,
+    pub persist_lock: Option<medulla_core_lifecycle::persist_lock::PersistDirLock>,
+}
+
+/// The end of a stop, after the runtime and every task are gone. `Shutdown complete` and exit code
+/// 0 stand for: every store this process opened is closed. Otherwise the log names the stores and
+/// the code is [`EXIT_UNCLEAN_STOP`].
+pub fn finish_shutdown(stopped: StoppedEngine) -> i32 {
+    let code = shutdown_result(stopped.persist_dir.as_deref());
+    drop(stopped.persist_lock);
+    code
+}
+
+fn shutdown_result(persist_dir: Option<&str>) -> i32 {
+    #[cfg(feature = "redb")]
+    if let Some(dir) = persist_dir {
+        let unclosed = medulla_storage::unclosed_stores(std::path::Path::new(dir));
+        if !unclosed.is_empty() {
+            for (store, reason) in &unclosed {
+                tracing::error!(
+                    code = "STORE_NOT_CLOSED",
+                    store = %store.display(),
+                    "a store is not closed: {reason}"
+                );
+            }
+            tracing::error!(
+                "Shutdown incomplete: {} store(s) are not closed. Every answered write is on disk; the next start repairs and reads these stores",
+                unclosed.len()
+            );
+            return EXIT_UNCLEAN_STOP;
+        }
+    }
+    #[cfg(not(feature = "redb"))]
+    let _ = persist_dir;
+    info!("Shutdown complete");
+    0
+}
+
+/// How long the end of the runtime may take after the stores are closed. A task that is still in a
+/// long computation is left behind: nothing it does can reach a closed store.
+pub const RUNTIME_TEARDOWN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The shutdown watchdog's ceiling in seconds, counted from the closed stores. It is longer than
+/// [`RUNTIME_TEARDOWN`], so it fires only when even that bounded end hangs.
 const SHUTDOWN_WATCHDOG_SECS: u64 = 60;
 
-/// Spawn the shutdown watchdog. Call it right before [`flush_durable_state`]:
-/// from that point the durable state is flushed and the process has nothing
-/// left to protect. A residual handle holder or a task stuck in a long sync
-/// section can still keep the tokio runtime's teardown waiting forever — the
-/// engine logged "Shutdown complete" and never exited, and its session had to
-/// kill it. The watchdog is a plain OS thread (it must survive whatever the
-/// runtime waits on, so it can never be a task): if the process is still alive
-/// [`SHUTDOWN_WATCHDOG_SECS`] after the flush, it reports every thread it can
-/// see and exits 0. The flush already made that exit lossless; a killed
-/// session is a failed session.
+/// Spawn the shutdown watchdog. Call it right after [`flush_durable_state`]: closing the stores
+/// takes as long as it takes, and the watchdog must not cut it off. From there a holder or a task
+/// in a long sync section could still keep the process alive forever. The watchdog is a plain OS
+/// thread (it must survive whatever the runtime waits on, so it can never be a task): it reports
+/// every thread it can see and ends the process with [`EXIT_UNCLEAN_STOP`], never with success.
 pub fn spawn_shutdown_watchdog() {
     let _ = std::thread::Builder::new()
         .name("shutdown-watchdog".to_string())
@@ -394,7 +494,7 @@ pub fn spawn_shutdown_watchdog() {
             );
             #[cfg(target_os = "linux")]
             watchdog_thread_snapshot();
-            std::process::exit(0);
+            std::process::exit(EXIT_UNCLEAN_STOP);
         });
 }
 
@@ -968,8 +1068,22 @@ pub fn spawn_shutdown_signal_handler(coordinator: Arc<crate::transport::Shutdown
     medulla_observe::spawn::spawn(server_task("shutdown-signal-handler"), async move {
         if wait_for_shutdown_signal().await {
             coordinator.trigger();
+            // Not a registered job: the stop ends those, and this one must outlive them.
+            tokio::spawn(exit_on_second_signal());
         }
     });
+}
+
+/// A second signal ends the process at once. Every answered write is on disk; a store that was
+/// not closed yet is repaired and read by the next start.
+async fn exit_on_second_signal() {
+    if wait_for_shutdown_signal().await {
+        tracing::error!(
+            code = "SHUTDOWN_CUT_OFF",
+            "a second signal ends the stop before every store is closed"
+        );
+        std::process::exit(EXIT_UNCLEAN_STOP);
+    }
 }
 
 #[cfg(unix)]
@@ -2249,5 +2363,29 @@ mod sweep_lane_tests {
         .await
         .expect("the authoritative read");
         assert_eq!(core.version(), authoritative);
+    }
+}
+
+#[cfg(all(test, feature = "redb"))]
+mod stop_result_tests {
+    use super::*;
+    use medulla_server_api::api::persistence::PersistenceBackend;
+
+    /// A stop is a success only when every store is closed.
+    // spec: MEDULLA-DURABLE-KERNEL-R006.9
+    #[test]
+    fn a_store_that_is_not_closed_ends_the_stop_with_its_own_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().to_string();
+        let backend =
+            medulla_persistence::redb_backend::RedbBackend::open_with_shards(root.clone(), 64, 2)
+                .unwrap();
+        assert_eq!(shutdown_result(Some(&root)), EXIT_UNCLEAN_STOP);
+
+        let closing = begin_store_closes(dir.path());
+        assert!(!closing.is_empty(), "the side stores are open");
+        backend.shutdown();
+        closing.into_iter().for_each(finish_store_close);
+        assert_eq!(shutdown_result(Some(&root)), 0);
     }
 }

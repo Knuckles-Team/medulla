@@ -145,6 +145,10 @@ macro_rules! persistence_graph {
 
         fn shutdown(&self) {
             // Stop every shard's writer thread (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
+            // All are told first, so each closes its file at once (MEDULLA-DURABLE-KERNEL-R006.9).
+            for shard in &self.shards {
+                shard.begin_shutdown();
+            }
             for shard in &self.shards {
                 shard.shutdown();
             }

@@ -11,7 +11,7 @@
 //! overruns is reported by NAME instead of hanging its joiner. The overrunning
 //! thread is left alone rather than being detached-and-forgotten silently —
 //! there is no way to cancel an OS thread, so saying so is the honest outcome.
-use std::sync::mpsc::sync_channel;
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -35,6 +35,25 @@ pub fn join_within<T: Send + 'static>(
     join_within_using(handle, what, timeout, spawn_named_helper::<T>)
 }
 
+/// Join `handle` however long it takes, and call `report` with the time waited after each
+/// `every`. It is for a stop that must not go on before the worker has ended, where the
+/// operator can still end the process; every other caller uses [`join_within`].
+pub fn join_reporting<T: Send + 'static>(
+    handle: JoinHandle<T>,
+    what: &str,
+    every: Duration,
+    mut report: impl FnMut(Duration),
+) -> Result<T, String> {
+    let started = std::time::Instant::now();
+    join_using(handle, what, spawn_named_helper::<T>, |finished| loop {
+        match finished.recv_timeout(every) {
+            Err(RecvTimeoutError::Timeout) => report(started.elapsed()),
+            // A helper that ended without a signal has panicked; its join says so.
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    })
+}
+
 fn spawn_named_helper<T: Send + 'static>(
     body: HelperBody<T>,
 ) -> std::io::Result<JoinHandle<std::thread::Result<T>>> {
@@ -49,9 +68,25 @@ fn join_within_using<T: Send + 'static>(
     timeout: Duration,
     spawn_helper: HelperSpawner<T>,
 ) -> Result<T, String> {
+    join_using(handle, what, spawn_helper, |finished| {
+        // `{timeout:?}`, not whole seconds: a sub-second bound must not read "0s".
+        finished
+            .recv_timeout(timeout)
+            .map_err(|_| format!("{what} did not finish within {timeout:?} and is still running"))
+    })
+}
+
+/// Join `handle` on a helper thread while `wait` watches for the helper's signal. An error of
+/// `wait` leaves the worker running and is the result.
+fn join_using<T: Send + 'static>(
+    handle: JoinHandle<T>,
+    what: &str,
+    spawn_helper: HelperSpawner<T>,
+    wait: impl FnOnce(&Receiver<()>) -> Result<(), String>,
+) -> Result<T, String> {
     let (finished, waiting) = sync_channel(1);
     // The unbounded join is confined to this helper thread; the caller's
-    // deadline is the `recv_timeout` below. This IS the bounded join the
+    // deadline is the `recv_timeout` of `wait`. This IS the bounded join the
     // `JoinHandle::join` entry points callers at. Invariant
     // `helper-confined-wait`: docs/architecture/liveness_invariants.md.
     //
@@ -77,21 +112,14 @@ fn join_within_using<T: Send + 'static>(
             ));
         }
     };
-    match waiting.recv_timeout(timeout) {
-        Ok(()) => {
-            // The helper already signalled, so this join cannot block.
-            // Invariant `helper-confined-wait`: docs/architecture/liveness_invariants.md.
-            #[allow(clippy::disallowed_methods)]
-            match joiner.join() {
-                Ok(Ok(value)) => Ok(value),
-                Ok(Err(_)) => Err(format!("{what} panicked")),
-                Err(_) => Err(format!("{what}: the joining helper thread panicked")),
-            }
-        }
-        // `{timeout:?}`, not whole seconds: a sub-second bound must not read "0s".
-        Err(_) => Err(format!(
-            "{what} did not finish within {timeout:?} and is still running"
-        )),
+    wait(&waiting)?;
+    // The helper already signalled or ended, so this join cannot block.
+    // Invariant `helper-confined-wait`: docs/architecture/liveness_invariants.md.
+    #[allow(clippy::disallowed_methods)]
+    match joiner.join() {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(_)) => Err(format!("{what} panicked")),
+        Err(_) => Err(format!("{what}: the joining helper thread panicked")),
     }
 }
 
@@ -135,6 +163,30 @@ mod tests {
             .send(())
             .expect("the overrunning worker is still waiting");
         assert_eq!(exit_seen.recv_timeout(GENEROUS), Ok(true));
+    }
+
+    #[test]
+    fn a_slow_worker_is_waited_for_and_its_wait_is_reported() {
+        // The worker ends only after the third report, so the wait outlives its interval.
+        let (release, released) = sync_channel::<()>(1);
+        let worker = std::thread::spawn(move || released.recv_timeout(GENEROUS).is_ok());
+        let mut waited = Vec::new();
+
+        let outcome = join_reporting(
+            worker,
+            "slow worker",
+            Duration::from_millis(20),
+            |elapsed| {
+                waited.push(elapsed);
+                if waited.len() == 3 {
+                    let _ = release.send(());
+                }
+            },
+        );
+
+        assert_eq!(outcome, Ok(true));
+        assert!(waited.len() >= 3);
+        assert!(waited.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
