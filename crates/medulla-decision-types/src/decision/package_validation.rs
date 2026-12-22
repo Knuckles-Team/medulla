@@ -79,15 +79,6 @@ impl std::error::Error for PublicationRefusal {}
 /// Domain of the run-history digest.
 pub const RUN_HISTORY_DIGEST_DOMAIN: &[u8] = b"eg/package-run-history/v1";
 
-/// Which package content, rendered from which graph revision.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct PackageIdentity {
-    pub content_digest: Digest256,
-    pub graph_revision: u64,
-}
-
 /// One run of a package and whether it passed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,7 +207,6 @@ pub struct PublicationReceipt {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::fleet_catalog::rendered::RENDERED_SKILL_PACKAGE_SCHEMA_VERSION;
 
     fn entry(run: &str, content: &[u8], passed: bool) -> RunHistoryEntry {
         RunHistoryEntry {
@@ -229,18 +219,6 @@ mod tests {
     // spec: MEDULLA-DECISION-ENGINE-R160.1
     #[test]
     fn validation_types_round_trip() {
-        let package = RenderedSkillPackage {
-            schema_version: RENDERED_SKILL_PACKAGE_SCHEMA_VERSION,
-            uri: "skill://example".into(),
-            digest: Digest256::sha256(b"package").to_hex(),
-            ontology_refs: vec!["https://knuckles-team.github.io/ontology/core#Skill".into()],
-            graph_revision: 42,
-        };
-        let identity = PackageIdentity {
-            content_digest: Digest256::parse(&package.digest).unwrap(),
-            graph_revision: package.graph_revision,
-        };
-
         let history = vec![
             entry("run-1", b"package", true),
             entry("run-2", b"package", false),
@@ -255,7 +233,7 @@ mod tests {
         assert_ne!(digest, run_history_digest(&history[..1]).unwrap());
 
         let validation = RenderedPackageValidation {
-            rendered_digest: identity.content_digest,
+            rendered_digest: Digest256::sha256(b"package"),
             run_history_digest: digest,
             validation_passed: false,
         };
@@ -273,7 +251,6 @@ mod tests {
                 assert_eq!(rmp_serde::from_slice::<$ty>(&packed).unwrap(), $value);
             }};
         }
-        round_trip!(identity, PackageIdentity);
         round_trip!(history[0], RunHistoryEntry);
         round_trip!(receipt.validation_result, RenderedPackageValidation);
         round_trip!(receipt, PublicationReceipt);
@@ -282,9 +259,9 @@ mod tests {
         let mut wire = serde_json::to_value(&receipt).unwrap();
         wire["extra"] = serde_json::json!(true);
         assert!(serde_json::from_value::<PublicationReceipt>(wire).is_err());
-        let mut wire = serde_json::to_value(&identity).unwrap();
-        wire["content_digest"] = serde_json::json!("abc");
-        assert!(serde_json::from_value::<PackageIdentity>(wire).is_err());
+        let mut wire = serde_json::to_value(&receipt).unwrap();
+        wire["validation_result"]["rendered_digest"] = serde_json::json!("abc");
+        assert!(serde_json::from_value::<PublicationReceipt>(wire).is_err());
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R160.4
