@@ -592,6 +592,18 @@ jobs:
 
       # sqlite3 CLI for the facade `.db` round-trip test (see `gates`).
       - *medulla-gates-sqlite
+      # The lake interoperability test reads the served tables with pyiceberg, in an
+      # environment of its own: its version limits do not reach the other steps.
+      - &medulla-gates-lake-reader
+        name: Install the independent lake reader (pyiceberg)
+        if: github.job == 'gates-facade' || github.job == 'gates-crates'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/lake-reader"
+          "$RUNNER_TEMP/lake-reader/bin/python" -m pip install --quiet --disable-pip-version-check \
+            pytest==9.1.1 'pyiceberg[pyarrow]==0.12.0' pyarrow==27.0.0
+          "$RUNNER_TEMP/lake-reader/bin/python" -c 'import pytest, pyiceberg, pyarrow'
+          echo "MEDULLA_LAKE_READER_PYTHON=$RUNNER_TEMP/lake-reader/bin/python" >> "$GITHUB_ENV"
       # A restored target cache must not supply a prior run's timing evidence.
       - name: Clear previous facade build timings
         run: rm -rf target-isolated/cargo-timings
@@ -770,6 +782,7 @@ jobs:
       - *medulla-gates-cache
 
       - *medulla-gates-sqlite
+      - *medulla-gates-lake-reader
       - *medulla-gates-whisper
       # Crash-stage tests spawn children that briefly inherit sibling tests'
       # read-only redb locks. Isolate this crate's full suite, not just the
