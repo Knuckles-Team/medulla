@@ -281,7 +281,7 @@ def test_proposed_description_needs_review(served) -> None:
             {"op": "propose_description", "proposal": {**proposal, "inputs": {}}},
         )
     # Nobody governs the asset yet, so there is nobody to review.
-    with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
+    with pytest.raises(Exception, match="STEWARD_ROLE_MISSING.*assign an owner first"):
         _op(client, graph, {"op": "propose_description", "proposal": proposal})
     # The assigner assigns and proposes: the proposal row and its change request
     # are owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer reads them
