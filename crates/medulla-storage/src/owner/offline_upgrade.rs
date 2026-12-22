@@ -417,6 +417,49 @@ pub fn classify_owner_store_format(path: &Path) -> Result<OwnerStoreFormat, Stri
     read_persisted_manifest(path).map(|manifest| classify_manifest(&manifest))
 }
 
+/// Page cache of the recovery [`classify_recovered_owner_store_format`] runs.
+const RECOVERY_CACHE_BYTES: usize = 64 * 1024 * 1024;
+
+/// Why [`classify_recovered_owner_store_format`] names no format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UnreadStore {
+    /// The file opens but declares no owner manifest, or it is still empty, as a creation that
+    /// was interrupted leaves it. Its ordinary open decides.
+    Undeclared(String),
+    /// The file holds bytes that open as no store, before or after its recovery.
+    Damaged(String),
+}
+
+/// What a store file says after the recovery it needed.
+pub struct RecoveredFormat {
+    pub format: OwnerStoreFormat,
+    /// The file was not closed cleanly, and this call recovered it.
+    pub recovered: bool,
+}
+
+/// [`classify_owner_store_format`], after the recovery a store needs that was not closed cleanly.
+/// Its last commit is durable, so the recovery loses nothing and is the one its ordinary open
+/// starts with. The caller holds the lock of the data directory.
+pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFormat, UnreadStore> {
+    let recovered = match redb::ReadOnlyDatabase::open(path) {
+        Ok(_) => false,
+        Err(redb::DatabaseError::RepairAborted) => {
+            redb::Database::builder()
+                .set_cache_size(RECOVERY_CACHE_BYTES)
+                .open(path)
+                .map_err(|error| UnreadStore::Damaged(error.to_string()))?;
+            true
+        }
+        Err(error) if std::fs::metadata(path).is_ok_and(|file| file.len() == 0) => {
+            return Err(UnreadStore::Undeclared(error.to_string()))
+        }
+        Err(error) => return Err(UnreadStore::Damaged(error.to_string())),
+    };
+    classify_owner_store_format(path)
+        .map(|format| RecoveredFormat { format, recovered })
+        .map_err(UnreadStore::Undeclared)
+}
+
 fn classify_manifest(manifest: &OwnerManifest) -> OwnerStoreFormat {
     if manifest.validate_current().is_ok() {
         return OwnerStoreFormat::Current(manifest.layout);
@@ -481,8 +524,8 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
          without recovering it, which `inspect` never does: it reports the store as not \
          inspectable (`30`). `apply` recovers a private copy of such a store, upgrades the \
          store if a registered upgrade admits it, and otherwise leaves it untouched and \
-         reports `30`. The engine recovers that store at its next start and then opens it \
-         or refuses it by name.\n\n\
+         reports `30`. The engine recovers that store at its next start, before it looks for \
+         upgrades, so the same start also upgrades it.\n\n\
          The last output line of both verbs is one JSON object with the outcome, the exit \
          status and one entry per store.\n\n\
          | Store | Predecessor generation | Store file |\n|---|---|---|\n",

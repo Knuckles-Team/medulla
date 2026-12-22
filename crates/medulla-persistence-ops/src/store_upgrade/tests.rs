@@ -501,7 +501,7 @@ fn the_graph_store_open_names_the_command_for_an_upgradable_shard() {
 /// commit is durable, but the database was never closed. The bytes are
 /// captured while the database is still open and written back, into the same
 /// file, after it has been closed.
-fn leave_unclean(path: &Path) {
+pub(super) fn leave_unclean(path: &Path) {
     let database = redb::Database::open(path).unwrap();
     let write = database.begin_write().unwrap();
     write

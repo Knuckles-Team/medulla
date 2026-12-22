@@ -153,7 +153,10 @@ engine logs every step as `store migration: ...`. It counts every step in
 `medulla_store_migration_steps_total{step,outcome}`. An interrupted migration
 resumes at the next start. The engine never writes a store that is too old to migrate
 (`STORE_FORMAT_TOO_OLD`). It also never writes a store outside its lineage
-(`STORE_FORMAT_TOO_NEW`). A graph shard in either state stops startup. Each upgrade
+(`STORE_FORMAT_TOO_NEW`). A graph shard in either state stops startup. The engine
+first recovers a store that was not closed cleanly, so the same start also migrates it. A
+file that can not be recovered stops startup with `STORE_RECOVERY_FAILED` and its path. The
+engine leaves that file as it is. Each upgrade
 inspects a scratch copy of its store. That copy needs free space of about the store's
 size under the data directory. The data directory must not be under `/tmp`. Set
 `MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another private local directory.

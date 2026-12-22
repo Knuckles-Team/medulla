@@ -423,7 +423,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **Import connector packs again after the upgrade.** A connector pack stored by an earlier
   version is not visible until it is imported again: queries do not see its ontology, and
   `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
-  the stored pack.
+  the stored pack. Packs can be imported one at a time and in any order.
+- **Rows without an owner stay without one.** An earlier version stored some rows without
+  `_owner_id`: RDF rows, imported rows, and rows of a change envelope that named no owner. The
+  upgrade gives them no owner. A system identity reads and changes them, and an importer with an
+  administrator grant can import them again. For everyone else a change of such a row answers
+  "does not exist". To give another reader access, a system identity can grant a share.
+- **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
+  each store and then migrates it, in the same start. A store file that can not be recovered
+  stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier
