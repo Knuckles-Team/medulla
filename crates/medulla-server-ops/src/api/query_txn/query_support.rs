@@ -484,11 +484,7 @@ pub fn overlay_write_set(view: &mut medulla_graph_core::graph::GraphView, write_
 /// Does `ops` NAME a registered foreign source — an `Op::Foreign` (the UQL
 /// `FOREIGN "<name>"` marker) or a `Named` `Op::ForeignScan`, at the top level or nested
 /// inside an `Op::FuseRrf` branch (CONCEPT:MEDULLA-KG.query.closure-backed-source, mirroring
-/// `plan_needs_text`)? Drives whether a served path builds the caller's owner-scoped
-/// foreign-source registry at all
-/// (`medulla_server::api::query_txn::foreign_catalog::ForeignSourceCatalog::resolve_for_plan`), so a
-/// non-federated plan pays nothing. A self-describing (inline-spec)
-/// `Op::ForeignScan` resolves without a registry, so it does not need the binding.
+/// `plan_needs_text`)? A foreign read execution may be attached only to such a plan.
 #[cfg(all(feature = "query", feature = "federation"))]
 pub fn plan_needs_foreign(ops: &[medulla_query_types::wire::Op]) -> bool {
     ops.iter().any(|op| match op {
@@ -508,10 +504,9 @@ pub fn plan_needs_foreign(ops: &[medulla_query_types::wire::Op]) -> bool {
 
 /// Does `ops` hold ANY foreign op — a named one OR a self-describing (inline-spec)
 /// `Op::ForeignScan`, at the top level or nested inside an `Op::FuseRrf` branch?
-/// `plan_needs_foreign` answers the narrower question "does the plan NAME a source, so a
-/// registry binding resolves it"; this one answers "will the federation executor dial a
-/// foreign destination at all", which is when the served leg must carry the catalog's
-/// injected outbound allow even though no registry resolves the plan
+/// `plan_needs_foreign` answers the narrower question "does the plan NAME a source"; this one
+/// answers "will the federation executor dial a foreign destination at all", which is when
+/// the served leg carries the caller's registry and with it the injected outbound allow
 /// (MEDULLA-FEDERATED-QUERY-R043, MEDULLA-UNIFIED-DATA-PLANE-R038.5.3).
 #[cfg(all(feature = "query", feature = "federation"))]
 pub fn plan_has_foreign_op(ops: &[medulla_query_types::wire::Op]) -> bool {

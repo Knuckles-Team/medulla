@@ -159,21 +159,22 @@ async def _define_view(client: MedullaClient) -> Any:
     )
 
 
-def _stored(name: str) -> dict[str, Any]:
+def _stored(name: str, *, materialize: bool = False) -> dict[str, Any]:
     return {
         "name": name,
         "version": 1,
         "language": "uql",
         "text": UQL,
         "params": {},
-        "materialize": False,
+        "materialize": materialize,
         "refresh": {"kind": "on_change"},
     }
 
 
-async def _store(client: MedullaClient, name: str | None = None) -> str:
-    name = name or f"inline_{uuid.uuid4().hex}"
-    await query.send_stored_query_put(client, {"query": _stored(name)})
+async def _store(client: MedullaClient, *, materialize: bool = False) -> str:
+    name = f"inline_{uuid.uuid4().hex}"
+    stored = _stored(name, materialize=materialize)
+    await query.send_stored_query_put(client, {"query": stored})
     return name
 
 
@@ -197,6 +198,9 @@ WAYS: dict[str, Way] = {
     "uql_explain": lambda c: c.query.uql(f"EXPLAIN {UQL}"),
     "uql_profile": lambda c: c.query.uql(f"PROFILE {UQL}"),
     "transaction": _in_txn,
+    "retrieval_round": lambda c: c.graph.retrieval_round(
+        {"ops": [scan(HTTP_SOURCE)]}, corpus_revision="c1", model_revision="m1"
+    ),
     "mining": lambda c: c.mining.cluster(plan=[scan(HTTP_SOURCE)]),
     "view": _define_view,
     "stored_query": _store,
@@ -289,11 +293,20 @@ async def test_an_administrators_answer_is_never_served_to_another_caller(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("materialize", [False, True])
 async def test_a_stored_query_is_checked_again_for_the_caller_of_each_run(
-    administrator: MedullaClient, ordinary: MedullaClient, listener: Listener
+    materialize: bool,
+    administrator: MedullaClient,
+    ordinary: MedullaClient,
+    listener: Listener,
 ) -> None:
-    name = await _store(administrator)
-    assert (await _call(administrator, name))["row_count"] == len(ROWS)
+    """The author is the same agent as the later caller, who lacks the right by then."""
+    name = await _store(administrator, materialize=materialize)
+    for runs in (1, 2):
+        answer = await _call(administrator, name)
+        assert answer["row_count"] == len(ROWS)
+        assert answer["materialized"] is False
+        assert len(listener.connections) >= runs
     before = len(listener.connections)
     with pytest.raises(EngineResponseError) as refused:
         await _call(ordinary, name)
