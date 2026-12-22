@@ -1829,6 +1829,87 @@ async fn multi_group_logs_isolate_on_shared_redb() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// spec: MEDULLA-IDENTITY-R760.8
+/// A proposal that does not state whether it may write governance records enters the log as
+/// refused, and the refusal of its rows leaves the group running.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = fresh_dir("recordproposal");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let state = make_state_with_backend(&dir, backend.clone()).await;
+    let port = free_ports(1)[0];
+    let node_id: NodeId = 1;
+    let peers: BTreeMap<NodeId, BasicNode> =
+        [(node_id, BasicNode::new(format!("127.0.0.1:{port}")))].into();
+    let multi = start_multi(
+        node_id,
+        format!("127.0.0.1:{port}"),
+        backend.clone(),
+        unscoped_context(state.clone()),
+    )
+    .await
+    .expect("start multi");
+    multi.create_group(100, peers, true).await.unwrap();
+    let group = multi.group(100).await.expect("group exists");
+    wait_until(Duration::from_secs(15), || {
+        let group = group.clone();
+        async move { group.current_leader().await == Some(node_id) }
+    })
+    .await
+    .expect("the group must elect a leader");
+
+    let graph = "records";
+    let request = |node: &str, row: serde_json::Value, admits_records: Option<bool>| {
+        let mut mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
+            "raft-record-test",
+            graph,
+            node,
+            1,
+            0,
+        );
+        mutation.admits_records = admits_records;
+        RaftRequest {
+            graph_fname: medulla_kernel::persist::sanitize(graph),
+            graph_name: graph.to_string(),
+            graph_type: GraphType::Global,
+            committed_at_ms: 0,
+            mutation,
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
+                Method::AddNode {
+                    node_id: node.to_string(),
+                    properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+                },
+                "raft-test",
+            )
+            .unwrap(),
+        }
+    };
+    let record = serde_json::json!({"type": "ApprovalRule"});
+    for (node, statement) in [("unstated", None), ("refused", Some(false))] {
+        let answer = group
+            .client_write(request(node, record.clone(), statement))
+            .await
+            .expect("the group applies the entry");
+        let refusal = answer.native_error.expect("the row is refused");
+        assert!(refusal.contains("POLICY_DENIED"), "{refusal}");
+    }
+    for (node, row, statement) in [
+        ("note", serde_json::json!({"type": "Note"}), None),
+        ("record", record, Some(true)),
+    ] {
+        let answer = group
+            .client_write(request(node, row, statement))
+            .await
+            .expect("the group goes on");
+        assert_eq!(answer.native_error, None);
+    }
+    let served = state.read().await;
+    let core = served.registry.get(graph).expect("graph").core.clone();
+    assert_eq!(core.node_count(), 2);
+    assert!(core.has_node("note") && core.has_node("record"));
+}
+
 /// KG-2.205: a live two-group cluster (one node, two groups on the SHARED listener)
 /// — each group elects its own leader and commits independently, demuxed by group id
 /// over ONE TCP listener, all over ONE shared redb DB.

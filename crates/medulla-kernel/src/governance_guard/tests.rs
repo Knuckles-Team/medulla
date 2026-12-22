@@ -198,12 +198,29 @@ fn the_applier_judges_the_rows_of_a_commit_unless_it_is_admitted() {
     refuse_generic_row_write(&note, &stored(), RecordWrites::Refused).unwrap();
 }
 
+/// What decides, carries or states that a commit may write governance records, and the one
+/// call that makes a consensus log entry.
+const RECORD_WRITER_NAMES: &[&str] = &[
+    "RecordWrites::of_system(",
+    "RecordWrites::Admitted",
+    "with_record_writes(",
+    "as_record_writer(",
+    "with_admitted_records(",
+    "raft.client_write(",
+];
+
 /// Every place outside tests that decides or carries what a commit may write.
 const RECORD_WRITERS: &[(&str, &str, usize)] = &[
-    // The decision: a request, and a commit that did not come through one.
+    // The decision, by the one question `writer_is_system`: a request, and a commit that did
+    // not come through one.
     (
         "medulla-server-router/src/dispatch/request_boundary.rs",
         "RecordWrites::of_system(",
+        1,
+    ),
+    (
+        "medulla-server-router/src/dispatch/request_boundary.rs",
+        "with_record_writes(",
         1,
     ),
     (
@@ -212,20 +229,47 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     (
+        "medulla-server-mutation/src/mutation/commit_replay.rs",
+        "as_record_writer(",
+        1,
+    ),
+    (
         "medulla-server-mutation/src/mutation_batch/commit/internal.rs",
         "RecordWrites::of_system(",
         2,
     ),
-    // A committed entry that is applied again: the object log and the consensus log.
+    // The object log and the consensus log, where a committed entry is applied again. The
+    // uses in the context of an entry are its accessors and their test.
     (
         "medulla-persistence/src/object_store_backend/mod.rs",
         "RecordWrites::Admitted",
         2,
     ),
     (
+        "medulla-persistence/src/object_store_backend/mod.rs",
+        "with_record_writes(",
+        1,
+    ),
+    ("medulla-raft/src/raft/mod.rs", "raft.client_write(", 1),
+    (
+        "medulla-raft/src/raft/store/apply.rs",
+        "with_record_writes(",
+        1,
+    ),
+    (
+        "medulla-raft-xshard/src/cross_shard_txn/mod.rs",
+        "with_admitted_records(",
+        1,
+    ),
+    (
         "medulla-server-api-knob-config/src/lib.rs",
         "RecordWrites::of_system(",
         1,
+    ),
+    (
+        "medulla-server-api-knob-config/src/lib.rs",
+        "with_admitted_records(",
+        2,
     ),
     // Maintenance has no caller, and the shard hands on the mark of its batch.
     (
@@ -272,14 +316,15 @@ fn no_other_place_decides_what_a_commit_may_write() {
             continue;
         }
         let text = std::fs::read_to_string(file).unwrap();
-        for needle in ["RecordWrites::of_system(", "RecordWrites::Admitted"] {
-            let uses = text
-                .lines()
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .filter(|line| line.contains(needle))
-                .count();
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(str::split_whitespace)
+            .collect();
+        for needle in RECORD_WRITER_NAMES {
+            let uses = code.matches(needle).count();
             if uses > 0 {
-                found.push((relative.clone(), needle, uses));
+                found.push((relative.clone(), *needle, uses));
             }
         }
     }

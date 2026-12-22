@@ -25,6 +25,13 @@ impl MedullaStore {
         // Every write of the entry is made under what its proposer was admitted to write
         // (MEDULLA-IDENTITY-R760.8), on every replica alike.
         let records = req.mutation.record_writes();
+        if req.mutation.admits_records.is_none() {
+            tracing::warn!(
+                graph = %req.graph_fname,
+                batch_id = %req.mutation.batch_id,
+                "a log entry of an older release does not state whether it may write governance records; it is applied as it was committed"
+            );
+        }
         let apply = async move {
             req.validate()?;
             let server_secret = self.ctx.state.read().await.auth_secret.clone();
@@ -60,7 +67,23 @@ impl MedullaStore {
                 None => apply.await,
             }
         };
-        Box::pin(medulla_kernel::kernel::dispatch_support::with_record_writes(records, apply))
+        let apply = medulla_kernel::kernel::dispatch_support::with_record_writes(records, apply);
+        Box::pin(async move {
+            match apply.await {
+                // Every replica refuses the same rows of the same entry, so the entry is spent
+                // without an effect and the state machine goes on.
+                Err(error)
+                    if medulla_mutation_types::governance_record::is_governance_refusal(&error) =>
+                {
+                    Ok(RaftResponse {
+                        applied: true,
+                        native_error: Some(error),
+                        ..Default::default()
+                    })
+                }
+                outcome => outcome,
+            }
+        })
     }
 
     /// Phase 2 of `apply_request` (CX WB1-MEDULLA-01 CCN reduction): resolve the

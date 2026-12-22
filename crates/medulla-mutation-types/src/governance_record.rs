@@ -141,13 +141,21 @@ pub fn governance_kind_of_row(row: &Map<String, Value>) -> Option<&'static Gover
     })
 }
 
+/// The end of every governance refusal, after the node id a writer chose.
+const REFUSAL_END: &str = "' is written only by the System identity; a person or an agent \
+                           changes one through the operation that owns it";
+
 /// The refusal a governance write gets, naming the kind.
 pub fn governance_refusal(kind: &GovernanceKind, node_id: &str) -> String {
     format!(
-        "POLICY_DENIED: {} record '{node_id}' is written only by the System identity; \
-         a person or an agent changes one through the operation that owns it",
+        "POLICY_DENIED: {} record '{node_id}{REFUSAL_END}",
         kind.label
     )
+}
+
+/// Whether `error` is a governance refusal, also behind the context of its caller.
+pub fn is_governance_refusal(error: &str) -> bool {
+    error.contains("POLICY_DENIED: ") && error.ends_with(REFUSAL_END)
 }
 
 #[cfg(test)]
@@ -219,5 +227,8 @@ mod tests {
         ))
         .is_none());
         assert!(governance_kind_of_id("notes:approval-rule:1").is_none());
+        let refusal = governance_refusal(&GOVERNANCE_RECORD_KINDS[0], "approval-receipt:x");
+        assert!(is_governance_refusal(&format!("commit: {refusal}")));
+        assert!(!is_governance_refusal("POLICY_DENIED: another rule"));
     }
 }
