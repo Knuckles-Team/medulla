@@ -478,6 +478,18 @@ no prefix. An entry `auditor` therefore does not admit a person whose role `audi
 identity store: write `idm:auditor` and import the record again. A group is written `group:<id>`.
 An email address admits nobody unless it is the agent id (MEDULLA-IDENTITY-R706).
 
+From 3.3.6 on, a record and a source group name the identity that first brought them in. Only that
+identity or `System` sends them again, withdraws them or changes their access. What an earlier
+version stored names nobody yet:
+
+- A record without an access list is sent again by any ingesting identity and gets the name then.
+- A record with an access list, and every source group, is sent again by `System`. This concerns
+  connectors that do not run as `System` and that send access or group batches, as the permission
+  sync of scion-sdk 0.12.0 to 0.17.1 does. After that `System` stays the identity that sends them.
+
+A derived text or page of a document is sent by the identity that brought the document in, or by
+`System`. Source groups are written by an ingest only (MEDULLA-IDENTITY-R944).
+
 ---
 
 ## Known limitations (3.3.6): ingested rows and serializable transactions

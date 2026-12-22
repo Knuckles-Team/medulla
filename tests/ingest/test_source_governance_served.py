@@ -16,6 +16,7 @@ from conftest import register_commons_agents, request_context
 from medulla.client import EngineResponseError, MedullaClient
 
 from .test_source_stream_versions_served import (
+    STREAM,
     _batch,
     _close,
     _connector,
@@ -189,12 +190,14 @@ async def test_a_source_takes_back_the_marking_it_sent() -> None:
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R944")
-@pytest.mark.parametrize("governance", [MARKED, CLOSED], ids=["marked", "closed"])
+@pytest.mark.parametrize(
+    "governance", [None, MARKED, CLOSED], ids=["plain", "marked", "closed"]
+)
 @pytest.mark.asyncio
 async def test_only_who_brought_a_record_in_opens_it(
-    governance: dict[str, Any],
+    governance: dict[str, Any] | None,
 ) -> None:
-    """Another ingesting identity neither takes the marking off nor opens the record."""
+    """Another ingesting identity neither replaces, opens nor withdraws the record."""
     connector = _connector()
     client, graph = await _ingest_client(connector)
     word = uuid.uuid4().hex
@@ -211,6 +214,12 @@ async def test_only_who_brought_a_record_in_opens_it(
         opened = _governed(connector, 3, 2, [_record(connector, "r", OPEN)])
         with pytest.raises((EngineResponseError, AssertionError)):
             await _submit(intruder, opened, "intruder")
+        withdrawn = _governed(connector, 3, 2, [])
+        withdrawn["withdrawals"] = [
+            {"entity": {"stream": STREAM, "record_id": "r"}, "reason": "deleted"}
+        ]
+        with pytest.raises((EngineResponseError, AssertionError)):
+            await _submit(intruder, withdrawn, "withdrawal")
         assert await _documents(system) == before
         # The same identity may bring in a record of its own.
         own = _governed(connector, 3, 2, [_record(connector, "own", OPEN)])
@@ -244,8 +253,120 @@ async def test_an_ordinary_identity_sends_its_records_again(
         await _submit(source, _governed(connector, 3, 2, page), "second")
         found = await _documents(system)
         assert {"r", "new"} <= set(found)
-        assert "changed" in found["r"].values()
+        assert "changed" in (found["r"] or {}).values()
     finally:
         for each in (source, system):
+            await each.close()
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_two_connectors_may_use_the_same_record_id() -> None:
+    """A record belongs to its connector, so the id of another one is no conflict."""
+    one, two = _connector(), _connector()
+    client, graph = await _ingest_client(one)
+    other, other_graph = await _ingest_client(two)
+    word = uuid.uuid4().hex
+    agents = [f"usr:one-{word}", f"usr:two-{word}"]
+    register_commons_agents(*agents, graph=graph)
+    sources = [
+        await _connect(graph, {"agent_id": agent, "scopes": ["*"]}) for agent in agents
+    ]
+    try:
+        for page, previous in ((2, None), (3, 2)):
+            for connector, source in zip((one, two), sources, strict=True):
+                record = _record(connector, "same", CLOSED)
+                record["payload"]["name"] = f"{connector} {page}"
+                batch = _governed(connector, page, previous, [record])
+                await _submit(source, batch, f"{connector}-{page}")
+        stored = []
+        for node_id, _ in await client.nodes.list_by_label("Document", 0):
+            stored.append(await client.nodes.properties(node_id))
+        assert len(stored) == 2
+        for connector in (one, two):
+            assert any(f"{connector} 3" in (row or {}).values() for row in stored)
+    finally:
+        for source in sources:
+            await source.close()
+        await _close(other, other_graph)
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_no_ordinary_write_names_who_brought_a_record_in() -> None:
+    """The name is the right to send the record again, so only an ingest gives it."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    agent = f"usr:writer-{uuid.uuid4().hex}"
+    register_commons_agents(agent, graph=graph)
+    writer = await _connect(graph, {"agent_id": agent, "scopes": ["*"]})
+    named = {"type": "Note", "_brought_in_by": agent}
+    try:
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await writer.nodes.add("planted", named)
+        await writer.nodes.add("note", {"type": "Note"})
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await writer.nodes.add("note", named)
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await writer.nodes.compare_and_set("note", {}, {"_brought_in_by": agent})
+        assert not await client.nodes.has("planted")
+        assert "_brought_in_by" not in (await client.nodes.properties("note") or {})
+        # What a source sends under that name is not taken for it.
+        record = _record(connector, "r", CLOSED)
+        record["payload"]["_brought_in_by"] = "usr:somebody"
+        await _submit(writer, _governed(connector, 2, None, [record]), "named")
+        assert (await _documents(client))["r"]["_brought_in_by"] == agent
+    finally:
+        await writer.close()
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_nobody_puts_himself_into_a_source_group() -> None:
+    """A group opens what a source closed, so only an ingest names its members."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    group, person = f"team-{uuid.uuid4().hex}", f"usr:member-{uuid.uuid4().hex}"
+    register_commons_agents(person, graph=graph)
+    reader = await _connect(graph, {"agent_id": person, "scopes": ["*"]})
+    closed = {**CLOSED, "access_read_roles": [f"group:{group}"]}
+    planted = {"type": "SourceGroup", "group_id": group, "members": [person]}
+    try:
+        batch = _governed(connector, 2, None, [_record(connector, "r", closed)])
+        await _submit(client, batch, "closed")
+        assert "r" in await _documents(client)
+        assert "r" not in await _documents(reader)
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await reader.nodes.add("source_group:planted", planted)
+        assert "r" not in await _documents(reader)
+    finally:
+        await reader.close()
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_a_shared_record_stays_shared_when_its_source_sends_it_again() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    word = uuid.uuid4().hex
+    agent, person = f"usr:source-{word}", f"usr:reader-{word}"
+    register_commons_agents(agent, person, graph=graph)
+    source = await _connect(graph, {"agent_id": agent, "scopes": ["*"]})
+    reader = await _connect(graph, {"agent_id": person, "scopes": ["*"]})
+    record = _record(connector, "r", None)
+    try:
+        await _submit(source, _governed(connector, 2, None, [record]), "first")
+        assert "r" not in await _documents(reader)
+        [(node_id, _)] = await client.nodes.list_by_label("Document", 0)
+        await client.nodes.compare_and_set(node_id, {}, {"_shared_scope": "org"})
+        assert "r" in await _documents(reader)
+        await _submit(source, _governed(connector, 3, 2, [record]), "again")
+        assert "r" in await _documents(reader)
+    finally:
+        for each in (source, reader):
             await each.close()
         await _close(client, graph)
