@@ -551,12 +551,16 @@ pub async fn handle_unified_query(
         ));
     }
     if foreign_execution.is_some() || !foreign_executions.is_empty() {
-        // The pin a foreign read is opened under is the one explain hands out.
-        let expected =
-            match medulla_server_ops::api::query_txn::query_support::canonical_plan_digest(&plan) {
-                Ok(digest) => digest,
-                Err(error) => return Ok(Response::err(req_id, error)),
-            };
+        let bytes = match rmp_serde::to_vec_named(&plan) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return Ok(Response::err(
+                    req_id,
+                    format!("INTERNAL: plan digest serialization failed: {error}"),
+                ));
+            }
+        };
+        let expected = medulla_types_contract::contract::Digest256::sha256(&bytes);
         if foreign_execution
             .iter()
             .chain(foreign_executions.as_slice())
