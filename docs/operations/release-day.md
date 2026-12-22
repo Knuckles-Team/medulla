@@ -62,7 +62,11 @@ Run the smoke test in the cluster with exactly these files: the x86_64 wheel fro
 skopeo copy --all --preserve-digests "oci-archive:set/medulla-server.oci.tar" "docker://<private registry>/medulla-server:$VERSION-rc.1"
 ```
 
-The digest of the running image must be a digest from `candidate.json`. The smoke test writes `smoke.json`. The Windows wheel, the arm64 wheel and the arm64 image were started, killed and started again by their build jobs. `candidate.json` holds these proofs.
+The digest of the running image must be a digest from `candidate.json`. The smoke test writes `smoke.json`. The Windows wheel, the arm64 wheel and the arm64 image were started, killed and started again by their build jobs. `candidate.json` holds these proofs. Each of these jobs also runs `scripts/release_client_signing.py` with the installed wheel: the client must sign the same bytes as the 3.3.5 client. Run it once more with the x86_64 wheel from `set`, from a folder outside the repository:
+
+```bash
+python -I <repository>/scripts/release_client_signing.py
+```
 
 ## 5. Record the result
 

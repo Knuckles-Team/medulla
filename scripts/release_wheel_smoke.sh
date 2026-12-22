@@ -19,6 +19,8 @@ fi
 wheel="$(ls "$PWD"/dist/medulla-*.whl)"
 roundtrip="$PWD/scripts/release_server_roundtrip.py"
 if command -v cygpath >/dev/null 2>&1; then roundtrip="$(cygpath -w "$roundtrip")"; fi
+signing="$PWD/scripts/release_client_signing.py"
+if command -v cygpath >/dev/null 2>&1; then signing="$(cygpath -w "$signing")"; fi
 cd "${RUNNER_TEMP:-/tmp}"
 python - <<'PY'
 import importlib.metadata as metadata
@@ -32,6 +34,10 @@ assert not any(
 PY
 python -c "import medulla.numeric as n; values=[1.,2.,3.,4.]; assert n.sum(values)==10.0 and n.mean(values)==2.5, (n.sum(values), n.mean(values)); print('numeric kernel OK:', n.__file__, '| sum=', n.sum(values), 'mean=', n.mean(values), 'std=', n.std(values))"
 python -c "import medulla.engine as e; print('engine kernel OK:', e.__file__, '| __engine__=', getattr(e, '__engine__', None))"
+# (2b) The wheel's own codec signs each request body in the form of the last release
+#      (MEDULLA-CONTRACT-R081.6). A codec that keeps the caller's key order passes every
+#      test with sorted values and is refused by the engine for all others.
+python -I "$signing"
 # (3) The packaged server runs and reports the wheel's own version. The server binary
 #     prints the Cargo (semver) spelling of the version and the package metadata the
 #     PEP 440 spelling: a dev stamp reads `3.4.0-dev17` and `3.4.0.dev17` — one version,
