@@ -787,7 +787,7 @@ async fn prepare_extension_batch(
                 ),
                 None => None,
             };
-            let marked = facts::leave_out_marked(&ctx.core, &mut decoded, chunk.as_ref());
+            let marked = facts::leave_out_marked(&ctx.core, &mut decoded, chunk.as_ref())?;
             let nothing_left = marked > 0 && decoded.batch.facts.is_empty();
             let held = read_held_claims(
                 persistence.as_ref(),

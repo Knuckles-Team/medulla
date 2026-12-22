@@ -28,10 +28,11 @@ from medulla.generated.connector_pack import (
 from .test_source_governance_served import _documents, _governed, _record
 from .test_source_stream_versions_served import _connector, _declaration, _submit
 
-LOCAL_OWNER = "anonymous-local-owner"
+# The agent id of the local owner, which a host without sign-in lists as a reader.
+LOCAL_OWNER = "anonymous"
 
 
-async def _bring_in_the_pack(client: MedullaClient, connector: str) -> None:
+async def bring_in_the_pack(client: MedullaClient, connector: str) -> None:
     async def send(op: str, key: str, fields: dict) -> dict:
         request = {"context": _context(key, "local"), **fields}
         return await client._send(
@@ -99,7 +100,7 @@ async def test_the_local_owner_reads_the_records_listed_for_it(tmp_path) -> None
     with uds_server(tmp_path) as path:
         client = await MedullaClient.connect(auth_mode="none", socket_path=path)
         try:
-            await _bring_in_the_pack(client, connector)
+            await bring_in_the_pack(client, connector)
             await _submit(client, _governed(connector, 2, None, records), "records")
             assert set(await _documents(client)) == set(lists)
         finally:

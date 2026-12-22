@@ -10,7 +10,7 @@
 //! classes and properties one text unit needs; it reads no row and writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_labelled_write_set;
+use super::repository_index::commit_labelled_write_set_if;
 use super::*;
 
 #[cfg(all(feature = "blob", feature = "decide"))]
@@ -190,11 +190,8 @@ async fn enrich(
             )
         }
     };
-    if medulla_graph_core::row_markings::is_marked(ctx.core, &doc_id) {
-        return Response::err(
-            req_id,
-            "ENRICHMENT_UNAVAILABLE: a document with markings is not enriched",
-        );
+    if let Err(refusal) = may_be_enriched(ctx.core, &doc_id) {
+        return Response::err(req_id, refusal);
     }
     let document = match web::held_document(&request, &properties) {
         Ok(document) => document,
@@ -486,6 +483,26 @@ async fn resolve_alignment_mapping(
     Err("ENRICHMENT_UNAVAILABLE: alignment mappings require the redb feature".to_string())
 }
 
+/// Refuse the enrichment of a document that is gone or asks for a marking of its reader: what is
+/// derived from it would state its content without the marking (MEDULLA-IDENTITY-R944).
+#[cfg(all(feature = "query", feature = "modality-serving"))]
+fn may_be_enriched(
+    core: &medulla_graph_core::graph::GraphCore,
+    document_id: &str,
+) -> Result<(), String> {
+    let refused = |reason: String| Err(format!("ENRICHMENT_UNAVAILABLE: {reason}"));
+    match core.get_node_properties_checked(document_id) {
+        Ok(None) => return Err(format!("DOCUMENT_NOT_FOUND: no Document '{document_id}'")),
+        Err(error) => return refused(error.to_string()),
+        Ok(Some(_)) => {}
+    }
+    match medulla_graph_core::row_markings::is_marked(core, document_id) {
+        Ok(false) => Ok(()),
+        Ok(true) => refused("a document with markings is not enriched".to_string()),
+        Err(error) => refused(error.to_string()),
+    }
+}
+
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn commit(
     ctx: GraphOpRouting<'_>,
@@ -498,8 +515,18 @@ async fn commit(
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let committed =
-        commit_labelled_write_set(ctx, write_set, labels, placement_epoch, fencing_token).await;
+    // The embedding takes long: a marking that came meanwhile has removed the earlier chunks.
+    let document_id = receipt.document_id.clone();
+    let ready = || may_be_enriched(ctx.core, &document_id);
+    let committed = commit_labelled_write_set_if(
+        ctx,
+        write_set,
+        labels,
+        placement_epoch,
+        fencing_token,
+        ready,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => {
