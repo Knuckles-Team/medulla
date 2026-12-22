@@ -4148,18 +4148,18 @@ mod tests {
         }
 
         #[test]
-        fn kg_admin_scope_mints_an_administrator_of_this_tenant_only() {
-            // MEDULLA-UNIFIED-DATA-PLANE-R039: only an administrator reads the tables the
-            // engine makes from time series. `*` stays reserved for the engine's own work.
-            let server = medulla_server_api_knob_config::server_context::ServerContext::fixture();
-            let mint = |tenant, scope| {
-                let claims = verified("agent:admin", Some(tenant), &[scope]);
-                crate::auth::mint_iceberg_carrier(&server, Some(&claims))
-            };
-            assert!(mint("tenant-shared", "kg:admin").unwrap().is_admin());
-            assert!(!mint("tenant-shared", "kg:read").unwrap().is_admin());
-            assert!(mint("tenant-other", "kg:admin").is_none());
-            assert!(mint("tenant-shared", "*").is_none());
+        fn kg_admin_scope_alone_does_not_mint_an_iceberg_carrier() {
+            // `kg:admin`/`*` are reserved for this deployment's OWN
+            // internally-minted identities; an externally-issued Iceberg
+            // bearer claiming `kg:admin` is an unrecognized token for THIS
+            // projection, not a shortcut to admin authority — granting that
+            // would be a NEW privilege NE-048 never intended to add.
+            let claims = verified("agent:wouldbeadmin", Some("tenant-shared"), &["kg:admin"]);
+            assert!(crate::auth::mint_iceberg_carrier(
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                Some(&claims)
+            )
+            .is_none());
         }
     }
 }
