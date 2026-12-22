@@ -33,7 +33,6 @@ PLACES: dict[str, str] = {
     "crates/medulla-h-decide/src/decide/skill_telemetry.rs": CLOSED,
     "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/"
     "submit_changeset.rs": CLOSED,
-    "crates/medulla-h-query-read/src/query/freshness_feed.rs": "with the markings held",
     "crates/medulla-epistemic/src/redact.rs": "nodes of a narrowed view",
     "crates/medulla-pyengine/src/authority.rs": "a marked row is withheld",
 }

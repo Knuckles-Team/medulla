@@ -165,7 +165,7 @@ impl RowWriter<'_> {
             return Ok(());
         }
         if matches!(method, Method::ClearGraph) {
-            return self.refuse_marked_clear(reader);
+            return self.refuse_marked_removal(reader);
         }
         let withheld = |id: &str| -> Result<bool, String> {
             Ok(core
@@ -417,7 +417,7 @@ impl RowWriter<'_> {
     /// Refuse the removal of the whole content of a graph that holds a row whose markings the
     /// writer lacks (MEDULLA-IDENTITY-R944). It holds for every writer. The refusal tells neither
     /// the rows nor their number.
-    fn refuse_marked_clear(&self, reader: &RowReader<'_>) -> Result<(), String> {
+    fn refuse_marked_removal(&self, reader: &RowReader<'_>) -> Result<(), String> {
         let rows = reader.core as &dyn StoredNodeRows;
         for id in reader.core.node_ids() {
             if rows
@@ -426,12 +426,22 @@ impl RowWriter<'_> {
             {
                 return Err(
                     "ACCESS_DENIED: the graph holds rows whose markings the writer does \
-                            not hold, so it is not cleared"
+                            not hold, so it is neither cleared nor deleted"
                         .to_string(),
                 );
             }
         }
         Ok(())
+    }
+
+    /// Admit the deletion of the graph `core`. Only `System` and an administrator delete a graph
+    /// that holds a row whose marking they lack, so that a graph nobody can read any more can
+    /// still be removed (MEDULLA-IDENTITY-R944).
+    pub fn admit_delete(&self, core: &GraphCore) -> Result<(), String> {
+        if self.privileged() {
+            return Ok(());
+        }
+        self.refuse_marked_removal(&RowReader::new(self, core))
     }
 
     /// Admit the removal of the whole content of `graph`. A writer who is neither its owner nor an
@@ -443,7 +453,7 @@ impl RowWriter<'_> {
         graph: &str,
         graph_owner: Option<&str>,
     ) -> Result<(), String> {
-        self.refuse_marked_clear(&RowReader::new(self, core))?;
+        self.refuse_marked_removal(&RowReader::new(self, core))?;
         if graph_owner == Some(self.agent) || self.privileged() {
             return Ok(());
         }
@@ -1973,8 +1983,25 @@ mod tests {
             let refused = refused.unwrap_err();
             assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
             assert!(!refused.contains("marked'") && !refused.contains("secret"));
+            assert_eq!(writer.admit_delete(&core), Err(refused));
         }
         assert_eq!(judge(&holder), [Ok(()), Ok(())]);
+        assert_eq!(holder.admit_delete(&core), Ok(()));
+        let mut layer = IsolationLayer::new();
+        layer.register_agent(AgentIdentity {
+            agent_id: "root".into(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let root = RowWriter {
+            isolation: &layer,
+            agent: "root",
+            tenant: "t",
+            scopes: &[],
+        };
+        assert!(root.admit_clear(&core, "g", None).is_err());
+        assert_eq!(root.admit_delete(&core), Ok(()));
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

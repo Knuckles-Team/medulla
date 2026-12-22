@@ -4,21 +4,22 @@
 //! (MEDULLA-FEDERATED-QUERY-R708.12).
 //!
 //! One immutable version is one node of label `StoredQuery` (`stored_query:<name>:<version>`).
-//! A head node (`stored_query_head:<name>`) names the author and the highest published
-//! version. Retiring a name writes a tombstone (`retired`) on its head node: the versions stay,
-//! the name stops being served and is never published again. A materialized result is one
-//! `StoredQueryResult` node per (version, binding)
-//! (`stored_query_result:<name>:<version>:<args digest>`). Put and Call run over the staged
-//! graph of the query gateway, so a record and its refreshed result commit together or not at
-//! all. UQL stored queries run through `handle_uql`, the one served UQL path, so typed
-//! parameter binding and the dependency-keyed result cache are the ones every UQL read uses.
-//! SQL stored queries run through `handle_sql` and SPARQL stored queries through the served
-//! SPARQL handler (R708.10); each `$name` becomes one typed, escaped literal
+//! A head node (`stored_query_head:<name>`) names the author and the highest published version.
+//! Retiring a name writes a tombstone (`retired`) on its head node: the versions stay, the name
+//! stops being served and is never published again. A materialized result is one
+//! `StoredQueryResult` node per (version, caller, binding)
+//! (`stored_query_result:<name>:<version>:<reader digest>:<args digest>`): its rows are the
+//! ones that caller could read, so nobody else is answered from it or sees the node. Put and
+//! Call run over the staged graph of the query gateway, so a record and its refreshed result
+//! commit together or not at all. UQL stored queries run through `handle_uql`, the one served
+//! UQL path, so typed parameter binding and the dependency-keyed result cache are the ones
+//! every UQL read uses. SQL stored queries run through `handle_sql` and SPARQL stored queries
+//! through the served SPARQL handler (R708.10); each `$name` becomes one typed, escaped literal
 //! (`StoredQuery::render`), and a put refuses text that is not a parse-clean read.
 
 use std::collections::BTreeMap;
 
-use medulla_identity_core_types_relations::segment::UnitPrincipal;
+use medulla_identity_core_types_relations::segment::{ShareScope, UnitPrincipal};
 use medulla_query_types::wire::{UqlParam, UqlResult, UqlRow};
 use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_source_types::stored_query::{
@@ -45,6 +46,8 @@ const REFERENCES_PROPERTY: &str = "references";
 /// The head-node property that holds the tombstone of a retired name
 /// (MEDULLA-FEDERATED-QUERY-R708.12).
 const RETIRED_PROPERTY: &str = "retired";
+/// The property of a kept result that holds the moment from which it is not served.
+const KEPT_UNTIL_PROPERTY: &str = "kept_until_ms";
 
 fn query_node(name: &str, version: u32) -> String {
     format!("stored_query:{name}:{version}")
@@ -59,6 +62,45 @@ fn head_node(name: &str) -> String {
 
 fn result_node(name: &str, version: u32, digest: &str) -> String {
     format!("stored_query_result:{name}:{version}:{digest}")
+}
+
+/// The digest one caller keeps the result of one binding under: the one key of everything kept
+/// for a reader (MEDULLA-IDENTITY-R943), and the tenants it reaches, which are rows of the graph.
+/// A result outlives the graph version it was made at, so a call after one of them changed runs
+/// again.
+fn result_digest(ctx: &QueryHandlerCtx<'_>, bound: &BTreeMap<String, Value>) -> String {
+    #[cfg(feature = "security")]
+    let reader = ctx.read_authority.map_or_else(
+        || ctx.rls.read_key(ctx.caller),
+        GraphReadAuthority::view_cache_key,
+    );
+    #[cfg(not(feature = "security"))]
+    let reader = ctx.caller;
+    let reach = ctx.read_authority.map_or_else(String::new, |authority| {
+        let mut reach = authority.tenant_reach_scopes();
+        reach.sort_unstable();
+        reach.join("\u{1f}")
+    });
+    let reader = BTreeMap::from([
+        ("reader".to_string(), json!(reader)),
+        ("reach".to_string(), json!(reach)),
+    ]);
+    format!("{}:{}", args_digest(&reader), args_digest(bound))
+}
+
+/// When a record the caller reads now closes (`GraphView::kept_until_ms`). A result made from it
+/// is served no longer.
+fn closes_at_ms(ctx: &QueryHandlerCtx<'_>) -> Option<u64> {
+    let (view, _) = sql_read_snapshot(
+        ctx.core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
+    );
+    view.kept_until_ms
 }
 
 fn internal(error: impl std::fmt::Display) -> StoredQueryRefusal {
@@ -133,15 +175,22 @@ fn write_node(core: &GraphCore, node: String, props: &Value) -> Result<(), Store
     Ok(())
 }
 
-/// `props` with the row tags of a stored-query node: its author as owner, the author's tenant
-/// and the org scope. A stored-query node is engine-written, so no write path stamps it; the
-/// row rules would otherwise hide every one from each reader but `System`. Who may call a
-/// version is decided by its share scope (`callable_by_reader`), a stricter gate than the row
-/// tags, and the tenant stamp keeps another tenant out of the node at the row layer.
-fn tagged(mut props: Value, owner: &str, tenant: &str) -> Value {
+/// The row scopes of a stored-query node: its owner only, or every reader of the graph in the
+/// owner's tenant.
+const OWNER_ROWS: &str = "private";
+const TENANT_ROWS: &str = "org";
+
+/// `props` with the row tags of a stored-query node: its owner, the owner's tenant and the row
+/// scope, so the node is read as a graph row by the same readers as through its methods. A query
+/// version follows its share scope and a head is shared when one of its versions is. A
+/// stored-query node is engine-written, so no write path stamps it; the row rules would
+/// otherwise hide every one from each reader but `System`, which is what a kept result wants:
+/// it is a copy of rows, so it is served only through a call, under the rights of that call.
+fn tagged(mut props: Value, owner: &str, tenant: &str, shared: bool) -> Value {
+    let scope = if shared { TENANT_ROWS } else { OWNER_ROWS };
     if let Some(object) = props.as_object_mut() {
         object.insert("_owner_id".into(), json!(owner));
-        object.insert("_shared_scope".into(), json!("org"));
+        object.insert("_shared_scope".into(), json!(scope));
         object.insert(
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
             json!(tenant),
@@ -155,6 +204,8 @@ fn tagged(mut props: Value, owner: &str, tenant: &str) -> Value {
 struct Head {
     author: String,
     latest: u32,
+    /// Whether a version of the name was published with a wider scope than its author.
+    shared: bool,
     retired: Option<StoredQueryTombstone>,
 }
 
@@ -163,6 +214,7 @@ fn load_head(core: &GraphCore, name: &str) -> Option<Head> {
     Some(Head {
         author: props.get("author")?.as_str()?.to_string(),
         latest: u32::try_from(props.get("latest")?.as_u64()?).ok()?,
+        shared: props.get("_shared_scope").and_then(Value::as_str) == Some(TENANT_ROWS),
         retired: props
             .get(RETIRED_PROPERTY)
             .and_then(|tombstone| serde_json::from_value(tombstone.clone()).ok()),
@@ -189,8 +241,18 @@ fn load_query(core: &GraphCore, name: &str, version: u32) -> Option<Stored> {
     })
 }
 
-fn load_result(core: &GraphCore, name: &str, version: u32, digest: &str) -> Option<StoredResult> {
+/// The kept result under `digest`, when it may still be served at `now`.
+fn load_result(
+    core: &GraphCore,
+    (name, version): (&str, u32),
+    digest: &str,
+    now: u64,
+) -> Option<StoredResult> {
     let props = props_of(core, &result_node(name, version, digest))?;
+    let until = props.get(KEPT_UNTIL_PROPERTY).and_then(Value::as_u64);
+    if until.is_some_and(|until| until <= now) {
+        return None;
+    }
     serde_json::from_value(props.get("result")?.clone()).ok()
 }
 
@@ -422,6 +484,8 @@ pub(crate) fn handle_stored_put(
     }
     query.author = ctx.caller.to_string();
     let references = query_references(&query);
+    let shared = query.share != ShareScope::Private;
+    let name_shared = shared || head.as_ref().is_some_and(|head| head.shared);
     let latest = head.map_or(0, |head| head.latest).max(query.version);
     let props = json!({
         "type": QUERY_LABEL,
@@ -437,7 +501,7 @@ pub(crate) fn handle_stored_put(
     write_node(
         ctx.core,
         query_node(&query.name, query.version),
-        &tagged(props, ctx.caller, &tenant),
+        &tagged(props, ctx.caller, &tenant, shared),
     )?;
     let head = json!({
         "type": HEAD_LABEL,
@@ -448,7 +512,7 @@ pub(crate) fn handle_stored_put(
     write_node(
         ctx.core,
         head_node(&query.name),
-        &tagged(head, ctx.caller, &tenant),
+        &tagged(head, ctx.caller, &tenant, name_shared),
     )?;
     let warnings = lint_version(ctx, &references);
     Ok(StoredQueryReceipt { query, warnings })
@@ -671,7 +735,7 @@ pub(crate) fn handle_stored_retire(
     write_node(
         ctx.core,
         head_node(name),
-        &tagged(props, ctx.caller, &tenant),
+        &tagged(props, ctx.caller, &tenant, head.shared),
     )?;
     Ok(StoredQueryRetired {
         name: name.to_string(),
@@ -872,8 +936,8 @@ pub(crate) async fn handle_stored_call(
     let now = now_ms();
     // The lint runs before each run; it warns and never stops the run.
     let warnings = lint_version(ctx, &recorded_references(ctx.core, name, version));
-    // The rows of a source written out in full are answered and not kept: a kept result is a
-    // node the whole tenant can read.
+    // The rows of a source written out in full are answered and not kept, so none stay behind
+    // for a caller who loses the right.
     if !query.materialize || written {
         let (columns, rows, generation) =
             run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
@@ -891,10 +955,15 @@ pub(crate) async fn handle_stored_call(
             warnings,
         });
     }
-    let digest = args_digest(&bound);
-    let prior = load_result(ctx.core, name, version, &digest);
+    let digest = result_digest(ctx, &bound);
+    let prior = load_result(ctx.core, (name, version), &digest, now);
+    let mut closes = None;
     let outcome = if needs_run(query.refresh, prior.as_ref(), now) {
-        Some(run_stored(ctx, query, &bound).await.map_err(run_refusal)?)
+        let before = closes_at_ms(ctx);
+        let outcome = run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
+        // The run read the graph between these two looks at it.
+        closes = [before, closes_at_ms(ctx)].into_iter().flatten().min();
+        Some(outcome)
     } else {
         None
     };
@@ -910,13 +979,10 @@ pub(crate) async fn handle_stored_call(
             "version": version,
             "args_digest": digest,
             "result": serde_json::to_value(&result).map_err(internal)?,
+            (KEPT_UNTIL_PROPERTY): closes,
+            (medulla_types::tenant_identity::NODE_TENANT_PROPERTY): reader_of(ctx).tenant,
         });
-        let tenant = reader_of(ctx).tenant;
-        write_node(
-            ctx.core,
-            result_node(name, version, &digest),
-            &tagged(props, ctx.caller, &tenant),
-        )?;
+        write_node(ctx.core, result_node(name, version, &digest), &props)?;
     }
     Ok(StoredCall {
         name: name.to_string(),
@@ -1031,5 +1097,35 @@ pub(crate) async fn handle_call_stored_statement(
     match ResultPayload::of::<results::Uql>(body) {
         Ok(payload) => Response::ok(ctx.req_id, payload),
         Err(error) => Response::err(ctx.req_id, error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R708.5
+    #[test]
+    fn a_kept_result_is_served_until_a_record_it_was_made_from_closes() {
+        let result = StoredResult {
+            columns: vec!["id".into()],
+            rows: json!([{"id": "a"}]),
+            row_count: 1,
+            input_generation: 1,
+            refreshed_at_ms: 10,
+            warnings: Vec::new(),
+        };
+        let kept = |until: Value, now: u64| {
+            let core = GraphCore::new();
+            let props = json!({
+                "result": serde_json::to_value(&result).unwrap(),
+                (KEPT_UNTIL_PROPERTY): until,
+            });
+            write_node(&core, result_node("q", 1, "digest"), &props).unwrap();
+            load_result(&core, ("q", 1), "digest", now).is_some()
+        };
+        assert!(kept(Value::Null, u64::MAX));
+        assert!(kept(json!(100), 99));
+        assert!(!kept(json!(100), 100));
     }
 }

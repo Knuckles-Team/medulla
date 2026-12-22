@@ -147,6 +147,7 @@ KEYED = {
     ),
     "crates/medulla-h-sparql/src/rdf/sparql.rs": "view_cache_key",
     "crates/medulla-h-query/src/query/catalog_glossary.rs": "view_cache_key",
+    "crates/medulla-h-query/src/query/stored_query.rs": "view_cache_key",
     "crates/medulla-sql/src/sql/exec.rs": "view.owned_name(caller)",
     "crates/medulla-cypher/src/cypher/gds.rs": "view.owned_name(name)",
 }

@@ -192,6 +192,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   names the marking that is missing. Markings a source sends are taken as they are.
 - **A clear of a graph** (`ClearGraph`, a SPARQL `CLEAR`) is refused while the graph holds a row
   whose markings the request does not hold, for its owner, administrators and `System` too.
+  `DeleteGraph` is refused the same way, except for `System` and administrators.
 - **To take a marking off a row:** a source sends the record again without the marking; the
   identity that brought the record in, or `System`, does that. Any other marking goes when
   somebody who may delete the row deletes it and writes it again.
@@ -264,6 +265,16 @@ unless its caller holds `federation:admin`, the right that registers a source. T
 applies to what was stored before the upgrade. The way out: an administrator registers the
 source, and the query reads it by its name. Queries that name registered sources do not
 change (MEDULLA-UNIFIED-DATA-PLANE-R942).
+
+---
+
+## Upgrade note (3.3.6): a stored query keeps its result for the caller who ran it
+
+The kept result of a stored query answers only the caller who ran it, and only through a call.
+Results kept by an earlier version are not used any more and stay in the graph; they are
+derived data. The engine's system identity removes them, per graph, with the Cypher write
+`MATCH (n) WHERE n.type = 'StoredQueryResult' DETACH DELETE n`; the next call of a stored
+query computes its result again (MEDULLA-FEDERATED-QUERY-R708.5).
 
 ---
 
