@@ -117,16 +117,16 @@ The spec itself lands first as PR 1.
   - Outcome: No slice must be refused after the commit decision.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
-  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_refused_slice_refuses_the_transaction_at_prepare -q`.
+  - Accept: `cargo test -p medulla-server-cluster-tests a_refused_slice_refuses_the_transaction_at_prepare`.
 - [ ] T062 [US1] MEDULLA-CLUSTER-R013.2 Judge a first write before its graph is created.
   - Files: `crates/medulla-raft/src/raft/store/native.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
   - Outcome: A refused write must not add a graph on any replica.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
-  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_refused_first_write_leaves_no_graph_on_any_replica -q`.
+  - Accept: `cargo test -p medulla-server-cluster-tests a_refused_first_write_leaves_no_graph_on_any_replica`.
 - [ ] T063 [US1] MEDULLA-CLUSTER-R013.3 Hand the verdict on the writer to each task.
   - Files: `crates/medulla-server-graph/src/dispatch/change_envelope/multi_graph.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
   - Outcome: Each task must use the verdict of its request.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
-  - Accept: `pytest crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs::a_multi_graph_change_keeps_the_verdict_on_its_writer -q`.
+  - Accept: `cargo test -p medulla-server-cluster-tests a_multi_graph_change_keeps_the_verdict_on_its_writer`.

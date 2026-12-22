@@ -1270,3 +1270,99 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Security: the value is a closed word; no argument and no result text enters the chain.
   - Out of scope: the builder of the evidence in arbora.
   - Accept: `cargo test -p medulla-store-apply --locked operation_audit`.
+- [ ] T3166 [US1] MEDULLA-DURABLE-KERNEL-R885.3 Remove the internal record of the former commit.
+  - Files: `crates/medulla-server-api-knob-config/src/request_replay.rs`, new: `tests/test_replay_file_bounded_served.py`.
+  - Outcome: The test must simulate one day, stop the server hard and measure the size and the opening time.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_replay_file_bounded_served.py::test_a_day_of_requests_keeps_the_replay_file_small -q`.
+- [ ] T3167 [US1] MEDULLA-DURABLE-KERNEL-R901 Hand a sealed media record on without opening it.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_load.rs`, new: `tests/test_media_graph_restart_served.py`.
+  - Outcome: The test must restart a server without a data key and open a graph written by an earlier release.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7, first items.
+  - Accept: `pytest tests/test_media_graph_restart_served.py::test_a_graph_with_a_media_record_opens_after_a_restart -q`.
+- [ ] T3168 [US1] MEDULLA-DURABLE-KERNEL-R902 Store each vector in a row of its own and convert older stores.
+  - Files: `crates/medulla-store/src/redb_store/store_read.rs`, `crates/medulla-storage-schema/src/lib.rs`, `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, new: `tests/test_vector_rows_served.py`.
+  - Outcome: The test must measure the written bytes for each vector at two graph sizes.
+  - Refusal triggers: STORE_FORMAT_TOO_NEW.
+  - Release: 3.3.7, near the top.
+  - Accept: `pytest tests/test_vector_rows_served.py::test_a_large_vector_graph_is_written_searched_backed_up_and_reopened -q`.
+- [ ] T3169 [US1] MEDULLA-DURABLE-KERNEL-R903 Carry every owner store in a bundle.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, new: `tests/test_online_backup_complete_served.py`.
+  - Outcome: The test must write one record of each kind, back up while serving, restore and compare the counts.
+  - Refusal triggers: BACKUP_INCOMPLETE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_online_backup_complete_served.py::test_every_kind_of_record_survives_backup_and_restore -q`.
+- [ ] T3170 [US1] MEDULLA-DURABLE-KERNEL-R904 Copy from snapshots beside the served requests.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, new: `tests/test_backup_under_load_served.py`.
+  - Outcome: The test must use a store of at least 4 GB; a small store does not show the effect.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_backup_under_load_served.py::test_reads_writes_and_readiness_go_on_during_a_large_backup -q`.
+- [ ] T3171 [US1] MEDULLA-DURABLE-KERNEL-R905 Answer startup checks before the stores are open.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_startup_answer_during_upgrade.py`.
+  - Outcome: The test must hold an upgrade longer than the liveness limit.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_startup_answer_during_upgrade.py::test_a_long_upgrade_is_not_ended_and_names_its_store -q`.
+- [ ] T3172 [US1] MEDULLA-DURABLE-KERNEL-R906 Store answers outside the receipt.
+  - Files: `crates/medulla-protocol-types/src/mutation_batch/model/records.rs`, `crates/medulla-storage-recovery/src/codec.rs`, new: `tests/test_receipt_size_served.py`.
+  - Outcome: The test must compare the receipt size of a small and a large answer.
+  - Refusal triggers: REPLAY_ANSWER_NOT_KEPT.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_receipt_size_served.py::test_a_large_answer_leaves_a_small_receipt_and_replays -q`.
+- [ ] T3173 [US1] MEDULLA-DURABLE-KERNEL-R907 Mark an unreadable receipt in place of refusing the store.
+  - Files: `crates/medulla-storage/src/recovery/validate.rs`, `crates/medulla-storage-recovery/src/codec.rs`, new: `tests/test_unreadable_receipt_served.py`.
+  - Outcome: The test must damage one stored receipt and then write to the graph.
+  - Refusal triggers: RECEIPT_UNREADABLE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_unreadable_receipt_served.py::test_a_damaged_receipt_leaves_the_graph_open -q`.
+- [ ] T3174 [US1] MEDULLA-DURABLE-KERNEL-R908 Limit the conflict check of a submit to its own rows.
+  - Files: `crates/medulla-jobs/src/store.rs`, new: `tests/test_job_submit_under_load_served.py`.
+  - Outcome: The test must count zero conflict answers.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_job_submit_under_load_served.py::test_four_hundred_submits_beside_running_workers -q`.
+- [ ] T3175 [US1] MEDULLA-DURABLE-KERNEL-R909 Take the method catalog out of the identity of a request.
+  - Files: `crates/medulla-protocol-types/src/protocol/method/mod.rs`, new: `tests/test_idempotent_repeat_after_upgrade.py`.
+  - Outcome: The test must write with one method catalog and repeat with another.
+  - Refusal triggers: IDEMPOTENCY_CONFLICT.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_idempotent_repeat_after_upgrade.py::test_the_same_call_after_an_upgrade_returns_the_first_answer -q`.
+- [ ] T3176 [US1] MEDULLA-DURABLE-KERNEL-R910 Keep the validation of a store until its next commit.
+  - Files: `crates/medulla-storage/src/owner/registry.rs`, new: `tests/test_idle_cpu.py`.
+  - Outcome: The measurement must use a release build.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_idle_cpu.py::test_an_idle_server_uses_almost_no_processor_time -q`.
+- [ ] T3177 [US1] MEDULLA-DURABLE-KERNEL-R911 Convert old chunks and remove their reader.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `crates/medulla-tsdb/src/store.rs`, new: `tests/test_series_chunk_upgrade.py`.
+  - Outcome: The test must interrupt the conversion once.
+  - Refusal triggers: STORE_FORMAT_TOO_OLD.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_series_chunk_upgrade.py::test_old_chunks_are_converted_once_and_answer_the_same_points -q`.
+- [ ] T3178 [US1] MEDULLA-DURABLE-KERNEL-R912 Keep one small store for each released layout and read all of them.
+  - Files: new: `tests/test_released_store_fixtures.py`.
+  - Outcome: A changed value form without an upgrade must fail the test.
+  - Refusal triggers: STORED_FORM_CHANGED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_released_store_fixtures.py::test_every_released_store_is_read_completely -q`.
+- [ ] T3179 [US1] MEDULLA-DURABLE-KERNEL-R913 Apply the vectors of a batch together.
+  - Files: `crates/medulla-store/src/redb_store/store_read.rs`, new: `tests/test_vector_batch_cost_served.py`.
+  - Outcome: The measurement must use a release build.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_vector_batch_cost_served.py::test_the_cost_of_a_batch_does_not_grow_with_the_graph -q`.
+- [ ] T3180 [US1] MEDULLA-DURABLE-KERNEL-R914 Add the task kind for source syncs.
+  - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, new: `tests/scheduler/test_source_sync_kind_served.py`.
+  - Outcome: The test must cover an overlap, a repeat and a malformed source.
+  - Refusal triggers: INVALID_SCHEDULE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/scheduler/test_source_sync_kind_served.py::test_one_tick_queues_one_sync_and_an_overlap_is_skipped -q`.
+- [ ] T3181 [US1] MEDULLA-DURABLE-KERNEL-R887.1 Store agent, task and delegation with the schedule.
+  - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedules.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
+  - Outcome: The tests must also cover a window without a usable delegation.
+  - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.

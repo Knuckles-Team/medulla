@@ -1351,7 +1351,7 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T629 [US1] MEDULLA-FEDERATED-QUERY-R752.4 Join loaded values with the held values of a node.
   - Files: `crates/medulla-rdf/src/mapping/lowering.rs`, new: `tests/federated/test_add_triples_keeps_values_served.py`.
   - Outcome: No route that loads triples must drop a value.
-  - Refusal triggers: n/a: the row states no refusal.
+  - Refusal triggers: HOST_TOO_OLD.
   - Release: 3.3.7, after the engine and its clients replace values explicitly.
   - Accept: `pytest tests/federated/test_add_triples_keeps_values_served.py::test_a_second_value_joins_the_first_on_every_route -q`.
 - [ ] T630 [US1] MEDULLA-FEDERATED-QUERY-R752.5 Replace the single-valued properties of a catalog asset.
@@ -1365,4 +1365,10 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Outcome: No route to a transaction must lose a property or store a relation twice.
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7, after MEDULLA-FEDERATED-QUERY-R752.4.
-  - Accept: `pytest tests/pgwire_roundtrip.rs::a_sparql_update_over_the_wire_equals_the_native_update -q`.
+  - Accept: `cargo test --test pgwire_roundtrip a_sparql_update_over_the_wire_equals_the_native_update`.
+- [ ] T632 [US1] MEDULLA-FEDERATED-QUERY-R766 Put the revisions of all sources in the key.
+  - Files: `crates/medulla-h-query/src/query.rs`, `crates/medulla-query-cache/src/result_cache.rs`, new: `tests/federated/test_result_cache_sources_served.py`.
+  - Outcome: The test must repeat one text for each kind of source.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/federated/test_result_cache_sources_served.py::test_a_repeated_series_scan_sees_an_append -q`.

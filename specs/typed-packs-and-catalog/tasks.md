@@ -642,10 +642,34 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: The tests must cover a pack inside the delivered bound whose composed form is over 2 MiB, one definition in two members that is counted once, a delivered schema over the bound, and a stop between two parts.
   - Refusal triggers: SCHEMA_SOURCES_TOO_LARGE.
   - Release: 3.3.7.
-  - Accept: `pytest crates/medulla-h-admin-tests/src/connector_pack_served/schema_parts.rs::a_schema_inside_the_delivered_bound_is_projected_whole -q`.
+  - Accept: `cargo test -p medulla-h-admin-tests a_schema_inside_the_delivered_bound_is_projected_whole`.
 - [ ] T387 [US1] MEDULLA-TYPED-PACKS-R023.4 Leave slices without a selected node out of the budget and the evaluation.
   - Files: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs`, `crates/medulla-shacl/src/policy.rs`, `crates/medulla-h-admin-schema/tests/shacl_slices.rs`.
   - Outcome: The tests must hold one case for each kind of target, a subclass of a target class, a target kind that is not known, and a violating node in a pack over the bound of the whole union.
   - Refusal triggers: VALIDATION_BUDGET_EXCEEDED, SHACL_VIOLATION, SHAPES_INVALID.
   - Release: 3.3.7.
-  - Accept: `pytest crates/medulla-h-admin-schema/tests/shacl_slices.rs::a_slice_without_a_selected_node_costs_no_budget -q`.
+  - Accept: `cargo test -p medulla-h-admin-schema a_slice_without_a_selected_node_costs_no_budget`.
+- [ ] T388 [US1] MEDULLA-TYPED-PACKS-R002.17 Compute the shared part of the packs once.
+  - Files: `crates/medulla-h-admin/src/connector_pack_projection.rs`, `crates/medulla-h-admin/src/admin/connector_pack/reproject.rs`, new: `tests/catalog/test_pack_projection_shared_part.py`.
+  - Outcome: The profile must be in the evidence before the change.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/catalog/test_pack_projection_shared_part.py::test_the_second_pack_computes_only_its_own_part -q`.
+- [ ] T389 [US1] MEDULLA-TYPED-PACKS-R002.18 Import and project many packs in parallel.
+  - Files: `crates/medulla-h-admin/src/connector_pack_projection.rs`, new: `tests/catalog/test_pack_rollout_time_served.py`.
+  - Outcome: The measurement must use a release build and 120 different packs.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/catalog/test_pack_rollout_time_served.py::test_120_packs_are_visible_in_ten_seconds -q`.
+- [ ] T390 [US1] MEDULLA-TYPED-PACKS-R825 Remove the names of skills that no package holds.
+  - Files: `crates/medulla-core/ontology/company-v1.ttl`, new: `tests/test_core_ontology_skill_names.py`.
+  - Outcome: The 16 names of removed skill graphs must be gone.
+  - Refusal triggers: CORE_CATALOG_DRIFT.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_core_ontology_skill_names.py::test_every_named_skill_is_published -q`.
+- [ ] T391 [US1] MEDULLA-TYPED-PACKS-R826 Publish the digests of the accepted mappings.
+  - Files: `crates/medulla-catalog-types/src/connector_pack/result.rs`, new: `tests/catalog/test_pack_mapping_digest_served.py`.
+  - Outcome: The test must import a pack twice with one changed field.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/catalog/test_pack_mapping_digest_served.py::test_one_changed_mapping_changes_one_digest -q`.

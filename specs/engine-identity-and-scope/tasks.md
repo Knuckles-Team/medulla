@@ -419,3 +419,27 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.7.
   - Accept: `pytest tests/identity/test_tenant_role_one_form_served.py::test_a_member_of_a_tenant_with_any_id_works_with_its_graphs -q`.
+- [ ] T178 [US1] MEDULLA-IDENTITY-R761.1.5 Separate a missing authority record from a withdrawn one.
+  - Files: `crates/medulla-h-jobs-executor-quality/src/jobs/job_authority.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/test_job_authority_missing_served.py`.
+  - Outcome: The test must cover a missing and a withdrawn authority.
+  - Refusal triggers: JOB_AUTHORITY_MISSING.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_job_authority_missing_served.py::test_a_job_without_authority_ends_with_its_own_code -q`.
+- [ ] T179 [US1] MEDULLA-IDENTITY-R777 Refuse the internal form of a tenant at the boundary.
+  - Files: `crates/medulla-server-auth/src/auth/claims.rs`, `crates/medulla-types/src/tenant_identity.rs`, new: `tests/identity/test_tenant_claim_form_served.py`.
+  - Outcome: The first step must list the internal callers that send the text form.
+  - Refusal triggers: ACCESS_DENIED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/identity/test_tenant_claim_form_served.py::test_a_claim_in_the_internal_form_is_refused -q`.
+- [ ] T180 [US1] MEDULLA-IDENTITY-R742.3 Add the delegation of one schedule.
+  - Files: `crates/medulla-identity-core-types/src/identity/delegation.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs`.
+  - Outcome: The test must hold one refusal for each code.
+  - Refusal triggers: IDENTITY_DELEGATION_NOT_SELF, IDENTITY_DELEGATION_TENANT_MISMATCH, IDENTITY_DELEGATION_TOO_LONG, IDENTITY_DELEGATION_EXCEEDS_GRANTS, IDENTITY_INVALID.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-identity-core-types-store a_person_delegates_to_one_schedule_for_at_most_ninety_days`.
+- [ ] T181 [US1] MEDULLA-IDENTITY-R744.1 Judge scheduled runs at each request.
+  - Files: `crates/medulla-identity-core-types-store/src/store/delegation.rs`, new: `tests/identity/test_scheduled_run_delegation_served.py`.
+  - Outcome: The test must cover a withdrawal, a lost right, the end and another schedule.
+  - Refusal triggers: DELEGATION_INVALID, ACCESS_DENIED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/identity/test_scheduled_run_delegation_served.py::test_a_scheduled_run_acts_as_its_person_until_the_right_is_lost -q`.
