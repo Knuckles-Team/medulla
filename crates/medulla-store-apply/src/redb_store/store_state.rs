@@ -567,6 +567,13 @@ pub(crate) fn apply_snapshot_state(
     // intentionally unused while the shared call shape remains feature-stable.
     #[cfg(not(feature = "security"))]
     let _ = (batch, audited);
+    // An image replaces every row without the row rules, so it comes only from the replay of a
+    // commit that is already published (MEDULLA-IDENTITY-R763.2). A write commits row deltas.
+    if !write.record_writes(graph_fname).admitted() {
+        return Err(
+            "POLICY_DENIED: a whole graph image is not a write; commit its rows".to_string(),
+        );
+    }
     let incoming_nodes = snapshot
         .nodes
         .iter()
@@ -579,34 +586,11 @@ pub(crate) fn apply_snapshot_state(
     work_item_capability::clear_graph_rows(write, graph_fname)?;
     enrichment_budget::clear_graph_rows(write, graph_fname)?;
     development_lane::validate_lane_links_in_wtx(write, graph_fname, &incoming_nodes, crypto)?;
-    refuse_snapshot_records(write, graph_fname, snapshot, crypto)?;
     apply_snapshot_graph_rows(write, graph_fname, snapshot, crypto)?;
     apply_snapshot_semantic_row(write, graph_fname, snapshot, crypto)?;
     #[cfg(feature = "security")]
     append_snapshot_audit(write, graph_fname, batch, staged_audit_tail, audited)?;
     Ok(())
-}
-
-/// Refuse a whole graph image that replaces or brings a governance record, unless the commit
-/// admits it (MEDULLA-IDENTITY-R760.8).
-fn refuse_snapshot_records(
-    write: &ShardWrite<'_>,
-    graph_fname: &str,
-    snapshot: &medulla_graph_core::graph::GraphSnapshot,
-    crypto: DurableCrypto<'_>,
-) -> Result<(), String> {
-    let records = write.record_writes(graph_fname);
-    if records.admitted() {
-        return Ok(());
-    }
-    let nodes = write
-        .graph(graph_fname)?
-        .open_scoped_table(NODES)
-        .map_err(|error| error.to_string())?;
-    sealed_rows::refuse_record_clear(&nodes, crypto, records)?;
-    snapshot.nodes.iter().try_for_each(|(node_id, properties)| {
-        medulla_kernel::governance_guard::refuse_governance_row(node_id, Some(properties.as_ref()))
-    })
 }
 
 fn apply_snapshot_graph_rows(

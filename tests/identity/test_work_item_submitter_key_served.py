@@ -6,7 +6,11 @@ only the engine writes that key (MEDULLA-IDENTITY-R763.2).
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
 import os
+import tarfile
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import suppress
@@ -32,6 +36,7 @@ except ModuleNotFoundError:  # package-root import
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R763.2")
 
+CAS = "cas:sha256:"
 KEY = "work_item_submitter"
 #: A plain key of the same length, so an exported image stays well formed.
 PLAIN_KEY = "work_item_submitxxx"
@@ -130,6 +135,69 @@ def test_no_import_of_a_graph_plants_the_key(client: SyncMedullaClient) -> None:
     with pytest.raises(EngineResponseError):
         send(client, "FromMsgpack", {"msgpack": forged})
     assert not _holds_the_key(client)
+
+
+def _digest(part: bytes) -> str:
+    return f"sha256:{hashlib.sha256(part).hexdigest()}"
+
+
+def _forged_bundle(archive: bytes) -> bytes:
+    """The bundle with the plain key renamed and every digest computed again."""
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        parts = [(m.name, tar.extractfile(m).read()) for m in tar]  # type: ignore[union-attr]
+    assert parts[0][0] == "manifest.json"
+    manifest = json.loads(parts[0][1])
+    entries = {
+        name: part.replace(PLAIN_KEY.encode(), KEY.encode()) for name, part in parts[1:]
+    }
+    for graph in manifest["parts"]:
+        for reference in (graph["triples"], graph["provenance"]):
+            reference["sha256"] = _digest(entries[reference["entry"]])
+    sealed = json.dumps({**manifest, "digest": ""}, separators=(",", ":"))
+    manifest["digest"] = _digest(sealed.encode())
+    head = json.dumps(manifest, separators=(",", ":")).encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for name, part in [("manifest.json", head), *entries.items()]:
+            entry = tarfile.TarInfo(name)
+            entry.size = len(part)
+            tar.addfile(entry, io.BytesIO(part))
+    return out.getvalue()
+
+
+def test_no_import_of_a_bundle_plants_the_key(client: SyncMedullaClient) -> None:
+    client.nodes.add(_name(), {"type": "Note", PLAIN_KEY: "forged"})
+    receipt = send(
+        client,
+        "BundleExport",
+        {
+            "graphs": [_graph(client)],
+            "include_embeddings": False,
+            "include_documents": False,
+        },
+    )
+    archive = bytes(client.blob.fetch(receipt["bundle_ref"].removeprefix(CAS)))
+    assert PLAIN_KEY.encode() in archive
+
+    def import_as(prefix: str, bundle: bytes) -> object:
+        return send(
+            client,
+            "BundleImport",
+            {
+                "bundle_ref": CAS + client.blob.store(bundle),
+                "target_graph_prefix": prefix,
+                "on_conflict": "refuse",
+            },
+        )
+
+    # The untouched bundle imports, so the renamed key alone is what the engine refuses.
+    stem = uuid.uuid4().hex[:8]
+    import_as(f"plain-{stem}-", archive)
+    client.tenants.delete(f"plain-{stem}-{_graph(client)}")
+    with pytest.raises(EngineResponseError, match="native WorkItem authority"):
+        import_as(f"forged-{stem}-", _forged_bundle(archive))
+    names = [row["name"] for row in client.tenants.list()]
+    assert f"forged-{stem}-{_graph(client)}" not in names
 
 
 def test_no_branch_and_no_merge_plants_the_key(client: SyncMedullaClient) -> None:

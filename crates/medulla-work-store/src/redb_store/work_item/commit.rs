@@ -529,6 +529,7 @@ fn ensure_receipt_rows_absent(
             &receipt.node_id,
             Some(&receipt.properties_msgpack),
         )?;
+        super::row_guard::refuse_native_receipt(&receipt.properties_msgpack)?;
         if nodes.get((graph, receipt.node_id.as_str()))?.is_some() {
             return Err(format!(
                 "terminal receipt node '{}' already exists",
@@ -1180,6 +1181,130 @@ mod tests {
             Ok((node, edge))
         })
         .unwrap()
+    }
+
+    // spec: MEDULLA-IDENTITY-R763.2
+    #[test]
+    fn a_receipt_plants_no_native_row() {
+        let temp = open("receipt-plants");
+        seed(&temp.shard);
+        let forged = [
+            serde_json::json!({"work_item_submitter": {"principal": "principal:other", "tenant": "tenant-a"}}),
+            serde_json::json!({"node_type": "WorkItem", "tenant": "tenant-a", "status": "ready"}),
+            serde_json::json!({"labels": ["WorkItem"]}),
+            serde_json::json!({"type": "ControlLease"}),
+            serde_json::json!({"outcome_ref": "outcome:other"}),
+        ];
+        // The run trace, the tool call and the outcome evaluation of the bundle.
+        for position in 0..3 {
+            for (number, extra) in forged.iter().enumerate() {
+                let tag = format!("plant-{position}-{number}");
+                let mut method = commit_method(&tag, 5, "succeeded", false, "run:terminal");
+                let Method::CommitWorkItemResult {
+                    outcome_extension: Some(extension),
+                    ..
+                } = &mut method
+                else {
+                    panic!("a terminal commit with an extension");
+                };
+                let receipt = &mut extension.receipt_nodes[position];
+                let mut row: serde_json::Map<String, serde_json::Value> =
+                    rmp_serde::from_slice(&receipt.properties_msgpack).unwrap();
+                row.extend(extra.as_object().unwrap().clone());
+                receipt.properties_msgpack = rmp_serde::to_vec_named(&row).unwrap();
+                receipt.payload_digest = hex::encode(Sha256::digest(&receipt.properties_msgpack));
+                let error = apply(&temp.shard, &tag, method, 1_000).unwrap_err();
+                assert!(error.starts_with("native "), "{tag}: {error}");
+            }
+        }
+        // No refused commit changed the item: the same lease still commits.
+        let plain = commit_method("plain", 5, "succeeded", false, "run:terminal");
+        let done = apply(&temp.shard, "plain", plain, 1_000).unwrap();
+        assert_eq!(status_of(done), "succeeded");
+    }
+
+    /// The root of the committed trace as `principal` reads it, without a right on all items.
+    fn read_root(
+        shard: &medulla_store::redb_store::Shard,
+        principal: &str,
+    ) -> Result<usize, String> {
+        use medulla_decision_program_types::decision::recursive_trace::TraceCritiqueQuery;
+        use medulla_result_types::epistemic_operations::WorkItemSubmitter;
+        let query = TraceCritiqueQuery {
+            tenant: "tenant-a".into(),
+            root_node_id: "rt:root".into(),
+            snapshot_id: "snapshot:1".into(),
+            snapshot_revision: 1,
+            projection: Vec::new(),
+            kinds: Vec::new(),
+            cursor: None,
+            limit: 8,
+        };
+        let reader = medulla_work_types_orchestration::work_item_read::WorkItemReader {
+            submitter: WorkItemSubmitter {
+                principal: principal.into(),
+                tenant: "tenant-a".into(),
+            },
+            all_items: false,
+        };
+        let none = DurableCrypto::none();
+        crate::redb_store::work_item::read_trace_critique(
+            shard, GRAPH, &query, &reader, false, 8, none,
+        )
+        .map(|page| page.nodes.len())
+    }
+
+    // spec: MEDULLA-IDENTITY-R763.4
+    #[test]
+    fn a_person_reads_the_trace_of_its_own_item_in_the_same_graph() {
+        let temp = open("trace-of-own-item");
+        seed(&temp.shard);
+        set_item(&temp.shard, "stamp", |row| {
+            row.insert(
+                "work_item_submitter".into(),
+                serde_json::json!({"principal": "principal:owner", "tenant": "tenant-a"}),
+            );
+        });
+        let absent = read_root(&temp.shard, "principal:owner").unwrap_err();
+        let trace = [trace_node("rt:root", None, &[])];
+        let method = commit_method_with("own-trace", 5, "succeeded", false, "run:terminal", &trace);
+        apply(&temp.shard, "own-trace", method, 1_000).unwrap();
+
+        assert_eq!(read_root(&temp.shard, "principal:owner"), Ok(1));
+        let other = read_root(&temp.shard, "principal:other").unwrap_err();
+        assert_eq!(other, absent);
+
+        // Without its item in the graph of the trace, the trace belongs to nobody.
+        with_node_rows(&temp.shard, "item-elsewhere", |nodes, _| {
+            nodes.remove((GRAPH, ITEM)).map_err(|e| e.to_string())?;
+            Ok(())
+        });
+        assert_eq!(read_root(&temp.shard, "principal:owner"), Err(absent));
+    }
+
+    /// Change the stored row of the item as the kernel does.
+    fn set_item(
+        shard: &medulla_store::redb_store::Shard,
+        tag: &str,
+        change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+    ) {
+        with_node_rows(shard, tag, |nodes, transitions| {
+            let stored = nodes
+                .get((GRAPH, ITEM))?
+                .expect("the item")
+                .value()
+                .to_vec();
+            let mut row = decode_durable(&DurableCrypto::none().unseal(&stored)?)?;
+            change(&mut row);
+            write_work_item_props(
+                nodes,
+                transitions,
+                GRAPH,
+                ITEM,
+                &mut row,
+                DurableCrypto::none(),
+            )
+        });
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R133.8

@@ -3553,6 +3553,8 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             [1_u8; 32],
         ))
         .unwrap();
+    // Only an admitted commit applies a whole image.
+    mutation.mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
     let committed = commit_mutation_batch_state(
@@ -5975,6 +5977,8 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
                 [1_u8; 32],
             ))
             .unwrap();
+        mutation
+            .mark_record_writes(medulla_mutation_types::governance_record::RecordWrites::Admitted);
         mutation
     };
     let commit_staged = |mutation: &MutationBatch| {

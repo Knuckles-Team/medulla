@@ -619,6 +619,64 @@ async fn a_read_right_of_the_tenant_role_opens_no_item_of_another() {
     assert_ne!(own[1], absent[1], "the submitter reads its transitions");
 }
 
+// spec: MEDULLA-IDENTITY-R763.4
+#[tokio::test]
+async fn an_administrator_with_read_sees_all_that_hangs_on_an_item() {
+    let state = with_a_task_of_ann("anns").await;
+    state
+        .write()
+        .await
+        .isolation
+        .add_grant(on_control("idm:administrator", RbacAction::Read));
+    let hold: ClaimWorkItemResult = raw(
+        &call(&state, WORKER, claim(Some("anns"), None, 60_000)).await,
+        "claim",
+    );
+    let commit = Method::CommitWorkItemResult {
+        tenant: TENANT.to_string(),
+        work_item_id: "anns".to_string(),
+        worker_id: hold.lease_holder_ref.clone().unwrap(),
+        lease_epoch: hold.lease_epoch.unwrap(),
+        fencing_token: hold.fencing_token.unwrap(),
+        idempotency_key: "commit-anns".to_string(),
+        outcome: "succeeded".to_string(),
+        result_ref: None,
+        outcome_extension: None,
+        run_completion: None,
+        error_ref: None,
+        retryable: false,
+        now_ms: now_ms(),
+    };
+    assert_eq!(call(&state, WORKER, commit).await.refusal_text(), None);
+
+    for (position, (label, _)) in reads_of(ANN, "anns").into_iter().enumerate() {
+        let mut answers = Vec::new();
+        for (caller, id) in [
+            (ADA, "anns"),
+            (WORKER, "anns"),
+            (BEN, "anns"),
+            (BEN, "none"),
+        ] {
+            let method = reads_of(caller, id).remove(position).1;
+            let response = call(&state, caller, method).await;
+            answers.push(raw_bytes(&response, label).to_vec());
+        }
+        assert_eq!(
+            answers[0], answers[1],
+            "{label}: the administrator reads it all"
+        );
+        if ["transitions", "outcome"].contains(&label) {
+            assert_ne!(
+                answers[0], answers[3],
+                "{label}: there is something to read"
+            );
+        }
+        if label != "get" {
+            assert_eq!(answers[2], answers[3], "{label}: absent for anybody else");
+        }
+    }
+}
+
 // spec: MEDULLA-IDENTITY-R763.5
 #[tokio::test]
 async fn only_the_submitter_or_an_administrator_cancels() {

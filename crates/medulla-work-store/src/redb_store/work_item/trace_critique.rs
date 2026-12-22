@@ -22,7 +22,7 @@ const RECURSIVE_TRACE_RECORD: &str = "recursive_trace";
 /// Read one critique page for `query.tenant`. A node of another tenant, or a
 /// row that is not a recursive trace node, reads as absent, so a foreign root
 /// is refused exactly like a missing one. A reader without a right on all
-/// items reads only the traces of the runs it submitted (MEDULLA-IDENTITY-R763.4).
+/// items reads only the traces of the items it submitted (MEDULLA-IDENTITY-R763.4).
 pub fn read_trace_critique(
     shard: &Shard,
     graph: &str,
@@ -56,9 +56,9 @@ pub fn read_trace_critique(
         let node: RecursiveTraceNode = serde_json::from_value(record.clone())
             .map_err(|error| format!("stored trace node '{node_id}' does not decode: {error}"))?;
         if !reader.all_items {
-            let run = super::run_owner::work_item_id(graph, &query.tenant, &node.run_id)?;
+            // The terminal commit bound the receipt to its item, which stands in this graph.
             let submitter = nodes
-                .get((graph, run.as_str()))?
+                .get((graph, property_string(&row, "work_item_id")))?
                 .map(|bytes| {
                     crypto.unseal(bytes.value()).and_then(|bytes| {
                         decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)
