@@ -76,6 +76,8 @@ pub struct GraphLifecycleRequest {
     /// Verified carrier tenant scope (EH-375): part of the durable lifecycle batch id,
     /// so two tenants sharing an agent id + idempotency key never replay each other.
     tenant_scope: String,
+    /// The verified scopes of the caller: they tell which markings it holds.
+    scopes: Vec<String>,
     /// The verified principal, recorded as the graph's creator (MEDULLA-IDENTITY-R700.7).
     principal: String,
     /// The knowledge-bundle import this creation belongs to (MEDULLA-DURABLE-KERNEL-R877.3): the
@@ -105,6 +107,7 @@ impl GraphLifecycleRequest {
             attempt_nonce: verified.attempt_nonce(),
             idempotency_key,
             tenant_scope: carrier.tenant_scope().to_string(),
+            scopes: carrier.scopes().to_vec(),
             principal: verified.principal().to_string(),
             importing: None,
             graph_owner_tenant: None,
@@ -223,6 +226,7 @@ async fn create_declared_graph(
         attempt_nonce,
         idempotency_key,
         tenant_scope,
+        scopes: _,
         principal,
         importing,
         graph_owner_tenant,
@@ -604,6 +608,85 @@ async fn audit_failed_delete(
 ) {
 }
 
+/// The verified caller of a `DeleteGraph`.
+#[derive(Clone, Copy)]
+struct Deleter<'a> {
+    agent: Option<&'a str>,
+    tenant: &'a str,
+    scopes: &'a [String],
+}
+
+impl<'a> Deleter<'a> {
+    /// The caller as a writer of the rows a delete removes, or `None` when the rows are not
+    /// asked: for an administrator, and for an import that takes back a graph of its own
+    /// (MEDULLA-IDENTITY-R944).
+    fn judged_writer(
+        self,
+        isolation: &'a medulla_isolation::isolation::IsolationLayer,
+        importing: Option<&str>,
+    ) -> Option<medulla_server_api_knob_config::caller_rows::RowWriter<'a>> {
+        let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+            isolation,
+            agent: self.agent.unwrap_or_default(),
+            tenant: self.tenant,
+            scopes: self.scopes,
+        };
+        (importing.is_none() && !writer.privileged()).then_some(writer)
+    }
+}
+
+/// Open the graph when its rows decide whether the caller may delete it. A caller without write
+/// access to the graph opens nothing and gets the answer of the access gate.
+async fn open_for_delete(
+    state: &Arc<RwLock<ServerState>>,
+    deleter: Deleter<'_>,
+    graph_name: &str,
+) -> Result<Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>, String> {
+    {
+        let s = timed_read(state).await;
+        let Some(record) = s.registry.catalog_record(graph_name) else {
+            return Ok(Vec::new());
+        };
+        check_graph_access(
+            &s.isolation,
+            deleter.agent,
+            graph_name,
+            record.graph_type,
+            record.owner.as_deref(),
+            record.importing.as_deref(),
+            AccessLevel::Write,
+        )?;
+        if deleter
+            .judged_writer(&s.isolation, record.importing.as_deref())
+            .is_none()
+        {
+            return Ok(Vec::new());
+        }
+    }
+    medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.to_string()]).await
+}
+
+/// Whether the rows of the graph let the caller delete it. Called while the graph's lane is
+/// held, so no write adds a row between the answer and the purge.
+async fn admit_delete(
+    state: &Arc<RwLock<ServerState>>,
+    deleter: Deleter<'_>,
+    graph_name: &str,
+) -> Result<(), String> {
+    let s = timed_read(state).await;
+    let importing = s
+        .registry
+        .catalog_record(graph_name)
+        .and_then(|record| record.importing.clone());
+    let Some(writer) = deleter.judged_writer(&s.isolation, importing.as_deref()) else {
+        return Ok(());
+    };
+    match s.registry.loaded(graph_name)? {
+        Some(entry) => writer.admit_delete(&entry.core),
+        None => Ok(()),
+    }
+}
+
 /// `DeleteGraph` once its declared result is encoded: the access gate, the durable
 /// purge, then the in-memory teardown.
 async fn delete_declared_graph(
@@ -619,10 +702,26 @@ async fn delete_declared_graph(
         attempt_nonce,
         idempotency_key,
         tenant_scope,
+        scopes,
         principal: _,
         importing: _,
         graph_owner_tenant: _,
     } = request;
+    let deleter = Deleter {
+        agent: req_agent_id.as_deref(),
+        tenant: &tenant_scope,
+        scopes: &scopes,
+    };
+    // The graph is opened before its lane is taken: opening takes the same lane. It stays in
+    // memory as long as `_opened` is kept.
+    let _opened = if state_machine_authorized {
+        Vec::new()
+    } else {
+        match open_for_delete(state, deleter, graph_name).await {
+            Ok(opened) => opened,
+            Err(denied) => return Response::err(req_id, denied),
+        }
+    };
     // Fence gateway/txn writes for this graph across durable purge and RAM
     // teardown.  A retry after a crash at that boundary reconciles from the
     // durable batch record.
@@ -676,6 +775,11 @@ async fn delete_declared_graph(
             deleted_result,
         )
         .await;
+    }
+    if !state_machine_authorized {
+        if let Err(denied) = admit_delete(state, deleter, graph_name).await {
+            return Response::err(req_id, denied);
+        }
     }
     let ended = match end_access_before_purge(
         state,

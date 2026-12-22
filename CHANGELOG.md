@@ -188,6 +188,7 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   names the marking that is missing. Markings a source sends are taken as they are.
 - **A clear of a graph** (`ClearGraph`, a SPARQL `CLEAR`) is refused while the graph holds a row
   whose markings the request does not hold, for its owner, administrators and `System` too.
+  `DeleteGraph` is refused the same way, except for `System` and administrators.
 - **To take a marking off a row:** a source sends the record again without the marking; the
   identity that brought the record in, or `System`, does that. Any other marking goes when
   somebody who may delete the row deletes it and writes it again.
