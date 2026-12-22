@@ -61,6 +61,9 @@ fn decode_or_skip<T: DeserializeOwned>(
 /// The connector-pack heads of one read snapshot.
 type PackHeads = redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]>;
 
+/// One stored head: its connector, and the row or the typed reason it does not decode.
+type StoredHead = (ResourceId, Result<ConnectorPackHeadRow, String>);
+
 /// Every stored pack head of `tenant` in connector order, each with its row or the typed reason
 /// it does not decode. The one scan over the packs of a tenant: a read of all packs decides per
 /// head, so a head in a retired format never stops it for the others
@@ -68,7 +71,7 @@ type PackHeads = redb::ReadOnlyTable<(&'static str, &'static str), &'static [u8]
 pub(super) fn tenant_heads(
     heads: &PackHeads,
     tenant: &str,
-) -> Result<Vec<(ResourceId, Result<ConnectorPackHeadRow, String>)>, String> {
+) -> Result<Vec<StoredHead>, String> {
     let mut found = Vec::new();
     for row in heads
         .range((tenant, "")..)
