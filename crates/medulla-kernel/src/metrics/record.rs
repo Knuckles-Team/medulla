@@ -70,6 +70,12 @@ impl KernelMetrics {
         self.asset_usage_dropped.inc();
     }
 
+    /// Set how many stored server registrations cannot be read (MEDULLA-TYPED-PACKS-R041.4).
+    pub fn set_damaged_registrations(&self, count: usize) {
+        self.damaged_registrations
+            .set(i64::try_from(count).unwrap_or(i64::MAX));
+    }
+
     /// Count one catalog emit that failed after its source record committed
     /// (MEDULLA-TYPED-PACKS-R108.3). The record stays committed and a replay emits again.
     pub fn catalog_emit_failed(&self) {
