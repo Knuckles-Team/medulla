@@ -294,10 +294,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stopped
     })?;
     match medulla_server::join_engine_driver(driver)? {
-        Ok(stopped) => match server_startup::finish_shutdown(stopped) {
+        Ok(Some(stopped)) => match server_startup::finish_shutdown(stopped) {
             0 => Ok(()),
             code => std::process::exit(code),
         },
+        // A performance probe started no engine, so there is no store to close.
+        Ok(None) => Ok(()),
         Err(()) => Err(std::io::Error::other("engine runtime driver failed").into()),
     }
 }
@@ -309,7 +311,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// subsequent statement in the (very long) real body unreachable-by-construction
 /// for a `not(feature = "security"))` compile, cascading into unused-variable
 /// noise across the whole function rather than one clean refusal.
-async fn run() -> Result<server_startup::StoppedEngine, Box<dyn std::error::Error>> {
+async fn run() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::error::Error>> {
     #[cfg(not(feature = "security"))]
     {
         eprintln!("error: server deployment requires a build with the security feature");
@@ -322,7 +324,7 @@ async fn run() -> Result<server_startup::StoppedEngine, Box<dyn std::error::Erro
 }
 
 #[cfg(feature = "security")]
-async fn run_inner() -> Result<server_startup::StoppedEngine, Box<dyn std::error::Error>> {
+async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::error::Error>> {
     let mut args = Args::parse();
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
@@ -411,7 +413,8 @@ async fn run_inner() -> Result<server_startup::StoppedEngine, Box<dyn std::error
     }
 
     if args.exact_performance_probe {
-        return run_exact_performance_probe(args.exact_performance_probe_root.as_deref());
+        run_exact_performance_probe(args.exact_performance_probe_root.as_deref())?;
+        return Ok(None);
     }
 
     // CONCEPT:MEDULLA-OS.observability.tracing-subscriber-init — install the tracing subscriber. This is the fmt-only
