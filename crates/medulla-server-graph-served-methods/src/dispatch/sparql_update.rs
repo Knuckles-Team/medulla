@@ -554,6 +554,28 @@ fn begin_sealed_sparql_saga(
     .map_err(|error| Box::new(Response::err(coord.req_id, error)))
 }
 
+/// Refuse a plan that writes a governance record (MEDULLA-IDENTITY-R760.8) before the saga
+/// begins: nothing is written, so there is nothing to compensate and the refusal keeps its code.
+/// The commit judges the rows again.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn refuse_planned_records(
+    coord: &SparqlUpdateCoordination<'_>,
+    planned: &[medulla_server_blob::sparql_http::PlannedGraphUpdate],
+    system: bool,
+) -> Result<(), String> {
+    let current = timed_read(coord.state).await;
+    let absent = medulla_graph_core::graph::GraphCore::new();
+    for update in planned {
+        let entry = current.registry.get(&update.graph);
+        medulla_kernel::governance_guard::refuse_governance_image(
+            entry.as_ref().map_or(&absent, |entry| entry.core.as_ref()),
+            &update.after_msgpack,
+            system,
+        )?;
+    }
+    Ok(())
+}
+
 /// First attempt: resolve the graph set, gate access, plan the before/after
 /// images, and seal them into a fresh parent saga.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -609,6 +631,9 @@ async fn build_sparql_update_plan(
         Ok(planned) => planned,
         Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
+    refuse_planned_records(coord, &planned, writer.system)
+        .await
+        .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
     let plan = SparqlRecoveryPlan {
         schema_version: 1,
         graphs: planned,
