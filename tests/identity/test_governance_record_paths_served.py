@@ -29,6 +29,7 @@ from ._write_paths import (
     TEXT,
     RefusedInAnswer,
     Target,
+    labelled,
 )
 
 try:
@@ -71,7 +72,7 @@ class Scene:
         self.system.nodes.add(
             target.node,
             {
-                "type": label,
+                **labelled(label),
                 "key": target.key,
                 "text": "original",
                 TEXT: "original",
@@ -136,7 +137,11 @@ def test_an_agent_changes_and_removes_no_record(
     run = (CREATES | CHANGES | MERGES | REMOVALS)[write]
     target = scene.record(label)
     before = scene.system.nodes.properties(target.node)
-    assert "POLICY_DENIED" in _refusal(lambda: run(scene.agent, target))
+    refusal = _refusal(lambda: run(scene.agent, target))
+    # The System owns a record, so the access key rule (R760.4) may speak first.
+    assert "POLICY_DENIED" in refusal or (
+        "ACCESS_DENIED" in refusal and "only its owner" in refusal
+    )
     assert scene.system.nodes.properties(target.node) == before
 
 
@@ -160,6 +165,41 @@ def test_an_agent_ties_no_edge_to_a_record(
     )
     assert "POLICY_DENIED" in refusal
     assert sorted(map(str, scene.system.edges.list())) == before
+
+
+LABEL_FORMS = {
+    "type": lambda label: {"type": label},
+    "node_type": lambda label: {"node_type": label},
+    "label": lambda label: {"label": label},
+    "labels": lambda label: {"labels": [label]},
+    "labels and a type": lambda label: {"type": "Note", "labels": ["x", label]},
+    "node_type and a type": lambda label: {"type": "Note", "node_type": label},
+    "an IRI": lambda label: {"type": f"http://example.org/{label}"},
+    "another case": lambda label: {"type": label.upper()},
+}
+
+
+@pytest.mark.parametrize("form", sorted(LABEL_FORMS))
+@pytest.mark.parametrize("label", sorted(KINDS))
+def test_no_second_row_answers_a_lookup_of_a_record_by_its_label_and_name(
+    scene: Scene, label: str, form: str
+) -> None:
+    """A reader may take the first row of a label and a name, whatever its id."""
+    name = uuid.uuid4().hex
+    record = scene.named(label, KINDS[label])
+    shared = {"name": name, "_shared_scope": "commons"}
+    scene.system.nodes.add(record.node, {**labelled(label), "body": "true", **shared})
+    forged = {**LABEL_FORMS[form](label), "body": "forged", **shared}
+    other = f"other-{name}"
+    refusal = _refusal(lambda: scene.agent.nodes.add(other, forged))
+    assert "POLICY_DENIED" in refusal
+    # Neither does an ordinary row of that name that is changed into one.
+    scene.agent.nodes.add(other, {"type": "Note", "body": "forged", **shared})
+    change = LABEL_FORMS[form](label)
+    refusal = _refusal(lambda: scene.agent.nodes.compare_and_set(other, {}, change))
+    assert "POLICY_DENIED" in refusal
+    query = f"MATCH (n:{label} {{name: '{name}'}}) RETURN n.body AS body"
+    assert scene.agent.query.cypher_read(query) == [{"body": "true"}]
 
 
 def test_the_system_identity_writes_and_removes_a_record(scene: Scene) -> None:
