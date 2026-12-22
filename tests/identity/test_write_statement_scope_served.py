@@ -450,6 +450,47 @@ def test_a_change_envelope_follows_the_node_write_rule(
     assert scene.admin.nodes.properties(private) == before
 
 
+# spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794.3")
+def test_a_staged_load_that_breaks_a_shape_writes_nothing_and_shows_no_foreign_row(
+    scene: Scene,
+) -> None:
+    """The refusal has the code, the shape and the node of the load. It reads the same
+    for a node the caller may not read as for one that does not exist."""
+    private = scene.add_private("private", "for the owner")
+    absent = scene.iri("absent")
+    before = scene.admin.nodes.properties(private)
+    # A core Tool with no classification breaks a shape every graph enforces.
+    tool = "<https://knuckles-team.github.io/ontology/core#Tool>"
+
+    def refusal(client: SyncMedullaClient, node: str, mode: str) -> str:
+        with pytest.raises(EngineResponseError) as refused:
+            client.rdf.add_triples_chunked(
+                [
+                    f"{node} a {tool} .\n".encode(),
+                    f'{node} <{NOTE}> "sent-value" .\n'.encode(),
+                ],
+                graph=scene.graph,
+                media_type="application/n-triples",
+                mode=mode,
+            )
+        return str(refused.value)
+
+    for mode in ("merge", "replace"):
+        text = refusal(scene.owner, absent, mode)
+        assert text.startswith("SHACL_VIOLATION"), text
+        assert "ontology/core#" in text and "ConstraintComponent" in text, text
+        assert f"for node {absent.strip('<>')}" in text, text
+        assert "sent-value" not in text, text
+
+    of_private = refusal(scene.other, private, "merge")
+    of_absent = refusal(scene.other, absent, "merge")
+    assert of_private.replace(private.strip("<>"), absent.strip("<>")) == of_absent
+    assert "for the owner" not in of_private
+    assert scene.admin.nodes.properties(private) == before
+    assert not scene.admin.nodes.has(absent)
+
+
 def test_a_staged_rdf_commit_follows_the_same_rules(scene: Scene) -> None:
     private = scene.add_private("private", "for the owner")
     before = scene.admin.nodes.properties(private)
