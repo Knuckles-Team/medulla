@@ -75,6 +75,9 @@ pub async fn write(
     target: &GraphTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
+    // The engine plans these writes, often from rows it read; the commit assigns the
+    // transaction time (MEDULLA-DURABLE-KERNEL-R078.1).
+    let method = medulla_protocol_types::mutation_batch::planned_from_stored_rows(method)?;
     // MEDULLA-TYPED-PACKS-R822: the durable ledger refuses a second commit
     // under one nonce, so every engine-issued write carries its own derived
     // attempt identity — the caller's context under the write's content
