@@ -41,7 +41,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{
-    delete_in_at, get_schema_in, insert_in_at, insert_plain_in, map_err,
+    delete_in_at, encode_stored, get_schema_in, insert_in_at, insert_plain_in, map_err,
     resolve_update_assignments, row_map, update_rows_in_at, SqlWrite, TableStore, CATALOG,
 };
 

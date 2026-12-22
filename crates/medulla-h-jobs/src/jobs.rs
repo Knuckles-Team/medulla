@@ -308,6 +308,13 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
     if let medulla_jobs::JobError::TransitionRefused(refused) = error {
         return refused.to_string();
     }
+    // So does a row over the limit of its store.
+    let too_large = medulla_types_contract::contract::EngineErrorCode::EngineResourceExhausted;
+    if let medulla_jobs::JobError::Codec(message) = error {
+        if message.starts_with(too_large.as_str()) {
+            return message.clone();
+        }
+    }
     let code = match error {
         medulla_jobs::JobError::InvalidTransition { .. } => "CONFLICT",
         medulla_jobs::JobError::NotFound(_) => "INVALID_ARGUMENT",
