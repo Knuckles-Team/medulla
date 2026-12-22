@@ -130,3 +130,9 @@ The spec itself lands first as PR 1.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
   - Accept: `cargo test -p medulla-server-cluster-tests a_multi_graph_change_keeps_the_verdict_on_its_writer`.
+- [ ] T064 [US1] MEDULLA-CLUSTER-R013.4 Carry the removed values in the logged operation and judge RDF writes before the proposal.
+  - Files: `crates/medulla-server-api/src/mutation_apply.rs`, `crates/medulla-raft/src/raft/store/commit.rs`, `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: No replica must remove a value that one server would keep.
+  - Refusal triggers: POLICY_DENIED.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `cargo test -p medulla-server-cluster-tests a_replacing_load_keeps_a_link_the_writer_cannot_see`.
