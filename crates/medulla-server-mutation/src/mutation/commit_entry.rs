@@ -164,6 +164,8 @@ pub(super) fn commit_finalize(
     // 7. CDC emit -- only AFTER the authoritative durable commit succeeds.
     #[cfg(feature = "streaming")]
     commit_finalize_emit_cdc(ctx, plan, method, prep.cdc_pre);
+    #[cfg(not(feature = "streaming"))]
+    let _ = method;
 
     // 8. Cache the response for idempotent-replay dedup.
     if let Some(key) = prep.dedup_key {
