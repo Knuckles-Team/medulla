@@ -22,8 +22,11 @@ and the store has every row. The next request opens it again.
 - **Before you upgrade:** a graph with more nodes than the setting now needs memory for all of them.
   Plan for at least 2 GiB per million nodes, more with long properties or vectors. The default of the
   setting is the number of nodes that fit in half of the reserved memory at 2,048 bytes each.
-- **What you see:** the new gauge `medulla_nodes_over_cap` counts the nodes above the setting, and the
-  server logs one warning. Add memory or divide the data over several graphs.
+- **The setting warns, it does not limit.** The new gauge `medulla_nodes_over_cap` counts the nodes
+  above it, and the server logs one warning. Nothing stops a graph from growing until the memory of the
+  machine or container is used up. Add memory or divide the data over several graphs.
+- The mutation log that `GetLedger` returns starts anew each time a graph is opened. Opening a graph no
+  longer writes its rows into the log, so after a restart it holds only the changes made since.
 - `EvictLRU` answers the number of nodes of the graph that left, or 0. A graph that is in use stays,
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A call on a graph that is not in memory opens it and waits up to 5 seconds for it. Only a graph
