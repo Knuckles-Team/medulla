@@ -158,8 +158,18 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
     use medulla_h_jobs::work_item_read::answer;
     use medulla_h_jobs::work_item_read::WorkItemRead;
     use medulla_persistence::redb_backend::RedbBackend;
+    use medulla_result_types::epistemic_operations::WorkItemSubmitter;
     use medulla_server_api::api::persistence::PersistenceBackend;
+    use medulla_work_types_orchestration::work_item_read::WorkItemReader;
     use std::sync::Arc;
+    // The owner of the run, without a right on the items of others.
+    let reader = WorkItemReader {
+        submitter: WorkItemSubmitter {
+            principal: "owner".into(),
+            tenant: "tenant".into(),
+        },
+        all_items: false,
+    };
     // The rows below are written unsealed (`DurableCrypto::none()`), so the backend opens them
     // under an explicit unencrypted posture: no process-environment key is read or changed.
     let crypto = medulla_kernel::crypto::AtRestConfig::unencrypted();
@@ -187,7 +197,7 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
         let response = answer(
             77,
             GRAPH,
-            "tenant",
+            &reader,
             &persistence,
             WorkItemRead::RunAdmission {
                 tenant: "tenant".into(),
