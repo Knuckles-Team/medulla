@@ -17,6 +17,9 @@
 //! come from the standard AWS env (`AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
 //! `AWS_SECRET_ACCESS_KEY`) — set `AWS_ENDPOINT` to a MinIO URL for MinIO.
 
+mod object_runtime;
+
+use object_runtime::{call_limit, ObjectRuntime};
 use object_store::aws::AmazonS3Builder;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
@@ -28,57 +31,6 @@ use super::store::{
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-
-/// The longest wait for one call. A call makes at most two requests, and the client gives
-/// each up after 180 s of retries and a last attempt of 30 s, so its own error comes first.
-const OBJECT_CALL_LIMIT: std::time::Duration = std::time::Duration::from_secs(480);
-
-/// The runtime that drives the object-store client for the sync [`ChunkStore`] methods.
-///
-/// A served call may reach the store from any thread, a runtime worker included (a wire
-/// listener's connection task, for one). There a nested `block_on` panics, and so does
-/// dropping a runtime that joins its workers. So a call runs as a task on this runtime
-/// while its caller waits on a channel, and the runtime is shut down without joining.
-struct ObjectRuntime(Option<tokio::runtime::Runtime>);
-
-impl ObjectRuntime {
-    fn start() -> Result<Self, String> {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .thread_name("medulla-blob-s3")
-            .enable_all()
-            .build()
-            .map(|runtime| Self(Some(runtime)))
-            .map_err(|e| e.to_string())
-    }
-
-    /// Run `call` on this runtime and wait for its answer from any thread.
-    fn wait<T: Send + 'static>(
-        &self,
-        call: impl std::future::Future<Output = Result<T, String>> + Send + 'static,
-    ) -> Result<T, String> {
-        let runtime = self
-            .0
-            .as_ref()
-            .ok_or("the object-store runtime has stopped")?;
-        let (answer, answered) = std::sync::mpsc::sync_channel(1);
-        runtime.spawn(async move {
-            // The receiver is gone only when the caller stopped waiting.
-            let _ = answer.send(call.await);
-        });
-        answered
-            .recv_timeout(OBJECT_CALL_LIMIT)
-            .map_err(|_| "the object-store call ended without an answer".to_string())?
-    }
-}
-
-impl Drop for ObjectRuntime {
-    fn drop(&mut self) {
-        if let Some(runtime) = self.0.take() {
-            runtime.shutdown_background();
-        }
-    }
-}
 
 /// Object-store-backed CAS. Chunk bytes live in S3/MinIO keyed by their digest;
 /// the manifests + refcounts live in a local redb sidecar (reusing
@@ -122,7 +74,10 @@ impl S3ChunkStore {
         // must have one before the first client is built (the ring provider the server's TLS
         // uses). Another installer winning the race is fine: any installed provider serves.
         let _ = rustls::crypto::ring::default_provider().install_default();
+        let retry = object_store::RetryConfig::default();
+        let limit = call_limit(&client, &retry)?;
         let store = client
+            .with_retry(retry)
             .with_bucket_name(bucket)
             .build()
             .map_err(|e| e.to_string())?;
@@ -130,7 +85,7 @@ impl S3ChunkStore {
             store: Arc::new(store),
             prefix,
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist_dir)?,
-            rt: ObjectRuntime::start()?,
+            rt: ObjectRuntime::start(limit)?,
         })
     }
 
@@ -146,12 +101,12 @@ impl S3ChunkStore {
         for digest in digests {
             let path = self.chunk_path(digest);
             let store = Arc::clone(&self.store);
-            self.rt.wait(async move {
+            self.rt.wait("delete", async move {
                 match store.delete(&path).await {
                     Ok(_) | Err(object_store::Error::NotFound { .. }) => Ok(()),
                     Err(error) => Err(error.to_string()),
                 }
-            })?;
+            })??;
         }
         Ok(digests.len() as u64)
     }
@@ -166,7 +121,7 @@ impl ChunkStore for S3ChunkStore {
         let path = self.chunk_path(&digest);
         let store = Arc::clone(&self.store);
         let payload = object_store::PutPayload::from(bytes.to_vec());
-        self.rt.wait(async move {
+        self.rt.wait("write", async move {
             // Dedup: a HEAD on the content-addressed key. Present ⇒ skip the PUT.
             match store.head(&path).await {
                 Ok(_) => Ok((digest, false)),
@@ -176,14 +131,14 @@ impl ChunkStore for S3ChunkStore {
                 }
                 Err(e) => Err(e.to_string()),
             }
-        })
+        })?
     }
 
     fn get_chunk(&self, digest: &str) -> Result<Option<Vec<u8>>, String> {
         super::store::validate_digest(digest)?;
         let path = self.chunk_path(digest);
         let store = Arc::clone(&self.store);
-        self.rt.wait(async move {
+        self.rt.wait("read", async move {
             match store.head(&path).await {
                 Ok(meta) if meta.size > super::store::MAX_BLOB_CHUNK_BYTES as u64 => {
                     return Err("stored blob chunk exceeds resource limits".to_string());
@@ -203,7 +158,7 @@ impl ChunkStore for S3ChunkStore {
                 Err(object_store::Error::NotFound { .. }) => Ok(None),
                 Err(e) => Err(e.to_string()),
             }
-        })
+        })?
     }
 
     // Manifests + refcounts + GC bookkeeping live in the redb sidecar.
@@ -368,7 +323,7 @@ mod tests {
             store: std::sync::Arc::new(object_store::memory::InMemory::new()),
             prefix: "cas/chunks".into(),
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist).expect("sidecar"),
-            rt: ObjectRuntime::start().expect("runtime"),
+            rt: ObjectRuntime::start(std::time::Duration::from_secs(60)).expect("runtime"),
         };
         let bytes = b"a chunk stored from a runtime worker";
         let (digest, written) = store.put_chunk(bytes).expect("put");
@@ -428,12 +383,13 @@ mod tests {
         let objects = std::sync::Arc::clone(&store.store);
         let listed = store
             .rt
-            .wait(async move {
+            .wait("list", async move {
                 objects
                     .list_with_delimiter(Some(&parent))
                     .await
                     .map_err(|e| e.to_string())
             })
+            .expect("an answer")
             .expect("list");
         assert!(
             listed.objects.iter().any(|object| object.location == path),

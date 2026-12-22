@@ -10969,6 +10969,7 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "hex",
+ "humantime",
  "medulla-agent-types",
  "medulla-alignment",
  "medulla-capabilities",
