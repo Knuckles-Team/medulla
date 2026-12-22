@@ -1354,11 +1354,21 @@ impl MultiRaft {
         self.commit_placement(&[method]).await
     }
 
+    /// The graph reservations of this replica, read back from its store if it was reopened.
+    async fn fences(&self) -> Result<Arc<medulla_server_api::txn::ConsensusGraphFences>, String> {
+        use medulla_persistence::AsRedb;
+        let fences = self.ctx.state.read().await.consensus_fences.clone();
+        if let Some(redb) = self.backend.as_redb() {
+            fences.restore(|| redb.xshard_scan_prepares()).await?;
+        }
+        Ok(fences)
+    }
+
     /// Assign the WHOLE keyspace of `tenant` to `group` (CONCEPT:MEDULLA-KG.sharding.placement-catalog admin
     /// API). Collapses any prior split. Returns the new routing epoch.
     pub async fn placement_assign(&self, tenant: &str, group: GroupId) -> Result<u64, String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1384,7 +1394,7 @@ impl MultiRaft {
         group_b: GroupId,
     ) -> Result<u64, String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1407,7 +1417,7 @@ impl MultiRaft {
     /// tenants are made to share a group, by `placement_assign`ing each to it).
     pub async fn placement_merge(&self, tenant: &str, group: GroupId) -> Result<u64, String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1434,7 +1444,7 @@ impl MultiRaft {
         target: GroupId,
     ) -> Result<(), String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1456,7 +1466,7 @@ impl MultiRaft {
         target: GroupId,
     ) -> Result<u64, String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1485,7 +1495,7 @@ impl MultiRaft {
         original_epoch: u64,
     ) -> Result<(), String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_tenant_is_prepared(tenant) {
+        if self.fences().await?.tenant_is_prepared(tenant) {
             return Err("placement change conflicts with a prepared transaction".to_string());
         }
         self.require_placement_leader().await?;
@@ -1503,7 +1513,7 @@ impl MultiRaft {
     /// and frees the in-RAM group. Idempotent.
     pub async fn close_group(&self, gid: GroupId) -> Result<(), String> {
         let _placement_guard = medulla_server_api::txn::consensus_placement_fence_guard().await;
-        if medulla_server_api::txn::consensus_has_prepared_graphs() {
+        if !self.fences().await?.is_empty() {
             return Err("group close conflicts with a prepared transaction".to_string());
         }
         let raft = self.groups.write().await.remove(&gid);

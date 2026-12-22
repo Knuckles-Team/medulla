@@ -93,6 +93,11 @@ pub(super) async fn execute_dispatch_claim(
         // The dispatched method refused or failed under the job's authority: the attempt
         // ends under the runner's execution code, never as an identity verdict — the
         // identity verdicts belong to the gate, which already ran.
+        tracing::warn!(
+            job_id = %job.job_id,
+            error = response.refusal_text(),
+            "analytics job attempt failed: the dispatched method was refused"
+        );
         let _ = fail_attempt(
             store,
             &job.job_id,

@@ -74,7 +74,19 @@ pub(super) async fn execute_analytical_claim(
         .map_err(|_| "analytical query task failed".to_string())?;
     let (found, read_version) = match ran {
         Ok(found) => found,
-        Err(_) => {
+        Err(error) => {
+            // Only the class: the text of a refusal can quote the query.
+            let class = error
+                .split_once(':')
+                .map_or(error.as_str(), |(code, _)| code);
+            let declared =
+                medulla_protocol_types_result_contract::error_registry::declared_error_code(class);
+            tracing::warn!(
+                job_id = %job.job_id,
+                query_kind,
+                class = if declared { class } else { "unclassified" },
+                "analytics job attempt failed: the query was refused"
+            );
             let _ = fail_attempt(
                 store,
                 &job.job_id,

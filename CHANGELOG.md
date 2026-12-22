@@ -421,8 +421,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **A write statement or transaction sees and changes only what its caller may.** This holds for
   SPARQL updates, Cypher and GraphQL writes, RDF writes, the graph store protocol, change
   envelopes and transactions. Clearing a graph that holds rows of others needs the graph's owner
-  or an administrator. In a replicated deployment a refused transaction names the row as not
-  existing.
+  or an administrator.
 - **Eleven kinds of records are written only by the server's own identity.** They are
   `ApprovalReceipt`, `ApprovalReauth`, `ApprovalRule`, `ApprovalRuleSeed`, `ApprovalSpend`,
   `OrderConfirmation`, `PlaybookRun`, `FleetServerRegistration`, `FleetServerRegistrationEvent`,
@@ -481,6 +480,21 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
   each store and then migrates it, in the same start. A store file that can not be recovered
   stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
+- **Let running calls and jobs finish before the upgrade.** A call that is repeated after it with
+  the same idempotency key is refused with `IDEMPOTENCY_CONFLICT` and is not applied again. A job
+  of an earlier version that has not finished ends as failed with the reason
+  `JOB_AUTHORITY_REVOKED`, because it does not record who started it. Its result may already be
+  stored: look at the graph before you start the job again.
+- **A job whose result can not be stored no longer blocks other jobs.** It waits, at most a
+  minute at a time, before it runs again. It succeeds when it finds its own result in the graph.
+  When the graph holds another operation in its place, it fails with the reason
+  `publication_conflict`.
+- **This version runs as one server.** The server now refuses to start with any `MEDULLA_RAFT_*`
+  setting, `MEDULLA_REPLICA_PRIMARY` or `MEDULLA_REPLICATE`, because this build has no
+  replication, and it names the setting. Version 3.3.5 had no replicated deployment either: the
+  published server ignored these settings and ran as one server, and a build with the `cluster`
+  feature accepted no value of the required `MEDULLA_ADVERTISED_CLIENT_ADDR`. Remove these
+  settings before the upgrade.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier

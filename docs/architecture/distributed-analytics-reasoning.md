@@ -107,7 +107,12 @@ identifiers, and extra/free-text row fields are rejected. The reproducibility
 manifest must exactly match the leased input dataset/content/version,
 `family:algorithm`, parameters, implementation/environment, and policy
 fingerprint. `WorkerFail` accepts only `invalid_payload`, `kernel_failure`,
-`deadline_exceeded`, `cpu_budget_exceeded`, or `worker_execution_failed`.
+`deadline_exceeded`, `cpu_budget_exceeded`, or `worker_execution_failed`. A job ends with
+`publication_conflict` when the graph holds another operation under its publication key
+and does not show the result of this job. The result of an earlier run may already be
+stored: look at the graph before you start the job again. A job whose result can not be
+stored for another reason waits, at most a minute at a time, with the checkpoint label
+`publication_waiting`, and runs again until the result is stored.
 
 ## Incremental reasoning
 

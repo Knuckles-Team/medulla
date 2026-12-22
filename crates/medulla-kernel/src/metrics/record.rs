@@ -249,6 +249,11 @@ impl KernelMetrics {
         self.auth_failures.inc();
     }
 
+    /// Count a committed replicated entry that this replica refused, by kind.
+    pub fn raft_entry_refused(&self, kind: &str) {
+        self.raft_entries_refused.with_label_values(&[kind]).inc();
+    }
+
     /// Count an access-control denial.
     pub fn access_denied(&self) {
         self.access_denied.inc();

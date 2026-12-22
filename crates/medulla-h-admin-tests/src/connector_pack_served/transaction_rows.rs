@@ -484,6 +484,61 @@ async fn a_derived_write_answers_for_an_unreadable_anchor_as_for_a_missing_one()
     }
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R897
+/// One server commits a transaction over several graphs in each of them.
+#[tokio::test]
+async fn a_transaction_over_several_graphs_commits_in_each_on_one_server() {
+    let served = Served::new();
+    served.with_sealed_graph_persistence().await;
+    let graphs = ["span-a", "span-b", "span-c", "span-d"];
+    for graph in graphs {
+        let create = Method::CreateGraph {
+            graph_name: graph.to_string(),
+            graph_type: GraphType::Global,
+        };
+        accepted(
+            graph,
+            &served.call(&format!("create:{graph}"), create).await,
+        );
+    }
+    let send = |key: String, method: Method| {
+        let served = &served;
+        async move {
+            let admin = super::ADMIN;
+            served
+                .call_as_on(graphs[0], admin, &["*"], &key, method)
+                .await
+        }
+    };
+    let begin = Method::BeginTxn {
+        graph: Some(graphs[0].to_string()),
+        isolation: None,
+    };
+    let begun = send("span:begin".into(), begin).await;
+    let Some(ResultPayload::String(txn_id)) = begun.result else {
+        panic!("{begun:?}");
+    };
+    for graph in graphs {
+        let add = Method::TxnAddNode {
+            txn_id: txn_id.clone(),
+            node_id: "spanning".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&json!({"type": "Note"})).unwrap(),
+            graph: (graph != graphs[0]).then(|| graph.to_string()),
+        };
+        accepted(graph, &send(format!("span:add:{graph}"), add).await);
+    }
+    let commit = Method::Commit {
+        txn_id,
+        idempotency_key: Some("span:commit".to_string()),
+    };
+    accepted("commit", &send("span:commit".into(), commit).await);
+    let state = served.state.read().await;
+    for graph in graphs {
+        let entry = state.registry.get(graph).expect("the graph");
+        assert!(entry.core.has_node("spanning"), "{graph}");
+    }
+}
+
 // spec: MEDULLA-IDENTITY-R760.9
 /// A read inside an open transaction sees the rows its caller may read.
 #[tokio::test]

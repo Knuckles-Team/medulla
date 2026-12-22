@@ -184,7 +184,7 @@ impl MedullaStore {
         if Self::top_up_authority_changed(req, &transition, &expected_tenant_scope) {
             return Err("ACCESS_DENIED: replicated enrichment top-up authority changed".into());
         }
-        if medulla_server_api::txn::consensus_graph_is_prepared(&req.graph_name) {
+        if self.fences().await.is_prepared(&req.graph_name) {
             return Err("CONFLICT: graph is reserved by a prepared consensus transaction".into());
         }
         let (core, persistence) = self.resolve_replicated_graph(req).await?;
@@ -362,9 +362,8 @@ impl MedullaStore {
         req: &RaftRequest,
         method: Method,
     ) -> Result<RaftResponse, String> {
-        if medulla_server_api::txn::consensus_graph_is_prepared(&req.graph_name)
-            || medulla_server_api::txn::consensus_control_conflicts(&method)
-        {
+        let fences = self.fences().await;
+        if fences.is_prepared(&req.graph_name) || fences.control_conflicts(&method) {
             return Ok(RaftResponse {
                 applied: true,
                 native_error: Some(

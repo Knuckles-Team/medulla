@@ -17,12 +17,12 @@ build links **no openraft** (that is the `cluster` layer) and **no cudarc/rustdd
 | Build | What it is | Typical target |
 |-------|-----------|----------------|
 | **main** (`default` = `full` = `all`) | The whole single-node DB: redb-authoritative + Cypher + SQL/DataFusion + GraphQL + ANN + RDF/SPARQL/OWL + TSDB + blob + KV + full-text + GeoSPARQL + federation + spatial/tensor/stream + WASM UDF + security + obs + the whole wire family (`pgwire`/`mysql`/`mssql`/`sqlite`/`bolt`/`redis`/`amqp`/`mqtt`/`stomp`) + `numeric` + `kvcache-server` + `broker` | anything single-node, Raspberry Pi 4+ → workstation |
-| **+ `cluster`** | main + in-engine Raft replication (EG/AU-KG.ingest.source-sync-canonical) + distributed compute + cross-shard 2PC | multi-node HA |
+| **+ `cluster`** | main + in-engine Raft replication (EG/AU-KG.ingest.source-sync-canonical) + distributed compute + cross-shard 2PC | not startable as a cluster in this version |
 | **+ `full-extras`** | main + `gpu-cuda` + `ros2-bridge`/`ros2-dds` | GPU / robotics |
 
 ```bash
 cargo build --release                        # the main build (== --features full)
-cargo build --release --no-default-features --features cluster,ast-extended      # HA layer
+cargo build --release --no-default-features --features cluster,ast-extended      # cluster layer
 cargo build --release --no-default-features --features full-extras,ast-extended  # GPU/ROS2 layer
 # a la carte: pick exactly the surfaces you want
 cargo build --release --no-default-features --features "server pgwire bolt-wire promql traces security"
@@ -349,7 +349,7 @@ is mandatory for any served binary. Startup fails if it is absent.
 | WASM UDF | `wasm-udf` | — (`RegisterUdf`/`RunUdf`) |
 | Federation (remote / HTTP / external SQL) | `federation` / `federation-sql` | per-source spec |
 | Super-cluster federated search `MEDULLA-KG.ontology.federation-client` | `federation-search` | `MEDULLA_FEDERATED_ADDR` (+ `…_FEDERATION_PEERS` / `…_FEDERATION_ALLOW`) |
-| Clustering / HA | `raft` (in `cluster`) | `MEDULLA_RAFT_NODE_ID` + `…_RAFT_PEERS` + `…_RAFT_AUTH_SECRET_FILE` (+ `…_RAFT_BIND_ADDR`) |
+| Clustering / HA (not startable in this version) | `raft` (in `cluster`) | `MEDULLA_RAFT_NODE_ID` + `…_RAFT_PEERS` + `…_RAFT_AUTH_SECRET_FILE` (+ `…_RAFT_BIND_ADDR`) |
 
 ## 8. Observability of the engine itself
 

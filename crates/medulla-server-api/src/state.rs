@@ -324,6 +324,9 @@ pub struct ServerState {
     pub open_txns: Arc<DashMap<String, Mutex<GraphTxnState>>>,
     /// Server-issued monotonic transaction-id source (no `rand`/`Date` dep).
     pub txn_id_gen: Arc<TxnIdGen>,
+    /// The graphs that prepared replicated transactions hold on this replica.
+    #[cfg(feature = "raft")]
+    pub consensus_fences: Arc<crate::txn::ConsensusGraphFences>,
     /// Idle TTL (seconds) after which an open txn is auto-rolled-back by the sweep
     /// (`MEDULLA_TXN_TTL_SECS`, default 300).
     pub txn_ttl_secs: u64,
@@ -709,6 +712,8 @@ impl ServerState {
             routed_write_coalescer: Arc::default(),
             open_txns: Arc::default(),
             txn_id_gen: Arc::new(TxnIdGen),
+            #[cfg(feature = "raft")]
+            consensus_fences: Arc::default(),
             txn_ttl_secs: 300,
             txn_max_per_graph: 256,
             txn_max_per_agent: 256,

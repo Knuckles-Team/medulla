@@ -801,6 +801,7 @@ mod colocated_executor_tests {
                 "worker_execution_failed",
                 "downtime_budget_exhausted",
                 "downtime_body_missing",
+                "publication_conflict",
                 // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict.
                 "JOB_AUTHORITY_REVOKED",
                 "JOB_AUTHORITY_NARROWED",
@@ -1448,6 +1449,275 @@ mod colocated_executor_tests {
             entry.core.get_node_properties(housekeeping_node).is_none(),
             "the maintenance principal's refused dispatch wrote nothing"
         );
+    }
+
+    fn published_job(store: &medulla_jobs::store::JobStore) -> medulla_jobs::AnalyticsJob {
+        let authority = medulla_jobs::JobAuthority {
+            originator: ISSUER.to_string(),
+            tenant: TENANT.to_string(),
+            scopes: vec!["node:write".to_string()],
+            delegation: vec![],
+        };
+        submitted_job(
+            store,
+            dispatch_kind("published-node"),
+            Some(authority),
+            false,
+            &medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH),
+            3,
+        )
+    }
+
+    fn publication_key(job: &medulla_jobs::AnalyticsJob) -> String {
+        medulla_server_api::batch_compile::opaque_coordinator_key(
+            "job-result",
+            GRAPH,
+            &format!("{}\0{}", job.result_ref(), job.job_id),
+        )
+    }
+
+    /// Commit `methods` under `key` for `actor`, as the engine's own graph write.
+    async fn commit_as(
+        state: &Arc<RwLock<ServerState>>,
+        actor: &str,
+        key: &str,
+        methods: Vec<Method>,
+        result: &ResultPayload,
+    ) {
+        use medulla_server_mutation::mutation_batch as batch;
+        let (persistence, core) = {
+            let current = state.read().await;
+            let entry = current.registry.get(GRAPH).expect("the graph is resident");
+            (current.persistence.clone(), entry.core.clone())
+        };
+        batch::commit_internal_graph_methods(batch::InternalGraphCommitRequest::new(
+            persistence.as_ref(),
+            &core,
+            batch::CommitOrigin {
+                request_id: 0,
+                principal: Some(actor),
+            },
+            batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: GRAPH,
+            },
+            key,
+            methods,
+            result,
+        ))
+        .await
+        .expect("the batch commits");
+    }
+
+    /// Another operation than any publication.
+    fn earlier_form() -> Method {
+        Method::AddNode {
+            node_id: "earlier-form".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"type": "Claim"}))
+                .unwrap(),
+        }
+    }
+
+    /// Commit another operation with `result` under the publication key of `job`.
+    async fn take_publication_key(
+        state: &Arc<RwLock<ServerState>>,
+        job: &medulla_jobs::AnalyticsJob,
+        result: &ResultPayload,
+    ) {
+        let key = publication_key(job);
+        commit_as(state, &job.policy.actor, &key, vec![earlier_form()], result).await;
+    }
+
+    /// What the graph holds of the earlier publication of a job.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Earlier {
+        Whole,
+        SameForm,
+        AnotherActor,
+        AnotherJob,
+        AnotherTenant,
+        AnotherOwner,
+        RowDeleted,
+    }
+
+    /// Stage a job whose earlier publication, in another form, left `earlier` in the graph, and
+    /// publish it as the colocated worker or as a remote one. Answers the job afterwards.
+    async fn publish_again(earlier: Earlier, remote: bool) -> medulla_jobs::AnalyticsJob {
+        use medulla_h_jobs_executor_quality::jobs::{helpers, publication};
+        use medulla_jobs::model::JobState;
+        let (_dir, state, store) = harness_state_with_graph().await;
+        let first = published_job(&store);
+        let done = work_once(&state, &store).await;
+        assert!(matches!(done.state, JobState::Succeeded { .. }));
+        let persistence = state.read().await.persistence.clone().unwrap();
+        let receipt = persistence
+            .read_mutation_batch(
+                &medulla_kernel::persist::sanitize(GRAPH),
+                &publication_key(&first),
+            )
+            .await
+            .unwrap()
+            .expect("the first publication has a receipt");
+        let result: ResultPayload =
+            rmp_serde::from_slice(&receipt.result_msgpack.unwrap()).unwrap();
+
+        // The second job stages the same output, so it publishes the same result.
+        published_job(&store);
+        let now = helpers::unix_ms();
+        let quota = medulla_jobs::store::TenantJobQuota::default();
+        let claim = store
+            .claim_next("worker-ref", &[], now, 60_000, quota)
+            .unwrap()
+            .expect("the second job is claimed");
+        let (job_id, lease) = (claim.job.job_id.clone(), claim.lease.clone());
+        let mut output = done.output.expect("the first job keeps its output");
+        if earlier == Earlier::AnotherOwner {
+            output = output.with_owner_agent(Some("agent:owner".to_string()));
+        }
+        let staged = store
+            .stage_result_fenced(&job_id, &lease.worker_ref, lease.epoch, output, now)
+            .unwrap();
+
+        let (confidence, calibration) = helpers::result_quality(&staged);
+        let mut written = staged.clone();
+        if earlier == Earlier::AnotherJob {
+            written.job_id = first.job_id.clone();
+        }
+        if earlier == Earlier::AnotherTenant {
+            // The evidence keeps the id of this job and names the other tenant.
+            written.policy.tenant = "another-tenant".to_string();
+        }
+        let mut methods = medulla_jobs::plan_result_claim(&written, confidence, calibration)
+            .unwrap()
+            .methods;
+        if earlier != Earlier::SameForm {
+            methods.push(earlier_form());
+        }
+        let actor = match earlier {
+            Earlier::AnotherActor => "agent:another",
+            _ => &staged.policy.actor,
+        };
+        commit_as(&state, actor, &publication_key(&staged), methods, &result).await;
+        if earlier == Earlier::RowDeleted {
+            let node_id = medulla_jobs::claim::dataset_node_id(&staged.result_ref());
+            let removal = vec![Method::RemoveNode { node_id }];
+            commit_as(
+                &state,
+                actor,
+                "removal",
+                removal,
+                &ResultPayload::Bool(true),
+            )
+            .await;
+        }
+
+        let (worker, epoch) = (lease.worker_ref.as_str(), lease.epoch);
+        if remote {
+            super::super::worker_publish::finalize_local_publish(
+                &state, &store, staged, worker, epoch, &job_id, 1,
+            )
+            .await;
+        } else if let Err(error) =
+            publication::publish_staged_result(&state, &store, staged, worker, epoch).await
+        {
+            super::super::executor_loop::settle_failed_claim(&store, &job_id, &lease, &error);
+        }
+        store.get(&job_id).unwrap()
+    }
+
+    /// Both publication paths end the job as `publication_conflict` for `earlier`.
+    async fn assert_conflict(earlier: Earlier) {
+        for remote in [false, true] {
+            let ended = publish_again(earlier, remote).await;
+            let medulla_jobs::model::JobState::Failed { reason, .. } = &ended.state else {
+                panic!("remote {remote}: {:?}", ended.state);
+            };
+            assert_eq!(reason, "publication_conflict", "remote {remote}");
+        }
+    }
+
+    /// Claim the next job and run it to the end of its attempt, as the worker loop does.
+    async fn work_once(
+        state: &Arc<RwLock<ServerState>>,
+        store: &Arc<medulla_jobs::store::JobStore>,
+    ) -> medulla_jobs::AnalyticsJob {
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
+        let now = medulla_h_jobs_executor_quality::jobs::helpers::unix_ms();
+        let quota = medulla_jobs::store::TenantJobQuota::default();
+        let claim = store
+            .claim_next("worker-ref", &[], now, 60_000, quota)
+            .unwrap()
+            .expect("a job is claimed");
+        let (job_id, lease) = (claim.job.job_id.clone(), claim.lease.clone());
+        if let Err(error) = execute_claim(state, store, claim).await {
+            super::super::executor_loop::settle_failed_claim(store, &job_id, &lease, &error);
+        }
+        store.get(&job_id).unwrap()
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A job whose publication key holds another result ends failed with its reason and is not
+    /// claimed again.
+    #[tokio::test]
+    async fn a_publication_whose_key_is_taken_fails_the_job_once() {
+        use medulla_jobs::model::JobState;
+        let (_dir, state, store) = harness_state_with_graph().await;
+        let job = published_job(&store);
+        take_publication_key(&state, &job, &ResultPayload::Bool(true)).await;
+        let ended = work_once(&state, &store).await;
+        assert_eq!(ended.job_id, job.job_id);
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!("{:?}", ended.state);
+        };
+        assert_eq!(reason, "publication_conflict");
+        let later = medulla_h_jobs_executor_quality::jobs::helpers::unix_ms() + 3_600_000;
+        let quota = medulla_jobs::store::TenantJobQuota::default();
+        let again = store.claim_next("worker-ref", &[], later, 60_000, quota);
+        assert!(again.unwrap().is_none());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A job whose own result is already in the graph succeeds, whatever form the earlier
+    /// publication had.
+    #[tokio::test]
+    async fn a_publication_that_already_holds_the_result_completes_the_job() {
+        for (earlier, remote) in [
+            (Earlier::Whole, false),
+            (Earlier::Whole, true),
+            (Earlier::SameForm, false),
+            (Earlier::SameForm, true),
+        ] {
+            let ended = publish_again(earlier, remote).await;
+            assert!(
+                matches!(ended.state, medulla_jobs::model::JobState::Succeeded { .. }),
+                "remote {remote}: {:?}",
+                ended.state
+            );
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// The same result under the key of the job does not complete it when another actor
+    /// committed it or its rows name another job or owner.
+    #[tokio::test]
+    async fn a_receipt_of_another_actor_or_job_does_not_complete_the_job() {
+        assert_conflict(Earlier::AnotherActor).await;
+        assert_conflict(Earlier::AnotherJob).await;
+        assert_conflict(Earlier::AnotherOwner).await;
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// The result of the same job under another tenant does not complete it.
+    #[tokio::test]
+    async fn a_receipt_of_another_tenant_does_not_complete_the_job() {
+        assert_conflict(Earlier::AnotherTenant).await;
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A receipt whose rows were deleted since does not complete the job.
+    #[tokio::test]
+    async fn a_receipt_whose_rows_are_gone_does_not_complete_the_job() {
+        assert_conflict(Earlier::RowDeleted).await;
     }
 
     // spec: MEDULLA-PLACEMENT-R790.3

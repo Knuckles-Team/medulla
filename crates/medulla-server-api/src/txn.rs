@@ -67,11 +67,24 @@ struct ConsensusGraphFence {
     participant_id: u64,
 }
 
+/// The graphs one server holds reserved between a replicated PREPARE and its COMMIT or ABORT.
+/// Only the apply of a committed entry sets or releases a reservation, so every replica holds the
+/// same ones at the same log position. The durable participant intents are their authority: a
+/// reopened store reads them back before it applies an entry.
 #[cfg(feature = "raft")]
-fn consensus_graph_fences() -> &'static dashmap::DashMap<String, ConsensusGraphFence> {
-    static FENCES: std::sync::OnceLock<dashmap::DashMap<String, ConsensusGraphFence>> =
-        std::sync::OnceLock::new();
-    FENCES.get_or_init(dashmap::DashMap::new)
+#[derive(Default)]
+pub struct ConsensusGraphFences {
+    held: dashmap::DashMap<String, ConsensusGraphFence>,
+    restored: tokio::sync::OnceCell<()>,
+}
+
+/// The identity of a participant intent, read from its stored plan.
+#[cfg(feature = "raft")]
+#[derive(serde::Deserialize)]
+struct PreparedGraph {
+    coordinator_id: String,
+    participant_id: u64,
+    graph_name: String,
 }
 
 #[cfg(feature = "raft")]
@@ -88,77 +101,90 @@ pub async fn consensus_placement_fence_guard() -> tokio::sync::OwnedMutexGuard<(
         .await
 }
 
-/// Reserve a participant graph between replicated PREPARE and COMMIT/ABORT. The
-/// fence is process-local serving state reconstructed by Raft history; its durable
-/// authority remains the encrypted participant intent.
 #[cfg(feature = "raft")]
-pub fn acquire_consensus_graph_fence(
-    graph: &str,
-    coordinator_id: &str,
-    participant_id: u64,
-) -> Result<bool, String> {
-    let expected = ConsensusGraphFence {
-        coordinator_id: coordinator_id.to_string(),
-        participant_id,
-    };
-    match consensus_graph_fences().entry(graph.to_string()) {
-        dashmap::mapref::entry::Entry::Vacant(entry) => {
-            entry.insert(expected);
-            Ok(true)
-        }
-        dashmap::mapref::entry::Entry::Occupied(entry) if entry.get() == &expected => Ok(false),
-        dashmap::mapref::entry::Entry::Occupied(_) => {
-            Err("graph is reserved by another prepared transaction".to_string())
+impl ConsensusGraphFences {
+    /// Read the reservations of an earlier run from the durable participant intents, once.
+    pub async fn restore(
+        &self,
+        intents: impl FnOnce() -> Result<Vec<(String, u64, Vec<u8>)>, String>,
+    ) -> Result<(), String> {
+        self.restored
+            .get_or_try_init(|| async {
+                for (coordinator_id, participant_id, plan) in intents()? {
+                    // The same table holds the slices of the shard coordinator, which reserve no graph.
+                    let Ok(prepared) = rmp_serde::from_slice::<PreparedGraph>(&plan) else {
+                        continue;
+                    };
+                    if prepared.coordinator_id == coordinator_id
+                        && prepared.participant_id == participant_id
+                    {
+                        self.acquire(&prepared.graph_name, &coordinator_id, participant_id)?;
+                    }
+                }
+                Ok(())
+            })
+            .await
+            .map(|_| ())
+    }
+
+    /// Reserve a participant graph; `false` when the same participant already holds it.
+    pub fn acquire(
+        &self,
+        graph: &str,
+        coordinator_id: &str,
+        participant_id: u64,
+    ) -> Result<bool, String> {
+        let expected = ConsensusGraphFence {
+            coordinator_id: coordinator_id.to_string(),
+            participant_id,
+        };
+        match self.held.entry(graph.to_string()) {
+            dashmap::mapref::entry::Entry::Vacant(entry) => {
+                entry.insert(expected);
+                Ok(true)
+            }
+            dashmap::mapref::entry::Entry::Occupied(entry) if entry.get() == &expected => Ok(false),
+            dashmap::mapref::entry::Entry::Occupied(_) => {
+                Err("graph is reserved by another prepared transaction".to_string())
+            }
         }
     }
-}
 
-#[cfg(feature = "raft")]
-pub fn release_consensus_graph_fence(graph: &str, coordinator_id: &str, participant_id: u64) {
-    let should_remove = consensus_graph_fences()
-        .get(graph)
-        .map(|fence| {
+    pub fn release(&self, graph: &str, coordinator_id: &str, participant_id: u64) {
+        self.held.remove_if(graph, |_, fence| {
             fence.coordinator_id == coordinator_id && fence.participant_id == participant_id
-        })
-        .unwrap_or(false);
-    if should_remove {
-        consensus_graph_fences().remove(graph);
+        });
     }
-}
 
-#[cfg(feature = "raft")]
-pub fn consensus_graph_is_prepared(graph: &str) -> bool {
-    consensus_graph_fences().contains_key(graph)
-}
-
-/// Reject control-plane operations that would move, reroute, or remove a graph
-/// while a replicated participant intent owns its prepare fence.
-#[cfg(feature = "raft")]
-pub fn consensus_control_conflicts(method: &Method) -> bool {
-    match method {
-        Method::Reshard { graph, .. }
-        | Method::CatalogAssign { graph, .. }
-        | Method::CatalogReassign { graph, .. }
-        | Method::CatalogRemove { graph }
-        | Method::DeleteGraph { graph_name: graph } => consensus_graph_is_prepared(graph),
-        Method::RebalanceExecute { .. } => !consensus_graph_fences().is_empty(),
-        _ => false,
+    pub fn is_prepared(&self, graph: &str) -> bool {
+        self.held.contains_key(graph)
     }
-}
 
-/// Placement administration for a tenant cannot race any prepared graph in that
-/// tenant's exact or partition-qualified keyspace.
-#[cfg(feature = "raft")]
-pub fn consensus_tenant_is_prepared(tenant: &str) -> bool {
-    let partition_prefix = format!("{tenant}:");
-    consensus_graph_fences()
-        .iter()
-        .any(|entry| entry.key() == tenant || entry.key().starts_with(&partition_prefix))
-}
+    /// Whether a prepared participant holds a graph in the exact or partition-qualified keyspace of
+    /// `tenant`.
+    pub fn tenant_is_prepared(&self, tenant: &str) -> bool {
+        let partition_prefix = format!("{tenant}:");
+        self.held
+            .iter()
+            .any(|entry| entry.key() == tenant || entry.key().starts_with(&partition_prefix))
+    }
 
-#[cfg(feature = "raft")]
-pub fn consensus_has_prepared_graphs() -> bool {
-    !consensus_graph_fences().is_empty()
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+
+    /// Whether `method` would move, reroute or remove a graph that a prepared participant holds.
+    pub fn control_conflicts(&self, method: &Method) -> bool {
+        match method {
+            Method::Reshard { graph, .. }
+            | Method::CatalogAssign { graph, .. }
+            | Method::CatalogReassign { graph, .. }
+            | Method::CatalogRemove { graph }
+            | Method::DeleteGraph { graph_name: graph } => self.is_prepared(graph),
+            Method::RebalanceExecute { .. } => !self.held.is_empty(),
+            _ => false,
+        }
+    }
 }
 
 /// Wall-clock milliseconds for the idle-TTL bookkeeping. Monotonicity is not
@@ -662,5 +688,25 @@ impl TxnIdGen {
     /// capability and is one-way hashed before entering coordinator metadata.
     pub fn next(&self) -> String {
         format!("txn-{}", uuid::Uuid::new_v4().simple())
+    }
+
+    /// The id of a transaction that a replicated entry opens. Every replica derives the same one
+    /// from the identity of the entry, so the later entries that name it find it everywhere.
+    pub fn of_entry(
+        entry_id: &str,
+        nonce: Option<medulla_types_contract::contract::Nonce>,
+    ) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(entry_id.as_bytes());
+        if let Some(nonce) = nonce {
+            hasher.update(nonce.as_bytes());
+        }
+        let digest = hasher.finalize();
+        let hex: String = digest[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        format!("txn-{hex}")
     }
 }
