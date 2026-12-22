@@ -2292,6 +2292,69 @@ mod tests {
         }
     }
 
+    /// A new field is left out of the signed body when it has its default, so a value written
+    /// into it on the way is not covered by the default: it must break the signature.
+    // spec: MEDULLA-CONTRACT-R081.3
+    #[cfg(feature = "query")]
+    #[test]
+    fn a_new_field_filled_in_after_signing_breaks_the_signature() {
+        let _opt_out = require_oidc_off();
+        let mut plan = medulla_query_types::wire::Plan::new(vec![]);
+        plan.scope = Some(medulla_query_types::wire::PlanScope {
+            tenant: "tenant-a".into(),
+            clearance_labels: vec![],
+            verified: false,
+            leaves: vec![],
+            tenant_reach: vec![],
+        });
+        let methods = [
+            Method::UnifiedQuery {
+                plan,
+                foreign_execution: None,
+                foreign_executions: Default::default(),
+                code_map: None,
+                spec_report: None,
+                retrieval: None,
+                latency_class: Default::default(),
+            },
+            Method::IcvConfigure {
+                graph: None,
+                mode: "enforce".into(),
+                shapes: String::new(),
+                inferences: false,
+            },
+        ];
+        for (index, method) in methods.into_iter().enumerate() {
+            let claims = verified_claims();
+            let mut req = ping_request(700 + index as u64, "tenant-a-graph", String::new());
+            req.agent_id = Some(claims.agent_id.clone());
+            req.method = method;
+            req.auth_token = compute_verified_envelope_token(
+                SECRET,
+                &req,
+                &VerifiedEnvelopeParams {
+                    context: &claims,
+                    timestamp: now_secs(),
+                    nonce: "new-field",
+                    idempotency_key: "new-field",
+                },
+            );
+            verify_envelope_v2_with(SECRET, &req, &verified_policy(), &memory_replay()).unwrap();
+            match &mut req.method {
+                Method::UnifiedQuery { plan, .. } => {
+                    plan.scope.as_mut().unwrap().tenant_reach = vec!["tenant-b".into()];
+                }
+                Method::IcvConfigure { inferences, .. } => *inferences = true,
+                _ => unreachable!(),
+            }
+            assert_eq!(
+                verify_envelope_v2_with(SECRET, &req, &verified_policy(), &memory_replay())
+                    .unwrap_err(),
+                BAD_SIGNATURE
+            );
+        }
+    }
+
     #[test]
     fn v2_returns_effective_agent_only_after_context_policy_verifies() {
         // Not an identity-binding test: exercises HMAC-envelope-derived
