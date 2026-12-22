@@ -1447,7 +1447,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-DURABLE-KERNEL-R912`: planned L3 `tests/test_released_store_fixtures.py::test_every_released_store_is_read_completely`.
 - `MEDULLA-DURABLE-KERNEL-R913`: planned L3 `tests/test_vector_batch_cost_served.py::test_the_cost_of_a_batch_does_not_grow_with_the_graph`.
 - `MEDULLA-DURABLE-KERNEL-R914`: planned L2 `tests/scheduler/test_source_sync_kind_served.py::test_one_tick_queues_one_sync_and_an_overlap_is_skipped`.
-- `MEDULLA-DURABLE-KERNEL-R085.12`: L3 `tests/memory_sync_served.rs::a_name_of_another_person_is_in_use_and_tells_nothing_more`, L3 `tests/memory_sync_served.rs::a_conflict_of_a_person_without_the_document_is_not_offered`.
+- `MEDULLA-DURABLE-KERNEL-R085.12`: L3 `tests/memory_sync_served.rs::a_name_of_another_person_is_in_use_and_tells_nothing_more`, L3 `tests/memory_sync_served.rs::a_conflict_of_a_person_without_the_document_is_not_offered`, L3 `tests/memory_sync_served.rs::a_head_of_an_earlier_version_is_never_answered_as_absent`, L1 `crates/medulla-graph-core/src/memory_snapshot.rs::retention_tests::a_row_without_a_commit_time_is_read_and_its_history_is_kept`.
 - `MEDULLA-DURABLE-KERNEL-R887.1`: planned L2 `crates/medulla-h-jobs/src/jobs/schedules.rs::tests::an_update_renews_and_a_delete_revokes_the_delegation`.
 
 ## Competitive-gap rows: tests and entries

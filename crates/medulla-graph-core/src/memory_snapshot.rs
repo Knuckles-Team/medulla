@@ -36,7 +36,9 @@ pub struct RevisionRow {
     pub content: String,
     /// The engine clock at the commit that wrote this revision. The revision
     /// before it was superseded at this time (MEDULLA-DURABLE-KERNEL-R085.7).
-    pub committed_at_ms: u64,
+    /// `None` in a row of an earlier version, which did not store the time.
+    #[serde(default)]
+    pub committed_at_ms: Option<u64>,
 }
 
 /// A retained candidate row.
@@ -182,8 +184,8 @@ impl SnapshotSlot {
 
 /// The retention split of `doc` at `now_ms` (MEDULLA-DURABLE-KERNEL-R085.7). A
 /// superseded revision releases once `history_retention_s` has passed since the
-/// commit of the revision that superseded it, or when it is older than the
-/// newest `max_revisions` revisions (oldest first). The head is always held. A
+/// commit of the revision that superseded it (never when that time is not known),
+/// or when it is older than the newest `max_revisions` revisions (oldest first). The head is always held. A
 /// resolved candidate releases once `history_retention_s` has passed since its
 /// resolution; an unresolved conflict candidate is never released.
 pub fn retention_plan(
@@ -206,7 +208,7 @@ pub fn retention_plan(
             };
             let superseded_at = if revision < head.revision {
                 load_row::<RevisionRow>(core, &revision_node_id(doc, revision + 1))
-                    .map(|next| next.committed_at_ms)
+                    .and_then(|next| next.committed_at_ms)
             } else {
                 None
             };
@@ -311,7 +313,7 @@ mod retention_tests {
                 doc_kind: Default::default(),
             },
             content,
-            committed_at_ms,
+            committed_at_ms: Some(committed_at_ms),
         };
         core.add_node(revision_node_id(doc, revision), encode_row(&row));
         if head {
@@ -353,5 +355,28 @@ mod retention_tests {
             after.held,
             vec![(SnapshotSlot::Revision(2), "content-2".to_string())]
         );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R085.12
+    #[test]
+    fn a_row_without_a_commit_time_is_read_and_its_history_is_kept() {
+        let core = GraphCore::new();
+        let doc = DocId::new("notes/a.md").unwrap();
+        put_revision(&core, &doc, 1, 1_000, false);
+        put_revision(&core, &doc, 2, 5_000, true);
+        for id in [
+            revision_node_id(&doc, 1),
+            revision_node_id(&doc, 2),
+            head_node_id(&doc),
+        ] {
+            let bytes = core.get_node_properties(&id).unwrap();
+            let mut row: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+            row.as_object_mut().unwrap().remove("committed_at_ms");
+            core.add_node(id, encode_row(&row));
+        }
+        assert_eq!(load_head(&core, &doc).unwrap().revision, 2);
+        let plan = retention_plan(&core, &doc, u64::MAX, 10, 64);
+        assert!(plan.released.is_empty());
+        assert_eq!(plan.held.len(), 2);
     }
 }

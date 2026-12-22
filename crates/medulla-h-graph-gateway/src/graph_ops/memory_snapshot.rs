@@ -169,86 +169,101 @@ pub fn check_doc_kind(
 }
 
 /// Whether `authority` may read the stored head `blob` of a document. A head without an owner
-/// key is also readable to the agent the engine stamped as its writer.
+/// key is judged as a row of the agent the engine stamped as its writer.
 fn head_readable(
     core: &GraphCore,
     authority: &GraphReadAuthority,
     head_id: &str,
     blob: &[u8],
 ) -> bool {
-    authority.row_readable(core, head_id) || unowned_writer_is(authority, blob)
+    use medulla_server_api_knob_config::row_sight::RowSight;
+    authority.row_readable(core, head_id)
+        || owned_by_its_writer(authority, blob)
+            .is_some_and(|owned| authority.row_sight(core, head_id, &owned) == RowSight::Full)
 }
 
+/// The bytes of the unowned head `blob` with the caller as its owner, when the caller wrote it.
 #[cfg(feature = "security")]
-fn unowned_writer_is(authority: &GraphReadAuthority, blob: &[u8]) -> bool {
-    if medulla_graph_core::rls::row_visibility(blob)
-        .owner
-        .is_some()
-    {
-        return false;
+fn owned_by_its_writer(authority: &GraphReadAuthority, blob: &[u8]) -> Option<Vec<u8>> {
+    use medulla_graph_core::rls;
+    if rls::row_visibility(blob).owner.is_some() {
+        return None;
     }
-    let writer = medulla_types::msgpack::decode_property_value(blob)
-        .ok()
-        .and_then(|row| {
-            row.pointer("/head/provenance/actor")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    writer.is_some() && writer.as_deref() == authority.actor()
+    let mut row = medulla_types::msgpack::decode_property_value(blob).ok()?;
+    let writer = row.pointer("/head/provenance/actor")?.as_str()?.to_owned();
+    if Some(writer.as_str()) != authority.actor() {
+        return None;
+    }
+    row.as_object_mut()?
+        .insert(rls::RLS_OWNER_ID_KEY.to_string(), writer.into());
+    Some(store::encode_row(&row))
 }
 
+/// Without `security` every row is readable as it is.
 #[cfg(not(feature = "security"))]
-fn unowned_writer_is(_authority: &GraphReadAuthority, _blob: &[u8]) -> bool {
-    true
+fn owned_by_its_writer(_authority: &GraphReadAuthority, _blob: &[u8]) -> Option<Vec<u8>> {
+    None
 }
 
 /// Refuse a sync of a document the caller may not read, before anything is compared or stored
 /// (MEDULLA-DURABLE-KERNEL-R085.12). A save that expects no document answers
 /// `MEMSYNC_NAME_IN_USE`; every other action answers what it answers for a name nobody uses.
-/// Neither tells anything of the document.
+/// Neither tells anything of the document. A stored head that does not decode is not an absent
+/// one: a caller who may read it gets a refusal that names the document.
 pub fn check_document_readable(
     core: &GraphCore,
     authority: &GraphReadAuthority,
     request: &SyncRequest,
-) -> Result<(), MemorySyncRefusal> {
+) -> Result<(), String> {
+    let coded = |refusal: MemorySyncRefusal| Err(refusal.as_str().to_string());
     let head_id = store::head_node_id(&request.doc_id);
-    let stored = core
-        .get_node_properties_checked(&head_id)
-        .map_err(|_| MemorySyncRefusal::StorageUnavailable)?;
-    match stored {
-        Some(blob) if !head_readable(core, authority, &head_id, &blob) => {
-            Err(match request.action {
-                SyncAction::Submit {
-                    expected_revision: None,
-                    ..
-                } => MemorySyncRefusal::NameInUse,
-                _ => MemorySyncRefusal::NotAvailable,
-            })
-        }
-        _ => Ok(()),
+    let Ok(stored) = core.get_node_properties_checked(&head_id) else {
+        return coded(MemorySyncRefusal::StorageUnavailable);
+    };
+    let Some(blob) = stored else {
+        return Ok(());
+    };
+    if !head_readable(core, authority, &head_id, &blob) {
+        return coded(match request.action {
+            SyncAction::Submit {
+                expected_revision: None,
+                ..
+            } => MemorySyncRefusal::NameInUse,
+            _ => MemorySyncRefusal::NotAvailable,
+        });
     }
+    if store::decode_row::<RevisionRow>(&blob).is_none() {
+        return Err(format!(
+            "{}: the stored document {:?} is not readable",
+            MemorySyncRefusal::StorageUnavailable.as_str(),
+            request.doc_id.as_str()
+        ));
+    }
+    Ok(())
 }
 
 /// The retained candidates of `doc` that count as absent for the caller: the caller may not
-/// read the row, and its author is unknown or may not read the document
+/// read the row, and its author is unknown or may not read the document. Without a stored head
+/// nobody is known to read the document, and every candidate counts as absent
 /// (MEDULLA-DURABLE-KERNEL-R085.12).
 pub fn withheld_candidates(
     core: &GraphCore,
     authority: &GraphReadAuthority,
     doc: &DocId,
 ) -> BTreeSet<u64> {
-    let Some(head) = core.get_node_properties(&store::head_node_id(doc)) else {
-        return BTreeSet::new();
-    };
+    let head = core.get_node_properties(&store::head_node_id(doc));
     store::candidates(core, doc)
         .into_iter()
         .filter(|(number, row)| {
             let id = format!("{}{number}", store::candidate_prefix(doc));
+            let Some(head) = &head else {
+                return true;
+            };
             !authority.row_readable(core, &id)
                 && !row
                     .author
                     .as_deref()
-                    .is_some_and(|author| authority.agent_reads(author, &head))
+                    .is_some_and(|author| authority.agent_reads(author, head))
         })
         .map(|(number, _)| number)
         .collect()
@@ -399,7 +414,7 @@ fn revision_writes(
         label: store::REVISION_LABEL.to_string(),
         head: head.clone(),
         content,
-        committed_at_ms: stamp.committed_at_ms,
+        committed_at_ms: Some(stamp.committed_at_ms),
     };
     let revision_write = write_of(revision_node_id(&request.doc_id, revision), &row);
     let head_write = write_of(
