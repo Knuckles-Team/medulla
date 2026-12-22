@@ -169,7 +169,7 @@ MARKED = {
 }
 #: Closed to everybody by its source; the row itself is shared like any other.
 CLOSED = {"classification": "internal", "access_public": False}
-OPEN = {"classification": "internal", "access_public": True}
+OPEN = {"classification": "public", "access_public": True}
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R944")
