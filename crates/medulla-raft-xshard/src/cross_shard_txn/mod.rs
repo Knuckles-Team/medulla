@@ -737,7 +737,7 @@ impl CrossShardCoordinator {
             })?;
             for slice in slices {
                 for req in slice.to_requests(txn_id, &server_secret)? {
-                    group.client_write(req).await?;
+                    group.client_write(req).await?.into_effect()?;
                 }
             }
             redb.xshard_prepare_clear(txn_id, *gid).await?;
@@ -1229,7 +1229,7 @@ impl CrossShardCoordinator {
             })?;
             for slice in slices {
                 for req in slice.to_requests(txn_id, &server_secret)? {
-                    group.client_write(req).await?;
+                    group.client_write(req).await?.into_effect()?;
                 }
             }
         }

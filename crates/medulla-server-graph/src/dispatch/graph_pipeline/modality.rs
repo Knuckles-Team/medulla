@@ -451,7 +451,10 @@ pub async fn submit_modality_replication(
         mutation,
     };
     match ctx.handle.client_write(request).await {
-        Ok(response) if response.applied => Response::ok(ctx.req_id, payload),
+        Ok(response) if response.applied => match response.into_effect() {
+            Ok(_) => Response::ok(ctx.req_id, payload),
+            Err(refusal) => Response::err(ctx.req_id, refusal),
+        },
         Ok(_) => Response::err(ctx.req_id, "replicated modality state was not applied"),
         Err(error) => {
             let leader = ctx.handle.current_leader().await;

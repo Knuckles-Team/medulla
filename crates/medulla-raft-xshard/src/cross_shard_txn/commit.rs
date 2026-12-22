@@ -194,7 +194,7 @@ pub(super) async fn write_decision_graph(
         ),
         command: medulla_raft_command::command::ReplicatedMutation::graph(method, &server_secret)?,
     };
-    group.client_write(req).await?;
+    group.client_write(req).await?.into_effect()?;
     Ok(())
 }
 

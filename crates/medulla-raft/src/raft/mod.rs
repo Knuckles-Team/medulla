@@ -228,6 +228,15 @@ impl Default for RaftResponse {
 }
 
 impl RaftResponse {
+    /// This response, or the refusal of an entry that was spent without an effect. A caller that
+    /// needs the write asks this: `Ok` of a proposal alone says only that the entry is in the log.
+    pub fn into_effect(self) -> Result<Self, String> {
+        match self.native_error {
+            Some(refusal) => Err(refusal),
+            None => Ok(self),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != RAFT_RESPONSE_SCHEMA_VERSION {
             return Err(format!(
