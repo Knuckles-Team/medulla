@@ -336,6 +336,16 @@ pub trait DispatchApi: Send + Sync {
         idempotency_key: &'a str,
     ) -> SeamFuture<'a, Result<(), String>>;
 
+    /// Create the verified tenant's own graph through the authoritative lifecycle path.
+    fn ensure_internal_tenant_graph<'a>(
+        &'a self,
+        state: &'a Arc<RwLock<ServerState>>,
+        req_id: u64,
+        verified: &'a VerifiedRequestContext,
+        graph_name: &'a str,
+        idempotency_key: &'a str,
+    ) -> SeamFuture<'a, Result<(), String>>;
+
     /// Read one registered MCP server under the verified caller's authority.
     fn verified_served_registration<'a>(
         &'a self,
@@ -503,6 +513,22 @@ pub async fn ensure_internal_global_graph(
     dispatch_api(state)
         .await?
         .ensure_internal_global_graph(state, req_id, verified, graph_name, idempotency_key)
+        .await
+}
+
+/// Create the verified tenant's own graph through the authoritative lifecycle path. The graph
+/// is a tenant graph that records its owning tenant (MEDULLA-IDENTITY-R765.1), so a member of
+/// the tenant reaches it with the tenant role alone (MEDULLA-IDENTITY-R765.3).
+pub async fn ensure_internal_tenant_graph(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    graph_name: &str,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    dispatch_api(state)
+        .await?
+        .ensure_internal_tenant_graph(state, req_id, verified, graph_name, idempotency_key)
         .await
 }
 
