@@ -950,7 +950,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R101`: planned L2 `crates/medulla-protocol-types/tests/signed_form.rs::the_signed_form_is_the_same_with_and_without_preserved_order`.
 - `MEDULLA-CONTRACT-R102`: planned L2 `tests/test_release_dependency_closure.py::test_a_feature_difference_without_a_reason_fails`.
 - `MEDULLA-CONTRACT-R102.1`: planned L3 `tests/test_release_dependency_closure.py::test_the_wheel_bindings_are_compared`.
-- `MEDULLA-CONTRACT-R103`: planned L3 `tests/test_client_claim_freed_lease.py::test_a_freed_item_is_returned_without_an_error`.
+- `MEDULLA-CONTRACT-R103`: L3 `tests/test_client_claim_freed_lease.py::test_a_freed_item_is_returned_without_an_error`.
 - `MEDULLA-CONTRACT-R104`: planned L3 `tests/test_batch_size_refusal_served.py::test_a_batch_over_the_limit_names_the_limit`.
 - `MEDULLA-CONTRACT-R105`: planned L2 `tests/test_crate_memory_budget.py::test_no_crate_needs_more_memory_than_its_budget`.
 - `MEDULLA-CONTRACT-R108`: L3 `tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal`.

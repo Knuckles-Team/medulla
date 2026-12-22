@@ -4342,12 +4342,13 @@ class WorkItemClient:
 
     @staticmethod
     def _claim_refused(answer: dict[str, Any]) -> None:
-        """A NEGATIVE claim result must carry no lease state at all."""
-        if (
-            any(answer[field] is not None for field in _CLAIM_WORK_ITEM_LEASE_FIELDS)
-            or answer["changed_work_item_ids"] != []
-        ):
+        """A NEGATIVE claim result must carry no lease state at all. It may name the
+        items whose lapsed lease the claim freed (MEDULLA-CONTRACT-R103)."""
+        if any(answer[field] is not None for field in _CLAIM_WORK_ITEM_LEASE_FIELDS):
             raise ValueError("negative ClaimWorkItem result carries lease state")
+        freed = answer["changed_work_item_ids"]
+        if not isinstance(freed, list) or not all(isinstance(i, str) for i in freed):
+            raise ValueError("ClaimWorkItem result freed item ids are invalid")
 
     @classmethod
     def _claim_result(cls, result: Any) -> dict[str, Any]:
