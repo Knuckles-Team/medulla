@@ -478,28 +478,30 @@ pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str
     }
 }
 
-/// The resident cores of the named graphs, opening each cold one first and skipping a name no
-/// graph answers to. After a restart no pack graph is resident until a read asks for it
-/// (MEDULLA-MEDIA-VOCAB-R655), so a reader that unions graphs resolves them through here
-/// instead of looking them up in the resident registry alone.
-pub async fn resident_graph_cores(
+/// The graphs of `names`, each opened first when it is not in memory; a name no graph answers to
+/// is left out. A graph that exists and is not completely in memory after that refuses the whole
+/// call with `PARTIAL_MATERIALIZATION` (MEDULLA-DURABLE-KERNEL-R086.11). None of them leaves memory
+/// while the caller keeps the answer.
+///
+/// Every reader or writer of a graph other than the one its request is dispatched to resolves it
+/// through here: after a restart or an eviction the registry alone does not hold it.
+pub async fn open_graphs(
     state: &Arc<RwLock<ServerState>>,
     names: Vec<String>,
-) -> Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)> {
+) -> Result<Vec<(String, Arc<medulla_graph_core::graph::GraphCore>)>, String> {
     let mut cores = Vec::with_capacity(names.len());
     for name in names {
         ensure_graph_resident(state, &name).await;
-        let core = state
-            .read()
-            .await
-            .registry
-            .get(&name)
-            .map(|entry| entry.core.clone());
+        let core = {
+            let current = state.read().await;
+            let entry = current.registry.loaded(&name)?;
+            entry.map(|entry| entry.core.clone())
+        };
         if let Some(core) = core {
             cores.push((name, core));
         }
     }
-    cores
+    Ok(cores)
 }
 
 /// Create an internal global graph through the authoritative lifecycle path.

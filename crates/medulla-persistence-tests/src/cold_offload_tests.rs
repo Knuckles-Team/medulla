@@ -54,7 +54,7 @@ mod tracker_tests {
 // backend double so every refusal branch remains deterministic.
 #[cfg(feature = "redb")]
 mod unsafe_eviction_tests {
-    use super::offload_graph_core;
+    use super::every_row_is_stored;
     use medulla_graph_core::graph::GraphCore;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use std::sync::Arc;
@@ -106,9 +106,8 @@ mod unsafe_eviction_tests {
             let (core, properties) = resident_core();
             let backend: Arc<dyn PersistenceBackend> = Arc::new(StubBackend { outcome });
 
-            assert_eq!(
-                offload_graph_core(&core, &backend, "tenant:unsafe"),
-                None,
+            assert!(
+                !every_row_is_stored(&core, &backend, "tenant:unsafe"),
                 "{label} durable presence must refuse eviction"
             );
             assert_eq!(core.node_count(), 1, "{label} path dropped a resident node");
@@ -117,18 +116,14 @@ mod unsafe_eviction_tests {
     }
 
     #[test]
-    fn complete_presence_is_the_only_path_that_hibernates() {
-        let (core, _) = resident_core();
+    fn only_a_complete_presence_answer_confirms_the_graph() {
+        let (core, properties) = resident_core();
         let backend: Arc<dyn PersistenceBackend> = Arc::new(StubBackend {
             outcome: PresenceOutcome::All,
         });
 
-        assert_eq!(
-            offload_graph_core(&core, &backend, "tenant:durable"),
-            Some(1)
-        );
-        assert_eq!(core.node_count(), 0);
-        assert_eq!(core.get_node_properties("node-1"), None);
+        assert!(every_row_is_stored(&core, &backend, "tenant:durable"));
+        assert_eq!(core.get_node_properties("node-1"), Some(properties));
     }
 }
 
@@ -393,6 +388,54 @@ mod admission_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// CONCEPT:MEDULLA-KG.sharding.medulla-r6 — an idle graph leaves memory whole and serves every
+    /// node on its next access; one that somebody uses stays, and `__commons__` always stays.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.2, MEDULLA-DURABLE-KERNEL-R086.6
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_idle_graph_leaves_memory_unless_it_is_in_use() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = std::env::temp_dir().join(format!("medulla-idle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dir_s = dir.to_string_lossy().to_string();
+        let state = redb_state(&dir_s).await;
+        create(&state, 1, "acme:idle").await;
+        for i in 0..12 {
+            add_node(&state, 100 + i, "acme:idle", &format!("n{i}")).await;
+        }
+        let tracker = ColdTenantTracker::new();
+        tracker.touch("acme:idle");
+        let sweep = || offload_cold_tenants(&state, &tracker, std::time::Duration::ZERO);
+
+        let held = state
+            .read()
+            .await
+            .registry
+            .get("acme:idle")
+            .unwrap()
+            .core
+            .clone();
+        assert_eq!(sweep().await, 0, "a reader holds the graph");
+        assert_eq!(held.node_count(), 12, "and it is not emptied");
+        drop(held);
+
+        assert_eq!(sweep().await, 1);
+        assert!(tracker.is_offloaded("acme:idle"));
+        assert!(!state.read().await.registry.is_resident("acme:idle"));
+        assert!(state.read().await.registry.is_resident("__commons__"));
+        for i in 0..12 {
+            let read = Method::GetNodeProperties {
+                node_id: format!("n{i}"),
+            };
+            let r = dispatch_on_heap(&state, req(200 + i, "acme:idle", read)).await;
+            assert!(
+                r.error.is_none() && r.result.is_some(),
+                "n{i}: {:?}",
+                r.error
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// An evicted graph's data is fully intact after it lazily re-opens — the
     /// durability-gated eviction never loses anything.
     #[tokio::test(flavor = "multi_thread")]
@@ -464,11 +507,12 @@ mod admission_tests {
         }
         assert!(!state.read().await.registry.is_resident("pack__cold"));
 
-        let cores = medulla_server_api::api::reentry::resident_graph_cores(
+        let cores = medulla_server_api::api::reentry::open_graphs(
             &state,
             vec!["pack__cold".to_string(), "pack__missing".to_string()],
         )
-        .await;
+        .await
+        .expect("open the cold graph");
         assert_eq!(
             cores.len(),
             1,

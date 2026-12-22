@@ -44,7 +44,7 @@ pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str
     {
         let page_size = {
             let current = timed_read(state).await;
-            current.registry.get(graph).is_none().then(|| {
+            (!current.registry.is_resident(graph)).then(|| {
                 medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(&current)
             })
         };
@@ -110,7 +110,7 @@ pub fn authorized_graph_read(
     ),
     String,
 > {
-    let entry = state.registry.get(graph).ok_or(missing_error)?;
+    let entry = state.registry.loaded(graph)?.ok_or(missing_error)?;
     check_graph_access(
         &state.isolation,
         Some(verified.agent_id()),

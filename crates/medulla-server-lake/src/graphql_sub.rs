@@ -253,6 +253,14 @@ async fn handle_conn(
         Err(GraphAccessError::Replaced) => {
             return write_simple(&mut stream, "404 Not Found", "graph not found").await
         }
+        Err(GraphAccessError::Opening) => {
+            return write_simple(
+                &mut stream,
+                "503 Service Unavailable",
+                "PARTIAL_MATERIALIZATION: a graph is still opening; retry",
+            )
+            .await
+        }
     };
 
     // Subscribe before the second snapshot so a write racing the initial render is
@@ -368,6 +376,8 @@ enum GraphAccessError {
     NotFound,
     Denied,
     Replaced,
+    /// The graph exists and its rows are not completely in memory yet.
+    Opening,
 }
 
 /// Resolve one current graph incarnation under fresh ACL and RLS policy.
@@ -377,6 +387,9 @@ async fn authorized_snapshot(
     graph: &str,
     expected_incarnation: Option<&str>,
 ) -> Result<AuthorizedSnapshot, GraphAccessError> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .map_err(|_| GraphAccessError::Opening)?;
     let (core, incarnation_id) = {
         let state = state.read().await;
         let entry = state.registry.get(graph).ok_or_else(|| {

@@ -94,7 +94,7 @@ pub async fn plan_update(
 
     #[cfg(feature = "shacl")]
     {
-        let live = snapshot_authorized_graphs(state, authorized_graphs).await;
+        let live = snapshot_authorized_graphs(state, authorized_graphs).await?;
         // The freshness of each touched graph's entailments, read where the status lives
         // (MEDULLA-UNIFIED-DATA-PLANE-R796.1); the guard never assumes it.
         let mut entailments = HashMap::new();
@@ -123,17 +123,16 @@ pub async fn plan_update(
 async fn snapshot_authorized_graphs(
     state: &Arc<RwLock<ServerState>>,
     authorized_graphs: &[String],
-) -> LiveGraphSnapshot {
+) -> Result<LiveGraphSnapshot, String> {
     let s = state.read().await;
     authorized_graphs
         .iter()
         .map(|name| {
-            (
+            let entry = s.registry.loaded(name)?;
+            Ok((
                 name.clone(),
-                s.registry
-                    .get(name)
-                    .map(|entry| (entry.graph_type, entry.core.clone(), entry.owner.clone())),
-            )
+                entry.map(|entry| (entry.graph_type, entry.core.clone(), entry.owner.clone())),
+            ))
         })
         .collect()
 }

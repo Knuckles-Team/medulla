@@ -398,15 +398,17 @@ where
 
 // ── Plan-backed matview handlers (CONCEPT:MEDULLA-KG.storage.plan-backed-matview) ──────────
 
-/// Clone a graph's `GraphCore` out from under the registry read lock. `None` = the graph
-/// does not exist.
+/// A graph's `GraphCore`, opened first when it is not in memory. `None` = the graph does not
+/// exist or could not be opened completely.
 #[cfg(feature = "matview")]
 pub(crate) async fn resolve_core(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
 ) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphCore>> {
-    let s = state.read().await;
-    s.registry.get(graph).map(|e| e.core.clone())
+    let open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .ok()?;
+    open.into_iter().next().map(|(_, core)| core)
 }
 
 /// MATERIALIZE a plan-backed matview + cache its serialized result on the graph's

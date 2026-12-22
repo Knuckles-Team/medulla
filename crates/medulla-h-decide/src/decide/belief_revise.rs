@@ -126,6 +126,8 @@ pub(super) mod served {
         if graph.is_empty() {
             return Err(invalid("graph is empty"));
         }
+        let _open =
+            medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()]).await?;
         let guard = state.read().await;
         let core = match guard.registry.get(graph) {
             Some(entry) => {

@@ -1965,18 +1965,11 @@ async fn spawn_memory_sweeps(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
     host_capacity: medulla_resource::Capacity,
 ) {
-    // ── Per-graph memory cap (CONCEPT:MEDULLA-KG.storage.nonblocking-checkpoint) — degrade, don't OOM ─────────
-    // The engine keeps a bounded resident projection over the durable backend, so a graph that
-    // exceeds MEDULLA_MAX_NODES_PER_GRAPH is evicted (LRU) back down to it
-    // — the backstop that makes a shard shed working set instead of OOM-killing
-    // every tenant. The sweep is periodic so it never touches the write hot path.
-    //
-    // CONCEPT:AU-KG.backend.b-auto-size (Pi-OOM correctness): the DEFAULT now AUTO-SIZES from
-    // effective cgroup-aware RAM instead of being unbounded. An unbounded projection
-    // OOM-kills a 1 GiB Pi; a RAM-derived cap bounds a runaway graph's RESIDENT footprint with ZERO data loss
-    // — evicted nodes still serve from the durable redb tier (read-through eviction,
-    // CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised). Any explicit override must
-    // remain positive; the safety bound cannot be disabled.
+    // ── Per-graph memory cap (CONCEPT:MEDULLA-KG.storage.nonblocking-checkpoint) ─────────
+    // The cap is the number of nodes one graph is planned to hold in memory. By default it comes
+    // from the effective (cgroup-aware) RAM; an explicit override may only lower it. A graph above
+    // it stays in memory whole (MEDULLA-DURABLE-KERNEL-R086.6): the sweep reports it with the metric
+    // `medulla_nodes_over_cap` and one warning, and takes no row out.
     let max_nodes_per_graph = server_startup::max_nodes_per_graph(&host_capacity);
     let cap_interval = server_startup::env_or_exit(
         "MEDULLA_MEMCAP_INTERVAL",
@@ -1990,7 +1983,7 @@ async fn spawn_memory_sweeps(
         "MEDULLA_MEMCAP_INTERVAL must be between 1 and 3600",
     );
     info!(
-        "Memory cap: per-graph max {} nodes, swept every {}s (LRU eviction)",
+        "Memory cap: per-graph max {} nodes, checked every {}s",
         max_nodes_per_graph, cap_interval
     );
     let cap_state = state.clone();
@@ -2000,7 +1993,7 @@ async fn spawn_memory_sweeps(
 
     // ── Per-tenant memory budget enforcer (CONCEPT:MEDULLA-KG.compute.lane-v, Lane V) ─────
     // Tracks an approximate resident-RAM estimate per TENANT (a tenant owns one or more
-    // graphs) and evicts/hibernates a tenant's coldest graphs when it exceeds its byte
+    // graphs) and takes a tenant's coldest graphs out of memory when it exceeds its byte
     // budget, with a global ceiling + fair per-tenant caps so one hot tenant can't starve
     // others. The default auto-sizes to 40% of the effective system/cgroup memory
     // limit and cannot be disabled. Reuses the durability-
