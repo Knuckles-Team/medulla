@@ -73,6 +73,7 @@ mod authority;
 mod column_blocks;
 #[cfg(any(test, feature = "test-support"))]
 mod commit_hook;
+mod copied_rows;
 mod deferred_fk;
 #[cfg(any(test, feature = "dev-scope-grant"))]
 pub mod dev_scope_grant;
@@ -80,7 +81,6 @@ mod edge_durable;
 mod matview_maintain;
 mod outbox;
 mod row_insert;
-mod row_log;
 mod secondary_ddl;
 mod sequence;
 mod source_batch;
@@ -92,8 +92,9 @@ pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
 pub use column_blocks::BuildBatch;
+pub use copied_rows::{CopiedRow, CopiedRows};
 use medulla_table_catalog::occ::{self, retry_on_conflict};
-pub use row_log::{CopiedRow, CopiedRows};
+use medulla_table_catalog::row_log;
 pub use trigger::{
     install_trigger_depth_max, install_trigger_machine_source, resolve_trigger_spec,
     TriggerMachineSource,

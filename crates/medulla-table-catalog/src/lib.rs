@@ -34,6 +34,8 @@ pub mod occ;
 #[cfg(feature = "sql")]
 pub mod property_graph;
 #[cfg(feature = "sql")]
+pub mod row_log;
+#[cfg(feature = "sql")]
 pub mod secondary;
 #[cfg(feature = "sql")]
 pub mod txn;

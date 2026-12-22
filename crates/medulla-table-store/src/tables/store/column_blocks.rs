@@ -115,7 +115,7 @@ fn read_blocks(
         }
         let (_, cells, bytes) =
             open.get_or_insert_with(|| (block, Vec::with_capacity(BLOCK_ROWS as usize), 0));
-        cells.push(row_log::padded(stored, width)?);
+        cells.push(copied_rows::padded(stored, width)?);
         *bytes += stored.len();
     }
     open.take().map(&mut close).transpose()?;
