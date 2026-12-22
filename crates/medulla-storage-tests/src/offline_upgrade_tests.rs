@@ -47,6 +47,59 @@ fn options(path: &Path) -> OfflineUpgradeInspectionOptions {
     .unwrap()
 }
 
+/// A folder with `mode` below `parent`.
+#[cfg(target_os = "linux")]
+fn folder(parent: &Path, name: &str, mode: u32) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = parent.join(name);
+    std::fs::create_dir(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    path
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R862.7
+#[cfg(target_os = "linux")]
+#[test]
+fn a_working_folder_is_judged_by_its_properties_and_not_by_its_name() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let memory = tempfile::tempdir_in("/dev/shm").unwrap();
+    let store = dir.path().join("store");
+    create_predecessor_owner_file(&store, identity(), &AGENT_LIBRARY_BEFORE_MCP_CATALOG).unwrap();
+    let upgrade = OFFLINE_STORE_UPGRADES
+        .iter()
+        .find(|upgrade| upgrade.predecessor == &AGENT_LIBRARY_BEFORE_MCP_CATALOG)
+        .unwrap();
+    let inspect = |root: std::path::PathBuf| {
+        OfflineUpgradeInspectionOptions::new(root, 256 * 1024 * 1024)
+            .and_then(|options| upgrade.inspect(&store, identity(), None, options))
+            .map(drop)
+    };
+
+    inspect(folder(dir.path(), ".cache", 0o700)).expect("a private folder under any name");
+    for (root, property, command) in [
+        (
+            folder(dir.path(), "open", 0o755),
+            "mode 0700",
+            "`ls -ld /tmp/",
+        ),
+        ("relative".into(), "absolute", "`realpath relative`"),
+        (
+            folder(memory.path(), "private", 0o700),
+            "in memory",
+            "`stat -f -c %T /dev/shm/",
+        ),
+    ] {
+        let refused = inspect(root).unwrap_err();
+        assert!(
+            refused.starts_with("STORE_UPGRADE_STAGING_UNAVAILABLE: "),
+            "{refused}"
+        );
+        assert!(refused.contains(property), "{refused}");
+        assert!(refused.contains(command), "{refused}");
+    }
+}
+
 fn file_digest(path: &Path) -> Vec<u8> {
     Sha256::digest(std::fs::read(path).unwrap()).to_vec()
 }
