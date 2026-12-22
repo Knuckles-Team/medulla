@@ -6,10 +6,33 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_ops::api::query_txn::foreign_catalog::OwnedForeignRegistry;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 
+/// The foreign leg of `plan` for the verified caller. A plan that carries a source written out in
+/// full is refused here unless the caller may register one (MEDULLA-UNIFIED-DATA-PLANE-R942):
+/// before any connection, and before the result cache is asked.
+pub async fn served_foreign_leg(
+    state: &Arc<RwLock<ServerState>>,
+    plan: &medulla_query_types::wire::Plan,
+    read_authority: Option<&GraphReadAuthority>,
+    execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
+    executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
+    same_as: Option<medulla_catalog_source_types::entity_link_proposal::SameAsResolver>,
+) -> Result<ForeignLeg, String> {
+    let grant = medulla_server_ops::api::query_txn::inline_source::admit_plan(
+        read_authority.and_then(GraphReadAuthority::carrier),
+        &plan.ops,
+    )?;
+    let mut leg =
+        resolve_foreign_leg(state, plan, read_authority, execution, executions, same_as).await?;
+    if let (Some(registry), Some(grant)) = (leg.registry.as_mut(), grant) {
+        registry.grant_inline_sources(grant);
+    }
+    Ok(leg)
+}
+
 /// [`ForeignSourceCatalog::resolve_for_plan`] against the server's catalog for a served
 /// plan, with the caller's verified carrier taken from its read authority. `Err` is the
 /// caller-facing refusal text.
-pub async fn served_foreign_leg(
+async fn resolve_foreign_leg(
     state: &Arc<RwLock<ServerState>>,
     plan: &medulla_query_types::wire::Plan,
     read_authority: Option<&GraphReadAuthority>,
@@ -96,27 +119,9 @@ pub async fn served_foreign_leg(
                 coverage: Vec::new(),
             });
     }
-    let catalog = s.foreign_sources();
-    let registry = catalog.resolve_for_plan(&plan.ops, caller, &s.isolation)?;
-    // MEDULLA-FEDERATED-QUERY-R043: the operator's injected outbound allow
-    // (`MEDULLA_FEDERATION_ALLOW`, read once when the state is composed) lives on the
-    // catalog. A plan whose foreign ops are all INLINE (operation-bound specs) names no
-    // source, so `resolve_for_plan` binds no registry — and an executor without one dials
-    // under deny-all, never seeing the injection (MEDULLA-UNIFIED-DATA-PLANE-R038.5.3's
-    // served search pushdown regressed to a refused loopback gateway POST). Bind the
-    // caller's owner-scoped catalog registry anyway: it resolves nothing the inline plan
-    // reads, but its allow rides the leg.
-    let registry = match (registry, caller) {
-        (Some(registry), _) => Some(registry),
-        (None, Some(caller))
-            if medulla_server_ops::api::query_txn::query_support::plan_has_foreign_op(
-                &plan.ops,
-            ) =>
-        {
-            Some(catalog.registry_for(caller, &s.isolation))
-        }
-        (None, _) => None,
-    };
+    let registry = s
+        .foreign_sources()
+        .resolve_for_plan(&plan.ops, caller, &s.isolation)?;
     Ok(ForeignLeg {
         registry,
         coverage: Vec::new(),

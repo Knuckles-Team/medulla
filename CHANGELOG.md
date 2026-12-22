@@ -155,6 +155,15 @@ that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
 - A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
   `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
 
+## Upgrade note (3.3.6): a source written inside a query needs `federation:admin`
+
+A query, plan, stored query, plan view, analytical job, mining plan or virtual graph query
+that carries a foreign source written out in full is refused `INLINE_SOURCE_FORBIDDEN`
+unless its caller holds `federation:admin`, the right that registers a source. This also
+applies to what was stored before the upgrade. The way out: an administrator registers the
+source, and the query reads it by its name. Queries that name registered sources do not
+change (MEDULLA-UNIFIED-DATA-PLANE-R942).
+
 ---
 
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
