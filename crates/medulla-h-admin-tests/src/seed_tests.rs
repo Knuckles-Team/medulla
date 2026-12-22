@@ -252,6 +252,38 @@ fn seed_refusals_write_nothing() {
     prepare_seed_import(&bulk, Some(&before), &shapes, &catalog)
         .expect("a catalog-role predicate is seed data");
 
+    // What the engine sets, and what only another connector may say of its surface.
+    let cp = "https://knuckles-team.github.io/ontology/connector-pack#";
+    let other = "https://knuckles-team.github.io/ontology/connector-pack/connector/other";
+    let state = |statement: String| {
+        let mut stated = seed("old", digest(3));
+        stated.parts.insert(
+            SeedPartKey::References,
+            part(SeedPartKey::References, &statement),
+        );
+        prepare_seed_import(&stated, Some(&before), &shapes, &sources)
+    };
+    for property in ["componentId", "entryRevision", "packDigest", "lifecycle"] {
+        for tool in ["tool://demo/a", "tool://other/a"] {
+            let error = state(format!("<{tool}> <{cp}{property}> \"x\" .")).unwrap_err();
+            assert_eq!(refusal_code(&error), "SEED_BULK_DATA", "{error}");
+            assert!(error.contains(property), "{error}");
+        }
+    }
+    for statement in [
+        format!("<tool://other/a> <{cp}providesCapability> <urn:cap:x> ."),
+        format!("<{other}> <{cp}providesFeature> <urn:feature:x> ."),
+        format!("<urn:feature:x> <{cp}realizedBy> <tool://other/a> ."),
+    ] {
+        let error = state(statement).unwrap_err();
+        assert_eq!(refusal_code(&error), "SEED_INVALID", "{error}");
+        assert!(error.contains("another connector"), "{error}");
+    }
+    state(format!(
+        "<tool://demo/a> <{cp}providesCapability> <urn:cap:x> ."
+    ))
+    .expect("a link of the connector's own tool is seed data");
+
     // The refused imports left the prior state exactly as it was.
     assert_eq!(initial.content, before);
 }
@@ -288,7 +320,9 @@ fn no_writer_sets_content_outside_construction() {
 mod served {
     use std::sync::atomic::AtomicBool;
 
-    use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind, PackImportResult};
+    use medulla_catalog_types::connector_pack::{
+        PackAnnotations, PackEntryKind, PackImportResult, PackViolationCode,
+    };
     use medulla_protocol_types::protocol::Method;
     use medulla_types_contract::contract::ResourceId;
 
@@ -413,6 +447,36 @@ mod served {
         assert!(matches!(repeated, PackImportResult::Unchanged { .. }));
         while sweep(&served.state, &subscribed).await.unwrap() {}
         assert_eq!(pack_graph_rdf(&served, "seed:second").await, projected);
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R104.4
+    /// An import whose seed names another connector's tool is refused and leaves no head.
+    #[tokio::test]
+    async fn a_seed_about_another_connector_is_refused_at_import() {
+        let served = Served::new();
+        let _env = served.with_graph_persistence().await;
+        bind(&served, CONNECTOR, ADMIN).await;
+        let cp = "https://knuckles-team.github.io/ontology/connector-pack#";
+        for (statement, code) in [
+            (
+                format!("<tool://other/a> <{cp}componentId> \"mcp:other/tool/a\" .\n"),
+                PackViolationCode::SeedBulkData,
+            ),
+            (
+                format!("<tool://other/a> <{cp}providesCapability> <urn:cap:x> .\n"),
+                PackViolationCode::SeedInvalid,
+            ),
+        ] {
+            let pack = build_pack(CONNECTOR, &[seed_part("references", &statement)]);
+            let result: PackImportResult = ok("Import", import(&served, &pack, None).await);
+            let PackImportResult::Rejected { violations, .. } = result else {
+                panic!("the seed must be refused: {result:?}");
+            };
+            let codes: Vec<PackViolationCode> = violations.iter().map(|row| row.code).collect();
+            assert_eq!(codes, [code]);
+        }
+        // No head was left behind: the first good pack imports as the first one.
+        imported(&served, &build_pack(CONNECTOR, &parts()), None).await;
     }
 
     // proves R104.5: Seed graph receipt

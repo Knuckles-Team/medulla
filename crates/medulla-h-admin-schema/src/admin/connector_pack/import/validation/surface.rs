@@ -11,10 +11,9 @@ use medulla_catalog_types::connector_pack::PackViolationCode;
 use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored_stamp_violation;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
-use super::super::contract_rdf::segment;
 use super::{parent_classes, IndexValidator};
 use crate::admin::connector_pack::surface_vocab::{
-    is_member_uri, link_object, member_connector, Object, CONNECTOR_BASE,
+    is_member_uri, link_object, names_another_connector, Object,
 };
 
 /// The most refusals one pack reports.
@@ -33,10 +32,7 @@ impl Scope<'_> {
     /// A claim about `iri`: refused when it names another connector's member
     /// or connector node, or a member this pack lacks.
     fn claim(&self, iri: &str) -> Option<Refusal> {
-        if let Some(owner) = iri.strip_prefix(CONNECTOR_BASE) {
-            return (owner != segment(self.connector)).then(|| mismatch(iri));
-        }
-        if member_connector(iri).is_some_and(|owner| owner != self.connector) {
+        if names_another_connector(self.connector, iri) {
             return Some(mismatch(iri));
         }
         (is_member_uri(iri) && !self.members.contains(iri)).then(|| unresolved(iri))
