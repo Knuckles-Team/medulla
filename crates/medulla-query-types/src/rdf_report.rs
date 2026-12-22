@@ -52,6 +52,20 @@ pub struct IcvViolationRecord {
 pub struct IcvViolationsView {
     /// The records, newest first, at most the requested limit.
     pub violations: Vec<IcvViolationRecord>,
+    /// The shapes that cannot be evaluated over the graph as it is now: every write that
+    /// touches what one of them reads is refused until its cause is gone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unevaluable: Vec<UnevaluableShape>,
+}
+
+/// A shape of the integrity policy that cannot be evaluated over the stored graph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct UnevaluableShape {
+    /// The shape, as the policy names it.
+    pub shape: String,
+    /// Why its evaluation fails.
+    pub cause: String,
 }
 /// What a SPARQL Update run (`medulla_rdf::update::execute`) changed.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -803,7 +803,18 @@ async fn try_handle_validation(
         #[cfg(feature = "shacl")]
         Method::IcvViolations { limit } => {
             let limit = usize::try_from(*limit).unwrap_or(usize::MAX);
+            let (checked, name) = (Arc::clone(core), graph_name.to_string());
+            let unevaluable = medulla_server_api::api::dispatch_support::blocking_task(
+                "integrity policy status",
+                move || medulla_server_api::icv_guard::unevaluable_shapes(&checked, &name),
+            )
+            .await;
+            let unevaluable = match unevaluable {
+                Ok(unevaluable) => unevaluable,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             let view = medulla_query_types::rdf_report::IcvViolationsView {
+                unevaluable,
                 violations: {
                     // A record about a row the caller may not read is not its to read.
                     let hidden = read_authority

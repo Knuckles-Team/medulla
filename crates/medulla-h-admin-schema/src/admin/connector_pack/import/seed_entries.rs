@@ -148,7 +148,7 @@ fn plan_seed(
         medulla_server_api::schema_compose::validate_and_compose(&sources).map_err(|error| {
             format!("SEED_INVALID: the pack's vocabulary does not compose: {error}")
         })?;
-    let plan = prepare_seed_import(&seed, current.as_ref(), &composed.shapes, &sources)?;
+    let plan = prepare_seed_import(&seed, current.as_ref(), composed.shapes(), &sources)?;
     let outcomes = seed
         .parts
         .keys()
