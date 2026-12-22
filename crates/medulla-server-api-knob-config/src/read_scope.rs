@@ -36,7 +36,7 @@ pub use medulla_isolation::isolation::principal_rows::{
 };
 
 /// The label of a stored tenant parent link node (keys `tenant`, `parent`, `shared`).
-pub const TENANT_PARENT_LABEL: &str = "TenantParent";
+pub use medulla_kernel::authority_guard::TENANT_PARENT_LABEL;
 /// The node key that places a node in a tenant's graph.
 pub const TENANT_KEY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 

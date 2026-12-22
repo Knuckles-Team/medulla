@@ -17,6 +17,7 @@ import pytest
 from _harness_envelope import governed_fields
 from _sparql_solutions import solution_values
 
+from identity.row_sight_setup import register_marking
 from medulla.client import EngineResponseError, SyncMedullaClient
 
 try:
@@ -297,7 +298,32 @@ CLEARS = {
     "drop-default": lambda s, c: s.update(c, "DROP DEFAULT"),
     "clear-silent": lambda s, c: s.update(c, "CLEAR SILENT DEFAULT"),
     "drop-named-graph": lambda s, c: c.rdf.drop_named_graph(s.graph),
+    "clear-graph": lambda s, c: c.graph.clear(),
+    "envelope-clear": lambda s, c: c.changes.apply(
+        _envelope(s.graph, ("ClearGraph", None))
+    ),
 }
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.parametrize("clear", sorted(CLEARS))
+def test_nobody_clears_a_graph_with_a_marking_the_request_lacks(
+    scene: Scene, clear: str
+) -> None:
+    marking = f"clear-{scene.tag}"
+    holder = _connect(scene.graph, request_context(scopes=["*", f"marking:{marking}"]))
+    try:
+        register_marking(holder, marking)
+        node = scene.iri("marked")
+        holder.nodes.add(node, {"type": "urn:scope:Note", "_markings": [marking]})
+        with pytest.raises(EngineResponseError) as refused:
+            CLEARS[clear](scene, scene.admin)
+        assert scene.tag not in str(refused.value), "the refusal names no row"
+        assert holder.nodes.properties(node)["_markings"] == [marking]
+        CLEARS[clear](scene, holder)
+        assert not holder.nodes.has(node)
+    finally:
+        holder.close()
 
 
 @pytest.mark.parametrize("clear", sorted(CLEARS))
@@ -339,7 +365,7 @@ def test_a_cypher_write_follows_the_same_rule(scene: Scene, change: str) -> None
     assert scene.admin.query.cypher_read("MATCH (n:Copy) RETURN n.text") == []
 
 
-def _envelope(graph: str, *operations: tuple[str, dict]) -> dict:
+def _envelope(graph: str, *operations: tuple[str, dict | None]) -> dict:
     name = f"envelope:{uuid.uuid4().hex}"
     return {
         "schema_version": 1,

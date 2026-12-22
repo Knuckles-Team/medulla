@@ -118,6 +118,7 @@ impl RowWriter<'_> {
         method: &Method,
         kept: EngineRows,
     ) -> Result<(), String> {
+        crate::media_rows::refuse_named_media_rows(method)?;
         let reader = RowReader::new(self, core);
         if !reader.privileged {
             refuse_engine_ids(method, kept)?;
@@ -163,6 +164,9 @@ impl RowWriter<'_> {
         if stamps_a_claim(method) {
             return Ok(());
         }
+        if matches!(method, Method::ClearGraph) {
+            return self.refuse_marked_clear(reader);
+        }
         let withheld = |id: &str| -> Result<bool, String> {
             Ok(core
                 .stored(id)?
@@ -174,7 +178,7 @@ impl RowWriter<'_> {
             }
         }
         if let RowsOf::Known(rows) = method.rows()? {
-            for id in rows.embeddings {
+            for id in &rows.embeddings {
                 if withheld(id)? {
                     return Err(absent(id));
                 }
@@ -340,6 +344,15 @@ impl RowWriter<'_> {
                 }
                 _ => continue,
             };
+            // Of a row that is no property map nobody can say whose it is or which markings it has.
+            // Only the media runtime stores such rows, and it alone writes them.
+            if !crate::media_rows::is_media_row(id)
+                && written.is_some_and(|row| decode(row).is_none())
+            {
+                return Err(format!(
+                    "INVALID_ARGUMENT: the properties of node '{id}' are not a property map"
+                ));
+            }
             let before = stored.stored(id)?;
             if before.is_some() {
                 self.refuse_marked(&reader, operation)?;
@@ -401,14 +414,36 @@ impl RowWriter<'_> {
             && reader.tenant_admits(before)
     }
 
+    /// Refuse the removal of the whole content of a graph that holds a row whose markings the
+    /// writer lacks (MEDULLA-IDENTITY-R944). It holds for every writer. The refusal tells neither
+    /// the rows nor their number.
+    fn refuse_marked_clear(&self, reader: &RowReader<'_>) -> Result<(), String> {
+        let rows = reader.core as &dyn StoredNodeRows;
+        for id in reader.core.node_ids() {
+            if rows
+                .stored(&id)?
+                .is_some_and(|stored| reader.withholds(&stored))
+            {
+                return Err(
+                    "ACCESS_DENIED: the graph holds rows whose markings the writer does \
+                            not hold, so it is not cleared"
+                        .to_string(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// Admit the removal of the whole content of `graph`. A writer who is neither its owner nor an
-    /// administrator may do that only while every row is its own.
+    /// administrator may do that only while every row is its own, and nobody while a row carries a
+    /// marking the writer lacks.
     pub fn admit_clear(
         &self,
         core: &GraphCore,
         graph: &str,
         graph_owner: Option<&str>,
     ) -> Result<(), String> {
+        self.refuse_marked_clear(&RowReader::new(self, core))?;
         if graph_owner == Some(self.agent) || self.privileged() {
             return Ok(());
         }
@@ -689,7 +724,9 @@ fn refuse_engine_ids(method: &Method, kept: EngineRows) -> Result<(), String> {
         _ => {}
     }
     let engine_row = |id: &&String| {
-        is_record(id) || (kept != EngineRows::UsageCounter && id.starts_with(USAGE_COUNTER_PREFIX))
+        is_record(id)
+            || crate::media_rows::is_media_row(id)
+            || (kept != EngineRows::UsageCounter && id.starts_with(USAGE_COUNTER_PREFIX))
     };
     match named.iter().find(engine_row) {
         Some(id) => Err(absent(id)),
@@ -1874,6 +1911,70 @@ mod tests {
         );
         let refusal = open(&bob, None, &core).admit_clear().unwrap_err();
         assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn nobody_stores_a_row_that_is_no_property_map() {
+        let mut layer = IsolationLayer::new();
+        layer.register_agent(AgentIdentity {
+            agent_id: "root".into(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        });
+        let root = RowWriter {
+            isolation: &layer,
+            agent: "root",
+            tenant: "t",
+            scopes: &[],
+        };
+        let bob = authority("bob");
+        for writer in [root, bob.row_writer().unwrap()] {
+            for id in ["new", "shared"] {
+                let put = |properties_msgpack: Vec<u8>| {
+                    let row = Method::AddNode {
+                        node_id: id.into(),
+                        properties_msgpack,
+                    };
+                    writer.refuse_changed_rows(&image(), &[row], EngineRows::Nothing)
+                };
+                let refused = put(vec![0xc1, 0x00]).unwrap_err();
+                assert!(refused.ends_with("are not a property map"), "{refused}");
+                assert_eq!(put(blob(json!({"_owner_id": "alice"}))).is_ok(), {
+                    writer.agent == "root" || id == "shared"
+                });
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn nobody_clears_a_graph_with_a_marking_the_writer_lacks() {
+        let alice = authority("alice");
+        let writer = alice.row_writer().unwrap();
+        let holder = RowWriter {
+            scopes: &["marking:secret".to_string()],
+            ..writer
+        };
+        let core = image();
+        let judge = |writer: &RowWriter<'_>| {
+            [
+                writer.admit_clear(&core, "g", Some("alice")),
+                writer.refuse(&core, &Method::ClearGraph),
+            ]
+        };
+        assert_eq!(judge(&writer), [Ok(()), Ok(())]);
+        core.add_node(
+            "marked".into(),
+            blob(json!({"_owner_id": "alice", "_markings": ["secret"]})),
+        );
+        for refused in judge(&writer) {
+            let refused = refused.unwrap_err();
+            assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+            assert!(!refused.contains("marked'") && !refused.contains("secret"));
+        }
+        assert_eq!(judge(&holder), [Ok(()), Ok(())]);
     }
 
     // spec: MEDULLA-IDENTITY-R760.5
