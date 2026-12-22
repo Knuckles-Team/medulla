@@ -21,6 +21,7 @@ from conftest import (
     request_context,
 )
 
+from identity.row_sight_setup import register_marking
 from medulla.client import (
     EngineResponseError,
     KnowledgeGraphQuery,
@@ -297,6 +298,7 @@ async def test_a_marking_that_is_not_held_any_more_hides_the_row(way: str) -> No
     }
     read = ways[way]
     try:
+        register_marking(system, "right-secret")
         system.nodes.add(
             node,
             {

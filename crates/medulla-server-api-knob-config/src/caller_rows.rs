@@ -25,7 +25,7 @@ use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::authority_guard::{
     refuse_authority_forgery, refuse_forged_stamps, WriteCaller,
 };
-use medulla_kernel::governance_guard::refuse_changed_markings;
+use medulla_kernel::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
@@ -92,6 +92,14 @@ pub struct RowWriter<'a> {
 }
 
 impl RowWriter<'_> {
+    /// Whether this write is the synchronization of a source over a record it brought in itself:
+    /// `System` or the owner of the row. Whoever else ingests is judged like any writer.
+    fn follows_the_source(&self, stored: &[u8]) -> bool {
+        marked_row_work() == Some(MarkedRowWork::SourceSync)
+            && (self.isolation.is_system(self.agent)
+                || crate::mutation_batch::node_stamp::row_owned_by(stored, self.agent))
+    }
+
     /// Whether the writer is `System` or holds the governance admin capability.
     pub fn privileged(&self) -> bool {
         self.isolation.is_system(self.agent) || self.isolation.has_admin_capability(self.agent)
@@ -114,8 +122,32 @@ impl RowWriter<'_> {
         if !reader.privileged {
             refuse_engine_ids(method, kept)?;
             self.refuse_unprivileged(&reader, method)?;
+        } else if let Some(id) = edge_ends(&reader, method)?.first() {
+            return Err(absent(id));
         }
-        self.refuse_marked(&reader, method)
+        self.refuse_marked(&reader, method)?;
+        self.refuse_unregistered(&reader, method, &|node| core.has_node(node))
+    }
+
+    /// Refuse a marking nobody registered, by `registered` or by a row the writer cannot read.
+    fn refuse_unregistered(
+        &self,
+        reader: &RowReader<'_>,
+        method: &Method,
+        registered: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        if stamps_a_claim(method) {
+            return Ok(());
+        }
+        if let Method::Batch { operations } = method {
+            for operation in operations {
+                self.refuse_unregistered(reader, &Method::from(operation), registered)?;
+            }
+        }
+        let rows = reader.core as &dyn StoredNodeRows;
+        refuse_unregistered_markings(method, rows, &|node| {
+            registered(node) && !reader.hides(node)
+        })
     }
 
     /// Refuse a write to a row whose markings the writer lacks, and a change of the markings of a
@@ -145,9 +177,9 @@ impl RowWriter<'_> {
                 return Err(absent(id));
             }
         }
+        let keys = |stored: &[u8]| guarded_keys(self.follows_the_source(stored));
         // A row without an owner is the engine's, so `System` marks it.
-        let keys = guarded_keys();
-        refuse_changed_markings(method, core as &dyn StoredNodeRows, keys, &|stored| {
+        refuse_changed_markings(method, core as &dyn StoredNodeRows, &keys, &|stored| {
             crate::mutation_batch::node_stamp::row_owned_by(stored, self.agent)
                 || (self.isolation.is_system(self.agent) && !names_an_owner(stored))
         })
@@ -241,18 +273,14 @@ impl RowWriter<'_> {
     /// does for a missing row.
     pub fn with_readable_ends(&self, core: &GraphCore, method: Method) -> Result<Method, String> {
         let reader = RowReader::new(self, core);
-        let method = if reader.privileged {
-            method
-        } else {
-            let unseen = edge_ends(&reader, &method)?;
-            replace_ends(method, |id| {
-                if unseen.contains(&id) {
-                    missing_id(core, &id)
-                } else {
-                    id
-                }
-            })?
-        };
+        let unseen = edge_ends(&reader, &method)?;
+        let method = replace_ends(method, |id| {
+            if unseen.contains(&id) {
+                missing_id(core, &id)
+            } else {
+                id
+            }
+        })?;
         let method = replace_rows(method, |id| {
             if reader.hides(&id) {
                 missing_id(core, &id)
@@ -548,19 +576,13 @@ impl<'a> RowReader<'a> {
         let held = self
             .held
             .get_or_init(|| markings_of_scopes(self.writer.scopes));
-        withheld_by_markings(stored, held).is_some()
-            && !(marked_row_work() == Some(MarkedRowWork::SourceSync)
-                && (self.writer.isolation.is_system(self.writer.agent) || self.owns(stored)))
+        withheld_by_markings(stored, held).is_some() && !self.writer.follows_the_source(stored)
     }
 
     /// What the source of the row says about the writer; `None` for a row no source governs. The
-    /// writer that brought the row in keeps it, though the source need not name it as a reader,
-    /// and the synchronization of a source speaks for the source.
+    /// writer that brought the row in keeps it, though the source need not name it as a reader.
     #[cfg(feature = "security")]
     fn source_verdict(&self, stored: &[u8]) -> Option<bool> {
-        if marked_row_work() == Some(MarkedRowWork::SourceSync) {
-            return None;
-        }
         let verdict =
             self.writer
                 .isolation
@@ -719,24 +741,36 @@ fn stamps_a_claim(method: &Method) -> bool {
                 .is_some_and(|row| row.len() == 1 && row.contains_key(MARKINGS_KEY)))
 }
 
-/// The markings keys a write in the current task keeps. The synchronization of a source follows
-/// the source, which may take back a marking it sent.
-fn guarded_keys() -> &'static [&'static str] {
-    match marked_row_work() {
-        Some(MarkedRowWork::SourceSync) => &[MARKINGS_KEY],
-        _ => &[MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY],
+/// The markings keys a write keeps. One that `follows_the_source` may take back a marking the
+/// source sent.
+fn guarded_keys(follows_the_source: bool) -> &'static [&'static str] {
+    if follows_the_source {
+        &[MARKINGS_KEY]
+    } else {
+        &[MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY]
     }
 }
 
 /// `method` with the markings of a stored row it replaces, where it names none: like the owner
-/// of a row they stay with it (MEDULLA-IDENTITY-R944).
-pub fn keep_markings(core: &GraphCore, mut method: Method) -> Method {
+/// of a row they stay with it (MEDULLA-IDENTITY-R944). Without a `writer` the engine writes, or
+/// a writer whose rows were judged before.
+pub fn keep_markings(
+    core: &GraphCore,
+    writer: Option<&RowWriter<'_>>,
+    mut method: Method,
+) -> Method {
+    let stored_markings = |id: &str| {
+        stored_markings(core, id, |stored| match writer {
+            Some(writer) => writer.follows_the_source(stored),
+            None => marked_row_work() == Some(MarkedRowWork::SourceSync),
+        })
+    };
     match &mut method {
         Method::AddNode {
             node_id,
             properties_msgpack,
         } => {
-            let kept = stored_markings(core, node_id);
+            let kept = stored_markings(node_id);
             if kept.is_empty() {
                 return method;
             }
@@ -761,7 +795,7 @@ pub fn keep_markings(core: &GraphCore, mut method: Method) -> Method {
                 let kept = operation
                     .get("id")
                     .and_then(Value::as_str)
-                    .map(|id| stored_markings(core, id))
+                    .map(&stored_markings)
                     .unwrap_or_default();
                 if let Some(Value::Object(row)) = operation.get_mut("properties") {
                     changed |= fill(row, kept);
@@ -780,17 +814,21 @@ pub fn keep_markings(core: &GraphCore, mut method: Method) -> Method {
 
 /// The markings keys of the stored row `id` with their values. Few rows are marked, so a row is
 /// decoded only when it names a key.
-fn stored_markings(core: &GraphCore, id: &str) -> Vec<(&'static str, Value)> {
+fn stored_markings(
+    core: &GraphCore,
+    id: &str,
+    follows_the_source: impl Fn(&[u8]) -> bool,
+) -> Vec<(&'static str, Value)> {
     let names = |blob: &[u8], key: &str| blob.windows(key.len()).any(|part| part == key.as_bytes());
     let Some(stored) = core.get_node_properties(id) else {
         return Vec::new();
     };
-    if !guarded_keys().iter().any(|key| names(&stored, key)) {
+    if !guarded_keys(false).iter().any(|key| names(&stored, key)) {
         return Vec::new();
     }
+    let keys = guarded_keys(follows_the_source(&stored));
     let mut row = decode(&stored).unwrap_or_default();
-    guarded_keys()
-        .iter()
+    keys.iter()
         .filter_map(|key| row.remove(*key).map(|value| (*key, value)))
         .collect()
 }
@@ -1267,6 +1305,7 @@ impl<'a> CallerRows<'a> {
             graph,
             keys: self.keys,
             image: &self.image,
+            seen: &self.seen,
             seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
             cleared,
             empty: GraphCore::new(),
@@ -1339,6 +1378,8 @@ struct RowJudge<'a> {
     graph: &'a str,
     keys: AccessKeys,
     image: &'a GraphCore,
+    /// The rows as the statement left them.
+    seen: &'a GraphCore,
     seen_before: HashSet<&'a str>,
     cleared: bool,
     /// The graph after a clear: a new row is judged against it.
@@ -1389,10 +1430,29 @@ impl RowJudge<'_> {
                     admitted.push(operation.clone());
                 }
                 Method::AddEmbedding { node_id, .. } => {
-                    if self.collides(node_id) && self.reader.hides(node_id) {
+                    if self.reader.hides(node_id) {
                         return Err(absent(node_id));
                     }
                     admitted.push(operation.clone());
+                }
+                // The edges of a withheld row tell their relation only, so a statement would
+                // write them back without what it could not read.
+                Method::AddEdge {
+                    source_id,
+                    target_id,
+                    ..
+                }
+                | Method::RemoveEdge {
+                    source_id,
+                    target_id,
+                    ..
+                } if self.withholds(source_id) || self.withholds(target_id) => {
+                    let end = if self.withholds(source_id) {
+                        source_id
+                    } else {
+                        target_id
+                    };
+                    return Err(absent(end));
                 }
                 Method::AddEdge {
                     source_id,
@@ -1421,9 +1481,26 @@ impl RowJudge<'_> {
 
     fn refuse(&self, method: &Method) -> Result<(), String> {
         if !self.privileged {
+            refuse_engine_ids(method, EngineRows::Nothing)?;
             self.writer.refuse_unprivileged(&self.reader, method)?;
         }
-        self.writer.refuse_marked(&self.reader, method)
+        self.writer.refuse_marked(&self.reader, method)?;
+        self.refuse_unregistered(method)
+    }
+
+    /// Refuse a marking nobody registered. The statement may register it itself.
+    fn refuse_unregistered(&self, method: &Method) -> Result<(), String> {
+        self.writer
+            .refuse_unregistered(&self.reader, method, &|node| {
+                self.seen.has_node(node) || (!self.cleared && self.image.has_node(node))
+            })
+    }
+
+    /// Whether the image holds a row under `id` whose markings the writer lacks.
+    fn withholds(&self, id: &str) -> bool {
+        self.image
+            .get_node_properties(id)
+            .is_some_and(|stored| self.reader.withholds(&stored))
     }
 
     /// Whether the image holds a row under `id` that the statement did not see.
@@ -1492,13 +1569,16 @@ impl RowJudge<'_> {
     /// A row written after the statement cleared the graph: a creation, judged as one. An id the
     /// graph held before keeps its ownership and access keys.
     fn node_after_clear(&self, id: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
+        let method = Method::AddNode {
+            node_id: id.to_string(),
+            properties_msgpack: blob.to_vec(),
+        };
         if !self.privileged {
-            let method = Method::AddNode {
-                node_id: id.to_string(),
-                properties_msgpack: blob.to_vec(),
-            };
-            self.writer.refuse(&self.empty, &method)?;
+            refuse_engine_ids(&method, EngineRows::Nothing)?;
+            let empty = RowReader::new(self.writer, &self.empty);
+            self.writer.refuse_unprivileged(&empty, &method)?;
         }
+        self.refuse_unregistered(&method)?;
         match self.image.get_node_properties(id) {
             Some(stored) => self.keep_keys(&stored, blob.to_vec()),
             None => Ok(blob.to_vec()),
@@ -2017,6 +2097,25 @@ mod tests {
         ] {
             assert!(!judge(&forged), "{forged:?}");
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R944
+    #[test]
+    fn a_marking_is_registered_before_a_row_carries_it() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let marked = |id: &str| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(json!({"_markings": ["pii"]})),
+        };
+        let refusal = bob.refuse(&core, &marked("new")).unwrap_err();
+        assert!(refusal.contains("marking:pii"), "{refusal}");
+        core.add_node(
+            "marking:pii".into(),
+            blob(json!({"type": "Marking", "_shared_scope": "org"})),
+        );
+        bob.refuse(&core, &marked("new")).unwrap();
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

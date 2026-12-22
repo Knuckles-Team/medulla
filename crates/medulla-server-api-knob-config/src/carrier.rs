@@ -590,6 +590,13 @@ impl GraphReadAuthority {
             .into_iter()
             .filter(|id| !view.node_map.contains_key(id))
             .collect();
+        // A row whose markings the caller lacks stands in the view as a notice.
+        hidden.extend(
+            view.node_properties
+                .iter()
+                .filter(|(_, blob)| medulla_graph_core::rls::is_withheld(blob))
+                .map(|(id, _)| id.clone()),
+        );
         hidden.extend(crate::read_scope::withheld_rows(
             &view,
             &crate::read_scope::ReadCaller::from_authority(Some(self), graph_name),

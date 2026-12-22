@@ -241,6 +241,23 @@ def test_no_write_takes_a_marking_off_a_row() -> None:
         assert rows.author.nodes.properties(node)["word"] == "again"
 
 
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "new"])
+def test_a_marking_nobody_registered_is_refused(stored: bool) -> None:
+    """It would close the row to its owner too; the refusal says where to go."""
+    with row_sight_setup() as rows:
+        node = rows.ids["shared"] if stored else f"new-{rows.word}"
+        for value, reason in (
+            (["mistyped"], "marking:mistyped"),
+            (None, "list"),
+            ("pii", "list|keeps its markings"),
+        ):
+            with pytest.raises(EngineResponseError, match=reason):
+                rows.author.nodes.add(node, {"type": rows.label, "_markings": value})
+        assert rows.system.nodes.has(node) is stored
+        if stored:
+            assert "_markings" not in rows.author.nodes.properties(node)
+
+
 def test_only_its_owner_marks_a_stored_row() -> None:
     """An owner makes its row more confidential; anybody else is told of the claim."""
     with row_sight_setup() as rows:

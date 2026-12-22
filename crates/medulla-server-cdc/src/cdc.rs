@@ -433,7 +433,7 @@ impl CdcHub {
                 .or_insert_with(|| GraphFeed::new(self.cap));
             let seq = feed.next_seq;
             feed.next_seq += 1;
-            let event = CdcEvent {
+            let mut event = CdcEvent {
                 seq,
                 graph: graph.to_string(),
                 kind,
@@ -447,7 +447,7 @@ impl CdcHub {
                 before: before.unwrap_or_default(),
                 after: after.unwrap_or_default(),
             };
-            mark_earlier_images(&mut feed.ring, &event);
+            mark_earlier_images(&mut feed.ring, &mut event);
             feed.ring.push_back(event.clone());
             if feed.ring.len() > feed.cap {
                 feed.ring.pop_front();
@@ -472,7 +472,7 @@ impl CdcHub {
             // the same footing as `maintain`/`fire_triggers`/`cep` above.
             #[cfg(feature = "cdc-kafka")]
             if let Some(sink) = self.sink.get() {
-                sink.emit(&event);
+                sink.emit(&outward(&event));
             }
             let notify = feed.notify.clone();
             #[cfg(feature = "matview")]
@@ -874,11 +874,30 @@ pub enum CdcPre {
     },
 }
 
-/// Give the markings a node row gets now to the images the ring still holds of it, so that a
+/// `event` for a receiver outside the engine, which holds no marking: an image of a marked row is
+/// the notice that its content is withheld, and the label is left out (MEDULLA-IDENTITY-R944).
+pub fn outward(event: &CdcEvent) -> std::borrow::Cow<'_, CdcEvent> {
+    let notice = |image: &[u8]| {
+        medulla_graph_core::row_markings::withheld_by_markings(image, &Default::default())
+            .map(|withheld| withheld.notice())
+    };
+    let (before, after) = (notice(&event.before), notice(&event.after));
+    if before.is_none() && after.is_none() {
+        return std::borrow::Cow::Borrowed(event);
+    }
+    let mut event = event.clone();
+    event.label.clear();
+    event.before = before.unwrap_or(event.before);
+    event.after = after.unwrap_or(event.after);
+    std::borrow::Cow::Owned(event)
+}
+
+/// Give the markings a node row gets now to its image before this change and to the images the
+/// ring still holds of it, so that a
 /// reader without them reads no content from before the row was marked, also after the row is
 /// gone (MEDULLA-IDENTITY-R944). A reader that holds them reads the images as before. An image
 /// that can not take the markings is emptied.
-fn mark_earlier_images(ring: &mut VecDeque<CdcEvent>, event: &CdcEvent) {
+fn mark_earlier_images(ring: &mut VecDeque<CdcEvent>, event: &mut CdcEvent) {
     use medulla_graph_core::rls::{required_markings, RequiredMarkings, MARKINGS_KEY};
     let (required, former) = (
         required_markings(&event.after),
@@ -916,6 +935,9 @@ fn mark_earlier_images(ring: &mut VecDeque<CdcEvent>, event: &CdcEvent) {
         if earlier.had_after {
             mark(&mut earlier.after);
         }
+    }
+    if event.had_before {
+        mark(&mut event.before);
     }
 }
 
@@ -1749,6 +1771,12 @@ mod marking_tests {
             .find(|event| event.node_id == "other")
             .unwrap();
         assert_eq!(other.after, plain);
+        // Outside the engine nobody holds a marking.
+        for event in &events {
+            let sent = outward(event);
+            let told = sent.after == plain || sent.before == plain;
+            assert_eq!(told, event.node_id == "other", "{sent:?}");
+        }
     }
 }
 

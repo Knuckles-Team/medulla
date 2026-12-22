@@ -64,6 +64,16 @@ impl GraphReadAuthority {
         }
     }
 
+    /// The millisecond from which time alone changes what a request sees of the row stored as
+    /// `blob`; `None` when only a write or a changed right does. An answer that rests on the row
+    /// is kept until then at most.
+    pub fn sight_ends_at_ms(&self, blob: &[u8]) -> Option<u64> {
+        medulla_graph_core::rls::source_access_ends_at_ms(
+            blob,
+            medulla_graph_core::rls::source_acl_stale_after_s(),
+        )
+    }
+
     /// Put the notice in place of the content of every row of `view` whose markings the request
     /// does not hold, and keep of its edges only what says how the two rows are related.
     pub(crate) fn withhold_marked_rows(&self, view: &mut GraphView) {

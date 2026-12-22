@@ -67,23 +67,22 @@ pub fn with_readable_ends(
     if super::consensus_apply_is_authorized() {
         return Ok(method);
     }
+    let writer = caller.filter(|_| !anonymous).map(|agent| RowWriter {
+        isolation,
+        agent,
+        tenant,
+        scopes: scopes_of(read_authority),
+    });
     // A row a write replaces keeps its markings, whoever writes it.
-    let method = medulla_server_api_knob_config::caller_rows::keep_markings(core, method);
-    match caller {
-        Some(agent) if !anonymous => {
-            if !writer_is_system(isolation, caller, anonymous) {
-                medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
-            }
-            RowWriter {
-                isolation,
-                agent,
-                tenant,
-                scopes: scopes_of(read_authority),
-            }
-            .with_readable_ends(core, method)
-        }
-        _ => Ok(method),
+    let method =
+        medulla_server_api_knob_config::caller_rows::keep_markings(core, writer.as_ref(), method);
+    let Some(writer) = writer else {
+        return Ok(method);
+    };
+    if !writer_is_system(isolation, caller, anonymous) {
+        medulla_kernel::governance_guard::refuse_reserved_ends(&method)?;
     }
+    writer.with_readable_ends(core, method)
 }
 
 /// Whether `method` runs on a copy without the rows its caller may not read. That copy costs the

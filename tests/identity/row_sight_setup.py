@@ -65,6 +65,11 @@ def _text(answer: Any) -> str:
     return str(answer)
 
 
+def register_marking(client: SyncMedullaClient, name: str) -> None:
+    """Register a marking the way every graph does it: a node that names it."""
+    client.nodes.add(f"marking:{name}", {"type": "Marking", "_shared_scope": "org"})
+
+
 @contextmanager
 def row_sight_setup() -> Iterator[RowSightSetup]:
     """Write the rows, and remove them afterwards."""
@@ -76,6 +81,7 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
     ids: dict[str, str] = {}
     try:
         register_commons_agents(author, reader)
+        register_marking(system, MARKING)
         marked = ["*", f"marking:{MARKING}"]
         contexts = (
             request_context(agent_id=reader),
