@@ -7,7 +7,24 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
+
+
+def _eg_octets(value):
+    if isinstance(value, list):
+        if any(type(item) is not int or not 0 <= item <= 255 for item in value):
+            raise ValueError("engine octets must be integers between 0 and 255")
+        return bytes(value)
+    if not isinstance(value, bytes):
+        raise ValueError("engine octets must be bytes or an integer array")
+    return value
+
+
+_EgOctets = Annotated[
+    bytes,
+    BeforeValidator(_eg_octets),
+    PlainSerializer(list, return_type=list[int], when_used="json"),
+]
 
 
 class AbstainReasonUncoveredCapability(BaseModel):

@@ -16,11 +16,11 @@ from ._runtime import (
     expect_string,
     models,
 )
+from ._shared import _EgOctets
 from .index_repository import (
     IndexRepositoryScope,
     IndexResult,
 )
-from .models import _EgOctets
 from .source_ingestion import (
     QuarantineReadView,
     SourceIngestionAccepted,
