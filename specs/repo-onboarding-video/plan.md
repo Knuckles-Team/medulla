@@ -5,10 +5,9 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 ## Summary
 
 Commit the narrated video source (`docs/video/script.json`, `docs/video/scene.json`),
-bind a docs test that validates it and keeps it privacy-scanned, and opt the Pages
-deploy into the shared pipelines renderer. This repository owns the words, the
-palette and the opt-in; the encoder, the voice model and the cache live in
-pipelines (PIPE-PAGES-R068).
+bind a docs test that validates it and keeps it privacy-scanned, and link the
+video from the README. This repository owns the words and the palette; the
+Pages deploy renders no video.
 
 ## Technical Context
 
@@ -34,7 +33,6 @@ pipelines (PIPE-PAGES-R068).
 - `docs/video/script.json`, `docs/video/scene.json`: the committed sources.
 - `tests/docs/test_repo_video_doc.py`: the bound test (new).
 - `tests/test_documentation_privacy.py`: two `PUBLIC_SURFACES` entries (edit).
-- `.github/workflows/pages.yml`: the opt-in input (edit).
 - `README.md`: the link to the rendered video (edit).
 
 ## Phase 0: Research
@@ -67,10 +65,8 @@ none
 
 ## Production caller chain
 
-`.github/workflows/pages.yml` (the `repo_video_enabled: true` input) → pipelines
-`pages_pipeline.yml` step "Render repository video" →
-`scripts/render_repo_video.py` → the site's `/video/` artifacts. The reader-side
-caller is the README link.
+`.github/workflows/pages.yml` → pipelines `pages_pipeline.yml`, with no video
+input. The reader-side caller is the README link.
 
 ## Cross-repo seams
 

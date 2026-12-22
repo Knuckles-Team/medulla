@@ -96,7 +96,7 @@ def test_the_video_source_is_a_privacy_surface() -> None:
     assert "docs/video/scene.json" in surfaces
 
 
-def test_the_pages_deploy_opts_into_the_video_render() -> None:
+def test_the_pages_deploy_carries_no_video_input() -> None:
     workflow = yaml.safe_load(PAGES.read_text(encoding="utf-8"))
     calls = [
         job
@@ -105,7 +105,7 @@ def test_the_pages_deploy_opts_into_the_video_render() -> None:
     ]
     assert calls, "no job calls pages_pipeline.yml@main"
     for job in calls:
-        assert job["with"]["repo_video_enabled"] is True
+        assert "repo_video_enabled" not in job["with"]
 
 
 def test_the_readme_links_the_rendered_video() -> None:

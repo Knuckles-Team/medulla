@@ -19,8 +19,8 @@ the consumer's narration beyond those two files.
 The renderer refuses a missing model file, a defective source shape, a
 non-positive measured span and a narration longer than its ceiling, each with
 the first defect named; a repository without a video source renders nothing and
-exits zero. The consumer's opt-in is the caller input `repo_video_enabled`;
-without it no render runs.
+exits zero. The shared Pages workflow declares no
+video input, so no Pages deploy renders.
 
 ## Authoritative types
 

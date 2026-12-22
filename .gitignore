@@ -165,11 +165,10 @@ node_modules/
 .kiss/
 # Root-hygiene: maturin's per-target build locks (<target>.<name>-maturin.lock),
 # ad-hoc gate virtualenvs, security-harness evidence and the shared pipelines
-# checkouts the Pages workflow (and a local docs build) creates.
+# checkout the Pages workflow creates.
 *maturin.lock
 .gates-wheel-venv/
 security-results/
-.pipeline-theme/
 .pipeline-contract/
 
 # Spec status is computed at read time (pipelines-hook spec-status --write), never committed.
