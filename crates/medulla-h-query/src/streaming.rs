@@ -84,8 +84,8 @@ async fn seed_value(
         core.get_nodes_by_label(&spec.label, 0)
     };
     match &spec.agg {
-        ContinuousAgg::Count => rows.len() as f64,
-        ContinuousAgg::Sum { field } => sum_numeric_field(&rows, field),
+        ContinuousAgg::Count => Ok(rows.len() as f64),
+        ContinuousAgg::Sum { field } => Ok(sum_numeric_field(&rows, field)),
     }
 }
 
