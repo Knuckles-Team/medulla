@@ -81,15 +81,18 @@ pub fn refuse_direct_edit_status(method: &Method) -> Result<(), String> {
     }
 }
 
-/// Run [`refuse_direct_edit_status`] over a whole write set when `writer` is a caller.
+/// Run [`refuse_direct_edit_status`] over a whole write set unless `writer` is the edit machine
+/// or a replica.
 pub fn refuse_direct_edit_status_all(
     methods: &[Method],
     writer: StatusWriter,
 ) -> Result<(), String> {
-    if writer != StatusWriter::Caller {
-        return Ok(());
+    match writer {
+        StatusWriter::EditMachine | StatusWriter::Replicated => Ok(()),
+        StatusWriter::Caller | StatusWriter::MemoryUsage => {
+            methods.iter().try_for_each(refuse_direct_edit_status)
+        }
     }
-    methods.iter().try_for_each(refuse_direct_edit_status)
 }
 
 #[cfg(test)]

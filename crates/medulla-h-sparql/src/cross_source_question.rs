@@ -82,7 +82,7 @@ fn items_of(
     let mut items = Vec::new();
     for (id, blob) in core.get_nodes_by_label(subject_label(question), MAX_ITEMS) {
         if let Some(authority) = read_authority {
-            if !authority.node_visible(core, &id) {
+            if !authority.row_readable(core, &id) {
                 continue;
             }
         }

@@ -89,7 +89,7 @@ mod tests {
     fn hit_after_put_at_same_version() {
         let cache = ProjectionCache::default();
         let c = core();
-        cache.put("alice".to_string(), 3, cache.generation(), c.clone());
+        cache.put("alice".to_string(), 3, cache.generation(), None, c.clone());
         let hit = cache.get("alice", 3);
         assert!(hit.is_some());
         assert!(Arc::ptr_eq(&hit.unwrap(), &c));
@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn stale_version_is_a_miss() {
         let cache = ProjectionCache::default();
-        cache.put("alice".to_string(), 3, cache.generation(), core());
+        cache.put("alice".to_string(), 3, cache.generation(), None, core());
         assert!(cache.get("alice", 4).is_none());
     }
 
@@ -111,9 +111,16 @@ mod tests {
             "alice".to_string(),
             1,
             cache.generation(),
+            None,
             alice_core.clone(),
         );
-        cache.put("bob".to_string(), 1, cache.generation(), bob_core.clone());
+        cache.put(
+            "bob".to_string(),
+            1,
+            cache.generation(),
+            None,
+            bob_core.clone(),
+        );
         assert!(Arc::ptr_eq(&cache.get("alice", 1).unwrap(), &alice_core));
         assert!(Arc::ptr_eq(&cache.get("bob", 1).unwrap(), &bob_core));
     }
@@ -122,13 +129,19 @@ mod tests {
     fn capacity_evicts_the_oldest_actor() {
         let cache = ProjectionCache::default();
         for i in 0..CAPACITY {
-            cache.put(format!("actor-{i}"), 0, cache.generation(), core());
+            cache.put(format!("actor-{i}"), 0, cache.generation(), None, core());
         }
         // `actor-0` is the oldest in recency order (inserted first, never touched
         // since). One more DISTINCT actor beyond capacity must evict it — checked
         // without any intervening `get` on `actor-0`, since a `get` would itself
         // touch (and thus protect) the entry this test is verifying gets evicted.
-        cache.put("actor-overflow".to_string(), 0, cache.generation(), core());
+        cache.put(
+            "actor-overflow".to_string(),
+            0,
+            cache.generation(),
+            None,
+            core(),
+        );
         assert!(cache.get("actor-0", 0).is_none());
         assert!(cache.get("actor-overflow", 0).is_some());
         assert!(cache.get("actor-1", 0).is_some());
@@ -148,7 +161,13 @@ mod tests {
     fn invalidate_all_evicts_a_same_version_entry_that_a_plain_version_check_would_keep_serving() {
         let cache = ProjectionCache::default();
         let stale = core();
-        cache.put("alice".to_string(), 7, cache.generation(), stale.clone());
+        cache.put(
+            "alice".to_string(),
+            7,
+            cache.generation(),
+            None,
+            stale.clone(),
+        );
         assert!(cache.get("alice", 7).is_some(), "sanity: cache is warm");
 
         // Simulates `GraphCore::replace_snapshot`/`clear` — the resident image
@@ -189,6 +208,7 @@ mod tests {
             "alice".to_string(),
             0,
             generation_at_build_start,
+            None,
             stale_result.clone(),
         );
 
@@ -205,6 +225,7 @@ mod tests {
             "alice".to_string(),
             0,
             cache.generation(),
+            None,
             fresh_result.clone(),
         );
         assert!(Arc::ptr_eq(&cache.get("alice", 0).unwrap(), &fresh_result));

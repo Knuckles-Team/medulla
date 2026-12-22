@@ -199,7 +199,6 @@ fn stage_graph<'a>(
 ) -> Result<StagedGraph<'a>, String> {
     use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
     let owner = existing.and_then(|(_, _, owner)| owner.as_deref());
-    let caller = writer.caller(name, owner)?;
     let (graph_type, core) = match existing {
         Some((graph_type, core, _)) => (*graph_type, Arc::clone(core)),
         None => (
@@ -207,6 +206,7 @@ fn stage_graph<'a>(
             Arc::new(GraphCore::new()),
         ),
     };
+    let caller = writer.caller(&core, name, owner)?;
     // The version is read BEFORE the image, so a write landing between the two leaves a
     // base older than the image and the commit refuses; it never accepts a newer image on
     // an older base the other way round.

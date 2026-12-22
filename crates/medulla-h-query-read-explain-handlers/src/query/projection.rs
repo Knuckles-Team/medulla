@@ -82,7 +82,7 @@ fn resolve_mapping(
     let node = projection_mapping_node_id(tenant, &request.mapping_id, request.mapping_revision);
     let visible = ctx
         .read_authority
-        .is_some_and(|authority| authority.node_visible(ctx.core, &node));
+        .is_some_and(|authority| authority.row_readable(ctx.core, &node));
     let stored = if visible {
         props_of(ctx.core, &node)
             .filter(|props| label_of(props) == Some(PROJECTION_MAPPING_LABEL))
@@ -162,7 +162,7 @@ fn read(
         {
             continue;
         }
-        if !authority.is_some_and(|a| a.node_visible(ctx.core, &id)) {
+        if !authority.is_some_and(|a| a.row_readable(ctx.core, &id)) {
             continue;
         }
         rows.push(row_of(table, &props));

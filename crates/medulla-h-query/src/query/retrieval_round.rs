@@ -143,6 +143,8 @@ pub(crate) async fn handle_retrieval_round(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
     let plan = request.plan.clone();

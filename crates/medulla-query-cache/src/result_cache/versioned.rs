@@ -24,6 +24,8 @@ pub(super) struct Entry {
     /// caller-required owned `Vec` copy happens after recency bookkeeping unlocks.
     pub(super) bytes: Arc<Vec<u8>>,
     pub(super) tick: u64,
+    /// The millisecond from which time alone makes the answer wrong.
+    pub(super) until_ms: Option<u64>,
 }
 
 /// Storage for the version-keyed namespace and its LRU index.
@@ -80,11 +82,17 @@ impl ResultCache {
         let mut inner = self.inner.lock();
         inner.clock += 1;
         let now = inner.clock;
-        if let Some((old_tick, bytes)) = inner.versioned.map.get_mut(&key).map(|entry| {
-            let old_tick = entry.tick;
-            entry.tick = now;
-            (old_tick, Arc::clone(&entry.bytes))
-        }) {
+        if let Some((old_tick, bytes)) = inner
+            .versioned
+            .map
+            .get_mut(&key)
+            .filter(|entry| !crate::time_is_up(entry.until_ms))
+            .map(|entry| {
+                let old_tick = entry.tick;
+                entry.tick = now;
+                (old_tick, Arc::clone(&entry.bytes))
+            })
+        {
             inner.versioned.recency.remove(&old_tick);
             inner.versioned.recency.insert(now, key);
             drop(inner);
@@ -117,6 +125,18 @@ impl ResultCache {
         actor_scope_hash: u64,
         bytes: Vec<u8>,
     ) {
+        self.put_scoped_until(query_hash, version, actor_scope_hash, None, bytes);
+    }
+
+    /// [`Self::put_scoped`] for a result that time alone makes wrong from `until_ms` on.
+    pub fn put_scoped_until(
+        &self,
+        query_hash: u128,
+        version: u64,
+        actor_scope_hash: u64,
+        until_ms: Option<u64>,
+        bytes: Vec<u8>,
+    ) {
         if self.cap == 0 {
             return;
         }
@@ -143,6 +163,7 @@ impl ResultCache {
             Entry {
                 bytes: Arc::new(bytes),
                 tick: now,
+                until_ms,
             },
         );
         inner.versioned.recency.insert(now, key);

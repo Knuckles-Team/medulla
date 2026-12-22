@@ -57,6 +57,7 @@ pub(crate) mod rls_projection_cache;
 #[cfg(feature = "security")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub(crate) mod rls_view_cache;
+pub mod row_markings;
 /// CONCEPT:MEDULLA-KG.compute.scene-graph-primitives — scene-graph / 3D world-model primitives (poses, transform
 /// composition, AABBs). Pure deterministic math; the `GraphCore` scene methods
 /// (`add_scene_object`, `world_transform`, spatial relations) live in `graph`.

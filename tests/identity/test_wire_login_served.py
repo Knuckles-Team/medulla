@@ -27,6 +27,7 @@ from conftest import (
     TEST_SIGNER_KEY,
     bootstrap_context,
     find_server_binary,
+    register_commons_agents,
     request_context,
     server_timeout,
     spawn_server,
@@ -137,7 +138,7 @@ def engine(tmp_path_factory):
                     },
                 },
             )
-            yield admin, pg_port
+            yield admin, pg_port, socket_path
     finally:
         stop_server(process, name="wire login engine", log_path=log_path)
 
@@ -156,7 +157,7 @@ def _login(port: int, login: str, password: str) -> object:
 
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R007.4")
 def test_grant_login_revoke(engine) -> None:
-    admin, port = engine
+    admin, port, _ = engine
     tag = uuid.uuid4().hex[:8]
     login = f"bi-{tag}"
     password = secrets.token_hex(16)
@@ -205,3 +206,68 @@ def test_grant_login_revoke(engine) -> None:
     with pytest.raises(EngineResponseError) as unknown:
         _wire_login(admin, "revoke", {"login": f"never-{tag}"})
     assert "WIRE_LOGIN_UNKNOWN" in str(unknown.value)
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R943")
+@pytest.mark.parametrize("autocommit", [True, False], ids=["statements", "transaction"])
+def test_an_open_sql_session_follows_a_changed_right(engine, autocommit: bool) -> None:
+    """The session stays open, the statement stays the same, and nothing is written."""
+    admin, port, socket_path = engine
+    word = f"w{uuid.uuid4().hex}"
+    person, password = f"usr:sql-{word}", secrets.token_hex(16)
+    register_commons_agents(person, socket_path=socket_path, auth_secret=SECRET)
+    _wire_login(
+        admin,
+        "grant",
+        {
+            "login": word,
+            "kind": "Password",
+            "verifier": _password_verifier(password),
+            "principal": person,
+        },
+    )
+    with (
+        SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=SECRET,
+            verified_context=request_context(),
+            timeout=server_timeout(),
+        ) as system,
+        psycopg.connect(
+            host="127.0.0.1",
+            port=port,
+            user=word,
+            password=password,
+            dbname="__commons__",
+            connect_timeout=10,
+            autocommit=autocommit,
+        ) as session,
+    ):
+        system.nodes.add(
+            f"row-{word}",
+            {
+                "type": "SqlSessionNote",
+                "word": word,
+                "_owner_id": "usr:elsewhere",
+                "_shared_scope": "private",
+                "_grants": "team:sql-blue",
+            },
+        )
+
+        def told() -> bool:
+            query = f"SELECT id FROM nodes WHERE word = '{word}'"
+            rows = [session.execute(query).fetchall() for _ in range(2)]
+            assert rows[0] == rows[1]
+            return rows[0] == [(f"row-{word}",)]
+
+        for _ in range(2):
+            for teams in (["sql-blue"], []):
+                system.consensus.register_identity(
+                    person,
+                    "Agent",
+                    teams,
+                    ["commons-access"],
+                    signer_id=TEST_AGENT_ID,
+                    signer_key=TEST_SIGNER_KEY,
+                )
+                assert told() is bool(teams)

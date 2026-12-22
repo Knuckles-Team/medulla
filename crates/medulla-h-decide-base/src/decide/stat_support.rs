@@ -131,6 +131,7 @@ pub async fn historical_views(
                 }
             }
         }
+        medulla_graph_core::row_markings::withhold_marked_rows(&mut view, &Default::default());
         views.insert((graph, version), view);
     }
     Ok(views)

@@ -436,6 +436,8 @@ pub struct PolicyDecisionLease {
     policy_snapshot: PolicySnapshot,
     decision_basis: PolicyDecisionBasis,
     row_policy_identity_digest: String,
+    /// The markings the verified request holds.
+    held_markings: std::collections::BTreeSet<String>,
 }
 
 #[cfg(feature = "security")]
@@ -488,12 +490,18 @@ impl PolicyDecisionLease {
         view: &mut medulla_graph_core::graph::GraphView,
     ) -> Result<(), LeaseStaleError> {
         let authority = self.reload_and_verify_fresh(store)?;
+        view.reader = format!(
+            "lease\0{}\0{}\0{}\0{:?}",
+            self.effective_actor, self.tenant, self.row_policy_identity_digest, self.held_markings
+        );
         if matches!(self.decision_basis, PolicyDecisionBasis::System) {
             // Mirrors `can_see_row`'s own unconditional System bypass
-            // (contract §2.2) — not a new privilege, see that section.
+            // (contract §2.2) — not a new privilege, see that section. No one is exempt from
+            // the markings of a row (MEDULLA-IDENTITY-R944).
+            medulla_graph_core::row_markings::withhold_marked_rows(view, &self.held_markings);
             return Ok(());
         }
-        let groups = super::access_policy::SourceGroupMemo::new();
+        let groups = super::access_policy::SourceGroupMemo::default();
         let hidden: HashSet<String> = view
             .node_map
             .keys()
@@ -511,9 +519,6 @@ impl PolicyDecisionLease {
                 }
             })
             .collect();
-        if hidden.is_empty() {
-            return Ok(());
-        }
         for id in &hidden {
             if let Some(idx) = view.node_map.remove(id) {
                 view.graph.remove_node(idx);
@@ -522,6 +527,11 @@ impl PolicyDecisionLease {
         }
         view.edge_properties
             .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
+        medulla_graph_core::row_markings::withhold_marked_rows(view, &self.held_markings);
+        view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]
+            .into_iter()
+            .flatten()
+            .min();
         Ok(())
     }
 }
@@ -639,6 +649,7 @@ impl IsolationLayer {
             },
             decision_basis,
             row_policy_identity_digest: authority.identity_digest().to_string(),
+            held_markings: medulla_graph_core::rls::markings_of_scopes(&claims.scopes),
         })
     }
 }

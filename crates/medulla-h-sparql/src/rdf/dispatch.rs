@@ -809,7 +809,10 @@ async fn try_handle_validation(
                 violations: {
                     // A record about a row the caller may not read is not its to read.
                     let hidden = read_authority
-                        .filter(|authority| authority.row_level_security_active())
+                        .filter(|authority| {
+                            authority.row_level_security_active()
+                                || authority.lacks_a_marking_of(core)
+                        })
                         .map(|authority| authority.hidden_rows(core, graph_name))
                         .unwrap_or_default();
                     let mut records =

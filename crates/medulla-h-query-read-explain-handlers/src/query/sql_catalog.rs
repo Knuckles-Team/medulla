@@ -441,6 +441,20 @@ pub fn alter_table_txn_op(
     }
 }
 
+/// The key of the view `narrow_view` makes. A read without a verified authority holds no
+/// marking, and its key can not meet one of a verified read.
+#[cfg(all(
+    feature = "security",
+    any(feature = "query", feature = "cypher", feature = "graphql")
+))]
+fn view_key(
+    caller: &str,
+    rls: &medulla_isolation::isolation::IsolationLayer,
+    authority: Option<&GraphReadAuthority>,
+) -> String {
+    authority.map_or_else(|| rls.read_key(caller), GraphReadAuthority::view_cache_key)
+}
+
 /// The per-(actor,version) `FilteredViewCache` probe-then-build used by every
 /// `result-cache` MISS across the Sql/UnifiedQuery/Uql/GraphQl/
 /// CypherQuery arms (mirrors `rls_snapshot` below, which is the SAME idiom for a
@@ -457,21 +471,20 @@ pub fn versioned_rls_snapshot(
     core: &Arc<GraphCore>,
     caller: &str,
     rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    authority: Option<&GraphReadAuthority>,
 ) -> (Arc<medulla_graph_core::graph::GraphView>, u64) {
+    let reader = view_key(caller, rls, authority);
     let probe_version = core.version();
-    match core.cached_filtered_view(caller, probe_version) {
+    match core.cached_filtered_view(&reader, probe_version) {
         Some(cached) => (cached, probe_version),
         None => {
             let generation = core.filtered_view_cache_generation();
             let (mut fresh, built_version) = core.analysis_snapshot_versioned();
-            rls.filter_view(caller, &mut fresh);
-            let fresh = Arc::new(fresh);
-            core.put_cached_filtered_view(
-                caller.to_string(),
-                built_version,
-                generation,
-                fresh.clone(),
+            medulla_server_api_knob_config::row_sight::narrow_view(
+                authority, rls, caller, &mut fresh,
             );
+            let fresh = Arc::new(fresh);
+            core.put_cached_filtered_view(reader, built_version, generation, fresh.clone());
             (fresh, built_version)
         }
     }
@@ -493,6 +506,7 @@ pub fn rls_snapshot(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<&GraphReadAuthority>,
 ) -> Arc<medulla_graph_core::graph::GraphView> {
     // perf/row-visibility-index (B-sweep): this ONE helper backs FIVE `Method`
     // arms in a `not(result-cache)` build (Sql/UnifiedQuery/Uql/
@@ -523,15 +537,16 @@ pub fn rls_snapshot(
     // decision to a caller who has since had access revoked) is never taken.
     #[cfg(feature = "security")]
     {
+        let reader = view_key(caller, rls, authority);
         let probe_version = core.version();
-        if let Some(cached) = core.cached_filtered_view(caller, probe_version) {
+        if let Some(cached) = core.cached_filtered_view(&reader, probe_version) {
             return cached;
         }
         let generation = core.filtered_view_cache_generation();
         let mut fresh = core.analysis_snapshot();
-        rls.filter_view(caller, &mut fresh);
+        medulla_server_api_knob_config::row_sight::narrow_view(authority, rls, caller, &mut fresh);
         let fresh = Arc::new(fresh);
-        core.put_cached_filtered_view(caller.to_string(), probe_version, generation, fresh.clone());
+        core.put_cached_filtered_view(reader, probe_version, generation, fresh.clone());
         fresh
     }
     #[cfg(not(feature = "security"))]
@@ -548,13 +563,13 @@ pub fn rls_snapshot(
 /// same query text — a cross-agent data leak.
 ///
 /// The caller's RLS context is always folded into the hash
-/// `kind` so a different caller keys to a different cache slot. The agent_id IS the
-/// complete RLS visibility key: `IsolationLayer::filter_view`/`can_see_row` resolve
-/// a row's visibility for a caller PURELY from that caller's agent_id against the
-/// registered identities (owner / explicit grants / manager-of / System role), so
-/// two requests with the same agent_id always get the byte-identical filtered view,
-/// and two with different agent_ids may not — exactly the cache-key equivalence we
-/// need. A build without the `security` feature uses the plain `(kind, payload)`.
+/// `kind` so a different caller keys to a different cache slot. `IsolationLayer::read_key`
+/// is the complete RLS visibility key: `filter_view`/`can_see_row` resolve a row's
+/// visibility from the caller's agent_id and its registered identity (System role,
+/// managed agents, teams, roles), and the key holds both. Two requests with the same key
+/// get the byte-identical filtered view, and an answer computed before a change of the
+/// caller's rights is not served after it. A verified read adds its tenant, principal and
+/// markings (`GraphReadAuthority::answer_cache_key`), because its answer is narrowed by them too. A build without the `security` feature uses the plain `(kind, payload)`.
 #[cfg(all(
     feature = "result-cache",
     any(feature = "query", feature = "cypher", feature = "graphql")
@@ -563,11 +578,16 @@ pub fn rls_cache_hash(
     kind: &str,
     payload: &[u8],
     #[cfg(feature = "security")] caller: &str,
-    #[cfg(feature = "security")] _rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<&GraphReadAuthority>,
 ) -> u128 {
     #[cfg(feature = "security")]
     {
-        let salted_kind = format!("rls:{caller}:{kind}");
+        let reader = authority.map_or_else(
+            || rls.read_key(caller),
+            GraphReadAuthority::answer_cache_key,
+        );
+        let salted_kind = format!("rls:{reader}:{kind}");
         ResultCache::hash_query(&salted_kind, payload)
     }
     #[cfg(not(feature = "security"))]

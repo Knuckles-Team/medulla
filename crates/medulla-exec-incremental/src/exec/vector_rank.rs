@@ -75,6 +75,14 @@ pub struct Replenished {
 /// constraint can never reach a ranked result.
 pub fn eligible_ids<'r>(ctx: &PlanCtx, input: &'r RowSet) -> HashSet<&'r str> {
     let mut ids = input.id_set();
+    // MEDULLA-IDENTITY-R944: a row whose content is withheld from the reader is no hit, and it
+    // takes the place of none.
+    ids.retain(|id| {
+        !ctx.view
+            .node_properties
+            .get(*id)
+            .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob))
+    });
     if let Some(constraints) = &ctx.constraints {
         ids.retain(|id| constraints.contains(id));
     }

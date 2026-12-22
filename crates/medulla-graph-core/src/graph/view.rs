@@ -98,6 +98,13 @@ pub struct GraphView {
     /// build where [`crate::isolation::RowVisibility`] exists at all.
     #[cfg(feature = "security")]
     pub visibility_index: HashMap<String, crate::rls::RowVisibility>,
+    /// Whom this copy was narrowed for: the key of everything the narrowing decided by. Empty for
+    /// a copy nobody narrowed. What is kept under a name of its own (a named projection) is kept
+    /// under this too (MEDULLA-IDENTITY-R943).
+    pub reader: String,
+    /// The first millisecond at which time alone changes what the reader sees of the copy; `None`
+    /// when only a write or a change of rights does. Nothing made from the copy is kept longer.
+    pub kept_until_ms: Option<u64>,
 }
 
 /// Graph-level handles threaded into a [`GraphView`] (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,
@@ -145,6 +152,23 @@ impl Clone for GraphView {
 }
 
 impl GraphView {
+    /// The key of a name the reader of this copy gives to something it keeps on the graph. Two
+    /// readers never meet under one name, and nothing outlives the time the copy may be kept.
+    pub fn owned_name(&self, name: &str) -> String {
+        format!("{}{name}", self.owned_name_prefix())
+    }
+
+    /// What every [`Self::owned_name`] of this reader starts with. The length of the reader comes
+    /// first, so no name of one reader reads as the name of another.
+    pub fn owned_name_prefix(&self) -> String {
+        format!(
+            "{}:{}\0{:?}\0",
+            self.reader.len(),
+            self.reader,
+            self.kept_until_ms
+        )
+    }
+
     fn clone_view_with_cold_memos(&self) -> Self {
         Self {
             graph: self.graph.clone(),
@@ -165,6 +189,8 @@ impl GraphView {
             // immediately above — real point-in-time snapshot data, preserved.
             #[cfg(feature = "security")]
             visibility_index: self.visibility_index.clone(),
+            reader: self.reader.clone(),
+            kept_until_ms: self.kept_until_ms,
         }
     }
 }

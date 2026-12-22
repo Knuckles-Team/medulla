@@ -109,6 +109,52 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 - A 3.3.6 client can talk to a 3.3.5 server as long as it uses no field, call or answer that is
   new or renamed in 3.3.6.
 
+## Changed (3.3.6): the markings of a row apply to every read and every write
+
+- A request reads the content of a marked row only when it holds every marking of the row as a
+  scope `marking:<name>`. This holds on every read method, for administrators and the `System`
+  role too, and a wildcard scope holds no marking. **Before you upgrade, give the people and
+  services that work with marked rows the scopes they need.**
+- Without the marking, a read by id answers `{"_redacted": true, "_missing_markings": [...]}`,
+  and the row is no hit of a label, a filter, a count or a search. Markings a connector sent
+  (`source_access_markings`) count like those of a classification claim (`_markings`).
+- A row whose stored markings are not a list of names is withheld from everyone.
+- A row keeps its markings: no write removes one. The owner of a row may add markings to it;
+  anybody else proposes a claim with `ClassificationClaim`, which a steward promotes. A new row
+  may be created with markings.
+- A write adds only a registered marking: the graph holds the node `marking:<name>`. The refusal
+  names the marking that is missing. Markings a source sends are taken as they are.
+- **To take a marking off a row:** a source sends the record again without the marking; the
+  identity that brought the record in, or `System`, does that. Any other marking goes when
+  somebody who may delete the row deletes it and writes it again.
+- The external change sink and the ROS2 bridge send a change of a marked row without its content.
+  An edge at a marked row is sent with its properties: keep confidential values out of edges.
+- **An edge at a marked row** is added, changed and removed only by a request that holds the
+  marking, `System` and administrators included. A service that links to such rows (provenance,
+  runs) needs the scope `marking:<name>` for each marking by name. A refused link answers as a
+  link to a missing node does (`INVALID_ARGUMENT`) and does not name the marking; an atomic
+  batch with one refused link is refused as a whole.
+- **When a connector gets another service identity**, the new one can neither open nor unmark the
+  records the first one brought in. Import them again as `System`.
+- Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
+
+---
+
+## Fixed (3.3.6): a changed right acts on the next read
+
+A change of a caller's role, teams, managed agents or tenant sharing takes effect on the
+caller's next read, also in an open session and without a write to the graph. A registration
+that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
+
+- An answer that holds a confidential or restricted record is kept only until the record closes
+  by the age of its source synchronization.
+- A named graph projection (`gds.graph.project`) belongs to the reader that made it. Another
+  caller makes its own, also under the same name. A read inside an open transaction makes none.
+- A SPARQL read leaves out the private knowledge units and the principal metadata of others, as
+  UQL, SQL and Cypher do (MEDULLA-IDENTITY-R023.3).
+- A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
+  `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
+
 ---
 
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
@@ -218,6 +264,19 @@ the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
 `CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only. For a graph
 that holds data, use `Reshard`, which moves it. If a route was set wrongly, assign the former
 shard again and restart the engine: with the wrong route, the graph is not found after a restart.
+
+## Upgrade note (3.3.6): what a member may change in a shared graph
+
+Whoever may write to a graph changes the rows of it they may read, and no other row. A row
+shared for reading can therefore be changed by every reader who also may write to the graph;
+a share gives no separate right to change. Only the owner removes a row or changes who may read
+it. A private row, a row of another tenant and a row whose marking the caller does not hold
+answer every write as a missing row does. A claim passes over them, and a sweep leaves them as
+they are (MEDULLA-IDENTITY-R760.5).
+
+A row that names no owner stays as it was: only the system identity reads and changes it, unless
+its own tags make it public. No stored row is changed by the upgrade. A broker message is
+acknowledged or rejected only under the queue it stands in.
 
 ---
 

@@ -54,6 +54,8 @@ pub fn handle_harness_metric(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let traces: Vec<_> = snap
         .node_map
@@ -145,6 +147,8 @@ fn handle_run_trace_usage(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let mut traces = Vec::new();
     let mut table = None;
@@ -223,6 +227,8 @@ fn handle_evolution_trace_metrics(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let nodes: std::collections::BTreeMap<_, _> = snap
         .node_map
@@ -282,6 +288,8 @@ fn handle_harness_config_evidence(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let nodes: Vec<(String, _)> = snap
         .node_map
@@ -379,6 +387,8 @@ fn handle_capability_gaps(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let mut parent_edges: Vec<(String, String)> = Vec::new();
     for ((child, parent), blobs) in &snap.edge_properties {
@@ -494,6 +504,8 @@ fn handle_harness_session_search(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let nodes: Vec<(String, serde_json::Map<String, serde_json::Value>)> = snap
         .node_map
@@ -570,6 +582,8 @@ fn handle_tool_call_page(
         ctx.caller,
         #[cfg(feature = "security")]
         ctx.rls,
+        #[cfg(feature = "security")]
+        ctx.read_authority,
     );
     let label_is = |id: &str, label: &str| {
         snap.node_row_object(id)
