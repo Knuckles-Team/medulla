@@ -5008,6 +5008,7 @@ dependencies = [
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "regex",
+ "rmp-serde",
  "schemars 1.2.3",
  "serde_json",
  "tempfile",

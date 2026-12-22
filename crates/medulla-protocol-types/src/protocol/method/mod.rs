@@ -170,6 +170,17 @@ impl Method {
         }
     }
 
+    /// Fill the clock of a message ack that names none, so the ack is planned and
+    /// logged with the time its lease check is decided at.
+    pub fn fill_missing_ack_clock(&mut self, clock: impl FnOnce() -> u64) {
+        #[cfg(feature = "broker")]
+        if let Self::BrokerAck { now_ms, .. } | Self::BrokerAckTag { now_ms, .. } = self {
+            now_ms.get_or_insert_with(clock);
+        }
+        #[cfg(not(feature = "broker"))]
+        drop(clock);
+    }
+
     /// [`Self::canonical_body_bytes`] of the `Method` one MessagePack request
     /// frame carries, decoded exactly as the transport decodes a frame
     /// (`rmp_serde::from_slice::<Request>`). A client that signs this value

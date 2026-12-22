@@ -180,6 +180,7 @@ pub async fn dispatch_graph_op_inner(
         return refusal;
     }
     stamp_resource_and_capacity_timestamps(&mut method);
+    method.fill_missing_ack_clock(medulla_kernel::kernel::dispatch_support::authoritative_now_ms);
 
     let routing = GraphOpRouting {
         state: capture.state,

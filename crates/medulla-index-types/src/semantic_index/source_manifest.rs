@@ -22,7 +22,7 @@ use super::state::SemanticIndexError;
 pub struct SemanticSqlSourceIdentity {
     /// The kind of source this identity names. A graph identity carries the graph id as its
     /// catalog, the node type as its table and the text property as its column.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "SemanticSourceKind::is_sql")]
     pub source_kind: SemanticSourceKind,
     pub tenant_scope: String,
     pub catalog_id: String,

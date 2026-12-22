@@ -178,7 +178,7 @@ pub struct ForeignReadOpenRequest {
     pub query_digest: Digest256,
     pub limits: ForeignReadLimits,
     /// Present for a `Trino`/`Spark` job-form source; absent for a page read.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submission: Option<ForeignReadSubmission>,
 }
 

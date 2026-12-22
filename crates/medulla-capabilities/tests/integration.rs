@@ -15,6 +15,9 @@ mod decision_ontology;
 mod guardrail_contract;
 #[path = "invariants.rs"]
 mod invariants;
+#[cfg(all(feature = "contract-schema", feature = "canonical-ledger"))]
+#[path = "previous_release_requests.rs"]
+mod previous_release_requests;
 #[path = "skill_package_regeneration.rs"]
 mod skill_package_regeneration;
 #[cfg(all(feature = "contract-schema", feature = "canonical-ledger"))]

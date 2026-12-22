@@ -306,10 +306,28 @@ pub fn decode_request_payload(payload: &[u8], max_items: usize) -> Result<Reques
     }
     match rmp_serde::from_slice(payload) {
         Ok(request) => Ok(request),
-        Err(_) => Err(Box::new(Response::err(
+        Err(error) => Err(Box::new(Response::err(
             recover_request_id(payload),
-            "INVALID_ARGUMENT: invalid request encoding",
+            decode_refusal(&error),
         ))),
+    }
+}
+
+/// The refusal of a request that does not decode. A field the request leaves out is named,
+/// because a client of another release is the usual cause; a name from the request is not
+/// repeated.
+fn decode_refusal(error: &rmp_serde::decode::Error) -> String {
+    const REFUSAL: &str = "INVALID_ARGUMENT: invalid request encoding";
+    const ADVICE: &str = "the client and this engine are of different releases: upgrade the client";
+    let rmp_serde::decode::Error::Syntax(detail) = error else {
+        return REFUSAL.to_string();
+    };
+    if detail.starts_with("missing field `") {
+        format!("{REFUSAL}: {detail}; {ADVICE}")
+    } else if detail.starts_with("unknown field `") {
+        format!("{REFUSAL}: a field this engine does not know; {ADVICE}")
+    } else {
+        REFUSAL.to_string()
     }
 }
 

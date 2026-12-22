@@ -220,13 +220,16 @@ macro_rules! __eg_method_chunk_0 {
     /// until the sweep purges it. `consumer` is the claimant and `now_ms` the explicit clock
     /// that decides the lease guard. Returns `Bool(true)` when the message is acked by this
     /// call or was already acked by this consumer, `Bool(false)` when no message exists, and
-    /// `TRANSITION_REFUSED` when the claimant or the lease does not hold.
+    /// `TRANSITION_REFUSED` when the claimant or the lease does not hold. A request without
+    /// `consumer` is refused by name; one without `now_ms` is decided at the engine clock.
     #[cfg(feature = "broker")]
     BrokerAck {
         queue: String,
         node_id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         consumer: String,
-        now_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        now_ms: Option<u64>,
     },
 
     /// Reject a claimed message (CONCEPT:MEDULLA-KG.compute.dead-letter-queues). If `requeue` and the delivery count
