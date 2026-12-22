@@ -158,3 +158,19 @@ pub fn account_collection(
 pub fn map_err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let row = vec![1_u8; 1_500_000];
+        let stored = encode_stored(&row, "test row").unwrap();
+        assert_eq!(decode_stored::<Vec<u8>>(&stored, "test row").unwrap(), row);
+        let refused =
+            encode_stored(&"x".repeat(MAX_SQL_STORED_VALUE_BYTES), "test row").unwrap_err();
+        assert!(refused.to_string().contains("ENGINE_RESOURCE_EXHAUSTED"));
+    }
+}

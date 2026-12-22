@@ -89,6 +89,18 @@ pub(super) fn decode_prepared_slices(
 mod tests {
     use super::*;
 
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let row = vec![1_u8; 1_500_000];
+        let stored = encode_stored_row(&row, MAX_PREPARED_TXN_BYTES).unwrap();
+        assert_eq!(decode::<Vec<u8>>(&stored).unwrap(), row);
+        let refused =
+            encode_stored_row(&"x".repeat(MAX_PREPARED_TXN_BYTES), MAX_PREPARED_TXN_BYTES)
+                .unwrap_err();
+        assert!(refused.to_string().contains("ENGINE_RESOURCE_EXHAUSTED"));
+    }
+
     fn slices() -> Vec<GraphSlice> {
         vec![GraphSlice {
             graph_name: "fixture".into(),

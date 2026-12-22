@@ -986,6 +986,16 @@ mod tests {
     use super::*;
     use crate::model::{State, Transition};
 
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let row = vec![1_u8; 1_500_000];
+        let stored = encode_bounded(&row, "test row").unwrap();
+        assert_eq!(decode_stored::<Vec<u8>>(&stored).unwrap(), row);
+        let refused = encode_bounded(&"x".repeat(MAX_STORED_BYTES), "test row").unwrap_err();
+        assert!(refused.to_string().contains("ENGINE_RESOURCE_EXHAUSTED"));
+    }
+
     fn turnstile() -> StatechartDef {
         StatechartDef {
             name: "turnstile".into(),

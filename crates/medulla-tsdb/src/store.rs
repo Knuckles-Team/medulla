@@ -475,6 +475,14 @@ fn validate_meta(meta: &SeriesMeta) -> Result<()> {
     Ok(())
 }
 
+/// Encode one metadata row under the limits [`decode_stored`] reads it with.
+fn encode_row<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
+    let bytes = rmp_serde::to_vec(value).map_err(codec_err)?;
+    medulla_types::msgpack::admit_stored_row(&bytes, MAX_TS_STORED_META_BYTES)
+        .map_err(codec_err)?;
+    Ok(bytes)
+}
+
 fn decode_meta(bytes: &[u8]) -> Result<SeriesMeta> {
     let meta = decode_stored(bytes)?;
     validate_meta(&meta)?;
@@ -1507,7 +1515,7 @@ impl SeriesStore {
                     }
                 };
                 meta.legal_hold = hold;
-                let blob = rmp_serde::to_vec(&meta).map_err(codec_err)?;
+                let blob = encode_row(&meta)?;
                 meta_tab
                     .insert(series_id, blob.as_slice())
                     .map_err(redb_err)?;
@@ -1569,12 +1577,7 @@ fn put_projection_in_wtx<W: SeriesTableWriter>(
 ) -> Result<()> {
     validate_storage_key(storage_key)?;
     validate_projection(health)?;
-    let blob = rmp_serde::to_vec(health).map_err(codec_err)?;
-    if blob.len() > MAX_TS_STORED_META_BYTES {
-        return Err(codec_err(
-            "time-series projection metadata exceeds the storage limit",
-        ));
-    }
+    let blob = encode_row(health)?;
     let mut table = wtx.open_series_table(PROJECTION_STATE)?;
     table
         .insert(storage_key, blob.as_slice())
@@ -1688,7 +1691,7 @@ fn put_meta(
     series_id: &str,
     meta: &SeriesMeta,
 ) -> Result<()> {
-    let blob = rmp_serde::to_vec(meta).map_err(codec_err)?;
+    let blob = encode_row(meta)?;
     meta_tab
         .insert(series_id, blob.as_slice())
         .map_err(redb_err)?;
@@ -1840,7 +1843,7 @@ pub fn append_batch_in_wtx<W: SeriesTableWriter>(
     let mut meta = load_append_meta(&meta_tab, series_id, n_fields, bucket_ns, field_names)?;
     append_points_by_bucket(&mut chunks, series_id, &mut meta, points)?;
 
-    let mblob = rmp_serde::to_vec(&meta).map_err(codec_err)?;
+    let mblob = encode_row(&meta)?;
     meta_tab
         .insert(series_id, mblob.as_slice())
         .map_err(redb_err)?;
@@ -1985,7 +1988,7 @@ fn evict_before_in_wtx<W: SeriesTableWriter>(
     if new_count == 0 {
         meta.max_ts = Ts::MIN;
     }
-    let blob = rmp_serde::to_vec(&meta).map_err(codec_err)?;
+    let blob = encode_row(&meta)?;
     meta_tab
         .insert(series_id, blob.as_slice())
         .map_err(redb_err)?;
@@ -2689,6 +2692,16 @@ mod scoped_series_tests {
     use crate::dev_scope_grant::open_dev_store as open_test_store;
 
     const BUCKET_NS: u64 = 1_000;
+
+    /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
+    #[test]
+    fn a_row_that_is_written_can_be_read() {
+        let row = vec![1_u8; 1_500_000];
+        let stored = encode_row(&row).unwrap();
+        assert_eq!(decode_stored::<Vec<u8>>(&stored).unwrap(), row);
+        let refused = encode_row(&"x".repeat(MAX_TS_STORED_META_BYTES)).unwrap_err();
+        assert!(refused.to_string().contains("ENGINE_RESOURCE_EXHAUSTED"));
+    }
 
     #[test]
     fn canonical_key_roundtrips_without_separator_collisions() {
