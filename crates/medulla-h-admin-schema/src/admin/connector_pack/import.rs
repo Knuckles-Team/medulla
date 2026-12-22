@@ -64,12 +64,45 @@ use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCo
 use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
 #[cfg(all(test, feature = "rdf"))]
 use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
-use planning::{prepare, Prepared};
+use planning::{check_pack, prepare, CheckedPack, Prepared};
 use release::{ClassUsage, Verdict};
 #[cfg(test)]
 use validation::section_bytes;
 #[cfg(test)]
 use validation::valid_skill_frontmatter;
+
+/// How many packs this process has checked before the lock.
+static CHECKED_BEFORE_LOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many packs this process has checked before the lock of their tenant.
+pub fn checked_before_lock() -> u64 {
+    CHECKED_BEFORE_LOCK.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// Check a pack against itself, without the lock of the tenant (MEDULLA-TYPED-PACKS-R041.5):
+/// the request and the archive come back with the result, for [`validate_and_commit`].
+pub async fn check_before_lock(
+    request: Box<ConnectorPackImportRequest>,
+    archive: Vec<u8>,
+) -> Result<(Box<ConnectorPackImportRequest>, CheckedArchive), String> {
+    let cancel = medulla_server_api::request_scope::current();
+    tokio::task::spawn_blocking(move || {
+        let checked = interruptible(&cancel, || check_pack(&request, &archive))?;
+        CHECKED_BEFORE_LOCK.fetch_add(1, std::sync::atomic::Ordering::Release);
+        let checked = Some(checked);
+        Ok((request, CheckedArchive { archive, checked }))
+    })
+    .await
+    .map_err(|error| format!("connector pack check task failed: {error}"))?
+}
+
+/// The verified archive of an import and, when they ran before the lock, its checks.
+pub struct CheckedArchive {
+    /// The archive whose length and digest the index names.
+    pub archive: Vec<u8>,
+    /// The checks of the pack; `None` runs them in the import.
+    pub checked: Option<CheckedPack>,
+}
 
 /// Validate, copy bodies and commit one import (EH-536).
 ///
@@ -84,7 +117,7 @@ pub async fn validate_and_commit(
     blob: Arc<BlobCursors>,
     verified: &VerifiedRequestContext,
     request: ConnectorPackImportRequest,
-    archive: Vec<u8>,
+    archive: CheckedArchive,
     tenant_pack_guard: tokio::sync::OwnedMutexGuard<()>,
     usage: Arc<dyn ClassUsage>,
 ) -> Result<PackImportResult, String> {
@@ -95,10 +128,12 @@ pub async fn validate_and_commit(
     let importer = verified.agent_id().to_string();
     tokio::task::spawn_blocking(move || {
         let _held = tenant_pack_guard;
+        let CheckedArchive { archive, checked } = archive;
         let source = ImportSource {
             request,
             importer: &importer,
             archive: &archive,
+            checked,
         };
         run_import(&store, &*chunks, source, &cancel, &*usage, None)
     })
@@ -106,11 +141,13 @@ pub async fn validate_and_commit(
     .map_err(|error| format!("connector pack import task failed: {error}"))?
 }
 
-/// The request one import runs, the verified agent its record names, and its archive.
+/// The request one import runs, the verified agent its record names, its archive and the checks
+/// that ran already.
 struct ImportSource<'a> {
     request: ConnectorPackImportRequest,
     importer: &'a str,
     archive: &'a [u8],
+    checked: Option<CheckedPack>,
 }
 
 fn run_import(
@@ -125,6 +162,7 @@ fn run_import(
         request,
         importer,
         archive,
+        checked,
     } = source;
     let prior = store.connector_pack_members_with(
         &request.context.tenant_id,
@@ -132,7 +170,16 @@ fn run_import(
         medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
     let prepared = interruptible(cancel, || {
-        prepare(store, chunks, &request, importer, archive, prior.clone())
+        let checked = checked.unwrap_or_else(|| check_pack(&request, archive));
+        prepare(
+            store,
+            chunks,
+            &request,
+            importer,
+            archive,
+            prior.clone(),
+            checked,
+        )
     })??;
     let prepared = match prepared {
         Prepared::Rejected(result) => return Ok(result),
@@ -220,6 +267,7 @@ pub fn commit_staged(
         request,
         importer,
         archive: &archive,
+        checked: None,
     };
     run_import(store, chunks, source, cancel, usage, Some(held))
 }

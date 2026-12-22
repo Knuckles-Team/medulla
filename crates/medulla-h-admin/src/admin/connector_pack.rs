@@ -192,6 +192,10 @@ fn log_left_out_proofs(status: &medulla_catalog_types::connector_pack::Connector
 /// Validate the already-published archive and every concurrency/authority
 /// precondition without publishing a partial catalog. The final atomic
 /// component/body-holder writer is deliberately a hard prerequisite.
+///
+/// What reads only the pack runs before the tenant's lock, so imports that arrive together
+/// check side by side; everything that reads stored state runs under the lock, also when it
+/// ran before (MEDULLA-TYPED-PACKS-R041.5).
 async fn serve_import(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -205,21 +209,28 @@ async fn serve_import(
     }
     #[cfg(all(feature = "redb", feature = "blob"))]
     {
-        let tenant_pack_guard = match tenant_pack_lock(
-            medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified),
-        )
-        .await
-        {
+        let tenant = medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified);
+        // Held to the end: it bounds the archives a tenant keeps in memory.
+        let _place = match import_place(tenant).await {
+            Ok(place) => place,
+            Err(cancelled) => return Response::err(req_id, cancelled),
+        };
+        let (request, checked) = match check_before_lock(state, req_id, verified, request).await {
+            Ok(checked) => checked,
+            Err(error) => return Response::err(req_id, error),
+        };
+        let tenant_pack_guard = match tenant_pack_lock(tenant).await {
             Ok(guard) => guard,
             Err(cancelled) => return Response::err(req_id, cancelled),
         };
+        // Bound again: the record carries the time of the commit, not of the check.
         let request = match bind_import_context(state, req_id, verified, request).await {
             Ok(request) => request,
             Err(error) => return Response::err(req_id, error),
         };
         reconcile::reconcile_if_due(state, req_id, verified, &request.context).await;
         let pack_digest = request.index.pack_digest;
-        let outcome = match preflight_import(state, verified, &request).await {
+        let outcome = match preflight_import(state, verified, &request, checked).await {
             Ok(Preflight::Unchanged(result)) => Ok(result),
             Ok(Preflight::Ready {
                 store,
@@ -310,6 +321,54 @@ async fn tenant_pack_lock(tenant_id: &str) -> Result<tokio::sync::OwnedMutexGuar
     }
 }
 
+/// One of the few places for imports of one tenant that are checked or wait for its lock.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn import_place(tenant_id: &str) -> Result<tokio::sync::OwnedSemaphorePermit, String> {
+    static PLACES: OnceLock<Vec<Arc<tokio::sync::Semaphore>>> = OnceLock::new();
+    let places = PLACES.get_or_init(|| {
+        (0..PACK_STRIPES)
+            .map(|_| Arc::new(tokio::sync::Semaphore::new(IMPORTS_AT_ONCE)))
+            .collect()
+    });
+    let stripe = places[tenant_stripe(tenant_id)].clone();
+    let cancel = medulla_server_api::request_scope::current();
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => Err(medulla_server_api::request_scope::CANCELLED.to_string()),
+        place = stripe.acquire_owned() => place.map_err(|error| error.to_string()),
+    }
+}
+
+/// How many imports of one tenant stripe are checked side by side.
+#[cfg(all(feature = "redb", feature = "blob"))]
+const IMPORTS_AT_ONCE: usize = 4;
+
+/// Check the pack against itself before the tenant's lock. Only a pack that would be imported
+/// as the store stands now is checked; any other answer, a refusal too, is given under the lock,
+/// where the store can not change any more.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn check_before_lock(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    request: Box<medulla_catalog_types::connector_pack::ConnectorPackImportRequest>,
+) -> Result<
+    (
+        Box<medulla_catalog_types::connector_pack::ConnectorPackImportRequest>,
+        Option<import::CheckedArchive>,
+    ),
+    String,
+> {
+    let request = bind_import_context(state, req_id, verified, request).await?;
+    match preflight_import(state, verified, &request, None).await {
+        Ok(Preflight::Ready { archive, .. }) => {
+            let (request, checked) = import::check_before_lock(request, archive.archive).await?;
+            Ok((request, Some(checked)))
+        }
+        Ok(Preflight::Unchanged(_)) | Err(_) => Ok((request, None)),
+    }
+}
+
 /// How many stripes the per-tenant pack state is spread over.
 #[cfg(feature = "redb")]
 const PACK_STRIPES: usize = 64;
@@ -353,7 +412,7 @@ enum Preflight {
     Ready {
         store: Arc<medulla_persistence_records::agent_library::AgentLibraryStore>,
         blob: Arc<medulla_server_blob::blob::BlobCursors>,
-        archive: Vec<u8>,
+        archive: import::CheckedArchive,
     },
 }
 
@@ -362,6 +421,7 @@ async fn preflight_import(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
     request: &medulla_catalog_types::connector_pack::ConnectorPackImportRequest,
+    checked: Option<import::CheckedArchive>,
 ) -> Result<Preflight, String> {
     validate_import_identity(verified, request)?;
     require_pack_admin(state, verified).await?;
@@ -385,7 +445,13 @@ async fn preflight_import(
     }
     honour_self_served_pin(&store, verified, request)?;
     let blob = import_blob_store(state, request).await?;
-    let archive = read_import_archive(&blob, verified, request).await?;
+    let archive = match checked {
+        Some(checked) => checked,
+        None => import::CheckedArchive {
+            archive: read_import_archive(&blob, verified, request).await?,
+            checked: None,
+        },
+    };
     Ok(Preflight::Ready {
         store,
         blob,
@@ -649,5 +715,11 @@ pub mod test_access {
         tenant_id: &str,
     ) -> Result<tokio::sync::OwnedMutexGuard<()>, String> {
         super::tenant_pack_lock(tenant_id).await
+    }
+
+    /// How many packs were checked before the lock of their tenant.
+    #[cfg(feature = "blob")]
+    pub fn checked_before_lock() -> u64 {
+        super::import::checked_before_lock()
     }
 }
