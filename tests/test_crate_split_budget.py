@@ -2375,15 +2375,18 @@ def test_medulla_h_ingest_served_split_is_within_budget() -> None:
     assert "mod web_ingest;" in new_lib, "web_ingest"
     assert "mod source_ingestion;" in origin_lib, "source_ingestion"
     assert "mod source_ingestion;" not in new_lib, "source_ingestion"
+    # The origin uses nothing of the new crate; its dispatcher composes both and
+    # forwards the features that gate served code.
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-ingest-served" in origin_manifest["dependencies"]
-    assert "medulla-h-ingest-served/blob" in origin_manifest["features"]["blob"]
-    assert "medulla-h-ingest-served/query" in origin_manifest["features"]["query"]
-    assert (
-        "medulla-h-ingest-served/modality-serving"
-        in origin_manifest["features"]["modality-serving"]
+    assert "medulla-h-ingest-served" not in origin_manifest["dependencies"]
+    dispatcher = tomllib.loads(
+        (REPO / "crates" / "medulla-server-graph" / "Cargo.toml").read_text()
     )
-    assert "medulla-h-ingest-served/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-ingest-served" in dispatcher["dependencies"]
+    for feature in ("blob", "query", "modality-serving", "decide"):
+        assert (
+            f"medulla-h-ingest-served/{feature}" in dispatcher["features"][feature]
+        ), feature
 
 
 def test_medulla_reasoner_datalog_split_is_within_budget() -> None:

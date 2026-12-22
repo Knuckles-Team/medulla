@@ -355,15 +355,17 @@ def test_finance_and_ingestion_modules_live_in_their_slices() -> None:
         "medulla-finance-types": FINANCE_MODULES,
         "medulla-ingestion-types": INGESTION_MODULES,
     }
+    # Both slices are contract types over the medulla-types contract surface, which
+    # MEDULLA-CONTRACT-R077.3 split into medulla-types-contract. Only the ingestion
+    # slice also reads a module that stayed in medulla-types.
+    contract = {"medulla-types-contract", "medulla-workspace-hack"}
+    dependencies = {
+        "medulla-finance-types": contract,
+        "medulla-ingestion-types": contract | {"medulla-types"},
+    }
     for owner, modules in owners.items():
         assert _modules(owner) == set(modules), owner
-        # Both slices are contract types over the medulla-types contract
-        # surface, which MEDULLA-CONTRACT-R077.3 split into medulla-types-contract.
-        assert _dependencies(owner) == {
-            "medulla-types",
-            "medulla-types-contract",
-            "medulla-workspace-hack",
-        }, owner
+        assert _dependencies(owner) == dependencies[owner], owner
     moved = "|".join((*FINANCE_MODULES, *INGESTION_MODULES))
     old_path = re.compile(r"\bmedulla_types::(" + moved + r")\b")
     stale = [

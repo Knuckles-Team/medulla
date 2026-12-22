@@ -55,8 +55,11 @@ def test_a_claim_shown_as_a_proof_is_refused() -> None:
 
 def test_a_tampered_record_digest_is_refused() -> None:
     record = copy.deepcopy(_case("research")["record"])
-    record["created_at_ms"] += 1
-    with pytest.raises(decision.DecisionVerificationError):
+    digest = record["record_digest"]
+    record["record_digest"] = digest[:-1] + ("0" if digest[-1] != "0" else "1")
+    with pytest.raises(
+        decision.DecisionVerificationError, match="record_digest does not re-check"
+    ):
         decision.verify_record(record)
 
 
