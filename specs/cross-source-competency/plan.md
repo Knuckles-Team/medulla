@@ -231,6 +231,6 @@ none
 - UQL operation behind the agent-claims acceptance: `ARBORA-OPS-R018` provides, `MEDULLA-CQ-XSRC-R009` consumes. Contract: [arbora-uql-operation.md](contracts/arbora-uql-operation.md).
 - The reasoning-over-any-data scenario: `MEDULLA-CQ-XSRC-R051` provides the fixture and the engine side, `ARBORA-ACCEPTANCE-R006.9` consumes it through arbora `ask` and `why`. Contract: [reasoning-over-any-data-scenario.md](contracts/reasoning-over-any-data-scenario.md).
 
-## Withdrawn verification evidence
+### Withdrawn verification evidence
 
 - `MEDULLA-CQ-XSRC-R005.7`: The row was named by a commit that corrected the link key ontology it depends on; the join planner and its test are not written, so acceptance stays open until that planned test is written and bound.
