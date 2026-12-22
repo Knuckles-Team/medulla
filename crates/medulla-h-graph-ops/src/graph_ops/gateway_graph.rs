@@ -92,7 +92,12 @@ pub fn stamp_owner_id_if_applicable(
     // `team:<name>` grant, so every client of the team reads the group's rows (before and after a
     // restart, as the identity registry holds the membership) and a client outside it reads
     // nothing. A writer with no team, or with several, keeps its rows private to itself.
+    //
+    // MEDULLA-DURABLE-KERNEL-R085.12: the rows of a stored document already carry its access.
     if let Method::SyncMemorySnapshotStore { plan, .. } = &mut method {
+        if plan.base_revision.is_some() {
+            return method;
+        }
         let teams = isolation
             .get_identity(caller_id)
             .map(|identity| identity.teams)

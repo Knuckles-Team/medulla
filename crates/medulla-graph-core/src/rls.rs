@@ -394,6 +394,18 @@ pub fn source_acl_stale_after_s() -> u64 {
 pub const MARKINGS_KEY: &str = "_markings";
 /// The node key that holds the markings a connector sent with a source record.
 pub const SOURCE_ACCESS_MARKINGS_KEY: &str = "source_access_markings";
+/// The keys of a stored row that say whose it is and who may read it. A write in a language
+/// that has no word for them, and a save of a memory document, leaves them as they are.
+pub const HELD_KEYS: [&str; 8] = [
+    "_owner_id",
+    "_owner",
+    "_shared_scope",
+    "_grants",
+    "_visibility",
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+    MARKINGS_KEY,
+    SOURCE_ACCESS_MARKINGS_KEY,
+];
 /// The property a redacted node keeps in place of its stored properties.
 pub const REDACTED_KEY: &str = "_redacted";
 /// The property of a redacted node that names the markings the reader lacks.
