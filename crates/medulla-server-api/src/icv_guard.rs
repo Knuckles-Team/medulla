@@ -935,11 +935,15 @@ pub fn check_before_write(
     };
     let (exported, focus) = match radius {
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
-            let focus =
-                medulla_rdf::mapping::expand_focus(core, &write_focus(additions, removals), hops);
+            let focus = medulla_rdf::mapping::expand_write_focus(
+                core,
+                &write_focus(additions, removals),
+                &write_classes(additions, removals),
+                hops,
+            );
             let exported =
                 medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(read_error)?;
-            (exported, Some(focus))
+            (exported, Some(focus.into_ids()))
         }
         medulla_shacl::radius::FocusRadius::Unbounded => (
             medulla_rdf::mapping::export_triples(core, graph_name).map_err(read_error)?,
@@ -959,7 +963,8 @@ pub fn check_before_write(
     guard.check_graph(Some(graph_name), &base, additions, removals)
 }
 
-/// The node ids (`<iri>` / `_:label`) a write names as subject or object.
+/// The node ids (`<iri>` / `_:label`) a write names as subject, or as object of any predicate
+/// but `rdf:type`: a class a write only types a node with is one of [`write_classes`].
 fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
     let mut focus = std::collections::BTreeSet::new();
     for triple in additions.iter().chain(removals) {
@@ -967,17 +972,33 @@ fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
             NamedOrBlankNode::NamedNode(node) => focus.insert(format!("<{}>", node.as_str())),
             NamedOrBlankNode::BlankNode(node) => focus.insert(format!("_:{}", node.as_str())),
         };
-        match &triple.object {
-            Term::NamedNode(node) => {
-                focus.insert(format!("<{}>", node.as_str()));
-            }
-            Term::BlankNode(node) => {
-                focus.insert(format!("_:{}", node.as_str()));
-            }
-            _ => {}
+        if triple.predicate.as_str() == RDF_TYPE {
+            continue;
         }
+        focus.extend(resource_id(&triple.object));
     }
     focus.into_iter().collect()
+}
+
+/// The node ids of the classes a write types a node with.
+fn write_classes(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+    additions
+        .iter()
+        .chain(removals)
+        .filter(|triple| triple.predicate.as_str() == RDF_TYPE)
+        .filter_map(|triple| resource_id(&triple.object))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// The node id of a resource term; a literal has none.
+fn resource_id(term: &Term) -> Option<String> {
+    match term {
+        Term::NamedNode(node) => Some(format!("<{}>", node.as_str())),
+        Term::BlankNode(node) => Some(format!("_:{}", node.as_str())),
+        _ => None,
+    }
 }
 
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
@@ -1200,6 +1221,51 @@ ex:PersonShape a sh:NodeShape ;
                 "<http://example.org/b>".to_string()
             ]
         );
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: a write that types a node reads the class it names and none of
+    /// the class's other instances, and a write on the class itself reads every instance,
+    /// because a shape may walk from an instance to its class.
+    #[test]
+    fn typing_a_node_never_reads_the_other_instances_of_its_class() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let person = "http://example.org/Person";
+        let core = Arc::new(GraphCore::new());
+        load(
+            &core,
+            (0..100)
+                .map(|n| triple(&format!("http://example.org/other{n}"), rdf_type, person))
+                .chain([triple(
+                    person,
+                    "http://example.org/badge",
+                    "http://example.org/gold",
+                )])
+                .collect(),
+        );
+        let read = |write: Triple| {
+            let write = [write];
+            medulla_rdf::mapping::expand_write_focus(
+                &core,
+                &write_focus(&write, &[]),
+                &write_classes(&write, &[]),
+                3,
+            )
+            .into_ids()
+        };
+        assert_eq!(
+            read(triple("http://example.org/new", rdf_type, person)),
+            vec![
+                "<http://example.org/Person>",
+                "<http://example.org/gold>",
+                "<http://example.org/new>",
+            ]
+        );
+        let on_the_class = read(triple(
+            person,
+            "http://example.org/badge",
+            "http://example.org/silver",
+        ));
+        assert_eq!(on_the_class.len(), 103, "{on_the_class:?}");
     }
 
     const TWO_HOP_SHAPES: &str = r#"

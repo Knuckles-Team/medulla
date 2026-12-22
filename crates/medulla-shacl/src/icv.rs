@@ -329,20 +329,21 @@ fn component_matches(c: &Constraint, cc: &str) -> bool {
 
 // ── Witness generation (the ICV differentiator) ─────────────────────────────
 
-/// The predicate IRI of a property shape's `sh:path`, if it is a simple predicate path.
-fn path_predicate(shape: &Shape) -> Option<String> {
+/// A property shape's `sh:path` as SPARQL writes it: `<iri>`, or a property path.
+fn path_text(shape: &Shape) -> Option<String> {
     match &shape.path {
-        Some(Path::Predicate(p)) => Some(p.as_str().to_string()),
-        _ => None,
+        Some(Path::Predicate(p)) => Some(format!("<{}>", p.as_str())),
+        Some(Path::Expression(path)) => Some(path.to_string()),
+        Some(Path::Malformed(_)) | None => None,
     }
 }
 
 /// The graph pattern that binds `?value` to a shape's value nodes for `focus`: the
-/// objects of the `sh:path` predicate (property shape), or the focus node itself bound
+/// nodes its `sh:path` reaches (property shape), or the focus node itself bound
 /// via `VALUES` (node shape).
 fn value_binding(focus: &str, pred: &Option<String>) -> String {
     match pred {
-        Some(p) => format!("  {focus} <{p}> ?value .\n"),
+        Some(p) => format!("  {focus} {p} ?value .\n"),
         None => format!("  VALUES ?value {{ {focus} }}\n"),
     }
 }
@@ -362,7 +363,7 @@ fn build_witness(
     let shape = registry.get(&res.source_shape);
     let site = WitnessSite {
         res,
-        pred: shape.and_then(path_predicate),
+        pred: shape.and_then(path_text),
     };
     let constraint = shape.and_then(|s| constraint_for(s, &res.constraint_component));
 
@@ -382,7 +383,7 @@ fn build_witness(
 }
 
 /// What every witness for one violation shares: the result it explains and the
-/// source shape's simple `sh:path` predicate, if it has one.
+/// source shape's `sh:path` as SPARQL text, if it has one.
 struct WitnessSite<'a> {
     res: &'a ValidationResult,
     pred: Option<String>,
@@ -521,7 +522,7 @@ fn has_value_witness(site: &WitnessSite, v: &Term) -> String {
     let focus = site.focus();
     match &site.pred {
         Some(p) => {
-            format!("{header}ASK {{ {focus} <{p}> {vv} }}\n# violation iff this ASK is false")
+            format!("{header}ASK {{ {focus} {p} {vv} }}\n# violation iff this ASK is false")
         }
         None => format!("{header}ASK {{ FILTER(sameTerm({focus}, {vv})) }}\n# violation iff false"),
     }

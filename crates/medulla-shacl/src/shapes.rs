@@ -2,14 +2,24 @@
 //!
 //! Reads an RDF shapes graph (`medulla_rdf::oxrdf::Graph`) into an in-memory [`Shape`] model:
 //! node/property shapes, their targets, an (optional) predicate `sh:path`, and the SHACL
-//! Core constraint components. Complex property paths (sequence / inverse / alternative /
-//! `*`+`?`) are recognised but recorded as [`Path::Unsupported`] — a documented MEDULLA-132
-//! follow-up — so they never produce a false violation.
+//! Core constraint components. A complex property path (sequence / inverse / alternative /
+//! `*`+`?`) is read into the SPARQL property path it denotes ([`Path::Expression`]); one that is
+//! not well formed is [`Path::Malformed`] and refuses the validation run.
 
 use medulla_rdf::oxrdf::{Graph, NamedNode, NamedNodeRef, NamedOrBlankNodeRef, Term, TermRef};
+use spargebra::algebra::PropertyPathExpression;
 
 use crate::report::Severity;
 use crate::vocab;
+
+/// Builds a path from the one it modifies.
+type WrapPath = fn(Box<PropertyPathExpression>) -> PropertyPathExpression;
+/// Builds a path from its two parts.
+type JoinPaths =
+    fn(Box<PropertyPathExpression>, Box<PropertyPathExpression>) -> PropertyPathExpression;
+
+/// Guard against a path node that contains itself.
+const MAX_PATH_DEPTH: usize = 32;
 
 /// `NamedNodeRef` for a constant IRI (all vocab IRIs are valid, so `_unchecked`).
 pub(crate) fn nn(iri: &str) -> NamedNodeRef<'_> {
@@ -77,13 +87,16 @@ pub enum Target {
     ObjectsOf(NamedNode),
 }
 
-/// A property path. Only predicate paths are resolved; anything else is `Unsupported`.
+/// A property path (W3C SHACL Core §2.3.1).
 #[derive(Debug, Clone)]
 pub enum Path {
     /// A single predicate `sh:path <p>`.
     Predicate(NamedNode),
-    /// A complex path (blank-node path expression) — MEDULLA-132 follow-up.
-    Unsupported,
+    /// A complex path (blank-node path expression), as the SPARQL property path it denotes.
+    Expression(Box<PropertyPathExpression>),
+    /// A node that is no well-formed path, as the shapes graph writes it: the shape cannot be
+    /// checked.
+    Malformed(String),
 }
 
 /// A SHACL Core constraint component.
@@ -259,12 +272,86 @@ impl<'a> ShapesGraph<'a> {
         out
     }
 
-    /// Parse the `sh:path` of a shape (predicate path only; else `Unsupported`).
+    /// `node` as the author of the shapes can find it: a blank node by its own statements,
+    /// because its label is not in the document.
+    fn described(&self, node: &Term) -> String {
+        let Term::BlankNode(blank) = node else {
+            return node.to_string();
+        };
+        let mut statements: Vec<String> = self
+            .graph
+            .triples_for_subject(blank.as_ref())
+            .map(|triple| match triple.object {
+                TermRef::BlankNode(_) => format!("{} []", triple.predicate),
+                object => format!("{} {object}", triple.predicate),
+            })
+            .collect();
+        statements.sort();
+        format!("[ {} ]", statements.join(" ; "))
+    }
+
+    /// The name of the shape `id`, or of the named shape that holds a blank one.
+    pub fn shape_name(&self, id: &Term) -> String {
+        let mut current = id.clone();
+        // A shape nests to a fixed depth; the bound ends a cycle of blank nodes.
+        for _ in 0..MAX_PATH_DEPTH {
+            if !matches!(current, Term::BlankNode(_)) {
+                return current.to_string();
+            }
+            let holder = self
+                .graph
+                .triples_for_object(current.as_ref())
+                .map(|triple| triple.subject.into_owned())
+                .min_by_key(ToString::to_string);
+            let Some(holder) = holder else { break };
+            current = holder.into();
+        }
+        self.described(id)
+    }
+
+    /// Parse the `sh:path` of a shape.
     fn parse_path(&self, subject: &Term) -> Option<Path> {
         match self.object(subject, vocab::PATH)? {
             Term::NamedNode(n) => Some(Path::Predicate(n)),
-            _ => Some(Path::Unsupported),
+            complex => Some(self.path_expression(&complex, 0).map_or_else(
+                || Path::Malformed(self.described(&complex)),
+                |path| Path::Expression(Box::new(path)),
+            )),
         }
+    }
+
+    /// The SPARQL property path the path node `node` denotes; `None` when it is not well formed.
+    fn path_expression(&self, node: &Term, depth: usize) -> Option<PropertyPathExpression> {
+        if depth > MAX_PATH_DEPTH {
+            return None;
+        }
+        if let Term::NamedNode(predicate) = node {
+            return Some(PropertyPathExpression::NamedNode(predicate.clone()));
+        }
+        let wrappers: [(&str, WrapPath); 4] = [
+            (vocab::INVERSE_PATH, PropertyPathExpression::Reverse),
+            (vocab::ZERO_OR_MORE_PATH, PropertyPathExpression::ZeroOrMore),
+            (vocab::ONE_OR_MORE_PATH, PropertyPathExpression::OneOrMore),
+            (vocab::ZERO_OR_ONE_PATH, PropertyPathExpression::ZeroOrOne),
+        ];
+        for (predicate, wrap) in wrappers {
+            if let Some(inner) = self.object(node, predicate) {
+                return Some(wrap(Box::new(self.path_expression(&inner, depth + 1)?)));
+            }
+        }
+        // An alternative names its list; a sequence is the list itself.
+        let (list, join): (Term, JoinPaths) = match self.object(node, vocab::ALTERNATIVE_PATH) {
+            Some(list) => (list, PropertyPathExpression::Alternative),
+            None => (node.clone(), PropertyPathExpression::Sequence),
+        };
+        let head = as_subject_ref(&list)?.into_owned();
+        crate::radius::list_members(self.graph, &head)
+            .ok()?
+            .iter()
+            .map(|member| self.path_expression(member, depth + 1))
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .reduce(|left, right| join(Box::new(left), Box::new(right)))
     }
 
     /// Parse a shape node into the [`Shape`] model.

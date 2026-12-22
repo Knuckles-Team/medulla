@@ -2020,7 +2020,7 @@ mod sweep_lane_tests {
         let cell = CapacityCell {
             cell_id: "sweep-cell".to_string(),
             parent_id: None,
-            resource_class: CapacityResourceClass::BuildSlot,
+            resource_class: CapacityResourceClass::Cpu,
             capacity: 1,
             reserved_floor: 0,
             epoch: 1,
@@ -2055,7 +2055,7 @@ mod sweep_lane_tests {
                         priority: LeasePriority::Interactive,
                         demands: vec![CapacityDemand {
                             cell_id: "sweep-cell".to_string(),
-                            resource_class: CapacityResourceClass::BuildSlot,
+                            resource_class: CapacityResourceClass::Cpu,
                             amount: 1,
                         }],
                         lease_id: Some("lease-sweep".to_string()),

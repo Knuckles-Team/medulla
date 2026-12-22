@@ -31,6 +31,7 @@ medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-kernel = { path = "../medulla-kernel" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }

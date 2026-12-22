@@ -2,6 +2,7 @@
 
 use medulla_jobs::model::AnalyticsJob;
 use medulla_jobs::store::JobStore;
+#[cfg(feature = "knowledge-batch")]
 use medulla_jobs::TypedJobResult;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};

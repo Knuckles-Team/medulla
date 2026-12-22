@@ -517,24 +517,26 @@ impl Served {
     }
 
     /// Make the row `node_id` of the ingest graph private to `owner`: no other non-System
-    /// identity may read it, whatever the graph and tenant checks allow.
+    /// identity may read it, whatever the graph and tenant checks allow. The administrator
+    /// commits it like any write, because a write-classified call (`StoredQueryCall`) reads
+    /// the durable image, not the serving one. Every other property of the row is kept, so
+    /// only its access keys can hide it.
     pub async fn deny_row(&self, node_id: &str, owner: &str) {
-        let core = self
-            .state
-            .read()
-            .await
-            .registry
-            .get(&self.graph)
-            .expect("the ingest graph exists")
-            .core
-            .clone();
-        let properties = rmp_serde::to_vec_named(&json!({
-            "_owner_id": owner,
-            "_shared_scope": "private",
-        }))
-        .expect("encode the row policy");
-        core.add_node(node_id.to_string(), properties);
-        core.mark_dirty();
+        let mut properties = self.properties(node_id).await.expect("the row exists");
+        properties.insert("_owner_id".to_string(), json!(owner));
+        properties.insert("_shared_scope".to_string(), json!("private"));
+        let response = self
+            .call_on(
+                &self.graph,
+                &format!("deny-row:{node_id}:{}", next_id()),
+                Method::AddNode {
+                    node_id: node_id.to_string(),
+                    properties_msgpack: rmp_serde::to_vec_named(&properties)
+                        .expect("encode the row policy"),
+                },
+            )
+            .await;
+        assert!(response.error.is_none(), "deny {node_id}: {response:?}");
     }
 
     /// Upload `bytes` through the blob CAS, hold them under the caller's owner scope and return

@@ -553,15 +553,15 @@ pub fn selection_methods(
 }
 
 /// Write one tick's record to the commons graph in one internal commit. A tick that chose
-/// and skipped nothing writes nothing; a failed commit is logged.
+/// and skipped nothing writes nothing.
 async fn record_selection(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     backend: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     record: &DowntimeSelectionRecord,
     catalog: &BTreeMap<String, DowntimeJobType>,
-) {
+) -> Result<(), String> {
     if record.chosen.is_empty() && record.skipped.is_empty() {
-        return;
+        return Ok(());
     }
     let existing = core.get_nodes_by_label_page(selection_vocab::SELECTION, None, PRUNE_READ);
     let methods = selection_methods(record, catalog, &existing);
@@ -572,7 +572,7 @@ async fn record_selection(
     );
     let principal =
         medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
-    let committed = medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
+    medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             Some(backend),
             core,
@@ -589,10 +589,8 @@ async fn record_selection(
             &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
         ),
     )
-    .await;
-    if let Err(error) = committed {
-        tracing::warn!(%error, "the downtime selection was not recorded");
-    }
+    .await
+    .map(|_| ())
 }
 
 /// The effects of a served engine: the capacity ledger of the persistence
@@ -760,7 +758,9 @@ pub async fn run_tick(state: &Arc<RwLock<ServerState>>, now_ms: i64) -> usize {
     };
     let decision = apply_plan(&effects, &mut memory, plan, now_ms).await;
     let submitted = decision.chosen.len();
-    record_selection(&core, &backend, &decision, &catalog).await;
+    if let Err(error) = record_selection(&core, &backend, &decision, &catalog).await {
+        tracing::warn!(%error, "the downtime selection was not recorded");
+    }
     restore(memory);
     submitted
 }
@@ -986,7 +986,9 @@ mod tests {
         };
 
         let first = tick(1_000_000).await;
-        record_selection(&core, &backend, &first, &catalog).await;
+        record_selection(&core, &backend, &first, &catalog)
+            .await
+            .expect("the first tick is recorded");
         let page =
             medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
         assert_eq!(page.next_after, None);
@@ -1003,7 +1005,9 @@ mod tests {
 
         for at_ms in 1_000_001..=1_001_000 {
             let record = tick(at_ms).await;
-            record_selection(&core, &backend, &record, &catalog).await;
+            record_selection(&core, &backend, &record, &catalog)
+                .await
+                .unwrap_or_else(|error| panic!("tick {at_ms} is recorded: {error}"));
         }
         assert_eq!(
             core.get_nodes_by_label_page(selection_vocab::SELECTION, None, 2_000)

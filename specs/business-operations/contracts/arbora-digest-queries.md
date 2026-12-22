@@ -5,7 +5,7 @@ Consumer: arbora ARBORA-OPS-R855
 
 ## Wire shape
 
-At tenant onboarding arbora puts the three definitions of `business_digest::digest_queries()` (`digest.pending_approvals`, `digest.overdue`, `digest.changed_since`) with `Method::StoredQueryPut`, taking the text from the served vectors, and calls each by name with `Method::StoredQueryCall { name, version: None, args }` under the verified principal and tenant. The as-of is a parameter (`as_of_date`, or `from` and `to`). Medulla adds no method. Rule evaluation is the UQL `EVALUATE RULE` stage (`MEDULLA-BUSINESS-OPS-R002.7`).
+At tenant onboarding arbora puts the three definitions of `business_digest::digest_queries()` (`digest.pending_approvals`, `digest.overdue`, `digest.changed_since`) with `Method::StoredQueryPut`, taking the text from the served vectors, and calls each by name with `Method::StoredQueryCall { name, version: None, args }` under the verified principal and tenant. The as-of is a parameter (`as_of_date`, or `from` and `to`). `digest.changed_since` lists only nodes that carry a `tx_from`, and does not count the others, so a consumer must not present it as every change (MEDULLA-DURABLE-KERNEL-R078.3 adds the count). Medulla adds no method. Rule evaluation is the UQL `EVALUATE RULE` stage (`MEDULLA-BUSINESS-OPS-R002.7`).
 
 ## Refusal codes
 

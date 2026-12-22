@@ -44,23 +44,85 @@ pub fn export_triples(core: &GraphCore, graph_name: &str) -> Result<Vec<Triple>,
     Ok(keyed.into_iter().map(|(_, triple)| triple).collect())
 }
 
+/// The nodes a bounded read covers (each an RDF node id, `<iri>`), and how each is read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Focus {
+    /// Nodes read with every edge that touches them.
+    open: BTreeSet<String>,
+    /// Nodes reached through an `rdf:type` edge, read with their outgoing edges alone: the edges
+    /// entering a class are its instances, which a neighbourhood never holds.
+    forward_only: BTreeSet<String>,
+}
+
+impl Focus {
+    /// Exactly `ids`, each read with every edge that touches it.
+    pub fn of_nodes(ids: &[String]) -> Self {
+        Self {
+            open: ids.iter().cloned().collect(),
+            forward_only: BTreeSet::new(),
+        }
+    }
+
+    /// Every node id of the focus, in order.
+    pub fn into_ids(self) -> Vec<String> {
+        let mut ids = self.open;
+        ids.extend(self.forward_only);
+        ids.into_iter().collect()
+    }
+
+    /// Add `id`; whether the walk must go on from it. A node reached forward-only and then
+    /// openly is walked again.
+    fn reach(&mut self, id: &str, forward_only: bool) -> bool {
+        if self.open.contains(id) {
+            return false;
+        }
+        if forward_only {
+            return self.forward_only.insert(id.to_string());
+        }
+        self.forward_only.remove(id);
+        self.open.insert(id.to_string())
+    }
+}
+
 /// `seeds` (each an RDF node id, `<iri>`) and every node within `radius` hops of them, following
 /// edges in either direction: the nodes whose triples a write with that reach must read
-/// (MEDULLA-TYPED-PACKS-R051.2). Its cost follows the neighbourhood, never the graph.
-pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Vec<String> {
-    let mut seen: std::collections::BTreeSet<String> = seeds.iter().cloned().collect();
-    let mut frontier: Vec<String> = seeds.to_vec();
+/// (MEDULLA-TYPED-PACKS-R051.2). Its cost follows the neighbourhood, never the graph: a walk that
+/// followed an `rdf:type` edge to a class goes on along outgoing edges only, so it never reads
+/// the other instances of the class. A policy that walks back from a class has no bounded radius.
+pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Focus {
+    expand_write_focus(core, seeds, &[], radius)
+}
+
+/// [`expand_focus`] for a write that also names `classes` as the object of an `rdf:type` triple
+/// and nothing else: they are read as a class the walk reached.
+pub fn expand_write_focus(
+    core: &GraphCore,
+    seeds: &[String],
+    classes: &[String],
+    radius: usize,
+) -> Focus {
+    let mut focus = Focus::of_nodes(seeds);
+    let mut frontier: Vec<(String, bool)> = seeds.iter().map(|id| (id.clone(), false)).collect();
+    for class in classes {
+        if focus.reach(class, true) {
+            frontier.push((class.clone(), true));
+        }
+    }
     for _ in 0..radius {
         let mut next = Vec::new();
-        for id in &frontier {
-            let around = core
-                .get_successors(id)
-                .unwrap_or_default()
-                .into_iter()
-                .chain(core.get_predecessors(id).unwrap_or_default());
-            for other in around {
-                if seen.insert(other.clone()) {
-                    next.push(other);
+        for (id, forward_only) in &frontier {
+            for other in core.get_successors(id).unwrap_or_default() {
+                let crossed = *forward_only || only_types(core, id, &other);
+                if focus.reach(&other, crossed) {
+                    next.push((other, crossed));
+                }
+            }
+            if *forward_only {
+                continue;
+            }
+            for other in core.get_predecessors(id).unwrap_or_default() {
+                if focus.reach(&other, false) {
+                    next.push((other, false));
                 }
             }
         }
@@ -69,22 +131,37 @@ pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Vec<St
         }
         frontier = next;
     }
-    seen.into_iter().collect()
+    focus
 }
 
-/// The triples that touch `focus` (each an RDF node id, `<iri>`): the literal and type triples of
-/// each focus node, every edge leaving it and every edge entering it. This is [`export_triples`]
-/// restricted to the neighbourhood a write reads, so its cost follows the batch, not the graph
-/// (MEDULLA-INGEST-WORKER-R921.3).
-pub fn export_focus_triples(core: &GraphCore, focus: &[String]) -> Result<Vec<Triple>, String> {
+/// Whether every edge from `source` to `target` is an `rdf:type` edge.
+fn only_types(core: &GraphCore, source: &str, target: &str) -> bool {
+    let edges = core.get_edge_properties(source, target);
+    !edges.is_empty()
+        && edges.iter().all(|blob| {
+            medulla_types::msgpack::decode_edge_relationship(blob).as_deref() == Some(RDF_TYPE)
+        })
+}
+
+/// The triples that touch `focus`: the literal and type triples of each focus node, every edge
+/// leaving it and, unless the node is read forward only, every edge entering it. This is
+/// [`export_triples`] restricted to the neighbourhood a write reads, so its cost follows the
+/// batch, not the graph (MEDULLA-INGEST-WORKER-R921.3).
+pub fn export_focus_triples(core: &GraphCore, focus: &Focus) -> Result<Vec<Triple>, String> {
     let mut out: Vec<Triple> = Vec::new();
-    let mut seen_edges: std::collections::BTreeSet<(String, String)> = Default::default();
-    for id in focus {
+    let mut seen_edges: BTreeSet<(String, String)> = BTreeSet::new();
+    let open = focus.open.iter().map(|id| (id, false));
+    let forward_only = focus.forward_only.iter().map(|id| (id, true));
+    for (id, forward_only) in open.chain(forward_only) {
         if let Some(props) = core.get_node_properties(id) {
             export_node_triples(id, &props, &mut out)?;
         }
         let outgoing = core.get_successors(id).unwrap_or_default();
-        let incoming = core.get_predecessors(id).unwrap_or_default();
+        let incoming = if forward_only {
+            Vec::new()
+        } else {
+            core.get_predecessors(id).unwrap_or_default()
+        };
         let pairs = outgoing
             .into_iter()
             .map(|other| (id.clone(), other))
@@ -180,11 +257,12 @@ fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<
     Ok(false)
 }
 
-/// Whether a node property key is a write-time identity stamp (the tenant placement key and,
-/// in a `security` build, the RLS owner keys, MEDULLA-IDENTITY-R727.1). A stamp is engine
+/// Whether a node property key is a write-time stamp: the tenant placement key, in a `security`
+/// build the RLS owner keys (MEDULLA-IDENTITY-R727.1), and the engine-assigned transaction time
+/// (MEDULLA-DURABLE-KERNEL-R078.1). A stamp is engine
 /// bookkeeping of the row, never an RDF statement: neither the export nor a query shows it.
 pub fn is_identity_stamp_key(key: &str) -> bool {
-    let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY || key == "tx_from";
     #[cfg(feature = "security")]
     let stamp = stamp
         || key == medulla_graph_core::rls::RLS_OWNER_KEY

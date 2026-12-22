@@ -370,7 +370,8 @@ mod tests {
     #[test]
     fn digest_ignores_class_tenant_and_revision_and_key_order() {
         let a = json!({"b": 1, "a": {"y": 2, "x": 1}, "node_type": "RunTrace", "tenant": "t1"});
-        let b = json!({"a": {"x": 1, "y": 2}, "b": 1, "tenant": "t2", "run_revision": 9});
+        let b = json!({"a": {"x": 1, "y": 2}, "b": 1, "tenant": "t2", "run_revision": 9,
+            "tx_from": 1_700_000_000_000_u64});
         assert_eq!(
             run_trace_digest(a.as_object().unwrap()),
             run_trace_digest(b.as_object().unwrap())

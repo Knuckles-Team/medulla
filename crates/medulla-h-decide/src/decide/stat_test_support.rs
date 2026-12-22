@@ -310,9 +310,16 @@ impl Harness {
         })
     }
 
-    /// Write one node with JSON properties into a registered graph, as a
-    /// served read of that graph will see it.
+    /// Commit one node with JSON properties into a registered graph through the durable graph
+    /// commit, so the serving projection stays at its authority's version. The node is written
+    /// as engine work: it carries exactly `props`, with no owner or tenant stamp.
     pub async fn seed_node(&self, graph: &str, node_id: &str, props: serde_json::Value) {
+        self.seed_nodes(graph, vec![(node_id.to_string(), props)])
+            .await
+    }
+
+    /// [`Self::seed_node`] for several nodes, in one commit.
+    pub async fn seed_nodes(&self, graph: &str, nodes: Vec<(String, serde_json::Value)>) {
         let core = self
             .state
             .read()
@@ -322,11 +329,34 @@ impl Harness {
             .expect("graph exists")
             .core
             .clone();
-        // Written directly and read back by label, so the label index must be retired.
-        core.put_node(
-            node_id.to_string(),
-            rmp_serde::to_vec_named(&props).expect("node properties"),
-        );
+        static SEEDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let writer = medulla_h_decide_base::decide::stat_log::LinkWriter {
+            request_id: SEEDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            principal: "engine:decide-harness",
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+        };
+        let link = medulla_h_decide_base::decide::run_record::StagedLink {
+            graph: graph.to_string(),
+            core,
+            methods: nodes
+                .into_iter()
+                .map(
+                    |(node_id, props)| medulla_protocol_types::protocol::Method::AddNode {
+                        node_id,
+                        properties_msgpack: rmp_serde::to_vec_named(&props)
+                            .expect("node properties"),
+                    },
+                )
+                .collect(),
+        };
+        medulla_h_decide_base::decide::stat_log::commit_link_as(
+            &self.state,
+            &writer,
+            link,
+            "harness-seed",
+        )
+        .await
+        .expect("the seeded nodes commit");
     }
 
     /// Publish a policy the way the assembly lane serves it: canonical JSON in

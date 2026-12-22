@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+#[cfg(feature = "query")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 async fn route_native_resource_ops(
     ctx: GraphOpRouting<'_>,

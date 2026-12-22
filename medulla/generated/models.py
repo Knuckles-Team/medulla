@@ -41196,11 +41196,16 @@ class ActivationBenchmark(BaseModel):
     digest: str
 
 
-# An open validated application name (MEDULLA-UNIFIED-DATA-PLANE-R030.1): the
-# wire form is the plain string; the Rust newtype enforces the same rule.
+# An open validated name, `<application>` or `<application>/<entity>`
+# (MEDULLA-UNIFIED-DATA-PLANE-R030.1): the wire form is the plain string; the Rust
+# newtype enforces the same rule.
 AttachedApplication = Annotated[
     str,
-    StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$", min_length=1, max_length=64),
+    StringConstraints(
+        pattern=r"^[a-z][a-z0-9_-]{0,63}(/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63})?$",
+        min_length=1,
+        max_length=129,
+    ),
 ]
 
 

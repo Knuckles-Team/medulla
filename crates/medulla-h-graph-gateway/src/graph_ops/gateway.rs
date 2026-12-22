@@ -89,6 +89,13 @@ pub async fn try_handle_gateway(
         "mutation gateway must retain the authoritative serving projection"
     );
     let core = selected_core;
+    // MEDULLA-DURABLE-KERNEL-R078.1: judged on the caller's own bytes, before any engine
+    // admission below records a transaction time.
+    if let Err(refusal) =
+        medulla_server_api_knob_config::mutation_batch::node_transaction_time::refuse_caller_transaction_time(&method)
+    {
+        return Ok(Response::err(req_id, refusal));
+    }
     let (isolation, graph_type, owner) = authz_ctx.expect(
         "dispatch_graph_op must capture a GatewayAuthzCtx for every mutation::is_gateway_routed method",
     );

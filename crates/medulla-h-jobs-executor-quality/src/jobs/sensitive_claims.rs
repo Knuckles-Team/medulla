@@ -62,11 +62,12 @@ fn tenant_detectors(
         }
         // The engine's own tenant-scoping stamps are not detector fields: `type` and
         // `tenant_id` name the record, `_owner` scopes it, and `tenant` carries the
-        // canonical tenant the write resolved to. SensitiveDetector denies unknown
+        // canonical tenant the write resolved to, and `tx_from` is the transaction time
+        // of the write (MEDULLA-DURABLE-KERNEL-R078.1). SensitiveDetector denies unknown
         // fields, so leaving `tenant` in would fail the decode and report
         // DETECTOR_RULE_MISMATCH for a detector that merely lives in a tenant graph
         // (MEDULLA-TYPED-PACKS-R803.4: the refusal must name the detector's real fault).
-        for key in ["type", "tenant_id", "_owner", "tenant"] {
+        for key in ["type", "tenant_id", "_owner", "tenant", "tx_from"] {
             fields.remove(key);
         }
         let detector: SensitiveDetector = serde_json::from_value(serde_json::Value::Object(fields))

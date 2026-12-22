@@ -173,20 +173,11 @@ fn request(tenant: &str) -> AssemblyRequest {
 
 /// The solved fixture assembly over the seeded library, decided at time 20.
 pub fn decided(store: &AgentLibraryStore, tenant: &str) -> Assembly {
-    decided_at(store, tenant, 20)
+    decided_under(store, tenant, 20, DecisionPolicy::engine_default())
 }
 
-/// The same solved assembly, decided at `created_at_ms`: a distinct record id per time.
-pub fn decided_at(store: &AgentLibraryStore, tenant: &str, created_at_ms: u64) -> Assembly {
-    decided_under(
-        store,
-        tenant,
-        created_at_ms,
-        DecisionPolicy::engine_default(),
-    )
-}
-
-/// The same solved assembly, decided at `created_at_ms` under `policy`.
+/// The same solved assembly, decided at `created_at_ms` under `policy`. The record id covers
+/// the policy and not the time, so a distinct record needs a distinct policy.
 pub fn decided_under(
     store: &AgentLibraryStore,
     tenant: &str,

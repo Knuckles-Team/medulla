@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::nl_query::{CertifiedTermUse, NlCorrection, NlDialect};
-use medulla_query_types::wire::{Op, Plan, Pred};
+use medulla_query_types::wire::{Op, OpKind, Plan, Pred};
 
 use super::certified::{
     certified_hint, check_certified_definitions, corrections_hint, CertifiedTerm,
@@ -528,8 +528,9 @@ impl SchemaContext {
         let tokens = question_tokens(question);
         let mut out = String::from(
             "Graph schema. Use ONLY these labels, properties and relationships; \
-             property names are case-sensitive. WHERE compares properties; RETURN names \
-             score channels only, never properties.\nLabels:\n",
+             property names are case-sensitive. WHERE compares properties; RETURN takes \
+             score channels and, in a query that opens with MATCH, `label` and \
+             properties.\nLabels:\n",
         );
         for (label, schema) in self.ranked_labels(&tokens) {
             out.push_str(&format!(
@@ -650,12 +651,44 @@ impl SchemaContext {
         repairs: &mut Vec<Repair>,
     ) -> Result<(Vec<Op>, Scope), SchemaViolation> {
         let mut out = Vec::with_capacity(ops.len());
+        let mut node_rows = false;
         for op in ops {
+            if let (true, Op::Project { channels }) = (node_rows, op) {
+                let channels = self.ground_columns(channels, &scope, repairs)?;
+                out.push(Op::Project { channels });
+                continue;
+            }
             let (grounded, next) = self.ground_op(op, scope, repairs)?;
+            node_rows = match op {
+                Op::Scan { .. } | Op::ScanAll {} => true,
+                other => node_rows && keeps_node_rows(other),
+            };
             out.push(grounded);
             scope = next;
         }
         Ok((out, scope))
+    }
+
+    /// `RETURN` over the nodes a `MATCH` scanned: a name that is neither a score channel
+    /// nor `label` is a node-property column (MEDULLA-TYPED-PACKS-R802.8), so it is
+    /// resolved like a predicate property.
+    fn ground_columns(
+        &self,
+        channels: &[String],
+        scope: &Scope,
+        repairs: &mut Vec<Repair>,
+    ) -> Result<Vec<String>, SchemaViolation> {
+        let scores = OpKind::score_channels();
+        channels
+            .iter()
+            .map(|name| {
+                if scores.contains(&name.as_str()) || name == "label" {
+                    Ok(name.clone())
+                } else {
+                    self.resolve_property(name, scope, repairs)
+                }
+            })
+            .collect()
     }
 
     fn ground_op(
@@ -1050,6 +1083,34 @@ fn pred_columns(pred: &Pred, out: &mut Vec<String>) {
                 out.push(prop.clone());
             }
         }
+    }
+}
+
+/// Whether a stage passes scanned nodes on as plain node rows. After any other stage a row
+/// can carry columns of its own (group keys, foreign cells, series values), which the
+/// snapshot's property names do not describe.
+fn keeps_node_rows(op: &Op) -> bool {
+    match op {
+        Op::Filter { .. }
+        | Op::Traverse { .. }
+        | Op::Expand { .. }
+        | Op::Propagate { .. }
+        | Op::Rank { .. }
+        | Op::RankEmbed { .. }
+        | Op::RankNodeDistance { .. }
+        | Op::RankMentions {}
+        | Op::RankMmr { .. }
+        | Op::AsOf { .. }
+        | Op::Order { .. }
+        | Op::Skip { .. }
+        | Op::RequireNonEmpty { .. }
+        | Op::Decay { .. }
+        | Op::ScoreAtLeast { .. }
+        | Op::Attribute { .. }
+        | Op::Limit { .. } => true,
+        #[cfg(feature = "text")]
+        Op::RankText { .. } => true,
+        _ => false,
     }
 }
 

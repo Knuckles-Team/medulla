@@ -501,3 +501,77 @@ fn a_record_edited_after_sealing_matches_neither_form() {
         .unwrap_err()
         .contains("canonical payload digest"));
 }
+
+/// [`batch`] with one node write carrying `properties`, sealed over the final body.
+fn node_write_batch(properties: serde_json::Value) -> MutationBatch {
+    let mut batch = batch();
+    batch.operations[0].method = Method::AddNode {
+        node_id: "n".into(),
+        properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+    };
+    batch
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("a fixture batch reseals");
+    batch
+}
+
+fn payload_digest(batch: &MutationBatch) -> medulla_types_contract::contract::Digest256 {
+    canonical_payload_digest(
+        &batch.identity,
+        &batch.operations,
+        &batch.outbox,
+        batch.authoritative_state.as_ref(),
+    )
+    .unwrap()
+}
+
+/// The engine stamps each attempt with its own clock, so two attempts of one operation agree on
+/// everything but `tx_from`, and a changed property is still another operation.
+// spec: MEDULLA-DURABLE-KERNEL-R078.1
+#[test]
+fn a_node_write_has_one_digest_whatever_its_transaction_time() {
+    let plain = node_write_batch(serde_json::json!({"type": "Doc", "text": "one"}));
+    for tx_from in [10, 20] {
+        let stamped =
+            node_write_batch(serde_json::json!({"type": "Doc", "text": "one", "tx_from": tx_from}));
+        assert_eq!(payload_digest(&stamped), payload_digest(&plain));
+        stamped.validate().unwrap();
+    }
+    let edited = node_write_batch(serde_json::json!({"type": "Doc", "text": "two", "tx_from": 10}));
+    assert_ne!(payload_digest(&edited), payload_digest(&plain));
+    let valid_time =
+        node_write_batch(serde_json::json!({"type": "Doc", "text": "one", "valid_from": 10}));
+    assert_ne!(payload_digest(&valid_time), payload_digest(&plain));
+}
+
+/// A record minted before the digest left the transaction time out covers it, and still
+/// validates as stored; the time it covers is its own, not another one.
+// spec: MEDULLA-DURABLE-KERNEL-R078.1
+#[test]
+fn a_record_whose_digest_covers_the_transaction_time_still_validates() {
+    let covering = |tx_from: u64| {
+        let mut batch = node_write_batch(serde_json::json!({"type": "Doc", "tx_from": tx_from}));
+        let digest = canonical_payload_digest_with_node_tx_from_for_test(
+            &batch.identity,
+            &batch.operations,
+            &batch.outbox,
+            batch.authoritative_state.as_ref(),
+        )
+        .unwrap();
+        assert_ne!(digest, payload_digest(&batch));
+        let MutationEnvelope::Operation(envelope) = &mut batch.envelope else {
+            panic!("an operation batch has an operation envelope");
+        };
+        envelope.canonical_payload_digest = digest;
+        batch
+    };
+    let mut record = covering(10);
+    record.validate().unwrap();
+    record.operations = covering(20).operations;
+    assert!(record
+        .validate()
+        .unwrap_err()
+        .contains("canonical payload digest"));
+}

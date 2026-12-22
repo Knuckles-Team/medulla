@@ -517,6 +517,145 @@ fn restoring_candidate<E>(
         .or_else(|| newest_first.first().copied())
 }
 
+/// The positions of the candidates not in `rejected`.
+fn alive(candidates: &[Candidate], rejected: &BTreeMap<usize, RejectReason>) -> Vec<usize> {
+    (0..candidates.len())
+        .filter(|position| !rejected.contains_key(&candidates[*position].index))
+        .collect()
+}
+
+/// The surviving candidates a violation is put on: those with a triple on its focus node and
+/// path, else those that name its focus node. Empty when no candidate names the node, as for a
+/// shape that reaches the candidate over several hops.
+fn blamed_for(
+    candidates: &[Candidate],
+    surviving: &[usize],
+    node: &str,
+    path: Option<&str>,
+) -> Vec<usize> {
+    let carrying = |path: Option<&str>| -> Vec<usize> {
+        surviving
+            .iter()
+            .copied()
+            .filter(|position| {
+                candidates[*position].triples.iter().any(|triple| {
+                    mentions(triple, node)
+                        && path.is_none_or(|path| triple.predicate.as_str() == path)
+                })
+            })
+            .collect()
+    };
+    let on_path = carrying(path);
+    if on_path.is_empty() {
+        carrying(None)
+    } else {
+        on_path
+    }
+}
+
+/// One shape violation the surviving candidates introduce.
+struct Introduced {
+    /// The bare IRI of the focus node.
+    node: String,
+    /// The bare path, when the violated shape has one.
+    path: Option<String>,
+    reason: RejectReason,
+}
+
+/// The shape violations the candidates at `surviving` introduce over the held data.
+fn introduced_violations(
+    policy: &IcvPolicy,
+    focus: &FocusRead,
+    candidates: &[Candidate],
+    surviving: &[usize],
+) -> Result<Vec<Introduced>, String> {
+    let additions: Vec<Triple> = surviving
+        .iter()
+        .flat_map(|position| candidates[*position].triples.iter().cloned())
+        .collect();
+    let check = policy
+        .check_with_inferences(&focus.base, &additions, &[], &focus.inferred)
+        .map_err(|error| format!("shape check failed: {error}"))?;
+    Ok(check
+        .introduced
+        .iter()
+        .map(|violation| &violation.result)
+        .filter(|result| result.severity == medulla_shacl::report::Severity::Violation)
+        .map(|result| {
+            let path = result.path.as_deref().map(|path| bare(path).to_string());
+            Introduced {
+                node: bare(&result.focus_node).to_string(),
+                reason: RejectReason::ShapeViolation {
+                    shape: bare(&result.source_shape).to_string(),
+                    path: path.clone().unwrap_or_default(),
+                    message: result.message.clone().unwrap_or_default(),
+                },
+                path,
+            }
+        })
+        .collect())
+}
+
+/// Reject every candidate that is left, with the first of `violations`; nothing when there is
+/// none.
+fn reject_remaining(
+    violations: &[Introduced],
+    candidates: &[Candidate],
+    rejected: &mut BTreeMap<usize, RejectReason>,
+) {
+    let Some(violation) = violations.first() else {
+        return;
+    };
+    for position in alive(candidates, rejected) {
+        rejected.insert(candidates[position].index, violation.reason.clone());
+    }
+}
+
+/// Reject the candidates that introduce a shape violation, in at most `rounds` rounds. Every
+/// candidate left at the end passed a check together with the others that are left: a violation
+/// that names no candidate, and one still there after the last round, rejects them all.
+fn reject_shape_violations(
+    policy: &IcvPolicy,
+    rounds: u32,
+    focus: &FocusRead,
+    candidates: &[Candidate],
+    rejected: &mut BTreeMap<usize, RejectReason>,
+) -> Result<(), String> {
+    for round in 1..=rounds {
+        let surviving = alive(candidates, rejected);
+        let violations = introduced_violations(policy, focus, candidates, &surviving)?;
+        let mut rejected_now = false;
+        for violation in &violations {
+            let blamed = blamed_for(
+                candidates,
+                &surviving,
+                &violation.node,
+                violation.path.as_deref(),
+            );
+            let chosen: Vec<usize> = if round == rounds {
+                blamed
+            } else {
+                loser(candidates, &blamed).into_iter().collect()
+            };
+            for position in chosen {
+                rejected_now = true;
+                rejected
+                    .entry(candidates[position].index)
+                    .or_insert_with(|| violation.reason.clone());
+            }
+        }
+        if !rejected_now {
+            reject_remaining(&violations, candidates, rejected);
+            return Ok(());
+        }
+    }
+    // The last round rejected candidates, and what is left was not checked without them.
+    let surviving = alive(candidates, rejected);
+    let violations = introduced_violations(policy, focus, candidates, &surviving)?;
+    reject_remaining(&violations, candidates, rejected);
+    Ok(())
+}
+
 /// SHACL validation and the bounded consistency check over the candidates, fact by fact
 /// (MEDULLA-INGEST-WORKER-R921.3). Returns the rejection of each candidate that fails; a
 /// candidate not in the map is admitted.
@@ -542,84 +681,11 @@ fn validate_candidates(
         .into_iter()
         .collect();
     let focus = (ctx.focus)(&focus_ids)?;
-    let alive = |rejected: &BTreeMap<usize, RejectReason>| -> Vec<usize> {
-        (0..candidates.len())
-            .filter(|position| !rejected.contains_key(&candidates[*position].index))
-            .collect()
-    };
 
     // (1) Shapes: the check repeats without the rejected candidates.
     if let Some(policy) = ctx.policy {
         let rounds = ctx.max_rounds.max(1);
-        for round in 1..=rounds {
-            let surviving = alive(&rejected);
-            let additions: Vec<Triple> = surviving
-                .iter()
-                .flat_map(|position| candidates[*position].triples.iter().cloned())
-                .collect();
-            let check = policy
-                .check_with_inferences(&focus.base, &additions, &[], &focus.inferred)
-                .map_err(|error| format!("shape check failed: {error}"))?;
-            let violations: Vec<_> = check
-                .introduced
-                .iter()
-                .filter(|violation| {
-                    violation.result.severity == medulla_shacl::report::Severity::Violation
-                })
-                .collect();
-            if violations.is_empty() {
-                break;
-            }
-            let last = round == rounds;
-            let mut rejected_now: BTreeSet<usize> = BTreeSet::new();
-            for violation in violations {
-                let result = &violation.result;
-                let node = bare(&result.focus_node).to_string();
-                let path = result.path.as_deref().map(bare);
-                let on_path: Vec<usize> = surviving
-                    .iter()
-                    .copied()
-                    .filter(|position| {
-                        candidates[*position].triples.iter().any(|triple| {
-                            mentions(triple, &node)
-                                && path.is_none_or(|path| triple.predicate.as_str() == path)
-                        })
-                    })
-                    .collect();
-                let on_node: Vec<usize> = surviving
-                    .iter()
-                    .copied()
-                    .filter(|position| {
-                        candidates[*position]
-                            .triples
-                            .iter()
-                            .any(|triple| mentions(triple, &node))
-                    })
-                    .collect();
-                let blamed = if on_path.is_empty() { on_node } else { on_path };
-                let chosen: Vec<usize> = if last {
-                    blamed
-                } else {
-                    loser(candidates, &blamed).into_iter().collect()
-                };
-                for position in chosen {
-                    if rejected_now.insert(position) {
-                        rejected.insert(
-                            candidates[position].index,
-                            RejectReason::ShapeViolation {
-                                shape: bare(&result.source_shape).to_string(),
-                                path: path.unwrap_or_default().to_string(),
-                                message: result.message.clone().unwrap_or_default(),
-                            },
-                        );
-                    }
-                }
-            }
-            if rejected_now.is_empty() {
-                // An introduced violation no candidate carries cannot be attributed; stop.
-                break;
-            }
-        }
+        reject_shape_violations(policy, rounds, &focus, candidates, &mut rejected)?;
     }
 
     // (2) Consistency over the tenant TBox, the base and the surviving candidates.
@@ -642,7 +708,7 @@ fn validate_candidates(
         inconsistency_witness_within(&triples, budget)
     };
     loop {
-        let surviving = alive(&rejected);
+        let surviving = alive(candidates, &rejected);
         if surviving.is_empty() {
             break;
         }
@@ -793,5 +859,118 @@ mod conflict_choice_tests {
             Ok::<_, ()>(Some("urn:t:dora".to_string()))
         });
         assert_eq!(chosen, Some(1));
+    }
+}
+
+#[cfg(test)]
+mod unattributed_violation_tests {
+    use super::*;
+
+    const PREFIXES: &str = "@prefix ex: <urn:t:> . @prefix sh: <http://www.w3.org/ns/shacl#> . ";
+
+    fn turtle(text: &str) -> Vec<Triple> {
+        medulla_rdf::mapping::parse_turtle(&format!("{PREFIXES}{text}")).unwrap()
+    }
+
+    fn candidate(index: usize, text: &str) -> Candidate {
+        Candidate {
+            index,
+            confidence: 1.0,
+            triples: turtle(text),
+        }
+    }
+
+    /// The index and path of each rejected candidate, when `ex:root` may reach one node over
+    /// `ex:p/ex:q` and already reaches `ex:one`, a node has at most one `ex:r`, and a node with
+    /// `ex:u` needs `ex:v`.
+    fn rejected(candidates: &[Candidate], max_rounds: u32) -> Vec<(usize, String)> {
+        let mut shapes = Graph::new();
+        for triple in turtle(
+            "ex:Reach a sh:NodeShape ; sh:targetNode ex:root ; \
+             sh:property [ sh:path ( ex:p ex:q ) ; sh:maxCount 1 ] . \
+             ex:One a sh:NodeShape ; sh:targetSubjectsOf ex:r ; \
+             sh:property [ sh:path ex:r ; sh:maxCount 1 ] . \
+             ex:Needs a sh:NodeShape ; sh:targetSubjectsOf ex:u ; \
+             sh:property [ sh:path ex:v ; sh:minCount 1 ] .",
+        ) {
+            shapes.insert(&triple);
+        }
+        let policy = IcvPolicy::new(shapes);
+        let focus = |_: &[String]| {
+            let mut base = Graph::new();
+            for triple in turtle("ex:root ex:p ex:middle . ex:middle ex:q ex:one .") {
+                base.insert(&triple);
+            }
+            Ok(FocusRead {
+                base,
+                inferred: Vec::new(),
+            })
+        };
+        let ctx = OntologyContext {
+            tenant: "t",
+            ontology: &[],
+            vocabulary: &Vocabulary::default(),
+            policy: Some(&policy),
+            focus: &focus,
+            resolve: &|_, _| None,
+            max_rounds,
+            reasoning_steps: 200_000,
+        };
+        validate_candidates(&ctx, candidates)
+            .unwrap()
+            .into_iter()
+            .map(|(index, reason)| match reason {
+                RejectReason::ShapeViolation { path, .. } => (index, path),
+                other => panic!("a shape rejection: {other:?}"),
+            })
+            .collect()
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.3
+    #[test]
+    fn a_violation_no_candidate_names_refuses_the_batch() {
+        // The violation is on `ex:root`, two hops from the only node the candidate names.
+        let refused = rejected(&[candidate(0, "ex:middle ex:q ex:two .")], 4);
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].1.contains("urn:t:q"), "{refused:?}");
+        // A candidate that breaks no shape is admitted under the same policy.
+        assert!(rejected(&[candidate(0, "ex:other ex:q ex:two .")], 4).is_empty());
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.3
+    #[test]
+    fn an_attributed_rejection_does_not_hide_an_unattributed_violation() {
+        let batch = [
+            candidate(0, "ex:middle ex:q ex:two ."),
+            candidate(1, "ex:s ex:r ex:a ."),
+            candidate(2, "ex:s ex:r ex:b ."),
+        ];
+        for max_rounds in [1, 4] {
+            let refused: Vec<usize> = rejected(&batch, max_rounds)
+                .into_iter()
+                .map(|(index, _)| index)
+                .collect();
+            assert_eq!(refused, [0, 1, 2], "{max_rounds} rounds");
+        }
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.3
+    #[test]
+    fn a_violation_the_last_round_leaves_behind_refuses_the_rest() {
+        // Candidates 1 and 2 clash on `ex:r`; candidate 0 needs the `ex:v` candidate 1 adds.
+        let batch = [
+            candidate(0, "ex:s ex:u ex:x ."),
+            candidate(1, "ex:s ex:v ex:y ; ex:r ex:a ."),
+            candidate(2, "ex:s ex:r ex:b ."),
+        ];
+        // One round rejects both clashing candidates, which leaves candidate 0 in violation.
+        let last = rejected(&batch, 1);
+        let paths: Vec<(usize, &str)> = last
+            .iter()
+            .map(|(index, path)| (*index, path.as_str()))
+            .collect();
+        assert_eq!(paths, [(0, "urn:t:v"), (1, "urn:t:r"), (2, "urn:t:r")]);
+        // With rounds to spare only the later clashing candidate goes.
+        assert_eq!(rejected(&batch, 4), [(2, "urn:t:r".to_string())]);
     }
 }

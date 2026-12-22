@@ -257,6 +257,10 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Out of scope: the worker's own model provenance fields (SCION-SOURCE-INGEST-R922.2 side), the drain page envelope (R605.2) and the extraction batch admission (MEDULLA-INGEST-WORKER-R921.4).
   - Accept: `cargo test -p medulla-source-types-machine --lib ingest_job::tests::an_extraction_envelope_carries_its_batch_context`.
   - Docs: n/a: the envelope shape is documented in the rustdoc of `ingest_job.rs`.
+- [ ] T189 MEDULLA-INGEST-WORKER-R921.12 Admitting a fact never reads the other instances of the class it names.
+  - Files: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs`, `crates/medulla-h-ingest-source/src/source_ingestion/ontology_admission.rs`, `crates/medulla-h-ingest/tests/ontology_admission.rs`.
+  - Accept: `cargo test -p medulla-h-ingest --test ontology_admission`.
+  - Depends: MEDULLA-INGEST-WORKER-R921.3.
 - [ ] T184 MEDULLA-INGEST-WORKER-R922.9 Served read: a visual unit's bytes reach the worker.
   - Files: `crates/medulla-protocol-types/src/protocol/method/method_11.rs`, `crates/medulla-ingestion-types/src/lib.rs`, `crates/medulla-h-ingest/src/source_ingestion/documents.rs`, `crates/medulla-server-blob/src/blob/engine_bodies.rs`, `crates/medulla-capabilities/src/domains/ingestion.rs`, new: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_ingest_visual_unit_tests.rs`.
   - Types: `Method::ReadVisualUnit { document_id: String, unit_id: String }`; `struct VisualUnitBytes { document_id: String, unit_id: String, media_type: String, bytes: Vec<u8> }` (JSON `bytes` is standard padded base64) in `crates/medulla-ingestion-types`; handler `pub fn read_visual_unit(state: &ServerState, tenant: &str, document_id: &str, unit_id: &str) -> Result<VisualUnitBytes, VisualUnitError>`.

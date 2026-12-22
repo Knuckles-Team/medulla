@@ -2365,12 +2365,12 @@ required-features = ["full"]
 
 # HOT q8 rendition read of 16 MiB through `SharedKvStoreBackend::fetch_checked`
 # (MEDULLA-DURABLE-KERNEL-R042.8, case `rendition_read`; p99 at most 4 ms). Nightly only,
-# never gates a pull request. `--features kvcache-server,redb` only.
+# never gates a pull request. `--features kvcache-server,kv,redb` only.
 [[bench]]
 name = "kvcache_rendition"
 path = "benches/kvcache_rendition.rs"
 harness = false
-required-features = ["kvcache-server", "redb"]
+required-features = ["kvcache-server", "kv", "redb"]
 
 # Engine semantic stage worker (MEDULLA-FEDERATED-QUERY-R756): wake to first claim on an idle
 # engine, through the real served ingest path; budget p99 < 50 ms (the row's). Nightly only,

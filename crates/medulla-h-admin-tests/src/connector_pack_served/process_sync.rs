@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_sync::SyncConflictReason;
 use medulla_types::process_exchange::PROCESS_MODEL_CLASS_IRI;
-use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::contract::{canonical_json, Digest256};
 use medulla_virtual_graph::process_sync::ProcessSyncAdapter;
 use medulla_virtual_graph::source_sync::{SyncAdapter, SYNC_STATE_CLASS};
 
@@ -173,7 +173,7 @@ async fn both_sides_changed_records_conflict_and_graph_wins() {
         model_iri: SCOPE.to_string(),
     };
     let source_payload = adapter.outbound_payload(KEY, &source);
-    let source_digest = Digest256::sha256(source_payload.to_string().as_bytes()).to_hex();
+    let source_digest = Digest256::sha256(canonical_json(&source_payload).as_bytes()).to_hex();
     assert_ne!(second.outbound[0].payload_digest, source_digest);
 
     // The same state proposes the same document again.

@@ -51,6 +51,7 @@ impl KernelMetrics {
     pub fn set_analytics_job_counts(&self, _ready: i64, _active: i64, _publishing: i64) {}
     pub fn auth_failure(&self) {}
     pub fn access_denied(&self) {}
+    pub fn tx_stamp_refused(&self) {}
     pub fn cdc_kafka_sink_lag(&self, _events: i64) {}
     pub fn cdc_kafka_sink_send_failed(&self) {}
     pub fn write_batch_committed(&self, _graph: &str, _ops: usize) {}

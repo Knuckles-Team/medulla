@@ -252,6 +252,11 @@ impl KernelMetrics {
         self.access_denied.inc();
     }
 
+    /// Count a node write refused because it named its own transaction time.
+    pub fn tx_stamp_refused(&self) {
+        self.tx_stamp_refused.inc();
+    }
+
     /// CA-11: publish the Kafka sink's current queued-but-unacked count.
     pub fn cdc_kafka_sink_lag(&self, events: i64) {
         self.cdc_kafka_sink_lag.set(events);

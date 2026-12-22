@@ -275,6 +275,7 @@ mod py {
     use medulla_server_api_knob_config::mutation_batch::node_stamp::{
         stamp_one, NodeWriter, OwnerStamp,
     };
+    use medulla_server_api_knob_config::mutation_batch::node_transaction_time::admit_local_node_write;
     use medulla_types::tenant_identity::tenant_scope_of;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
@@ -387,6 +388,8 @@ mod py {
         /// a caller and tenant, the shared writer stamp (MEDULLA-IDENTITY-R760.6)
         /// fills the node's missing tenant and owner before the blob is stored;
         /// a supplied stamp is preserved, never replaced.
+        /// The node's `tx_from` is the engine clock's (MEDULLA-DURABLE-KERNEL-R078.1);
+        /// a caller that names it, or `tx_to`, is refused.
         #[pyo3(signature = (graph, node_id, properties_msgpack, agent_id=None))]
         fn add_node(
             &self,
@@ -421,6 +424,8 @@ mod py {
                         },
                     );
                 }
+                // MEDULLA-DURABLE-KERNEL-R078.1: transaction time is the engine's here too.
+                let method = admit_local_node_write(&core, method).map_err(map_engine_error)?;
                 let Method::AddNode {
                     node_id,
                     properties_msgpack,

@@ -7,7 +7,19 @@ Consumer: medulla MEDULLA-CQ-XSRC-R005.7
 
 ## Wire shape
 
-A connector declares an edge that names a link contract, and the sync path mints the shared key node `linkkey:<contract>:<key>` (`SCION-SOURCE-INGEST-R926`). The engine declares the key vocabulary and the derived properties (`MEDULLA-CQ-XSRC-R013` to `R028`). The cross-source planner of `MEDULLA-CQ-XSRC-R005.7` plans a join only through such a shared key node or an approved edge; a source declares its join keys by the contract edges it emits and by nothing else.
+A connector declares an edge that names a link contract, and the sync path mints the shared key node `linkkey:<contract>:<key>` (`SCION-SOURCE-INGEST-R926`). The engine declares the key vocabulary and the derived properties (`MEDULLA-CQ-XSRC-R013` to `R028`). The record side of the edge is the contract's own relationship:
+
+| Contract | Emitted by both peers | Inverse | Derived property |
+|---|---|---|---|
+| `workload-inventory-link` | `hasHostKey` | `hostKeyRecord` | `sameHost` |
+| `network-edge-link` | `hasHostnameKey` | `hostnameKeyRecord` | `sameHostname` |
+| `media-library-link` | `hasMediaKey` | `mediaKeyRecord` | `sameMediaItem` |
+| `robot-device-link` | `hasDeviceKey` | `deviceKeyRecord` | `sameDevice` |
+| `identity-alias-links` | `hasAliasKey` | `aliasKeyRecord` | `aliasOf` |
+
+Each is a sub-property of `hasLinkKey`, and each inverse of `linkKeyRecord`. The anchor side of every contract and both peers of `meal-nutrition-link` emit `hasLinkKey`; a reference side emits the contract's reference relationship.
+
+The cross-source planner of `MEDULLA-CQ-XSRC-R005.7` plans a join only through such a shared key node or an approved edge; a source declares its join keys by the contract edges it emits and by nothing else.
 
 ## Refusal codes
 

@@ -1,12 +1,14 @@
 mod batch;
 mod envelope;
 mod mutation_batch_machine;
+mod node_transaction_time;
 mod records;
 mod request;
 
 pub use batch::*;
 pub use envelope::*;
 pub use mutation_batch_machine::*;
+pub use node_transaction_time::*;
 pub use records::*;
 pub use request::*;
 

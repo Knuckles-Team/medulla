@@ -1,7 +1,7 @@
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use crate::dispatch::*;
-#[cfg(feature = "redb")]
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use medulla_persistence::AsRedb;
 #[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;

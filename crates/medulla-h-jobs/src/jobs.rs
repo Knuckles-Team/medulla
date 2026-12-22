@@ -383,7 +383,7 @@ pub async fn handle(
             handle_cancel_op(&store, req_id, authority, attempt_nonce, job_id)
         }
         JobOp::Resume { job_id } => {
-            handle_resume_op(state, &store, req_id, authority, attempt_nonce, job_id).await
+            handle_resume_op(&store, req_id, authority, attempt_nonce, job_id)
         }
         JobOp::WorkerClaim {
             worker_instance,
@@ -739,14 +739,11 @@ fn reads_graph_rows_server_side(kind: &JobKind) -> bool {
 }
 async fn handle_submit(
     state: &Arc<RwLock<ServerState>>,
-    store: &Arc<JobStore>,
-    req_id: u64,
-    caller: (&CarrierAuthority, &VerifiedRequestContext),
+    request: &submit::JobRequest<'_>,
+    verified: &VerifiedRequestContext,
     spec: SubmitJobSpec,
-    batch: MutationBatch,
-    committed_at_ms: u64,
 ) -> Response {
-    let (authority, verified) = caller;
+    let (req_id, authority) = (request.req_id, request.authority);
     let core = match resolve_submit_graph_core(state, req_id, authority, &spec.graph).await {
         Ok(core) => core,
         Err(response) => return response,
@@ -811,16 +808,7 @@ async fn handle_submit(
         let _ = verified;
         None
     };
-    finalize_submit(
-        store,
-        req_id,
-        authority,
-        batch,
-        committed_at_ms,
-        snapshot_version,
-        (spec, score_rows),
-    )
-    .await
+    finalize_submit(request, snapshot_version, (spec, score_rows))
 }
 /// What a governed submit binds besides its kind: the admitting policy, the
 /// declared purpose, and the worker capabilities the job requires (a job kind
@@ -899,12 +887,8 @@ pub fn govern_job_kind(
 /// The rest of a Submit, once the target graph/access and placement
 /// constraints have checked out: govern the job kind, encode/hash the input,
 /// build the durable SubmitSpec, and apply the batch.
-async fn finalize_submit(
-    store: &Arc<JobStore>,
-    req_id: u64,
-    authority: &CarrierAuthority,
-    batch: MutationBatch,
-    committed_at_ms: u64,
+fn finalize_submit(
+    request: &submit::JobRequest<'_>,
     snapshot_version: u64,
     (spec, score_rows): (
         SubmitJobSpec,
@@ -912,6 +896,11 @@ async fn finalize_submit(
     ),
 ) -> Response {
     let mut spec = spec;
+    let (req_id, authority) = (request.req_id, request.authority);
+    let (batch, committed_at_ms) = match request.compile() {
+        Ok(compiled) => compiled,
+        Err(error) => return Response::err(req_id, error),
+    };
     // The policy this job was admitted under. The envelope carries the real
     // revision, which is also inside the stable replay identity.
     let policy_fingerprint = batch
@@ -958,7 +947,14 @@ async fn finalize_submit(
             policy_fingerprint,
         },
     );
-    finish_job_submit(store, req_id, submit_spec, &batch, committed_at_ms)
+    match request.commit(Some((batch, committed_at_ms)), |rebatch| {
+        request.store.submit_retrying(&submit_spec, rebatch)
+    }) {
+        Ok(job) => job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobSubmit,
+        >(req_id, &job),
+        Err(error) => Response::err(req_id, error),
+    }
 }
 /// Encode a submit's governed `JobKind` as the durable input payload.
 fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box<Response>> {
@@ -968,41 +964,6 @@ fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box
             format!("job input encoding failed: {error}"),
         ))
     })
-}
-/// Apply the durably-compiled submit batch and respond with the resulting job.
-fn finish_job_submit(
-    store: &Arc<JobStore>,
-    req_id: u64,
-    submit_spec: SubmitSpec,
-    batch: &MutationBatch,
-    committed_at_ms: u64,
-) -> Response {
-    match store.submit_batch(submit_spec, batch, committed_at_ms) {
-        Ok((job, _replayed)) => job_response::<
-            medulla_protocol_types_result_contract::result_contract::coordination::JobSubmit,
-        >(req_id, &job),
-        Err(e) => Response::err(req_id, job_refusal(&e)),
-    }
-}
-async fn handle_resume(
-    state: &Arc<RwLock<ServerState>>,
-    store: &Arc<JobStore>,
-    req_id: u64,
-    job_id: &str,
-    batch: MutationBatch,
-    committed_at_ms: u64,
-) -> Response {
-    let (job, replayed) = match store.resume_batch(job_id, &batch, committed_at_ms) {
-        Ok(value) => value,
-        Err(e) => return Response::err(req_id, job_refusal(&e)),
-    };
-
-    let _ = (state, store);
-    let _replayed = replayed;
-
-    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(
-        req_id, &job,
-    )
 }
 /// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
 /// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the

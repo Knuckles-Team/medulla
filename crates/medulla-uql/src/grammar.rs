@@ -309,7 +309,7 @@ pub const PRODUCTIONS: &[Production] = &[
       "Project{channels} (the cell aliases ride the node)",
       "MATCH (:Doc) |> RANK BY ~[1, 0] |> RETURN similarity |> LIMIT 3"),
     p("return_item", Aux, &[], None, "name | name \".\" name \"AS\" name",
-      "a score channel; or, after a JOIN of bindings that each scan one registered source, the cell of one input copied to a column of the answer row", ""),
+      "a score channel; in a pipeline that opens with MATCH, also `label` or a node property; or, after a JOIN of bindings that each scan one registered source, the cell of one input copied to a column of the answer row", ""),
     p("udf", Stage, &["UDF"], Some(WasmUdf), "\"UDF\" id", "Udf{id}",
       "MATCH (:Doc) |> UDF 'score-v2'"),
     p("reproject", Stage, &["REPROJECT"], Some(Geo), "\"REPROJECT\" \"TO\" int [ \"FROM\" int ]",
@@ -508,8 +508,9 @@ pub fn nl_system_prompt() -> String {
          The labels, properties, relationships and source names in these examples only \
          illustrate syntax; they are not the schema. Use ONLY labels, properties and \
          relationships named in the provided schema hint, and FOREIGN only with a source the \
-         hint names. RETURN takes score channels only, never properties. Reply with the UQL \
-         query ONLY — no explanation, no markdown code fences.",
+         hint names. In a query that opens with MATCH, RETURN takes score channels, `label` and \
+         properties the hint names; in any other query it takes score channels only. Reply \
+         with the UQL query ONLY — no explanation, no markdown code fences.",
     );
     out
 }

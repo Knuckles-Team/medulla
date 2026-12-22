@@ -25,6 +25,9 @@ pub mod connector_points;
 pub mod drift_registry;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod embedding_commit;
+#[cfg(feature = "decide")]
+#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod family;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split

@@ -30,12 +30,13 @@
 use std::path::Path;
 
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_storage_recovery::physical::read_only::open_read_only;
 use medulla_store::redb_store::shard::{Shard, ShardWrite};
 use medulla_store::redb_store::store_read::{
     decode_meta_record, encode_meta_record, GraphMetaRecord,
 };
 use medulla_store::redb_store::store_types::GRAPH_META;
-use redb::ReadableTable;
+use redb::{ReadableDatabase, ReadableTable};
 
 /// The canonical name prefix of a tenant graph. The one string this step
 /// reads a graph name for; MEDULLA-IDENTITY-R765.2's census exempts it here
@@ -72,21 +73,23 @@ fn canonical_tenant_slug(name: &str) -> Option<String> {
 /// guessing an owning tenant from a malformed name is exactly what this row
 /// retires.
 pub fn record_tenant_graph_owners(path: &Path) -> Result<usize, String> {
-    let shard = Shard::open(path)?;
-    let rewrites = plan_owner_rewrites(&shard)?;
+    // Planned read-only: a writable open commits its own bookkeeping, so it would
+    // change the bytes of a store that has nothing to record.
+    let rewrites = plan_owner_rewrites(path)?;
     if rewrites.is_empty() {
         return Ok(0);
     }
-    write_owner_records(&shard, rewrites)
+    write_owner_records(&Shard::open(path)?, rewrites)
 }
 
 /// Every `graph_meta` row that needs an owner record, with the slug to
 /// record. Rows that already record an owner are skipped; rows that are not
 /// tenant graphs by name are left as they are; a malformed tenant name
 /// refuses the whole step before anything is written.
-fn plan_owner_rewrites(shard: &Shard) -> Result<Vec<(String, GraphMetaRecord, String)>, String> {
-    let control = shard.control_read()?;
-    let catalog = control.open_owner_table(GRAPH_META)?;
+fn plan_owner_rewrites(path: &Path) -> Result<Vec<(String, GraphMetaRecord, String)>, String> {
+    let store = open_read_only(path, None)?;
+    let read = store.database().begin_read().map_err(|e| e.to_string())?;
+    let catalog = read.open_table(GRAPH_META).map_err(|e| e.to_string())?;
     let mut rewrites = Vec::new();
     for row in catalog.iter().map_err(|e| e.to_string())? {
         let (key, value) = row.map_err(|e| e.to_string())?;

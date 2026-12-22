@@ -952,9 +952,12 @@ fn append_optional_datalog_inferences(
         ));
     }
     if !property_chains.is_empty() {
-        all_inferred.extend(
-            medulla_reasoner_datalog::reasoning::infer_property_chain_axioms(core, property_chains),
+        let chained = medulla_reasoner_datalog::reasoning::infer_property_chain_axioms(
+            core,
+            property_chains,
+            all_inferred,
         );
+        all_inferred.extend(chained);
     }
 }
 
@@ -973,10 +976,43 @@ fn datalog_input_from_graph_schema(core: &GraphCore) -> Result<DatalogReasoningI
     // and would bypass the conflict/import checks used at commit time.
     let composed = medulla_server_api::schema_compose::validate_and_compose(&sources)?;
     let ontology = medulla_reasoner::owl::parse_ontology(&composed.ontology);
-    Ok(datalog_input_from_ontology(
-        ontology,
-        sources.composed_digest().to_hex(),
-    ))
+    let mut input = datalog_input_from_ontology(ontology, sources.composed_digest().to_hex());
+    let spellings = declared_label_spellings(core, &input);
+    input.subproperty_relations.extend(spellings);
+    Ok(input)
+}
+
+/// A source ingest stores an edge under the property's own name (`hasHostKey`), while the
+/// projected axioms use the native label (`HAS_HOST_KEY`). Each stored label the ontology
+/// declares under its native label implies that label, so the axioms apply to those edges.
+#[cfg(all(feature = "reasoning", feature = "owl", feature = "shacl"))]
+fn declared_label_spellings(
+    core: &GraphCore,
+    input: &DatalogReasoningInput,
+) -> Vec<(String, String)> {
+    let pairs = input
+        .subproperty_relations
+        .iter()
+        .chain(&input.inverse_properties)
+        .flat_map(|(left, right)| [left, right]);
+    let ruled = input.domain_rules.iter().chain(&input.range_rules);
+    let chained = input
+        .property_chains
+        .iter()
+        .flat_map(|(chain, head)| chain.iter().chain([head]));
+    let declared: std::collections::HashSet<&String> = pairs
+        .chain(&input.symmetric_properties)
+        .chain(&input.transitive_properties)
+        .chain(ruled.map(|(role, _)| role))
+        .chain(chained)
+        .collect();
+    medulla_reasoner_datalog::reasoning::stored_relationship_labels(core)
+        .into_iter()
+        .filter_map(|stored| {
+            let native = medulla_reasoner::owl::native_relationship_label(&stored);
+            (native != stored && declared.contains(&native)).then_some((stored, native))
+        })
+        .collect()
 }
 
 #[cfg(all(feature = "reasoning", feature = "owl", feature = "shacl"))]
@@ -1325,28 +1361,78 @@ mod graph_schema_reasoning_tests {
             .any(|(child, parent)| child == "PART_OF" && parent == "DEPENDS_ON"));
     }
 
+    /// Every peer contract: its name, the relationship its records emit, the inverse, and
+    /// the property two records that share a key gain.
+    const PEER_CONTRACTS: [(&str, &str, &str, &str); 5] = [
+        (
+            "workload-inventory-link",
+            "hasHostKey",
+            "HOST_KEY_RECORD",
+            "SAME_HOST",
+        ),
+        (
+            "network-edge-link",
+            "hasHostnameKey",
+            "HOSTNAME_KEY_RECORD",
+            "SAME_HOSTNAME",
+        ),
+        (
+            "media-library-link",
+            "hasMediaKey",
+            "MEDIA_KEY_RECORD",
+            "SAME_MEDIA_ITEM",
+        ),
+        (
+            "robot-device-link",
+            "hasDeviceKey",
+            "DEVICE_KEY_RECORD",
+            "SAME_DEVICE",
+        ),
+        (
+            "identity-alias-links",
+            "hasAliasKey",
+            "ALIAS_KEY_RECORD",
+            "ALIAS_OF",
+        ),
+    ];
+
+    fn blob(json: serde_json::Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&json).unwrap()
+    }
+
+    /// The links the reasoner stored on `node` instead of an edge, as (predicate, object).
+    fn stored_links(core: &GraphCore, node: &str) -> Vec<(String, String)> {
+        let properties = medulla_types::msgpack::decode_property_value(
+            &core.get_node_properties(node).expect("the node exists"),
+        )
+        .unwrap();
+        properties[medulla_graph_core::inference_keys::INFERRED_LINKS_KEY]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|link| {
+                (
+                    link["predicate"].as_str().unwrap().to_string(),
+                    link["object"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
     // spec: MEDULLA-CQ-XSRC-R016
+    // spec: MEDULLA-CQ-XSRC-R018
+    // spec: MEDULLA-CQ-XSRC-R022
+    // spec: MEDULLA-CQ-XSRC-R023
+    // spec: MEDULLA-CQ-XSRC-R027
     #[test]
     fn link_key_chains_join_two_connector_records() {
-        let core = GraphCore::new();
-        let input = datalog_input_from_graph_schema(&core).unwrap();
-
-        // The committed default schema projects the link-key chains through the
-        // native relationship label: the peer chain, the anchor-to-reference
-        // chain and one dual-role chain. Cloned so the reasoning call below can
-        // consume `input` while this projection view stays alive.
-        let chains = input.property_chains.clone();
+        let input = datalog_input_from_graph_schema(&GraphCore::new()).unwrap();
         let projected = |roles: &[&str], sup: &str| {
-            chains.iter().any(|(chain, head)| {
-                head.as_str() == sup
-                    && chain.len() == roles.len()
-                    && chain
-                        .iter()
-                        .zip(roles)
-                        .all(|(got, want)| got.as_str() == *want)
-            })
+            input
+                .property_chains
+                .iter()
+                .any(|(chain, head)| head == sup && chain.iter().eq(roles.iter()))
         };
-        assert!(projected(&["HAS_LINK_KEY", "LINK_KEY_RECORD"], "SAME_HOST"));
         assert!(projected(
             &["HAS_LINK_KEY", "TIMELINE_RECORD"],
             "TIMELINE_CHANNEL"
@@ -1356,61 +1442,87 @@ mod graph_schema_reasoning_tests {
             "OBSERVES_SERVICE"
         ));
 
-        // Two connector records and the key node they share: both emit
-        // HAS_LINK_KEY to the same key id; the two records are unconnected to
-        // each other, so the chain must materialize in both directions.
-        let blob = |json: serde_json::Value| rmp_serde::to_vec_named(&json).unwrap();
-        let key_node = "linkkey:workload-inventory-link:host-1";
-        core.add_node(
-            "record:connector-a".into(),
-            blob(serde_json::json!({"type": "Workload"})),
-        );
-        core.add_node(
-            "record:connector-b".into(),
-            blob(serde_json::json!({"type": "Workload"})),
-        );
-        core.add_node(
-            key_node.into(),
-            blob(serde_json::json!({"type": "LinkKey"})),
-        );
-        for record in ["record:connector-a", "record:connector-b"] {
-            core.add_edge(
-                record.into(),
-                key_node.into(),
-                blob(serde_json::json!({"relationship": "HAS_LINK_KEY"})),
-            )
-            .unwrap();
+        const RECORDS: [&str; 2] = ["record:connector-a", "record:connector-b"];
+        // A source ingest stores the property's own name; a native write stores the label.
+        let cases = PEER_CONTRACTS.into_iter().flat_map(|row| {
+            let native = medulla_reasoner::owl::native_relationship_label(row.1);
+            [(row, row.1.to_string()), (row, native)]
+        });
+        for ((contract, name, inverse, property), emitted) in cases {
+            let native = medulla_reasoner::owl::native_relationship_label(name);
+            assert!(projected(&[&native, inverse], property), "{contract}");
+
+            // Two records of two connectors, unconnected to each other, each emit the
+            // contract's relationship to the key node they share.
+            let core = GraphCore::new();
+            let key = format!("linkkey:{contract}:key-1");
+            core.add_node(key.clone(), blob(serde_json::json!({"type": "LinkKey"})));
+            for record in RECORDS {
+                core.add_node(record.into(), blob(serde_json::json!({"type": "Record"})));
+                core.add_edge(
+                    record.into(),
+                    key.clone(),
+                    blob(serde_json::json!({"relationship": emitted})),
+                )
+                .unwrap();
+            }
+
+            let input = datalog_input_from_graph_schema(&core).unwrap();
+            let (digests, rows) = collect_datalog_inferences(&core, input).unwrap();
+            assert!(
+                !digests.is_empty(),
+                "the committed schema identity is bound"
+            );
+            let derived = |from: &str, predicate: &str, to: &str| {
+                rows.iter().find(|row| {
+                    row.get("subject").map(String::as_str) == Some(from)
+                        && row.get("predicate").map(String::as_str) == Some(predicate)
+                        && row.get("object").map(String::as_str) == Some(to)
+                })
+            };
+
+            // The general relationships still reach the key, in both directions.
+            for record in RECORDS {
+                assert!(
+                    derived(record, "HAS_LINK_KEY", &key).is_some(),
+                    "{contract}"
+                );
+                for back in ["LINK_KEY_RECORD", inverse] {
+                    assert!(derived(&key, back, record).is_some(), "{contract}: {back}");
+                }
+            }
+
+            // The contract's property joins the two records, as an edge, both ways.
+            for (from, to) in [(RECORDS[0], RECORDS[1]), (RECORDS[1], RECORDS[0])] {
+                let row = derived(from, property, to)
+                    .unwrap_or_else(|| panic!("{contract}: {from} {property} {to}"));
+                assert_eq!(row.get("materialized").map(String::as_str), Some("true"));
+                let edges = core.get_edge_properties(from, to);
+                assert_eq!(edges.len(), 1, "{contract}");
+                let stored = medulla_types::msgpack::decode_property_value(&edges[0]).unwrap();
+                assert_eq!(stored["relationship"].as_str(), Some(property));
+                assert_eq!(stored["inferred"], serde_json::json!(true));
+                assert_eq!(stored["inference_rule"].as_str(), Some("RL-propertyChain"));
+            }
+
+            // No other contract's property is derived, as a row or as a stored link.
+            for (_, _, _, other) in PEER_CONTRACTS.iter().filter(|row| row.3 != property) {
+                assert!(
+                    !rows
+                        .iter()
+                        .any(|row| row.get("predicate").map(String::as_str) == Some(*other)),
+                    "a {contract} key derives {other}"
+                );
+                for node in [RECORDS[0], RECORDS[1], key.as_str()] {
+                    assert!(
+                        !stored_links(&core, node)
+                            .iter()
+                            .any(|(predicate, _)| predicate == other),
+                        "{node} stores {other} for a {contract} key"
+                    );
+                }
+            }
         }
-
-        let (digests, rows) = collect_datalog_inferences(&core, input).unwrap();
-        assert!(
-            !digests.is_empty(),
-            "the committed schema identity is bound"
-        );
-        let joined = |from: &str, to: &str| {
-            rows.iter().any(|row| {
-                row.get("subject").map(String::as_str) == Some(from)
-                    && row.get("predicate").map(String::as_str) == Some("SAME_HOST")
-                    && row.get("object").map(String::as_str) == Some(to)
-                    && row.get("materialized").map(String::as_str) == Some("true")
-            })
-        };
-        assert!(joined("record:connector-a", "record:connector-b"));
-        assert!(joined("record:connector-b", "record:connector-a"));
-
-        // The inverse edges materialized before the chain pass, and the derived
-        // edges carry the inference stamps.
-        assert!(rows.iter().any(|row| {
-            row.get("predicate").map(String::as_str) == Some("LINK_KEY_RECORD")
-                && row.get("materialized").map(String::as_str) == Some("true")
-        }));
-        let stored = medulla_types::msgpack::decode_property_value(
-            &core.get_edge_properties("record:connector-a", "record:connector-b")[0],
-        )
-        .unwrap();
-        assert_eq!(stored["relationship"].as_str(), Some("SAME_HOST"));
-        assert_eq!(stored["inferred"], serde_json::json!(true));
-        assert_eq!(stored["inference_rule"].as_str(), Some("RL-propertyChain"));
     }
 }
 

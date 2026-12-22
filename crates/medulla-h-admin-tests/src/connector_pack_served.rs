@@ -248,13 +248,20 @@ impl Served {
         .await
     }
 
-    /// Upload `archive` through the Blob CAS and return its blob digest.
+    /// Upload `archive` through the Blob CAS as the admin and return its blob digest.
     pub(crate) async fn upload(&self, archive: &[u8]) -> String {
+        self.upload_as(ADMIN, archive).await
+    }
+
+    /// [`Self::upload`] as `principal`: a blob is readable by its uploader alone.
+    pub(crate) async fn upload_as(&self, principal: &str, archive: &[u8]) -> String {
         // One identity per upload: re-uploading the same bytes is a new cursor.
         let tag = format!("{}:{}", hex::encode(Sha256::digest(archive)), next_id());
         let cursor: u64 = ok(
             "BlobBegin",
-            self.call(
+            self.call_as(
+                principal,
+                &["*"],
                 &format!("upload:{tag}:begin"),
                 Method::BlobBegin {
                     chunk_size: 1 << 20,
@@ -264,7 +271,9 @@ impl Served {
         );
         let chunk: serde_json::Value = ok(
             "BlobChunkPut",
-            self.call(
+            self.call_as(
+                principal,
+                &["*"],
                 &format!("upload:{tag}:chunk"),
                 Method::BlobChunkPut {
                     cursor,
@@ -276,7 +285,9 @@ impl Served {
         drop(chunk);
         ok(
             "BlobCommit",
-            self.call(
+            self.call_as(
+                principal,
+                &["*"],
                 &format!("upload:{tag}:commit"),
                 Method::BlobCommit { cursor },
             )
@@ -562,7 +573,7 @@ pub(crate) async fn import_uploaded(
     import_uploaded_with(served, index, expected_head, false).await
 }
 
-/// Upload (as the admin) and import one pack as `principal`, over `expected_head`.
+/// Upload and import one pack as `principal`, over `expected_head`.
 pub(crate) async fn import_as(
     served: &Served,
     principal: &str,
@@ -570,7 +581,7 @@ pub(crate) async fn import_as(
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
 ) -> Response {
     let (mut index, archive) = pack.clone();
-    index.archive.blob_digest = served.upload(&archive).await;
+    index.archive.blob_digest = served.upload_as(principal, &archive).await;
     import_uploaded_by(served, Some(principal), index, expected_head, false).await
 }
 

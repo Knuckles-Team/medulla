@@ -758,7 +758,12 @@ async fn dispatch_compute_and_media_methods_arm_0(
 async fn dispatch_task_queue_arm(ctx: DispatchCtx<'_>, method: Method) -> Response {
     // MEDULLA-INGEST-WORKER-R605.2: a page ack that carries a drain report.
     if matches!(&method, Method::TaskQueueAck { drain: Some(_), .. }) {
-        return dispatch_boxed(super::source_ingest::ack_drain_page(ctx, method)).await;
+        return dispatch_boxed(
+            medulla_server_router_arms_request_boundary::dispatch::router::source_ingest::ack_drain_page(
+                ctx, method,
+            ),
+        )
+        .await;
     }
     let DispatchCtx {
         state,

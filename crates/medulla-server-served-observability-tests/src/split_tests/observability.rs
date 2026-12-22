@@ -885,9 +885,7 @@ async fn collapsed_refusal_fails_the_harness() {
     assert_eq!(collapsed.len(), 1);
     assert_eq!(collapsed[0].request_id, id);
     assert!(
-        collapsed[0]
-            .module
-            .starts_with("medulla-server-served-tests"),
+        collapsed[0].module.starts_with(env!("CARGO_PKG_NAME")),
         "the reporting crate is named: {}",
         collapsed[0].module
     );
@@ -910,9 +908,7 @@ async fn collapsed_refusal_fails_the_harness() {
     assert!(
         medulla_protocol_types_result_contract::support_04::unclassified_by_module()
             .iter()
-            .any(
-                |(module, count)| module.starts_with("medulla-server-served-tests") && *count >= 2
-            )
+            .any(|(module, count)| module.starts_with(env!("CARGO_PKG_NAME")) && *count >= 2)
     );
 }
 
@@ -1156,11 +1152,10 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
     assert!(created.error.is_none(), "{:?}", created.error);
     assert!(served.state.write().await.registry.evict_resident(graph));
     {
-        // An identity policy awaiting its System bootstrap leaves every identity the
-        // engine core names unresolvable at the dispatch chokepoint
-        // (MEDULLA-IDENTITY-R765.3): the migration acts as the engine itself
-        // (MEDULLA-IDENTITY-R762 removed the service grant that used to refuse
-        // here first), so opening the cold graph for migration is refused ACCESS_DENIED.
+        // An identity policy awaiting its System bootstrap holds no System identity, and the
+        // migration acts as exactly the one the deployment registered
+        // (MEDULLA-IDENTITY-R760.1): it names no principal and submits nothing, so opening the
+        // cold graph for migration is refused MIGRATION_REFUSED.
         let mut state = served.state.write().await;
         state.local_anonymous = false;
         state.isolation = medulla_isolation::isolation::IsolationLayer::new();
@@ -1172,8 +1167,14 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
         .iter()
         .find(|refusal| refusal.graph == graph)
         .expect("the cold graph's migration is refused");
-    assert_eq!(refusal.code, "ACCESS_DENIED");
-    assert!(refusal.detail.contains("ACCESS_DENIED"));
+    assert_eq!(refusal.code, "MIGRATION_REFUSED");
+    assert!(
+        refusal
+            .detail
+            .starts_with("MIGRATION_REFUSED: the identity policy holds no System identity"),
+        "{}",
+        refusal.detail
+    );
 
     // The step names the graph and ends Refused with the typed code.
     let step = medulla_observe::startup()
@@ -1183,7 +1184,7 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
         .expect("the refused graph records its step");
     assert_eq!(
         step.outcome,
-        medulla_observe::startup::StepOutcome::Refused("ACCESS_DENIED".to_string())
+        medulla_observe::startup::StepOutcome::Refused("MIGRATION_REFUSED".to_string())
     );
     // The graph is degraded with the reason MIGRATION_REFUSED and names the migration task.
     let readiness = medulla_observe::readiness()

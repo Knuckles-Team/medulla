@@ -36,7 +36,8 @@ async fn catalog_status(
         .unwrap()
 }
 
-fn rejected_codes(result: PackImportResult) -> Vec<PackViolationCode> {
+/// The violation codes of an import that must be rejected.
+pub(super) fn rejected_codes(result: PackImportResult) -> Vec<PackViolationCode> {
     match result {
         PackImportResult::Rejected { violations, .. } => {
             violations.iter().map(|violation| violation.code).collect()

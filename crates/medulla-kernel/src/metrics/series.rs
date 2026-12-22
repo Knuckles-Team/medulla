@@ -119,6 +119,7 @@ pub struct KernelMetrics {
     pub(super) analytics_jobs_publishing: IntGauge,
     pub(super) auth_failures: IntCounter,
     pub(super) access_denied: IntCounter,
+    pub(super) tx_stamp_refused: IntCounter,
     // CA-11 CDC-to-Kafka sink backpressure (feature `cdc-kafka`, DEC-CA-03).
     // W05: "paused broker doesn't block commits" — these two observe that
     // without ever gating the write path on the broker being reachable.
@@ -426,6 +427,10 @@ impl KernelMetrics {
             access_denied: counter(&registry,
             "medulla_access_denied_total",
             "Graph operations denied by the isolation ACL",
+        ),
+            tx_stamp_refused: counter(&registry,
+            "medulla_tx_stamp_refused_total",
+            "Node writes refused because they named their own transaction time",
         ),
             cdc_kafka_sink_lag: gauge(&registry,
             "medulla_cdc_kafka_sink_lag",
