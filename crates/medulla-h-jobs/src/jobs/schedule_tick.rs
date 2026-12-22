@@ -93,6 +93,8 @@ struct ScheduleCache {
     /// (a new process, or a pass that was due while another engine led) is scanned from each
     /// schedule's cursor, so the windows nobody acted on are recorded as missed.
     followed: std::collections::BTreeSet<String>,
+    /// Graphs whose schedules that wait for their owner this engine has reported.
+    reported: std::collections::BTreeSet<String>,
     /// When each graph's stored queries were last re-linted (MEDULLA-FEDERATED-QUERY-R708.9).
     relinted_at: BTreeMap<String, u64>,
     /// A retention (days) a harness injects in place of the process environment's.
@@ -239,6 +241,18 @@ async fn tick_pass(
         }
         relint_stored_queries(state, &graph, &core, cache, host, now_ms, poll_s).await?;
         let schedules = cache.schedules(&graph, &core, now_ms);
+        if cache.reported.insert(graph.clone()) && !state.read().await.local_anonymous {
+            let waiting = schedules
+                .iter()
+                .filter(|record| super::schedules::waits_for_owner(record))
+                .count();
+            if waiting > 0 {
+                eprintln!(
+                    "schedules: {waiting} of graph '{graph}' wait for their owner and fire \
+                     nothing; ScheduleResume confirms one"
+                );
+            }
+        }
         let mut due = Vec::new();
         for record in &schedules {
             let run = load_run(&core, record);
@@ -718,7 +732,7 @@ async fn owner_context(
     if state.read().await.local_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
     }
-    if !medulla_kernel::authority_guard::names_agent(&record.owner, &record.originator) {
+    if super::schedules::waits_for_owner(record) {
         return Err(
             "SCHEDULE_NO_ORIGINATOR: the schedule names no originator that is its owner; its \
              fired window is refused"
