@@ -160,7 +160,7 @@ impl Vocabulary {
 /// The held neighbourhood of the nodes the candidates touch.
 #[derive(Default)]
 pub struct FocusRead {
-    /// The held triples of the focus nodes, one hop out and in.
+    /// The held triples of the focus nodes, as far as the policy reaches.
     pub base: Graph,
     /// The materialized entailments of the focus nodes.
     pub inferred: Vec<Triple>,
@@ -176,8 +176,8 @@ pub struct OntologyContext<'a> {
     pub vocabulary: &'a Vocabulary,
     /// The shapes the candidates must satisfy; none means no shape.
     pub policy: Option<&'a IcvPolicy>,
-    /// Reads the held triples and entailments of the focus nodes (bare IRIs).
-    pub focus: &'a dyn Fn(&[String]) -> Result<FocusRead, String>,
+    /// Reads the held triples and entailments around the nodes the given triples name.
+    pub focus: &'a dyn Fn(&[Triple]) -> Result<FocusRead, String>,
     /// The entity resolver (MEDULLA-UNIFIED-DATA-PLANE-R030.6): the IRI of a mention of a class,
     /// or none to take the hashed core-namespace IRI.
     pub resolve: &'a dyn Fn(&str, &str) -> Option<String>,
@@ -667,20 +667,11 @@ fn validate_candidates(
     if candidates.is_empty() {
         return Ok(rejected);
     }
-    let focus_ids: Vec<String> = candidates
+    let additions: Vec<Triple> = candidates
         .iter()
-        .flat_map(|candidate| candidate.triples.iter())
-        .flat_map(|triple| {
-            let object = match &triple.object {
-                Term::NamedNode(object) => Some(object.as_str().to_string()),
-                _ => None,
-            };
-            std::iter::once(iri_text(&triple.subject)).chain(object)
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
+        .flat_map(|candidate| candidate.triples.iter().cloned())
         .collect();
-    let focus = (ctx.focus)(&focus_ids)?;
+    let focus = (ctx.focus)(&additions)?;
 
     // (1) Shapes: the check repeats without the rejected candidates.
     if let Some(policy) = ctx.policy {
@@ -896,7 +887,7 @@ mod unattributed_violation_tests {
             shapes.insert(&triple);
         }
         let policy = IcvPolicy::new(shapes);
-        let focus = |_: &[String]| {
+        let focus = |_: &[Triple]| {
             let mut base = Graph::new();
             for triple in turtle("ex:root ex:p ex:middle . ex:middle ex:q ex:one .") {
                 base.insert(&triple);

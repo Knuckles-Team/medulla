@@ -1063,19 +1063,25 @@ pub fn ontology_inputs(
     })
 }
 
-/// The focus reader of admission over `core`: the held triples within `radius` hops of the named
-/// nodes and the stored entailments among them (MEDULLA-INGEST-WORKER-R921.3). The radius is the
+/// The focus reader of admission over `core`: the held triples within `radius` hops of the nodes
+/// `additions` name and the stored entailments among them (MEDULLA-INGEST-WORKER-R921.3). A class
+/// they only type a node with is read as the native write guard reads it, so its other instances
+/// are never read (MEDULLA-INGEST-WORKER-R921.12). The radius is the
 /// one the policy's shapes reach, from the same function the native write guard uses
 /// (MEDULLA-TYPED-PACKS-R051.2); an unbounded policy reads the whole graph.
 pub fn focus_reader(
     core: &medulla_graph_core::graph::GraphCore,
-    iris: &[String],
+    additions: &[medulla_rdf::oxrdf::Triple],
     radius: medulla_shacl::radius::FocusRadius,
 ) -> Result<ontology_admission::FocusRead, String> {
-    let seeds: Vec<String> = iris.iter().map(|iri| format!("<{iri}>")).collect();
     let (triples, nodes) = match radius {
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
-            let focus = medulla_rdf::mapping::expand_focus(core, &seeds, hops);
+            let focus = medulla_rdf::mapping::expand_write_focus(
+                core,
+                &medulla_server_api::icv_guard::write_focus(additions, &[]),
+                &medulla_server_api::icv_guard::write_classes(additions, &[]),
+                hops,
+            );
             (
                 medulla_rdf::mapping::export_focus_triples(core, &focus)?,
                 focus.into_ids(),

@@ -121,6 +121,8 @@ server = ["medulla-kernel/server", "medulla-server-api/server"]
 [dev-dependencies]
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
+# `discover_generation_tests` exports and adopts an index generation, which `ann` holds.
+medulla-graph-core = { path = "../medulla-graph-core", features = ["ann"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
