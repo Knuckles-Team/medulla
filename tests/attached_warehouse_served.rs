@@ -321,7 +321,7 @@ async fn a_registered_iceberg_source_is_refused_with_its_reason() {
 
     // A source an earlier build stored is refused at its read.
     let allow = OutboundAllow::from_entries([base]);
-    let stored = source_for(&spec, &allow).expect("the stored source");
+    let stored = source_for(&spec, &allow);
     let read = tokio::task::block_in_place(|| stored.fetch())
         .err()
         .expect("the read is refused");
