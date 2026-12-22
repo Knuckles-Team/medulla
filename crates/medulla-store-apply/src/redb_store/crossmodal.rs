@@ -109,7 +109,7 @@ pub(crate) fn apply_crossmodal_blob_ref(
         serde_json::Value::String(digest.to_string()),
     );
     let bytes = rmp_serde::to_vec_named(&props).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&bytes);
+    let sealed = crypto.seal_node(node_id, &bytes)?;
     nodes.insert((graph, node_id), sealed.as_ref())
 }
 
