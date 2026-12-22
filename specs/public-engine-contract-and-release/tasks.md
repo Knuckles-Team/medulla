@@ -1303,3 +1303,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: changing any refusal code or text, localising the detail, and refusals that already hold one cause.
   - Docs: `specs/public-engine-contract-and-release/spec.md`.
   - Accept: `cargo test -p medulla-jobs each_invalid_schedule_cause_names_its_check_and_path` and `cargo test -p medulla-types a_check_detail_holds_no_input_value_and_no_other_tenant`.
+- [ ] T290 MEDULLA-CONTRACT-R028.1 A test step that selects no test fails
+  - Files: `scripts/cargo_test_rescue.py`, `.github/workflows/ci.yml`, `tests/test_cargo_test_rescue.py`, `tests/test_release_python_suite_contract.py`.
+  - Accept: `python3 -m pytest tests/test_cargo_test_rescue.py tests/test_release_python_suite_contract.py`.
