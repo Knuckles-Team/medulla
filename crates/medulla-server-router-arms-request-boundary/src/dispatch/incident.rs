@@ -247,7 +247,10 @@ async fn incident_defect_operations(
         book.sort_by(|left, right| left.id.cmp(&right.id));
         let mut properties = write.node_properties()?;
         properties.insert("tenant_id".into(), tenant.into());
-        properties.insert("_owner".into(), target.verified.agent_id().into());
+        // A filing that joins an existing defect leaves its owner.
+        if write.outcome == medulla_source_types::lifecycle::DefectFileOutcome::Created {
+            properties.insert("_owner".into(), target.verified.agent_id().into());
+        }
         operations.push(serde_json::json!({
             "op": "upsert_node",
             "id": write.node_id(),
