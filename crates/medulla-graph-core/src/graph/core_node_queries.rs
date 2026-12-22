@@ -51,22 +51,20 @@ impl GraphCore {
                 return Self::collect_by_label(idx, &self.node_properties, label, after, limit);
             }
         }
-        // Stamp the freshly built index at the version it reflects (W1.6/P7,
-        // CONCEPT:MEDULLA-KG.storage.incremental-index-stamp). The scan reads the LIVE `node_properties`, so
-        // the built map is at least as current as `built_at`; a later write's `mark_dirty` sees
-        // the stamp predates its new version and drops the now-stale index. Captured before the
-        // scan so the stamp is a safe lower bound (an under-estimate only risks a rebuild).
+        // The scan runs under the write guard of the cache. A write changes its row first and
+        // files it here second, so it either is seen by the scan or finds the built index and
+        // files itself in it (MEDULLA-DURABLE-KERNEL-R064.6). The stamp (W1.6/P7,
+        // CONCEPT:MEDULLA-KG.storage.incremental-index-stamp) is read before the scan: too low, it costs a
+        // rebuild, too high, it would keep an index that lacks a write.
         let built_at = self.version();
-        let built = self.build_label_index();
-        let out = Self::collect_by_label(&built, &self.node_properties, label, after, limit);
-        {
-            let mut guard = self.label_index.write();
+        let mut guard = self.label_index.write();
+        let index = guard.get_or_insert_with(|| {
             self.index_stamps
                 .label
                 .store(built_at, std::sync::atomic::Ordering::Release);
-            *guard = Some(built);
-        }
-        out
+            self.build_label_index()
+        });
+        Self::collect_by_label(index, &self.node_properties, label, after, limit)
     }
 
     /// Build the index of sorted ids unless it is there.
