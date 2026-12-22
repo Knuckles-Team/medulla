@@ -228,6 +228,15 @@ impl Default for RaftResponse {
 }
 
 impl RaftResponse {
+    /// This response, or the refusal of an entry that was spent without an effect. A caller that
+    /// needs the write asks this: `Ok` of a proposal alone says only that the entry is in the log.
+    pub fn into_effect(self) -> Result<Self, String> {
+        match self.native_error {
+            Some(refusal) => Err(refusal),
+            None => Ok(self),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != RAFT_RESPONSE_SCHEMA_VERSION {
             return Err(format!(
@@ -503,6 +512,24 @@ pub struct RaftHandle {
     pub node_id: NodeId,
 }
 
+/// Make one entry of the consensus log. Every proposal enters the log here, whether this node
+/// made it or a peer forwarded it, so a new entry always states whether it may write governance
+/// records (MEDULLA-IDENTITY-R760.8), whatever its sender left out.
+pub(crate) async fn propose(
+    raft: &MedullaRaft,
+    mut req: RaftRequest,
+) -> Result<RaftResponse, String> {
+    req.validate()?;
+    req.mutation = req.mutation.proposed_now();
+    match raft.client_write(req).await {
+        Ok(resp) => {
+            resp.data.validate()?;
+            Ok(resp.data)
+        }
+        Err(e) => Err(format!("raft client_write: {e}")),
+    }
+}
+
 impl RaftHandle {
     /// Route a durable mutation through Raft consensus. On the LEADER this awaits
     /// a quorum-committed + locally-applied write (the replication barrier). On a
@@ -510,14 +537,7 @@ impl RaftHandle {
     /// leader id, which the caller surfaces so the client retries against the
     /// leader. Returns `Ok` only after the entry is committed AND applied here.
     pub async fn client_write(&self, req: RaftRequest) -> Result<RaftResponse, String> {
-        req.validate()?;
-        match self.raft.client_write(req).await {
-            Ok(resp) => {
-                resp.data.validate()?;
-                Ok(resp.data)
-            }
-            Err(e) => Err(format!("raft client_write: {e}")),
-        }
+        propose(&self.raft, req).await
     }
 
     /// The current cluster leader as this node sees it (for redirect hints).

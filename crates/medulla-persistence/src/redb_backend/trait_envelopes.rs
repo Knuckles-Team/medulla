@@ -1,3 +1,16 @@
+/// `envelope` with the engine's verdict on its writer (MEDULLA-IDENTITY-R760.8). An envelope is
+/// a client's own batch, so its mark is always the one of the request, or of the log entry, that
+/// is served now.
+pub(super) fn marked(
+    envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
+) -> medulla_protocol_types::change_envelope::ChangeEnvelope {
+    let mut envelope = envelope.clone();
+    envelope
+        .mutation
+        .mark_record_writes(medulla_kernel::kernel::dispatch_support::record_writes());
+    envelope
+}
+
 /// Both envelope admissions use the same writer command and durable receipt.
 /// The caller supplies the optional repository budget and its distinct error
 /// wording; neither path can bypass the shard routing guard in `enqueue`.
@@ -14,7 +27,7 @@ pub(super) async fn commit_one_envelope(
     let cmd = super::Cmd::ChangeEnvelopeCommit {
         payload: Box::new(super::ChangeEnvelopePayload {
             graph: graph_fname.to_string(),
-            envelope: envelope.clone(),
+            envelope: marked(envelope),
             committed_at_ms,
             write_count: super::backend_write_ledger::current_write_count(graph_fname)?,
             source_budget,
@@ -98,7 +111,7 @@ macro_rules! persistence_envelopes {
             let cmd = Cmd::ChangeEnvelopesCommit {
                 payload: Box::new(ChangeEnvelopesPayload {
                     graph: graph_fname.to_string(),
-                    envelopes: envelopes.to_vec(),
+                    envelopes: envelopes.iter().map(super::trait_envelopes::marked).collect(),
                     committed_at_ms,
                     write_count: super::backend_write_ledger::current_write_count(graph_fname)
                         .map_err(|refusal| (0, refusal))?,

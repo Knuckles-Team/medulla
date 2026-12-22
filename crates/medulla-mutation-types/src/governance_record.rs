@@ -2,56 +2,104 @@
 //! (MEDULLA-IDENTITY-R760.8).
 //!
 //! An approval receipt, an order confirmation, a re-authentication, a spent mark, an approval
-//! rule, a rule seed marker and a playbook run are stored as ordinary graph nodes, so every
-//! generic node writer can reach them. A caller that could create or change one would forge
-//! the approval it stands for: a ready receipt, a rule naming a role the caller holds. They
-//! are therefore a closed, typed list. A row belongs to a kind by what it IS: its `type`,
-//! `node_type`, `label` or one of its `labels`, or its node id prefix. Free text never
-//! classifies a row. Only a registered System identity writes one; the commit chokepoint
-//! judges every path against this list.
+//! rule, a rule seed marker, a playbook run, a server registration, a reservation of a wallet
+//! effect and a governance rule are stored as ordinary graph nodes, so every generic node
+//! writer can reach them. A caller that could create or change one would forge the decision it stands for: a ready receipt, a rule
+//! naming a role the caller holds. They are therefore a closed, typed list. A row belongs to
+//! a kind by what it IS: its `type`, `node_type`, `label` or one of its `labels`, or its node
+//! id prefix. Free text never classifies a row. Only a registered System identity writes one;
+//! the commit chokepoint judges every path against this list.
 
 use serde_json::{Map, Value};
+
+use crate::sealed_record::SEALED_RECORD_CLASSES;
 
 /// One governance record kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GovernanceKind {
     /// The row label (`type`, `node_type`, `label` or an entry of `labels`).
     pub label: &'static str,
-    /// The node id prefix every record of the kind carries.
-    pub id_prefix: &'static str,
+    /// The node id prefix every record of the kind carries, when the kind has one. A kind
+    /// without one is recognised by its label alone.
+    pub id_prefix: Option<&'static str>,
 }
 
 /// The governance record kinds. To govern a kind, add it here.
 pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
     GovernanceKind {
         label: "ApprovalReceipt",
-        id_prefix: "approval-receipt:",
+        id_prefix: Some("approval-receipt:"),
     },
     GovernanceKind {
         label: "OrderConfirmation",
-        id_prefix: "order-confirmation:",
+        id_prefix: Some("order-confirmation:"),
     },
     GovernanceKind {
         label: "ApprovalReauth",
-        id_prefix: "approval-reauth:",
+        id_prefix: Some("approval-reauth:"),
     },
     GovernanceKind {
         label: "ApprovalSpend",
-        id_prefix: "approval-spent:",
+        id_prefix: Some("approval-spent:"),
     },
     GovernanceKind {
         label: "ApprovalRuleSeed",
-        id_prefix: "approval-rule-seeded:",
+        id_prefix: Some("approval-rule-seeded:"),
     },
     GovernanceKind {
         label: "ApprovalRule",
-        id_prefix: "approval-rule:",
+        id_prefix: Some("approval-rule:"),
     },
     GovernanceKind {
         label: "PlaybookRun",
-        id_prefix: "playbook-run:",
+        id_prefix: Some("playbook-run:"),
+    },
+    GovernanceKind {
+        label: "FleetServerRegistration",
+        id_prefix: Some("fleet-server:"),
+    },
+    GovernanceKind {
+        label: "FleetServerRegistrationEvent",
+        id_prefix: Some("fleet-server-event:"),
+    },
+    GovernanceKind {
+        label: "WalletEffectReservation",
+        id_prefix: Some("wallet-effect:"),
+    },
+    GovernanceKind {
+        label: "governance_rule",
+        id_prefix: None,
     },
 ];
+
+/// Whether one commit may write governance records.
+///
+/// The engine sets it from the verified identity of the writer and carries it beside the
+/// commit. No request can state it, and a commit that does not carry it is refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RecordWrites {
+    /// The commit writes no governance record.
+    #[default]
+    Refused,
+    /// The System identity, or the owner of a store that has no callers, writes the commit.
+    Admitted,
+}
+
+impl RecordWrites {
+    /// The verdict for a writer that is, or is not, the System identity.
+    pub fn of_system(system: bool) -> Self {
+        if system {
+            Self::Admitted
+        } else {
+            Self::Refused
+        }
+    }
+
+    /// Whether the commit may write governance records.
+    pub fn admitted(self) -> bool {
+        self == Self::Admitted
+    }
+}
 
 /// The kind a node id belongs to, by its prefix.
 ///
@@ -61,8 +109,10 @@ pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
 pub fn governance_kind_of_id(node_id: &str) -> Option<&'static GovernanceKind> {
     let bare = node_id.trim().trim_start_matches('<');
     GOVERNANCE_RECORD_KINDS.iter().find(|kind| {
-        bare.get(..kind.id_prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(kind.id_prefix))
+        kind.id_prefix.is_some_and(|prefix| {
+            bare.get(..prefix.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        })
     })
 }
 
@@ -100,10 +150,45 @@ pub fn governance_kind_of_row(row: &Map<String, Value>) -> Option<&'static Gover
 /// The refusal a governance write gets, naming the kind.
 pub fn governance_refusal(kind: &GovernanceKind, node_id: &str) -> String {
     format!(
-        "POLICY_DENIED: {} record '{node_id}' is written only by the System identity; \
-         a person or an agent changes one through the operation that owns it",
+        "POLICY_DENIED: {} record '{node_id}' is written only by the System identity; a person \
+         or an agent changes one through the operation that owns it",
         kind.label
     )
+}
+
+/// How a refusal of a row rule starts, for the rules that read only the entry and the node rows
+/// of its own transaction: no clock, no setting and no memory of the replica. In this order: a
+/// sealed record (two), an approved entity link, a native-only row (a control lease, a Gap), the
+/// fields the kernel owns on a WorkItem row (three) and a policy-evolution row. A refusal by the
+/// claim marker of a WorkItem is not here: a replica that joined by a snapshot may lack it.
+const ROW_RULE_REFUSALS: [&str; 8] = [
+    "INVALID_ARGUMENT: sealed record row '",
+    "CONFLICT: sealed record row '",
+    "LINK_NOT_APPROVABLE: ",
+    "native record authority required",
+    "native WorkItem authority required for a kernel-owned row field",
+    "native WorkItem authority required for active lease fields",
+    "native WorkItem authority required for protected field '",
+    "POLICY_NATIVE_AUTHORITY_REQUIRED",
+];
+
+/// Whether a replicated apply that failed with `error` refused the entry by a row rule. Every
+/// replica refuses it alike, so the entry is spent without an effect. Any other failure may be
+/// one replica's own (its disk, its key), and going on past it would let the replicas diverge.
+/// Only the start of the text counts, because the names in it are chosen by the writer.
+pub fn is_row_rule_refusal(error: &str) -> bool {
+    let of_a_record = GOVERNANCE_RECORD_KINDS.iter().any(|kind| {
+        error
+            .strip_prefix("POLICY_DENIED: ")
+            .and_then(|rest| rest.strip_prefix(kind.label))
+            .is_some_and(|rest| rest.starts_with(" record '"))
+    });
+    // A sealed class may put its own code before the rule.
+    let of_a_sealed_class = SEALED_RECORD_CLASSES
+        .iter()
+        .filter_map(|class| class.overwrite_code)
+        .any(|code| error.starts_with(&format!("CONFLICT: {code}: sealed record row '")));
+    of_a_record || of_a_sealed_class || ROW_RULE_REFUSALS.iter().any(|rule| error.starts_with(rule))
 }
 
 #[cfg(test)]
@@ -175,5 +260,24 @@ mod tests {
         ))
         .is_none());
         assert!(governance_kind_of_id("notes:approval-rule:1").is_none());
+        let refusal = governance_refusal(&GOVERNANCE_RECORD_KINDS[0], "approval-receipt:x");
+        for refused in [
+            refusal.as_str(),
+            "CONFLICT: sealed record row 'x' is create-only",
+            "CONFLICT: RELEASE_SEALED: sealed record row 'x' is create-only",
+            "native record authority required for a Gap row",
+        ] {
+            assert!(is_row_rule_refusal(refused), "{refused}");
+        }
+        for failed in [
+            "durable commit failed: no space left",
+            "CONFLICT: expected graph version 3",
+            "ACCESS_DENIED: tenant quota",
+            "no space left for 'native record authority required'",
+            "native WorkItem authority required for generic removal",
+            "",
+        ] {
+            assert!(!is_row_rule_refusal(failed), "{failed}");
+        }
     }
 }

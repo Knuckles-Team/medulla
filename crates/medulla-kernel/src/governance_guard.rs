@@ -2,26 +2,26 @@
 //! (MEDULLA-IDENTITY-R760.8).
 //!
 //! The kinds are the closed list of
-//! [`medulla_mutation_types::governance_record`]: approval receipts, order confirmations,
-//! re-authentications, spent marks, approval rules, rule seed markers and playbook runs. A
-//! write is judged by what it writes: the row's label fields and the node id, both before
-//! the write (so a relabel or a property update of a stored record is caught) and after it.
-//! Only a registered System identity writes one, so a person, an agent or a delegated call
-//! through any generic method is refused `POLICY_DENIED` naming the kind. A write that
-//! leaves a stored record exactly as it is stays allowed, so retries are idempotent.
+//! [`medulla_mutation_types::governance_record`]. A write is judged first by the node id and
+//! the label it names, before any stored row is read, so the answer does not tell whether the
+//! record exists. Then it is judged by the label of the stored row, so a relabel, a property
+//! update and a removal of a record are caught as well. Only a registered System identity
+//! writes one: a person, an agent or a delegated call is refused `POLICY_DENIED` naming the
+//! kind.
 //!
-//! This judges one row-level `Method` against the CURRENT stored rows, beside
-//! [`crate::sealed_guard`] and [`crate::authority_guard`], at the commit chokepoint: the
-//! routed row methods and every staged row delta (query, RDF, ingest and graph-import writes
-//! all commit as row operations) pass it with the verified writer.
+//! The rule runs twice. The request boundary and the commit gateway judge early, against the
+//! resident rows, so a refusal comes before any work. The row applier judges again inside the
+//! owner transaction, against the stored rows ([`refuse_generic_row_write`]), and that
+//! judgement decides: every commit of a graph row passes it, whatever way it came in, and a
+//! commit that does not carry [`RecordWrites::Admitted`] writes no record.
 
 use medulla_mutation_types::governance_record::{
-    governance_kind_of_id, governance_kind_of_row, governance_refusal,
+    governance_kind_of_id, governance_kind_of_row, governance_refusal, GovernanceKind, RecordWrites,
 };
 
 use crate::protocol::Method;
 use crate::sealed_guard::{
-    created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
+    check_node_write, decode_row, node_writes, row_limits, NodeWrite, StoredNodeRows,
 };
 
 /// Refuse a generic node write that touches a governance record, unless `system` writes it.
@@ -33,22 +33,64 @@ pub fn refuse_governance_write(
     if system {
         return Ok(());
     }
-    for (write, create_only) in touches(method)? {
-        let stored = rows.stored(write.node_id())?;
-        judge(&write, create_only, stored.as_deref())?;
+    let writes = touches(method)?;
+    let ends = edge_endpoints(method)?;
+    writes.iter().try_for_each(judge_names)?;
+    ends.iter().try_for_each(|id| judge_id(id))?;
+    for write in &writes {
+        // A create that finds a stored row leaves it as it is.
+        if matches!(method, Method::CreateNodeIfAbsent { .. }) {
+            break;
+        }
+        refuse_governance_row(write.node_id(), rows.stored(write.node_id())?.as_deref())?;
     }
-    for endpoint in edge_endpoints(method)? {
-        judge_endpoint(&endpoint, rows)?;
+    for id in &ends {
+        // A stored row that cannot be read is not proof that it is no record: the write fails.
+        refuse_governance_row(id, rows.stored(id)?.as_deref())?;
     }
     Ok(())
+}
+
+/// Judge one generic row write inside the transaction that commits it: the sealed-record rule
+/// and, unless `records` admits them, the governance-record rule, each against the row stored
+/// now. The row applier calls this for every row method, so one read of the stored row serves
+/// both rules. The ends of an edge are judged where the applier reads them.
+pub fn refuse_generic_row_write(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    records: RecordWrites,
+) -> Result<(), String> {
+    for write in node_writes(method)? {
+        let stored = rows.stored(write.node_id())?;
+        check_node_write(stored.as_deref(), &write)?;
+        if !records.admitted() {
+            judge_names(&write)?;
+            refuse_governance_row(write.node_id(), stored.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a write that names a governance record by its node id or by the label it carries,
+/// without reading a stored row.
+pub fn refuse_governance_names(method: &Method) -> Result<(), String> {
+    touches(method)?.iter().try_for_each(judge_names)?;
+    refuse_reserved_ends(method)
+}
+
+/// Refuse to touch the row `node_id` when it is a governance record by its id or by the label
+/// of its `stored` content.
+pub fn refuse_governance_row(node_id: &str, stored: Option<&[u8]>) -> Result<(), String> {
+    judge_id(node_id)?;
+    refuse_kind(stored.and_then(governance_kind_of_blob), node_id)
 }
 
 /// Refuse an edge write that names a governance record by its reserved id. The id alone decides,
 /// so the answer is the same whether or not the graph holds the record.
 pub fn refuse_reserved_ends(method: &Method) -> Result<(), String> {
-    edge_endpoints(method)?.iter().try_for_each(|id| {
-        governance_kind_of_id(id).map_or(Ok(()), |kind| Err(governance_refusal(kind, id)))
-    })
+    edge_endpoints(method)?
+        .iter()
+        .try_for_each(|id| judge_id(id))
 }
 
 /// Refuse `ClearGraph` of a graph that holds a governance record, unless `system` clears it.
@@ -95,12 +137,7 @@ pub fn refuse_governance_removal(node_id: &str, stored: &[u8], system: bool) -> 
     if system {
         return Ok(());
     }
-    let kind = governance_kind_of_id(node_id)
-        .or_else(|| decode_row(stored).as_ref().and_then(governance_kind_of_row));
-    match kind {
-        Some(kind) => Err(governance_refusal(kind, node_id)),
-        None => Ok(()),
-    }
+    refuse_governance_row(node_id, Some(stored))
 }
 
 /// The node ids an edge write names. A node an edge points to is part of what a governance
@@ -117,7 +154,24 @@ fn edge_endpoints(method: &Method) -> Result<Vec<String>, String> {
             source_id,
             target_id,
             ..
+        }
+        | Method::InvalidateEdge {
+            source_id,
+            target_id,
+            ..
         } => vec![source_id.clone(), target_id.clone()],
+        Method::SupersedeEdge {
+            source_id,
+            target_id,
+            prior_source,
+            prior_target,
+            ..
+        } => vec![
+            source_id.clone(),
+            target_id.clone(),
+            prior_source.clone(),
+            prior_target.clone(),
+        ],
         Method::BatchUpdate { operations_msgpack } => {
             use crate::algorithms::BatchOperation;
             crate::algorithms::decode_batch_operations(operations_msgpack)?
@@ -134,22 +188,6 @@ fn edge_endpoints(method: &Method) -> Result<Vec<String>, String> {
         }
         _ => Vec::new(),
     })
-}
-
-fn judge_endpoint(node_id: &str, rows: &dyn StoredNodeRows) -> Result<(), String> {
-    // A stored row that cannot be read is not proof that it is no record: the write fails.
-    let kind = match governance_kind_of_id(node_id) {
-        Some(kind) => Some(kind),
-        None => rows
-            .stored(node_id)?
-            .and_then(|blob| decode_row(&blob))
-            .as_ref()
-            .and_then(governance_kind_of_row),
-    };
-    match kind {
-        Some(kind) => Err(governance_refusal(kind, node_id)),
-        None => Ok(()),
-    }
 }
 
 /// The base snapshot's rows for the ids a staged delta touches.
@@ -208,44 +246,89 @@ pub fn refuse_governance_delta(
     Ok(())
 }
 
-/// Every node write of `method`, each flagged when it can only create.
-fn touches(method: &Method) -> Result<Vec<(NodeWrite<'_>, bool)>, String> {
+/// Refuse a whole staged image that creates, changes or removes a governance record of
+/// `base`, unless `system` commits it. A coordinated update carries the image it planned
+/// instead of the rows it changed.
+pub fn refuse_governance_image(
+    base: &crate::graph::GraphCore,
+    image: &[u8],
+    system: bool,
+) -> Result<(), String> {
+    if system {
+        return Ok(());
+    }
+    let after = crate::graph::GraphCore::new();
+    after.from_msgpack(image)?;
+    let base = base.snapshot();
+    let delta = crate::graph_delta::GraphRowDelta::between(&base, &after.snapshot())?;
+    refuse_governance_delta(&base, delta.operations(), false)
+}
+
+/// Every node write of `method`, with a create-if-absent as the row it would create.
+fn touches(method: &Method) -> Result<Vec<NodeWrite<'_>>, String> {
     if let Method::CreateNodeIfAbsent {
         node_id,
         properties_msgpack,
     } = method
     {
-        let write = NodeWrite::Replace(node_id.into(), properties_msgpack.into());
-        return Ok(vec![(write, true)]);
+        return Ok(vec![NodeWrite::Replace(
+            node_id.into(),
+            properties_msgpack.into(),
+        )]);
     }
-    Ok(node_writes(method)?
-        .into_iter()
-        .map(|write| (write, false))
-        .collect())
+    node_writes(method)
 }
 
-fn judge(write: &NodeWrite<'_>, create_only: bool, stored: Option<&[u8]>) -> Result<(), String> {
-    if stored.is_some() && create_only {
-        return Ok(());
+fn judge_id(node_id: &str) -> Result<(), String> {
+    refuse_kind(governance_kind_of_id(node_id), node_id)
+}
+
+/// Judge a write by the id and the label it names, and by nothing else.
+fn judge_names(write: &NodeWrite<'_>) -> Result<(), String> {
+    judge_id(write.node_id())?;
+    refuse_kind(
+        write.incoming().and_then(governance_kind_of_blob),
+        write.node_id(),
+    )
+}
+
+fn refuse_kind(kind: Option<&GovernanceKind>, node_id: &str) -> Result<(), String> {
+    match kind {
+        Some(kind) => Err(governance_refusal(kind, node_id)),
+        None => Ok(()),
     }
-    if stored.is_none() && matches!(write, NodeWrite::Remove(_)) {
-        return Ok(());
-    }
-    let current = stored.and_then(decode_row);
-    let after = match stored {
-        Some(stored) => row_after(stored, current.clone(), write),
-        None => created_row(write),
+}
+
+/// The fields a row is labelled by. Only they are decoded: every generic write pays this.
+#[derive(serde::Deserialize)]
+struct RowLabels {
+    #[serde(rename = "type", default)]
+    class: Option<serde_json::Value>,
+    #[serde(default)]
+    node_type: Option<serde_json::Value>,
+    #[serde(default)]
+    label: Option<serde_json::Value>,
+    #[serde(default)]
+    labels: Option<serde_json::Value>,
+}
+
+/// The governance kind an encoded row is labelled with. A row the small decoder does not read
+/// is decoded whole.
+fn governance_kind_of_blob(blob: &[u8]) -> Option<&'static GovernanceKind> {
+    let Ok(row) = medulla_types::msgpack::decode_bounded::<RowLabels>(blob, row_limits()) else {
+        return decode_row(blob).as_ref().and_then(governance_kind_of_row);
     };
-    let kind = governance_kind_of_id(write.node_id())
-        .or_else(|| current.as_ref().and_then(governance_kind_of_row))
-        .or_else(|| after.as_ref().and_then(governance_kind_of_row));
-    let Some(kind) = kind else {
-        return Ok(());
-    };
-    if stored.is_some() && current.is_some() && after == current {
-        return Ok(());
-    }
-    Err(governance_refusal(kind, write.node_id()))
+    let fields = [
+        ("type", row.class),
+        ("node_type", row.node_type),
+        ("label", row.label),
+        ("labels", row.labels),
+    ];
+    let labels: serde_json::Map<String, serde_json::Value> = fields
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.to_string(), value?)))
+        .collect();
+    governance_kind_of_row(&labels)
 }
 
 #[cfg(test)]

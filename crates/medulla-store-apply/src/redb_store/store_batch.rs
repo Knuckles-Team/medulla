@@ -309,7 +309,8 @@ fn apply_crossmodal_graph_rows(
         )?;
     }
     for method in rows.methods {
-        apply_method_rows(graph_fname, method, &mut tables, crypto)?;
+        let records = write.record_writes(graph_fname);
+        apply_method_rows(graph_fname, method, &mut tables, crypto, records)?;
     }
     drop(resource_tables);
     drop(tables);

@@ -169,6 +169,7 @@ fn fenced_modality_txn(
         }],
         placement_epoch: 0,
         fencing_token: None,
+        admits_records: Some(false),
     };
     CrossShardTxn {
         owners: Vec::new(),

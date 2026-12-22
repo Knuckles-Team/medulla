@@ -1,4 +1,5 @@
 use super::*;
+use medulla_mutation_types::governance_record::GOVERNANCE_RECORD_KINDS;
 
 fn msgpack(value: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&value).unwrap()
@@ -51,7 +52,7 @@ fn refused(method: &Method, kind: &str) {
 // spec: MEDULLA-IDENTITY-R760.8
 #[test]
 fn a_create_of_each_governance_kind_is_refused_by_label_and_by_id() {
-    for (label, id) in [
+    let kinds = [
         ("ApprovalReceipt", "approval-receipt:t:x"),
         ("OrderConfirmation", "order-confirmation:t:x"),
         ("ApprovalReauth", "approval-reauth:t:x"),
@@ -59,13 +60,27 @@ fn a_create_of_each_governance_kind_is_refused_by_label_and_by_id() {
         ("ApprovalRuleSeed", "approval-rule-seeded:t:x"),
         ("ApprovalRule", "approval-rule:default:t:x"),
         ("PlaybookRun", "playbook-run:t:p:r"),
-    ] {
+        ("FleetServerRegistration", "fleet-server:t:x"),
+        ("FleetServerRegistrationEvent", "fleet-server-event:t:x"),
+        ("WalletEffectReservation", "wallet-effect:t:x"),
+        // This kind has no reserved id; its label alone names it.
+        ("governance_rule", ""),
+    ];
+    // Every kind of the list is tried, one added later as well.
+    assert!(kinds
+        .iter()
+        .map(|(label, _)| *label)
+        .eq(GOVERNANCE_RECORD_KINDS.iter().map(|kind| kind.label)));
+    for (label, id) in kinds {
         // By label on an innocent id, and by id under an innocent label.
         refused(&add("innocent", serde_json::json!({"type": label})), label);
         refused(
             &add("innocent", serde_json::json!({"labels": ["x", label]})),
             label,
         );
+        if id.is_empty() {
+            continue;
+        }
         refused(&add(id, serde_json::json!({"type": "Note"})), label);
         let create = Method::CreateNodeIfAbsent {
             node_id: id.into(),
@@ -135,32 +150,199 @@ fn a_batch_cannot_carry_a_governance_record() {
 
 // spec: MEDULLA-IDENTITY-R760.8
 #[test]
-fn ordinary_rows_text_and_identical_rewrites_are_allowed() {
+fn ordinary_rows_and_free_text_are_allowed() {
     let rows = stored();
     for method in [
         add(
             "note-2",
             serde_json::json!({"type": "Note", "text": "ApprovalRule approval-receipt:"}),
         ),
-        add(
-            "approval-receipt:t:a1",
-            serde_json::json!({"type": "ApprovalReceipt", "status": "issued"}),
-        ),
-        Method::CreateNodeIfAbsent {
-            node_id: "approval-receipt:t:a1".into(),
-            properties_msgpack: msgpack(
-                serde_json::json!({"type": "ApprovalReceipt", "status": "ready"}),
-            ),
-        },
-        Method::RemoveNode {
-            node_id: "approval-rule:default:t:gone".into(),
-        },
         Method::RemoveNode {
             node_id: "note-1".into(),
         },
     ] {
         refuse_governance_write(&method, &rows, false).unwrap();
     }
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn a_reserved_name_is_refused_whether_or_not_the_record_exists() {
+    for id in ["approval-receipt:t:a1", "approval-receipt:t:gone"] {
+        refused(
+            &add(
+                id,
+                serde_json::json!({"type": "ApprovalReceipt", "status": "issued"}),
+            ),
+            "ApprovalReceipt",
+        );
+        refused(
+            &Method::RemoveNode { node_id: id.into() },
+            "ApprovalReceipt",
+        );
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn the_applier_judges_the_rows_of_a_commit_unless_it_is_admitted() {
+    for method in [
+        add("new", serde_json::json!({"type": "ApprovalRule"})),
+        add(
+            "approval-rule:default:t:x",
+            serde_json::json!({"type": "Note"}),
+        ),
+        add("rule-1", serde_json::json!({"type": "Note"})),
+        Method::RemoveNode {
+            node_id: "rule-1".into(),
+        },
+    ] {
+        let error =
+            refuse_generic_row_write(&method, &stored(), RecordWrites::default()).unwrap_err();
+        assert!(error.starts_with("POLICY_DENIED"), "{error}");
+        refuse_generic_row_write(&method, &stored(), RecordWrites::Admitted).unwrap();
+    }
+    let note = add("note-1", serde_json::json!({"type": "Note", "text": "new"}));
+    refuse_generic_row_write(&note, &stored(), RecordWrites::Refused).unwrap();
+}
+
+/// What decides, carries or states that a commit may write governance records, and the one
+/// call that makes a consensus log entry.
+const RECORD_WRITER_NAMES: &[&str] = &[
+    "RecordWrites::of_system(",
+    "RecordWrites::Admitted",
+    "with_record_writes(",
+    "as_record_writer(",
+    "with_admitted_records(",
+    "raft.client_write(",
+];
+
+/// Every place outside tests that decides or carries what a commit may write.
+const RECORD_WRITERS: &[(&str, &str, usize)] = &[
+    // The decision, by the one question `writer_is_system`: a request, and a commit that did
+    // not come through one.
+    (
+        "medulla-server-router/src/dispatch/request_boundary.rs",
+        "RecordWrites::of_system(",
+        1,
+    ),
+    (
+        "medulla-server-router/src/dispatch/request_boundary.rs",
+        "with_record_writes(",
+        1,
+    ),
+    (
+        "medulla-server-mutation/src/mutation/row_write_guard.rs",
+        "RecordWrites::of_system(",
+        1,
+    ),
+    (
+        "medulla-server-mutation/src/mutation/commit_replay.rs",
+        "as_record_writer(",
+        1,
+    ),
+    (
+        "medulla-server-mutation/src/mutation_batch/commit/internal.rs",
+        "RecordWrites::of_system(",
+        2,
+    ),
+    // The object log and the consensus log, where a committed entry is applied again. The
+    // uses in the context of an entry are its accessors and their test.
+    (
+        "medulla-persistence/src/object_store_backend/mod.rs",
+        "RecordWrites::Admitted",
+        2,
+    ),
+    (
+        "medulla-persistence/src/object_store_backend/mod.rs",
+        "with_record_writes(",
+        1,
+    ),
+    ("medulla-raft/src/raft/mod.rs", "raft.client_write(", 1),
+    (
+        "medulla-raft/src/raft/store/apply.rs",
+        "with_record_writes(",
+        1,
+    ),
+    (
+        "medulla-raft-xshard/src/cross_shard_txn/mod.rs",
+        "with_admitted_records(",
+        1,
+    ),
+    (
+        "medulla-server-api-knob-config/src/lib.rs",
+        "RecordWrites::of_system(",
+        1,
+    ),
+    (
+        "medulla-server-api-knob-config/src/lib.rs",
+        "with_admitted_records(",
+        2,
+    ),
+    // Maintenance has no caller, and the shard hands on the mark of its batch.
+    (
+        "medulla-protocol-types/src/mutation_batch/model/envelope.rs",
+        "RecordWrites::Admitted",
+        1,
+    ),
+    (
+        "medulla-store/src/redb_store/shard.rs",
+        "RecordWrites::of_system(",
+        1,
+    ),
+];
+
+fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if !name.contains("tests") && name != "target" {
+                sources(&path, found);
+            }
+        } else if name.ends_with(".rs") && !name.contains("tests") {
+            found.push(path);
+        }
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[test]
+fn no_other_place_decides_what_a_commit_may_write() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+    let mut files = Vec::new();
+    sources(crates, &mut files);
+    sources(&crates.parent().unwrap().join("src"), &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        let relative = file.strip_prefix(crates).unwrap_or(file);
+        let relative = relative.to_string_lossy().into_owned();
+        // The type itself is not a use of it.
+        if relative == "medulla-mutation-types/src/governance_record.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(file).unwrap();
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(str::split_whitespace)
+            .collect();
+        for needle in RECORD_WRITER_NAMES {
+            let uses = code.matches(needle).count();
+            if uses > 0 {
+                found.push((relative.clone(), *needle, uses));
+            }
+        }
+    }
+    let mut expected: Vec<_> = RECORD_WRITERS
+        .iter()
+        .map(|(file, needle, uses)| (file.to_string(), *needle, *uses))
+        .collect();
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
 }
 
 fn props(value: serde_json::Value) -> Vec<u8> {

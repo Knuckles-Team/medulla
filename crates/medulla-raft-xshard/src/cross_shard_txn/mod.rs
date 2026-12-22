@@ -299,6 +299,10 @@ pub struct GraphSlice {
     /// `placement_epoch`. `None` when `placement_epoch == 0`.
     #[serde(default)]
     pub fencing_token: Option<GroupId>,
+    /// Whether the coordinator admitted governance records in this slice
+    /// (MEDULLA-IDENTITY-R760.8); `None` in a slice an older coordinator prepared.
+    #[serde(default)]
+    pub admits_records: Option<bool>,
 }
 
 impl GraphSlice {
@@ -324,6 +328,10 @@ impl GraphSlice {
                         &format!("{txn_id}:{ordinal}"),
                         0,
                         0,
+                    )
+                    .with_admitted_records(
+                        // A slice an older coordinator prepared is applied as it was decided.
+                        self.admits_records.unwrap_or(true),
                     ),
                     command: medulla_raft_command::command::ReplicatedMutation::graph(
                         m.clone(),
@@ -729,7 +737,7 @@ impl CrossShardCoordinator {
             })?;
             for slice in slices {
                 for req in slice.to_requests(txn_id, &server_secret)? {
-                    group.client_write(req).await?;
+                    group.client_write(req).await?.into_effect()?;
                 }
             }
             redb.xshard_prepare_clear(txn_id, *gid).await?;
@@ -1221,7 +1229,7 @@ impl CrossShardCoordinator {
             })?;
             for slice in slices {
                 for req in slice.to_requests(txn_id, &server_secret)? {
-                    group.client_write(req).await?;
+                    group.client_write(req).await?.into_effect()?;
                 }
             }
         }
@@ -2227,6 +2235,7 @@ mod calvin_tests {
             ],
             placement_epoch: 0,
             fencing_token: None,
+            admits_records: Some(false),
         };
         let first = slice.to_requests("opaque-transaction", "test-key").unwrap();
         let retry = slice.to_requests("opaque-transaction", "test-key").unwrap();

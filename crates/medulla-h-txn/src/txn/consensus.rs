@@ -698,8 +698,10 @@ pub async fn apply_consensus_participant_commit(
             .with_attempt_nonce(authority.attempt_nonce)
             // The rows are stamped above; only the hashed principal is known here.
             .with_row_owner(medulla_server_mutation::mutation_batch::RowOwner::Stamped)
-            // Judged by the coordinator's `commit_recoverable_slices`, which proposed it.
-            .with_governance_writer(true),
+            // MEDULLA-IDENTITY-R760.8: what the leader admitted when it proposed the entry.
+            .with_governance_writer(
+                medulla_kernel::kernel::dispatch_support::record_writes().admitted(),
+            ),
         )
         .await?;
         true

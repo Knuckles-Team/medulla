@@ -426,12 +426,20 @@ pub(super) fn compile_batch_and_encode_result(
     ),
     Box<Response>,
 > {
-    let batch = match medulla_server_api::batch_compile::compile_methods_with_source_dirty(
-        compile,
-        methods,
-        Vec::new(),
-        source_dirty,
-    ) {
+    // MEDULLA-IDENTITY-R760.8: the row applier refuses a governance record in a commit that does
+    // not carry this verdict on its writer.
+    let compiled = medulla_kernel::kernel::dispatch_support::as_record_writer(
+        super::row_write_guard::record_writes(ctx),
+        || {
+            medulla_server_api::batch_compile::compile_methods_with_source_dirty(
+                compile,
+                methods,
+                Vec::new(),
+                source_dirty,
+            )
+        },
+    );
+    let batch = match compiled {
         Ok(batch) => batch,
         Err(error) => {
             return Err(Box::new(Response::err(

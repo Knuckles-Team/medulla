@@ -17,6 +17,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+#[cfg(feature = "redb")]
+use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_server_api::api::persistence::PersistenceBackend as _;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
@@ -463,7 +465,12 @@ impl ObjectStoreBackend {
                 if local >= target {
                     continue;
                 }
-                self.replay_entry(redb, &graph_fname, entry).await?;
+                // The entry was judged when it was first committed; its copy is applied as it is.
+                medulla_kernel::kernel::dispatch_support::with_record_writes(
+                    RecordWrites::Admitted,
+                    self.replay_entry(redb, &graph_fname, entry),
+                )
+                .await?;
                 local = local_version(&graph_fname)?;
                 if local != target {
                     return Err(format!(
@@ -504,7 +511,8 @@ impl ObjectStoreBackend {
         };
         use medulla_store::redb_store::commit_publish::CommitMaterial;
 
-        let record = &entry.record;
+        let mut record = entry.record.clone();
+        record.batch.mark_record_writes(RecordWrites::Admitted);
         match &entry.material {
             CommitMaterial::Compact => {
                 redb.commit_mutation_batch(

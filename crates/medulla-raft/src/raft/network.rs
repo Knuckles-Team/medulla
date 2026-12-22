@@ -1221,16 +1221,7 @@ pub(crate) async fn dispatch_group(
                 GroupRpcReply::TransferLeader(reply)
             }
             GroupRpc::ClientWrite(_, req) => {
-                let req = *req;
-                let reply = match req.validate() {
-                    Ok(()) => raft
-                        .client_write(req)
-                        .await
-                        .map(|response| response.data)
-                        .map_err(|error| error.to_string()),
-                    Err(error) => Err(error),
-                };
-                GroupRpcReply::ClientWrite(Box::new(reply))
+                GroupRpcReply::ClientWrite(Box::new(super::propose(&raft, *req).await))
             }
             GroupRpc::ReadBarrier(_) => {
                 GroupRpcReply::ReadBarrier(super::xread::linearizable_barrier(&raft).await)

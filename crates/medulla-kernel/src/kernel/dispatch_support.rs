@@ -1,5 +1,7 @@
 //! Helpers moved down from the server dispatch layer to their kernel users.
 
+use medulla_mutation_types::governance_record::RecordWrites;
+
 /// The replicated-apply scope carried by every committed native command.
 #[cfg(feature = "raft")]
 #[derive(Clone, Copy)]
@@ -18,6 +20,36 @@ pub struct ReplicatedApplyScope {
 tokio::task_local! {
     /// The replicated-apply scope of the command currently being applied.
     pub static REPLICATED_APPLY: ReplicatedApplyScope;
+}
+
+tokio::task_local! {
+    /// Whether the writer of the request being served may write governance records.
+    static RECORD_WRITES: RecordWrites;
+}
+
+/// Serve `future` for a writer that may, or may not, write governance records
+/// (MEDULLA-IDENTITY-R760.8). The dispatcher sets it once from the verified identity of the
+/// request, and the replicated apply sets it from the entry the leader judged.
+pub async fn with_record_writes<F: std::future::Future>(
+    records: RecordWrites,
+    future: F,
+) -> F::Output {
+    RECORD_WRITES.scope(records, future).await
+}
+
+/// Run `work` (the compile of one commit) for a writer that may, or may not, write governance
+/// records: the commit gateway knows the writer of the row it commits, also where no request
+/// scope is visible.
+pub fn as_record_writer<T>(records: RecordWrites, work: impl FnOnce() -> T) -> T {
+    RECORD_WRITES.sync_scope(records, work)
+}
+
+/// Whether the writer now served may write governance records. Outside a scope nothing is known
+/// about the writer, so it may not.
+pub fn record_writes() -> RecordWrites {
+    RECORD_WRITES
+        .try_with(|records| *records)
+        .unwrap_or_default()
 }
 
 #[cfg(any(test, feature = "test-support"))]

@@ -109,6 +109,7 @@ mod tests {
             methods: vec![],
             placement_epoch: 0,
             fencing_token: None,
+            admits_records: Some(false),
         }]
     }
 

@@ -61,6 +61,15 @@ impl NodeWrite<'_> {
             Self::Upsert(id, _) => id,
         }
     }
+
+    /// The properties the write carries; `None` for a removal.
+    pub(crate) fn incoming(&self) -> Option<&[u8]> {
+        match self {
+            Self::Replace(_, properties) | Self::Merge(_, properties) => Some(properties),
+            Self::Upsert(_, properties) => Some(properties),
+            Self::Remove(_) => None,
+        }
+    }
 }
 
 /// Refuse a generic node write that would change, remove or forge a sealed record
@@ -172,7 +181,7 @@ fn row_class(blob: &[u8]) -> Option<&'static SealedClass> {
     row.class?.as_str().and_then(sealed_class)
 }
 
-fn row_limits() -> medulla_types::msgpack::MsgpackLimits {
+pub(crate) fn row_limits() -> medulla_types::msgpack::MsgpackLimits {
     medulla_types::msgpack::MsgpackLimits::new(
         medulla_types::msgpack::MAX_PROPERTY_BYTES,
         medulla_types::msgpack::MAX_PROPERTY_ITEMS,
@@ -185,7 +194,7 @@ pub(crate) fn decode_row(blob: &[u8]) -> Option<NodeMap> {
 }
 
 /// Judge one write against the stored row.
-fn check_node_write(stored: Option<&[u8]>, write: &NodeWrite<'_>) -> Result<(), String> {
+pub(crate) fn check_node_write(stored: Option<&[u8]>, write: &NodeWrite<'_>) -> Result<(), String> {
     match stored.filter(|blob| row_class(blob).is_some()) {
         Some(sealed) => check_overwrite(sealed, write),
         None => check_creation(write),
@@ -194,12 +203,7 @@ fn check_node_write(stored: Option<&[u8]>, write: &NodeWrite<'_>) -> Result<(), 
 
 /// A write onto an ordinary or absent row may not create a native-only sealed row.
 fn check_creation(write: &NodeWrite<'_>) -> Result<(), String> {
-    let incoming: &[u8] = match write {
-        NodeWrite::Replace(_, properties) | NodeWrite::Merge(_, properties) => properties,
-        NodeWrite::Upsert(_, properties) => properties,
-        NodeWrite::Remove(_) => return Ok(()),
-    };
-    match row_class(incoming) {
+    match write.incoming().and_then(row_class) {
         Some(class) if !class.generic_create => Err(format!(
             "INVALID_ARGUMENT: sealed record row '{}' of class {} is written only by its owning op",
             write.node_id(),
@@ -228,13 +232,7 @@ fn check_overwrite(stored: &[u8], write: &NodeWrite<'_>) -> Result<(), String> {
 
 /// The row a write onto an absent node would create; `None` for a removal.
 pub(crate) fn created_row(write: &NodeWrite<'_>) -> Option<NodeMap> {
-    match write {
-        NodeWrite::Replace(_, properties) | NodeWrite::Merge(_, properties) => {
-            decode_row(properties)
-        }
-        NodeWrite::Upsert(_, properties) => decode_row(properties),
-        NodeWrite::Remove(_) => None,
-    }
+    write.incoming().and_then(decode_row)
 }
 
 /// The row a write would leave behind; `None` for a removal or an undecodable write.

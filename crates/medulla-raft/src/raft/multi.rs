@@ -239,14 +239,7 @@ impl RoutedRaftHandle {
 impl Group {
     /// Route a durable mutation through THIS group's consensus (leader `client_write`).
     pub async fn client_write(&self, req: RaftRequest) -> Result<RaftResponse, String> {
-        req.validate()?;
-        match self.raft.client_write(req).await {
-            Ok(resp) => {
-                resp.data.validate()?;
-                Ok(resp.data)
-            }
-            Err(e) => Err(format!("raft client_write: {e}")),
-        }
+        super::propose(&self.raft, req).await
     }
 
     pub async fn current_leader(&self) -> Option<NodeId> {
