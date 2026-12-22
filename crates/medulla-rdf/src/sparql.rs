@@ -28,6 +28,7 @@
 //! limitation.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
 use spargebra::algebra::{
@@ -40,6 +41,7 @@ use spargebra::{Query, SparqlParser};
 use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 mod dataset_names;
+mod merged_node;
 pub use dataset_names::{query_graph_names, QueryGraphNames};
 mod graph_result;
 mod term;
@@ -358,22 +360,40 @@ impl<'a> Dataset<'a> {
 
 /// RDF-merge a set of graph views into ONE owned view (CONCEPT:MEDULLA-KG.ontology.from-from-named), used to build
 /// the `FROM`-scoped default graph: node-property and edge-property maps are unioned
-/// (node ids are unique per graph so the first cell wins; edge blob-lists concatenate).
+/// as sets (MEDULLA-FEDERATED-QUERY-R752.3): a relation that an earlier view brings is not taken
+/// from a later one, and a node states the values of every view, each once.
 /// Only the SPARQL-scanned maps are populated — the topology (`graph`/`node_map`) is not
 /// needed by the pattern matcher, which reads `node_properties`/`edge_properties` only.
 pub fn merge_views<'v>(views: impl Iterator<Item = &'v GraphView>) -> GraphView {
+    use std::collections::hash_map::Entry;
     let mut out = GraphView::default();
     for v in views {
         for (k, cell) in &v.node_properties {
-            out.node_properties
-                .entry(k.clone())
-                .or_insert_with(|| cell.clone());
+            match out.node_properties.entry(k.clone()) {
+                Entry::Vacant(slot) => {
+                    slot.insert(cell.clone());
+                }
+                Entry::Occupied(mut slot) => {
+                    if let Some(node) = merged_node::merged_node(slot.get(), cell) {
+                        slot.insert(Arc::new(node));
+                    }
+                }
+            }
         }
         for (k, blobs) in &v.edge_properties {
-            out.edge_properties
-                .entry(k.clone())
-                .or_default()
-                .extend(blobs.iter().cloned());
+            match out.edge_properties.entry(k.clone()) {
+                Entry::Vacant(slot) => {
+                    slot.insert(blobs.clone());
+                }
+                Entry::Occupied(mut slot) => {
+                    let name =
+                        |blob: &Vec<u8>| medulla_types::msgpack::decode_edge_relationship(blob);
+                    let held: Vec<Option<String>> =
+                        slot.get().iter().map(|blob| name(blob)).collect();
+                    let new = blobs.iter().filter(|blob| !held.contains(&name(blob)));
+                    slot.get_mut().extend(new.cloned());
+                }
+            }
         }
         // BUG A3 (2026-08-12): each source view's TBox membership (derived at
         // ITS OWN snapshot time, `GraphCore::schema_refs`) must survive the
