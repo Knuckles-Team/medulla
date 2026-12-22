@@ -13,6 +13,7 @@ async fn reconcile_existing_graph_create(
     attempt: medulla_server_mutation::mutation::LifecycleAttempt<'_>,
     graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     created_result: ResultPayload,
+    unreadable: bool,
 ) -> Response {
     let req_id = attempt.request_id;
     let graph_name = attempt.graph;
@@ -27,6 +28,10 @@ async fn reconcile_existing_graph_create(
     .await
     {
         Ok(true) => Response::ok(req_id, created_result),
+        Ok(false) if unreadable => Response::err(
+            req_id,
+            medulla_server_api::state::unreadable_graph(graph_name),
+        ),
         Ok(false) => Response::err(
             req_id,
             format!("INVALID_ARGUMENT: Graph '{graph_name}' already exists"),
@@ -250,9 +255,13 @@ async fn create_declared_graph(
     // registry publishes this incarnation.
     let _mutation_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
-    let (backend, already_exists) = {
+    let (backend, already_exists, unreadable) = {
         let s = timed_read(state).await;
-        (s.persistence.clone(), s.registry.exists(&graph_name))
+        (
+            s.persistence.clone(),
+            s.registry.exists(&graph_name),
+            s.registry.unreadable(&graph_name).is_some(),
+        )
     };
     let Some(backend) = backend else {
         return Response::err(
@@ -281,6 +290,7 @@ async fn create_declared_graph(
             },
             graph_type,
             created_result,
+            unreadable,
         )
         .await;
     }

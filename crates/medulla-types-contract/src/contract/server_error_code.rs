@@ -27,6 +27,8 @@ closed_error_codes! {
         ArchiveMissing => "ARCHIVE_MISSING",
         /// A read met a graph whose durable material is only partly in memory (MEDULLA-OBSERVE-R001.1).
         PartialMaterialization => "PARTIAL_MATERIALIZATION",
+        /// The stored rows of a graph could not be loaded (MEDULLA-DURABLE-KERNEL-R862.14).
+        GraphUnreadable => "GRAPH_UNREADABLE",
         /// MEDULLA-INCREMENTAL-VIEWS-R016.1: a fenced recompute whose expected source graph
         /// version no longer matches the durable projection watermark (or the authoritative
         /// graph version); a late recompute is refused rather than overwriting a newer

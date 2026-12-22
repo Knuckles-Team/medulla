@@ -11279,6 +11279,7 @@ name = "medulla-server-graph-request-boundary"
 version = "0.1.0"
 dependencies = [
  "medulla-compute-assemble",
+ "medulla-core",
  "medulla-graph-core",
  "medulla-ingestion-types",
  "medulla-isolation",

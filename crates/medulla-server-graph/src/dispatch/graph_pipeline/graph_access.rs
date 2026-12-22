@@ -227,10 +227,9 @@ pub fn check_graph_op_access(
         state_machine_authorized,
     )?;
     let Some(entry) = s.registry.get(graph_name) else {
-        return Err(Box::new(Response::err(
-            req_id,
-            format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"),
-        )));
+        let refusal = unreadable_graph_refusal(s, &op, state_machine_authorized)
+            .unwrap_or_else(|| format!("INVALID_ARGUMENT: Graph '{graph_name}' not found"));
+        return Err(Box::new(Response::err(req_id, refusal)));
     };
     check_materialization_valid(&s.registry, req_id, graph_name)?;
     let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
@@ -259,6 +258,31 @@ pub fn check_graph_op_access(
         #[cfg(feature = "redb")]
         incarnation_id: entry.incarnation_id.clone(),
     })
+}
+
+/// The answer for a graph that is not resident because its stored rows could not be loaded: the
+/// access refusal for a caller without access, else `GRAPH_UNREADABLE`. `None` for a graph that
+/// does not exist.
+fn unreadable_graph_refusal(
+    s: &ServerState,
+    op: &GraphOpAccess<'_>,
+    state_machine_authorized: bool,
+) -> Option<String> {
+    let record = s.registry.unreadable(op.graph_name)?;
+    if !state_machine_authorized {
+        if let Err(denied) = check_graph_access(
+            &s.isolation,
+            op.caller,
+            op.graph_name,
+            record.graph_type,
+            record.owner.as_deref(),
+            record.importing.as_deref(),
+            op.access,
+        ) {
+            return Some(denied);
+        }
+    }
+    Some(medulla_server_api::state::unreadable_graph(op.graph_name))
 }
 
 /// MultiRaft is the sole clustered authority: a replicated apply proposes

@@ -233,6 +233,12 @@ pub trait GraphMaterializer: Send + Sync {
     /// genuinely fresh graph, or a backend with no lazy-materialize support).
     fn materialize(&self, graph_name: &str) -> Option<GraphMaterial>;
 
+    /// Whether the last fetch for `graph_name` failed although durable rows may exist. `None` of a
+    /// fetch says only that there is no material; this tells a failure from an absent graph.
+    fn load_failed(&self, _graph_name: &str) -> bool {
+        false
+    }
+
     /// Fetch ONE bounded page of `graph_name`'s durable material (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open,
     /// DIST-P2-5) — the working-subset counterpart of [`materialize`](Self::materialize)
     /// consumed by [`GraphRegistry::open_lazy_paged`]/[`GraphRegistry::page_in`].
@@ -1454,6 +1460,14 @@ impl GraphRegistry {
     /// first (see `dispatch_graph_op`).
     pub fn get(&self, name: &str) -> Option<&GraphEntry> {
         self.graphs.get(name)
+    }
+
+    /// The catalog row of a graph that is not resident because its stored rows could not be loaded.
+    pub fn unreadable(&self, name: &str) -> Option<CatalogRecord> {
+        if self.is_resident(name) || !self.materializer.as_ref()?.load_failed(name) {
+            return None;
+        }
+        self.catalog_record(name)
     }
 
     /// Set or clear the import that is still writing `name` (MEDULLA-DURABLE-KERNEL-R877.3), on the
