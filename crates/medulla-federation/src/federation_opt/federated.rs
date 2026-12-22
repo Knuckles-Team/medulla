@@ -75,6 +75,13 @@ impl ForeignExecutor for FederatedExec<'_> {
         }
     }
 
+    fn claim_filters(&self, ops: Vec<Op>) -> Vec<Op> {
+        match self.session {
+            Some(session) => super::filter::claim(ops, self.registry, session),
+            None => ops,
+        }
+    }
+
     fn foreign_scan(
         &self,
         op: &Op,
@@ -130,7 +137,7 @@ impl ForeignExecutor for FederatedExec<'_> {
                 }?;
                 let label = remote.label();
                 let kept = super::plan_evolution::kept_plan(
-                    scope.owner_salt(),
+                    scope.plan_owner(),
                     &super::plan_evolution::shape_digest_of(&label),
                 )?;
                 Some(KeptPlanReport {
@@ -166,7 +173,7 @@ impl ForeignExecutor for FederatedExec<'_> {
                 _ => None,
             }?;
             super::plan_evolution::baseline_plan_of(
-                scope.owner_salt(),
+                scope.plan_owner(),
                 &super::plan_evolution::shape_digest_of(&remote.label()),
             )
         })
@@ -190,8 +197,13 @@ impl ForeignExecutor for FederatedExec<'_> {
                 };
                 ForeignFragmentReport {
                     label: format!(
-                        "REMOTE {source} strategy={:?} keys={} limit={:?} requests={} fetched={} kept={} estimate={estimate} mode={}{}",
+                        "REMOTE {source} strategy={:?} keys={} limit={:?}{} requests={} fetched={} kept={} estimate={estimate} mode={}{}",
                         fragment.strategy, fragment.keys_pushed, fragment.limit_pushed,
+                        if fragment.filter_pushed.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" filter={}", fragment.filter_pushed.join(","))
+                        },
                         fragment.requests, fragment.rows_fetched, fragment.rows_kept,
                         medulla_federation_engine::federation_opt::trace::mode_word(fragment.mode),
                         // MEDULLA-FEDERATED-QUERY-R091.3: the digest of a kept plan that

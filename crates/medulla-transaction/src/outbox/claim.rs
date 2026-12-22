@@ -36,6 +36,7 @@ use medulla_storage::{
     ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedTableMut,
 };
 
+mod idle;
 mod maintenance;
 mod state;
 mod support;
@@ -54,6 +55,10 @@ use support::mark_resolved_if_prefix_intact;
 /// Selection and lease installation share one transaction, so queue pressure
 /// can delay a claim but can never lose one, and two workers of one consumer
 /// can never both hold the same row: the second sees the first's lease.
+///
+/// A poll that finds nothing writes nothing: a snapshot first proves whether
+/// there is work, so an idle engine opens no write transaction for its
+/// projections.
 pub(crate) fn claim<D: OwnerDomain>(
     authority: &MutationOwnerAuthority,
     owner: &OwnedStoreHandle<D>,
@@ -62,6 +67,18 @@ pub(crate) fn claim<D: OwnerDomain>(
 ) -> Result<OutboxClaimOutcome, String> {
     validate_consumer(consumer)?;
     let tenant = owner.identity().tenant().as_str().to_string();
+    if budget.remaining() > 0 {
+        // A snapshot that cannot be read proves nothing; the admitted claim
+        // below reads the same rows and gives the one refusal.
+        let idle = authority
+            .read_scope(owner)
+            .and_then(|read| idle::nothing_to_claim(&read, consumer, budget.now_ms()))
+            .unwrap_or(false);
+        if idle {
+            budget.record(&tenant, 0);
+            return Ok(OutboxClaimOutcome::claimed(Vec::new(), false, Vec::new()));
+        }
+    }
     let write = AdmittedMutation::open(authority, owner)?;
     match claim_in(&write, owner.identity(), consumer, budget) {
         Ok(outcome) => {

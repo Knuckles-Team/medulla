@@ -55,9 +55,28 @@ def test_a_claim_shown_as_a_proof_is_refused() -> None:
 
 def test_a_tampered_record_digest_is_refused() -> None:
     record = copy.deepcopy(_case("research")["record"])
-    record["created_at_ms"] += 1
-    with pytest.raises(decision.DecisionVerificationError):
+    digest = record["record_digest"]
+    record["record_digest"] = digest[:-1] + ("0" if digest[-1] != "0" else "1")
+    with pytest.raises(
+        decision.DecisionVerificationError, match="record_digest does not re-check"
+    ):
         decision.verify_record(record)
+
+
+def test_a_changed_component_under_an_untouched_digest_is_refused() -> None:
+    record = copy.deepcopy(_case("research")["record"])
+    chosen = record["outcome"]["slots"][0]["component"]
+    chosen["component_id"] = f"{chosen['component_id']}-other"
+    with pytest.raises(
+        decision.DecisionVerificationError, match="record_digest does not re-check"
+    ):
+        decision.verify_record(record)
+
+
+def test_the_digest_does_not_cover_the_recorded_clock() -> None:
+    record = copy.deepcopy(_case("research")["record"])
+    record["created_at_ms"] += 1
+    decision.verify_record(record)
 
 
 def test_an_invented_ontology_edge_is_refused() -> None:

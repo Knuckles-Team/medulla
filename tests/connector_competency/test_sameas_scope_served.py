@@ -45,11 +45,9 @@ def _journey(tmp_path: Path, owner_tenant: str | None) -> dict[str, Any]:
             digests = await _prepare(client, CASE)
             executions = {}
             for source in CASE.sources:
-                execution, fixture = await _read(
-                    client, CASE, tmp_path, source, run, digests
+                executions[source] = await _read(
+                    client, fixtures, CASE, tmp_path, source, run, digests
                 )
-                executions[source] = execution
-                fixtures.append(fixture)
             join_keys = {
                 (source, item["id"]): item["joinKey"]
                 for source in CASE.sources

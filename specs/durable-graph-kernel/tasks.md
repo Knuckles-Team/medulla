@@ -8,6 +8,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T002 [US4] MEDULLA-DURABLE-KERNEL-R002 Outbox consumers get per-class topics and reject-driven rebuild
 - [ ] T003 [US3] MEDULLA-DURABLE-KERNEL-R003 Owner-store layout lineage registry with typed upgrade refusal
 - [ ] T004 [US4] MEDULLA-DURABLE-KERNEL-R004 Outbox attempt accounting is scoped to the head row
+- [ ] T3161 [US4] MEDULLA-DURABLE-KERNEL-R004.1 A poll that finds no work opens no write transaction
 - [ ] T005 [US4] MEDULLA-DURABLE-KERNEL-R005 Outbox delivery state remains local to the owning node
 - [ ] T006 [US3] MEDULLA-DURABLE-KERNEL-R006.1 A clean reopen writes nothing, and a fresh shard is ready in one commit
 - [ ] T007 [US3] MEDULLA-DURABLE-KERNEL-R006.2 Startup open has a time budget that holds under host load, and each open is diagnosable

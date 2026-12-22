@@ -377,10 +377,10 @@ impl GraphSchemaSource {
             if document.is_some_and(|value| {
                 value.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             }) {
-                return Err(format!(
+                return Err(over_schema_bound(format!(
                     "schema source {label} exceeds {} bytes",
                     medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
-                ));
+                )));
             }
         }
         validate_document_digest("shapes", self.shapes_ttl.as_deref(), self.shapes_sha256)?;
@@ -693,9 +693,20 @@ fn validate_core_source<'a>(
     Ok((module, version))
 }
 
+/// The refusal of a source count, document or byte bound (MEDULLA-TYPED-PACKS-R061).
+fn over_schema_bound(detail: String) -> String {
+    format!(
+        "{}: {detail}",
+        medulla_types_contract::contract::ServerErrorCode::AttachPackSchemaTooLarge.as_str()
+    )
+}
+
 fn validate_dynamic_sources(dynamic: &BTreeMap<String, GraphSchemaSource>) -> Result<(), String> {
     if dynamic.len() > medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES {
-        return Err("dynamic schema source count exceeds 32".to_string());
+        return Err(over_schema_bound(format!(
+            "dynamic schema source count exceeds {}",
+            medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES
+        )));
     }
     let mut total = 0usize;
     for (source_id, source) in dynamic {
@@ -708,9 +719,9 @@ fn validate_dynamic_sources(dynamic: &BTreeMap<String, GraphSchemaSource>) -> Re
             .ok_or_else(|| "dynamic schema byte count overflowed".to_string())?;
     }
     if total > MAX_TOTAL_DYNAMIC_SCHEMA_BYTES {
-        return Err(format!(
+        return Err(over_schema_bound(format!(
             "dynamic schema documents exceed {MAX_TOTAL_DYNAMIC_SCHEMA_BYTES} bytes"
-        ));
+        )));
     }
     Ok(())
 }
@@ -2154,7 +2165,10 @@ mod tests {
         let error = sources
             .attach_dynamic("admin:overflow".to_string(), admin_source("overflow", 0))
             .unwrap_err();
-        assert!(error.contains("exceeds 32"));
+        assert_eq!(
+            error,
+            "ATTACH_PACK_SCHEMA_TOO_LARGE: dynamic schema source count exceeds 32"
+        );
         assert!(!sources.dynamic.contains_key("admin:overflow"));
     }
 

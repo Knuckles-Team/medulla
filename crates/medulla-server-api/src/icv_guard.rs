@@ -437,6 +437,7 @@ impl CoreIcvGuard<'_> {
                     None => rejection,
                 })
             })
+            .map_err(|rejection| name_first_violation(rejection, additions, removals))
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -811,6 +812,50 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
+/// Name the first violation of an integrity refusal in its message, so a caller can act on it
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.3): the declared shape, the property path and the constraint
+/// component, and the focus node when the write itself names it. A stored node the write does not
+/// name, and every offending value, stay out of the message. A refusal that already leads with a
+/// typed code, or lists no violation, passes through unchanged.
+fn name_first_violation(
+    mut rejection: GuardRejection,
+    additions: &[Triple],
+    removals: &[Triple],
+) -> GuardRejection {
+    let Some(violation) = rejection.details.as_array().and_then(|all| all.first()) else {
+        return rejection;
+    };
+    if violation.get("code").is_some() {
+        return rejection;
+    }
+    let text = |key: &str| violation.get(key).and_then(serde_json::Value::as_str);
+    let Some(shape) = text("source_shape") else {
+        return rejection;
+    };
+    let mut named = format!(": shape {}", shape.trim_matches(['<', '>']));
+    if let Some(path) = text("path") {
+        named.push_str(&format!(" on property {}", path.trim_matches(['<', '>'])));
+    }
+    if let Some(component) = text("constraint_component") {
+        let component = component.trim_matches(['<', '>']);
+        let local = component
+            .rsplit_once('#')
+            .map_or(component, |(_, name)| name);
+        named.push_str(&format!(" ({local})"));
+    }
+    let written = |node: &str| {
+        additions
+            .iter()
+            .chain(removals)
+            .any(|triple| triple.subject.to_string() == node)
+    };
+    if let Some(node) = text("focus_node").filter(|node| written(node)) {
+        named.push_str(&format!(" for node {}", node.trim_matches(['<', '>'])));
+    }
+    rejection.message.push_str(&named);
+    rejection
+}
+
 /// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
@@ -1047,7 +1092,7 @@ fn resource_id(term: &Term) -> Option<String> {
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
 /// process. `1`/`true`/`yes`/`on` (case-sensitive, trimmed) enable it; anything
 /// else — including unset — leaves native writes unenforced.
-fn native_write_gate_enabled() -> bool {
+pub fn native_write_gate_enabled() -> bool {
     static GATE: OnceLock<bool> = OnceLock::new();
     *GATE.get_or_init(|| {
         std::env::var("MEDULLA_ICV_NATIVE_WRITES")
@@ -1448,6 +1493,61 @@ ex:PersonShape a sh:NodeShape ;
         ];
         let error = check(&core, "graph", &add).unwrap_err();
         assert!(error.details.to_string().contains("witness"));
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+    #[test]
+    fn a_refusal_names_the_shape_the_property_and_the_written_node() {
+        let core = Arc::new(GraphCore::new());
+        let pack = "https://knuckles-team.github.io/ontology/connector-pack#";
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let tool = "tool://widget-mcp/list_widgets";
+        // The component id of a surface tool is the engine's own stamp
+        // (MEDULLA-TYPED-PACKS-R102.8): a raw triple write of an unstamped tool is refused.
+        let add = vec![
+            triple(tool, rdf_type, &format!("{pack}SurfaceTool")),
+            triple(
+                tool,
+                &format!("{pack}operatesOn"),
+                "http://example.org/Widget",
+            ),
+        ];
+        let error = check(&core, "graph", &add).unwrap_err();
+        assert!(
+            error.message.ends_with(&format!(
+                "change introduces 1 integrity constraint violation(s): shape {pack}ToolShape on \
+                 property {pack}componentId (MinCountConstraintComponent) for node {tool}"
+            )),
+            "{}",
+            error.message
+        );
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.3
+    #[test]
+    fn a_refusal_never_names_a_stored_node_the_write_does_not_name() {
+        let violation = serde_json::json!([{
+            "focus_node": "<http://example.org/stored>",
+            "path": "<http://example.org/manager>",
+            "value": "\"private\"",
+            "source_shape": "<http://example.org/PersonShape>",
+            "constraint_component": "http://www.w3.org/ns/shacl#MaxCountConstraintComponent",
+        }]);
+        let rejection = GuardRejection {
+            graph: None,
+            message: "refused".to_string(),
+            details: violation,
+        };
+        let removal = [triple(
+            "http://example.org/other",
+            "http://example.org/manager",
+            "http://example.org/stored",
+        )];
+        assert_eq!(
+            name_first_violation(rejection, &[], &removal).message,
+            "refused: shape http://example.org/PersonShape on property \
+             http://example.org/manager (MaxCountConstraintComponent)"
+        );
     }
 
     #[test]

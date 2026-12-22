@@ -60,6 +60,21 @@ pub fn referenced_named_graphs(update: &Update) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// Whether `update` removes the whole content of `graph` (`None` is the default graph) by a
+/// `CLEAR` or a `DROP`; `COPY` and `MOVE` are parsed into a `DROP` and an insert.
+pub fn clears_graph(update: &Update, graph: Option<&str>) -> bool {
+    update.operations.iter().any(|operation| match operation {
+        GraphUpdateOperation::Clear { graph: target, .. }
+        | GraphUpdateOperation::Drop { graph: target, .. } => match target {
+            GraphTarget::DefaultGraph => graph.is_none(),
+            GraphTarget::NamedNode(name) => graph == Some(name.as_str()),
+            GraphTarget::NamedGraphs => graph.is_some(),
+            GraphTarget::AllGraphs => true,
+        },
+        _ => false,
+    })
+}
+
 /// Collect the constant named-graph IRIs one update operation references. Extracted
 /// from [`referenced_named_graphs`]'s per-operation match.
 fn collect_op_named_graphs(op: &GraphUpdateOperation, out: &mut HashSet<String>) {

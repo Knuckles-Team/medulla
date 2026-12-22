@@ -95,7 +95,7 @@ def batch(connector: str) -> dict[str, Any]:
 
 
 def refusal_text(reply: dict[str, Any]) -> str:
-    return json.dumps(reply["error"])
+    return json.dumps([reply["error"], reply.get("error_detail")])
 
 
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R819")
@@ -113,7 +113,7 @@ async def test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refus
     # commons names no tenant. The ontology is therefore imported into the tenant
     # graph by one principal of the tenant, and the pack below is imported by
     # another (the pack administrator).
-    await admin.tenants.create(graph)
+    await admin.tenants.create(graph, graph_type="Tenant")
     try:
         imported = await admin.rdf.import_ontology(
             "tenant-ontology",
@@ -145,7 +145,10 @@ async def test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refus
                 idempotency_key=f"tenant-vocab:{listed}:{uuid.uuid4().hex}",
             )
             assert receipt["outcome"] == "accepted", receipt
-            answer = await client.query.uql(f"MATCH () WHERE type = '{server_class}'")
+            # `type` is the local name of the class; its IRI is `source_class_iri`.
+            answer = await client.query.uql(
+                f"MATCH () WHERE source_class_iri = '{server_class}'"
+            )
             assert answer["kind"] == "rows" and len(answer["rows"]) == 1, answer
             props = await client.nodes.properties(answer["rows"][0]["id"])
             assert props is not None

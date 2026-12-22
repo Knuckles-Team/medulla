@@ -10,6 +10,7 @@
 //!   `ORDER BY` still decides which rows come first; skipped for `FETCH`, `LIMIT … BY`,
 //!   `OFFSET`-comma and non-literal limits.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use medulla_query_types::wire::ForeignSourceSpec;
@@ -29,12 +30,12 @@ use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, Snapsho
 /// Keys per `IN` list (well under every driver's bind/statement limits).
 const MAX_SQL_KEYS: usize = 1000;
 /// The alias the key-lookup wrapper gives the caller's statement.
-const WRAP_ALIAS: &str = "medulla_fed";
+pub(super) const WRAP_ALIAS: &str = "medulla_fed";
 
 /// The borrowed fields of a `Sql` spec.
 pub(crate) struct SqlSpec<'a> {
     pub(crate) dsn: &'a str,
-    pub(crate) query: &'a str,
+    pub(crate) query: Cow<'a, str>,
     pub(crate) id_field: &'a str,
     pub(crate) score_field: Option<&'a str>,
     /// The destinations the source may dial beyond public HTTPS.
@@ -88,12 +89,12 @@ impl<'a> SqlRemote<'a> {
     fn pushed_statement(&self, request: &RemoteRequest) -> Option<String> {
         let dialect = self.dialect?;
         if !request.keys.is_empty() {
-            return render_key_lookup(self.spec.query, self.spec.id_field, &request.keys, dialect)
+            return render_key_lookup(&self.spec.query, self.spec.id_field, &request.keys, dialect)
                 .ok();
         }
         request
             .limit
-            .and_then(|k| limit_statement(self.spec.query, k, dialect))
+            .and_then(|k| limit_statement(&self.spec.query, k, dialect))
     }
 }
 
@@ -114,7 +115,7 @@ impl RemoteFetch for SqlRemote<'_> {
         } else {
             KeyLookup::Unsupported
         };
-        let limit = match limit_statement(self.spec.query, 1, dialect) {
+        let limit = match limit_statement(&self.spec.query, 1, dialect) {
             Some(_) => LimitPushdown::Native,
             None => LimitPushdown::Unsupported,
         };
@@ -211,7 +212,7 @@ pub(super) fn ensure_select(statement: &str, _dialect: SqlDialect) -> Result<(),
 }
 
 /// The caller's statement without trailing whitespace/semicolons (it becomes a subquery).
-fn statement_body(query: &str) -> &str {
+pub(super) fn statement_body(query: &str) -> &str {
     query.trim_end().trim_end_matches(';').trim_end()
 }
 
@@ -281,6 +282,29 @@ fn check_key_lookup_shape(
     _dialect: SqlDialect,
 ) -> Result<(), String> {
     Err("federation: SQL key lookup needs the federation-sql feature".to_string())
+}
+
+/// Is `statement` one `SELECT` over one derived table with a `WHERE` of its own? The source's
+/// statement then neither absorbed nor commented out the filter written after it.
+#[cfg(feature = "federation-sql")]
+pub(super) fn is_filtered_statement(statement: &str, dialect: SqlDialect) -> bool {
+    use sqlparser::ast::{SetExpr, Statement, TableFactor};
+    let Some(Statement::Query(query)) = parse_one(statement, dialect) else {
+        return false;
+    };
+    let SetExpr::Select(select) = query.body.as_ref() else {
+        return false;
+    };
+    select.selection.is_some()
+        && matches!(
+            select.from.as_slice(),
+            [twj] if twj.joins.is_empty() && matches!(twj.relation, TableFactor::Derived { .. })
+        )
+}
+
+#[cfg(not(feature = "federation-sql"))]
+pub(super) fn is_filtered_statement(_statement: &str, _dialect: SqlDialect) -> bool {
+    false
 }
 
 /// The caller's statement with its own `LIMIT` set to `min(existing, k)`, or `None` when the
@@ -417,7 +441,7 @@ mod tests {
         };
         let spec = |dsn: &'static str, id_field: &'static str| SqlSpec {
             dsn,
-            query: "SELECT id FROM t",
+            query: "SELECT id FROM t".into(),
             id_field,
             score_field: None,
             allow: medulla_federation_engine::federation_ssrf::deny_all(),

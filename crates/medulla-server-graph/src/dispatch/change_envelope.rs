@@ -599,12 +599,13 @@ fn harness_boundary_envelope(
 }
 
 /// Refuse an envelope whose mutation writes a governance record, unless a System identity
-/// applies it (MEDULLA-IDENTITY-R760.8). The mutation is judged operation by operation
+/// applies it (MEDULLA-IDENTITY-R760.8), or a node row its caller may not write
+/// (MEDULLA-IDENTITY-R760.4, R760.5). The mutation is judged operation by operation
 /// against the stored rows, exactly as a routed row write is. A replicated apply was judged
 /// on the leader that accepted the request.
-async fn refuse_governance_envelope(
+async fn refuse_envelope_rows(
     state: &Arc<RwLock<ServerState>>,
-    caller: Option<&str>,
+    (caller, tenant): (Option<&str>, &str),
     state_machine_authorized: bool,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
@@ -612,13 +613,27 @@ async fn refuse_governance_envelope(
     if state_machine_authorized {
         return Ok(());
     }
-    let system = {
+    let (system, isolation) = {
         let current = state.read().await;
-        medulla_server_mutation::mutation::writer_is_system(
-            &current.isolation,
-            caller,
-            current.local_anonymous,
+        (
+            medulla_server_mutation::mutation::writer_is_system(
+                &current.isolation,
+                caller,
+                current.local_anonymous,
+            ),
+            current.isolation.clone(),
         )
+    };
+    let writer = match caller {
+        _ if system => None,
+        Some(agent) => Some(medulla_server_api_knob_config::caller_rows::RowWriter {
+            isolation: &isolation,
+            agent,
+            tenant,
+        }),
+        None => {
+            return Err("ACCESS_DENIED: a change envelope requires a verified caller".to_string())
+        }
     };
     for envelope in envelopes {
         for operation in &envelope.mutation.operations {
@@ -627,6 +642,9 @@ async fn refuse_governance_envelope(
                 core.as_ref(),
                 system,
             )?;
+            if let Some(writer) = writer {
+                writer.refuse(core, &operation.method)?;
+            }
         }
     }
     Ok(())
@@ -755,9 +773,9 @@ async fn apply_one_change_envelope_inner(
     }
     // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
     // writes, so it is judged as the writes it commits.
-    if let Err(error) = refuse_governance_envelope(
+    if let Err(error) = refuse_envelope_rows(
         ctx.state,
-        ctx.caller,
+        (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         core,
         std::slice::from_ref(&envelope),
@@ -1228,9 +1246,9 @@ async fn apply_change_envelope_batch(
         }
     }
     // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
-    if let Err(error) = refuse_governance_envelope(
+    if let Err(error) = refuse_envelope_rows(
         ctx.state,
-        ctx.caller,
+        (ctx.caller, ctx.tenant_scope),
         ctx.state_machine_authorized,
         &core,
         &envelopes,

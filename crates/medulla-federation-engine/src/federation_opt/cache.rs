@@ -30,15 +30,31 @@ pub struct SourceWatermark {
 #[derive(Clone, Debug)]
 pub struct FragmentCacheScope {
     owner_salt: String,
+    /// The verified owner alone: the key of its plan observations and kept plans. Unlike the
+    /// salt it survives a registration, because a kept plan holds a fetch strategy and no rows.
+    plan_owner: String,
     sources: HashMap<String, SourceWatermark>,
 }
 
 impl FragmentCacheScope {
     pub fn new(owner_salt: String, sources: HashMap<String, SourceWatermark>) -> Self {
         Self {
+            plan_owner: owner_salt.clone(),
             owner_salt,
             sources,
         }
+    }
+
+    /// This scope with its plan observations kept under the verified owner `owner`
+    /// (MEDULLA-FEDERATED-QUERY-R091.3).
+    pub fn with_plan_owner(mut self, owner: String) -> Self {
+        self.plan_owner = owner;
+        self
+    }
+
+    /// The verified owner whose plan observations and kept plans this scope reads.
+    pub fn plan_owner(&self) -> &str {
+        &self.plan_owner
     }
 
     fn key(&self, name: &str, fingerprint: &Fingerprint, request: &RemoteRequest) -> Option<Key> {

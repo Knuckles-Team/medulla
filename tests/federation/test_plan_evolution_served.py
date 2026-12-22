@@ -25,6 +25,9 @@ from medulla.client import SyncMedullaClient
 KNOBS = {
     "MEDULLA_DOWNTIME_TICK_SECS": "1",
     "MEDULLA_DOWNTIME_IDLE_QUIET_SECS": "10",
+    # A window offers this share of the tick's CPU time, and the job type below budgets
+    # one second of it: the whole core for the one-second tick.
+    "MEDULLA_DOWNTIME_WINDOW_CPU_PERMILLE": "1000",
     "MEDULLA_FEDERATION_MIN_REPLAYS": "5",
 }
 
@@ -113,11 +116,19 @@ def _register_table(graph, pg_source, query: str | None = None) -> tuple[str, st
     return table, name
 
 
-def _observe_shape(graph, name: str, joins: int = 7, reads: int = 12) -> None:
-    """Record one source's shape: joins first (bind join), then whole reads."""
+def _observe_shape(
+    graph, name: str, joins: int = 7, reads: int = 12, *, whole: bool = True
+) -> None:
+    """Record one source's shape: joins first (bind join), then whole reads.
+
+    A ``whole`` source answers every row, so a join keeps every local id. A source that
+    answers a random part of its rows joins to the local ids that part holds."""
     join = [{"Scan": {"label": "PeDoc"}}, _scan(name, True)]
+    local = {str(i) for i in range(1, LOCAL_IDS + 1)}
     for _ in range(joins):
-        assert len(graph.query.unified(join)) == LOCAL_IDS
+        rows = [row["id"] for row in graph.query.unified(join)]
+        assert len(rows) == len(set(rows)), rows
+        assert set(rows) == local if whole else set(rows) <= local, rows
     for _ in range(reads):
         assert len(graph.query.unified([_scan(name, False)])) > 0
 
@@ -195,9 +206,11 @@ def test_explain_names_kept_plan_and_receipt(clean_graph, pg_source):
     # even over a source registered under the same name.
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=f"plan-evolution-other-{uuid.uuid4().hex[:8]}",
         verified_context=tenant_request_context("tenant:plan-evolution-other"),
     )
     try:
+        other.tenants.create(other._client._graph_name)
         other.query.register_foreign_source(
             name,
             {
@@ -240,7 +253,7 @@ def test_kept_plan_measurably_faster_and_mismatch_reverts(clean_graph, pg_source
             }
         },
     )
-    _observe_shape(clean_graph, unequal, joins=20, reads=30)
+    _observe_shape(clean_graph, unequal, joins=20, reads=30, whole=False)
 
     # The downtime tick keeps the measurably faster plan; a later query reads it.
     assert _kept_digest(clean_graph, name), "the plan_evolution job kept no plan"
@@ -280,7 +293,7 @@ def test_evolution_refusals(clean_graph, pg_source):
             }
         },
     )
-    _observe_shape(clean_graph, unequal, joins=20, reads=30)
+    _observe_shape(clean_graph, unequal, joins=20, reads=30, whole=False)
     before = _explain_baseline(clean_graph, unequal)
 
     # Give the downtime tick time to evaluate the shape; it refuses the candidate.

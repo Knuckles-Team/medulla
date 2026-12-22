@@ -30,6 +30,12 @@ pub trait ForeignExecutor: Sync {
     /// Record the LIMIT hints of the plan about to run.
     fn prepare(&self, ctx: &PlanCtx, ops: &[Op]);
 
+    /// Take the predicates on a source's declared columns out of the local filters of `ops`;
+    /// the source evaluates them when the scan runs (MEDULLA-FEDERATED-QUERY-R069.1).
+    fn claim_filters(&self, ops: Vec<Op>) -> Vec<Op> {
+        ops
+    }
+
     /// `Op::ForeignScan { source, join }`: a source read, or a foreign∩local join.
     fn foreign_scan(
         &self,

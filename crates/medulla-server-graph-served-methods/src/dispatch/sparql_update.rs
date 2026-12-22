@@ -582,8 +582,24 @@ async fn build_sparql_update_plan(
         )));
     }
     sync_projection_to_authority(coord, &graphs).await?;
+    let writer = {
+        let current = timed_read(coord.state).await;
+        medulla_server_api_knob_config::caller_rows::StatementWriter {
+            authority: medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+                coord.verified_context,
+                &current.isolation,
+            )
+            .map_err(|error| Box::new(Response::err(coord.req_id, error)))?,
+            system: medulla_server_mutation::mutation::writer_is_system(
+                &current.isolation,
+                Some(coord.verified_actor),
+                current.local_anonymous,
+            ),
+        }
+    };
     let (planned, counts) = match medulla_server_blob::sparql_http::plan_update(
         coord.state,
+        &writer,
         query,
         default_graph,
         &graphs,

@@ -51,8 +51,8 @@ def test_fault_checker_rejects_retired_request_binding_even_with_decoys(
     relative = "crates/medulla-protocol-types/src/mutation_batch.rs"
     source = module._read_rust_module(relative)
     source = source.replace(
-        "batch_matches_request(batch, spec.request_id)",
-        "spec.request_id == batch.context.request_id",
+        "batch_matches_request(batch, request_id)",
+        "request_id == batch.context.request_id",
         1,
     )
     source = source.replace(
@@ -62,7 +62,7 @@ def test_fault_checker_rejects_retired_request_binding_even_with_decoys(
     )
     source += """
 fn decoy_fault_markers() {
-    let _ = batch_matches_request(batch, spec.request_id);
+    let _ = batch_matches_request(batch, request_id);
     let _ = batch.envelope.operation();
     let _ = envelope.authority.request_id.as_str();
     let _ = crate::mutation_batch::request_opaque_id(request_id);
@@ -73,7 +73,7 @@ fn decoy_fault_markers() {
     errors = module._check_fault_seam_contract()
 
     assert (
-        "fault seam apply path: missing 'batch_matches_request(batch, spec.request_id)'"
+        "fault seam apply path: missing 'batch_matches_request(batch, request_id)'"
     ) in errors
     assert (
         "fault seam request identity helper: missing "

@@ -258,7 +258,7 @@ fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<
 }
 
 /// Whether a node property key is a write-time stamp: the tenant placement key, in a `security`
-/// build the RLS owner keys (MEDULLA-IDENTITY-R727.1), and the engine-assigned transaction time
+/// build the RLS owner and access keys (MEDULLA-IDENTITY-R727.1, R760.9), and the engine-assigned transaction time
 /// (MEDULLA-DURABLE-KERNEL-R078.1). A stamp is engine
 /// bookkeeping of the row, never an RDF statement: neither the export nor a query shows it.
 pub fn is_identity_stamp_key(key: &str) -> bool {
@@ -266,7 +266,10 @@ pub fn is_identity_stamp_key(key: &str) -> bool {
     #[cfg(feature = "security")]
     let stamp = stamp
         || key == medulla_graph_core::rls::RLS_OWNER_KEY
-        || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+        || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY
+        || key == medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY
+        || key == medulla_graph_core::rls::RLS_GRANTS_KEY
+        || key == medulla_graph_core::rls::RLS_VISIBILITY_KEY;
     stamp
 }
 

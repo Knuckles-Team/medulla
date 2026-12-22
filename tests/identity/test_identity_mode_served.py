@@ -66,6 +66,7 @@ except ModuleNotFoundError:  # package-root import
 
 AUTH_SECRET = "test-medulla-secret"
 NODE_OWNER = "usr:mode-writer"
+BROKER = "svc:mode-broker"
 # The password policy refuses a candidate that contains the account's own name
 # (password_policy.rs::check_password), so it must not contain "admin"; it is
 # 16+ characters per R003.8 and off the bundled breached list.
@@ -262,20 +263,16 @@ def test_local_external_round_trip(tmp_path):
             auth_secret=AUTH_SECRET,
             verified_context=request_context(agent_id=NODE_OWNER),
         )
-        # A session resolve composes at the store boundary against the CALLER's
-        # managed identity: `store.manages(caller)` must hold (resolution_context.rs),
-        # and the store manages only the principal Initialize seeds -- the bootstrap
-        # principal "usr:bootstrap". A managed principal holds `identity:authenticate`
-        # only through a role that grants it (the boundary checks the op's exact
-        # authority against the store's roles), and no built-in role grants it, so
-        # below the test grants the bootstrap principal a broker role and resolves
-        # every session through a client of that principal.
+        # A session resolve needs a caller the store manages and that holds
+        # `identity:authenticate` through a role. The scope is service-only: no human
+        # may reach it, so below the test creates a service principal with a broker
+        # role and resolves every session through a client of that principal.
         broker = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=AUTH_SECRET,
             verified_context=request_context(
-                principal="usr:bootstrap",
-                agent_id="usr:bootstrap",
+                principal=BROKER,
+                agent_id=BROKER,
                 scopes=["identity:authenticate"],
             ),
         )
@@ -304,9 +301,8 @@ def test_local_external_round_trip(tmp_path):
                 == 1
             )
 
-            # The bootstrap principal -- the only principal the store manages --
-            # gets a broker role granting `identity:authenticate`, so its client
-            # holds the resolve op's exact authority through a role.
+            # The service principal of the broker, with the role that grants the exact
+            # authority of the resolve op.
             admin._send(
                 "Identity",
                 {
@@ -327,17 +323,18 @@ def test_local_external_round_trip(tmp_path):
                 "Identity",
                 {
                     "op": {
-                        "family": "access",
-                        "op": "change_user_role",
+                        "family": "user",
+                        "op": "create",
                         "request": {
-                            "principal_id": "usr:bootstrap",
-                            "role_id": "mode-broker",
-                            "change": "add",
+                            "principal_id": BROKER,
+                            "username": "mode-broker",
+                            "kind": "service",
+                            "roles": ["mode-broker"],
                         },
                     }
                 },
                 None,
-                idempotency_key="mode-broker-binding",
+                idempotency_key="mode-broker-user",
             )
 
             # (2) the older session.

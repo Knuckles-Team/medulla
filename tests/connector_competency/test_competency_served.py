@@ -24,6 +24,8 @@ import os
 import re
 import sys
 import uuid
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -84,10 +86,23 @@ def _stage(tmp: Path, case: Case, source: str) -> Path:
     return target
 
 
-def _fixture(tmp: Path, case: Case, source: str) -> FixtureSource:
-    return FixtureSource(
+@pytest.fixture
+def fixtures() -> Iterator[list[FixtureSource]]:
+    """Every fixture source the test starts; each is shut down however the test ends."""
+    started: list[FixtureSource] = []
+    yield started
+    for fixture in started:
+        fixture.close()
+
+
+def _fixture(
+    fixtures: list[FixtureSource], tmp: Path, case: Case, source: str
+) -> FixtureSource:
+    fixture = FixtureSource(
         case.source_kinds[source], _stage(tmp, case, source), operations=[OPERATION]
     ).start()
+    fixtures.append(fixture)
+    return fixture
 
 
 async def _connect(context: dict[str, object] | None = None) -> MedullaClient:
@@ -105,6 +120,7 @@ async def _prepare(client: MedullaClient, case: Case) -> tuple[str, str]:
 
 async def _bind(
     client: MedullaClient,
+    fixtures: list[FixtureSource],
     case: Case,
     tmp: Path,
     source: str,
@@ -117,7 +133,7 @@ async def _bind(
         kind=case.source_kinds[source],
         connector=f"{source}-{run}",
         source_id=source,
-        fixture=_fixture(tmp, case, source),
+        fixture=_fixture(fixtures, tmp, case, source),
         plan_digest=digests[0],
         query_digest=digests[1],
     )
@@ -125,25 +141,24 @@ async def _bind(
 
 async def _read(
     client: MedullaClient,
+    fixtures: list[FixtureSource],
     case: Case,
     tmp: Path,
     source: str,
     run: str,
     digests: tuple[str, str],
     approve: bool = True,
-) -> tuple[dict[str, Any], FixtureSource]:
-    fixture = _fixture(tmp, case, source)
-    execution = await completed_read(
+) -> dict[str, Any]:
+    return await completed_read(
         client,
         kind=case.source_kinds[source],
         connector=f"{source}-{run}",
         source_id=source,
-        fixture=fixture,
+        fixture=_fixture(fixtures, tmp, case, source),
         plan_digest=digests[0],
         query_digest=digests[1],
         approve=approve,
     )
-    return execution, fixture
 
 
 def _items(case: Case, source: str) -> list[dict[str, Any]]:
@@ -313,51 +328,68 @@ def _term_iri(module: str, term: str) -> str | None:
     return prefixes[declared.group(1)] + local
 
 
-async def _attach_vocabulary(client: MedullaClient, case: Case, run: str) -> None:
-    """Attach the case's vocabulary modules so served SPARQL sees their terms.
+@asynccontextmanager
+async def _attached_vocabulary(
+    client: MedullaClient, case: Case, run: str
+) -> AsyncIterator[None]:
+    """The case's vocabulary modules, attached so served SPARQL sees their terms.
 
     MEDULLA-CQ-CONN-R067.9: served SPARQL reads runtime-imported
     ontologies; the engine core vocabulary stays out of it (MEDULLA-TYPED-
     PACKS-R103.6). Each module document of ``GraphSchemaSources::default()``
     joins the default graph through served ``GraphSchema``
-    ``ImportOntology``; the run-scoped connector keeps each test's
-    attachments its own.
+    ``ImportOntology`` under a run-scoped connector. The graph composes a
+    bounded number of schema sources (MEDULLA-TYPED-PACKS-R061), so the case
+    withdraws its own when it ends.
     """
-    for module in case.vocabulary_modules:
-        text = (ONTOLOGY_DIR / module).read_text()
-        prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
-        imported = await client.rdf.import_ontology(
-            f"competency-vocab-{case.connector}-{run}-{Path(module).stem}",
-            prefixes.get("") or next(iter(prefixes.values())),
-            "1",
-            text,
-            idempotency_key=f"competency-vocab:{case.id}:{run}:{module}",
-        )
-        assert imported["changed"] is True, imported
+    attached: list[tuple[str, str, int]] = []
+    try:
+        for module in case.vocabulary_modules:
+            text = (ONTOLOGY_DIR / module).read_text()
+            prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+            connector = f"competency-vocab-{case.connector}-{run}-{Path(module).stem}"
+            ontology = prefixes.get("") or next(iter(prefixes.values()))
+            imported = await client.rdf.import_ontology(
+                connector,
+                ontology,
+                "1",
+                text,
+                idempotency_key=f"competency-vocab:{case.id}:{run}:{module}",
+            )
+            assert imported["changed"] is True, imported
+            attached.append((connector, ontology, imported["revision"]))
+        yield
+    finally:
+        for connector, ontology, revision in attached:
+            await client.rdf.withdraw_ontology(connector, ontology, revision)
 
 
 async def _terms_resolve(client: MedullaClient, case: Case, run: str) -> None:
     """Every term resolves in one of the case's modules; the same local name
     elsewhere does not."""
-    await _attach_vocabulary(client, case, run)
-    for term in case.terms:
-        iri = None
-        for module in case.vocabulary_modules:
-            iri = _term_iri(module, term)
-            if iri is not None:
-                break
-        assert iri is not None, (term, case.vocabulary_modules)
-        found = solution_values(
-            await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{iri}> a ?kind }}")
-        )
-        assert found, f"{iri} does not resolve in {case.vocabulary_modules}"
-        base = iri.rpartition("#")[0]
-        local = iri.rpartition("#")[2]
-        foreign = f"{base}-another-module#{local}"
-        none = solution_values(
-            await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{foreign}> a ?kind }}")
-        )
-        assert not none, f"{term} must not resolve in another module"
+    async with _attached_vocabulary(client, case, run):
+        for term in case.terms:
+            await _term_resolves(client, case, term)
+
+
+async def _term_resolves(client: MedullaClient, case: Case, term: str) -> None:
+    iri = None
+    for module in case.vocabulary_modules:
+        iri = _term_iri(module, term)
+        if iri is not None:
+            break
+    assert iri is not None, (term, case.vocabulary_modules)
+    found = solution_values(
+        await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{iri}> a ?kind }}")
+    )
+    assert found, f"{iri} does not resolve in {case.vocabulary_modules}"
+    base = iri.rpartition("#")[0]
+    local = iri.rpartition("#")[2]
+    foreign = f"{base}-another-module#{local}"
+    none = solution_values(
+        await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{foreign}> a ?kind }}")
+    )
+    assert not none, f"{term} must not resolve in another module"
 
 
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")
@@ -423,11 +455,12 @@ def test_every_case_binds_a_live_row_of_its_connector() -> None:
 # spec: MEDULLA-CQ-CONN-R052.1, MEDULLA-CQ-CONN-R052.2
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")
 @pytest.mark.parametrize("case", _params())
-def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
+def test_case(
+    case: Case, clean_graph, fixtures: list[FixtureSource], tmp_path: Path
+) -> None:
     run = uuid.uuid4().hex[:8]
     before = stored_nodes(clean_graph)
     answers: list[dict[str, Any]] = []
-    fixtures: list[FixtureSource] = []
     registration: set[str] = set()
     artifacts: set[str] = set()
 
@@ -442,9 +475,8 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
             bound: dict[str, PreparedRead] = {}
             for source in case.sources:
                 bound[source] = await _bind(
-                    client, case, tmp_path, source, run, digests
+                    client, fixtures, case, tmp_path, source, run, digests
                 )
-                fixtures.append(bound[source].fixture)
             if case.kind == "cross":
                 registration, artifacts = await _write_links(client, case, run, before)
             executions: dict[str, dict[str, Any]] = {
@@ -459,11 +491,7 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
         finally:
             await client.close()
 
-    try:
-        asyncio.run(exercise())
-    finally:
-        for fixture in fixtures:
-            fixture.close()
+    asyncio.run(exercise())
 
     _assert_rows(case, answers[0])
     after = stored_nodes(clean_graph)
@@ -495,12 +523,11 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")
 @pytest.mark.parametrize("case", _params())
 def test_cross_tenant_case_returns_no_row(
-    case: Case, clean_graph, tmp_path: Path
+    case: Case, clean_graph, fixtures: list[FixtureSource], tmp_path: Path
 ) -> None:
     """The statement read under a second tenant returns no row."""
     run = uuid.uuid4().hex[:8]
     outcomes: list[Any] = []
-    fixtures: list[FixtureSource] = []
 
     async def exercise() -> None:
         owner = await _connect()
@@ -509,11 +536,9 @@ def test_cross_tenant_case_returns_no_row(
             digests = await _prepare(owner, case)
             executions = []
             for source in case.sources:
-                execution, fixture = await _read(
-                    owner, case, tmp_path, source, run, digests
+                executions.append(
+                    await _read(owner, fixtures, case, tmp_path, source, run, digests)
                 )
-                executions.append(execution)
-                fixtures.append(fixture)
             try:
                 outcomes.append(
                     await other.query.uql(case.uql, foreign_executions=executions)
@@ -524,11 +549,7 @@ def test_cross_tenant_case_returns_no_row(
             await owner.close()
             await other.close()
 
-    try:
-        asyncio.run(exercise())
-    finally:
-        for fixture in fixtures:
-            fixture.close()
+    asyncio.run(exercise())
 
     outcome = outcomes[0]
     if isinstance(outcome, EngineResponseError):
@@ -562,35 +583,37 @@ def _assert_gap(outcome: Any, victim: str, codes: tuple[str, ...]) -> None:
 
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.10")
 @pytest.mark.parametrize(("case", "variant"), _params(VARIANTS))
-def test_case_abstains(case: Case, variant: str, clean_graph, tmp_path: Path) -> None:
+def test_case_abstains(
+    case: Case,
+    variant: str,
+    clean_graph,
+    fixtures: list[FixtureSource],
+    tmp_path: Path,
+) -> None:
     """A source absent, held or stopped abstains by name; never a wrong answer."""
     run = uuid.uuid4().hex[:8]
     victim = _victim(case)
     outcomes: list[Any] = []
-    fixtures: list[FixtureSource] = []
 
     async def exercise() -> None:
         client = await _connect()
         try:
             digests = await _prepare(client, case)
-            executions = []
-            for source in case.sources:
-                if source != victim:
-                    execution, fixture = await _read(
-                        client, case, tmp_path, source, run, digests
-                    )
-                    executions.append(execution)
-                    fixtures.append(fixture)
             if variant == "held":
                 with pytest.raises(Exception) as held:
-                    _, fixture = await _read(
-                        client, case, tmp_path, victim, run, digests, approve=False
+                    await _read(
+                        client,
+                        fixtures,
+                        case,
+                        tmp_path,
+                        victim,
+                        run,
+                        digests,
+                        approve=False,
                     )
-                    fixtures.append(fixture)
                 assert any(code in str(held.value) for code in HELD_CODES), held.value
             if variant == "stopped":
-                fixture = _fixture(tmp_path, case, victim)
-                fixtures.append(fixture)
+                fixture = _fixture(fixtures, tmp_path, case, victim)
                 fixture.stop()
                 status, _ = _host_fetch(fixture, case.source_kinds[victim])
                 assert status == 503
@@ -606,6 +629,13 @@ def test_case_abstains(case: Case, variant: str, clean_graph, tmp_path: Path) ->
                 None,
                 idempotency_key=f"competency-detach:{case.id}:{run}:{victim}",
             )
+            # The other sources are read last: an execution lives for its read's
+            # deadline, which covers the query and not the victim's refusals.
+            executions = [
+                await _read(client, fixtures, case, tmp_path, source, run, digests)
+                for source in case.sources
+                if source != victim
+            ]
             try:
                 outcomes.append(
                     await client.query.uql(case.uql, foreign_executions=executions)
@@ -615,11 +645,7 @@ def test_case_abstains(case: Case, variant: str, clean_graph, tmp_path: Path) ->
         finally:
             await client.close()
 
-    try:
-        asyncio.run(exercise())
-    finally:
-        for fixture in fixtures:
-            fixture.close()
+    asyncio.run(exercise())
 
     codes = ABSENT_MARKERS if variant == "absent" else ABSENT_MARKERS + HELD_CODES
     _assert_gap(outcomes[0], victim, codes)

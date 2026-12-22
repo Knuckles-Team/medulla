@@ -175,6 +175,8 @@ async def _scenario(graph: str) -> None:
         assert generation["base_revision"] == third["branch_head"]
 
         # A changeset whose parent is not the stored base is accepted but not indexed.
+        # The engine assigns transaction time, so a write never names it.
+        del generation["tx_from"]
         await client._send("RemoveNode", {"node_id": f"codegen:{graph}"}, graph)
         await client._send(
             "AddNode",

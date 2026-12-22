@@ -119,9 +119,13 @@ def _values(result: Any) -> list[str]:
 
 
 async def _iri(client: MedullaClient, label: str) -> str:
-    """The IRI of the individual labelled `label` (entity IRIs are hashed)."""
+    """The IRI of the family member labelled `label` (entity IRIs are hashed).
+
+    The default graph also holds the packs of the tenant, so the class of the
+    individual tells it from one that another pack labels alike."""
     result = await client.rdf.sparql(
-        f'SELECT ?s WHERE {{ ?s <{RDFS_LABEL}> "{label}" }}'
+        f'SELECT DISTINCT ?s WHERE {{ ?s <{RDFS_LABEL}> "{label}" ; a ?class '
+        f'FILTER(STRSTARTS(STR(?class), "{NS}")) }}'
     )
     assert result.rows, f"no individual labelled {label}"
     return _values(result)[0]
@@ -374,7 +378,7 @@ async def test_only_valid_facts_enter_and_entailments_explain() -> None:
         leaf = proof
         while leaf["premises"]:
             leaf = leaf["premises"][0]
-        assert leaf["predicate"].endswith("hasParent"), leaf
+        assert leaf["predicate"] == f"<{NS}hasParent>", leaf
         assert [source["span"] for source in entailed["sources"]] == [cited]
         premise_confidence = leaf["confidence"]
         assert premise_confidence == pytest.approx(0.8)

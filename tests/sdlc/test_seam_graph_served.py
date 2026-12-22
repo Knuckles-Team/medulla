@@ -12,12 +12,11 @@ drives it through the scoped crate test.
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
+from _suite_executables import crate_unit_test
 
 pytestmark = (
     pytest.mark.no_engine
@@ -40,40 +39,13 @@ REFUSAL_TEST = (
 )
 
 
-def _run_engine_test(name: str) -> str:
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "-p",
-            "medulla-h-ingest",
-            "--lib",
-            "--",
-            "--exact",
-            name,
-            "--nocapture",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
-        capture_output=True,
-        text=True,
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"engine contract test {name} failed:\n{proc.stdout}\n{proc.stderr}"
-        )
-    return proc.stdout
-
-
 @pytest.mark.spec("MEDULLA-SDLC-R014.4")
 def test_concept_resolves_to_owning_contract_and_both_repositories() -> None:
     source = PROJECTION_RS.read_text(encoding="utf-8")
     assert "pub fn project_contracts" in source
     assert "CONTRACT_ROW_UNRESOLVED" in source
 
-    out = _run_engine_test(GRAPH_TEST)
+    out = crate_unit_test("medulla-h-ingest", GRAPH_TEST)
     contract = re.search(r"^CONTRACT\t(\S+)\t(\S+)\t(\S+)$", out, flags=re.MULTILINE)
     assert contract is not None
     providers, consumers, codes = contract.groups()
@@ -92,4 +64,4 @@ def test_concept_resolves_to_owning_contract_and_both_repositories() -> None:
 
 def test_contract_with_unresolved_row_refuses() -> None:
     # spec: MEDULLA-SDLC-R014.4
-    _run_engine_test(REFUSAL_TEST)
+    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)

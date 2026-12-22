@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -905,7 +906,11 @@ def dedicated_engine(request, tmp_path_factory):
     """
     try:
         env = request.getfixturevalue("engine_env")
-    except pytest.FixtureLookupError:
+    except pytest.FixtureLookupError as error:
+        # A module that defines the fixture over one that does not exist asked for its
+        # own engine: running it on the shared engine would hide that.
+        if any(fixture.argname == "engine_env" for fixture in error.fixturestack):
+            raise
         yield None
         return
     request.getfixturevalue("start_medulla_server")
@@ -992,16 +997,22 @@ def outside_postgres_dsn(request) -> str:
 
 
 @pytest.fixture
-def clean_graph():
-    """Returns a clean MedullaClient instance for each test case."""
+def clean_graph() -> Iterator[SyncMedullaClient]:
+    """A client of the emptied default graph, closed after the test.
+
+    Each client owns an event loop and a socket: one left open per test runs a long
+    session past the 1024 descriptors ``select()`` can wait on."""
     socket_path = os.environ.get("GRAPH_SERVICE_SOCKET")
     assert socket_path is not None
     client = SyncMedullaClient.connect(
         socket_path=socket_path,
         verified_context=request_context(),
     )
-    client.graph.clear()
-    return client
+    try:
+        client.graph.clear()
+        yield client
+    finally:
+        client.close()
 
 
 @pytest.fixture

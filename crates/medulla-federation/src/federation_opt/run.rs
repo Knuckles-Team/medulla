@@ -28,7 +28,7 @@ use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::snapshot::{Consistency, SnapshotHandle};
 use medulla_federation_engine::federation_opt::stats;
 use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
-use medulla_query_types::wire::Op;
+use medulla_query_types::wire::{Op, Pred};
 
 /// `Op::ForeignScan { source, join }`: a source read (`join == false`, or an empty input) or
 /// a foreign∩local join, optimized unless `MEDULLA_FEDERATION_OPT=0`.
@@ -41,6 +41,13 @@ pub(crate) fn foreign_scan(
     session: Option<&FederationSession>,
     allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
+    let filter = session.map_or_else(|| Ok(Vec::new()), |session| session.source_filter(op))?;
+    if !filter.is_empty() {
+        let remote = super::remote::resolve_filtered(source, &filter, registry, allow)?;
+        return with_session(session, |session| {
+            scan_remote(op, input, source, join, &filter, remote.as_ref(), session)
+        });
+    }
     if let Some(raw) = super::enabled()
         .then(|| super::raw::resolve_raw(source, registry, allow))
         .flatten()
@@ -76,20 +83,36 @@ pub(crate) fn foreign_scan(
         ));
     };
     with_session(session, |session| {
-        let mut fragment = Fragment::new(remote.as_ref(), session);
-        fragment.bind_snapshot(source)?;
-        fragment.kept = kept_for(session, remote.as_ref());
-        if join && !input.is_empty() {
-            let mut fetched = fragment.join(&input)?;
-            fetched.replay = Some(replay_of(session, source, None, Some(&input)));
-            let kept = input.intersect_keep_order(&fetched.rows.id_set());
-            return Ok(fetched.record(session, kept));
-        }
-        let hint = session.limit_hint(op);
-        let mut read = fragment.source(hint)?;
-        read.replay = Some(replay_of(session, source, hint, None));
-        Ok(read.finish(session))
+        scan_remote(op, input, source, join, &[], remote.as_ref(), session)
     })
+}
+
+/// Run one resolved source read or join and record its fragment. `filter` holds the predicates
+/// `remote` already evaluates.
+fn scan_remote(
+    op: &Op,
+    input: RowSet,
+    source: &ForeignSourceSpec,
+    join: bool,
+    filter: &[Pred],
+    remote: &dyn RemoteFetch,
+    session: &FederationSession,
+) -> Result<RowSet, String> {
+    let mut fragment = Fragment::new(remote, session);
+    fragment.bind_snapshot(source)?;
+    fragment.kept = kept_for(session, remote);
+    if join && !input.is_empty() {
+        let mut fetched = fragment.join(&input)?;
+        fetched.trace.filter_pushed = super::filter::columns_of(filter);
+        fetched.replay = Some(replay_of(session, source, filter, None, Some(&input)));
+        let kept = input.intersect_keep_order(&fetched.rows.id_set());
+        return Ok(fetched.record(session, kept));
+    }
+    let hint = session.limit_hint(op);
+    let mut read = fragment.source(hint)?;
+    read.trace.filter_pushed = super::filter::columns_of(filter);
+    read.replay = Some(replay_of(session, source, filter, hint, None));
+    Ok(read.finish(session))
 }
 
 /// `Op::Foreign { name }` (UQL `FOREIGN "<name>"`): the named source's rows replace the
@@ -116,7 +139,7 @@ pub(crate) fn foreign_named(
         let named = ForeignSourceSpec::Named {
             name: name.to_string(),
         };
-        read.replay = Some(replay_of(session, &named, hint, None));
+        read.replay = Some(replay_of(session, &named, &[], hint, None));
         Ok(read.finish(session))
     })
 }
@@ -126,7 +149,7 @@ pub(crate) fn foreign_named(
 fn kept_for(session: &FederationSession, remote: &dyn RemoteFetch) -> Option<KeptPlan> {
     let scope = session.cache_scope()?;
     plan_evolution::kept_plan(
-        scope.owner_salt(),
+        scope.plan_owner(),
         &plan_evolution::shape_digest_of(&remote.label()),
     )
 }
@@ -136,6 +159,7 @@ fn kept_for(session: &FederationSession, remote: &dyn RemoteFetch) -> Option<Kep
 fn replay_of(
     session: &FederationSession,
     source: &ForeignSourceSpec,
+    filter: &[Pred],
     hint: Option<usize>,
     join_input: Option<&RowSet>,
 ) -> ReplayInput {
@@ -145,6 +169,7 @@ fn replay_of(
     let max = session.budget().max_bind_keys;
     ReplayInput {
         source: source.clone(),
+        filter: filter.to_vec(),
         hint,
         keys: join_input
             .map(|input| input.ids().into_iter().take(max).collect())
@@ -242,7 +267,7 @@ impl Read {
         // shape, keyed by the verified owner. A standalone plan holds no owner and records nothing.
         if let Some(scope) = session.cache_scope() {
             plan_evolution::observe(
-                scope.owner_salt(),
+                scope.plan_owner(),
                 &self.trace,
                 self.replay.take().unwrap_or_default(),
             );
@@ -908,6 +933,13 @@ mod cache_tests {
         session.set_cache_scope(None);
         assert_eq!(fetch_one(&remote, &session, caps, &request).requests, 1);
         assert_eq!(remote.calls.load(Ordering::SeqCst), 5);
+        // A scope without an entry for the source names the owner and keeps no copy.
+        let owner_only = FragmentCacheScope::new("owner-one".into(), HashMap::new());
+        session.set_cache_scope(Some(Arc::new(owner_only)));
+        for _ in 0..2 {
+            assert_eq!(fetch_one(&remote, &session, caps, &request).requests, 1);
+        }
+        assert_eq!(remote.calls.load(Ordering::SeqCst), 7);
     }
 }
 
@@ -1137,6 +1169,7 @@ mod tests {
         };
         let join = ReplayInput {
             source: spec.clone(),
+            filter: Vec::new(),
             hint: None,
             keys: (0..5).map(|i| format!("x{i}")).collect(),
         };
@@ -1152,6 +1185,7 @@ mod tests {
         // A source read with a hint keeps its first rows whether or not the limit was pushed.
         let read = ReplayInput {
             source: spec,
+            filter: Vec::new(),
             hint: Some(3),
             keys: Vec::new(),
         };

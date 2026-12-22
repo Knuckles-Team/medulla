@@ -168,7 +168,9 @@ impl SemanticCodeStore {
         Ok(binding)
     }
 
-    /// The durable binding a caller drop decides against.
+    /// The durable binding a caller drop decides against: a disabled or failed generation,
+    /// or a pending one while no generation is live, because a binding that never built
+    /// serves nothing and cannot be disabled first.
     pub(super) fn droppable_binding(
         &self,
         expected_generation: u64,
@@ -176,13 +178,17 @@ impl SemanticCodeStore {
         let binding = self
             .read_binding()?
             .ok_or_else(|| refused("semantic drop has no durable binding"))?;
-        let droppable = matches!(
-            binding.durable_state,
-            SemanticBindingState::Disabled | SemanticBindingState::Failed
-        );
+        let droppable = match binding.durable_state {
+            SemanticBindingState::Disabled | SemanticBindingState::Failed => true,
+            SemanticBindingState::Pending => self.live_generation()?.is_none(),
+            SemanticBindingState::Building
+            | SemanticBindingState::Live
+            | SemanticBindingState::Dropping => false,
+        };
         if binding.generation != expected_generation || !droppable {
             return Err(refused(
-                "semantic drop requires the expected disabled or failed generation",
+                "semantic drop requires the expected disabled or failed generation, or a \
+                 pending one of a binding that is not live",
             ));
         }
         Ok(binding)

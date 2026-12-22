@@ -124,12 +124,11 @@ pub use plan::{is_gateway_routed, method_variant_name, GatewayAuthzCtx, Mutation
 pub use context::MutationCtx;
 use context::{advance_authoritative_manifest, idempotency_store, response_dedup_key};
 pub use context::{durable_receipt_method, LifecycleAttempt};
-pub use row_write_guard::writer_is_system;
+pub use row_write_guard::{with_readable_ends, writer_is_system};
 
 pub use coalescer::commit_coalescable_mutation;
 pub use coalescer::{apply_coalescable_write, is_coalescable_structural_write};
 
-pub use commit_entry::commit_mutation;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -142,6 +141,7 @@ pub use commit_entry::commit_mutation;
 ))]
 use commit_entry::commit_prepare;
 use commit_entry::{commit_finalize, commit_mutation_body, CommitFinalizeOptions, CommitPrep};
+pub use commit_entry::{commit_mutation, commit_mutation_under_lane};
 
 pub(super) use commit_encode::publish_committed_row_delta;
 use commit_encode::{
@@ -310,6 +310,7 @@ mod tests {
             req_id: 3,
             caller: Some("intruder"),
             principal: None,
+            read_authority: None,
             attempt_nonce: None,
             idempotency_key: "test-idempotency",
             tenant_scope: "opaque-test-tenant",

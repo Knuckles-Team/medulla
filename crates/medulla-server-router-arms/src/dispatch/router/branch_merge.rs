@@ -216,13 +216,16 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
         }
         let operations_msgpack = rmp_serde::to_vec_named(operations)
             .map_err(|_| "merge batch encoding failed".to_string())?;
+        let write = medulla_protocol_types::mutation_batch::planned_from_stored_rows(
+            Method::BatchUpdate { operations_msgpack },
+        )?;
         let applied = dispatch_boxed(dispatch_graph_op(
             self.state,
             graph,
             self.req.id,
             self.req.agent_id.as_deref(),
             self.verified,
-            Method::BatchUpdate { operations_msgpack },
+            write,
         ))
         .await;
         match applied.refusal_text() {

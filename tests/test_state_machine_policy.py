@@ -106,7 +106,8 @@ def test_state_machine_hook_blocks_and_census_is_empty() -> None:
     )
     shape = _hook_stages("state-machine-shape")
     assert len(shape) == 1, "one state-machine-shape hook entry"
-    assert set(shape[0]) == {"pre-commit", "pre-push"}
+    # It reads the whole tree, so it runs at push and in the full run, never at commit.
+    assert set(shape[0]) == {"pre-push", "manual"}
 
     assert SHAPE_REPORT.is_file(), f"missing shape report fixture {SHAPE_REPORT}"
     committed = SHAPE_REPORT.read_text()
@@ -120,8 +121,8 @@ def test_state_machine_hook_blocks_and_census_is_empty() -> None:
     if os.environ.get("MEDULLA_STATE_MACHINE_LIVE") != "1":
         # The live run parses the whole tree to resolve types and exceeded
         # this test's budget on a loaded host; the committed report above
-        # stands in for it. The pre-commit/pre-push shape hook still runs
-        # the live parse on every commit, so a new finding cannot hide.
+        # stands in for it. The pre-push shape hook still runs the live
+        # parse on every push, so a new finding cannot hide.
         return
     hook = shutil.which("pipelines-hook")
     if hook is None:

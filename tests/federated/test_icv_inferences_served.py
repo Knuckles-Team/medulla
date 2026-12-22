@@ -57,6 +57,23 @@ def _status_after(client, derived_id: str, expected: str, *, seconds: float = 60
     return status
 
 
+def _recompute(client, derived_id: str, *, seconds: float = 60.0) -> None:
+    """Recompute at the version the projection has reached. The projection applies the
+    committed writes in the background, and the fence refuses a recompute below the
+    newest one, so the caller reads the version again and repeats."""
+    deadline = time.monotonic() + seconds
+    while True:
+        version = client.query.materialization_status(derived_id).source_graph_version
+        try:
+            client.query.recompute_materialization(derived_id, version)
+            return
+        except EngineResponseError as refusal:
+            fenced = "STALE_RECOMPUTE_FENCE" in str(refusal)
+            if not fenced or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.2)
+
+
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796")
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796.1")
 def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) -> None:
@@ -92,7 +109,7 @@ def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) ->
     with pytest.raises(EngineResponseError, match="entailments stale"):
         rdf.add_triples(ntriples=WRITE)
 
-    client.query.recompute_materialization(entailments, stale.source_graph_version)
+    _recompute(client, entailments)
     assert _status_after(client, entailments, "Fresh").outcome == "Fresh"
     rdf.add_triples(ntriples=WRITE)
     assert f"<{EX}rex>" in rdf.get_rdf()

@@ -907,6 +907,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         req_id: ctx.req_id,
         caller: ctx.caller,
         principal: ctx.principal,
+        read_authority: ctx.read_authority,
         tenant_scope: ctx.tenant_scope,
         graph_name: ctx.graph_name,
         graph_type: ctx.graph_type,

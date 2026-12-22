@@ -49,7 +49,7 @@ pub(crate) async fn handle_uql(
             Ok(call) => {
                 Box::pin(super::stored_query::handle_call_stored_statement(ctx, call)).await
             }
-            Err(error) => Response::err(req_id, error.render(&text)),
+            Err(error) => Response::err(req_id, format!("{}: {}", error.code, error.render(&text))),
         });
     }
     // MEDULLA-ORCH-VOCAB-R010.1: a named harness metric statement.

@@ -19,7 +19,7 @@ import pytest
 from _sparql_solutions import solution_values
 from conftest import request_context, tenant_request_context
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 GROUP_BY_LABEL = "MATCH () |> GROUP BY label AGGREGATE COUNT AS count |> LIMIT 100000"
 ENGINE_SEEDED_LABELS = ("StoredQuery", "StoredQueryHead", "NamedGraph")
@@ -62,9 +62,9 @@ def new_graph():
 def _assert_empty(client: SyncMedullaClient, graph: str) -> None:
     assert client.nodes.count() == 0
     assert client.query.uql(GROUP_BY_LABEL)["rows"] == []
-    assert (
-        solution_values(client.rdf.sparql("SELECT ?s ?p ?o WHERE { ?s ?p ?o }")) == []
-    )
+    # The graph's own triples: a SPARQL default graph also unions the tenant's visible
+    # connector pack graphs (MEDULLA-MEDIA-VOCAB-R655), which other tests import.
+    assert client.rdf.get_rdf().strip() == ""
     for label in ENGINE_SEEDED_LABELS:
         nodes = _decode(
             client._send(
@@ -97,7 +97,10 @@ def test_built_in_catalog_queries_resolve_in_an_empty_graph(new_graph) -> None:
     graph, creator = new_graph
     for name, args in (
         ("catalog.critical_gaps", {}),
-        ("catalog.assets_by_kind", {"kind": "ProductAsset", "limit": 5, "offset": 0}),
+        (
+            "catalog.assets_by_kind",
+            {"kind": "ProductAsset", "owner": "", "limit": 5, "offset": 0},
+        ),
     ):
         called = _decode(
             creator._send(
@@ -108,6 +111,8 @@ def test_built_in_catalog_queries_resolve_in_an_empty_graph(new_graph) -> None:
         assert called["materialized"] is False
     by_uql = creator.query.uql("CALL STORED catalog.critical_gaps()")
     assert by_uql["rows"] == []
+    with pytest.raises(EngineResponseError, match="UQL_UNEXPECTED_TOKEN"):
+        creator.query.uql("CALL STORED catalog.()")
     listed = _decode(creator._send("StoredQueryList", {"limit": 100}, graph))
     assert {entry["name"] for entry in listed["queries"]} == set(BUILT_IN)
     view = _decode(

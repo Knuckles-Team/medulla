@@ -114,7 +114,7 @@ fn valid_state_transition(from: SemanticBindingState, to: SemanticBindingState) 
     use SemanticBindingState::{Building, Disabled, Dropping, Failed, Live, Pending};
     matches!(
         (from, to),
-        (Pending, Building)
+        (Pending, Building | Dropping)
             | (Building, Live | Failed)
             | (Live, Disabled | Dropping)
             | (Disabled | Failed, Pending | Dropping)

@@ -265,6 +265,60 @@ impl RemoteFetch for Quoted<'_> {
     }
 }
 
+/// Resolve a `Sql` source, named or inline, whose statement takes `filter` on its declared
+/// columns (MEDULLA-FEDERATED-QUERY-R069.1). The filtered statement has its own fingerprint, so
+/// its statistics, cached rows and kept plans never mix with the unfiltered source's.
+pub(crate) fn resolve_filtered<'a>(
+    source: &'a ForeignSourceSpec,
+    filter: &[medulla_query_types::wire::Pred],
+    registry: Option<&'a ForeignSourceRegistry>,
+    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+) -> Result<Box<dyn RemoteFetch + 'a>, String> {
+    let named = match source {
+        ForeignSourceSpec::Named { name } => registry.map(|registry| (name.as_str(), registry)),
+        _ => None,
+    };
+    let (spec, allow) = match named {
+        Some((name, registry)) => (registry.spec(name), registry.allow()),
+        None => (Some(source), allow),
+    };
+    let unfilterable = || "federation: this source takes no filter".to_string();
+    let Some(
+        spec @ ForeignSourceSpec::Sql {
+            dsn,
+            query,
+            id_field,
+            score_field,
+            columns,
+        },
+    ) = spec
+    else {
+        return Err(unfilterable());
+    };
+    let dialect =
+        medulla_exec_incremental::sql_text::SqlDialect::from_dsn(dsn).ok_or_else(unfilterable)?;
+    let statement = super::filter::filtered_statement(query, filter, columns, dialect)?;
+    let mut filtered = spec.clone();
+    if let ForeignSourceSpec::Sql { query, .. } = &mut filtered {
+        query.clone_from(&statement);
+    }
+    let inner = Box::new(super::sql::SqlRemote::new(
+        super::sql::SqlSpec {
+            dsn,
+            query: statement.into(),
+            id_field,
+            score_field: score_field.as_deref(),
+            allow,
+        },
+        Identity::of_spec(&filtered, named.map(|(name, _)| name)),
+    ));
+    Ok(Box::new(Quoted {
+        inner,
+        quota: named.and_then(|(name, registry)| registry.quota(name)),
+        acceleration: named.and_then(|(name, registry)| registry.acceleration(name)),
+    }))
+}
+
 /// Resolve a registered name: its spec when it was registered as one (pushdown-capable),
 /// else the registered source itself (fetch-only). A name registered with a quota carries it.
 pub(crate) fn resolve_named<'a>(
@@ -340,7 +394,7 @@ fn from_spec<'a>(
         } => Box::new(super::sql::SqlRemote::new(
             super::sql::SqlSpec {
                 dsn,
-                query,
+                query: query.into(),
                 id_field,
                 score_field: score_field.as_deref(),
                 allow,

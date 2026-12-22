@@ -17,12 +17,12 @@ from __future__ import annotations
 import copy
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _suite_executables import suite_executable
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from medulla.generated import _manifest, models
@@ -33,26 +33,12 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 _METHOD: TypeAdapter[Any] = TypeAdapter(models.Method)
 
-_EMIT = (
-    "run",
-    "--locked",
-    "--quiet",
-    "-p",
-    "medulla-capabilities",
-    "--features",
-    "contract-schema,canonical-ledger",
-    "--example",
-    "emit_wire_vectors",
-)
-
 
 @pytest.fixture(scope="session")
 def rust_vectors() -> dict[str, Any]:
     """The emitter's document: ``{"served": [...], "domains": {domain: [row]}}``."""
-    cargo = shutil.which("cargo")
-    assert cargo is not None, "cargo is required to emit the Rust wire vectors"
     done = subprocess.run(
-        [cargo, *_EMIT],
+        [str(suite_executable("emit_wire_vectors"))],
         cwd=_ROOT,
         capture_output=True,
         text=True,

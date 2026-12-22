@@ -136,6 +136,19 @@ async fn served_answer_fills_seven_parts() {
             "{name} is answered: {part:?}"
         );
     }
+    // Neither part has a row here, and each still names what it rests on: the empty
+    // requirement of the request, and the entailment that found no published rule.
+    for (part, fact) in [
+        (&parts.coverage, "coverage:required_capabilities=0"),
+        (&parts.guardrails, "guardrail:entailed_rules=0"),
+    ] {
+        let ExecutionAnswerPart::Answer { provenance, .. } = part else {
+            panic!("answered: {part:?}")
+        };
+        assert_eq!(provenance.len(), 1, "{provenance:?}");
+        assert_eq!(provenance.as_slice()[0].subject, TASK);
+        assert_eq!(provenance.as_slice()[0].fact, fact);
+    }
     // The steps part names the source of the step that states one.
     let ExecutionAnswerPart::Answer {
         value, provenance, ..

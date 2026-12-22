@@ -530,6 +530,39 @@ fn identity_projection_unchanged() {
     );
 }
 
+/// A node key kept bare is an IRI of that text when it binds a variable, so the same IRI
+/// written as a constant subject or object matches the same triple.
+#[test]
+fn a_bare_node_key_matches_the_iri_it_answers() {
+    let core = medulla_graph_core::graph::GraphCore::new();
+    let mut txn = core.txn();
+    for id in ["orders", "dashboard:d1"] {
+        txn.add_node(
+            id.into(),
+            rmp_serde::to_vec_named(&serde_json::json!({"type": "Thing"})).unwrap(),
+        );
+    }
+    txn.add_edge(
+        "orders".into(),
+        "dashboard:d1".into(),
+        rmp_serde::to_vec_named(&serde_json::json!({"relationship": "urn:x:feeds"})).unwrap(),
+    )
+    .unwrap();
+    drop(txn);
+    let view = core.analysis_snapshot();
+    let answers = |query: &str| select(&view, query).unwrap().solutions;
+
+    let open = answers("SELECT ?s ?o WHERE { ?s <urn:x:feeds> ?o }");
+    let object = Binding::iri("dashboard:d1");
+    assert_eq!(open[0].get("o"), Some(&object));
+    let by_object = answers("SELECT ?s WHERE { ?s <urn:x:feeds> <dashboard:d1> }");
+    assert_eq!(by_object.len(), 1);
+    assert_eq!(by_object[0].get("s"), open[0].get("s"));
+    let path = answers("SELECT ?s WHERE { ?s <urn:x:feeds>+ <dashboard:d1> }");
+    assert_eq!(path.len(), 1);
+    assert!(answers("SELECT ?s WHERE { ?s <urn:x:feeds> <dashboard:d2> }").is_empty());
+}
+
 // ── CONCEPT:MEDULLA-KG.query.named-graph-support — ASK / CONSTRUCT / DESCRIBE / named graphs ──────────────
 
 /// ASK returns true when the pattern matches, false when it does not.

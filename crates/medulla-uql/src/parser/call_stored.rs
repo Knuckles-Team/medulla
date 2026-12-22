@@ -1,6 +1,7 @@
-//! `CALL STORED name [ @ version ] ( [ name = literal { , name = literal } ] )`
+//! `CALL STORED name { . name } [ @ version ] ( [ name = literal { , name = literal } ] )`
 //! (MEDULLA-FEDERATED-QUERY-R708.3): the UQL form of a stored-query call.
 //!
+//! A name may be dotted: the engine's own queries are `catalog.critical_gaps` and its siblings.
 //! The statement is not a pipeline. It names a stored query and binds its parameters as typed
 //! literals; the engine resolves it to the same handler as `StoredQueryCall`.
 
@@ -37,7 +38,11 @@ impl Parser<'_> {
     pub(crate) fn call_stored(&mut self) -> Result<CallStored, UqlError> {
         self.expect_kw("CALL")?;
         self.expect_kw("STORED")?;
-        let name = self.name("a stored query name")?;
+        let mut name = self.name("a stored query name")?;
+        while self.eat(&Tok::Dot) {
+            name.push('.');
+            name.push_str(&self.name("a stored query name after `.`")?);
+        }
         let version = if self.eat(&Tok::At) {
             Some(self.stored_version()?)
         } else {
@@ -132,6 +137,12 @@ mod tests {
         assert_eq!(call.args["status"], CallArg::Str("open".into()));
         assert_eq!(call.args["n"], CallArg::Num(-3.0));
         assert_eq!(call.args["on"], CallArg::Bool(true));
+        let dotted = parse_call_stored("CALL STORED catalog.critical_gaps@3()")
+            .expect("it is a CALL STORED statement")
+            .expect("a dotted name parses");
+        assert_eq!(dotted.name, "catalog.critical_gaps");
+        assert_eq!(dotted.version, Some(3));
+
         let bare = parse_call_stored("CALL STORED q()").unwrap().unwrap();
         assert_eq!((bare.version, bare.args.len()), (None, 0));
     }
@@ -146,6 +157,7 @@ mod tests {
             "CALL STORED q(a = b)",
             "CALL STORED q() extra",
             "CALL STORED q@0()",
+            "CALL STORED q.()",
         ] {
             assert!(parse_call_stored(bad).unwrap().is_err(), "{bad}");
         }

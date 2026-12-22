@@ -103,6 +103,13 @@ const ASSEMBLED_BY: &str = "graph.assemble";
 #[cfg(feature = "decide")]
 const PART_PREMISES: usize = 64;
 
+/// The premises of one part.
+#[cfg(feature = "decide")]
+type PartPremises = medulla_types_contract::contract::BoundedVec<
+    medulla_decision_statistical_types::decision::record::premise::PremiseRef,
+    PART_PREMISES,
+>;
+
 /// Answer the seven questions about one task from one assembly.
 #[cfg(feature = "decide")]
 pub async fn handle_agent_execution_answer(
@@ -425,14 +432,8 @@ async fn coverage_answer(
         CapabilityCoverageOutcome::Covered { capabilities } => Ok(ExecutionAnswerPart::Answer {
             value: serde_json::to_value(&coverage)
                 .map_err(|error| PartFault::NoSource(error.to_string()))?,
-            provenance: medulla_types_contract::contract::BoundedVec::new(
-                capabilities
-                    .iter()
-                    .take(PART_PREMISES)
-                    .map(|capability| capability.because.clone())
-                    .collect(),
-            )
-            .map_err(PartFault::NoSource)?,
+            provenance: coverage_premises(&request.task_iri, capabilities)
+                .map_err(PartFault::NoSource)?,
             evidence_class,
         }),
         CapabilityCoverageOutcome::Abstained { reasons } => {
@@ -445,6 +446,65 @@ async fn coverage_answer(
             }))
         }
     }
+}
+
+/// What the coverage answer rests on: the declaration that covers each capability, or, when the
+/// request requires none, that requirement itself (MEDULLA-CQ-ORCH-R008.5).
+#[cfg(feature = "decide")]
+fn coverage_premises(
+    task_iri: &str,
+    capabilities: &[medulla_decision_outcome_types::decision::derivation::CapabilityCoverage],
+) -> Result<PartPremises, String> {
+    use medulla_decision_statistical_types::decision::record::premise::{
+        PremiseClass, PremiseProvenance, PremiseRef,
+    };
+    let mut premises: Vec<PremiseRef> = capabilities
+        .iter()
+        .take(PART_PREMISES)
+        .map(|capability| capability.because.clone())
+        .collect();
+    if premises.is_empty() {
+        premises.push(PremiseRef {
+            subject: task_iri.to_string(),
+            fact: "coverage:required_capabilities=0".to_string(),
+            class: PremiseClass::Claim,
+            provenance: PremiseProvenance::Request {
+                field: "assembly.requirements".to_string(),
+            },
+            trust_tier: None,
+        });
+    }
+    PartPremises::new(premises)
+}
+
+/// What the guardrails answer rests on: each entailed rule, or that the published rules entail
+/// none for the task, under the ontology the entailment read (MEDULLA-CQ-ORCH-R008.5).
+#[cfg(feature = "decide")]
+fn guardrail_premises(
+    entailment: &medulla_agent_types::agent_guardrail::GuardrailEntailmentResult,
+) -> Result<PartPremises, String> {
+    use medulla_decision_statistical_types::decision::record::premise::{
+        PremiseClass, PremiseProvenance, PremiseRef,
+    };
+    let premise = |fact: String| PremiseRef {
+        subject: entailment.task_iri.clone(),
+        fact,
+        class: PremiseClass::Claim,
+        provenance: PremiseProvenance::NativeOntology {
+            ontology_digest: entailment.ontology_digest.clone(),
+        },
+        trust_tier: None,
+    };
+    let mut premises: Vec<PremiseRef> = entailment
+        .rules
+        .iter()
+        .take(PART_PREMISES)
+        .map(|rule| premise(format!("guardrail:rule={}", rule.rule_id)))
+        .collect();
+    if premises.is_empty() {
+        premises.push(premise("guardrail:entailed_rules=0".to_string()));
+    }
+    PartPremises::new(premises)
 }
 
 /// The guardrails part: the entailment answer, or no source when the read fails.
@@ -479,7 +539,7 @@ async fn guardrails_answer(
     Ok(ExecutionAnswerPart::Answer {
         value: serde_json::to_value(&guardrails)
             .map_err(|error| PartFault::NoSource(error.to_string()))?,
-        provenance: Default::default(),
+        provenance: guardrail_premises(&guardrails).map_err(PartFault::NoSource)?,
         evidence_class: medulla_types::evidence_class::EvidenceClass::Claim,
     })
 }
