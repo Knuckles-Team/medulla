@@ -1014,10 +1014,9 @@ fn clean_marker_crash_child() {
     }
     if mode == "close" {
         store.begin_write().unwrap().commit().unwrap();
-        medulla_storage::physical::clean_marker::hook_closing_scan(
-            Path::new(path),
-            std::process::abort,
-        );
+        medulla_storage::physical::clean_marker::hook_closing_scan(Path::new(path), || {
+            std::process::abort()
+        });
         drop(store);
         unreachable!("the closing scan ends the process");
     }
