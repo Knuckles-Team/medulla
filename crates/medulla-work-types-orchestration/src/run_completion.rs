@@ -188,6 +188,13 @@ mod tests {
         }
     }
 
+    /// A completion as it was encoded before `timings` existed: the same fields in the same order.
+    #[derive(serde::Serialize)]
+    struct BeforeTimings {
+        schema_version: u32,
+        run_id: &'static str,
+    }
+
     // proves R814: A committed run completion carries its per-phase timings
     // spec: MEDULLA-ORCH-VOCAB-R814
     #[test]
@@ -205,8 +212,11 @@ mod tests {
         );
         assert_eq!(
             rmp_serde::to_vec_named(&without).unwrap(),
-            rmp_serde::to_vec_named(&serde_json::json!({"schema_version": 1, "run_id": "run"}))
-                .unwrap()
+            rmp_serde::to_vec_named(&BeforeTimings {
+                schema_version: 1,
+                run_id: "run",
+            })
+            .unwrap()
         );
         assert!(without.validate().is_ok());
 
