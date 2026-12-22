@@ -441,6 +441,64 @@ fn a_released_lease_is_reclaimable_and_can_never_be_acknowledged() {
     assert_eq!(reclaimed[0].lease_epoch, 2);
 }
 
+/// How many write transactions `work` opened on the fixture's store.
+fn write_transactions(fixture: &Fixture, work: impl FnOnce()) -> u64 {
+    let before = fixture.kernel.write_validation_counts().store_authority;
+    work();
+    fixture.kernel.write_validation_counts().store_authority - before
+}
+
+/// An engine polls every projection for as long as it runs. A poll with nothing
+/// to do, and the subscription a worker repeats before it, open no write
+/// transaction; work that arrives, or a lease that expires, is still claimed.
+// spec: MEDULLA-DURABLE-KERNEL-R004.1
+#[test]
+fn an_idle_poll_writes_nothing_and_new_work_is_still_claimed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let (fixture, owner, claimed) = seeded_and_claimed(&path, "incarnation:outbox:idle", 2);
+
+    let poll = |now_ms: u64| {
+        fixture
+            .mutations
+            .outbox_subscribe(&owner, "projection", TOPIC)
+            .unwrap();
+        claim_once(&fixture, &owner, "projection", &mut budget(4, now_ms))
+    };
+
+    // Both rows are held by live leases: nothing to lease, nothing to write.
+    let held = write_transactions(&fixture, || {
+        let outcome = poll(20);
+        assert!(outcome.claims.is_empty() && outcome.deferred.is_none());
+    });
+    assert_eq!(
+        held, 0,
+        "a poll over live leases opened a write transaction"
+    );
+
+    // The lease clock ran out: the same poll claims both rows again.
+    let expired = poll(60_000);
+    assert_eq!(batch_ids(&expired.claims), batch_ids(&claimed));
+    for lease in &expired.claims {
+        fixture.mutations.outbox_ack(&owner, lease, 60_001).unwrap();
+    }
+
+    // The first polls advance the resolved prefix and prune behind it; then the
+    // consumer is idle and stays write-free.
+    poll(60_002);
+    poll(60_003);
+    let idle = write_transactions(&fixture, || {
+        for tick in 0..5 {
+            assert!(poll(60_004 + tick).claims.is_empty());
+        }
+    });
+    assert_eq!(idle, 0, "an idle poll opened a write transaction");
+
+    let batch = event_batch(owner.identity(), "batch-new", 2, 1);
+    apply_batch(&fixture, &owner, &batch);
+    assert_eq!(batch_ids(&poll(60_010).claims), ["batch-new"]);
+}
+
 #[test]
 fn expiring_a_lease_reports_it_and_makes_the_row_claimable() {
     let dir = tempfile::tempdir().unwrap();

@@ -488,6 +488,15 @@ impl StorageKernel {
 }
 
 impl MutationOwnerAuthority {
+    /// Read the scope this authority is about to write. A caller that can prove
+    /// from the snapshot that its write would change nothing skips the write.
+    pub fn read_scope<D: OwnerDomain>(
+        &self,
+        owner: &OwnedStoreHandle<D>,
+    ) -> Result<ScopedRead<'_, D>, String> {
+        ScopedRead::open(&self.store, owner)
+    }
+
     /// Mint the one physical write capability for one bound serving scope.
     pub fn write_capability<D: OwnerDomain>(
         &self,

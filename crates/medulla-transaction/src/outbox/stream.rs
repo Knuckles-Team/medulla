@@ -6,8 +6,8 @@
 //! can be asked which projections it owes work to without guessing.
 
 use crate::admitted::AdmittedMutation;
-use crate::outbox::ensure_not_graft_fenced;
 use crate::outbox::rows::{validate_consumer, validate_topic, OutboxPosition};
+use crate::outbox::{ensure_not_graft_fenced, graft_fenced_in_read};
 use crate::tables::{OUTBOX, OUTBOX_CONSUMERS};
 use medulla_mutation_types::{
     mutation_scope::MutationOutboxRecord, mutation_scope::MutationScopeIdentity,
@@ -30,6 +30,15 @@ pub(crate) fn subscribe<D: OwnerDomain>(
 ) -> Result<(), String> {
     validate_consumer(consumer)?;
     validate_topic(topic)?;
+    // A snapshot that cannot be read proves nothing; the admitted write below
+    // reads the same rows and gives the one refusal.
+    let stands = authority
+        .read_scope(owner)
+        .and_then(|read| subscription_stands(&read, consumer, topic))
+        .unwrap_or(false);
+    if stands {
+        return Ok(());
+    }
     let write = AdmittedMutation::open(authority, owner)?;
     match subscribe_in(&write, owner.identity(), consumer, topic) {
         Ok(()) => write.commit(),
@@ -38,6 +47,20 @@ pub(crate) fn subscribe<D: OwnerDomain>(
             Err(error)
         }
     }
+}
+
+/// Whether the subscription is already durable and the scope open, so asking for
+/// it again changes nothing. A worker asks before every poll.
+fn subscription_stands<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    consumer: &str,
+    topic: &str,
+) -> Result<bool, String> {
+    let scope = ledger_scope_key(read.scope());
+    Ok(
+        subscribed_topic_in_read(read, &scope, consumer)?.as_deref() == Some(topic)
+            && !graft_fenced_in_read(read, read.scope())?,
+    )
 }
 
 pub(crate) fn subscribe_in<D: OwnerDomain>(

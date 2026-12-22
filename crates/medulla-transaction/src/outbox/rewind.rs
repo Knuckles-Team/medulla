@@ -29,7 +29,9 @@ use crate::tables::{OUTBOX_CLAIM_CURSORS, OUTBOX_DELIVERIES};
 use medulla_mutation_types::{
     mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
-use medulla_storage::{ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain};
+use medulla_storage::{
+    ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedRead,
+};
 
 const REWIND_CURSOR_PREFIX: &str = "\u{1}kernel-outbox-rewind/";
 
@@ -237,6 +239,20 @@ pub(crate) fn read_rewind_cursor<D: OwnerDomain>(
         return Err("CORRUPT_OUTBOX_REWIND: consumer does not match its key".to_string());
     }
     Ok(Some(state))
+}
+
+/// Whether a rewind of `consumer` is still in progress, from a snapshot.
+pub(crate) fn rewind_is_pending_in_read<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    scope: &str,
+    consumer: &str,
+) -> Result<bool, String> {
+    let key = rewind_cursor_key(consumer);
+    let stored = read
+        .scoped_table(OUTBOX_CLAIM_CURSORS)?
+        .get((scope, key.as_str()))?
+        .is_some();
+    Ok(stored)
 }
 
 fn write_rewind_cursor<D: OwnerDomain>(
