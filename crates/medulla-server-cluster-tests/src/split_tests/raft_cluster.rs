@@ -1947,6 +1947,50 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
     assert!(["note", "record", "later"]
         .iter()
         .all(|node| core.has_node(node)));
+    drop(served);
+
+    // The graph now holds a record: its delete is refused, also when it is tried again, and
+    // leaves the graph and its rows. An admitted delete removes it.
+    for (name, statement) in [
+        ("delete-unstated", None),
+        ("delete-refused", Some(false)),
+        ("delete-refused", Some(false)),
+        ("delete-admitted", Some(true)),
+    ] {
+        let mut delete = request(name, serde_json::json!({}), statement);
+        delete.command = medulla_raft_command::command::ReplicatedMutation::Native {
+            command: medulla_raft_command::command::NativeMutationCommand::from_public_method(
+                Method::DeleteGraph {
+                    graph_name: graph.to_string(),
+                },
+                "raft-test",
+            )
+            .unwrap(),
+        };
+        let answer = group
+            .client_write(delete)
+            .await
+            .expect("the group goes on after a delete");
+        let admitted = statement == Some(true);
+        let refusal = answer.native_error.unwrap_or_default();
+        assert_eq!(
+            refusal.contains("POLICY_DENIED"),
+            !admitted,
+            "{name}: {refusal}"
+        );
+        assert_eq!(refusal.is_empty(), admitted, "{name}: {refusal}");
+        assert_eq!(
+            state.read().await.registry.exists(graph),
+            !admitted,
+            "{name}"
+        );
+        let image = stored
+            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(graph))
+            .await
+            .unwrap();
+        let rows = image.map_or(0, |(image, _)| image.nodes.len());
+        assert_eq!(rows, if admitted { 0 } else { 3 }, "{name}");
+    }
 }
 
 /// KG-2.205: a live two-group cluster (one node, two groups on the SHARED listener)
