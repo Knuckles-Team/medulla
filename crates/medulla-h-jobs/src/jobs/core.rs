@@ -41,6 +41,7 @@ pub(super) fn open_job_store(persist_path: &Path) -> Result<Arc<JobStore>, Strin
     )
     .map(|store| {
         store.set_claim_pacing(claim_pacing_from_knobs());
+        medulla_h_jobs_executor_quality::jobs::report_jobs_without_authority(&store);
         Arc::new(store)
     })
     .map_err(|_| "analytics job projection is unavailable".to_string())
