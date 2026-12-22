@@ -29,6 +29,54 @@ use medulla_server_blob::blob::store;
 use medulla_server_blob::blob::BlobCursors;
 use medulla_types_contract::contract::Nonce;
 
+/// The tenant's lane for blob writes: held from the version read of the batch until the
+/// commit returns.
+async fn blob_write_lane(authority: &CarrierAuthority) -> tokio::sync::OwnedMutexGuard<()> {
+    medulla_server_api_knob_config::routed_write_coalescer::lock_native_writes(
+        "blob-cas",
+        authority.tenant_scope(),
+    )
+    .await
+}
+
+/// Attempts of one blob commit: writers inside the engine commit to the same counter
+/// without the lane.
+const BLOB_COMMIT_ATTEMPTS: u32 = 3;
+
+/// Build the batch and commit it in the tenant's blob lane, again with a new batch while the
+/// commit lost the version to a writer outside the lane (MEDULLA-DURABLE-KERNEL-R925). The
+/// lane moves into the blocking task, which outlives a cancelled request.
+#[allow(clippy::result_large_err)]
+async fn commit_in_lane<T, C>(
+    req_id: u64,
+    authority: &CarrierAuthority,
+    compile: impl Fn() -> Result<(MutationBatch, u64), String>,
+    commit: C,
+) -> Result<Result<T, String>, Response>
+where
+    T: Send + 'static,
+    C: Fn(&MutationBatch, u64) -> Result<T, String> + Send + Sync + 'static,
+{
+    let mut lane = blob_write_lane(authority).await;
+    let commit = Arc::new(commit);
+    let mut attempt = 1;
+    loop {
+        let (batch, now) = match compile() {
+            Ok(compiled) => compiled,
+            Err(error) => return Ok(Err(error)),
+        };
+        let task = Arc::clone(&commit);
+        let (result, held) = run_blocking(req_id, move || (task(&batch, now), lane)).await?;
+        lane = held;
+        match result {
+            Err(error) if attempt < BLOB_COMMIT_ATTEMPTS && error.contains("WRITE_CONFLICT:") => {
+                attempt += 1;
+            }
+            other => return Ok(other),
+        }
+    }
+}
+
 /// Handle the blob methods. Returns `Err(method)` for any non-blob method so the
 /// dispatch chain falls through (routing convention). When the engine is built
 /// `--features blob` but the substrate is disabled (no persist dir), the methods
@@ -181,27 +229,25 @@ async fn resolve_cursors(
     }
 }
 
-/// Reserve a never-used cursor id and compile the durable `BlobBegin` batch
-/// against it, in one place so `handle_blob_begin` sees ONE fallible step
-/// rather than three.
+/// Compile the durable `BlobBegin` batch against the reserved cursor id `proposed`.
 ///
 /// BUG A2 (2026-08-12): `BlobBegin`'s `Method` payload carries no upload
 /// identity of its own (it is the call that MINTS one), so the durable
 /// idempotency key must use the freshly allocated cursor id, never `req_id`.
 /// See `compile_blob_batch_at`'s doc for the full mechanism.
-fn prepare_begin_upload(
+fn compile_begin_batch(
     cursors: &BlobCursors,
+    proposed: u64,
     authority: &CarrierAuthority,
     method: &Method,
     attempt_nonce: Option<Nonce>,
-) -> Result<(u64, MutationBatch, u64), String> {
-    let proposed = cursors.allocate_upload_id()?;
+) -> Result<(MutationBatch, u64), String> {
     let expected = cursors.store.mutation_version(
         authority.tenant_scope(),
         &authority.namespace("blob-cas", "control"),
     )?;
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let (batch, now) = medulla_server_ops::api::ingest::compile_blob_batch_at_with_nonce(
+    medulla_server_ops::api::ingest::compile_blob_batch_at_with_nonce(
         cursors.store.as_ref(),
         proposed,
         authority,
@@ -209,8 +255,7 @@ fn prepare_begin_upload(
         expected,
         now,
         attempt_nonce,
-    )?;
-    Ok((proposed, batch, now))
+    )
 }
 
 // Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
@@ -228,16 +273,18 @@ async fn handle_blob_begin(
     } else {
         chunk_size
     };
-    let (proposed, batch, now) =
-        match prepare_begin_upload(cursors, authority, method, attempt_nonce) {
-            Ok(prepared) => prepared,
-            Err(error) => return Ok(Response::err(req_id, error)),
-        };
+    let proposed = match cursors.allocate_upload_id() {
+        Ok(proposed) => proposed,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
     let store = cursors.store.clone();
     let owner_scope = authority.owner_scope().to_string();
-    let committed = run_blocking(req_id, move || {
-        store.begin_upload_batch(proposed, chunk_size, &owner_scope, &batch, now)
-    })
+    let committed = commit_in_lane(
+        req_id,
+        authority,
+        || compile_begin_batch(cursors, proposed, authority, method, attempt_nonce),
+        move |batch, now| store.begin_upload_batch(proposed, chunk_size, &owner_scope, batch, now),
+    )
     .await;
     let id = match committed {
         Ok(Ok(id)) => id,
@@ -267,20 +314,21 @@ async fn handle_blob_chunk_put(
     if let Err(error) = ensure_upload_owner(cursors, cursor, authority.owner_scope()) {
         return Ok(Response::err(req_id, error));
     }
-    let (batch, now) = match medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
+    let store = cursors.store.clone();
+    let put = commit_in_lane(
         req_id,
         authority,
-        method,
-        attempt_nonce,
-    ) {
-        Ok(value) => value,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
-    let store = cursors.store.clone();
-    let put = run_blocking(req_id, move || {
-        store.put_upload_chunk_batch(cursor, &data, &batch, now)
-    })
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| store.put_upload_chunk_batch(cursor, &data, batch, now),
+    )
     .await;
     let (_digest, count) = match put {
         Ok(Ok(result)) => result,
@@ -303,20 +351,21 @@ async fn handle_blob_commit(
     if let Err(error) = ensure_upload_owner(cursors, cursor, authority.owner_scope()) {
         return Ok(Response::err(req_id, error));
     }
-    let (batch, now) = match medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
+    let store = cursors.store.clone();
+    let committed = commit_in_lane(
         req_id,
         authority,
-        method,
-        attempt_nonce,
-    ) {
-        Ok(value) => value,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
-    let store = cursors.store.clone();
-    let committed = run_blocking(req_id, move || {
-        store.commit_upload_batch(cursor, &batch, now)
-    })
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| store.commit_upload_batch(cursor, batch, now),
+    )
     .await;
     match committed {
         Ok(Ok(digest)) => {
@@ -452,31 +501,18 @@ async fn handle_blob_unref(
     .await
 }
 
-/// Validate ownership, resolve the caller's named holder change, and compile
-/// the durable batch for it — one fallible step for `handle_blob_ref_op`
-/// instead of three.
+/// Validate ownership and resolve the caller's named holder change.
 ///
 /// The caller's reference is held under its own owner scope, so a retry or a
 /// replay of the same reference is one holder row, never a second count.
 fn prepare_blob_ref_op(
     cursors: &BlobCursors,
-    req_id: u64,
     authority: &CarrierAuthority,
-    attempt_nonce: Option<Nonce>,
-    method: &Method,
     digest: &str,
     change: fn(&str, &str) -> Result<store::HolderChange, String>,
-) -> Result<(store::HolderChange, MutationBatch, u64), String> {
+) -> Result<store::HolderChange, String> {
     ensure_blob_owner(cursors, digest, authority.owner_scope())?;
-    let change = change(digest, authority.owner_scope())?;
-    let (batch, now) = medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
-        req_id,
-        authority,
-        method,
-        attempt_nonce,
-    )?;
-    Ok((change, batch, now))
+    change(digest, authority.owner_scope())
 }
 
 // Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
@@ -494,25 +530,35 @@ where
     M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = u64>,
     M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeScalar<u64>,
 {
-    let (change, batch, now) = match prepare_blob_ref_op(
-        cursors,
-        req_id,
-        authority,
-        attempt_nonce,
-        method,
-        &digest,
-        change,
-    ) {
-        Ok(prepared) => prepared,
+    let change = match prepare_blob_ref_op(cursors, authority, &digest, change) {
+        Ok(change) => change,
         Err(error) => return Ok(Response::err(req_id, error)),
     };
     let store = cursors.store.clone();
-    ref_op::<M, _>(req_id, move || {
-        store
-            .holder_batch(&change, &batch, now)
-            .map(|outcome| outcome.holders)
-    })
-    .await
+    let counted = commit_in_lane(
+        req_id,
+        authority,
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| {
+            store
+                .holder_batch(&change, batch, now)
+                .map(|outcome| outcome.holders)
+        },
+    )
+    .await;
+    match counted {
+        Ok(Ok(n)) => Ok(Response::ok(req_id, ResultPayload::scalar::<M>(n))),
+        Ok(Err(error)) => Ok(Response::err(req_id, error)),
+        Err(response) => Ok(response),
+    }
 }
 
 /// `MediaPut` (MEDULLA-MEDIA-VOCAB-R657.1): one chunk of the CAS keyed by the SHA-256 of the
@@ -540,22 +586,25 @@ async fn handle_media_put(
         Ok(change) => change,
         Err(error) => return Ok(Response::err(req_id, error)),
     };
-    let (batch, now) = match medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
+    let store = cursors.store.clone();
+    let stored = commit_in_lane(
         req_id,
         authority,
-        method,
-        attempt_nonce,
-    ) {
-        Ok(value) => value,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
-    let store = cursors.store.clone();
-    let stored = run_blocking(req_id, move || {
-        store.put_chunk(&data)?;
-        store.holder_batch(&change, &batch, now)?;
-        Ok::<String, String>(digest)
-    })
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| {
+            store.put_chunk(&data)?;
+            store.holder_batch(&change, batch, now)?;
+            Ok::<String, String>(digest.clone())
+        },
+    )
     .await;
     match stored {
         Ok(Ok(digest)) => Ok(Response::ok(
@@ -617,22 +666,25 @@ async fn handle_media_tombstone(
         Ok(change) => change,
         Err(error) => return Ok(Response::err(req_id, error)),
     };
-    let (batch, now) = match medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
+    let store = cursors.store.clone();
+    let released = commit_in_lane(
         req_id,
         authority,
-        method,
-        attempt_nonce,
-    ) {
-        Ok(value) => value,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
-    let store = cursors.store.clone();
-    let released = run_blocking(req_id, move || {
-        store
-            .holder_batch(&change, &batch, now)
-            .map(|outcome| outcome.changed)
-    })
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| {
+            store
+                .holder_batch(&change, batch, now)
+                .map(|outcome| outcome.changed)
+        },
+    )
     .await;
     match released {
         Ok(Ok(changed)) => Ok(Response::ok(
@@ -656,19 +708,23 @@ async fn handle_blob_gc(
     if let Err(error) = authority.require_admin("blob garbage collection") {
         return Ok(Response::err(req_id, error));
     }
-    let (batch, now) = match medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
-        cursors.store.as_ref(),
-        req_id,
-        authority,
-        method,
-        attempt_nonce,
-    ) {
-        Ok(value) => value,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
     let store = cursors.store.clone();
     let request = store::SweepRequest::new(store::GcOwnerScope::AllOwners, cursors.retention());
-    let swept = run_blocking(req_id, move || store.sweep_batch(&request, &batch, now)).await;
+    let swept = commit_in_lane(
+        req_id,
+        authority,
+        || {
+            medulla_server_ops::api::ingest::compile_blob_batch_with_nonce(
+                cursors.store.as_ref(),
+                req_id,
+                authority,
+                method,
+                attempt_nonce,
+            )
+        },
+        move |batch, now| store.sweep_batch(&request, batch, now),
+    )
+    .await;
     match swept {
         Ok(Ok(stats)) => Ok(Response::ok(
             req_id,
@@ -730,23 +786,6 @@ fn ensure_blob_owner(cursors: &BlobCursors, digest: &str, owner_scope: &str) -> 
             medulla_kernel::metrics::process().access_denied();
             Err("unknown blob digest".to_string())
         }
-    }
-}
-
-/// Run a refcount adjustment on the blocking pool, returning the new count as `M`'s
-/// declared result.
-// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
-#[allow(clippy::result_large_err)]
-async fn ref_op<M, F>(req_id: u64, f: F) -> Result<Response, Method>
-where
-    M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = u64>,
-    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeScalar<u64>,
-    F: FnOnce() -> Result<u64, String> + Send + 'static,
-{
-    match run_blocking(req_id, f).await {
-        Ok(Ok(n)) => Ok(Response::ok(req_id, ResultPayload::scalar::<M>(n))),
-        Ok(Err(e)) => Ok(Response::err(req_id, e)),
-        Err(resp) => Ok(resp),
     }
 }
 

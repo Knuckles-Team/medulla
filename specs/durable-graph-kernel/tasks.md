@@ -1426,3 +1426,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Outcome: The test must run a served `MineCluster` with a named source.
   - Refusal triggers: CAPABILITY_UNSUPPORTED.
   - Accept: `pytest tests/test_mining_sources.py::test_a_failed_plan_is_an_error -q`.
+- [ ] T3300 [US1] MEDULLA-DURABLE-KERNEL-R925 Hold one lane from the version read to the commit of a blob or KV write.
+  - Files: `crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs`, `crates/medulla-h-ingest-repository/src/blob.rs`, `crates/medulla-server-blob/src/kv.rs`, `tests/test_concurrent_tenant_writes.py`.
+  - Outcome: Parallel uploads of one tenant must all succeed.
+  - Refusal triggers: WRITE_CONFLICT.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_concurrent_tenant_writes.py -q`.
