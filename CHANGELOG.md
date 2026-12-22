@@ -30,6 +30,9 @@ and the store has every row. The next request opens it again.
   that needs longer is refused with `PARTIAL_MATERIALIZATION`; the detail then carries
   `retry_after_ms`. At most a quarter of the in-flight slots wait at the same time; further calls get
   the code at once. So do the commit of a transaction and calls over HTTP or another wire protocol.
+- **Leave `GRAPH_SERVICE_DECAY_INTERVAL` at 0**, its default. The periodic sweep it starts changes a
+  graph in memory only: when the graph is opened again, its confidence values are the stored ones,
+  and facts removed because `GRAPH_SERVICE_DECAY_FLOOR` is above 0 are back.
 - A caller without access to a graph is refused with `ACCESS_DENIED` before the graph is loaded.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`. The Python client of 3.3.6 repeats such a call by
@@ -76,7 +79,7 @@ This concerns the listener of `MEDULLA_SPARQL_ADDR`: `/sparql` queries and `GET`
   itself starts and keeps making the tables. Without the interval the listener starts, but its catalog is
   empty.
 - **What to do:** unset one of the two settings. Read a series with the time series calls (`TsRange` and the
-  others), as its owner. Access for the owner over Iceberg is planned for 3.3.7.
+  others), as its owner. Access for the owner over Iceberg is planned.
 
 ---
 
