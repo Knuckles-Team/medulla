@@ -341,6 +341,7 @@ impl GraphCore {
         // a write txn (topo.write()), so a read guard excludes all writers and the
         // node/edge/ledger views below are a single consistent point-in-time.
         let _topo = self.topo.read();
+        self.note_whole_copy();
         // Zero-copy (Phase C-A): clone the Arc POINTERS, not the property bytes —
         // turns the A1-residual ~3s lock-held deep clone of a 450MB graph into a
         // ~µs pointer copy, and removes the transient memory doubling.
@@ -657,6 +658,7 @@ impl GraphCore {
     /// matching, similarity edges, lifecycle metrics.
     pub fn analysis_snapshot(&self) -> GraphView {
         let topo = self.topo.read();
+        self.note_whole_copy();
         GraphView {
             graph: topo.graph.clone(),
             node_map: topo.node_map.clone(),
@@ -702,6 +704,7 @@ impl GraphCore {
     #[cfg(feature = "result-cache")]
     pub fn analysis_snapshot_versioned(&self) -> (GraphView, u64) {
         let topo = self.topo.read();
+        self.note_whole_copy();
         let version = self.version();
         let view = GraphView {
             graph: topo.graph.clone(),

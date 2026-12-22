@@ -232,8 +232,18 @@ pub(super) async fn commit_mutation_body_stage_and_diff<F>(
 where
     F: FnOnce(&GraphCore) -> Result<ResultPayload, String>,
 {
-    let (base_snapshot, source_version) =
-        resolve_authoritative_base_snapshot(ctx, persistence, fname).await?;
+    let touched = super::touched_image::touched_base(ctx, method, persistence, fname)
+        .await
+        .map_err(|error| {
+            Response::err(
+                ctx.req_id,
+                format!("authoritative version read failed: {error}"),
+            )
+        })?;
+    let (base_snapshot, source_version) = match touched {
+        Some(base) => base,
+        None => resolve_authoritative_base_snapshot(ctx, persistence, fname).await?,
+    };
     let base_snapshot_for_delta = base_snapshot.clone();
     let staged = match GraphCore::from_snapshot(base_snapshot, source_version) {
         Ok(staged) => Arc::new(staged),
@@ -330,6 +340,7 @@ pub(super) async fn resolve_authoritative_base_snapshot(
         // pre-image and republish the stored image, discarding the logged
         // methods replay depends on (MEDULLA-DURABLE-KERNEL-R078).
         Ok(Some((mut snapshot, version))) => {
+            ctx.core.note_whole_copy();
             snapshot.ledger = ctx.core.get_ledger();
             Ok((snapshot, version))
         }
