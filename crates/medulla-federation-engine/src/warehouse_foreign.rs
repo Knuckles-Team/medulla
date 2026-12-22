@@ -23,22 +23,18 @@ pub const SOURCE_UNAVAILABLE: &str = "SOURCE_UNAVAILABLE";
 /// Typed refusal: the source schema no longer matches the registered columns.
 pub const SCHEMA_DRIFT: &str = "SCHEMA_DRIFT";
 
-/// Vet the destinations an Iceberg config dials (the REST catalog and its token endpoint)
-/// through the one federation outbound gate: public HTTPS, or an exact allowlist entry.
-/// Other kinds dial nothing from here (a DuckDB file is checked against its path allowlist).
-pub fn check_outbound(
-    config: &WarehouseSourceConfig,
-    allow: &crate::federation_ssrf::OutboundAllow,
-) -> Result<(), String> {
-    if config.kind != Some(WarehouseSourceKind::Iceberg) {
-        return Ok(());
+/// The refusal of a registered Iceberg source.
+pub const ICEBERG_SOURCE_UNSUPPORTED: &str =
+    "CAPABILITY_UNSUPPORTED: a registered Iceberg source is not served in this version; it comes \
+     with the next version. The SQL function iceberg() reads the operator's catalog";
+
+/// Refuse a config whose kind the engine does not serve as a registered source. Registration
+/// and every read ask this, so a source that an earlier build registered is refused too.
+pub fn check_served(config: &WarehouseSourceConfig) -> Result<(), String> {
+    match config.kind {
+        Some(WarehouseSourceKind::Iceberg) => Err(ICEBERG_SOURCE_UNSUPPORTED.to_string()),
+        _ => Ok(()),
     }
-    for field in ["catalog_uri", "oauth2_uri"] {
-        if let Some(uri) = config.fields.get(field).filter(|uri| !uri.is_empty()) {
-            crate::federation_ssrf::validate_http_json_target(uri, allow)?;
-        }
-    }
-    Ok(())
 }
 
 /// One read of a warehouse table: what the column plan asked the source for.
@@ -114,8 +110,6 @@ pub struct WarehouseSource<'a> {
     pub prefer_flight_sql: bool,
     /// The table snapshot to read; `None` reads the current snapshot.
     pub snapshot_id: Option<i64>,
-    /// The destinations the source may dial beyond public HTTPS.
-    pub allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
 impl WarehouseSource<'_> {
@@ -124,7 +118,7 @@ impl WarehouseSource<'_> {
         columns: Vec<String>,
         filters: Vec<ColumnPredicate>,
     ) -> Result<ForeignRows, String> {
-        check_outbound(self.config, self.allow)?;
+        check_served(self.config)?;
         let reader = registered_reader().ok_or_else(|| {
             format!("{CAPABILITY_UNSUPPORTED}: no warehouse reader is installed in this build")
         })?;
