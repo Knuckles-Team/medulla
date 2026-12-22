@@ -15,7 +15,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
 use medulla_types_contract::contract::Digest256;
 
-use super::surface_vocab::{link_object, names_another_connector};
+use super::surface_vocab::{foreign_link, in_current_names};
 
 /// Maximum number of triples emitted by one seed part parser.
 pub const MAX_SEED_TRIPLES: usize = 50_000;
@@ -272,27 +272,18 @@ fn validate_seed_part(
 
 /// Why a seed triple may not state what it states about a surface node, or `None`. A seed
 /// follows the rule of the pack ontology (MEDULLA-TYPED-PACKS-R102.5): the engine sets its own
-/// properties, and a surface link names no other connector.
+/// properties, and a surface link names no other connector. A name of an earlier namespace is
+/// judged as the current one.
 fn surface_refusal(connector: &str, triple: &Triple) -> Option<String> {
+    let current = in_current_names(triple);
+    let triple = current.as_ref().unwrap_or(triple);
     if authored_stamp_violation(std::slice::from_ref(triple)).is_some() {
         return Some(format!(
             "SEED_BULK_DATA: {} is set by the engine (subject {})",
             triple.predicate, triple.subject
         ));
     }
-    link_object(triple.predicate.as_str())?;
-    let subject = match &triple.subject {
-        NamedOrBlankNode::NamedNode(node) => Some(node.as_str()),
-        _ => None,
-    };
-    let object = match &triple.object {
-        Term::NamedNode(node) => Some(node.as_str()),
-        _ => None,
-    };
-    [subject, object]
-        .into_iter()
-        .flatten()
-        .find(|iri| names_another_connector(connector, iri))
+    foreign_link(connector, triple)
         .map(|iri| format!("SEED_INVALID: surface claim about another connector: {iri}"))
 }
 

@@ -136,6 +136,13 @@ async fn surface_refusals_leave_state_unchanged() {
              cp:providesFeature ex:Feature .\n",
             PackViolationCode::ImporterMismatch,
         ),
+        // The same claim in the names of an earlier namespace.
+        (
+            "r102-foreign-earlier",
+            "ex:Feature <http://knuckles.team/kg/connector-pack#realizedBy> \
+             <tool://other-tenant-connector/a> .\n",
+            PackViolationCode::ImporterMismatch,
+        ),
     ];
     for (connector, surface, expected) in cases {
         let codes = refusal_codes(connector, &format!("{ORDER_CLASS}{surface}")).await;
