@@ -165,7 +165,9 @@ async def test_release_is_sealed(start_medulla_server) -> None:
         # spec: MEDULLA-SDLC-R002.5
         assert before["release_seal"] == receipt["seal"]
 
+        # The engine assigns transaction time, so a write never names it.
         forged = dict(before, git_ref="refs/tags/forged")
+        del forged["tx_from"]
         with pytest.raises(Exception, match="RELEASE_SEALED"):
             await client._send(
                 "AddNode",

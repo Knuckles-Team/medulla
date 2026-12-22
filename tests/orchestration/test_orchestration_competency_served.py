@@ -43,7 +43,8 @@ from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind, PackHeadRef
 from tests.federation.conftest import pg_source  # noqa: F401  (a fixture)
-from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine_env is a fixture)
+from tests.federation.test_plan_evolution_served import (
+    KNOBS,
     _explain_baseline,
     _explain_kept,
     _kept_digest,
@@ -51,12 +52,17 @@ from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine
     _provision_downtime,
     _register_table,
     _seed_locals,
-    engine_env,
 )
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"
 MAX_TOOLS = 32
 ALWAYS_ON = ("knowledge.flag", "skills.friction")
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    """The downtime questions need an engine whose idle window opens within a test."""
+    return dict(KNOBS)
 
 
 def _fixture_packs(suffix: str) -> list[tuple[str, list[ConnectorPackEntryContent]]]:
@@ -962,9 +968,11 @@ def test_q11_all_five_questions_after_connector_import(clean_graph, pg_source) -
 
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=f"q11-other-{uuid.uuid4().hex[:8]}",
         verified_context=tenant_request_context("tenant:q11-other"),
     )
     try:
+        other.tenants.create(other._client._graph_name)
         # Downtime selections and kept plans belong to the tenant that produced them.
         assert other.work_items.downtime_selections(limit=20)["selections"] == []
         kept = other.query.uql("EXPLAIN MATCH (:PeDoc)")

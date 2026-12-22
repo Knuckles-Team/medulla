@@ -906,7 +906,11 @@ def dedicated_engine(request, tmp_path_factory):
     """
     try:
         env = request.getfixturevalue("engine_env")
-    except pytest.FixtureLookupError:
+    except pytest.FixtureLookupError as error:
+        # A module that defines the fixture over one that does not exist asked for its
+        # own engine: running it on the shared engine would hide that.
+        if any(fixture.argname == "engine_env" for fixture in error.fixturestack):
+            raise
         yield None
         return
     request.getfixturevalue("start_medulla_server")
