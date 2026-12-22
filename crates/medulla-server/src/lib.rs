@@ -8,6 +8,7 @@
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod server_startup;
+mod stop_signal;
 
 /// Offline conversion of an anonymous store to local accounts (MEDULLA-IDENTITY-R003.7).
 #[cfg(feature = "security")]
