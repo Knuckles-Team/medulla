@@ -318,6 +318,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-ORCH-VOCAB-R006.5: a graph template whose topology facts break a publish
     // shape rule is refused with the rule's detail.
     ("AgentGraph", &["TOPOLOGY_SHAPE_INVALID"]),
+    // MEDULLA-DURABLE-KERNEL-R068.6: a commit over several graphs that stopped after a graph.
+    ("Commit", &["TRANSACTION_PARTIALLY_COMMITTED"]),
     // MEDULLA-CONTRACT-R054: the served contract read's pagination refusals.
     (
         "DescribeContract",
@@ -4010,6 +4012,14 @@ mod tests {
         assert!(method_allows_error("Uql", "UQL_UNBOUND_PARAMETER"));
         assert!(!method_allows_error("CreateGraph", "UQL_UNBOUND_PARAMETER"));
         assert!(!method_allows_error("GetNodesByLabel", "RESULT_TOO_LARGE"));
+        assert!(method_allows_error(
+            "Commit",
+            "TRANSACTION_PARTIALLY_COMMITTED"
+        ));
+        assert!(!method_allows_error(
+            "AddNode",
+            "TRANSACTION_PARTIALLY_COMMITTED"
+        ));
         for method in [
             "CreateGraph",
             "AddNode",

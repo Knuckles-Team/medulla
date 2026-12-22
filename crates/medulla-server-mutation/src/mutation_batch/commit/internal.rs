@@ -189,29 +189,76 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
     finish_internal_commit(input, record).await
 }
 
+/// Why a commit over several graphs stopped.
+#[derive(Debug)]
+pub struct GraphsCommitStopped {
+    /// The graphs whose write-set is durable, from this attempt or an earlier one.
+    pub written: Vec<String>,
+    /// The graph that refused.
+    pub graph: String,
+    pub error: String,
+}
+
 /// Commit the write-sets of several graphs, one after the other, under the lanes of all of them.
 ///
 /// `admit` is asked once, before the first write. If it declines, nothing is written and the
 /// answer is `false`. A repeat of a commit that has already written a graph is past this decision:
 /// `admit` is not asked again, and the graphs that are missing are written. A graph without a write
 /// is only locked.
+///
+/// Every write-set is staged before the first one is written, so a write-set that its graph cannot
+/// take stops the commit with nothing written.
 pub async fn commit_internal_graphs(
     requests: Vec<InternalGraphCommitRequest<'_>>,
     admit: impl FnOnce() -> bool + Send,
-) -> Result<bool, String> {
+) -> Result<bool, GraphsCommitStopped> {
     let _lanes = lock_graphs(requests.iter().map(|request| request.graph)).await;
-    let mut commits = Vec::with_capacity(requests.len());
+    let stopped = |written: &[String], graph: &str, error: String| GraphsCommitStopped {
+        written: written.to_vec(),
+        graph: graph.to_string(),
+        error,
+    };
+    let mut written = Vec::new();
+    let mut opened = Vec::with_capacity(requests.len());
     for request in requests {
-        if !request.methods.is_empty() {
-            commits.push(open_internal_commit(request).await?);
+        if request.methods.is_empty() {
+            continue;
         }
+        let graph = request.graph;
+        let (input, record) = open_internal_commit(request)
+            .await
+            .map_err(|error| stopped(&written, graph, error))?;
+        if record.is_some() {
+            written.push(graph.to_string());
+        }
+        opened.push((graph, input, record));
     }
-    let decided = commits.iter().any(|(_, record)| record.is_some());
-    if !decided && !admit() {
+    if written.is_empty() && !admit() {
         return Ok(false);
     }
-    for (input, record) in commits {
-        finish_internal_commit(input, record).await?;
+    let mut replays = Vec::new();
+    let mut fresh = Vec::new();
+    for (graph, input, record) in opened {
+        match record {
+            Some(record) => replays.push((graph, input, record)),
+            None => {
+                let prepared = prepare_fresh_internal_graph(input)
+                    .await
+                    .map_err(|error| stopped(&written, graph, error))?;
+                fresh.push((graph, prepared));
+            }
+        }
+    }
+    for (graph, input, record) in replays {
+        replay_internal_graph(input, record)
+            .await
+            .map_err(|error| stopped(&written, graph, error))?;
+    }
+    for (graph, prepared) in fresh {
+        commit_prepared_internal_graph(prepared)
+            .await
+            .map_err(|error| stopped(&written, graph, error))?;
+        written.push(graph.to_string());
     }
     Ok(true)
 }
@@ -262,7 +309,10 @@ async fn finish_internal_commit(
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
     match record {
         Some(record) => replay_internal_graph(input, record).await,
-        None => commit_fresh_internal_graph(input).await,
+        None => {
+            let prepared = prepare_fresh_internal_graph(input).await?;
+            commit_prepared_internal_graph(prepared).await
+        }
     }
 }
 
@@ -431,28 +481,24 @@ fn stage_internal_graph(
     Ok((row_delta, descriptor, methods, state_msgpack))
 }
 
+/// A write-set that is staged and compiled, but not written.
 struct PreparedInternalGraphCommit<'a> {
     persistence: &'a Arc<dyn PersistenceBackend>,
     core: &'a Arc<GraphCore>,
-    request_id: u64,
-    principal: &'a str,
-    graph: &'a str,
-    tenant: &'a str,
-    batch_id: &'a str,
-    methods: Vec<Method>,
-    result: &'a ResultPayload,
-    attempt_nonce: Option<Nonce>,
     graph_fname: String,
     source_version: u64,
+    created_at_ms: u64,
+    batch: medulla_protocol_types::mutation_batch::MutationBatch,
+    result_msgpack: Vec<u8>,
     row_delta: medulla_kernel::graph_delta::GraphRowDelta,
     state_msgpack: Vec<u8>,
     descriptor: MutationStateDescriptor,
-    records: RecordWrites,
 }
 
-async fn commit_fresh_internal_graph(
+/// Stage and compile the write-set of `input` on the durable graph. Nothing is written.
+async fn prepare_fresh_internal_graph(
     input: InternalGraphCommit<'_>,
-) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+) -> Result<PreparedInternalGraphCommit<'_>, String> {
     let InternalGraphCommit {
         persistence,
         core,
@@ -513,48 +559,6 @@ async fn commit_fresh_internal_graph(
         governance_system,
         staged_writer.as_ref(),
     )?;
-    commit_prepared_internal_graph(PreparedInternalGraphCommit {
-        persistence,
-        core,
-        request_id,
-        principal,
-        graph,
-        tenant,
-        batch_id,
-        methods,
-        result,
-        attempt_nonce,
-        graph_fname,
-        source_version,
-        row_delta,
-        state_msgpack,
-        descriptor,
-        records: RecordWrites::of_system(governance_system),
-    })
-    .await
-}
-
-async fn commit_prepared_internal_graph(
-    input: PreparedInternalGraphCommit<'_>,
-) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
-    let PreparedInternalGraphCommit {
-        persistence,
-        core,
-        request_id,
-        principal,
-        graph,
-        batch_id,
-        methods,
-        result,
-        attempt_nonce,
-        graph_fname,
-        source_version,
-        row_delta,
-        state_msgpack,
-        descriptor,
-        records,
-        ..
-    } = input;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let mut batch = compile_methods_with_source_dirty(
         CompileBatch {
@@ -563,7 +567,7 @@ async fn commit_prepared_internal_graph(
             request_id,
             attempt_nonce,
             principal: Some(principal),
-            tenant: input.tenant,
+            tenant,
             graph,
             placement_epoch: 0,
             idempotency_key: batch_id,
@@ -580,8 +584,37 @@ async fn commit_prepared_internal_graph(
             replaces_existing_node: row_delta.replaces_existing_node(),
         },
     )?;
-    batch.mark_record_writes(records);
+    batch.mark_record_writes(RecordWrites::of_system(governance_system));
     let result_msgpack = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
+    Ok(PreparedInternalGraphCommit {
+        persistence,
+        core,
+        graph_fname,
+        source_version,
+        created_at_ms,
+        batch,
+        result_msgpack,
+        row_delta,
+        state_msgpack,
+        descriptor,
+    })
+}
+
+async fn commit_prepared_internal_graph(
+    prepared: PreparedInternalGraphCommit<'_>,
+) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+    let PreparedInternalGraphCommit {
+        persistence,
+        core,
+        graph_fname,
+        source_version,
+        created_at_ms,
+        batch,
+        result_msgpack,
+        row_delta,
+        state_msgpack,
+        descriptor,
+    } = prepared;
     let committed = persistence
         .commit_mutation_batch_state(StagedStateCommit {
             graph_fname: &graph_fname,

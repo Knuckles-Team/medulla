@@ -61,6 +61,11 @@ The state ends when the engine starts again after the repair. See
 - A transaction over several graphs that also carries a vector, a blob reference, a measurement, an
   axiom, a construct or a plan result is refused with `INVALID_ARGUMENT`. Before, these parts were
   dropped and the commit was reported as done. Use one transaction for each graph.
+- A write that one of the graphs cannot take is refused before any graph is written.
+- If a commit stops after a graph was written, for example on a storage fault, the answer is
+  `TRANSACTION_PARTIALLY_COMMITTED`. It names the graphs that were written and the one that refused.
+  Repeat `Commit` with the same transaction id and idempotency key to write the missing graphs. The
+  engine does not finish such a transaction by itself, also not after a crash.
 
 ---
 
