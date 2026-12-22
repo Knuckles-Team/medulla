@@ -29,9 +29,10 @@ use super::ConnectorPackHeadRow;
 /// applied yet.
 pub(crate) const PACK_REVISION_NOT_VISIBLE: &str = "PACK_REVISION_NOT_VISIBLE";
 
-/// The projection failures that say only that the schema is over a bound, never that
-/// anything in the pack is wrong (MEDULLA-TYPED-PACKS-R009). Every other failure keeps
-/// the pack hidden: a storage fault is retried, and the rest is a refusal.
+/// The projection failures that say that the schema is over a bound
+/// (MEDULLA-TYPED-PACKS-R009). The bound is judged first, so they say nothing about the
+/// content of the schema: it can hold a contradiction nobody has looked for. Every other
+/// failure keeps the pack hidden: a storage fault is retried, and the rest is a refusal.
 pub(crate) const SCHEMA_OVER_BOUND_CODES: [&str; 3] = [
     "ATTACH_PACK_SCHEMA_TOO_LARGE",
     "SCHEMA_SOURCES_TOO_LARGE",
