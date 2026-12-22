@@ -1181,7 +1181,7 @@ Row `MEDULLA-DURABLE-KERNEL-R861.3` serves P1. A restart must not leave a graph 
 
 Residency: after a restart only the commons graph is resident. Other graphs are catalog-only until a routed operation opens them. Internal lifecycle code paths must use the same lazy-open path. Validation showed the defect on pack projection and on the first tenant-graph read at boot.
 
-### Competitive-gap rows (R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R892)
+### Competitive-gap rows (R078.2, R028.1.4 to R028.1.7, R820.7, R042.9, R890 to R894)
 
 Time unit. Milliseconds is the one unit because the served edge stamp and the transaction clock already use it and the engine is a mixed store, so one more conversion layer is the larger risk. A read-time dual interpretation of seconds and milliseconds values was rejected: it keeps two meanings alive forever. The migration tool plus the open refusal is the one-way path.
 
@@ -1191,7 +1191,7 @@ Step effects. The effect receipt of R820 is one per attempt and terminates the i
 
 Cross-modal commit. The previous claim of atomicity held only for graph writes that carry a blob reference property on the detached transaction path; the batch door refused vector and blob operations, and the vector write rewrote the whole per-graph semantic store blob inside the transaction. R891 opens the batch door and writes one delta row per vector, folded later by the index worker. Writing the vector through the separate semantic owner file was rejected: two files cannot share one redb transaction.
 
-Scale. R890 records existing residency behaviour and its targets. R892 places the topology in one group and property data in K groups, with follower replicas hibernated; resident replicas on every node were rejected because they give no memory reduction.
+Scale. R890 states the residency behaviour. R893 holds its footprint and latency targets, and R894 the Bolt open and the refusal of a partly paged graph. R892 places the topology in one group and property data in K groups, with follower replicas hibernated; resident replicas on every node were rejected because they give no memory reduction.
 
 Receipts. R042.9 binds every published number to a receipt file through a table gate, so a claim cannot outlive its measurement.
 
