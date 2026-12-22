@@ -4,7 +4,6 @@ use medulla_mutation_types::mutation_scope::{
     CommittedVersion, MutationOutboxRecord, MutationProjectionCursor, MutationScope,
 };
 use medulla_protocol_types::mutation_batch::{MutationBatchRecord, MutationBatchStatus};
-use medulla_storage::GraphShardOwner;
 
 /// Encode one durable value under the limits [`decode_durable`] reads it with.
 pub fn encode_durable<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, String> {
@@ -229,19 +228,6 @@ pub const PLAN_MATVIEWS: TableDefinition<&str, &[u8]> = TableDefinition::new("pl
 // Written when an incremental view is defined and dropped with it.
 pub const MATVIEW_OPERATOR_STATE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("matview_operator_state");
-
-/// Sweep one scope-prefixed owner table for the capability's own scope.
-pub fn retire_scoped_table<K, V>(
-    write: &medulla_storage::PhysicalWriteCapability<'_, GraphShardOwner>,
-    definition: TableDefinition<'static, K, V>,
-) -> Result<(), String>
-where
-    K: redb::Key + 'static,
-    for<'k> K::SelfType<'k>: medulla_storage::OwnerRowScope,
-    V: redb::Value + 'static,
-{
-    write.scoped_owner_table_mut(definition)?.purge_scope_rows()
-}
 
 /// In-doubt cross-shard prepare records `(txn_id, group_id, slice-blob)` returned by
 /// the recovery scan (CONCEPT:MEDULLA-KG.storage.lane-n-increment).

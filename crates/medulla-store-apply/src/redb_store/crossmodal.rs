@@ -317,30 +317,39 @@ pub(crate) fn apply_crossmodal_methods(
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] audit_tail: &mut AuditTailCache,
 ) -> Result<(), String> {
-    let mut tables = GraphRowTables::open(write.graph(graph)?)?;
-    if crossmodal_has_clear_or_delete(methods) {
-        work_item_capability::clear_graph_rows_with_native(
-            write,
-            graph,
-            &mut tables.native_work_items,
-        )?;
-    }
-    for method in methods {
-        apply_method_rows(
-            graph,
-            method,
-            &mut tables,
-            crypto,
-            write.record_writes(graph),
-        )?;
-        #[cfg(feature = "security")]
-        append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
+    let clears = crossmodal_has_clear_or_delete(methods);
+    // One set of table handles per part, as in `apply_graph_methods`: a delete empties every
+    // table, and `redb` refuses a second open of a live one.
+    for (at, part) in methods.split_inclusive(is_delete).enumerate() {
+        let mut tables = GraphRowTables::open(write.graph(graph)?)?;
+        if clears && at == 0 {
+            work_item_capability::clear_graph_rows_with_native(
+                write,
+                graph,
+                &mut tables.native_work_items,
+            )?;
+        }
+        for method in part {
+            apply_method_rows(
+                graph,
+                method,
+                &mut tables,
+                crypto,
+                write.record_writes(graph),
+            )?;
+            #[cfg(feature = "security")]
+            append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
+        }
+        drop(tables);
+        if part.last().is_some_and(is_delete) {
+            graph_scope_rows::empty_deleted_graph(write, graph)?;
+        }
     }
     Ok(())
 }
 
 /// Close one cross-modal write-set: re-validate the lane policy against the
-/// FINAL image, land the measurements on the control member, and backfill the
+/// FINAL image, land the measurements on the control member, and settle the
 /// graph's catalog row.
 ///
 /// The lane check runs against the post-projection image, not only the
@@ -349,12 +358,12 @@ pub(crate) fn apply_crossmodal_methods(
 pub(crate) fn finalize_crossmodal_commit(
     write: &ShardWrite<'_>,
     graph: &str,
-    measurements: &[medulla_store::MeasurementBatch],
+    staged: CrossModalStaged<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     development_lane::validate_current_lane_links_in_wtx(write, graph, crypto)?;
-    apply_crossmodal_measurements(write, measurements)?;
-    backfill_graph_meta_row(write, graph)
+    apply_crossmodal_measurements(write, staged.measurements)?;
+    settle_graph_meta_row(write, graph, staged.methods)
 }
 
 /// Every row one cross-modal write-set stages, in order, on one already-admitted
@@ -385,7 +394,7 @@ pub(crate) fn apply_crossmodal_body(
         development_lane::validate_current_lane_links_in_wtx(write, graph, crypto)?;
     }
     apply_crossmodal_blob_and_vector_rows(write, graph, staged.vectors, staged.blob_refs, crypto)?;
-    finalize_crossmodal_commit(write, graph, staged.measurements, crypto)
+    finalize_crossmodal_commit(write, graph, staged, crypto)
 }
 
 /// Everything one cross-modal commit stages, bundled so [`commit_crossmodal`]

@@ -362,6 +362,26 @@ administration requires the normal durable admin policy.
 | Encryption-at-rest (redb value blobs) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
 | Hash-chained tamper-evident audit log | `security` | over the durable ledger (sha2/hmac) |
 
+### What a deleted and a cleared graph leave behind
+
+`DeleteGraph` removes every row the graph owns, in one transaction with its catalog row. The audit
+record stays: the hash chain of a graph name continues over a deletion, so a new graph of the same
+name appends to the chain of the old one. Reading it needs the audit right and access to the graph
+of that name, and each reader sees only the lines of their own tenant.
+
+Grants belong to the name of a graph and stay when the graph is deleted. Remove them when you delete
+a graph, or before you create a new graph with the same name. This lists and removes the grants of
+one name, with the Python client of an administrator:
+
+```python
+for grant in client.rbac.list()["grants"]:
+    if grant["resource"] == {"Graph": "<graph>"}:
+        print(grant, client.rbac.remove_grant(**grant))
+```
+
+`ClearGraph` empties a graph that goes on existing. It removes nodes, edges and the state derived
+from them, and keeps these tables: `audit_chain`, `audit_requests`, `change_blobs`, `change_cursors`, `change_envelopes`, `change_evidence`, `change_features`, `change_lineage`, `change_policies`, `content_versions`, `graph_creator`, `observer_events`, `provenance_anchor_members`, `work_item_admitted_requests`, `work_item_current_plans`, `work_item_effect_receipts`, `work_item_run_checkpoints`, `work_item_transitions`, `write_days`.
+
 ### Encryption key lifecycle (NE-028 / BUG-248)
 
 Each encrypted shard stores an AEAD-sealed canary whose plaintext binds the configured
