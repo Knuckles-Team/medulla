@@ -70,6 +70,12 @@ impl KernelMetrics {
         self.asset_usage_dropped.inc();
     }
 
+    /// Set how many stored server registrations cannot be read (MEDULLA-TYPED-PACKS-R041.4).
+    pub fn set_damaged_registrations(&self, count: usize) {
+        self.damaged_registrations
+            .set(i64::try_from(count).unwrap_or(i64::MAX));
+    }
+
     /// Count one catalog emit that failed after its source record committed
     /// (MEDULLA-TYPED-PACKS-R108.3). The record stays committed and a replay emits again.
     pub fn catalog_emit_failed(&self) {
@@ -106,6 +112,12 @@ impl KernelMetrics {
         self.write_conflicts
             .with_label_values(&[strategy, winner])
             .inc();
+    }
+
+    /// Count one write that names its rows and was staged on the whole graph
+    /// (MEDULLA-DURABLE-KERNEL-R064.4).
+    pub fn whole_image_write(&self, reason: &str) {
+        self.whole_image_writes.with_label_values(&[reason]).inc();
     }
 
     /// Record a QoS-admitted request finishing dispatch after `seconds` (W2.4): observes

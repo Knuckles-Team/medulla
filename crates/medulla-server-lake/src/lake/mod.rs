@@ -93,6 +93,14 @@ use catalog_ops::{
 /// seconds (`0`/unset ⇒ disabled — the standing sweep never runs; a caller can still
 /// drive materialization directly, e.g. from a test or a future explicit trigger).
 pub const LAKE_MATERIALIZE_INTERVAL_ENV: &str = "MEDULLA_LAKE_MATERIALIZE_INTERVAL_SECS";
+
+/// The interval of the sweep that makes tables from time series, in seconds. `0` means no sweep.
+pub fn materialize_interval_secs() -> u64 {
+    std::env::var(LAKE_MATERIALIZE_INTERVAL_ENV)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
 /// Bound on the in-memory OpenLineage event ring (oldest events drop first).
 pub const LINEAGE_RING_CAP: usize = 200;
 /// The lake namespace new series-backed tables register under by default.

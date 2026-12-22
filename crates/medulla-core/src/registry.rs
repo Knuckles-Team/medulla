@@ -1012,6 +1012,9 @@ impl GraphRegistry {
         // `add_node` above, so the bloom filter now reflects the complete set.
         if self.lazy_open_proves_node_set(ticket) {
             core.mark_bloom_complete();
+        } else {
+            // The rows stay in the durable tier, whatever the manifest says of the load.
+            core.note_eviction();
         }
         if let Some(version) = source_snapshot_version.filter(|version| *version > 0) {
             if core.adopt_materialized_version(version).is_err() {
@@ -1195,7 +1198,9 @@ impl GraphRegistry {
         // it on the eventual final page instead, so a not-yet-paged-in node is
         // never mistaken for a genuine absence in the meantime.
         let complete = cursor.is_none();
-        if complete && self.lazy_open_proves_node_set(ticket) {
+        if !self.lazy_open_proves_node_set(ticket) {
+            core.note_eviction();
+        } else if complete {
             core.mark_bloom_complete();
         }
         if let Some(version) = source_snapshot_version.filter(|version| *version > 0) {
@@ -1835,6 +1840,28 @@ mod tests {
                 .core
                 .get_node_properties("evicted"),
             Some(b"future:graph".to_vec())
+        );
+    }
+
+    /// MEDULLA-DURABLE-KERNEL-R064.4: a graph opened without its rows gives no image of them,
+    /// although nothing is left to load.
+    #[test]
+    fn a_graph_opened_over_the_durable_tier_alone_gives_no_rows_image() {
+        let mut reg = GraphRegistry::new();
+        reg.set_read_through_factory(Arc::new(RecordingReadThroughFactory {
+            attached: Arc::new(Mutex::new(Vec::new())),
+        }));
+        reg.reconcile_bootstrap_catalog_entry(
+            "__commons__",
+            GraphType::Commons,
+            None,
+            "incarnation:durable:commons".to_string(),
+        );
+        assert!(reg.open_lazy("__commons__"));
+        let core = Arc::clone(&reg.get("__commons__").unwrap().core);
+        assert_eq!(
+            core.rows_image(["stored"], 1).err(),
+            Some(medulla_graph_core::graph::RowsImageRefusal::Evicted)
         );
     }
 

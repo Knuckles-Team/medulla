@@ -21,7 +21,7 @@ const PREFIXES: &str = "@prefix cp: <https://knuckles-team.github.io/ontology/co
 /// One class under a core class, so the ontology itself is always well formed.
 const ORDER_CLASS: &str = "ex:Order a owl:Class ; rdfs:subClassOf kg:Agreement .\n";
 
-fn ontology(connector: &str, statements: &str) -> Content {
+pub(super) fn ontology(connector: &str, statements: &str) -> Content {
     Content {
         kind: PackEntryKind::Ontology,
         uri: format!("ontology://{connector}/surface.ttl"),
