@@ -44,6 +44,65 @@ fn concurrent_add_nodes_all_land() {
     assert_eq!(core.get_nodes_arc().len(), writers * per);
 }
 
+/// Verifies MEDULLA-DURABLE-KERNEL-R064.6: a row written while the label index is being built is in
+/// the index, also after later writes that keep it.
+// spec: MEDULLA-DURABLE-KERNEL-R064.6
+#[test]
+fn a_row_written_while_the_label_index_is_built_is_in_it() {
+    fn write(core: &GraphCore, id: &str) {
+        core.add_node(id.into(), pbytes(0));
+        let mut change = medulla_graph_core::index::ChangeSet::new();
+        change
+            .added_nodes
+            .push(medulla_graph_core::index::NodeChange::with_properties(
+                id.into(),
+                pbytes(0),
+            ));
+        core.maintain_indexes_at(&change, core.version() + 1, 1, 0);
+        core.mark_dirty();
+    }
+    let core = Arc::new(GraphCore::new());
+    for i in 0..500 {
+        core.add_node(format!("old-{i}"), pbytes(i));
+    }
+    core.mark_dirty();
+    // The scan takes the rows in the order of this iteration, so it stops at the last one while
+    // that is held here, and every other row is behind it.
+    let last = core.node_properties.iter().last().unwrap().key().clone();
+    let held = core.node_properties.get_mut(&last).unwrap();
+    let passed = (0..)
+        .map(|i| format!("new-{i}"))
+        .find(|id| !core.node_properties.try_get(id).is_locked())
+        .unwrap();
+    let mut threads = BoundedThreads::new("label index build and a write", 2);
+    let reader = Arc::clone(&core);
+    threads.spawn(move || {
+        reader.get_nodes_by_label("Code", 0);
+    });
+    while core.index_rebuilds() == 0 {
+        std::thread::yield_now();
+    }
+    let pause = std::time::Duration::from_millis(100);
+    std::thread::sleep(pause);
+    let (writer, id) = (Arc::clone(&core), passed.clone());
+    threads.spawn(move || write(&writer, &id));
+    while !core.node_properties.contains_key(&passed) {
+        std::thread::yield_now();
+    }
+    std::thread::sleep(pause);
+    drop(held);
+    threads.finish();
+    write(&core, "later");
+    let ids: Vec<String> = core
+        .get_nodes_by_label("Code", 0)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert!(ids.contains(&passed), "{passed} is missing");
+    assert!(ids.contains(&"later".to_string()));
+    assert_eq!(ids.len(), 502);
+}
+
 #[test]
 fn concurrent_create_if_absent_has_exactly_one_winner() {
     let core = Arc::new(GraphCore::new());
