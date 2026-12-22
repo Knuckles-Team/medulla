@@ -99,6 +99,14 @@ fn a_save_writes_every_row_with_the_stored_access() {
         for write in &plan.writes {
             let row =
                 medulla_types::msgpack::decode_property_object(&write.properties_msgpack).unwrap();
+            // Only the head is shared; every other row is the owner's alone.
+            let mut access = access.clone();
+            if write.node_id != store::head_node_id(&doc) {
+                let access = access.as_object_mut().unwrap();
+                access.remove("_grants");
+                access.insert("_shared_scope".into(), "private".into());
+                access.insert("_visibility".into(), "private".into());
+            }
             for key in keys {
                 assert_eq!(row.get(key), access.get(key), "{} {key}", write.node_id);
             }

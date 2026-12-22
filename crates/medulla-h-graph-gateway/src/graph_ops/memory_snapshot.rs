@@ -55,13 +55,45 @@ fn parse_doc(req_id: u64, doc_id: &str) -> Result<DocId, Box<Response>> {
     DocId::new(doc_id).map_err(|MemorySyncError { code, .. }| Box::new(refuse(req_id, code)))
 }
 
-/// `ReadMemorySnapshot`: the head or a retained revision with its bytes.
-pub fn read(req_id: u64, core: &GraphCore, doc_id: &str, revision: Option<u64>) -> Response {
+/// The retained `revision` of a document whose head the caller reads in full in `core`. The
+/// sharing of the head decides, and the markings of the revision row itself
+/// (MEDULLA-DURABLE-KERNEL-R085.12).
+fn read_revision(
+    core: &GraphCore,
+    raw_core: &GraphCore,
+    authority: &GraphReadAuthority,
+    doc: &DocId,
+    revision: u64,
+) -> Option<MemorySnapshotRead> {
+    use medulla_server_api_knob_config::row_sight::RowSight;
+    store::load_head(core, doc)?;
+    let head = raw_core.get_node_properties(&store::head_node_id(doc))?;
+    let id = revision_node_id(doc, revision);
+    let row = store::shared_as_head(&raw_core.get_node_properties(&id)?, &head);
+    (authority.row_sight(raw_core, &id, &row) == RowSight::Full)
+        .then(|| store::read(raw_core, doc, Some(revision)))
+        .flatten()
+}
+
+/// `ReadMemorySnapshot`: the head or a retained revision with its bytes. `core` holds the rows
+/// the caller reads, `raw_core` every row.
+pub fn read(
+    req_id: u64,
+    core: &GraphCore,
+    raw_core: &GraphCore,
+    authority: &GraphReadAuthority,
+    doc_id: &str,
+    revision: Option<u64>,
+) -> Response {
     let doc = match parse_doc(req_id, doc_id) {
         Ok(doc) => doc,
         Err(response) => return *response,
     };
-    match store::read(core, &doc, revision).map(with_search_state) {
+    let found = match revision {
+        None => store::read(core, &doc, None),
+        Some(revision) => read_revision(core, raw_core, authority, &doc, revision),
+    };
+    match found.map(with_search_state) {
         Some(found) => payload(
             req_id,
             ResultPayload::of::<results::ReadMemorySnapshot>(found),

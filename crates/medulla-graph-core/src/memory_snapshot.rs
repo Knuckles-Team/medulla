@@ -294,6 +294,48 @@ fn access_of(blob: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     access
 }
 
+/// The access of the row `id` of `doc`, whose head has `access`. Only the head is shared: every
+/// other row is private to the owner, so a withdrawn share closes the whole document at once
+/// (MEDULLA-DURABLE-KERNEL-R085.12).
+fn row_access(
+    doc: &DocId,
+    id: &str,
+    access: &serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut access = access.clone();
+    if id != head_node_id(doc) {
+        access.remove("_grants");
+        access.insert("_shared_scope".into(), "private".into());
+        access.insert("_visibility".into(), "private".into());
+    }
+    access
+}
+
+/// The revision row `blob` of `doc` with the sharing of the stored `head`. A row that names no
+/// owner, written by an earlier version, stays as it is.
+pub fn shared_as_head(blob: &[u8], head: &[u8]) -> Vec<u8> {
+    let decoded = medulla_types::msgpack::decode_property_object;
+    let (Ok(mut row), Ok(head)) = (decoded(blob), decoded(head)) else {
+        return blob.to_vec();
+    };
+    if !row.contains_key("_owner_id") && !row.contains_key("_owner") {
+        return blob.to_vec();
+    }
+    for key in [
+        "_owner_id",
+        "_owner",
+        "_shared_scope",
+        "_grants",
+        "_visibility",
+    ] {
+        row.remove(key);
+        if let Some(value) = head.get(key) {
+            row.insert(key.into(), value.clone());
+        }
+    }
+    encode_row(&row)
+}
+
 /// `writes` with the access of the stored head of `doc`, if there is one: a save never changes
 /// the owner, the sharing or the markings of a document (MEDULLA-DURABLE-KERNEL-R085.12).
 pub fn with_stored_access(
@@ -309,7 +351,7 @@ pub fn with_stored_access(
         if let Ok(mut row) =
             medulla_types::msgpack::decode_property_object(&write.properties_msgpack)
         {
-            row.extend(access.clone());
+            row.extend(row_access(doc, &write.node_id, &access));
             write.properties_msgpack = encode_row(&row);
         }
     }
@@ -323,6 +365,7 @@ fn keeps_stored_access(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bo
     };
     let access = access_of(&head);
     plan.writes.iter().all(|write| {
+        let access = row_access(doc, &write.node_id, &access);
         medulla_types::msgpack::decode_property_object(&write.properties_msgpack).is_ok_and(|row| {
             HELD_KEYS
                 .iter()

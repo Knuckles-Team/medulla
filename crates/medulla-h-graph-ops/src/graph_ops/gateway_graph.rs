@@ -88,13 +88,14 @@ pub fn stamp_owner_id_if_applicable(
     // an unstampable blob) is left byte-for-byte as the plan built it.
     //
     // MEDULLA-DURABLE-KERNEL-R085.8: a writer that belongs to exactly one team declares its sync
-    // group by that membership. Its rows are private to the group: `_shared_scope: private` and a
-    // `team:<name>` grant, so every client of the team reads the group's rows (before and after a
-    // restart, as the identity registry holds the membership) and a client outside it reads
-    // nothing. A writer with no team, or with several, keeps its rows private to itself.
+    // group by that membership. Its document is private to the group: `_shared_scope: private`
+    // and a `team:<name>` grant on the head, so every client of the team reads the document
+    // (before and after a restart, as the identity registry holds the membership) and a client
+    // outside it reads nothing. A writer with no team, or with several, keeps its rows private to
+    // itself.
     //
     // MEDULLA-DURABLE-KERNEL-R085.12: the rows of a stored document already carry its access.
-    if let Method::SyncMemorySnapshotStore { plan, .. } = &mut method {
+    if let Method::SyncMemorySnapshotStore { request, plan } = &mut method {
         if plan.base_revision.is_some() {
             return method;
         }
@@ -102,6 +103,7 @@ pub fn stamp_owner_id_if_applicable(
             .get_identity(caller_id)
             .map(|identity| identity.teams)
             .unwrap_or_default();
+        let head_id = medulla_graph_core::memory_snapshot::head_node_id(&request.doc_id);
         for write in &mut plan.writes {
             if let Some(stamped) = medulla_isolation::isolation::stamp_owner_id_if_absent(
                 &write.properties_msgpack,
@@ -109,9 +111,15 @@ pub fn stamp_owner_id_if_applicable(
             ) {
                 write.properties_msgpack = stamped;
             }
+            // Only the head is shared with the group; the other rows follow it.
+            let shared: &[String] = if write.node_id == head_id {
+                &teams
+            } else {
+                &[]
+            };
             if let Some(grouped) = medulla_isolation::isolation::stamp_team_grants_if_absent(
                 &write.properties_msgpack,
-                &teams,
+                shared,
             ) {
                 write.properties_msgpack = grouped;
             }
