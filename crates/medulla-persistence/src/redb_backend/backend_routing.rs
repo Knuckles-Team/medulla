@@ -141,6 +141,15 @@ impl RedbBackend {
         self.shard0().txn_recovery_cipher.clone()
     }
 
+    /// Whether this store seals its rows with a configured data key.
+    pub(super) fn has_data_key(&self) -> bool {
+        #[cfg(feature = "security")]
+        let configured = self.shard0().cipher.is_some();
+        #[cfg(not(feature = "security"))]
+        let configured = false;
+        configured
+    }
+
     /// Move ONE graph's rows from its current shard to `dst_shard` while the engine RUNS,
     /// then flip the catalog route (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — the M3 keystone). Requires an attached
     /// tenant catalog (CONCEPT:MEDULLA-KG.sharding.r5-feature / R5). No data loss, single-writer-per-shard
