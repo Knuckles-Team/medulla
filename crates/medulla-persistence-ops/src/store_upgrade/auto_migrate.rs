@@ -22,8 +22,8 @@ use std::path::{Path, PathBuf};
 
 use medulla_core_lifecycle::persist_lock::PersistDirLock;
 use medulla_storage::{
-    classify_owner_store_format, classify_recovered_owner_store_format, OwnerLayout,
-    OwnerStoreFormat, UnreadStore,
+    classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
+    OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
 use serde::{Deserialize, Serialize};
 
@@ -279,6 +279,7 @@ fn plan<'a>(
     after: &mut impl FnMut(Step) -> ControlFlow<()>,
 ) -> ControlFlow<(), Vec<&'a StoreFile>> {
     let mut pending = Vec::new();
+    let mut empty = Vec::new();
     for store in stores {
         let found = match classify_recovered_owner_store_format(&store.path) {
             Ok(found) => found,
@@ -291,8 +292,11 @@ fn plan<'a>(
                 );
                 continue;
             }
-            // Its ordinary open refuses it by name, or creates what an
-            // interrupted creation left empty.
+            Err(UnreadStore::Empty) => {
+                empty.push(store);
+                continue;
+            }
+            // Its ordinary open refuses it by name.
             Err(UnreadStore::Undeclared(_)) => continue,
         };
         if found.recovered {
@@ -321,7 +325,44 @@ fn plan<'a>(
             OwnerStoreFormat::Current(_) => {}
         }
     }
+    refuse_emptied(stores, &empty, migration);
     ControlFlow::Continue(pending)
+}
+
+/// A file without bytes is what an interrupted creation leaves, and its ordinary
+/// open completes it. In a directory whose graphs hold nodes, an empty store of
+/// record is damage: a new store in its place would hide the loss.
+fn refuse_emptied(stores: &[StoreFile], empty: &[&StoreFile], migration: &mut AutoMigration) {
+    let of_record = |store: &&&StoreFile| {
+        matches!(
+            store.served_layout,
+            Some(
+                OwnerLayout::GraphShard
+                    | OwnerLayout::Kv
+                    | OwnerLayout::Sql
+                    | OwnerLayout::TenantCatalog
+                    | OwnerLayout::AgentLibrary
+                    | OwnerLayout::Rbac
+            )
+        )
+    };
+    let mut emptied = empty.iter().filter(of_record).peekable();
+    let holds_nodes = |store: &StoreFile| {
+        store.served_layout == Some(OwnerLayout::GraphShard)
+            && graph_shard_holds_nodes(&store.path).unwrap_or(false)
+    };
+    if emptied.peek().is_none() || !stores.iter().any(holds_nodes) {
+        return;
+    }
+    for store in emptied {
+        let path = store.path.clone();
+        let detail = "the file is empty and the graphs of this directory hold nodes".to_string();
+        refuse(
+            migration,
+            store,
+            AutoMigrationError::Damaged { path, detail },
+        );
+    }
 }
 
 fn refuse(migration: &mut AutoMigration, store: &StoreFile, error: AutoMigrationError) {

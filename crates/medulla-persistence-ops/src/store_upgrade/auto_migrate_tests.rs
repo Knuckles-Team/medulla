@@ -273,6 +273,28 @@ fn a_damaged_store_stops_the_start_by_path_and_is_left_as_it_is() {
 
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
 #[test]
+fn an_empty_store_file_stops_the_start_only_beside_graphs_that_hold_nodes() {
+    let dir = data_dir();
+    let library = dir.path().join(AGENT_LIBRARY_FILE);
+    std::fs::write(&library, b"").unwrap();
+    let held = lock(dir.path());
+    let first = migrate_on_open(dir.path(), &held).unwrap();
+    assert!(first.refused.is_empty(), "{:?}", first.refused);
+
+    old_graph_shard(dir.path());
+    let beside_data = migrate_on_open(dir.path(), &held).unwrap();
+
+    let refusal = beside_data.startup_refusal().expect("an emptied store");
+    assert_eq!(refusal.code(), "STORE_RECOVERY_FAILED");
+    assert!(
+        refusal.to_string().contains(AGENT_LIBRARY_FILE),
+        "{refusal}"
+    );
+    assert_eq!(std::fs::metadata(&library).unwrap().len(), 0);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
 fn the_switch_is_on_by_default_and_off_keeps_the_named_refusal() {
     assert_eq!(parse_switch(None), Ok(true));
     for on in ["", "1", "true", "TRUE", "on", "yes"] {

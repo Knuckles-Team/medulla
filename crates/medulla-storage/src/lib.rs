@@ -85,8 +85,8 @@ pub use owner::lineage::{
     SQL_BEFORE_TRIGGER_REACTIONS,
 };
 pub use owner::offline_upgrade::{
-    classify_owner_store_format, classify_recovered_owner_store_format, offline_upgrades_for,
-    registered_offline_upgrade, InspectedStoreUpgrade, OfflineStoreUpgrade,
+    classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
+    offline_upgrades_for, registered_offline_upgrade, InspectedStoreUpgrade, OfflineStoreUpgrade,
     OfflineUpgradeInspectionOptions, OwnerStoreFormat, RecoveredFormat, UnreadStore,
     OFFLINE_STORE_UPGRADES, OFFLINE_UPGRADE_APPLY_COMMAND, OFFLINE_UPGRADE_INSPECT_COMMAND,
 };

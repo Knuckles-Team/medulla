@@ -423,9 +423,10 @@ const RECOVERY_CACHE_BYTES: usize = 64 * 1024 * 1024;
 /// Why [`classify_recovered_owner_store_format`] names no format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnreadStore {
-    /// The file opens but declares no owner manifest, or it is still empty, as a creation that
-    /// was interrupted leaves it. Its ordinary open decides.
+    /// The file opens but declares no owner manifest. Its ordinary open decides.
     Undeclared(String),
+    /// The file has no bytes, as a creation that was interrupted leaves it.
+    Empty,
     /// The file holds bytes that open as no store, before or after its recovery.
     Damaged(String),
 }
@@ -450,14 +451,29 @@ pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFor
                 .map_err(|error| UnreadStore::Damaged(error.to_string()))?;
             true
         }
-        Err(error) if std::fs::metadata(path).is_ok_and(|file| file.len() == 0) => {
-            return Err(UnreadStore::Undeclared(error.to_string()))
+        Err(_) if std::fs::metadata(path).is_ok_and(|file| file.len() == 0) => {
+            return Err(UnreadStore::Empty)
         }
         Err(error) => return Err(UnreadStore::Damaged(error.to_string())),
     };
     classify_owner_store_format(path)
         .map(|format| RecoveredFormat { format, recovered })
         .map_err(UnreadStore::Undeclared)
+}
+
+/// Whether the closed graph shard at `path` holds a node.
+pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
+    use redb::ReadableTableMetadata as _;
+
+    let database = redb::ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let read = database.begin_read().map_err(|error| error.to_string())?;
+    let nodes = read
+        .open_table(crate::owner::graph_shard::NODES)
+        .map_err(|error| error.to_string())?;
+    nodes
+        .is_empty()
+        .map(|empty| !empty)
+        .map_err(|error| error.to_string())
 }
 
 fn classify_manifest(manifest: &OwnerManifest) -> OwnerStoreFormat {
