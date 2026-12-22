@@ -481,7 +481,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Out of scope: producing the receipts (each case row owns its bench), the regression comparison (MEDULLA-DURABLE-KERNEL-R042.6), and the pinned comparison arms (declared in each bench spec file).
   - Docs: `docs/benchmark-claims.md`, `docs/benchmarks.md`.
   - Accept: `cargo test -p medulla-engine --features full --test integration bench_claim_cli::verify_published_refuses_a_number_without_a_receipt_and_a_mismatch`.
-- [ ] T358 [US6] MEDULLA-DURABLE-KERNEL-R890 Whole-graph hibernation, lazy catalog and a million-graph footprint
+- [ ] T358 [US6] MEDULLA-DURABLE-KERNEL-R890 The lazy graph catalog: open on first touch, evict when cold
+- [ ] T364 [US6] MEDULLA-DURABLE-KERNEL-R893 A million catalog graphs stay within a measured footprint (after T358)
+- [ ] T365 [US6] MEDULLA-DURABLE-KERNEL-R894 A wire session never serves a part of a graph, and Bolt opens a cold graph (after T358)
   - Files: `crates/medulla-core/src/registry.rs`, `crates/medulla-persistence/src/cold_offload.rs`, `crates/medulla-persistence-tests/src/cold_offload_tests.rs`, `crates/medulla-server-api/src/knob_config.rs`, `crates/medulla-graph-core/src/graph/core_ledger.rs`, new: `benches/cold_graph_scale.rs`, `benches/common/claim.rs`, `Cargo.toml`, `docs/architecture/scale_claims.md`, `docs/benchmarks.md`.
   - Types: two `KnobSpec` rows: `{ name: "max_resident_graphs", default: KnobValue::U64(1024), min: KnobValue::U64(1), max: KnobValue::U64(1_048_576), unit: "graphs", class: KnobClass::Fixed }` and `{ name: "cold_offload_secs", default: KnobValue::U64(300), min: KnobValue::U64(1), max: KnobValue::U64(86_400), unit: "seconds", class: KnobClass::Tunable }`; `max_resident_graphs()` reads the first knob; bench receipt `metrics` keys `catalog_graph_resident_bytes`, `boot_seconds_1m`, `boot_rss_gib_1m`, `first_touch_p50_ms`, `first_touch_p95_ms`, `first_touch_p99_ms`, `resident_max_over_cap`, `interference_p99_ratio`.
   - Wire: n/a: no method or field changes; the knobs are startup configuration. Wire change: no.

@@ -73,6 +73,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T064 [P] [US1] MEDULLA-FEDERATED-QUERY-R067 UQL RETURN exposes multiple named score channels per row
 - [ ] T065 [P] [US1] MEDULLA-FEDERATED-QUERY-R068 UQL supports WITH PROOF for proof-carrying results
 - [ ] T066 [P] [US1] MEDULLA-FEDERATED-QUERY-R069 SQL pushdown batches key lookups and shares rendering with OBDA
+- [ ] T628 [US1] MEDULLA-FEDERATED-QUERY-R069.1 A filter on a source's declared column runs in the source (after T066)
 - [ ] T067 [P] [US1] MEDULLA-FEDERATED-QUERY-R070 UQL execution budgets are enforced and reported in EXPLAIN/PROFILE
 - [ ] T068 [P] [US1] MEDULLA-FEDERATED-QUERY-R071 HTTP foreign sources support templated pagination and key placeholders
 - [ ] T069 [P] [US1] MEDULLA-FEDERATED-QUERY-R072.1 Typed model for cross-source coverage, proved against a fixture
