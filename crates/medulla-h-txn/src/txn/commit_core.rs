@@ -101,6 +101,12 @@ pub(super) async fn commit_with_owner(
             s.open_txns.clone(),
         )
     };
+    // The transaction kept its graphs in memory while it was open; the commit does so now.
+    let touched = open
+        .as_ref()
+        .map(|(_, txn)| txn.lock().touched_graphs())
+        .unwrap_or_default();
+    let open_cores = medulla_server_api::api::reentry::open_graphs(state, touched).await;
     let (txn, receipt) = match open {
         Some((_id, txn_mutex)) => {
             match commit_open_txn(
@@ -147,6 +153,10 @@ pub(super) async fn commit_with_owner(
         },
     };
 
+    let _open_cores = match open_cores {
+        Ok(cores) if !cores.is_empty() => Ok(cores),
+        _ => medulla_server_api::api::reentry::open_graphs(state, txn.touched_graphs()).await,
+    };
     let mut response = commit_prepared(state, req_id, caller, txn, receipt, attempt_nonce).await;
     response.error = response.error.map(super::receipts::as_sent);
     response.error_detail = response.error_detail.map(super::receipts::as_sent);

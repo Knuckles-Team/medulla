@@ -115,7 +115,6 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-numeric/backend:BACKEND",
         "medulla-numeric/mod:POOLS",
         "medulla-observe/chaos:FROZEN",
-        "medulla-plan/warehouse_reader:DUCKDB_ROOTS",
         "medulla-protocol-types-result-contract/support_04:UNCLASSIFIED_BY_MODULE",
         "medulla-protocol-types-result-contract/support_04:UNCLASSIFIED_LOG",
         "medulla-raft-xshard/trace_capture:REGISTRY",

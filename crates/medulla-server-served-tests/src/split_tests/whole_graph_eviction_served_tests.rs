@@ -1,0 +1,548 @@
+//! A graph leaves memory whole and is loaded again whole (MEDULLA-DURABLE-KERNEL-R086.2, R086.11):
+//! what a request is answered or refused does not depend on whether its graph, or another graph
+//! it names, was in memory.
+
+use std::sync::Arc;
+
+use medulla_graph_core::graph::GraphCore;
+use medulla_identity_core_types::acl::{
+    AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+};
+use medulla_isolation::isolation::IsolationLayer;
+use medulla_persistence_auxiliary_stores::read_through::{
+    BackendGraphMaterializer, BackendReadThroughFactory,
+};
+use medulla_protocol_types::protocol::{CypherMode, Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use serde_json::{json, Value};
+use tokio::sync::RwLock;
+
+const SECRET: &str = "whole-graph-eviction-secret"; // sanitizer:ignore
+const TENANT: &str = "tenant-eviction";
+const ROOT: &str = "evict-root";
+const ALICE: &str = "evict-alice";
+const BOB: &str = "evict-bob";
+const GRAPH: &str = "evict-one";
+const OTHER: &str = "evict-two";
+
+/// The nodes [`seeded`] writes to each graph.
+const ROWS: usize = 24;
+
+type Shared = Arc<RwLock<ServerState>>;
+
+/// `ROOT` is `System`; `ALICE` and `BOB` may read and write both graphs and own neither.
+fn isolation() -> IsolationLayer {
+    let mut isolation = IsolationLayer::new();
+    isolation.add_role(Role::new("writers"));
+    for graph in [GRAPH, OTHER] {
+        for action in [RbacAction::Read, RbacAction::Write] {
+            isolation.add_grant(Grant {
+                role: "writers".into(),
+                resource: ResourceSelector::Graph(graph.into()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+    }
+    for (agent, role) in [
+        (ROOT, AgentRole::System),
+        (ALICE, AgentRole::Agent),
+        (BOB, AgentRole::Agent),
+    ] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent.into(),
+            role,
+            teams: Vec::new(),
+            roles: vec!["writers".into()],
+        });
+    }
+    isolation
+}
+
+async fn send(state: &Shared, who: &str, graph: &str, method: Method) -> Response {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let request = Request {
+        id,
+        graph: graph.into(),
+        auth_token: String::new(),
+        agent_id: Some(who.into()),
+        method,
+        trace_id: None,
+    };
+    let verified = VerifiedRequestContext::verified_for_test_with_roles_unique(who, TENANT, &[]);
+    Box::pin(
+        medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
+            state, request, verified,
+        ),
+    )
+    .await
+}
+
+async fn accept(state: &Shared, who: &str, graph: &str, method: Method) -> Response {
+    let tag = method.tag_name();
+    let response = send(state, who, graph, method).await;
+    assert!(
+        response.error.is_none(),
+        "{who} {tag} on {graph}: {:?}",
+        response.refusal_text()
+    );
+    response
+}
+
+fn node(id: &str, row: Value) -> Method {
+    Method::AddNode {
+        node_id: id.into(),
+        properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+    }
+}
+
+fn edge(source: &str, target: &str) -> Method {
+    Method::AddEdge {
+        source_id: source.into(),
+        target_id: target.into(),
+        properties_msgpack: rmp_serde::to_vec_named(&json!({"relationship": "manager"})).unwrap(),
+    }
+}
+
+/// A durable engine whose graphs hold a private row of alice (`a`), a marked row (`m`), a row of
+/// bob (`b`) and twenty plain rows with an edge each.
+async fn seeded() -> Shared {
+    let state = medulla_server::test_state_with_services(
+        SECRET,
+        isolation(),
+        "medulla-whole-eviction",
+        "medulla-whole-eviction-tsdb",
+    );
+    {
+        let mut s = state.write().await;
+        let backend = s.persistence.clone().unwrap();
+        s.registry
+            .set_read_through_factory(Arc::new(BackendReadThroughFactory::new(backend.clone())));
+        s.registry
+            .set_materializer(Arc::new(BackendGraphMaterializer::new(backend)));
+    }
+    for graph in [GRAPH, OTHER] {
+        let create = Method::CreateGraph {
+            graph_name: graph.into(),
+            graph_type: GraphType::Global,
+        };
+        accept(&state, ROOT, graph, create).await;
+        accept(
+            &state,
+            ROOT,
+            graph,
+            node("marking:sealed", json!({"type": "Marking"})),
+        )
+        .await;
+        let marked = json!({"type": "Row", "text": "marked", "_markings": ["sealed"]});
+        accept(&state, ROOT, graph, node("m", marked)).await;
+        let private = json!({"type": "Row", "text": "private", "_shared_scope": "private"});
+        accept(&state, ALICE, graph, node("a", private)).await;
+        accept(&state, BOB, graph, node("b", json!({"type": "Row"}))).await;
+        for i in 0..20 {
+            let id = format!("n{i:02}");
+            accept(
+                &state,
+                ROOT,
+                graph,
+                node(&id, json!({"type": "Row", "i": i})),
+            )
+            .await;
+            accept(&state, ROOT, graph, edge(&id, "marking:sealed")).await;
+        }
+    }
+    state
+}
+
+/// Take `graph` out of memory, and check that it left whole.
+async fn evict(state: &Shared, graph: &str) {
+    let response = accept(state, ROOT, graph, Method::EvictLRU { max_nodes: 1 }).await;
+    assert_eq!(response.error_detail, None, "the graph left memory");
+    assert!(!state.read().await.registry.is_resident(graph));
+}
+
+/// Every node of `graph`, whoever may read it; opens the graph when it is not in memory.
+async fn total(state: &Shared, graph: &str) -> usize {
+    accept(state, ROOT, graph, Method::NodeCount).await;
+    let s = state.read().await;
+    s.registry.get(graph).unwrap().core.node_count()
+}
+
+async fn stored(state: &Shared, graph: &str, id: &str) -> Option<Vec<u8>> {
+    let backend = state.read().await.persistence.clone().unwrap();
+    backend
+        .read_node(&medulla_kernel::persist::sanitize(graph), id)
+        .await
+        .unwrap()
+}
+
+fn refusal(response: &Response) -> Option<(Option<String>, Option<String>)> {
+    response
+        .error
+        .is_some()
+        .then(|| (response.error.clone(), response.error_detail.clone()))
+}
+
+/// Bob sends `method` to a graph in memory and to one that left it: both answer the same refusal
+/// and leave the rows of others as they were.
+async fn refused_warm_and_cold(what: &str, method: impl Fn() -> Method) {
+    let mut answers = Vec::new();
+    for cold in [false, true] {
+        let state = seeded().await;
+        let before = (
+            stored(&state, GRAPH, "a").await,
+            stored(&state, GRAPH, "m").await,
+        );
+        assert!(before.0.is_some() && before.1.is_some());
+        if cold {
+            evict(&state, GRAPH).await;
+        }
+        let response = send(&state, BOB, GRAPH, method()).await;
+        answers.push(refusal(&response).unwrap_or_else(|| panic!("{what} (cold: {cold}) passed")));
+        let after = (
+            stored(&state, GRAPH, "a").await,
+            stored(&state, GRAPH, "m").await,
+        );
+        assert_eq!(before, after, "{what} (cold: {cold}) changed a row");
+        assert_eq!(total(&state, GRAPH).await, ROWS, "{what} (cold: {cold})");
+    }
+    assert_eq!(answers[0], answers[1], "{what}");
+}
+
+fn count(response: &Response) -> u64 {
+    match &response.result {
+        Some(ResultPayload::Count(count)) => *count,
+        Some(ResultPayload::Json(value)) => value.as_u64().unwrap(),
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(bytes).unwrap(),
+        other => panic!("not a count: {other:?}"),
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.2, MEDULLA-IDENTITY-R760.5
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_out_of_memory_refuses_what_it_refuses_in_memory() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    refused_warm_and_cold("clear", || Method::ClearGraph).await;
+    refused_warm_and_cold("SPARQL clear", || Method::ApplyMutation {
+        event_type: "sparql_update".into(),
+        query: "CLEAR ALL".into(),
+        idempotency_key: None,
+    })
+    .await;
+    for hidden in ["a", "m"] {
+        refused_warm_and_cold(&format!("edge at {hidden}"), || edge("b", hidden)).await;
+        refused_warm_and_cold(&format!("vector on {hidden}"), || Method::AddEmbedding {
+            node_id: hidden.into(),
+            embedding: vec![1.0, 0.0],
+        })
+        .await;
+        refused_warm_and_cold(&format!("write of {hidden}"), || {
+            node(hidden, json!({"type": "Row", "text": "changed"}))
+        })
+        .await;
+        refused_warm_and_cold(&format!("envelope with an edge at {hidden}"), || {
+            envelope(edge("doc:1", hidden))
+        })
+        .await;
+        refused_warm_and_cold(&format!("envelope with a vector on {hidden}"), || {
+            envelope(Method::AddEmbedding {
+                node_id: hidden.into(),
+                embedding: vec![1.0, 0.0],
+            })
+        })
+        .await;
+    }
+}
+
+/// An envelope that writes the document `doc:1` and then does `method`.
+fn envelope(method: Method) -> Method {
+    let mut draft =
+        medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+            TENANT,
+            json!({"type": "Document", "text": "one"}),
+        );
+    let mut second = draft.mutation.operations[0].clone();
+    second.ordinal = 1;
+    second.method = method;
+    draft.mutation.operations.push(second);
+    Method::ApplyChangeEnvelopeDraft {
+        draft: Box::new(draft),
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.2
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shape_counts_the_edges_of_a_graph_that_left_memory() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let person = |id: &str| node(id, json!({"type": "http://example.org/Person"}));
+    let manager = |target: &str| Method::AddEdge {
+        source_id: "http://example.org/p".into(),
+        target_id: target.into(),
+        properties_msgpack: rmp_serde::to_vec_named(
+            &json!({"relationship": "http://example.org/manager"}),
+        )
+        .unwrap(),
+    };
+    let mut answers = Vec::new();
+    for cold in [false, true] {
+        let state = seeded().await;
+        let shapes = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
+                      @prefix ex: <http://example.org/> .\n\
+                      ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;\n\
+                      sh:property [ sh:path ex:manager ; sh:maxCount 1 ] .";
+        for method in [
+            Method::IcvConfigure {
+                graph: None,
+                mode: "enforce".into(),
+                inferences: false,
+                shapes: format!("{shapes}\n# {cold}"),
+            },
+            person("http://example.org/p"),
+            person("http://example.org/m1"),
+            person("http://example.org/m2"),
+            manager("http://example.org/m1"),
+        ] {
+            accept(&state, ROOT, GRAPH, method).await;
+        }
+        for method in [
+            manager("http://example.org/m2"),
+            envelope(manager("http://example.org/m2")),
+        ] {
+            if cold {
+                evict(&state, GRAPH).await;
+            }
+            answers.push((cold, refusal(&send(&state, ROOT, GRAPH, method).await)));
+        }
+    }
+    let codes: Vec<_> = answers
+        .iter()
+        .map(|(_, refusal)| refusal.as_ref().and_then(|(code, _)| code.clone()))
+        .collect();
+    assert!(codes.iter().all(Option::is_some), "{answers:?}");
+    assert_eq!(codes[..2], codes[2..], "{answers:?}");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.2, MEDULLA-DURABLE-KERNEL-R086.9
+#[tokio::test(flavor = "multi_thread")]
+async fn count_query_and_export_are_the_same_after_an_eviction() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let read = || async {
+        let nodes = count(&accept(&state, ROOT, GRAPH, Method::NodeCount).await);
+        let cypher = Method::CypherQuery {
+            query: "MATCH (n) RETURN n".into(),
+            mode: CypherMode::Read,
+            view: None,
+        };
+        let rows = match accept(&state, ROOT, GRAPH, cypher).await.result {
+            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+                medulla_protocol_types_result_contract::support_01::QueryResult,
+            >(&bytes)
+            .unwrap()
+            .rows
+            .len(),
+            other => panic!("not rows: {other:?}"),
+        };
+        let export = match accept(&state, ROOT, GRAPH, Method::ToMsgpack).await.result {
+            Some(ResultPayload::Json(value)) => serde_json::from_value::<Vec<u8>>(value).unwrap(),
+            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap_or(bytes),
+            other => panic!("not an export: {other:?}"),
+        };
+        let copy = GraphCore::new();
+        copy.from_msgpack(&export).unwrap();
+        let mut content = copy.get_nodes();
+        content.sort();
+        let version = state
+            .read()
+            .await
+            .registry
+            .get(GRAPH)
+            .unwrap()
+            .core
+            .version();
+        (nodes, rows, content, copy.edge_count(), version)
+    };
+    let before = read().await;
+    assert!(before.0 >= 22 && before.1 >= 22 && before.2.len() >= 22);
+    evict(&state, GRAPH).await;
+    let after = read().await;
+    assert_eq!(before, after, "rows, edges and version are those of before");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.6
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_in_use_stays_in_memory_with_every_row() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let stays = |why: &'static str| {
+        let state = &state;
+        async move {
+            let answer = accept(state, ROOT, GRAPH, Method::EvictLRU { max_nodes: 1 }).await;
+            assert_eq!(count(&answer), 0, "{why}");
+            assert_eq!(
+                answer.error_detail.as_deref(),
+                Some("EVICTION_UNCONFIRMED"),
+                "{why}"
+            );
+            let held = state
+                .read()
+                .await
+                .registry
+                .get(GRAPH)
+                .unwrap()
+                .core
+                .node_count();
+            assert_eq!(held, ROWS, "{why}");
+        }
+    };
+
+    let cursor = Arc::clone(&state.read().await.registry.get(GRAPH).unwrap().core);
+    stays("a reader holds the graph").await;
+    drop(cursor);
+
+    let begin = Method::BeginTxn {
+        graph: None,
+        isolation: None,
+    };
+    let txn_id = match accept(&state, ROOT, GRAPH, begin).await.result {
+        Some(ResultPayload::String(id)) => id,
+        other => panic!("not a transaction id: {other:?}"),
+    };
+    stays("a transaction is open").await;
+    state.read().await.open_txns.remove(&txn_id);
+
+    evict(&state, GRAPH).await;
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn readers_never_see_a_part_of_a_graph_that_leaves_memory() {
+    const WRITES: usize = 40;
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let start = count(&accept(&state, BOB, GRAPH, Method::NodeCount).await);
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    fn running(done: &std::sync::atomic::AtomicBool) -> bool {
+        !done.load(std::sync::atomic::Ordering::Acquire)
+    }
+    let mut readers = Vec::new();
+    for _ in 0..3 {
+        let (state, done) = (Arc::clone(&state), Arc::clone(&done));
+        readers.push(tokio::spawn(async move {
+            let mut last = start;
+            while running(&done) {
+                let seen = count(&accept(&state, BOB, GRAPH, Method::NodeCount).await);
+                assert!(
+                    seen >= last && seen <= start + WRITES as u64,
+                    "{seen} after {last}"
+                );
+                last = seen;
+            }
+        }));
+    }
+    let evictor = {
+        let (state, done) = (Arc::clone(&state), Arc::clone(&done));
+        tokio::spawn(async move {
+            while running(&done) {
+                accept(&state, ROOT, GRAPH, Method::EvictLRU { max_nodes: 1 }).await;
+                tokio::task::yield_now().await;
+            }
+        })
+    };
+    for i in 0..WRITES {
+        accept(
+            &state,
+            BOB,
+            GRAPH,
+            node(&format!("w{i}"), json!({"type": "Row"})),
+        )
+        .await;
+    }
+    done.store(true, std::sync::atomic::Ordering::Release);
+    for reader in readers {
+        reader.await.unwrap();
+    }
+    evictor.await.unwrap();
+    evict(&state, GRAPH).await;
+    assert_eq!(
+        total(&state, GRAPH).await,
+        ROWS + WRITES,
+        "no acknowledged write is lost"
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.11
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_graph_answers_the_same_in_and_out_of_memory() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = seeded().await;
+    let reads = [
+        Method::UnionGetNodeProperties {
+            graphs: vec![OTHER.into()],
+            node_id: "n01".into(),
+        },
+        Method::DiffAgainst {
+            other_graph: OTHER.into(),
+        },
+        Method::Sparql {
+            query: format!("SELECT ?s FROM <{OTHER}> WHERE {{ ?s ?p ?o }} ORDER BY ?s"),
+            base_iri: String::new(),
+            type_convention: String::new(),
+            explain: false,
+            requires_packs: Vec::new(),
+            latency_class: Default::default(),
+            graph_media_type: None,
+            default_graph_uris: Vec::new(),
+            named_graph_uris: Vec::new(),
+            graph: None,
+        },
+    ];
+    for method in reads {
+        let tag = method.tag_name();
+        let warm = send(&state, ROOT, GRAPH, method.clone()).await;
+        evict(&state, OTHER).await;
+        let cold = send(&state, ROOT, GRAPH, method.clone()).await;
+        assert_eq!(refusal(&warm), refusal(&cold), "{tag}");
+        assert_eq!(
+            format!("{:?}", warm.result),
+            format!("{:?}", cold.result),
+            "{tag}"
+        );
+
+        // One row of the other graph is loaded: no answer from a part of it.
+        evict(&state, OTHER).await;
+        let first = state.write().await.registry.open_lazy_paged(OTHER, 1);
+        assert!(first.resident && first.cursor.is_some());
+        let partial = send(&state, ROOT, GRAPH, method).await;
+        let text = partial.refusal_text().unwrap_or_default();
+        assert!(text.contains("PARTIAL_MATERIALIZATION"), "{tag}: {text}");
+        state.write().await.registry.evict_resident(OTHER);
+        accept(&state, ROOT, OTHER, Method::NodeCount).await;
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R086.11
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sparql_update_judges_a_named_graph_that_is_not_in_memory() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let mut answers = Vec::new();
+    for cold in [false, true] {
+        let state = seeded().await;
+        let before = stored(&state, OTHER, "a").await;
+        if cold {
+            evict(&state, OTHER).await;
+        }
+        let update = Method::ApplyMutation {
+            event_type: "sparql_update".into(),
+            query: format!("CLEAR GRAPH <{OTHER}>"),
+            idempotency_key: None,
+        };
+        let response = send(&state, BOB, GRAPH, update).await;
+        answers.push(refusal(&response).expect("a clear of the rows of others is refused"));
+        assert_eq!(before, stored(&state, OTHER, "a").await);
+    }
+    assert_eq!(answers[0], answers[1]);
+}

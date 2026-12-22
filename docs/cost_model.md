@@ -37,17 +37,13 @@ The budget enforcer (`src/cost.rs::enforce_memory_budgets`) runs a periodic swee
 2. For each tenant **over its effective budget** — the smaller of its configured budget and
    its **fair share** `global_ceiling / active_tenants` — reclaim its **coldest** graphs
    (fewest nodes first, preserving the hot working set):
-   - **Evict** the graph's LRU nodes, durability-gated (a node is dropped from RAM only
-     after redb confirms it on disk — reuses the MEDULLA-KG.storage.read-through-seam-exercised no-loss gate). An evicted node
-     still reads back through the read-through seam.
-   - If still resident and still over budget, **hibernate** the graph (`GraphCore::hibernate`,
-     MEDULLA-KG.storage.100m-tenant) — drop all its in-RAM state; the durable redb tier + read-through stay
-     intact, so it rehydrates on access.
+   the graph leaves memory whole, and only when the durable store has every row at exactly
+   this version and no request, cursor, subscription or open transaction uses it. The next
+   request opens it again. A graph that is in use stays, also when the tenant is over budget.
 3. The **global ceiling** caps total resident RAM; the **fair per-tenant cap** stops one hot
    tenant from consuming the whole ceiling and starving others.
 
-Data is never lost: every reclamation path is durability-gated or hibernation-only (RAM,
-not the durable tier).
+Data is never lost: a graph the store does not confirm stays in memory.
 
 ### Configuration — one knob
 

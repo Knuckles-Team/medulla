@@ -482,6 +482,45 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-CONTRACT-R081.5
+    /// The form of release 3.3.5 names the pack digest only when the current pack has the content
+    /// the batch was mapped with; without a current pack the content digest stays.
+    #[test]
+    fn a_receipt_without_a_current_pack_keeps_the_content_digest() {
+        use crate::source_ingestion::previous_release::{CurrentPack, ReceiptForm335};
+        use crate::source_ingestion::{SourceMappingKind, SourceMappingReceipt};
+        use medulla_catalog_types::connector_pack::McpCatalogSnapshotBinding;
+
+        let mut receipt = accepted();
+        receipt.mappings = BoundedVec::new(vec![SourceMappingReceipt {
+            kind: SourceMappingKind::Entity,
+            mapping_reference: "connector:demo#mappings/item".into(),
+            mapping_digest: digest(6),
+            connector_pack_content_digest: digest(7),
+            catalog: McpCatalogSnapshotBinding {
+                configuration_revision: 1,
+                catalog_generation: 1,
+                snapshot_digest: digest(8),
+                child_connection_generation: 1,
+                authorization_scope_digest: digest(9),
+            },
+        }])
+        .unwrap();
+        let current = |content| {
+            Some(CurrentPack {
+                content_digest: digest(content),
+                pack_digest: digest(10),
+            })
+        };
+        for (pack, expected) in [(None, 7), (current(7), 10), (current(11), 7)] {
+            let form = serde_json::to_value(ReceiptForm335::new(&receipt, pack)).unwrap();
+            assert_eq!(
+                form["mappings"][0]["connector_pack_digest"],
+                json!(digest(expected))
+            );
+        }
+    }
+
     // spec: MEDULLA-INGEST-WORKER-R003.7
     #[test]
     fn document_receipt_round_trips() {

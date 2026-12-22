@@ -709,9 +709,12 @@ impl CrossShardCoordinator {
         let s = state.read().await;
         for slice in slices {
             // A graph that does not exist yet is fine for pure-insert slices (the
-            // apply creates it). Treat as preparable.
-            let Some(core) = s.registry.get(&slice.graph_name).map(|e| e.core.clone()) else {
-                continue;
+            // apply creates it). Treat as preparable. One that is only not in memory can not be
+            // judged, which is a NO.
+            let core = match s.registry.loaded(&slice.graph_name) {
+                Ok(Some(entry)) => entry.core.clone(),
+                Ok(None) => continue,
+                Err(_) => return false,
             };
             if !commit::slice_edge_endpoints_are_live(&core, slice, slices) {
                 return false;

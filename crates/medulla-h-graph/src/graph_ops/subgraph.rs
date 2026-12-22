@@ -271,6 +271,15 @@ pub(super) async fn handle_vf2_subgraph_match(
     max_results: usize,
     max_steps: usize,
 ) -> Response {
+    let _open = match medulla_server_api::api::reentry::open_graphs(
+        state,
+        vec![pattern_graph_name.clone()],
+    )
+    .await
+    {
+        Ok(open) => open,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     let s = state.read().await;
     // The pattern graph is read too — gate it like any other read.
     if let Some(entry) = s.registry.get(&pattern_graph_name) {

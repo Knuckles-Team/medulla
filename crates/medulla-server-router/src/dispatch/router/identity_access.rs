@@ -254,6 +254,11 @@ async fn dispatch_check_access(
     access: medulla_identity_core_types::acl::AccessCheck,
 ) -> Response {
     let (req_id, graph) = (ctx.req.id, ctx.req.graph.clone());
+    let _open =
+        match medulla_server_api::api::reentry::open_graphs(ctx.state, vec![graph.clone()]).await {
+            Ok(open) => open,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
     let s = timed_read(ctx.state).await;
     let Some(entry) = s.registry.get(&graph) else {
         return Response::err(req_id, format!("Graph '{graph}' not found"));
