@@ -10587,6 +10587,20 @@ class IdentityReplySessionRecord(BaseModel):
     value: SessionRecordProjection
 
 
+class SessionLiveness(str, Enum):
+    LIVE = "live"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+    NOT_SESSION_BOUND = "not_session_bound"
+
+
+class IdentityReplySessionLiveness(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["session_liveness"]
+    value: SessionLiveness
+
+
 class IdentityReplySessionAuthority(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -10706,6 +10720,13 @@ class IdentityReplyMfaProvisioning(BaseModel):
     value: MfaProvisioning
 
 
+class IdentityReplyPolicyCompiled(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["policy_compiled"]
+    value: IdentityReplyPolicyCompiledValue
+
+
 class IdentityReplyWireLoginGranted(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -10746,6 +10767,7 @@ IdentityReply = Annotated[
     | IdentityReplyAuthenticate
     | IdentityReplySessions
     | IdentityReplySessionRecord
+    | IdentityReplySessionLiveness
     | IdentityReplySessionAuthority
     | IdentityReplyRoles
     | IdentityReplyGroups
@@ -10757,6 +10779,7 @@ IdentityReply = Annotated[
     | IdentityReplyDirectoryGroups
     | IdentityReplyWebauthnCredentials
     | IdentityReplyResetDelivery
+    | IdentityReplyPolicyCompiled
     | IdentityReplyWireLoginGranted
     | IdentityReplyWireLoginRevoked
     | IdentityReplyApiKeys
@@ -10781,6 +10804,13 @@ class IdentityReplyLinkedPrincipalValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     principal_id: str | None = None
+
+
+class IdentityReplyPolicyCompiledValue(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    grants: list[Grant]
+    roles: list[Role]
 
 
 class IdentityReplyPrincipalValue(BaseModel):
@@ -51383,6 +51413,8 @@ __all__ = [
     "IdentityReplyIdps",
     "IdentityReplyLinkedPrincipal",
     "IdentityReplyLinkedPrincipalValue",
+    "IdentityReplyPolicyCompiled",
+    "IdentityReplyPolicyCompiledValue",
     "IdentityReplyPrincipal",
     "IdentityReplyPrincipalValue",
     "IdentityReplyProvisioned",
@@ -51391,6 +51423,7 @@ __all__ = [
     "IdentityReplyRoles",
     "IdentityReplySessionAuthority",
     "IdentityReplySessionAuthorityValue",
+    "IdentityReplySessionLiveness",
     "IdentityReplySessionRecord",
     "IdentityReplySessions",
     "IdentityReplySql",
@@ -54128,6 +54161,7 @@ __all__ = [
     "ServedSegmentKind",
     "ServerDesiredState",
     "ServerTransport",
+    "SessionLiveness",
     "SessionRecordProjection",
     "SessionTimingRecord",
     "SessionTouch",
