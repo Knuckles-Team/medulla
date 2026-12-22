@@ -17,7 +17,7 @@
 //! history before it describes a different image.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -76,8 +76,6 @@ struct Inner {
 /// The per-graph node history.
 #[derive(Debug, Default)]
 pub struct NodeHistory {
-    /// Whether nodes were written since a version was published, also when no history is kept.
-    unstamped: AtomicBool,
     inner: Mutex<Inner>,
 }
 
@@ -85,7 +83,6 @@ impl NodeHistory {
     /// Record the image a write is about to replace or remove (`None` for a node
     /// that does not exist yet). Call before the write, under the topology guard.
     pub fn record_prior(&self, node_id: &str, prior: Option<Arc<Vec<u8>>>) {
-        self.unstamped.store(true, Ordering::Release);
         if NODE_HISTORY_LIMIT.load(Ordering::Acquire) == 0 {
             return;
         }
@@ -126,19 +123,8 @@ impl NodeHistory {
         }
     }
 
-    /// The written nodes are covered by a version, and the indexes that lacked them are retired.
-    pub(super) fn note_published(&self) {
-        self.unstamped.store(false, Ordering::Release);
-    }
-
-    /// Whether a node write waits for the version that makes it visible.
-    pub(super) fn has_unstamped(&self) -> bool {
-        self.unstamped.load(Ordering::Acquire)
-    }
-
     /// Forget all history: the image was replaced wholesale at `version`.
     pub fn reset(&self, version: u64) {
-        self.unstamped.store(false, Ordering::Release);
         let mut inner = self.inner.lock();
         inner.pending.clear();
         inner.revisions.clear();

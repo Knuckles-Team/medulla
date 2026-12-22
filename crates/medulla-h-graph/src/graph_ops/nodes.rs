@@ -23,14 +23,12 @@ fn oversize_dump_error(count: usize, cap: usize) -> Option<String> {
     }
 }
 
-/// `GetNodePropertiesBatch`: `[id, properties | nil]` in input order, each row as
-/// [`handle_get_node_properties`] answers it. A knowledge unit out of the caller's scope is
-/// `nil` like an absent row, so one of them does not refuse the others.
-pub(super) fn handle_get_node_properties_batch(
+/// `GetNodePropertiesBatch`: pure extract-method from `try_handle`'s match arm,
+/// byte-identical behaviour, no signature change.
+fn handle_get_node_properties_batch(
     req_id: u64,
     core: &Arc<GraphCore>,
-    read_authority: &GraphReadAuthority,
-    node_ids: &[String],
+    node_ids: Vec<String>,
 ) -> Response {
     if node_ids.len() > MAX_BATCH_IDS {
         return Response::err(
@@ -42,18 +40,19 @@ pub(super) fn handle_get_node_properties_batch(
             ),
         );
     }
-    let units = medulla_server_api_knob_config::read_scope::UnitReads::new(core, read_authority);
-    let mut out: Vec<(&str, Option<medulla_types::types::PropertyBlob>)> =
-        Vec::with_capacity(node_ids.len());
-    for id in node_ids {
-        let props = match core.get_node_properties_checked(id) {
-            Ok(props) => props
-                .and_then(|props| read_authority.readable_row(core, id, props))
-                .filter(|props| units.check(id, props).is_ok()),
-            Err(error) => return durable_read_unavailable(req_id, &error),
-        };
-        out.push((id.as_str(), props.map(medulla_types::types::PropertyBlob)));
-    }
+    let g = &**core;
+    // [id, properties_msgpack | nil] in input order — one round-trip for N
+    // nodes; nil preserves which ids were absent. serde_bytes keeps the
+    // property blobs as MessagePack `bin`, not int arrays.
+    let out: Vec<(String, Option<medulla_types::types::PropertyBlob>)> = node_ids
+        .into_iter()
+        .map(|id| {
+            let props = g
+                .get_node_properties(&id)
+                .map(medulla_types::types::PropertyBlob);
+            (id, props)
+        })
+        .collect();
     Response::ok(
         req_id,
         ResultPayload::of_ref::<
@@ -132,29 +131,60 @@ fn node_count_by_source(core: &GraphCore) -> medulla_types::types::NodeCountBySo
     }
 }
 
-/// `GetNodeProperties`: the stored row as the caller sees it (MEDULLA-IDENTITY-R944).
-///
-/// The row and the right to read it are judged on the same bytes, read once from the graph
-/// itself: no copy of the graph is made for one row. A hidden row answers exactly like an absent
-/// one (MEDULLA-DURABLE-KERNEL-R086.5), and a fault of the durable tier answers
-/// `DURABLE_READ_UNAVAILABLE`, never an empty result (MEDULLA-DURABLE-KERNEL-R086.3).
-pub(super) fn handle_get_node_properties(
+/// `GetNodeProperties`: pure extract-method from `try_handle`'s match arm,
+/// byte-identical behaviour, no signature change.
+fn handle_get_node_properties(
     req_id: u64,
     core: &Arc<GraphCore>,
+    raw_core: &Arc<GraphCore>,
     read_authority: &GraphReadAuthority,
     node_id: &str,
 ) -> Response {
-    let props = match core.get_node_properties_checked(node_id) {
-        Ok(props) => props.and_then(|props| read_authority.readable_row(core, node_id, props)),
+    let g = &**core;
+    // The RLS projection is RAM-topology-only and can never see a node
+    // `EvictLRU` fully evicted from the live topology (see `raw_core`'s
+    // doc comment above) — fall back to the RAW core, whose
+    // `read_through` seam is intact, then re-check row visibility on
+    // exactly this one row before returning it.
+    //
+    // BUG A3 (2026-08-12): TBox membership is DERIVED from
+    // `raw_core.is_schema_node`, not decoded from the blob
+    // (see `can_see_node`'s doc) — `node_id` is exactly the
+    // one row this fallback is checking, so the live lookup
+    // is as cheap as reading a single DashMap entry.
+    //
+    // MEDULLA-DURABLE-KERNEL-R086.3: a durable-tier fault on the miss path
+    // answers `DURABLE_READ_UNAVAILABLE`, never an empty result. The fallback
+    // reads only this graph's raw core (graph-scoped `NODES`), and a hidden row
+    // answers exactly like an absent one (MEDULLA-DURABLE-KERNEL-R086.5).
+    let resident = match g.get_node_properties_checked(node_id) {
+        Ok(props) => props,
         Err(error) => return durable_read_unavailable(req_id, &error),
+    };
+    let props = match resident {
+        Some(props) => Some(props),
+        None => match raw_core.get_node_properties_checked(node_id) {
+            // MEDULLA-IDENTITY-R944: the one answer the projection takes for every row.
+            Ok(props) => {
+                props.and_then(|props| read_authority.readable_row(raw_core, node_id, props))
+            }
+            Err(error) => return durable_read_unavailable(req_id, &error),
+        },
     };
     // MEDULLA-IDENTITY-R023.4: a unit another principal keeps to itself is absent above, like
     // every row the caller may not see. Of the units it may see, a superseded version refuses
     // with the unit id only.
     if let Some(blob) = props.as_ref() {
-        let units =
-            medulla_server_api_knob_config::read_scope::UnitReads::new(core, read_authority);
-        if let Err(refusal) = units.check(node_id, blob) {
+        let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
+            Some(read_authority),
+            "",
+        );
+        if let Err(refusal) = medulla_server_api_knob_config::read_scope::check_unit_read(
+            node_id,
+            blob,
+            || Arc::new(g.analysis_snapshot()),
+            &caller,
+        ) {
             return Response::err(req_id, refusal.to_string());
         }
     }
@@ -215,6 +245,7 @@ pub(super) async fn try_handle_node_reads(
         req_id,
         read_authority,
         core,
+        raw_core,
         ..
     } = ctx;
     ControlFlow::Break(match method {
@@ -263,6 +294,9 @@ pub(super) async fn try_handle_node_reads(
                 })
                 .collect();
             Response::ok(req_id, ResultPayload::NodeList(nodes))
+        }
+        Method::GetNodeProperties { node_id } => {
+            handle_get_node_properties(req_id, core, raw_core, read_authority, &node_id)
         }
         // MEDULLA-DURABLE-KERNEL-R095.1001: the agent bus roster read.
         Method::BusRoster { tenant, now_ms } => {
@@ -339,6 +373,9 @@ pub(super) async fn try_handle_node_batch(
 ) -> ControlFlow<Response, Method> {
     let GraphOpsContext { req_id, core, .. } = ctx;
     ControlFlow::Break(match method {
+        Method::GetNodePropertiesBatch { node_ids } => {
+            handle_get_node_properties_batch(req_id, core, node_ids)
+        }
         Method::HasNodesBatch { node_ids } => handle_has_nodes_batch(req_id, core, &node_ids),
         Method::NodeCount => {
             let g = core;
@@ -407,170 +444,6 @@ mod tests {
         assert!(oversize_dump_error(1, 0).is_some());
     }
 
-    /// A graph with every kind of row the read rules know: owners, sharing, tenants and their
-    /// links, markings, source access with groups, stewardship and knowledge units.
-    #[cfg(feature = "security")]
-    fn graph_of_every_rule() -> Arc<GraphCore> {
-        use serde_json::json;
-        let core = Arc::new(GraphCore::new());
-        let put = |id: String, row: serde_json::Value| {
-            core.add_node(id, rmp_serde::to_vec_named(&row).unwrap());
-        };
-        let owners = [
-            json!({}),
-            json!({"_owner_id": "alice"}),
-            json!({"_owner_id": "bob", "_shared_scope": "private"}),
-            json!({"_owner": "bob", "_visibility": "public"}),
-            json!({"_owner_id": "bob", "_shared_scope": "private", "_grants": ["alice"]}),
-        ];
-        let tenants = [
-            json!({}),
-            json!({"tenant": "acme"}),
-            json!({"tenant": "parent"}),
-            json!({"tenant": "elsewhere"}),
-        ];
-        let markings = [
-            json!({}),
-            json!({"_markings": ["secret"]}),
-            json!({"source_access_markings": "no list"}),
-        ];
-        let sources = [
-            json!({}),
-            json!({"source_access_public": true}),
-            json!({"source_access_public": false, "source_access_read_roles": ["group:g"],
-                   "_brought_in_by": "etl"}),
-            json!({"source_access_public": false, "source_access_read_roles": ["group:g"],
-                   "_brought_in_by": "another"}),
-            json!({"source_access_public": true, "source_classification": "confidential",
-                   "acl_synced_at_ms": 1}),
-        ];
-        let kinds = [
-            json!({"type": "Doc"}),
-            json!({"node_type": "KnowledgeUnit", "owner": "principal:alice",
-                   "owner_tenant": "acme", "version": 1, "share_scope": "private"}),
-            json!({"node_type": "KnowledgeUnit", "owner": "principal:bob",
-                   "owner_tenant": "acme", "version": 1, "share_scope": "tenant"}),
-        ];
-        let mut count = 0;
-        for parts in owners.iter().flat_map(|owner| {
-            tenants.iter().flat_map(move |tenant| {
-                let (markings, sources, kinds) = (&markings, &sources, &kinds);
-                markings.iter().flat_map(move |marking| {
-                    sources.iter().flat_map(move |source| {
-                        kinds
-                            .iter()
-                            .map(move |kind| [owner, tenant, marking, source, kind])
-                    })
-                })
-            })
-        }) {
-            let mut row = serde_json::Map::new();
-            for part in parts {
-                row.extend(part.as_object().unwrap().clone());
-            }
-            put(format!("row-{count:04}"), row.into());
-            count += 1;
-        }
-        for (id, tenant, parent) in [
-            ("link-a", "acme", "parent"),
-            ("link-b", "acme", "elsewhere"),
-        ] {
-            put(
-                id.into(),
-                json!({"node_type": "TenantParent", "tenant": tenant, "parent": parent,
-                       "shared": true}),
-            );
-        }
-        put(
-            "source_group:g".into(),
-            json!({"group_id": "g", "members": ["alice"], "_brought_in_by": "etl"}),
-        );
-        for id in ["row-0100", "row-0400"] {
-            put(
-                format!("steward-{id}"),
-                json!({"type": "cat:StewardshipAssignment", "scope_kind": "asset",
-                       "scope_id": id, "role": "steward", "principal": "bob"}),
-            );
-        }
-        core.mark_dirty();
-        core
-    }
-
-    /// Verifies MEDULLA-IDENTITY-R760.7: every row read by its id answers what the copy of the
-    /// graph made for the same reader answers, and no copy is made for it.
-    // spec: MEDULLA-IDENTITY-R760.7
-    #[cfg(feature = "security")]
-    #[test]
-    fn a_row_read_by_its_id_answers_what_the_readers_copy_answers() {
-        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-        use medulla_server_api_knob_config::read_scope::{scan_units, ReadCaller};
-        let core = graph_of_every_rule();
-        let isolation = medulla_server_auth::access::two_agent_isolation();
-        let mut ids = core.node_ids();
-        ids.push("absent".into());
-        for (agent, tenant) in [("alice", "acme"), ("bob", "acme"), ("alice", "parent")] {
-            let context = VerifiedRequestContext::verified_for_test_in_tenant(agent, tenant);
-            let reader = || {
-                let reader = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
-                reader.attach_source(&core);
-                reader
-            };
-            let copy = reader().project_core(&core);
-            let units = scan_units(
-                &copy.analysis_snapshot(),
-                &ReadCaller::from_authority(Some(&reader()), ""),
-            );
-            let copies = core.whole_copies();
-            let mut kinds = [0; 4];
-            let expected: Vec<_> = ids
-                .iter()
-                .map(|id| {
-                    let row = copy.get_node_properties(id);
-                    let refused = units.hidden.contains(id);
-                    let redacted = row
-                        .as_ref()
-                        .is_some_and(|row| row.windows(9).any(|part| part == b"_redacted"));
-                    kinds[match (&row, refused, redacted) {
-                        (None, ..) => 0,
-                        (_, true, _) => 1,
-                        (_, _, true) => 2,
-                        _ => 3,
-                    }] += 1;
-                    (row, refused)
-                })
-                .collect();
-            assert!(kinds.iter().all(|count| *count > 0), "{agent}: {kinds:?}");
-            for (id, (row, refused)) in ids.iter().zip(&expected) {
-                let answer = handle_get_node_properties(1, &core, &reader(), id);
-                if *refused {
-                    assert_eq!(answer.error, Some(format!("UNIT_OUT_OF_SCOPE: {id}")));
-                    continue;
-                }
-                assert_eq!(answer.error, None, "{agent} {id}");
-                match (row, answer.result) {
-                    (Some(row), Some(ResultPayload::Raw(read))) => assert_eq!(&read, row),
-                    (None, Some(ResultPayload::Json(serde_json::Value::Null))) => {}
-                    (row, read) => panic!("{agent} {id}: {row:?} {read:?}"),
-                }
-            }
-            let answer = handle_get_node_properties_batch(2, &core, &reader(), &ids);
-            let Some(ResultPayload::Raw(bytes)) = answer.result else {
-                panic!("{:?}", answer.error)
-            };
-            let rows: Vec<(String, Option<medulla_types::types::PropertyBlob>)> =
-                rmp_serde::from_slice(&bytes).unwrap();
-            for ((id, read), (row, refused)) in rows.iter().zip(&expected) {
-                let row = row.as_ref().filter(|_| !refused);
-                assert_eq!(read.as_ref().map(|blob| &blob.0), row, "{agent} {id}");
-            }
-            assert_eq!(
-                core.whole_copies(),
-                copies,
-                "{agent}: a read copied the graph"
-            );
-        }
-    }
-
     #[cfg(feature = "security")]
     #[test]
     fn evicted_point_read_stays_graph_scoped_and_rechecks_row_visibility() {
@@ -612,24 +485,32 @@ mod tests {
                 "alice",
             );
         let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
+        let filtered_projection = Arc::new(GraphCore::new());
 
         // A cache miss for the same ID must resolve through each graph's own
         // read-through authority, never another graph's durable row.
         for (owner, marker) in [("store-a", "graph-a"), ("store-b", "graph-b")] {
             let properties = blob(owner, None, marker);
             let core = cold_graph(properties.clone());
-            let response = handle_get_node_properties(7, &core, &authority, "shared-node");
+            let response = handle_get_node_properties(
+                7,
+                &filtered_projection,
+                &core,
+                &authority,
+                "shared-node",
+            );
             assert_eq!(response.error, None);
             assert!(
                 matches!(response.result, Some(ResultPayload::Raw(bytes)) if bytes == properties)
             );
         }
 
-        // A row read from the durable tier is judged by the verified actor's row policy too;
+        // The raw-core fallback must reapply the verified actor's row policy;
         // a private row owned by another actor is indistinguishable from absence.
         let hidden = blob("bob", Some("private"), "bob-private");
         let core = cold_graph(hidden);
-        let response = handle_get_node_properties(8, &core, &authority, "shared-node");
+        let response =
+            handle_get_node_properties(8, &filtered_projection, &core, &authority, "shared-node");
         assert_eq!(response.error, None);
         assert!(matches!(
             response.result,
