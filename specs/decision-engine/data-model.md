@@ -154,7 +154,7 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 
 ### CompletionFacts and CompletionVerdict
 
-- Fields: run id, plan digest, verifier run id, criteria with evidence digests and input digests, deferred items; verdict, per-criterion state and reason, claimed-but-missing list, finding digest, repeat count, optional rule-gap draft.
+- Fields: run id, step id, plan digest, verifier run id, criteria with evidence digests and input digests, deferred items; verdict, per-criterion state and reason, claimed-but-missing list, finding digest, candidate digest, repeat count, optional rule-gap draft.
 - Owner: `crates/medulla-decision-statistical-types/src/decision/completion_verdict.rs` (new).
 - Relation: committed as a decision record with one premise per criterion, evidence entry and the verifier; a rule-gap draft becomes a `Gap` of kind `missing_rule` in the loop engine.
 ### ForecastRecord
@@ -175,3 +175,39 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 |---|---|---|
 | Issued | actuals_complete | Resolved |
 | Issued | grace_lapsed | Expired |
+
+## Comparison records (R707.7)
+
+### Comparison, ComparisonSubject and ComparisonFinding
+
+`Comparison` holds `comparison_id`, `subjects`, `levels`, `level_states`, `state`, `revision`, `opened_ms`, `sealed_ms`, `predecessor`, `matrix`, `changes`, `gaps` and `schema_revision`. A subject holds `subject_id`, `role`, `kind`, `revision`, `licence` and `codebase`. A finding holds `finding_id`, `level`, `subject_id`, `capability`, `claim`, `value` with its unit, `source` and `label`. A gap holds its capability, its `absorption` verdict, the notice text it needs, the decision and the proposal id. Edges: `hasFinding` from the comparison to each finding, `aboutSubject` from a finding to its subject and `supersedes` from a comparison to its predecessor. `Comparison` and `ComparisonFinding` extend the core information record class.
+
+## State machine: comparison
+
+Owner: `ComparisonState::apply` in new `crates/medulla-decision-statistical-types/src/decision/comparison.rs` (MEDULLA-DECISION-ENGINE-R707.7.2). Stored field: `state` of the `Comparison` node.
+
+| From | Event | To |
+|---|---|---|
+| Collecting | Seal | Sealed |
+| Collecting | Abandon | Abandoned |
+| Sealed | Review | Reviewed |
+| Sealed | Supersede | Superseded |
+| Reviewed | Supersede | Superseded |
+
+Initial: Collecting (set by `Open`)
+Terminal: Superseded, Abandoned
+Refusal: TRANSITION_REFUSED
+Illegal pairs: the 15 pairs Collecting+Review, Collecting+Supersede, Sealed+Seal, Sealed+Abandon, Reviewed+Seal, Reviewed+Review, Reviewed+Abandon, Superseded+Seal, Superseded+Review, Superseded+Supersede, Superseded+Abandon, Abandoned+Seal, Abandoned+Review, Abandoned+Supersede, Abandoned+Abandon
+
+`Add` writes findings and moves no state. It is legal in Collecting only, and it refuses `TRANSITION_REFUSED` in every other state.
+
+## Evolution records (R817.4 to R817.12)
+
+- `SignalReading`: `signal`, `value`, `unit`, `record_ids` (at most 200) and `total`. It is computed on read and never stored.
+- `RankedCause`: `change`, `score_ppm`, `worse_runs`, `better_runs` and `trace_ids` (at most 20). It lives in the decision record of the question.
+- `MeasuredGain`: `baseline_receipt`, `candidate_receipt`, `held_out_digest`, `lower_bound_ppm` and `gate_verdicts`. It is a field of the revision row.
+- `VetoRecord`: `proposal_id`, `kind`, `subject`, `content_digest`, `reason_class`, `reason_digest` and `at_ms`. It is a feedback event.
+- `CapabilityBrief`: `schema_version`, `system`, `operations`, `record_classes`, `use_cases` and `gap_ids`.
+- `EvolutionReport`: node `evolution-report:<tenant>:<period start>` with `applied`, `vetoed`, `open`, `reverted`, `signals` and `schema_version`.
+
+A proposal keeps the revision stages of R805. No new proposal machine exists. An ontology draft follows the machine of `MEDULLA-DATAPLAT-VOCAB-R009.5`.

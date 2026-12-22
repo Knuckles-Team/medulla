@@ -398,6 +398,9 @@ Decision R760.7: the stewardship leg is a new method beside `can_see_node` that 
 <!-- frag:MEDULLA-IDENTITY-R766 -->
 Decision R766: `access:share` is added and the three process names reuse `workflow:read`, `runs:control` and `approvals:decide`; the rejected alternative is three new process scopes, which would split the one approval authority and the run-control authority.
 <!-- /frag:MEDULLA-IDENTITY-R766 -->
+<!-- frag:MEDULLA-IDENTITY-R773 -->
+Decision R773: one approver scope and one group for each governed kind family; the rejected alternative is the one scope `approvals:decide` for all of them, because an approver of packs would then approve payments.
+<!-- /frag:MEDULLA-IDENTITY-R773 -->
 <!-- frag:MEDULLA-IDENTITY-R767 -->
 Decision R767: `workspace:exec` is added as its own User scope; the rejected alternative is reusing `workspace:write`, which would let a principal that may edit files also run commands.
 <!-- /frag:MEDULLA-IDENTITY-R767 -->
@@ -409,8 +412,10 @@ Decision R768: all four methods become `RLS_ROUTED` because cluster membership d
 
 - Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).
 - Share grant and revoke: `MEDULLA-IDENTITY-R023.13` provides, `ARBORA-IDENTITY-R651` consumes. Contract: [share-grant-and-revoke.md](contracts/share-grant-and-revoke.md).
+- Approver scopes of the governed action kinds: `MEDULLA-IDENTITY-R773`, `MEDULLA-IDENTITY-R774`, `MEDULLA-IDENTITY-R775` and `MEDULLA-IDENTITY-R776` provide, a row of arbora that lands next, a row of arbora that lands next, a row of arbora that lands next, `ARBORA-OPS-R945.2`, `ARBORA-FLEET-R135.1`, `ARBORA-FLEET-R136.1`, a row of arbora that lands next, `ARBORA-OPS-R945.5`, `SCION-CONNECTOR-CONTROL-R955`, `SCION-CONNECTOR-CONTROL-R956` and `SCION-CONNECTOR-CONTROL-R957` consume. Contract: [governed-approver-scopes.md](contracts/governed-approver-scopes.md).
 - Graph ownership plan and apply: retired — `MEDULLA-IDENTITY-R700` is retired in favour of the recorded ownership of `MEDULLA-IDENTITY-R765`, and the owning change deletes the `Method::GraphOwnershipPlan` surface; `ARBORA-IDENTITY-R652` must be re-targeted by the arbora lane. The contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history until then.
 - Session reference, liveness, approval keys and credential observation: `MEDULLA-IDENTITY-R708` to `MEDULLA-IDENTITY-R713` provide, `ARBORA-IDENTITY-R029.6` consumes. Contract: [session-and-approval-operations.md](contracts/session-and-approval-operations.md).
+- Refusal of a delegation: `MEDULLA-IDENTITY-R742.1.1` provides, `ARBORA-A2A-R001.2.2` consumes. Contract: [delegation-refusal.md](contracts/delegation-refusal.md).
 - Resource access decision and client session vocabulary: `MEDULLA-IDENTITY-R704` and `MEDULLA-IDENTITY-R705` provide, `ARBORA-IDENTITY-R019.3` and `ARBORA-IDENTITY-R026.2` consume. Contract: [resource-access-and-client-session.md](contracts/resource-access-and-client-session.md).
 
 ### Explicit state machines

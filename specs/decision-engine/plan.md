@@ -104,11 +104,12 @@ A task plan gains four control step kinds beside prompt and tool steps: branch, 
 
 Two proposers feed `plan_explicit_tasks` and add no second canonicalizer or cycle check. `decompose_task` (decision-types) routes harness subtasks to specialists by score. `plan_over_skills` (decision-stats, beside the candidate-local BM25) chooses, merges and splits over the tenant's published skills. Both are reached through the typed `decomposition` and `skill_query` parameters of a `task_plan` question, and read their thresholds from decision-policy knobs (`knob_families/task_plan.rs`). Design calls are in research.md.
 
-### Loops and enrichment behaviour (R653.2-R653.8, R614.2)
+### Loops and enrichment behaviour (R653.2-R653.10, R614.2)
 
 - Loop kernels are pure functions in `crates/medulla-statechart/src/loops.rs`; the handler
   `crates/medulla-h-decide-commit/src/decide/loops.rs` is the single writer and holds each loop as a loop-chart
   instance plus a `loop_record` instance. Decisions: `research.md`, "Improvement loops".
+- A loop verdict is a held-out gain (R653.10). The loop calls the rule of R817.6 and holds no bar of its own.
 - Enrichment behaviours are pure functions in `crates/medulla-enrich/src/semantic.rs`.
 
 ### Topology admission (R046.750, R046.751)
@@ -275,16 +276,6 @@ Choices made and the other design rejected:
 
 Order: R700.9, R700.8, R155.8.
 
-## Cross-repo seams
-
-- Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
-- A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
-- Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
-- Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
-- Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
-- Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
-
-## Amendments
 ### Amendments
 ### Rejected alternatives (3.3.7 hardening, decision engine)
 - `MEDULLA-DECISION-ENGINE-R057`: `R057`: the candidate cap stays at the 64-option `MAX_DECLARED_OPTIONS` of the declared source and is not made a per-source knob, because one cap keeps the matrix size the scorer allocates fixed.
@@ -332,7 +323,7 @@ Order: R700.9, R700.8, R155.8.
 - `MEDULLA-DECISION-ENGINE-R652.18`: R652.18 runs the checker as a child process under resource limits; linking it into the engine was rejected because a hostile export could exhaust the engine's own memory.
 - `MEDULLA-DECISION-ENGINE-R704.12`: The heal is proposed by the caller from a `HealProposal` in the `Decide` answer, because `Decide` is advisory and writes nothing; letting the family create the governed action itself was rejected.
 - `MEDULLA-DECISION-ENGINE-R704.13`: Data-bearing is decided by the inventory record at declaration and again at heal time, never by the playbook author's class label, because a label alone could mark a database restart as low-risk.
-- `MEDULLA-DECISION-ENGINE-R704.14`: The approver rule is data in the `playbook.heal` kind and no new approval code is added, because a second approval path would need its own separation-of-duties proof.
+- `MEDULLA-DECISION-ENGINE-R704.14`: The approver rule is data in the `playbook.heal` kind, the count for a destructive heal travels with its proposal, and no new approval code is added, because a second approval path would need its own separation-of-duties proof.
 - `MEDULLA-DECISION-ENGINE-R704.15`: Resolution needs both a passing query and an absent alert after the full window, because a silenced alert or a missing series would otherwise look healed.
 - `MEDULLA-DECISION-ENGINE-R704.16`: The revert needs its own live unspent approval read at the edge, because a stored flag or the heal approval could be stale or spent and would let a revert run that nobody approved.
 - `MEDULLA-DECISION-ENGINE-R704.17`: Targets come from tenant inventory records, never from alert labels alone, because a label is written by whoever raises the alert and could name a database.
@@ -540,9 +531,25 @@ cross-tenant negative is unchanged.
 
 - `MEDULLA-DECISION-ENGINE-R814`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
 
+### Comparison records (R707.7)
+
+`Method::ComparisonRecord` is a sibling of `Method::FeatureLedger`. The two differ in lifetime: a ledger entry is one gap we may close, and a comparison is one dated study of several subjects. The seal is one pure pass: level states, matrix, absorption verdicts and changes, in that order. The review reuses the ledger and the proposal writer, so a gap has one tracked record and one reviewed path into a spec. Reads are graph queries. Collecting the findings stays with the host's harness, because it needs web and repository reads.
+
+### Measured evolution (R817.4 to R817.13)
+
+One scheduled pass reads signals, ranks causes, drafts proposals and writes the weekly report. It extends the interpretation pass of R817.1 and the revision stages of R805. Every kind of proposal passes one check, `check_measured_gain`, before it is published. The check compares with the baseline measured now, so an old best score never blocks a change. The pass runs no candidate and edits nothing. Owners change skills, code, connectors and packs after a person approves.
+
 ## Cross-repo seams
+
+- Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
+- A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
+- Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
+- Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
+- Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
+- Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
 
 Decisions. An alert case is one explicit machine (`MEDULLA-DECISION-ENGINE-R911`), and heal execution is a governed action (`R704.12`). The engine decides each edge. Arbora and the triage agent only carry events and run approved steps. Auto-approve stays limited to declared low-risk playbooks on targets that are not data-bearing, under a governed declaration, after three verified successes per target. Every live state has a deadline, so no case waits for ever.
 - Forecast model choice: `MEDULLA-DECISION-ENGINE-R910.5` provides, `CONN-DATA-SCIENCE-MCP-R013` consumes. Contract: [forecast-model-choice.md](contracts/forecast-model-choice.md).
 - Forecast record ingest: `MEDULLA-DECISION-ENGINE-R910.8` provides, `CONN-DATA-SCIENCE-MCP-R014` consumes. Contract: [forecast-record-ingest.md](contracts/forecast-record-ingest.md).
 - Proof export: MEDULLA-DECISION-ENGINE-R652.18 consumes CONN-LEAN-MCP-R010 (contracts/proof-export.md).
+- Span read digest: `MEDULLA-DECISION-ENGINE-R153.7` provides, `ARBORA-OPS-R868.1` consumes. Contract: [read-span-digest.md](contracts/read-span-digest.md).

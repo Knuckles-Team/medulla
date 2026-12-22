@@ -76,6 +76,38 @@ A spec row is a `:Requirement`. Its computed state is a `:RowStatus` (`:Specifie
 
 Rust records: `Builder{id, targets, capabilities, host_class, concurrency, toolchain_digest, state}`, `BuildJobFields{builder, target, source_tree, toolchain_digest, log_digest, members: Vec<ArtifactMember>}` and `ArtifactMember{name, sha256, size}`. The artifact set of a Release is derived on each read and is not stored.
 
+## State machine: release-stage
+
+Owner: `ReleaseStage::apply` in new `crates/medulla-source-types/src/release_stage_machine.rs` (MEDULLA-SDLC-R018.12). Stored field: `stage` of the release node.
+
+| From | Event | To |
+|---|---|---|
+| Scoped | BuildPassed | Candidate |
+| Candidate | SmokePassed | Smoked |
+| Smoked | SignOffApproved | SignedOff |
+| SignedOff | PublishRecorded | Published |
+| SignedOff | SignOffExpired | Smoked |
+| Candidate | Reopen | Scoped |
+| Smoked | Reopen | Scoped |
+| SignedOff | Reopen | Scoped |
+| Scoped | Abandon | Abandoned |
+| Candidate | Abandon | Abandoned |
+| Smoked | Abandon | Abandoned |
+| SignedOff | Abandon | Abandoned |
+
+Initial: Scoped (set when the release manifest is ingested)
+Terminal: Published, Abandoned
+Refusal: TRANSITION_REFUSED
+Illegal pairs: the 30 pairs Scoped+SmokePassed, Scoped+SignOffApproved, Scoped+PublishRecorded, Scoped+SignOffExpired, Scoped+Reopen, Candidate+BuildPassed, Candidate+SignOffApproved, Candidate+PublishRecorded, Candidate+SignOffExpired, Smoked+BuildPassed, Smoked+SmokePassed, Smoked+PublishRecorded, Smoked+SignOffExpired, SignedOff+BuildPassed, SignedOff+SmokePassed, SignedOff+SignOffApproved, Published+BuildPassed, Published+SmokePassed, Published+SignOffApproved, Published+PublishRecorded, Published+SignOffExpired, Published+Reopen, Published+Abandon, Abandoned+BuildPassed, Abandoned+SmokePassed, Abandoned+SignOffApproved, Abandoned+PublishRecorded, Abandoned+SignOffExpired, Abandoned+Reopen, Abandoned+Abandon
+
+`SignOffExpired` fires when a publish is recorded more than seven days after the approval.
+
+A stage the manifest marks as not needed is passed by the engine in the same batch as the build record, with the stored fact `not_required`.
+
+### Release planning answers
+
+`ScopeRow`, `OrderRow`, `ReadinessRow` and `NotesRow` are answer rows of `SpecQuestion`. They are computed on each read and never stored. `Goal.priority` is the one stored input: 1 to 5, absent reads 3.
+
 ## State machine: builder
 
 Owner: `BuilderMachine::apply` in `crates/medulla-source-types/src/builder_machine.rs` (MEDULLA-SDLC-R018.5). Stored field: the builder node's `state`.

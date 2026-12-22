@@ -32,3 +32,14 @@ This file describes the entities that source authority adds: the ontology row, t
 
 - Fields: verdicts and audit; source reference, revision, digest, policy IRI, approver and bind time.
 - Owners: `crates/medulla-identity-core-types-relations/src/source_coverage.rs` and `crates/medulla-types-contract/src/policy_source.rs`.
+
+## Precedence profile (R014)
+
+| Term | Kind | Rule |
+|---|---|---|
+| `vg:SystemRole` | class | a kind of system, no product name |
+| `vg:PrecedenceProfile` | class | one or more entries |
+| `vg:PrecedenceEntry` | class | one concept, one role, one rank, one fallback flag |
+| `vg:playsRole` | property | source connection or data location to role |
+| `vg:mirrorsConcept` | property | data location to class |
+| `WriteTarget` | wire type | class, facet, source, rank, fallback source and premises, or one refusal code |

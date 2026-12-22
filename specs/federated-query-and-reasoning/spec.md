@@ -123,8 +123,8 @@ A person attaches an ontology to a graph and asks questions. Every answer alread
 - FR-015 A committed vector delta is searchable at once through a merge with the main index, bounded by a cap with backpressure (`MEDULLA-FEDERATED-QUERY-R951`).
 - FR-016 Distributed algorithm jobs run on per-shard partitions that exchange boundary messages, for six algorithms (`MEDULLA-FEDERATED-QUERY-R952`).
 - FR-017 Embedding runs pipelined with bounded in-flight work, refuses to fall back silently in the served profile, and reports throughput (`MEDULLA-FEDERATED-QUERY-R953`).
-- FR-011 Every read answers under the request graph's attached schema over stored and virtual triples, with OWL 2 RL and SHACL triple rules and no request-side reasoning code (`MEDULLA-FEDERATED-QUERY-R941`, `MEDULLA-FEDERATED-QUERY-R942`).
-- FR-010 Every entailed answer explains to its rules, premises and source records, and a natural-language answer explains by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`, `MEDULLA-FEDERATED-QUERY-R945`).
+- FR-018 Every read answers under the request graph's attached schema over stored and virtual triples, with OWL 2 RL and SHACL triple rules and no request-side reasoning code (`MEDULLA-FEDERATED-QUERY-R941`, `MEDULLA-FEDERATED-QUERY-R942`).
+- FR-019 Every entailed answer explains to its rules, premises and source records, and a natural-language answer explains by reference (`MEDULLA-FEDERATED-QUERY-R943`, `MEDULLA-FEDERATED-QUERY-R944`, `MEDULLA-FEDERATED-QUERY-R945`).
 - SC-001 Optimized and full-fetch results are equal on every conformance fixture (`MEDULLA-FEDERATED-QUERY-R046`).
 - SC-002 Every refusal path returns a stable typed code with unchanged durable state (`MEDULLA-FEDERATED-QUERY-R054`).
 - SC-003 Every row meets the latency and memory budget named by its benchmark (`MEDULLA-FEDERATED-QUERY-R081.11`).
@@ -137,7 +137,7 @@ A person attaches an ontology to a graph and asks questions. Every answer alread
 - SC-010 Write-to-visible is at most 50 ms at p95 at 100 inserts per second, and a 50,000-vector delta keeps recall@10 within 0.01 of an exact merge (`MEDULLA-FEDERATED-QUERY-R951`).
 - SC-011 Six algorithms on a 3-node cluster with 10,000,000 edges equal single-node results, use at most 45 percent of single-node peak memory per node, and run PageRank in at most 1.6 times single-node time (`MEDULLA-FEDERATED-QUERY-R952`).
 - SC-012 Against a 2,000 chunks per second stub the worker sustains 1,600 chunks per second with at most 512 queued, and a stall trips backpressure within 5 s (`MEDULLA-FEDERATED-QUERY-R953`).
-- SC-005 The fixture question returns its entailed row under the default regime, no row without the schema, and an explanation naming both source records (`MEDULLA-FEDERATED-QUERY-R944.5`).
+- SC-013 The fixture question returns its entailed row under the default regime, no row without the schema, and an explanation naming both source records (`MEDULLA-FEDERATED-QUERY-R944.5`).
 
 ## Normative requirements
 
@@ -180,7 +180,7 @@ The following IDs are classified here for traceability but require no Medulla fe
 
 ### Ontology source selection and operation-bound sources (MEDULLA-FEDERATED-QUERY-R072, MEDULLA-FEDERATED-QUERY-R073)
 
-**MEDULLA-FEDERATED-QUERY-R072.** A question such as "How does the supply chain affect our services?" names classes, not sources. Medulla links the classes through object properties and entails subclass relations. Medulla then picks, per class, the approved virtual mapping that serves it. A class without an approved mapping is uncovered; the answer never substitutes another class. The selection is read-only and cites label, relation and mapping premises. The Meristem consumer (MERISTEM-CONTROL-R029) runs an interim local path search over Medulla relation facts. That consumer retires the local search once this method is served.
+**MEDULLA-FEDERATED-QUERY-R072.** A question such as "How does the supply chain affect our services?" names classes, not sources. Medulla links the classes through object properties and entails subclass relations. Medulla then picks, per class, the approved virtual mapping that serves it. A class without an approved mapping is uncovered; the answer never substitutes another class. The selection is read-only and cites label, relation and mapping premises. The consumer (ARBORA-OPS-R880) serves the typed cross-source report. It holds no path search and no report logic of its own.
 
 **MEDULLA-FEDERATED-QUERY-R073.** API, MCP, A2A and GraphQL sources expose entities through operations, not tables. Each kind registers as a typed `ForeignSourceSpec` with its own capability set, as MEDULLA-FEDERATED-QUERY-R053 does for Trino and Spark. A key filter is pushed only under a declared capability. The local residual filter always runs, so a widened source answer cannot change results.
 
@@ -247,7 +247,7 @@ Original objective: Source arbitration compares parametric and evidence-conditio
 
 Medulla-owned residual: Confidence difference alone does not define an evidence-support reward or passage-prior-only penalty. A highly confident unsupported candidate can win the specified R083.2 rule. No support-aware losing invariant is specified.
 
-Producer/consumer boundary: Planned MERISTEM-RETRIEVAL-R006 prior probe -> served cross-modal query -> medulla_plan::execute -> arbitrate -> ArbitrationVerdict -> harness. R083.3/.6 identify the producer path. This audit does not claim it is implemented.
+Producer/consumer boundary: Planned MERISTEM-RUN-R010 prior probe -> served cross-modal query -> medulla_plan::execute -> arbitrate -> ArbitrationVerdict -> harness. R083.3/.6 identify the producer path. This audit does not claim it is implemented.
 
 Preserve existing coverage: `MEDULLA-FEDERATED-QUERY-R083.1`, `MEDULLA-FEDERATED-QUERY-R083.2`, `MEDULLA-FEDERATED-QUERY-R083.3`, `MEDULLA-FEDERATED-QUERY-R083.4`, `MEDULLA-FEDERATED-QUERY-R083.6`.
 

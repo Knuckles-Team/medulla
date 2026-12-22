@@ -257,3 +257,15 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Accept: `cargo test -p medulla-h-decide-served-stat-tests placement_plan_tests::one_machine_both_prod_only_host_and_three_hosts`; `python3 -m pytest tests/decide/test_placement_plan_served.py -k partition_over_wire`.
   - Docs: n/a: the journey is documented by this row only.
   - Depends: MEDULLA-PLACEMENT-R700.7.
+- [ ] T131 [US1] MEDULLA-PLACEMENT-R002.601 Pass the registered queues to the claim.
+  - Files: `crates/medulla-h-jobs-executor-quality/src/task_queue.rs`.
+  - Outcome: The test must use two workers of one tenant.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-h-jobs-executor-quality two_workers_get_only_their_own_queues`.
+- [ ] T132 [US1] MEDULLA-PLACEMENT-R751.763 Report the state of the delegation.
+  - Files: `crates/medulla-h-jobs/src/jobs/schedules.rs`.
+  - Outcome: The test must hold one case for each state.
+  - Refusal triggers: SCHEDULE_NOT_FOUND.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-h-jobs a_schedule_names_the_state_of_its_delegation`.

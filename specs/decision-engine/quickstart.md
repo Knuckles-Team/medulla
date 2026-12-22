@@ -33,3 +33,11 @@ Run the served forecast journey. It builds a synthetic seasonal series at run ti
 ```text
 uv run pytest tests/forecast -k served
 ```
+
+## Comparison and evolution
+
+Compare one repository with three subjects, then run one evolution period:
+
+```text
+uv run pytest tests/decide/test_comparison_served.py tests/decide/test_evolution_served.py
+```

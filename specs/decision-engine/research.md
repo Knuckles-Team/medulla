@@ -9,7 +9,7 @@
 ## Improvement loops (R653)
 
 - **One loop is two instances.** The loop state is an instance of the existing loop chart. The lease, gaps,
-  offers, beacons, ledger, patterns, ratchet comparisons and transition history are one `LoopView` held by
+  offers, beacons, ledger, patterns, gain comparisons and transition history are one `LoopView` held by
   an instance of the one-state `loop_record` chart, written by one `write` self-loop. The loop chart is not
   widened, so its own tests and its reuse stay valid. Every op answers the `LoopView`.
 - **Claim creates.** `LoopOp` has no create op, so the first `Claim` of an unknown loop creates it from the
@@ -1541,7 +1541,7 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - C-8: These rows refuse where the code hides or only logs: R150.3, R150.4, R655.3, R801.9, R617.8. Resolution: decided D-8.
 - C-9: These rows specify behaviour the code has not built yet: R001.101.2, R036.104, R038.2, R045.2, R067, R100.100.1, R128.12, R129.5, R134.9, R135.13, R139.4, R160.3, R162.1, R166.7, R172.12.2, R173.7, R174.7.2.1, R174.9.6, R175.2, R176.2, R650.5, R651.7, R651.8, R651.11, R654.2, R708.5, R709.3, R709.5, R710.2, R710.4, R713.7, R752.755, R803.8, R829.1. Resolution: decided D-1.
 - C-10: These rows promise a deletion, rename or test the code still lacks: R138.101.1, R170.6, R175.5, R175.6, R178.3, R706.6, R805.10, R805.11, R814.8, R831.6. Resolution: decided D-9.
-- C-11: R134.111.12 names consumer rows `MERISTEM-BOUNDARY-R043.6.1` and `MERISTEM-BOUNDARY-R043.6.2`, which the index lacks. Resolution: decided D-10.
+- C-11: R134.111.9 and R134.111.12 named consumer rows by identifiers that the index lacks. Resolution: resolved MERISTEM-RUN-R001.6.1 and MERISTEM-RUN-R001.6.2, the tool step and binding rows, now named in R134.111.12 and R134.111.9.
 - C-12: R652.10 cites `MEDULLA-LEAN-JUSTIFICATION-R007`, which the index lacks. Resolution: resolved `specs/lean-justification-engine/requirements.md:11` defines that row in this repository.
 - C-13: R753.750 says the verdict carries no uncertainty bound. The code has `StepCheck.interval` and the `Uncertain` outcome (`crates/medulla-decision-statistical-types/src/decision/trajectory_verdict.rs:134`). Resolution: decided D-11.
 - C-15: R830.6 claims a loop in two writes, so a partial failure is possible. Resolution: decided D-12.
@@ -1737,7 +1737,7 @@ Target derivation. The 0.95 closing accuracy leaves room for the 5 percent of pa
 - Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` (the `Method::Decide` arm) for `MEDULLA-DECISION-ENGINE-R911`.
 - Existing rows: `MEDULLA-DECISION-ENGINE-R704` to `R704.6` (evaluate-only playbook triage), `MEDULLA-DECISION-ENGINE-R652` (claim lifecycle), `MEDULLA-ORCH-VOCAB-R811` (state machine core) and `MEDULLA-ORCH-VOCAB-R821` (governed action).
 - Existing code: `crates/medulla-types/src/gap_machine.rs` (the pattern for `AlertCaseState`).
-- Cross-repo rows: `ARBORA-MONITORING-R001` to `R005` (receiver, admission, triage agent, notification) and `ARBORA-OPS-R069` (no local incident authority).
+- Cross-repo rows: `ARBORA-MONITORING-R001` (receiver), `ARBORA-MONITORING-R006` (admission), `ARBORA-MONITORING-R007` (triage agent), `ARBORA-MONITORING-R005` (notification) and `ARBORA-OPS-R069` (no local incident authority).
 - Failure mode: an alert path that ends at a missing tool leaves a firing alert with no agent started.
 
 ## Assumptions
@@ -1753,7 +1753,7 @@ Target derivation. The 0.95 closing accuracy leaves room for the 5 percent of pa
 ## Gap sweep
 
 - crud: MEDULLA-DECISION-ENGINE-R911.4 (outcome nodes are created once and read by case id)
-- consumers: ARBORA-MONITORING-R003 (the triage agent reads and applies events)
+- consumers: ARBORA-MONITORING-R007 (the triage agent reads and applies events)
 - config: MEDULLA-DECISION-ENGINE-R911.2 (page and escalation knobs)
 - docs: n/a: the generated `Decide` client and the playbook guide carry the family
 - observability: MEDULLA-DECISION-ENGINE-R911.1 (each edge is a structured transition event)
@@ -1841,3 +1841,15 @@ Question: does a pretrained time-series forecasting model help the engine, and w
 ## Decision: independent proof checking and the proof shape (R652.15 to R652.19)
 
 - D-91: The graph validates a proof requirement as data. The engine derives facts from the one evidence path (R652.15). A named SHACL component reads them (R652.16). An independent check is evidence of its own kind (R652.17) produced by a bounded worker process (R652.18). The standing predicate stays one function.
+
+## Decision: comparison records and measured evolution (R707.7, R817.4 to R817.13)
+
+- Grounding (read 2026-12-21): the ledger handler is `crates/medulla-h-decide/src/decide/feature_ledger.rs`; the pair score is `score_pair` in `crates/medulla-decision-stats-records/src/decision/feature_match.rs`; the scheduled evaluation is `handle_decision_eval` in `crates/medulla-h-decide/src/decide/jobs.rs`; revision reviews are `revision_review` in `crates/medulla-h-decide-base/src/decide/stat_review.rs`.
+- D-92: A comparison is a record of its own and not a ledger entry. Reason: it has many subjects, dated sources and successors. Rejected: findings as ledger notes, because a note cannot be compared with a later run.
+- D-93: A vendor number never decides a standing. Reason: conditions differ and cannot be repeated. Rejected: a discount factor, because no fact sets its value.
+- D-94: The licence rule is data with a fixed default of `blocked`. Reason: an unknown licence gives no right to copy. Rejected: a judgement at run time, because it cannot be repeated.
+- D-95: Program optimisation stays in the engine (R810) and is one source of revision candidates. Rejected: a second optimizer in the harness.
+- D-96: The bar for a change is the baseline measured now. Rejected: a stored best score, because it blocks sound changes after the workload moves. The same rule holds for the loop verdict (R653.10).
+- D-97: A cause is ranked and never proven by observation alone. An ablation or a canary proves it. Rejected: a causal claim from the split of runs, because two changes can land together.
+- D-98: A veto suppresses the same content and not the subject. Rejected: closing the subject, because later evidence may be right.
+- D-99: An ontology draft without a core parent is refused at drafting. Rejected: admission first and mapping later, because unrooted classes cannot join.

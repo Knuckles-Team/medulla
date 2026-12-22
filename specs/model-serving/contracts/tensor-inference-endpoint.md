@@ -22,12 +22,22 @@ output tensors in the same encoding, and the endpoint's own latency. A
 tensor is the blob encoding of the tensor modality; the transport adds no
 second tensor format.
 
+Admission: before the call the engine asks the registry to admit it with the
+endpoint name, the artifact digest, the payload size, the latency class
+(`control`, `interactive` or `bulk`), `deadline_ms` and an idempotency key.
+`deadline_ms` is the remaining time of the engine's own call, an integer from
+1 to 600000 counted from the arrival of the request; a call without a
+deadline sends 600000. The answer holds a token and `expires_at_ms`, which is
+the clock of the registry plus `deadline_ms` plus 5000.
+
 ## Refusal codes
 
 Engine side (consumer): `INFER_ENDPOINT_DIGEST_MISMATCH`,
 `INFER_ENDPOINT_UNREACHABLE`, `INFER_ENDPOINT_DEADLINE_EXCEEDED`,
 `INFER_OUTPUT_SIGNATURE_MISMATCH`. Registry side (provider):
-`MODEL_ENDPOINT_UNREGISTERED`, `MODEL_ENDPOINT_CAPACITY_EXCEEDED`.
+`MODEL_ENDPOINT_UNREGISTERED`, `MODEL_ENDPOINT_CAPACITY_EXCEEDED`, and
+`INVALID_ARGUMENT` with the field `latency_class` or `deadline_ms`, which the
+engine does not retry.
 Transport side (provider): `TENSOR_TRANSPORT_TLS_REFUSED`,
 `TENSOR_PAYLOAD_TOO_LARGE`.
 

@@ -544,6 +544,54 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Out of scope: the blob upload itself (the bytes exist before the batch), the search ranking over deltas (MEDULLA-FEDERATED-QUERY-R951), time-series members of the same commit (unchanged), and replacing the detached transaction path.
   - Docs: `specs/durable-graph-kernel/plan.md` (cross-modal section), `docs/capabilities.md`.
   - Accept: `cargo test -p medulla-engine --features full --test integration cross_modal_batch_crash::kill_points_keep_node_vector_and_blob_ref_equal` and `cargo test -p medulla-store-apply --lib a_delta_row_is_searchable_before_the_fold`.
+- [ ] T3163 [US1] MEDULLA-DURABLE-KERNEL-R899 A stream accepts a batch only at the offset the writer expects
+  - Files: `crates/medulla-protocol-types/src/protocol/method/method_01.rs`, `crates/medulla-protocol-types-result-contract/src/result_contract/messaging.rs`, `crates/medulla-capabilities/src/domains/messaging.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway_broker.rs`, `crates/medulla-core/src/broker.rs`, `crates/medulla-core/src/durable_apply.rs`, `crates/medulla-graph-core/src/graph/core_stream_enqueue.rs`, new: `tests/durable/test_stream_append_served.py`.
+  - Types: `Method::StreamAppend { stream: String, expected_offset: i64, payloads: Vec<ByteBuf>, now_ms: u64 }`; `pub struct StreamAppendOutcome { pub appended: bool, pub first_offset: Option<i64>, pub next_offset: i64 }`; `pub fn stream_append_batch(core: &GraphCore, stream: &str, expected_offset: i64, payloads: &[&[u8]], now_ms: u64) -> StreamAppendOutcome`.
+  - Wire: `StreamAppend` (scope `stream:write`) with the result `StreamAppendOutcome`. Wire change: yes (one new method; no released shape changes).
+  - Refusal triggers: INVALID_ARGUMENT: no payload, more than 256 payloads, a payload above 64 KiB, a batch above 1 MiB or a negative `expected_offset`.
+  - Machine: n/a: a stream has no lifecycle state; its offset counter only rises.
+  - Storage: the message and counter nodes of the stream log. Migration: none.
+  - Flags: the existing cargo feature `broker`; no knob.
+  - Semantics: concurrency: the compare, the append and the counter bump run under one topology write guard and one gateway commit; idempotency: replay by `OperationIdentity` returns the stored verdict; durability: the batch commits before the acknowledgement; replay: the function depends only on the graph and the explicit arguments.
+  - Limits: 256 payloads, 64 KiB for each, 1 MiB for a batch; p50 under 5 ms and p99 under 20 ms for 256 payloads of 256 bytes.
+  - Observability: counter `medulla_stream_appends_total{outcome}` with `appended` or `conflict`; an audit line with the stream, the count and the offsets.
+  - Security: scope `stream:write` in the verified graph of the caller; payloads never reach a log line.
+  - Out of scope: a second log type, consumer groups and any meaning of the payload.
+  - Docs: the generated method reference and `docs/benchmarks.md`.
+  - Accept: `python -m pytest tests/durable/test_stream_append_served.py`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R869.
+- [ ] T3164 [US1] MEDULLA-DURABLE-KERNEL-R900 A stream read costs its page and not the graph
+  - Files: `crates/medulla-core/src/broker.rs`, `crates/medulla-graph-core/src/graph/core_stream_enqueue.rs`, new: `benches/stream_log.rs`.
+  - Types: `stream_read` keeps its signature; the counter node gains `first_offset: i64`.
+  - Wire: n/a: `StreamRead` keeps its request and its result. Wire change: no.
+  - Refusal triggers: none: the row declares no refusal code.
+  - Machine: n/a: a stream has no lifecycle state; its offset counter only rises.
+  - Storage: one more field on the stream counter node. Migration: none; an absent field reads as 0.
+  - Flags: the existing cargo feature `broker`; no knob.
+  - Semantics: concurrency: the read sees whole commits; idempotency: a read changes nothing; durability: n/a: a read.
+  - Limits: 4 MiB for a page; p99 under 10 ms for 1,000 messages of 256 bytes at the end of 250,000.
+  - Observability: histogram `medulla_stream_read_seconds`.
+  - Security: scope `stream:read` in the verified graph of the caller.
+  - Out of scope: a push subscription and a new read method.
+  - Docs: the generated method reference and `docs/benchmarks.md`.
+  - Accept: `cargo test -p medulla-core --features broker a_read_decodes_only_its_page`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R869.
+- [ ] T3165 [US1] MEDULLA-DURABLE-KERNEL-R898 A trim can name the exact offsets to drop
+  - Files: `crates/medulla-protocol-types/src/protocol/method/method_01.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/gateway_broker.rs`, `crates/medulla-core/src/broker.rs`, `crates/medulla-core/src/durable_apply.rs`.
+  - Types: `Method::StreamTrim` gains `#[serde(default)] offsets: Option<Vec<i64>>`.
+  - Wire: `StreamTrim` (scope `stream:admin`) with one more optional request field and the same `Count` result. Wire change: yes (additive).
+  - Refusal triggers: INVALID_ARGUMENT: an empty list, more than 4096 offsets, a repeated offset or an offset at or above the next offset.
+  - Machine: n/a: a stream has no lifecycle state; its offset counter only rises.
+  - Storage: the message nodes of the stream log. Migration: none.
+  - Flags: the existing cargo feature `broker`; no knob.
+  - Semantics: concurrency: the drop set leaves under one write guard; idempotency: an absent offset is skipped, so a repeat removes nothing; durability: one gateway commit before the acknowledgement.
+  - Limits: 4096 offsets for each call.
+  - Observability: counter `medulla_stream_trimmed_total`; an audit line with the stream and the count.
+  - Security: scope `stream:admin` in the verified graph of the caller.
+  - Out of scope: any judgement if an entry is folded: that is the decision of the caller.
+  - Docs: the generated method reference and `docs/benchmarks.md`.
+  - Accept: `python -m pytest tests/durable/test_stream_append_served.py`.
+  - Depends: MEDULLA-DURABLE-KERNEL-R869, MEDULLA-DURABLE-KERNEL-R900.
 - [ ] T360 [US5] MEDULLA-DURABLE-KERNEL-R892 One logical graph across shards by property sharding
   - Files: `crates/medulla-raft/src/raft/multi.rs`, `crates/medulla-raft-xshard/src/exchange.rs`, `crates/medulla-h-txn/src/txn/commit_multi_graph.rs`, `crates/medulla-persistence/src/redb_backend/shard_writer.rs`, `crates/medulla-h-graph/src/graph_ops/memory.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`, `crates/medulla-protocol-types/src/result_contract/coordination.rs`, `crates/medulla-capabilities/src/domains/coordination.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-types/src/contract/server_error_code.rs`, `crates/medulla-server-cluster-tests/src/split_tests.rs`, new: `crates/medulla-server-cluster-tests/src/split_tests/sharded_graph.rs`, new: `benches/sharded_graph.rs`, `Cargo.toml`, `docs/architecture/scale_claims.md`.
   - Types: `pub struct ShardMapRecord { pub graph: String, pub shard_count: u16, pub hash: String, pub epoch: u64, pub property_graphs: Vec<String> }` with `hash` always `fnv1a64`; `pub fn property_graph<'a>(map: &'a ShardMapRecord, node_id: &str) -> &'a str` returning `map.property_graphs[(fnv1a64(node_id.as_bytes()) % u64::from(map.shard_count)) as usize]`; `Method::CreateShardedGraph { graph: String, shard_count: u16 }` and `Method::GetShardMap { graph: String }` returning `Option<ShardMapRecord>`; new `ServerErrorCode` variants `ShardCountInvalid`, `ShardedGraphNameReserved` and `ClusterRequired`.
@@ -944,15 +992,15 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Depends: MEDULLA-DURABLE-KERNEL-R867.
 - [ ] T3150 MEDULLA-DURABLE-KERNEL-R867.1.2 Behavior: reserve at admission, settle at the terminal commit, charge unknown usage in full.
   - Files: `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`, `crates/medulla-work-store/src/redb_store/work_item/commit.rs`, `crates/medulla-work-types-orchestration/src/run_completion.rs`, `crates/medulla-work-store/src/redb_store/work_item/dispatch.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, new: `crates/medulla-server-store-tests/src/split_tests/spend_settlement_tests.rs`.
-  - Types: `pub fn settle_spend(rows: &ScopedRows, lease_id: &str, usage: Option<&RunUsage>, now_ms: u64) -> Result<SpendSettlement, String>` in `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; `pub struct SpendSettlement { charged: u64, overshoot_tokens: u64 }`; `pub fn charged_tokens(usage: Option<&RunUsage>, reservation: u64) -> u64` returning `usage.total_tokens`, else `input_tokens + output_tokens` when both are present, else `reservation`; the transition record gains `overshoot_tokens: u64` with `#[serde(default)]`.
-  - Wire: the lease record and transition record gain optional numeric fields only; no request field changes. Wire change: yes.
+  - Types: `pub fn settle_spend(rows: &ScopedRows, lease_id: &str, usage: Option<&RunUsage>, now_ms: u64) -> Result<SpendSettlement, String>` in `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`; `pub struct SpendSettlement { charged: u64, overshoot_tokens: u64, basis: ChargeBasis }`; `pub enum ChargeBasis { ReportedTotal, Summed, ReservationUnknownUsage, ReservationAbandoned }` (snake_case); `pub fn charged_tokens(usage: Option<&RunUsage>, reservation: u64) -> (u64, ChargeBasis)` returning `usage.total_tokens`, else `input_tokens + output_tokens` when both are present, else `reservation`; the transition record gains `overshoot_tokens: u64` and `charge_basis: Option<ChargeBasis>`, both with `#[serde(default)]`.
+  - Wire: the lease record and transition record gain optional fields only; no request field changes. Wire change: yes.
   - Refusal triggers: SPEND_CELL_UNSET: the lease names a `SpendTokens` cell id that has no row in `capacity_cells` for the caller's scope (declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`).
   - Machine: the lease machine of MEDULLA-PLACEMENT-R786.2 takes the existing `release` event on the Held state and the `expire` event on reclaim; no state or edge is added; a settle on a lease already Released or Expired is a no-op that returns the stored `SpendSettlement`.
   - Storage: the lease key `(scope, lease_id)` in `capacity_leases` and the cell key `(scope, cell_id)` in `capacity_cells` change in one redb write transaction with one audit-chain entry. Migration: none.
   - Flags: knob `spend.lease_ttl_ms` (default 604800000, range 3600000 to 2592000000, unit ms, Tunable) in `crates/medulla-server-api-knob-config/src/knob_config.rs`.
   - Semantics: concurrency: the settle runs inside the terminal commit write transaction of the work-item shard, so two commits of one item serialize on that transaction; idempotency: the key `spend:<run_id>` makes a replayed terminal commit settle once and return the stored result; durability: the terminal row, the lease release and the `consumed` update are one redb commit.
   - Limits: a usage above the reservation is charged in full with no cap; the reservation is bounded by the cell capacity; the lease TTL is 604800000 ms by default and an expired lease charges its whole amount at reclaim.
-  - Observability: the metric `medulla_spend_charged_tokens_total` (labels `outcome`: `known`, `unknown`, `overshoot`, `abandoned`) and the audit entry field `overshoot_tokens`.
+  - Observability: the metric `medulla_spend_charged_tokens_total` (labels `outcome`: `known`, `unknown`, `overshoot`, `abandoned`) and the audit entry fields `overshoot_tokens` and `charge_basis`.
   - Security: a caller needs the scope `capacity:lease` for acquire, renew, release and reclaim, `work:write` for the terminal commit, and `capacity:admin` for UpdateCapacityCell; every cell id embeds the tenant-scoped workstream key and the store reads and writes rows under the caller's tenant scope, so one tenant never sees or spends another tenant's cell.
   - Out of scope: pricing and the denial (MEDULLA-DURABLE-KERNEL-R867.1.1), cache or reasoning token counters (none exist in `RunUsage`) and the cap change (UpdateCapacityCell, MEDULLA-DURABLE-KERNEL-R867).
   - Accept: `cargo test -p medulla-server-store-tests terminal_commit_settles_usage_overshoot_unknown_and_replay_once`.
@@ -1250,3 +1298,112 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `cargo test -p medulla-h-txn --features redb saga_recovery::tests`; `cargo test -p medulla-capabilities contract_registry`.
   - Docs: `docs/operations/runbook.md` (the quarantine procedure), `docs/reference/methods.md`.
   - Depends: MEDULLA-DURABLE-KERNEL-R068.2, MEDULLA-DURABLE-KERNEL-R068.3.
+- [ ] T3162 [US2] MEDULLA-DURABLE-KERNEL-R031.3.1 The audit outcome carries the effect that a connector stated.
+  - Files: `crates/medulla-store/src/redb_store/operation_audit.rs`, `crates/medulla-store-apply/src/redb_store/operation_audit_tests.rs`.
+  - Types: `stated_effect` in `OUTCOME_EVIDENCE_KEYS`; `const STATED_EFFECTS: [&str; 4] = ["read", "write", "destructive", "unstated"]`.
+  - Wire: one more key in the optional evidence map. Wire change: no.
+  - Refusal triggers: AUDIT_FIELDS_INVALID: the value is not in the closed set; AUDIT_RESERVATION_MISMATCH: the outcome changes the reserved value.
+  - Machine: n/a: reservation and outcome keep their edges.
+  - Storage: the chain line of the outcome. Migration: none, a record without the key is unchanged.
+  - Semantics: the key is removed before the outcome is compared with its reservation, like the other added keys.
+  - Limits: the bounds of MEDULLA-DURABLE-KERNEL-R031.3.
+  - Observability: the chain entry names the key in `evidence_added=`.
+  - Security: the value is a closed word; no argument and no result text enters the chain.
+  - Out of scope: the builder of the evidence in arbora.
+  - Accept: `cargo test -p medulla-store-apply --locked operation_audit`.
+- [ ] T3166 [US1] MEDULLA-DURABLE-KERNEL-R885.3 Remove the internal record of the former commit.
+  - Files: `crates/medulla-server-api-knob-config/src/request_replay.rs`, new: `tests/test_replay_file_bounded_served.py`.
+  - Outcome: The test must simulate one day, stop the server hard and measure the size and the opening time.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_replay_file_bounded_served.py::test_a_day_of_requests_keeps_the_replay_file_small -q`.
+- [ ] T3167 [US1] MEDULLA-DURABLE-KERNEL-R901 Hand a sealed media record on without opening it.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_load.rs`, new: `tests/test_media_graph_restart_served.py`.
+  - Outcome: The test must restart a server without a data key and open a graph written by an earlier release.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7, first items.
+  - Accept: `pytest tests/test_media_graph_restart_served.py::test_a_graph_with_a_media_record_opens_after_a_restart -q`.
+- [ ] T3168 [US1] MEDULLA-DURABLE-KERNEL-R902 Store each vector in a row of its own and convert older stores.
+  - Files: `crates/medulla-store/src/redb_store/store_read.rs`, `crates/medulla-storage-schema/src/lib.rs`, `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, new: `tests/test_vector_rows_served.py`.
+  - Outcome: The test must measure the written bytes for each vector at two graph sizes.
+  - Refusal triggers: STORE_FORMAT_TOO_NEW.
+  - Release: 3.3.7, near the top.
+  - Accept: `pytest tests/test_vector_rows_served.py::test_a_large_vector_graph_is_written_searched_backed_up_and_reopened -q`.
+- [ ] T3169 [US1] MEDULLA-DURABLE-KERNEL-R903 Carry every owner store in a bundle.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, `crates/medulla-h-admin/src/admin/cluster.rs`, new: `tests/test_online_backup_complete_served.py`.
+  - Outcome: The test must write one record of each kind, back up while serving, restore and compare the counts.
+  - Refusal triggers: BACKUP_INCOMPLETE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_online_backup_complete_served.py::test_every_kind_of_record_survives_backup_and_restore -q`.
+- [ ] T3170 [US1] MEDULLA-DURABLE-KERNEL-R904 Copy from snapshots beside the served requests.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_backup.rs`, new: `tests/test_backup_under_load_served.py`.
+  - Outcome: The test must use a store of at least 4 GB; a small store does not show the effect.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_backup_under_load_served.py::test_reads_writes_and_readiness_go_on_during_a_large_backup -q`.
+- [ ] T3171 [US1] MEDULLA-DURABLE-KERNEL-R905 Answer startup checks before the stores are open.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_startup_answer_during_upgrade.py`.
+  - Outcome: The test must hold an upgrade longer than the liveness limit.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_startup_answer_during_upgrade.py::test_a_long_upgrade_is_not_ended_and_names_its_store -q`.
+- [ ] T3172 [US1] MEDULLA-DURABLE-KERNEL-R906 Store answers outside the receipt.
+  - Files: `crates/medulla-protocol-types/src/mutation_batch/model/records.rs`, `crates/medulla-storage-recovery/src/codec.rs`, new: `tests/test_receipt_size_served.py`.
+  - Outcome: The test must compare the receipt size of a small and a large answer.
+  - Refusal triggers: REPLAY_ANSWER_NOT_KEPT.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_receipt_size_served.py::test_a_large_answer_leaves_a_small_receipt_and_replays -q`.
+- [ ] T3173 [US1] MEDULLA-DURABLE-KERNEL-R907 Mark an unreadable receipt in place of refusing the store.
+  - Files: `crates/medulla-storage/src/recovery/validate.rs`, `crates/medulla-storage-recovery/src/codec.rs`, new: `tests/test_unreadable_receipt_served.py`.
+  - Outcome: The test must damage one stored receipt and then write to the graph.
+  - Refusal triggers: RECEIPT_UNREADABLE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_unreadable_receipt_served.py::test_a_damaged_receipt_leaves_the_graph_open -q`.
+- [ ] T3174 [US1] MEDULLA-DURABLE-KERNEL-R908 Limit the conflict check of a submit to its own rows.
+  - Files: `crates/medulla-jobs/src/store.rs`, new: `tests/test_job_submit_under_load_served.py`.
+  - Outcome: The test must count zero conflict answers.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_job_submit_under_load_served.py::test_four_hundred_submits_beside_running_workers -q`.
+- [ ] T3175 [US1] MEDULLA-DURABLE-KERNEL-R909 Take the method catalog out of the identity of a request.
+  - Files: `crates/medulla-protocol-types/src/protocol/method/mod.rs`, new: `tests/test_idempotent_repeat_after_upgrade.py`.
+  - Outcome: The test must write with one method catalog and repeat with another.
+  - Refusal triggers: IDEMPOTENCY_CONFLICT.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_idempotent_repeat_after_upgrade.py::test_the_same_call_after_an_upgrade_returns_the_first_answer -q`.
+- [ ] T3176 [US1] MEDULLA-DURABLE-KERNEL-R910 Keep the validation of a store until its next commit.
+  - Files: `crates/medulla-storage/src/owner/registry.rs`, new: `tests/test_idle_cpu.py`.
+  - Outcome: The measurement must use a release build.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_idle_cpu.py::test_an_idle_server_uses_almost_no_processor_time -q`.
+- [ ] T3177 [US1] MEDULLA-DURABLE-KERNEL-R911 Convert old chunks and remove their reader.
+  - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `crates/medulla-tsdb/src/store.rs`, new: `tests/test_series_chunk_upgrade.py`.
+  - Outcome: The test must interrupt the conversion once.
+  - Refusal triggers: STORE_FORMAT_TOO_OLD.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_series_chunk_upgrade.py::test_old_chunks_are_converted_once_and_answer_the_same_points -q`.
+- [ ] T3178 [US1] MEDULLA-DURABLE-KERNEL-R912 Keep one small store for each released layout and read all of them.
+  - Files: new: `tests/test_released_store_fixtures.py`.
+  - Outcome: A changed value form without an upgrade must fail the test.
+  - Refusal triggers: STORED_FORM_CHANGED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_released_store_fixtures.py::test_every_released_store_is_read_completely -q`.
+- [ ] T3179 [US1] MEDULLA-DURABLE-KERNEL-R913 Apply the vectors of a batch together.
+  - Files: `crates/medulla-store/src/redb_store/store_read.rs`, new: `tests/test_vector_batch_cost_served.py`.
+  - Outcome: The measurement must use a release build.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_vector_batch_cost_served.py::test_the_cost_of_a_batch_does_not_grow_with_the_graph -q`.
+- [ ] T3180 [US1] MEDULLA-DURABLE-KERNEL-R914 Add the task kind for source syncs.
+  - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`, new: `tests/scheduler/test_source_sync_kind_served.py`.
+  - Outcome: The test must cover an overlap, a repeat and a malformed source.
+  - Refusal triggers: INVALID_SCHEDULE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/scheduler/test_source_sync_kind_served.py::test_one_tick_queues_one_sync_and_an_overlap_is_skipped -q`.
+- [ ] T3181 [US1] MEDULLA-DURABLE-KERNEL-R887.1 Store agent, task and delegation with the schedule.
+  - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedules.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
+  - Outcome: The tests must also cover a window without a usable delegation.
+  - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.

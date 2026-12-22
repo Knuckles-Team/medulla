@@ -62,7 +62,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T054 [US3] MEDULLA-CONTRACT-R047 Main publishes a rolling engine wheel for consumer CI
 - [ ] T055 [US1] MEDULLA-CONTRACT-R048 Generated work-claim and evidence DTOs refuse coerced, empty and duplicate inputs
 - [ ] T056 [US1] MEDULLA-CONTRACT-R049 The Python client retries an idempotent read once on a dropped connection
-- [ ] T057 [US1] MEDULLA-CONTRACT-R050 Typed client ingests OTLP logs
+- [ ] T057 [US1] MEDULLA-CONTRACT-R050 RETIRED: a typed OTLP log client has no caller
 - [ ] T058 [US1] MEDULLA-CONTRACT-R051.1 RETIRED: the harness fields are served and validated on `AddNode`
 - [ ] T059 [US5] MEDULLA-CONTRACT-R052.1 Module ownership model
 - [ ] T060 [US5] MEDULLA-CONTRACT-R052.2 Build, package, and deployment behavior
@@ -1307,3 +1307,51 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T290 MEDULLA-CONTRACT-R028.1 A test step that selects no test fails
   - Files: `scripts/cargo_test_rescue.py`, `.github/workflows/ci.yml`, `tests/test_cargo_test_rescue.py`, `tests/test_release_python_suite_contract.py`.
   - Accept: `python3 -m pytest tests/test_cargo_test_rescue.py tests/test_release_python_suite_contract.py`.
+- [ ] T289 MEDULLA-CONTRACT-R099 Prove the bounds of the OTLP log listener over raw HTTP.
+  - Observability: the listener's existing ingest metrics count each refused batch.
+  - Security: the refusal text holds the size and the bound, never a log record.
+  - Out of scope: the Elasticsearch bulk and JSON lines shapes of the same listener.
+  - Docs: `specs/public-engine-contract-and-release/spec.md`.
+  - Accept: `pytest tests/test_otlp_log_listener_served.py`.
+- [ ] T290 MEDULLA-CONTRACT-R100 Remove the typed OTLP log client that has no caller.
+  - Observability: n/a, the row removes code that nothing calls.
+  - Security: the package loses one network call and gains none.
+  - Out of scope: the log listener, its bounds and its refusal codes.
+  - Docs: `specs/public-engine-contract-and-release/spec.md`.
+  - Accept: `pytest tests/test_client_surface.py`.
+- [ ] T291 [US1] MEDULLA-CONTRACT-R101 Sort the keys in the signed form.
+  - Files: `crates/medulla-protocol-types/src/protocol/method/mod.rs`, new: `crates/medulla-protocol-types/tests/signed_form.rs`.
+  - Outcome: The test must run with both orders of a JSON map.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-protocol-types the_signed_form_is_the_same_with_and_without_preserved_order`.
+- [ ] T292 [US1] MEDULLA-CONTRACT-R102 Compare the features of the tested and the released server.
+  - Files: `scripts/release_dependency_closure.py`, `tests/test_release_dependency_closure.py`.
+  - Outcome: A changed feature must fail the test.
+  - Refusal triggers: RELEASE_FEATURES_DIFFER.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_release_dependency_closure.py::test_a_feature_difference_without_a_reason_fails -q`.
+- [ ] T293 [US1] MEDULLA-CONTRACT-R102.1 Add the binding crates to the feature comparison.
+  - Files: `scripts/release_dependency_closure.py`, `tests/test_release_dependency_closure.py`.
+  - Outcome: The test must parse a triple term with the built wheel.
+  - Refusal triggers: RELEASE_FEATURES_DIFFER.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_release_dependency_closure.py::test_the_wheel_bindings_are_compared -q`.
+- [ ] T294 [US1] MEDULLA-CONTRACT-R103 Accept the answer that names a freed item.
+  - Files: `medulla/client.py`, new: `tests/test_client_claim_freed_lease.py`.
+  - Outcome: The test must use a served engine and a lease that lapsed.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_client_claim_freed_lease.py::test_a_freed_item_is_returned_without_an_error -q`.
+- [ ] T295 [US1] MEDULLA-CONTRACT-R104 Name the limit when a batch is too large.
+  - Files: `crates/medulla-protocol-types-result-contract/src/support_04.rs`, `crates/medulla-capabilities/src/error_routing.rs`, new: `tests/test_batch_size_refusal_served.py`.
+  - Outcome: The test must send a batch of 60 MB.
+  - Refusal triggers: BATCH_TOO_LARGE.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_batch_size_refusal_served.py::test_a_batch_over_the_limit_names_the_limit -q`.
+- [ ] T296 [US1] MEDULLA-CONTRACT-R105 Divide the protocol types and measure each crate.
+  - Files: `tools/xtask/src/main.rs`, new: `tests/test_crate_memory_budget.py`.
+  - Outcome: The check must measure a release build.
+  - Refusal triggers: CRATE_OVER_MEMORY_BUDGET.
+  - Release: 3.3.7, before the crate renames.
+  - Accept: `pytest tests/test_crate_memory_budget.py::test_no_crate_needs_more_memory_than_its_budget -q`.

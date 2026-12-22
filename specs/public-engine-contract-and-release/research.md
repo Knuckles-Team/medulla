@@ -160,7 +160,7 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 - Contract: `crates/medulla-types-contract/src/contract_catalog.rs` holds `is_wire_callable` of the served catalog (MEDULLA-CONTRACT-R054, MEDULLA-CONTRACT-R057).
 - Contract: `crates/medulla-protocol-types/src/protocol/method/carrier.rs:43` decides wire callability per method.
 - Config: `crates/medulla-server-api-knob-config/src/knob_config.rs` holds `KnobConfig` and `KNOB_TABLE` of MEDULLA-CONTRACT-R058.
-- Observability: `crates/medulla-server-obs/src/obs/http/mod.rs:25` refuses an oversize log batch as `LOG_BATCH_TOO_LARGE` (MEDULLA-CONTRACT-R050).
+- Observability: `crates/medulla-server-obs/src/obs/http/mod.rs:25` refuses an oversize log batch as `LOG_BATCH_TOO_LARGE` (MEDULLA-CONTRACT-R099).
 - Docs check: `tests/test_documentation_privacy.py:17` declares `PUBLIC_SURFACES` (MEDULLA-CONTRACT-R003).
 - Build profiles: `Cargo.toml:2610` (`release-server`), `Cargo.toml:2624` (`release-internal`) and `Cargo.toml:2671` (`dev`) back MEDULLA-CONTRACT-R053.5, MEDULLA-CONTRACT-R068.1 and MEDULLA-CONTRACT-R073.1.
 - Release: `.github/workflows/release.yml:68` declares the `guard` job of MEDULLA-CONTRACT-R053.7.
@@ -196,7 +196,7 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 - cross-repo-index: C-1 and C-2 below
 - constitution: C-3 below
 - ecosystem-boundaries: none found. The engine serves its own method catalog (MEDULLA-CONTRACT-R057), and arbora's registry stays the operation authority, because `is_wire_callable` grants nothing.
-- C-1: MEDULLA-CONTRACT-R050 names the caller `MERISTEM-BOUNDARY-R028.6`, and the cross-repo row index holds no such row. The meristem repository keeps the ID only as a legacy landing record. Resolution: decided D-3.
+- C-1: MEDULLA-CONTRACT-R050 and R051 named a meristem caller that no repository defines. Resolution: decided D-3; neither row names a caller row. MERISTEM-HARNESS-CYCLE-R070 writes its `RunTrace` records through the same `AddNode` route.
 - C-2: MEDULLA-CONTRACT-R065.2 cites the crypto-agility standard `PIPE-GATES-R112`, and the cross-repo row index holds no such row. The index is older than the row. Resolution: resolved pipelines `specs/gates/requirements.md` row PIPE-GATES-R112 on main.
 - C-4: MEDULLA-CONTRACT-R047 says every main push publishes the rolling wheel, and the `engine-main-wheel` job of `.github/workflows/ci.yml` runs on the schedule event only. Resolution: decided D-5.
 - C-5: MEDULLA-CONTRACT-R055 places the reachability check in the `gates` CI job, and `.config/pre-commit.yaml:466` runs it only as a manual-stage hook. No CI job runs it. Resolution: decided D-5.
@@ -211,7 +211,7 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 
 - D-1: A release is a fixed point. The tag builds twice and publication requires equal digests (MEDULLA-CONTRACT-R053.14).
 - D-2: The merged engine test crate keeps one binary unless R074.9 measures a peak above 6 GiB. Then the R074.4 limit rises to 2 for that package only.
-- D-3: A cited cross-repo row that the index lacks stays as rationale only. The medulla row behaviour does not depend on it, and the owning repository must file the row.
+- D-3: R050 is retired because no component calls the client method. The listener bounds stand alone in R099, and R100 removes the method.
 - D-4: Runtime rows carry R-III budgets. Build, gate and release rows carry stage time and size budgets instead (MEDULLA-CONTRACT-R067.1, MEDULLA-CONTRACT-R074.5, MEDULLA-CONTRACT-R075.7).
 
 - D-5: Where the code differs from a row by placement or scope, the Trigger and Outcome clauses describe the code. The row text stays the specified target until a change lands it, and status stays computed.

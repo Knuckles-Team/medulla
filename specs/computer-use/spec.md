@@ -19,7 +19,18 @@ The ecosystem owner and the reviewers need each computer-use session's observati
 2. **Given** a recorded entry, **When** a write targets it, **Then** the write refuses with `SEALED_RECORD_EXISTS` and the entry is unchanged.
 3. **Given** an append whose provenance is incomplete, **When** the write path admits it, **Then** the call refuses with the named code and nothing is recorded.
 
+### User Story 2 - The owner sees who used a screen and with what consent (Priority: P1)
+
+The owner of a computer asks later who used its screen, for what purpose, and how the session ended. The answer holds no screen content.
+
+**Acceptance Scenarios**:
+
+1. **Given** a session that was opened, taken over and ended, **When** the owner asks for it, **Then** the answer shows each event in order with the scope and the consent answer.
+2. **Given** a request that the person at the host refused, **When** the owner asks for it, **Then** the answer shows the refusal.
+
 ### Edge Cases
+
+- An entry that carries screen text, typed text or a field outside its type refuses `EVIDENCE_CONTENT_REFUSED`; the refusal does not repeat the value.
 
 - An entry missing a provenance field refuses `PROVENANCE_REQUIRED`; nothing is recorded.
 - An entry envelope above 64 KiB refuses `EVIDENCE_ENVELOPE_OVER_LIMIT`.
@@ -35,12 +46,14 @@ The ecosystem owner and the reviewers need each computer-use session's observati
 - **FR-004**: Each approval that gated an action is recorded as an entry carrying the decision as the owning approval state machine emitted it. Rows: `MEDULLA-COMPUTER-USE-R001.7`.
 - **FR-005**: The recorded evidence is queryable by session, by state id and by approval through the existing authorized query path. Rows: `MEDULLA-COMPUTER-USE-R001.8`.
 - **FR-006**: The write path admits entries only with complete provenance, a bounded envelope and a fresh sequence, and recorded entries are never updated or deleted. Rows: `MEDULLA-COMPUTER-USE-R001.9`.
+- **FR-007**: Each session event is recorded with its host, requester, scope and consent answer. Rows: `MEDULLA-COMPUTER-USE-R001.10`.
 
 ## Success Criteria
 
 - **SC-001**: Every phase cap is a number that names the multiple of the measured baseline it is justified by, and the bound test fails above it. Rows: `MEDULLA-COMPUTER-USE-R001.1`, `MEDULLA-COMPUTER-USE-R001.2`, `MEDULLA-COMPUTER-USE-R001.3`, `MEDULLA-COMPUTER-USE-R001.4`.
 - **SC-002**: Every recorded entry reads back with its state ids, session, sequence, target class and provenance, and the three query questions answer from the recorded entries. Rows: `MEDULLA-COMPUTER-USE-R001.5`, `MEDULLA-COMPUTER-USE-R001.6`, `MEDULLA-COMPUTER-USE-R001.7`, `MEDULLA-COMPUTER-USE-R001.8`.
 - **SC-003**: A recorded entry is never updated or deleted, and an incomplete, over-limit or conflicting append refuses with its named code. Rows: `MEDULLA-COMPUTER-USE-R001.9`.
+- **SC-004**: 0 recorded entries hold screen content or typed text. Rows: `MEDULLA-COMPUTER-USE-R001.5`, `MEDULLA-COMPUTER-USE-R001.6`, `MEDULLA-COMPUTER-USE-R001.9`, `MEDULLA-COMPUTER-USE-R001.10`.
 
 ## Assumptions
 
@@ -63,5 +76,5 @@ A new family is justified: no existing spec of this repository owns the capabili
 ## Cross-repo seams
 
 - The approval state machine is owned by the sibling door repository; `MEDULLA-COMPUTER-USE-R001.7` cites its row `ARBORA-IDENTITY-R019.7` by ID, and the seam is the contract [contracts/approval-seam.md](contracts/approval-seam.md).
-- The target-machine surface (observations, state ids, the stale-observation refusal, per-OS rows), the run loop (plan-act-check, sandbox lifecycle) and the approval gating are owned by the sibling connector, harness and door repositories. This family links them by behaviour: the surface appends the entries, the loop spends the phase budgets, the door emits the decisions. Their row IDs are owned by those repositories; the cross-repo ID index holds no computer-use rows yet, so no unresolvable ID is cited here (the lane's REVIEW-NOTES and QUESTIONS record the follow-up).
+- The target-machine surface (observations, state ids, the stale-observation refusal, per-OS rows), the run loop (plan-act-check, sandbox lifecycle) and the approval gating are owned by the sibling connector, harness and door repositories. This family links them by behaviour: the surface appends the entries, the loop spends the phase budgets, the door emits the decisions. The rows are `CONN-SYSTEMS-MANAGER-COMPUTER-USE-R002`, `MERISTEM-RUN-R022` and `ARBORA-FLEET-R140.8`; the last one appends the entries.
 - The fleet evidence queries are designed against the sibling connector repository's cross-connector use-case contract; the joins of `MEDULLA-COMPUTER-USE-R001.8` answer those questions from the recorded entries.

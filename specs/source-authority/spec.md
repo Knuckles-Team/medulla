@@ -73,6 +73,16 @@ The user is an operator who connects a process engine, an architecture tool or a
 
 Independent test: the bound tests of `MEDULLA-SRC-AUTH-R012.9` run this story through the served method.
 
+### User Story 7 - One system owns each household record (Priority: P1)
+
+A household runs a stock system and a recipe system. The person wants one shopping list, whichever assistant writes to it.
+
+**Acceptance Scenarios**:
+
+1. **Given** both systems are approved, **When** a caller asks where to write a shopping list item, **Then** the reply names the stock system (`MEDULLA-SRC-AUTH-R014.4`).
+2. **Given** only the recipe system is configured, **When** the caller asks again, **Then** the reply names the recipe system and the fallback premise (`MEDULLA-SRC-AUTH-R014.6`).
+3. **Given** the stock system is configured and down, **When** the caller asks, **Then** the target stays the stock system and the write is refused at the call (`MEDULLA-SRC-AUTH-R014.4`).
+
 ### Edge Cases
 
 - An authority row under a `Pack` or `Ingestion` origin never takes effect.
@@ -81,6 +91,7 @@ Independent test: the bound tests of `MEDULLA-SRC-AUTH-R012.9` run this story th
 - A stale copy falls back to a live read, or abstains `Stale` when no live route exists.
 - A source name registered by another principal is unconnected for the caller and never named.
 - A virtual row never resolves to a copy route.
+- Two packs that play one role: both rows hold one rank, so the target refuses `WRITE_TARGET_AMBIGUOUS` until an operator approves one (`MEDULLA-SRC-AUTH-R014.4`).
 
 ## Requirements
 
@@ -95,11 +106,13 @@ Independent test: the bound tests of `MEDULLA-SRC-AUTH-R012.9` run this story th
 - **FR-009**: A source trust role orders sources before rank. Rows: `MEDULLA-SRC-AUTH-R010`.
 - **FR-010**: Content that enters a run carries a stored trust mark that cannot be lowered without approval. Rows: `MEDULLA-SRC-AUTH-R011`.
 - **FR-011**: A federated secondary source syncs two ways with the graph as system of record, under a declared conflict rule and without a second store. Rows: `MEDULLA-SRC-AUTH-R012`.
+- **FR-012**: The ontology orders the systems per concept, and reads and writes follow that order. Rows: `MEDULLA-SRC-AUTH-R014`.
 
 ## Success Criteria
 
 - **SC-001**: Changing only an authority row changes the sources used for an equal query text. Rows: `MEDULLA-SRC-AUTH-R009`.
 - **SC-002**: A tenant never sees a verdict, a registered name or a mark of another tenant. Rows: `MEDULLA-SRC-AUTH-R004.6`, `MEDULLA-SRC-AUTH-R011.6`.
+- **SC-003**: No write of a declared concept reaches a system other than its head authority while that authority is configured. Rows: `MEDULLA-SRC-AUTH-R014.4`, `MEDULLA-SRC-AUTH-R014.6`.
 
 ## Assumptions
 

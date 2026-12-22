@@ -103,6 +103,20 @@ Threshold `expr` grammar: `expr := conj { " or " conj }`, `conj := atom { " and 
 
 `RuleResult::canonical_json` keys per kind: `recurrence` `{zone, calendar_revision, dates: [{scheduled, due}]}`; `threshold` `{applies: "yes"|"no"|"unknown", metrics: [{name, value (integer or null), nodes}]}`; `reconcile` `{matches: [{kind: "order_payment"|"payment_payout", left, right, residual_minor, date_gap}], unmatched: [{kind, id, reason}], ties: [{kind, anchor, chosen, other}]}`; `reorder` `{status, reorder, point (integer or null), position, quantity, samples}`; `phrase_policy` `{verdict, forbidden: [{sentence, start, end, phrase}], unmatched, policy_revision}`. Enum values are snake_case.
 
+### Household, training and outreach rules (R007 to R010)
+
+| Kind | Parameters | Input rows | Output |
+|---|---|---|---|
+| `shortfall` | `servings` or `builds`, `as_of_date`, `include_optional` | needed lines, `:StockItem`, `:PurchaseOrderLine` | line states with missing amounts |
+| `deal` | `window_days`, `minimum_samples`, `below_percent` | one `:Offer`, `:PriceObservation` | verdict, median, samples |
+| `offer_choice` | `required_claims`, `accept_unverified`, `maximum_outlets`, `needed_by`, `currency` | short lines, `:Offer` | cheapest set, unmatched, excluded |
+| `nutrition_target` | formula constants, `activity_factor`, `energy_change_percent` | body inputs | proposed target with steps |
+| `plan_fit` | `weights`, `tolerance_percent`, `servings`, `excluded_foods`, `repeat_days`, `budget_minor` | recipes, target, stock, offers, planned meals | ranked recipes, greedy week |
+| `intake_trend` | `window_days`, `minimum_logged_days`, `minimum_weights`, `adjust_percent_cap` | intake, weight, target | gap, slope, verdict |
+| `send_eligibility` | `channel`, `rule_region`, `maximum_per_30_days`, `opt_out_live_days` | recipient, message, consent, suppression, past messages | eligible or all reasons |
+
+The registry grows from 5 to 12 kinds, and the census test `business_registry_census.rs` pins the new count. Each kind is a pure function that reads no clock.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per row, producer first. Vocabulary precedes rules, rules precede wiring, wiring precedes the digest.
@@ -131,6 +145,8 @@ none
 - R005 adds the two provenance properties `:venueConnector` and `:venueRecordId` and one shape for the three tax classes. Rejected: reading provenance from the ingest receipt node only, because the report of R006 reads graph nodes and a receipt lookup is a second route.
 - R006 stores a venue's invoice to the business as a `:PurchaseInvoice` (owner ruling 2026-12-18; `commercial-v1.ttl` declares it, linked to its issuer by `:invoiceSupplier`) and adds no `:SalesInvoice` class. The loop joins it through three new properties, `:lineOfInvoice`, `:paymentOfInvoice` and `:returnCoversInvoice`, because the order-side properties have `:Order` as their range. The line of a venue invoice stays `:OrderLine` because no invoice-line class is declared (checked 2026-12-18). Rejected: a new invoice class, and widening the order-side ranges.
 - R006 answers the loop with five stored UQL queries and a pure report function. Rejected: one query for the whole loop, because UQL has one traversal chain per query and cannot name a missing leg.
+
+The kinds of R008 to R010 use the `EVALUATE RULE` chain above. The stored queries of R008 and R010 use the `StoredQueryCall` chain above. The consumers are the built-in agents of the host, which put the definitions at tenant onboarding as they do for the digest queries.
 
 ## Cross-repo seams
 

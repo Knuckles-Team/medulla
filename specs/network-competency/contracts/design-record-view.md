@@ -4,9 +4,9 @@ Provider: medulla MEDULLA-CQ-NETWORK-R001.1
 Provider: medulla MEDULLA-CQ-NETWORK-R001.2
 Provider: medulla MEDULLA-CQ-NETWORK-R001.3
 Consumer: arbora ARBORA-OPS-R943
-Consumer: overstory OVERSTORY-DECIDE-R012.1
-Consumer: overstory OVERSTORY-DECIDE-R012.2
-Consumer: overstory OVERSTORY-DECIDE-R012.3
+Consumer: overstory OVERSTORY-DECIDE-R013.1
+Consumer: overstory OVERSTORY-DECIDE-R013.2
+Consumer: overstory OVERSTORY-DECIDE-R013.3
 
 ## Wire shape
 
