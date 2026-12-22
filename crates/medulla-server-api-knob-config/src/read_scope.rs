@@ -6,10 +6,11 @@
 //! every row, count and aggregate of the answer is computed over what the caller
 //! may see.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use medulla_graph_core::graph::GraphView;
+use medulla_graph_core::graph::{GraphCore, GraphView};
 use serde_json::{Map, Value};
 use {
     medulla_identity_core_types_relations::segment::visible_units,
@@ -26,6 +27,7 @@ use {
 };
 
 use crate::carrier::GraphReadAuthority;
+use crate::row_sight::RowReads;
 
 pub use medulla_graph_core::rls::{MARKINGS_KEY, MARKING_SCOPE_PREFIX, REDACTED_KEY};
 use medulla_isolation::isolation::principal_rows::{
@@ -116,10 +118,17 @@ pub struct UnitScan {
 
 /// Split the `KnowledgeUnit` nodes of `view` into visible and hidden for `caller`.
 pub fn scan_units(view: &GraphView, caller: &ReadCaller) -> UnitScan {
+    scan_unit_rows(nodes_with(view, KNOWLEDGE_UNIT_LABEL.as_bytes()), caller)
+}
+
+fn scan_unit_rows<'a>(
+    rows: impl Iterator<Item = (&'a String, Map<String, Value>)>,
+    caller: &ReadCaller,
+) -> UnitScan {
     let mut units = Vec::new();
     // Keyed by unit id: an owner is the pair (tenant, principal), never the principal id alone.
     let mut owners: BTreeMap<String, UnitPrincipal> = BTreeMap::new();
-    for (id, map) in nodes_with(view, KNOWLEDGE_UNIT_LABEL.as_bytes()) {
+    for (id, map) in rows {
         if let Some((unit, owner)) = node_unit(id, &map) {
             let mut owner = owner;
             owner.placement.clone_from(&caller.principal.placement);
@@ -207,11 +216,11 @@ pub fn bound_variables(plan: &medulla_query_types::wire::Plan) -> Vec<String> {
         .collect()
 }
 
-/// The tenant tree stored in the view as `TenantParent` link nodes.
-fn stored_tenant_tree(view: &GraphView) -> TenantTree {
+/// The tenant tree of the `TenantParent` link nodes among `rows`.
+fn stored_tenant_tree(rows: impl Iterator<Item = Map<String, Value>>) -> TenantTree {
     let mut tree = TenantTree::default();
     let mut shared = Vec::new();
-    for (_, map) in nodes_with(view, TENANT_PARENT_LABEL.as_bytes()) {
+    for map in rows {
         if !is_label(&map, TENANT_PARENT_LABEL) {
             continue;
         }
@@ -239,10 +248,30 @@ fn stored_tenant_tree(view: &GraphView) -> TenantTree {
 /// from a graph name). This is the one reach every tenant check consults
 /// (bulk filter, point read and `scope_view`); the commons carry no tenant.
 pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
+    let mut links: Vec<_> = nodes_with(view, TENANT_PARENT_LABEL.as_bytes()).collect();
+    links.sort_unstable_by_key(|(id, _)| *id);
+    reach_of(links.into_iter().map(|(_, map)| map), reader_tenant)
+}
+
+/// [`tenant_reach`] of a graph in memory, read from its link rows alone and without a copy of
+/// the graph. Both read the links in the order of their ids, so two links of one tenant that
+/// contradict each other give the same reach.
+pub fn tenant_reach_of(core: &GraphCore, reader_tenant: &str) -> BTreeSet<String> {
+    let links = crate::rights_rows::rows_of_label(core, TENANT_PARENT_LABEL);
+    reach_of(
+        links.iter().filter_map(|(_, blob)| object(blob)),
+        reader_tenant,
+    )
+}
+
+fn reach_of(
+    links: impl Iterator<Item = Map<String, Value>>,
+    reader_tenant: &str,
+) -> BTreeSet<String> {
     TenantId::new(reader_tenant)
         .ok()
         .map(|tenant| {
-            stored_tenant_tree(view)
+            stored_tenant_tree(links)
                 .reachable_tenants(&tenant)
                 .into_iter()
                 .map(|id| id.as_str().to_owned())
@@ -391,26 +420,89 @@ pub fn scope_view(
     })
 }
 
-/// Point read of one present node: a `KnowledgeUnit` the caller may not see
-/// refuses `UNIT_OUT_OF_SCOPE` naming the id only. Any other node passes. The
-/// view is built only for a unit.
-pub fn check_unit_read(
-    id: &str,
-    blob: &[u8],
-    view: impl FnOnce() -> Arc<GraphView>,
-    caller: &ReadCaller,
-) -> Result<(), UnitOutOfScope> {
-    if !contains(blob, KNOWLEDGE_UNIT_LABEL.as_bytes()) {
-        return Ok(());
+/// The check of rows read by their ids: a `KnowledgeUnit` the caller may not see refuses
+/// `UNIT_OUT_OF_SCOPE` naming the id only. Any other row passes. Which units the caller sees
+/// depends on the others (a newer version supersedes one), so the first unit reads the unit rows
+/// of the graph, and nothing else of it; every later one of the same read uses that answer.
+pub struct UnitReads<'a> {
+    reads: &'a RowReads<'a>,
+    caller: ReadCaller,
+    units: OnceCell<UnitRows>,
+}
+
+/// The unit rows of a graph as the caller reads them, and which of them refuse a read.
+struct UnitRows {
+    rows: BTreeMap<String, Vec<u8>>,
+    hidden: BTreeSet<String>,
+}
+
+impl UnitRows {
+    fn read(reads: &RowReads<'_>, caller: &ReadCaller) -> Self {
+        let rows: BTreeMap<String, Vec<u8>> =
+            crate::rights_rows::rows_of_label(reads.core, KNOWLEDGE_UNIT_LABEL)
+                .into_iter()
+                .filter_map(|(id, blob)| {
+                    let read = reads.readable(&id, blob)?;
+                    Some((id, read))
+                })
+                .collect();
+        let decoded = rows
+            .iter()
+            .filter_map(|(id, blob)| Some((id, object(blob)?)));
+        let hidden = scan_unit_rows(decoded, caller).hidden;
+        Self { rows, hidden }
     }
-    let view = view();
-    let is_unit = view
-        .node_row_object(id)
-        .is_some_and(|map| is_label(&map, KNOWLEDGE_UNIT_LABEL));
-    if is_unit && scan_units(&view, caller).hidden.contains(id) {
-        Err(UnitOutOfScope(id.to_owned()))
-    } else {
-        Ok(())
+
+    /// Whether the unit `id` that was read as `blob` is hidden from the caller. The answer for the
+    /// rows in memory holds when the row is one of them; otherwise the row counts as it was read.
+    fn hides(&self, id: &str, blob: &[u8], map: Map<String, Value>, caller: &ReadCaller) -> bool {
+        if self.rows.get(id).is_some_and(|row| row == blob) {
+            return self.hidden.contains(id);
+        }
+        let own = id.to_owned();
+        let others = self
+            .rows
+            .iter()
+            .filter(|(other, _)| **other != own)
+            .filter_map(|(other, blob)| Some((other, object(blob)?)));
+        let scan = scan_unit_rows(others.chain([(&own, map)]), caller);
+        scan.hidden.contains(&own)
+    }
+}
+
+impl<'a> UnitReads<'a> {
+    /// The check for the rows of `reads`.
+    pub fn new(reads: &'a RowReads<'a>) -> Self {
+        Self {
+            reads,
+            caller: ReadCaller::from_authority(Some(reads.authority), ""),
+            units: OnceCell::new(),
+        }
+    }
+
+    /// Check the row `id`, whose content for this caller is `blob`.
+    pub fn check(&self, id: &str, blob: &[u8]) -> Result<(), UnitOutOfScope> {
+        if !contains(blob, KNOWLEDGE_UNIT_LABEL.as_bytes()) {
+            return Ok(());
+        }
+        let Some(map) = object(blob).filter(|map| is_label(map, KNOWLEDGE_UNIT_LABEL)) else {
+            return Ok(());
+        };
+        let units = self
+            .units
+            .get_or_init(|| UnitRows::read(self.reads, &self.caller));
+        if units.hides(id, blob, map, &self.caller) {
+            Err(UnitOutOfScope(id.to_owned()))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+fn object(blob: &[u8]) -> Option<Map<String, Value>> {
+    match medulla_types::msgpack::decode_property_value(blob) {
+        Ok(Value::Object(map)) => Some(map),
+        _ => None,
     }
 }
 
@@ -533,8 +625,17 @@ mod tests {
         let core = GraphCore::new();
         unit(&core, "private", "a", "private");
         let blob = core.get_node_properties("private").unwrap();
-        let view = Arc::new(core.analysis_snapshot());
-        let refused = check_unit_read("private", &blob, || view, &caller("b", "acme")).unwrap_err();
+        let context = crate::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            "b", "acme",
+        );
+        let reader = GraphReadAuthority::from_verified(
+            &context,
+            &medulla_isolation::isolation::IsolationLayer::new(),
+        )
+        .unwrap();
+        let refused = UnitReads::new(&RowReads::new(&core, &reader))
+            .check("private", &blob)
+            .unwrap_err();
         assert_eq!(refused.to_string(), "UNIT_OUT_OF_SCOPE: private");
     }
 
