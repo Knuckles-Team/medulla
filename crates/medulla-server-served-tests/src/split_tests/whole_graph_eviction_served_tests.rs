@@ -279,6 +279,8 @@ struct FailsLate {
     rows: BackendGraphMaterializer,
     fails: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
+    /// The fetch panics instead of an answer that the page can not be read.
+    panics: bool,
 }
 
 impl medulla_core::registry::GraphMaterializer for FailsLate {
@@ -294,6 +296,7 @@ impl medulla_core::registry::GraphMaterializer for FailsLate {
     ) -> Option<medulla_core::registry::MaterialPage> {
         use std::sync::atomic::Ordering::SeqCst;
         if cursor.is_some() && self.fails.load(SeqCst) {
+            assert!(!self.panics, "a damaged row");
             self.failed.store(true, SeqCst);
             return None;
         }
@@ -304,13 +307,19 @@ impl medulla_core::registry::GraphMaterializer for FailsLate {
         Some(page)
     }
 
+    fn note_failed_load(&self, graph_name: &str) {
+        if graph_name == GRAPH {
+            self.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
     fn load_failed(&self, graph_name: &str) -> bool {
         graph_name == GRAPH && self.failed.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
 /// [`seeded`], with [`GRAPH`] out of memory and unreadable from its second page on.
-async fn unreadable_from_the_second_page() -> (Shared, Arc<FailsLate>) {
+async fn unreadable_from_the_second_page(panics: bool) -> (Shared, Arc<FailsLate>) {
     let state = seeded().await;
     evict(&state, GRAPH).await;
     let source = {
@@ -319,6 +328,7 @@ async fn unreadable_from_the_second_page() -> (Shared, Arc<FailsLate>) {
             rows: BackendGraphMaterializer::new(s.persistence.clone().unwrap()),
             fails: true.into(),
             failed: false.into(),
+            panics,
         });
         s.registry.set_materializer(source.clone());
         s.lazy_open_page_size = Some(5);
@@ -357,7 +367,13 @@ fn delete_graph() -> Method {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_graph_unreadable_from_a_later_page_is_named_until_it_loads_whole() {
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let (state, source) = unreadable_from_the_second_page().await;
+    for panics in [false, true] {
+        named_until_loaded(panics).await;
+    }
+}
+
+async fn named_until_loaded(panics: bool) {
+    let (state, source) = unreadable_from_the_second_page(panics).await;
     for (what, response) in [
         ("read", settled(&state, ROOT, || Method::NodeCount).await),
         (
@@ -401,7 +417,7 @@ async fn a_graph_unreadable_from_a_later_page_is_named_until_it_loads_whole() {
 #[tokio::test(flavor = "multi_thread")]
 async fn only_an_administrator_deletes_an_unreadable_graph() {
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let (state, _source) = unreadable_from_the_second_page().await;
+    let (state, _source) = unreadable_from_the_second_page(false).await;
     for method in [delete_graph as fn() -> Method, || Method::ClearGraph] {
         let refused = settled(&state, BOB, method).await;
         assert_eq!(
