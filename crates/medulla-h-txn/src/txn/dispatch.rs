@@ -210,7 +210,7 @@ async fn dispatch_txn_core(args: &TxnDispatchArgs<'_>, method: Method) -> Result
             *req_id,
             Some(caller),
             txn_owner,
-            carrier_authority.tenant_scope(),
+            carrier_authority,
             graph,
             isolation.as_deref(),
         )

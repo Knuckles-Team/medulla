@@ -10,7 +10,7 @@ pub(super) async fn begin_txn(
     req_id: u64,
     caller: Option<&str>,
     txn_owner: &str,
-    tenant_scope: &str,
+    authority: &CarrierAuthority,
     graph: Option<String>,
     isolation: Option<&str>,
 ) -> Response {
@@ -70,7 +70,14 @@ pub(super) async fn begin_txn(
         return *response;
     }
 
-    let txn_id = s.txn_id_gen.next();
+    let txn_id = if consensus_apply_is_authorized() {
+        medulla_server_api::txn::TxnIdGen::of_entry(
+            authority.idempotency_key(),
+            authority.attempt_nonce(),
+        )
+    } else {
+        s.txn_id_gen.next()
+    };
     // Under serializable with a declared predicate, the constructor captures the
     // predicate read-set fingerprint against `entry.core` at begin (the snapshot the
     // txn reads against). Snapshot level captures nothing extra.
@@ -80,7 +87,7 @@ pub(super) async fn begin_txn(
             &entry.core,
             NewTxnArgs {
                 graph: graph_name,
-                tenant_scope: tenant_scope.to_string(),
+                tenant_scope: authority.tenant_scope().to_string(),
                 begin_version,
                 isolation: level,
                 predicate,

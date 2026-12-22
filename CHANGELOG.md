@@ -421,8 +421,7 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **A write statement or transaction sees and changes only what its caller may.** This holds for
   SPARQL updates, Cypher and GraphQL writes, RDF writes, the graph store protocol, change
   envelopes and transactions. Clearing a graph that holds rows of others needs the graph's owner
-  or an administrator. In a replicated deployment a refused transaction names the row as not
-  existing.
+  or an administrator.
 - **Import connector packs again after the upgrade.** A connector pack stored by an earlier
   version is not visible until it is imported again: queries do not see its ontology, and
   `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces

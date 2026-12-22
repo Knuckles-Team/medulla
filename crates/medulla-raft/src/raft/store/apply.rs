@@ -1,6 +1,11 @@
 use super::*;
 
 impl MedullaStore {
+    /// The graph reservations of this replica.
+    pub(super) async fn fences(&self) -> Arc<medulla_server_api::txn::ConsensusGraphFences> {
+        self.ctx.state.read().await.consensus_fences.clone()
+    }
+
     /// Apply ONE committed request to the engine. Every ordinary method is staged
     /// against the authoritative image and committed as one state-backed
     /// MutationBatch before RAM publication. A ChangeEnvelope invokes its richer
@@ -24,6 +29,10 @@ impl MedullaStore {
     > {
         Box::pin(async move {
             req.validate()?;
+            self.fences()
+                .await
+                .restore(|| self.redb().xshard_scan_prepares())
+                .await?;
             let server_secret = self.ctx.state.read().await.auth_secret.clone();
 
             // Phase 1: every bounded native family executes only after its command is
@@ -35,7 +44,7 @@ impl MedullaStore {
             if let Some(early) = self.try_apply_native_command(req, &server_secret).await? {
                 return Ok(early);
             }
-            if medulla_server_api::txn::consensus_graph_is_prepared(&req.graph_name) {
+            if self.fences().await.is_prepared(&req.graph_name) {
                 return Ok(RaftResponse {
                     applied: true,
                     native_error: Some(

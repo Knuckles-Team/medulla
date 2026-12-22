@@ -21,6 +21,41 @@ pub(super) fn validate_consensus_parent_authority(
     Ok(parent)
 }
 
+/// Store the parent of a prepared transaction on a replica that has none. Staged writes live in
+/// memory, so a replica that restarted before the commit has lost them; the prepare entry carries
+/// the whole sealed plan, and the later phases run from what is stored here.
+#[cfg(feature = "raft")]
+pub(super) fn adopt_consensus_parent(
+    redb: &medulla_persistence::redb_backend::RedbBackend,
+    coordinator_id: &str,
+    txn: &GraphTxnState,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
+) -> Result<(), String> {
+    use medulla_server_ops::api::admin::saga;
+    let caller = Some(authority.principal_fingerprint.as_str());
+    if txn.tenant_scope != authority.tenant_scope
+        || saga::resume_named_admin_saga(redb, coordinator_id, caller)?.is_some()
+    {
+        return Ok(());
+    }
+    validate_transaction_receipt_tenant(coordinator_id, &authority.tenant_scope)?;
+    let (payload_digest, encrypted_payload) = seal_txn_recovery_plan(redb, txn)?;
+    saga::begin_named_admin_saga_with_private_payload_and_nonce(
+        redb,
+        authority.request_id,
+        caller,
+        None,
+        saga::AdminSagaPayload {
+            domain: medulla_mutation_types::mutation_scope::DurabilityDomain::ControlPlane,
+            batch_id: coordinator_id,
+            event_type: "transaction_recovery_plan",
+            payload_digest: &payload_digest,
+            encrypted_payload: &encrypted_payload,
+        },
+    )?;
+    Ok(())
+}
+
 #[cfg(feature = "raft")]
 pub(super) fn validate_consensus_participant_authority(
     redb: &medulla_persistence::redb_backend::RedbBackend,
@@ -145,15 +180,12 @@ fn validate_committed_participant_record(
 #[cfg(feature = "raft")]
 pub(super) async fn finish_participant_cleanup(
     redb: &medulla_persistence::redb_backend::RedbBackend,
+    fences: &medulla_server_api::txn::ConsensusGraphFences,
     plan: &ConsensusParticipantPlan,
 ) -> Result<(), String> {
     redb.xshard_prepare_clear(&plan.coordinator_id, plan.participant_id)
         .await?;
-    medulla_server_api::txn::release_consensus_graph_fence(
-        &plan.graph_name,
-        &plan.coordinator_id,
-        plan.participant_id,
-    );
+    fences.release(&plan.graph_name, &plan.coordinator_id, plan.participant_id);
     Ok(())
 }
 

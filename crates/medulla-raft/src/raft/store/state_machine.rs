@@ -94,6 +94,33 @@ impl MedullaStore {
     }
 }
 
+/// Record a committed entry that this replica refused. Most refusals depend on the entry alone and
+/// are the same on every replica. A participant commit or a finalize follows a recorded decision, so
+/// a refusal of one can mean that this replica lacks rows that others hold.
+fn report_refused_entry(index: u64, request: &RaftRequest, error: &str) {
+    let graph = request.graph_name.as_str();
+    let decided = matches!(
+        &request.command,
+        ReplicatedMutation::Native {
+            command: NativeMutationCommand::TransactionParticipant {
+                phase: medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
+                ..
+            } | NativeMutationCommand::TransactionFinalize { .. }
+        }
+    );
+    let kind = if decided {
+        "decided_transaction"
+    } else {
+        "other"
+    };
+    medulla_kernel::metrics::process().raft_entry_refused(kind);
+    if decided {
+        tracing::error!(target: "medulla::raft", graph, index, error, "replica refused a decided transaction");
+    } else {
+        tracing::warn!(target: "medulla::raft", graph, index, error, "replica refused a committed entry");
+    }
+}
+
 impl RaftStateMachine<TypeConfig> for Arc<MedullaStore> {
     type SnapshotBuilder = Self;
 
@@ -129,6 +156,11 @@ impl RaftStateMachine<TypeConfig> for Arc<MedullaStore> {
                     }
                 }
             };
+            if let (Some(error), EntryPayload::Normal(request)) =
+                (&resp.native_error, &entry.payload)
+            {
+                report_refused_entry(entry.log_id.index, request, error);
+            }
             if resp.native_error.is_none() {
                 if let EntryPayload::Normal(request) = &entry.payload {
                     if is_replayable_native_request(request) {

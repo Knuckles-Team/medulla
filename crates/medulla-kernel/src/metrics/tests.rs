@@ -10,6 +10,7 @@ fn test_render_contains_recorded_series() {
     m.set_graph_size("agent:metrics-test", 3, 2);
     m.auth_failure();
     m.access_denied();
+    m.raft_entry_refused("decided_transaction");
     m.busy_rejected();
     m.catalog_emit_failed();
     m.checkpoint_completed(0.02);
@@ -28,6 +29,7 @@ fn test_render_contains_recorded_series() {
         "medulla_graph_edges",
         "medulla_auth_failures_total",
         "medulla_access_denied_total",
+        "medulla_raft_entries_refused_total{kind=\"decided_transaction\"}",
         "medulla_tx_stamp_refused_total",
         "medulla_busy_rejections_total",
         "medulla_catalog_emit_failures_total",
