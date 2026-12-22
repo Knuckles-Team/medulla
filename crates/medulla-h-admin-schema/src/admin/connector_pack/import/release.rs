@@ -211,10 +211,11 @@ fn durable_named(
 }
 
 /// Whether a graph whose registry entry records `owning_tenant` holds `tenant`'s runtime
-/// vocabularies: only an exact match of the recorded owning tenant. A graph that records no
-/// tenant (the commons, a System-only graph) belongs to no tenant.
+/// vocabularies: only the recorded owning tenant, in either spelling of its identity (a create
+/// records the verified opaque scope, a request context names the raw id). A graph that records
+/// no tenant (the commons, a System-only graph) belongs to no tenant.
 fn graph_belongs_to_tenant(owning_tenant: Option<&str>, tenant: &str) -> bool {
-    owning_tenant == Some(tenant)
+    owning_tenant.is_some_and(|owner| medulla_types::tenant_identity::same_tenant(owner, tenant))
 }
 
 impl ClassUsage for GraphClassUsage {
@@ -893,6 +894,9 @@ mod tenant_vocabulary_tests {
     #[test]
     fn a_graph_holds_a_tenants_vocabularies_only_when_it_records_that_tenant() {
         assert!(graph_belongs_to_tenant(Some("tenant-a"), "tenant-a"));
+        let scope = medulla_types::tenant_identity::tenant_scope_of("tenant-a");
+        assert!(graph_belongs_to_tenant(Some(&scope), "tenant-a"));
+        assert!(!graph_belongs_to_tenant(Some(&scope), "tenant-b"));
         assert!(!graph_belongs_to_tenant(Some("tenant-b"), "tenant-a"));
         assert!(!graph_belongs_to_tenant(Some("tenant-a-extra"), "tenant-a"));
         assert!(!graph_belongs_to_tenant(None, "tenant-a"));

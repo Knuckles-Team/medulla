@@ -113,7 +113,7 @@ async def test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refus
     # commons names no tenant. The ontology is therefore imported into the tenant
     # graph by one principal of the tenant, and the pack below is imported by
     # another (the pack administrator).
-    await admin.tenants.create(graph)
+    await admin.tenants.create(graph, graph_type="Tenant")
     try:
         imported = await admin.rdf.import_ontology(
             "tenant-ontology",
