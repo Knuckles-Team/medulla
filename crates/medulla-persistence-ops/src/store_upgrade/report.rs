@@ -217,7 +217,8 @@ pub struct Report {
     pub error: Option<String>,
     /// The answer of `inspect`; absent in the report of another verb.
     pub result: Option<Verdict>,
-    /// Why the result is not `ready`: every problem, or every reason there is no way back.
+    /// Why the result is not `ready`: every problem, or every reason there is no way back. In the
+    /// report of `apply`, every problem because of which no store was upgraded.
     pub reasons: Vec<String>,
     pub stores: Vec<StoreReport>,
 }
@@ -264,6 +265,26 @@ impl Report {
         report
     }
 
+    /// An `apply` that changed no store because of `problems`. A problem of the whole run, such
+    /// as too little free space, is on the line of no store, so the exit status is set here.
+    pub(super) fn unchanged(
+        data_dir: &Path,
+        stores: Vec<StoreReport>,
+        problems: Vec<String>,
+    ) -> Self {
+        let mut report = Self::finished("apply", data_dir, stores, 0);
+        if report.exit_code == EXIT_NOTHING_TO_DO {
+            report.exit_code = EXIT_FAILED;
+            report.outcome = "failed";
+        }
+        report.error = Some(format!(
+            "{} problem(s), so no store was upgraded",
+            problems.len()
+        ));
+        report.reasons = problems;
+        report
+    }
+
     /// A run that was refused before it looked at any store.
     pub(super) fn refused(verb: &'static str, data_dir: &Path, error: String) -> Self {
         let mut report = Self::finished(verb, data_dir, Vec::new(), 0);
@@ -293,6 +314,10 @@ impl Report {
         }
         if let Some(error) = &self.error {
             out.push_str(&format!("  refused: {error}\n"));
+            let more = self.reasons.iter().filter(|reason| *reason != error);
+            for reason in more.filter(|_| self.result.is_none()) {
+                out.push_str(&format!("    {reason}\n"));
+            }
         }
         if self.verb == "rebind" && self.outcome == "nothing_to_do" {
             out.push_str("nothing to do\n");
