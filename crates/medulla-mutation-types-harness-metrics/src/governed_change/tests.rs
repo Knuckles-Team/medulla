@@ -409,3 +409,78 @@ fn reads_are_scoped_to_the_proposing_tenant() {
     );
     assert!(ledger.list("tenant-b", NOW).is_empty());
 }
+
+/// The ledger image of a release that records no tenant, with a change this version cannot read.
+fn image_without_tenant(status: &str, damaged: bool) -> GovernedLedger {
+    let mut image = serde_json::to_value(proposed()).unwrap();
+    let change = image["changes"]["c1"].as_object_mut().unwrap();
+    change.remove("proposer_tenant");
+    change.insert("status".into(), status.into());
+    if status == "approved" {
+        change.insert("approved_until_ms".into(), (NOW + 60_000).into());
+    }
+    if damaged {
+        image["changes"]["c2"] = serde_json::json!({"change_id": "c2", "status": "unheard"});
+    }
+    serde_json::from_value(image).unwrap()
+}
+
+// spec: MEDULLA-SRC-AUTH-R003.7
+#[test]
+fn a_change_without_a_tenant_is_seen_by_its_proposer_and_only_withdrawn() {
+    let proposer = actor("svc:au", &[PROPOSE], false);
+    let approver = actor("human:two", &[APPROVE], false);
+    for status in ["proposed", "approved"] {
+        let mut ledger = image_without_tenant(status, false);
+        assert_eq!(ledger.undecidable_ids(NOW).collect::<Vec<_>>(), ["c1"]);
+        assert!(ledger.view("c1", &proposer, NOW).unwrap().is_some());
+        assert_eq!(ledger.views(&proposer, NOW).len(), 1);
+        assert!(ledger.view("c1", &approver, NOW).unwrap().is_none());
+        assert!(ledger.get("c1", "tenant-a", NOW).is_none());
+        assert!(ledger.get("c1", "", NOW).is_none());
+        assert_eq!(
+            ledger.approve(&approver, &approval("d1"), NOW),
+            Err(GovernedRefusal::Conflict)
+        );
+        assert_eq!(
+            ledger.consume(&consumption("d1"), "svc:au", NOW),
+            Err(GovernedRefusal::Conflict)
+        );
+        assert_eq!(
+            ledger.revoke(&proposer, "c1", NOW).unwrap().status,
+            GovernedStatus::Revoked
+        );
+        let mut again = proposal();
+        again.change_id = "c1-again".to_string();
+        let proposed = ledger.propose(&proposer, &again, NOW).unwrap();
+        assert_eq!(proposed.proposer_tenant, "tenant-a");
+    }
+}
+
+// spec: MEDULLA-SRC-AUTH-R003.7
+#[test]
+fn a_change_that_cannot_be_read_is_named_and_closed_and_the_others_stay() {
+    let mut ledger = image_without_tenant("proposed", true);
+    let proposer = actor("svc:au", &[PROPOSE], false);
+    assert_eq!(ledger.unreadable_ids().collect::<Vec<_>>(), ["c2"]);
+    assert!(ledger.view("c1", &proposer, NOW).unwrap().is_some());
+    assert_eq!(
+        ledger.view("c2", &proposer, NOW),
+        Err(GovernedRefusal::Conflict)
+    );
+    assert_eq!(
+        ledger.revoke(&proposer, "c2", NOW),
+        Err(GovernedRefusal::Conflict)
+    );
+    let mut same_id = proposal();
+    same_id.change_id = "c2".to_string();
+    assert_eq!(
+        ledger.propose(&proposer, &same_id, NOW),
+        Err(GovernedRefusal::Collision)
+    );
+    // The next write of the image keeps the record as it was.
+    let image = serde_json::to_value(&ledger).unwrap();
+    assert_eq!(image["unreadable"]["c2"]["status"], "unheard");
+    let again: GovernedLedger = serde_json::from_value(image).unwrap();
+    assert_eq!(again, ledger);
+}
