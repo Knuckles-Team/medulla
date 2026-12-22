@@ -61,7 +61,7 @@ An operator needs independent leader progress per group and a committed batch ob
 
 1. **Given** a multi-group cluster under load, **When** a leader fails, **Then** each group elects a leader independently and no committed batch is lost or repeated (`MEDULLA-DURABLE-KERNEL-R014`).
 2. **Given** a failing cluster test, **When** it ends, **Then** a causal trace explains the heartbeat, append and recovery decisions without a manual toggle (`MEDULLA-DURABLE-KERNEL-R067`).
-4. **Given** a catalog of 1,000,000 graphs, **When** the engine boots and a hibernated graph is touched, **Then** boot stays within 30 s and 2 GiB and the first touch has p95 of 25 ms (`MEDULLA-DURABLE-KERNEL-R890`).
+4. **Given** a catalog of 1,000,000 graphs, **When** the engine boots and a hibernated graph is touched, **Then** boot stays within 30 s and 2 GiB and the first touch has p95 of 25 ms (`MEDULLA-DURABLE-KERNEL-R893`).
 5. **Given** a release, **When** the claims job runs, **Then** a published number without a receipt fails the job (`MEDULLA-DURABLE-KERNEL-R042.9`, `MEDULLA-DURABLE-KERNEL-R028.1.6`).
 4. **Given** a logical graph of 10^7 nodes whose property data is hash-partitioned over three raft groups, **When** one node is killed, **Then** no acknowledged write is lost (`MEDULLA-DURABLE-KERNEL-R892`).
 
@@ -111,7 +111,7 @@ An application writer needs declared durability classes, native point and struct
 - **FR-018**: One time unit: the four stamps and the UQL as-of literal are UTC milliseconds, and a literal under 12 digits refuses. Rows: MEDULLA-DURABLE-KERNEL-R078.2. Proof: the unit gate test over every stamp path.
 - **FR-019**: A run checkpoint is readable and listable by retained revision, forkable into a new ready run, publishable as a folded delta, and each step effect is journaled so a resumed run never repeats an external effect. Rows: MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R028.1.5, MEDULLA-DURABLE-KERNEL-R028.1.7, MEDULLA-DURABLE-KERNEL-R820.7. Proof: revision, fork and delta tests and the crash-injection harness.
 - **FR-020**: Graph, vector and blob reference commit in one durable transaction through the batch door. Rows: MEDULLA-DURABLE-KERNEL-R891. Proof: 1,000 seeded kill points.
-- **FR-021**: Scale claims carry measured receipts: checkpoint latency, the million-graph footprint, property sharding and the claims table gate. Rows: MEDULLA-DURABLE-KERNEL-R028.1.6, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R892, MEDULLA-DURABLE-KERNEL-R042.9. Proof: nightly receipts and the verify-published gate.
+- **FR-021**: Scale claims carry measured receipts: checkpoint latency, the million-graph footprint, property sharding and the claims table gate. Rows: MEDULLA-DURABLE-KERNEL-R028.1.6, MEDULLA-DURABLE-KERNEL-R890, MEDULLA-DURABLE-KERNEL-R893, MEDULLA-DURABLE-KERNEL-R894, MEDULLA-DURABLE-KERNEL-R892, MEDULLA-DURABLE-KERNEL-R042.9. Proof: nightly receipts and the verify-published gate.
 - **FR-018**: Cold KV-cache history may leave the block tiers as recallable engine facts tied to a block hash and a graph version. A recall answers a request for an evicted block with the stored text, so the inference runtime recomputes the cache entries. A session's resident bytes stay under a configured bound for any history length, and a long-context evaluation measures recall hits, recompute cost and accuracy against the full-cache baseline. Rows: MEDULLA-DURABLE-KERNEL-R083.10, MEDULLA-DURABLE-KERNEL-R083.10.1, MEDULLA-DURABLE-KERNEL-R083.10.2, MEDULLA-DURABLE-KERNEL-R083.10.3, MEDULLA-DURABLE-KERNEL-R083.10.4, MEDULLA-DURABLE-KERNEL-R083.10.5, MEDULLA-DURABLE-KERNEL-R083.10.6, MEDULLA-DURABLE-KERNEL-R083.10.7, MEDULLA-DURABLE-KERNEL-R083.10.8, MEDULLA-DURABLE-KERNEL-R083.10.9.
 
 ## Success Criteria
@@ -127,7 +127,7 @@ An application writer needs declared durability classes, native point and struct
 - **SC-09**: Read by revision p95 is at most 5 ms and list of 64 revisions p95 at most 10 ms at 64 KiB; fork p95 is at most 20 ms at 1 MiB (MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R028.1.5).
 - **SC-10**: 1,000 seeded runs killed at four phase boundaries show 0 duplicate effects and 0 lost completed steps (MEDULLA-DURABLE-KERNEL-R820.7).
 - **SC-11**: 1,000 seeded kill points leave equal node, vector and blob reference counts, and write-to-visible-in-search p95 is at most 50 ms (MEDULLA-DURABLE-KERNEL-R891).
-- **SC-12**: 1,000,000 catalog graphs boot in 30 s within 2 GiB (MEDULLA-DURABLE-KERNEL-R890).
+- **SC-12**: 1,000,000 catalog graphs boot in 30 s within 2 GiB (MEDULLA-DURABLE-KERNEL-R893).
 - **SC-13**: A 3-node cluster holds 10^7 nodes at 45 percent of single-node memory per node with 2-hop expand p95 at most 150 ms (MEDULLA-DURABLE-KERNEL-R892).
 - **SC-14**: Delta checkpoint bytes per step are at most 10 percent of a 1 MiB snapshot (MEDULLA-DURABLE-KERNEL-R028.1.7).
 
