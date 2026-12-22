@@ -321,6 +321,7 @@ where
 }
 
 /// Resolve the base authoritative image to stage a mutation against: the
+/// graph in memory when it is certainly the stored one, else the
 /// persistence backend's own staged snapshot when it has one, else the live
 /// projection's snapshot at its authoritative version. Shared by
 /// [`commit_mutation_body_stage_and_diff`] and
@@ -332,6 +333,16 @@ pub(super) async fn resolve_authoritative_base_snapshot(
     persistence: &Arc<dyn PersistenceBackend>,
     fname: &str,
 ) -> Result<(medulla_graph_core::graph::GraphSnapshot, u64), Response> {
+    match super::touched_image::resident_base(ctx, persistence, fname).await {
+        Ok(Some(base)) => return Ok(base),
+        Ok(None) => {}
+        Err(error) => {
+            return Err(Response::err(
+                ctx.req_id,
+                format!("authoritative version read failed: {error}"),
+            ))
+        }
+    }
     match persistence.read_authoritative_graph_snapshot(fname).await {
         // The durable image carries the rows; the mutation ledger is the live
         // projection's. Row-local fast-path commits append to the live ledger

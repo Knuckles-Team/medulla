@@ -1376,6 +1376,13 @@ impl WrittenGraph {
                 } => Ok(ResultPayload::Bool(
                     core.create_node_if_absent(node_id, properties_msgpack),
                 )),
+                #[cfg(feature = "rdf")]
+                Method::AddTriples { turtle, .. } => {
+                    let triples = medulla_rdf::mapping::parse_turtle(&turtle)?;
+                    let mut iris = medulla_rdf::mapping::IriStore::default();
+                    medulla_rdf::mapping::load_triples(core, &mut iris, Self::NAME, triples)?;
+                    Ok(ResultPayload::Bool(true))
+                }
                 other => apply_coalescable_write(core, &other),
             },
         )
@@ -1515,6 +1522,65 @@ async fn the_small_image_and_the_whole_image_answer_alike() {
     assert_eq!(memory, stored);
     assert_eq!(memory, expected);
     assert!(whole.core.whole_copies() > small.core.whole_copies() + 100);
+}
+
+/// MEDULLA-DURABLE-KERNEL-R064.5: a write on a graph that is whole in memory at the stored version
+/// reads no rows back from the store. A graph that is not certain to be the stored one is read
+/// from the store, and a row that only memory holds is not committed with the write.
+#[cfg(all(feature = "redb", feature = "metrics", feature = "rdf"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_takes_its_base_from_memory_only_when_that_is_the_stored_graph() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let reads = |reason: &str| {
+        let series = format!("medulla_stored_image_writes_total{{reason=\"{reason}\"}} ");
+        let rendered = medulla_kernel::metrics::process().render();
+        rendered
+            .lines()
+            .find_map(|line| line.strip_prefix(&series)?.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let triples = |step: u64| Method::AddTriples {
+        turtle: format!(
+            "<urn:s{}> <urn:next> <urn:s{}> ; <urn:step> \"{step}\" .",
+            step % 7,
+            step % 5
+        ),
+        ntriples: String::new(),
+        nquads: String::new(),
+        trig: String::new(),
+        replace_named: false,
+    };
+    let sure = WrittenGraph::open("base-from-memory", true);
+    let unsure = WrittenGraph::open("base-from-store", false);
+    for step in 0..40 {
+        let method = match step % 4 {
+            0 => Method::AddNode {
+                node_id: format!("n{}", step % 8),
+                properties_msgpack: packed(serde_json::json!({"type": "Seed", "step": step})),
+            },
+            3 => Method::RemoveNode {
+                node_id: format!("n{}", step % 3),
+            },
+            _ => triples(step),
+        };
+        let before = (reads("incomplete"), reads("version"));
+        let answer = sure.write(method.clone()).await;
+        assert_eq!((reads("incomplete"), reads("version")), before, "{step}");
+        assert_eq!(answer, unsure.write(method).await, "{step}");
+    }
+    assert!(reads("incomplete") > 10, "{}", reads("incomplete"));
+    let ([memory, stored], [expected, _]) = (sure.rows().await, unsure.rows().await);
+    assert_eq!(memory, stored);
+    assert_eq!(memory, expected);
+
+    let before = reads("version");
+    sure.core
+        .add_node("only-in-memory".to_string(), packed(serde_json::json!({})));
+    let _ = sure.write(triples(40)).await;
+    assert_eq!(reads("version"), before + 1);
+    let fname = medulla_kernel::persist::sanitize(WrittenGraph::NAME);
+    let unknown = sure.persistence.read_node(&fname, "only-in-memory").await;
+    assert!(unknown.expect("read the store").is_none());
 }
 
 /// MEDULLA-DURABLE-KERNEL-R064.4: also for persons, on rows that are private to one of them or
