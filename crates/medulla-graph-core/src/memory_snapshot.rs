@@ -55,6 +55,10 @@ pub struct CandidateRow {
     /// The commit time of the resolution; `None` while the conflict is open.
     #[serde(default)]
     pub resolved_at_ms: Option<u64>,
+    /// The agent whose save was retained; `None` in a row of an earlier version
+    /// (MEDULLA-DURABLE-KERNEL-R085.12).
+    #[serde(default)]
+    pub author: Option<String>,
 }
 
 /// An acknowledgment row.

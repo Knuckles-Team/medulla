@@ -42,6 +42,9 @@ pub enum MemorySyncRefusal {
     CursorInvalid,
     CursorExpired,
     RetentionExhausted,
+    /// A save without an expected revision names a document the caller may not read
+    /// (MEDULLA-DURABLE-KERNEL-R085.12).
+    NameInUse,
 }
 
 impl MemorySyncRefusal {
@@ -57,6 +60,7 @@ impl MemorySyncRefusal {
         Self::CursorInvalid,
         Self::CursorExpired,
         Self::RetentionExhausted,
+        Self::NameInUse,
     ];
 
     /// The registered server error code of this refusal.
@@ -72,6 +76,7 @@ impl MemorySyncRefusal {
             Self::CursorInvalid => ServerErrorCode::MemsyncCursorInvalid,
             Self::CursorExpired => ServerErrorCode::MemsyncCursorExpired,
             Self::RetentionExhausted => ServerErrorCode::MemsyncRetentionExhausted,
+            Self::NameInUse => ServerErrorCode::MemsyncNameInUse,
         }
     }
 
