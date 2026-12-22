@@ -1158,6 +1158,16 @@ jobs:
             MEDULLA_REQUIRE_PRODUCTION_UPGRADE=1 \
             PYTHONPATH="$MEDULLA_DIST_INFO_DIR${PYTHONPATH:+:$PYTHONPATH}" \
             python3 -m pytest tests/test_store_upgrade_from_production.py -p no:cacheprovider --timeout=900 --basetemp="$BT" -q -rfEs
+      - name: Fetch the last published release
+        run: python3 -I scripts/fetch_last_release.py "$RUNNER_TEMP/last-release"
+      - name: Prove every kind of the last release reads and changes
+        run: |
+          BT="$RUNNER_TEMP/last-release-store"
+          MEDULLA_TEST_BINARY="$PWD/target-isolated/debug/medulla-server" \
+            MEDULLA_PREVIOUS_PATCH_BINARY="$RUNNER_TEMP/last-release/medulla/_bin/medulla-server" \
+            MEDULLA_REQUIRE_LAST_RELEASE=1 \
+            PYTHONPATH="$MEDULLA_DIST_INFO_DIR${PYTHONPATH:+:$PYTHONPATH}" \
+            python3 -m pytest tests/test_store_of_the_last_release.py -p no:cacheprovider --timeout=900 --basetemp="$BT" -q -rfEs
 
   # Isolated-mode qualification over a private Unix socket (MEDULLA-IDENTITY-R003.3,
   # D53): a main-push gate, never a pull-request gate (MEDULLA-CONTRACT-R053.7: a PR

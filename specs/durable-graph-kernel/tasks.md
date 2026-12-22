@@ -119,6 +119,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T098 [US3] MEDULLA-DURABLE-KERNEL-R070.2 Hot-path proof: a previous-patch store migrates and serves at open
 - [ ] T262 [US3] MEDULLA-DURABLE-KERNEL-R070.3 Persisted authority records keep the protocol id they were signed with
 - [ ] T263 [US3] MEDULLA-DURABLE-KERNEL-R070.4 Release gate: a store of the last production release migrates and serves
+- [ ] T3340 [US3] MEDULLA-DURABLE-KERNEL-R070.6 Release gate: every kind of record the last release stored reads and changes on this build
 - [ ] T099 MEDULLA-DURABLE-KERNEL-R072 Served task-queue methods over the durable job store
 - [ ] T297 MEDULLA-DURABLE-KERNEL-R072.1 Served TaskQueueRenew over the shared task-lease ownership check (Depends: R072)
 - [x] T100 MEDULLA-DURABLE-KERNEL-R073 Once MEDULLA-CONTRACT-R001.4.1's emitter serves the vectors, add the four task-queue method and result models, the `send_task_queue_*` helpers and `TaskQueueClient`; add the served L4 round-trip test
