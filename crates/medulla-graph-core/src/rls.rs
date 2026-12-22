@@ -634,7 +634,11 @@ impl SourceAccessVerdict {
 /// synchronization is too old; `None` for a row time alone does not close. An answer that tells
 /// something of the row is kept no longer (MEDULLA-IDENTITY-R944).
 pub fn source_access_ends_at_ms(blob: &[u8], stale_after_s: u64) -> Option<u64> {
-    let access = source_access(blob)?;
+    access_ends_at_ms(&source_access(blob)?, stale_after_s)
+}
+
+/// [`source_access_ends_at_ms`] of a decoded access.
+pub fn access_ends_at_ms(access: &SourceAccess, stale_after_s: u64) -> Option<u64> {
     let synced = access
         .acl_synced_at_ms
         .filter(|_| access.fail_closed_when_stale)?;

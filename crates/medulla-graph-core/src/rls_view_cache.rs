@@ -88,16 +88,28 @@ mod tests {
     fn hit_after_put_at_same_version() {
         let cache = FilteredViewCache::default();
         let v = view();
-        cache.put("alice".to_string(), 3, cache.generation(), v.clone());
+        cache.put("alice".to_string(), 3, cache.generation(), None, v.clone());
         let hit = cache.get("alice", 3);
         assert!(hit.is_some());
         assert!(Arc::ptr_eq(&hit.unwrap(), &v));
     }
 
+    /// Verifies MEDULLA-IDENTITY-R943: time alone retires a kept view.
+    // spec: MEDULLA-IDENTITY-R943
+    #[test]
+    fn a_view_is_not_served_once_its_time_is_up() {
+        let cache = FilteredViewCache::default();
+        cache.put("alice".to_string(), 3, cache.generation(), Some(1), view());
+        assert!(cache.get("alice", 3).is_none());
+        let later = Some(u64::MAX);
+        cache.put("alice".to_string(), 3, cache.generation(), later, view());
+        assert!(cache.get("alice", 3).is_some());
+    }
+
     #[test]
     fn stale_version_is_a_miss() {
         let cache = FilteredViewCache::default();
-        cache.put("alice".to_string(), 3, cache.generation(), view());
+        cache.put("alice".to_string(), 3, cache.generation(), None, view());
         assert!(cache.get("alice", 4).is_none());
     }
 
@@ -110,9 +122,16 @@ mod tests {
             "alice".to_string(),
             1,
             cache.generation(),
+            None,
             alice_view.clone(),
         );
-        cache.put("bob".to_string(), 1, cache.generation(), bob_view.clone());
+        cache.put(
+            "bob".to_string(),
+            1,
+            cache.generation(),
+            None,
+            bob_view.clone(),
+        );
         assert!(Arc::ptr_eq(&cache.get("alice", 1).unwrap(), &alice_view));
         assert!(Arc::ptr_eq(&cache.get("bob", 1).unwrap(), &bob_view));
     }
@@ -121,7 +140,13 @@ mod tests {
     fn invalidate_all_evicts_a_same_version_entry_that_a_plain_version_check_would_keep_serving() {
         let cache = FilteredViewCache::default();
         let stale = view();
-        cache.put("alice".to_string(), 7, cache.generation(), stale.clone());
+        cache.put(
+            "alice".to_string(),
+            7,
+            cache.generation(),
+            None,
+            stale.clone(),
+        );
         assert!(cache.get("alice", 7).is_some(), "sanity: cache is warm");
 
         cache.invalidate_all();
@@ -145,6 +170,7 @@ mod tests {
             "alice".to_string(),
             0,
             generation_at_build_start,
+            None,
             stale_result,
         );
 
@@ -155,6 +181,7 @@ mod tests {
             "alice".to_string(),
             0,
             cache.generation(),
+            None,
             fresh_result.clone(),
         );
         assert!(Arc::ptr_eq(&cache.get("alice", 0).unwrap(), &fresh_result));

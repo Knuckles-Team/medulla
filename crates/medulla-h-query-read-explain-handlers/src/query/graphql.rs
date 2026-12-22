@@ -389,6 +389,8 @@ pub async fn handle_graphql(
     // them, and the cache key folds in the caller's own RLS context.
     let read_scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
     #[cfg(feature = "result-cache")]
+    let until_ms = snap.kept_until_ms;
+    #[cfg(feature = "result-cache")]
     let snapshot_revision = version;
     #[cfg(not(feature = "result-cache"))]
     let snapshot_revision = core.version();
@@ -412,6 +414,7 @@ pub async fn handle_graphql(
                     core.result_cache(),
                     hash,
                     version,
+                    until_ms,
                     &payload,
                 );
                 Response::ok(req_id, payload)

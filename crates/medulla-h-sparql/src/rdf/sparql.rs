@@ -351,6 +351,11 @@ pub(super) async fn handle_sparql(
             (snap, named_views, true)
         }
     };
+    #[cfg(feature = "result-cache")]
+    let until_ms = std::iter::once(&snap)
+        .chain(&pack_views)
+        .filter_map(|view| view.kept_until_ms)
+        .min();
     evaluate_sparql(
         req_id,
         (snap, pack_views),
@@ -358,7 +363,7 @@ pub(super) async fn handle_sparql(
         (named_views, resolved),
         shapes,
         #[cfg(feature = "result-cache")]
-        (core, hash, version),
+        (core, hash, (version, until_ms)),
     )
     .await
 }
@@ -414,6 +419,21 @@ fn sparql_cache_hash(cache_key: &str, #[cfg(feature = "security")] reader: &str)
     }
     #[cfg(not(feature = "security"))]
     medulla_query_cache::result_cache::ResultCache::hash_query("sparql", cache_key.as_bytes())
+}
+
+/// Whether the query calls a function that answers anew each time (`NOW`, `RAND`, `UUID`,
+/// `STRUUID`, `BNODE`), so its answer is not kept. A name in a literal counts too, which costs
+/// only the keeping.
+#[cfg(feature = "result-cache")]
+fn asks_clock_or_chance(query: &str) -> bool {
+    let calls: String = query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    ["NOW(", "RAND(", "UUID(", "BNODE("]
+        .iter()
+        .any(|call| calls.contains(call))
 }
 
 #[cfg(feature = "result-cache")]
@@ -511,10 +531,14 @@ async fn evaluate_sparql(
     ),
     (named_views, resolved): (Vec<(String, Arc<GraphView>)>, bool),
     shapes: Option<SparqlShapeGate>,
-    #[cfg(feature = "result-cache")] (core, hash, version): (Arc<GraphCore>, u128, u64),
+    #[cfg(feature = "result-cache")] (core, hash, (version, until_ms)): (
+        Arc<GraphCore>,
+        u128,
+        (u64, Option<u64>),
+    ),
 ) -> Response {
     #[cfg(feature = "result-cache")]
-    let has_shapes = shapes.is_some() || resolved;
+    let not_kept = shapes.is_some() || resolved || asks_clock_or_chance(&query);
     match compute_off_lock(req_id, move || {
         let merged = (!pack_views.is_empty()).then(|| {
             medulla_rdf::sparql::merge_views(
@@ -562,11 +586,12 @@ async fn evaluate_sparql(
             {
                 Ok(payload) => {
                     #[cfg(feature = "result-cache")]
-                    if !has_shapes {
+                    if !not_kept {
                         medulla_query_cache::result_cache::cache_result(
                             core.result_cache(),
                             hash,
                             version,
+                            until_ms,
                             &payload,
                         );
                     }

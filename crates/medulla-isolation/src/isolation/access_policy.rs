@@ -44,15 +44,20 @@ pub fn access_clock_ms() -> u64 {
         })
 }
 
-/// The source-group member sets of one view, built once per filtering pass.
 /// The dataset node ids one principal owns or stewards in one view, built once per filtering
 /// pass (MEDULLA-TYPED-PACKS-R805.3).
 #[cfg(feature = "security")]
 pub(crate) type StewardMemo = std::cell::OnceCell<std::collections::BTreeSet<String>>;
 
+/// What one filtering pass over the source records of a view remembers.
 #[cfg(feature = "security")]
-pub(crate) type SourceGroupMemo =
-    std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>;
+#[derive(Default)]
+pub(crate) struct SourceGroupMemo {
+    /// The source-group member sets, built once.
+    groups: std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>,
+    /// The first millisecond at which time alone closes a record the pass admitted.
+    pub(crate) ends_at_ms: std::cell::Cell<Option<u64>>,
+}
 
 /// The one source access decision (MEDULLA-IDENTITY-R706), shared by the layer's own
 /// filter and the policy lease's mirror of it. `None` when the node is not a governed
@@ -80,21 +85,29 @@ pub(crate) fn source_gate(
     if is_system {
         return Some(true);
     }
-    Some(
-        rls::source_access_verdict(
-            &access,
-            agent_id,
-            roles,
-            &mut || {
-                groups
-                    .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view)))
-                    .clone()
-            },
-            access_clock_ms(),
-            rls::source_acl_stale_after_s(),
-        )
-        .allows(),
+    let stale_after_s = rls::source_acl_stale_after_s();
+    let allowed = rls::source_access_verdict(
+        &access,
+        agent_id,
+        roles,
+        &mut || {
+            groups
+                .groups
+                .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view)))
+                .clone()
+        },
+        access_clock_ms(),
+        stale_after_s,
     )
+    .allows();
+    if allowed {
+        let ends = [
+            groups.ends_at_ms.get(),
+            rls::access_ends_at_ms(&access, stale_after_s),
+        ];
+        groups.ends_at_ms.set(ends.into_iter().flatten().min());
+    }
+    Some(allowed)
 }
 
 /// The identity store's id of a role an identity carries in either naming: the store role id
@@ -411,7 +424,7 @@ impl IsolationLayer {
             agent_id,
             view,
             id,
-            &std::cell::OnceCell::new(),
+            &SourceGroupMemo::default(),
             &std::cell::OnceCell::new(),
         )
     }
@@ -568,7 +581,7 @@ impl IsolationLayer {
         view: &mut medulla_graph_core::graph::GraphView,
         held: &std::collections::BTreeSet<String>,
     ) {
-        let groups = std::cell::OnceCell::new();
+        let groups = SourceGroupMemo::default();
         let stewards = std::cell::OnceCell::new();
         let hidden: HashSet<String> = view
             .node_map
@@ -585,6 +598,11 @@ impl IsolationLayer {
         view.edge_properties
             .retain(|(source, target), _| !hidden.contains(source) && !hidden.contains(target));
         medulla_graph_core::row_markings::withhold_marked_rows(view, held);
+        view.reader = self.read_key(agent_id);
+        view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]
+            .into_iter()
+            .flatten()
+            .min();
     }
 
     pub fn has_admin_capability(&self, agent_id: &str) -> bool {

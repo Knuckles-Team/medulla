@@ -35,6 +35,13 @@ A change of a caller's role, teams, managed agents or tenant sharing takes effec
 caller's next read, also in an open session and without a write to the graph. A registration
 that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
 
+- An answer that holds a confidential or restricted record is kept only until the record closes
+  by the age of its source synchronization.
+- A named graph projection (`gds.graph.project`) belongs to the reader that made it. Another
+  caller makes its own, also under the same name.
+- A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
+  `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
+
 ---
 
 ## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
