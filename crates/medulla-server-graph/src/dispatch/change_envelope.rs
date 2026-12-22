@@ -738,6 +738,14 @@ async fn apply_one_change_envelope_inner(
             medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
         }
     };
+    // An envelope whose version is stale keeps its RDF operations; the version check below
+    // refuses it.
+    #[cfg(feature = "shacl")]
+    if let Err((_, error)) =
+        lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false).await
+    {
+        return Response::err(req_id, error);
+    }
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
     // graph-relative (a supersession must name the CURRENT version, a
     // published version must not mutate), so they are verified under the
@@ -1123,6 +1131,42 @@ pub fn resolve_envelope_conflict(
     ))
 }
 
+/// Rewrite the RDF operations of `envelopes`, one commit in order, as rows. The caller holds
+/// the graph lock and the access check has passed. A stale envelope is refused here when
+/// `refuse_stale` is set and left to the caller's version check otherwise. A refusal names the
+/// envelope it is for.
+#[cfg(feature = "shacl")]
+async fn lower_rdf_envelopes(
+    ctx: &GraphOpRouting<'_>,
+    envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
+    refuse_stale: bool,
+) -> Result<(), (usize, String)> {
+    let Some(backend) = ctx.persistence.as_ref() else {
+        return Ok(());
+    };
+    let write = medulla_h_sparql::rdf::EnvelopeRdfWrite {
+        state: ctx.state,
+        graph: ctx.graph_name,
+        core: ctx.core,
+        read_authority: ctx.read_authority.as_ref(),
+        backend: backend.as_ref(),
+    };
+    let mut stage = medulla_h_sparql::rdf::RdfRowStage::default();
+    for (index, envelope) in envelopes.iter_mut().enumerate() {
+        let version = ctx.core.version().saturating_add(index as u64);
+        let ready = medulla_h_sparql::rdf::lower_envelope(write, &mut stage, envelope, version)
+            .await
+            .map_err(|error| (index, error))?;
+        if !ready && refuse_stale {
+            return Err((
+                index,
+                format!("WRITE_CONFLICT: the envelope does not expect graph version {version}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 async fn apply_change_envelope_batch(
     ctx: GraphOpRouting<'_>,
     envelopes: Vec<medulla_protocol_types::change_envelope::ChangeEnvelope>,
@@ -1150,6 +1194,19 @@ async fn apply_change_envelope_batch(
                 "ChangeEnvelope carries a placement fence in a single-node build",
             );
         }
+    }
+    #[cfg(feature = "shacl")]
+    let mut envelopes = envelopes;
+    #[cfg(feature = "shacl")]
+    if let Err((index, error)) = lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
+        return Response::ok(
+            req_id,
+            ResultPayload::of::<txn_results::ApplyChangeEnvelopes>(
+                txn_results::ChangeEnvelopeBatch {
+                    results: change_envelope_abort_entries(&envelopes, index, &error),
+                },
+            ),
+        );
     }
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of the batch are
     // graph-relative, so they are verified under the write lock, before the

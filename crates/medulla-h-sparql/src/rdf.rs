@@ -24,6 +24,8 @@ mod catalog_guard;
 #[cfg(feature = "sparql")]
 mod dataset;
 mod dispatch;
+#[cfg(feature = "shacl")]
+mod envelope_rows;
 #[cfg(feature = "epistemic")]
 mod justification;
 #[cfg(feature = "obda")]
@@ -50,6 +52,8 @@ mod typed_triples;
 #[cfg(feature = "rdf")]
 pub use catalog_guard::guard_graph_write;
 pub use dispatch::try_handle;
+#[cfg(feature = "shacl")]
+pub use envelope_rows::{lower_envelope, EnvelopeRdfWrite, RdfRowStage};
 #[cfg(feature = "owl")]
 pub use reasoning::try_handle_distributed;
 #[cfg(all(feature = "shacl", feature = "owl-plan"))]
