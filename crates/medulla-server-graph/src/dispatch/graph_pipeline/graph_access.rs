@@ -226,6 +226,9 @@ pub fn check_graph_op_access(
         access,
         state_machine_authorized,
     )?;
+    if let Some(refusal) = unreadable_graph_refusal(s, &op, state_machine_authorized) {
+        return Err(Box::new(Response::err(req_id, refusal)));
+    }
     let Some(entry) = s.registry.get_in_any_phase(graph_name) else {
         return Err(Box::new(Response::err(
             req_id,
@@ -259,6 +262,30 @@ pub fn check_graph_op_access(
         #[cfg(feature = "redb")]
         incarnation_id: entry.incarnation_id.clone(),
     })
+}
+
+/// The answer for a graph whose stored rows could not be loaded: the access refusal for a caller
+/// without access, else `GRAPH_UNREADABLE`. `None` for every other graph.
+fn unreadable_graph_refusal(
+    s: &ServerState,
+    op: &GraphOpAccess<'_>,
+    state_machine_authorized: bool,
+) -> Option<String> {
+    let record = s.registry.unreadable(op.graph_name)?;
+    if !state_machine_authorized {
+        if let Err(denied) = check_graph_access(
+            &s.isolation,
+            op.caller,
+            op.graph_name,
+            record.graph_type,
+            record.owner.as_deref(),
+            record.importing.as_deref(),
+            op.access,
+        ) {
+            return Some(denied);
+        }
+    }
+    Some(medulla_core::registry::unreadable_graph(op.graph_name))
 }
 
 /// MultiRaft is the sole clustered authority: a replicated apply proposes

@@ -633,16 +633,18 @@ async fn page_in_remaining(
         {
             Ok(Some(page)) => page,
             Ok(None) => {
+                drop_partial_image(&state, &ticket).await;
                 return Err(paging_failed(
                     ticket.name(),
                     "the page fetch returned no page",
-                ))
+                ));
             }
             Err(error) => {
+                drop_partial_image(&state, &ticket).await;
                 return Err(paging_failed(
                     ticket.name(),
                     &format!("the page fetch task failed: {error}"),
-                ))
+                ));
             }
         };
         let (handle, manifest) = {
@@ -670,16 +672,7 @@ async fn page_in_remaining(
         match next {
             Some(c) => {
                 if let Err(stuck) = guard.check(&keyset_progress(&c)) {
-                    // Mark the partial image failed and evict it, as the failed branch below
-                    // does, so the next access restarts from page zero.
-                    if let Ok(mut manifest) = manifest.write() {
-                        manifest.fail(true);
-                    }
-                    state
-                        .write()
-                        .await
-                        .registry
-                        .evict_resident_if_current(&handle);
+                    drop_partial_image(&state, &ticket).await;
                     degrade_readiness(
                         ticket.name(),
                         medulla_observe::machine::readiness::NO_PROGRESS,
@@ -731,8 +724,29 @@ fn degrade_readiness(graph: &str, code: &str, detail: &str) {
     }
 }
 
+/// Mark the partial image of the ticket's graph failed and take it out of memory, so the next
+/// access restarts from page zero. A graph deleted or created anew since is left alone.
+async fn drop_partial_image(
+    state: &Arc<RwLock<ServerState>>,
+    ticket: &medulla_core::registry::LazyOpenTicket,
+) {
+    if ticket.is_cancelled() {
+        return;
+    }
+    let mut s = state.write().await;
+    let Some(handle) = s.registry.handle(ticket.name()) else {
+        return;
+    };
+    if let Some(manifest) = s.registry.materialization_handle(ticket.name()) {
+        if let Ok(mut manifest) = manifest.write() {
+            manifest.fail(true);
+        }
+    }
+    s.registry.evict_resident_if_current(&handle);
+}
+
 /// A page fetch that failed or was cancelled: the typed failure the registered task finishes
-/// with (`PARTIAL_MATERIALIZATION`, the graph stays partly materialized) and a WARN line that
+/// with (`PARTIAL_MATERIALIZATION`, the graph leaves memory) and a WARN line that
 /// names the graph.
 fn paging_failed(graph: &str, detail: &str) -> String {
     degrade_readiness(

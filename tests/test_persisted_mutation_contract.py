@@ -465,6 +465,54 @@ def test_internal_graph_commit_lock_is_fail_closed() -> None:
         module.check_mutation_inventory(sources)
 
 
+_ONE_LANE = "let _graph_guard = lock_graph(request.graph).await;"
+_ALL_LANES = (
+    "let _lanes = lock_graphs(requests.iter().map(|request| request.graph)).await;"
+)
+_OPEN = "let (input, record) = open_internal_commit(request).await?;"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (f"{_ONE_LANE}\n    {_OPEN}", _OPEN),
+        (f"{_ONE_LANE}\n    {_OPEN}", f"{_OPEN}\n    {_ONE_LANE}"),
+        (f"{_ONE_LANE}\n    {_OPEN}", f"// {_ONE_LANE}\n    {_OPEN}"),
+        (
+            f"{_ONE_LANE}\n    {_OPEN}",
+            f"let _ = lock_graph(request.graph).await;\n    {_OPEN}",
+        ),
+        (
+            f"{_ONE_LANE}\n    {_OPEN}",
+            f"{_ONE_LANE}\n    p.read_mutation_batch(a, b).await?;\n    {_OPEN}",
+        ),
+        (_ALL_LANES, ""),
+        (_ALL_LANES, "let _lanes = lock_graph(requests[0].graph).await;"),
+        (
+            "async fn open_internal_commit(",
+            f"async fn third(request: R) {{ {_OPEN} }}\nasync fn open_internal_commit(",
+        ),
+    ],
+    ids=[
+        "one-without-lock",
+        "one-locks-after",
+        "one-lock-in-comment",
+        "one-lock-dropped-at-once",
+        "one-reads-itself",
+        "several-without-lock",
+        "several-lock-one",
+        "third-caller-without-lock",
+    ],
+)
+def test_every_opener_of_an_internal_commit_holds_its_lanes(old: str, new: str) -> None:
+    module = _gate_module()
+    source = module.mutation_inventory_sources()["mutation_batch"]
+    module._check_internal_graph_commit_lock(source)
+    assert source.count(old) == 1
+    with pytest.raises(SystemExit, match="internal graph commit"):
+        module._check_internal_graph_commit_lock(source.replace(old, new))
+
+
 def test_internal_graph_commit_carries_state_msgpack_to_authority() -> None:
     module = _gate_module()
     sources = module.mutation_inventory_sources()
