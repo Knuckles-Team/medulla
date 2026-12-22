@@ -45,8 +45,8 @@ use std::sync::{Arc, RwLock};
 #[cfg(all(any(test, feature = "test-support"), feature = "server"))]
 use std::sync::{Barrier, OnceLock};
 
-#[cfg(feature = "raft")]
 use medulla_mutation_types::governance_record::RecordWrites;
+#[cfg(feature = "raft")]
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::COMPILED_BATCH_INCARNATION;
 use medulla_mutation_types::{
