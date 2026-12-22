@@ -70,6 +70,7 @@ use serde_json::Value;
 mod ann_durable;
 mod ann_source;
 mod authority;
+mod column_blocks;
 mod deferred_fk;
 #[cfg(any(test, feature = "dev-scope-grant"))]
 pub mod dev_scope_grant;
@@ -89,6 +90,7 @@ use ann_durable::{drop_ann_index_in, drop_ann_indexes_for_column_in, put_ann_ind
 pub use ann_durable::{GenerationWrite, StoredGeneration};
 pub use ann_source::{AnnChangedRows, AnnRowReader, AnnSourceRows, ScanExtent};
 use authority::{sql_scope_identity, SqlAuthority, SqlMutation};
+pub use column_blocks::BuildBatch;
 pub use occ::{retry_on_conflict, OccLog, TXN_CONFLICT, TXN_RETRY_EXHAUSTED, TXN_SNAPSHOT_EXPIRED};
 pub use row_log::{CopiedRow, CopiedRows};
 pub use trigger::{
@@ -341,6 +343,8 @@ pub struct TableStore {
     occ: Arc<occ::OccLog>,
     /// The rows recent commits wrote, by source epoch (R008.2), shared by every clone.
     row_log: Arc<row_log::RowLog>,
+    /// The Arrow blocks full reads built (R008.2), shared by every clone.
+    column_blocks: Arc<column_blocks::ColumnBlocks>,
     /// Where the row changes of each durable commit go (R015.1); set once by
     /// the server, shared by every clone.
     row_sink: Arc<std::sync::OnceLock<Arc<dyn RowChangeSink>>>,
@@ -462,6 +466,7 @@ impl TableStore {
             sequence_blocks: Arc::default(),
             occ: Arc::default(),
             row_log: Arc::default(),
+            column_blocks: Arc::default(),
             row_sink: Arc::default(),
             deferred_fk: Arc::default(),
             column_usage: Arc::default(),
@@ -5434,10 +5439,11 @@ fn finalize_insert_on_conflict(
     index_changes: &[IndexChange],
     affected: &[Vec<Cell>],
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, old, new) in index_changes {
-        maintain_secondary_row_in(
+        maintain_indexed_row_in(
             wtx,
-            tenant_scope,
+            &indexes,
             table,
             schema,
             *rowid,
@@ -5585,10 +5591,11 @@ fn finish_update_pass_in(
     schema: &TableSchema,
     changed: &[(u64, Vec<Cell>, Vec<Cell>)],
 ) -> Result<(), String> {
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, old_cells, new_cells) in changed {
-        maintain_secondary_row_in(
+        maintain_indexed_row_in(
             wtx,
-            tenant_scope,
+            &indexes,
             table,
             schema,
             *rowid,
@@ -5730,8 +5737,9 @@ fn delete_in_at(
         removed.push(cells.clone());
     }
     drop(rows_t);
+    let indexes = TableIndexes::read_in(wtx, tenant_scope, table)?;
     for (rowid, cells) in &victims {
-        maintain_secondary_row_in(wtx, tenant_scope, table, &schema, *rowid, Some(cells), None)?;
+        maintain_indexed_row_in(wtx, &indexes, table, &schema, *rowid, Some(cells), None)?;
     }
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — the parent-side referential action for every OTHER
     // table whose FK references a column of a row this DELETE removed.

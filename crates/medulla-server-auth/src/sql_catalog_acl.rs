@@ -2420,10 +2420,12 @@ fn copy_projection_file(
     tenant: &TableStore,
 ) -> Result<ProjectionFile, String> {
     let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
-    Ok(ProjectionFile::new(
+    let copy = ProjectionFile::new(
         store.with_column_usage(std::sync::Arc::clone(tenant.column_usage())),
         path,
-    ))
+    );
+    copy.store().adopt_column_blocks(base.store())?;
+    Ok(copy)
 }
 
 /// The base projection layered with this request's own parts: the one table a maintained-ANN

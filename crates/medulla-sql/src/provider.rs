@@ -785,15 +785,20 @@ impl UserTableProvider {
         Ok(None)
     }
 
-    /// The full, unfiltered table — [`TableStore::scan`]'s existing O(n) walk,
-    /// memoized so a provider shared across repeat calls (`SqlContextCache`'s
-    /// reused `BuiltCtx`) doesn't re-pay it per query.
+    /// The full, unfiltered table — the store's Arrow blocks
+    /// ([`TableStore::column_blocks`]) in one batch, memoized so a provider shared across
+    /// repeat calls (`SqlContextCache`'s reused `BuiltCtx`) doesn't re-pay it per query.
     fn full_batch(&self) -> Result<RecordBatch, String> {
         if let Some(b) = self.full.read().unwrap().as_ref() {
             return Ok(b.clone());
         }
-        let rows = self.store.scan(&self.schema.name)?;
-        let (_, batch) = materialize(&self.schema, &rows)?;
+        let build = |rows: &[Vec<Cell>]| materialize(&self.schema, rows).map(|(_, batch)| batch);
+        let batch = match self.store.column_blocks(&self.schema, &build)? {
+            Some(blocks) => arrow::compute::concat_batches(&self.arrow_schema, &blocks)
+                .map_err(|e| format!("user table batch: {e}"))?,
+            // The table changed shape after this provider read its schema.
+            None => build(&self.store.scan(&self.schema.name)?)?,
+        };
         *self.full.write().unwrap() = Some(batch.clone());
         Ok(batch)
     }
