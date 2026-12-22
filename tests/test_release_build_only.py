@@ -51,9 +51,9 @@ def test_the_tag_workflow_uploads_nothing_and_freezes_one_candidate_set() -> Non
     ):
         assert names.index(gate) < upload, gate
     freeze = "\n".join(step.get("run", "") for step in steps)
-    assert "publication.py preflight" in freeze and "sha256sum" in freeze
-    # The digests of the images are frozen with the files.
-    assert "sha256sum -- *.whl *.tar.gz publication.json candidate.json" in freeze
+    assert "publication.py preflight" in freeze
+    # The digests of all files and images and their start proofs are frozen here.
+    assert "scripts/release_candidate_set.py dist" in freeze
     uploaded = steps[upload]["with"]["path"]
     for member in (
         "dist/*.whl",

@@ -144,7 +144,7 @@ def test_image_is_built_from_the_medulla_wheel_and_published_as_one_manifest() -
     assert "/wheels/medulla-*.whl" in dockerfile
     assert '"medulla==${EGS_VERSION}"' in dockerfile
     assert "*/site-packages/medulla/_bin/medulla-server" in dockerfile
-    assert '"${server}" --version' in dockerfile
+    assert "medulla-server --version;" in dockerfile
     assert "EGS_VERSION must be numeric" in dockerfile
     assert 'ENTRYPOINT ["medulla-server"]' in dockerfile
     assert "EXPOSE 9100 9101" in dockerfile

@@ -15,7 +15,8 @@ name: Release
 #         -> build-sdist         -> the source distribution artifact
 #   build + build-x86 + build-sdist -> verify-release-set fails the release when
 #           any expected platform wheel or the sdist is absent from the artifacts
-#   build + build-x86 -> server-image -> per-arch image from the Linux wheels, one multi-arch manifest
+#   build + build-x86 -> server-image -> per-arch image from the Linux wheels, one multi-arch
+#           candidate tag; a dispatch builds and starts both images and pushes nothing
 #   every builder -> candidate-set (the set is complete; one manifest of names
 #           and sha256; the `candidate-set` artifact is what candidate intake takes)
 #
@@ -444,7 +445,15 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          START_PROOF: ${{ runner.temp }}/start-proof/wheel-${{ matrix.name }}.json
         run: bash scripts/release_wheel_smoke.sh
+
+      - name: Upload the start proof of the wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: start-proof-wheel-${{ matrix.name }}
+          path: ${{ runner.temp }}/start-proof/*.json
+          if-no-files-found: error
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -525,10 +534,13 @@ jobs:
   server-image:
     name: server image linux-${{ matrix.arch }}
     # The complete set comes first: no image leaves a run that lacks a wheel.
+    # A manual dispatch builds and tests both images too, and pushes nothing
+    # (MEDULLA-CONTRACT-R053.14).
     needs: [guard, build, build-x86, verify-release-set]
     if: >-
       github.repository == 'Knuckles-Team/medulla'
-      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && (github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     permissions:
@@ -549,14 +561,16 @@ jobs:
           path: docker/wheels
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        if: github.event_name == 'push'
         with:
           registry: ${{ secrets.DOCKER_REGISTRY }}
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Build and push the image by digest
+      - name: Build the image twice and push it by digest on a tag
         id: push
         env:
-          IMAGE: ${{ secrets.DOCKER_USERNAME }}/medulla-server
+          IMAGE: ${{ github.event_name == 'push' && format('{0}/medulla-server', secrets.DOCKER_USERNAME) || 'localhost/medulla-server' }}
+          PUSH: ${{ github.event_name == 'push' }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
@@ -569,7 +583,7 @@ jobs:
             --platform "$PLATFORM" --build-arg "EGS_VERSION=${version}" \
             --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
             --metadata-file "$RUNNER_TEMP/meta.json" \
-            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true" .
+            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=${PUSH},rewrite-timestamp=true" .
           # Reproduction build from empty cache; computed by digest, never pushed.
           docker buildx build --provenance=false --no-cache --file docker/Dockerfile --target runtime \
             --platform "$PLATFORM" --build-arg "EGS_VERSION=${version}" \
@@ -581,7 +595,49 @@ jobs:
             python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['containerimage.digest'])" \
               "$RUNNER_TEMP/meta${pass}.json" > "$RUNNER_TEMP/digests${pass}/${{ matrix.arch }}"
           done
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          # A tag tests the pushed digest. A dispatch pushed nothing, so it loads the same build from the cache.
+          if [ "$PUSH" = true ]; then
+            tested="${IMAGE}@$(cat "$RUNNER_TEMP/digests/${{ matrix.arch }}")"
+          else
+            tested="${IMAGE}:trial"
+            docker buildx build --provenance=false --file docker/Dockerfile --target runtime \
+              --platform "$PLATFORM" --build-arg "EGS_VERSION=${version}" \
+              --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" --load --tag "$tested" .
+          fi
+          {
+            echo "version=${version}"
+            echo "tested=${tested}"
+          } >> "$GITHUB_OUTPUT"
+      # The image starts as it declares itself, writes, stops, starts again and
+      # reads (MEDULLA-CONTRACT-R066.3.3). Only then does its digest leave the job.
+      - name: Start the image, write, restart, read
+        env:
+          TESTED: ${{ steps.push.outputs.tested }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          PUSHED: ${{ github.event_name == 'push' }}
+          PROOFS: ${{ runner.temp }}/start-proof
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/roundtrip"
+          "$RUNNER_TEMP/roundtrip/bin/python" -m pip install --quiet docker/wheels/medulla-*.whl
+          roundtrip() { "$RUNNER_TEMP/roundtrip/bin/python" -I scripts/release_server_roundtrip.py "$@"; }
+          roundtrip --image "$TESTED"
+          # The image of a dispatch has no pushed digest, so it gets no proof.
+          proof=()
+          [ "$PUSHED" != true ] || proof=(--proof "$PROOFS/image-$ARCH.json" --subject "$PLATFORM")
+          roundtrip --image "$TESTED" --hard-kill "${proof[@]}"
+          # The x86_64 wheel comes from a reusable job without a proof; the other wheels bring theirs.
+          if [ "$ARCH" = x86_64 ]; then
+            roundtrip --hard-kill --proof "$PROOFS/wheel-linux-x86_64.json" --subject "$(ls docker/wheels/medulla-*.whl)"
+          fi
+      - name: Upload the start proofs
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: start-proof-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/start-proof/*.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-digest-${{ matrix.arch }}
@@ -643,6 +699,7 @@ jobs:
   server-manifest:
     name: server image manifest
     needs: [server-image, release-fixed-point]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -759,6 +816,11 @@ jobs:
         with:
           name: server-images
           path: image-digests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: start-proof-*
+          merge-multiple: true
+          path: start-proofs
       # The supported install targets: a release missing one fails loudly.
       - name: Require the wheel of every platform
         shell: bash
@@ -809,20 +871,7 @@ jobs:
             --directory dist --package medulla --version "${GITHUB_REF_NAME#v}" \
             --manifest "$RUNNER_TEMP/publication.json"
           cp "$RUNNER_TEMP/publication.json" dist/publication.json
-          # The shape that `pipelines-hook release-publish` reads (PIPE-RELEASE-R029.7).
-          python3 - image-digests/images.json > dist/candidate.json <<'PY'
-          import json, os, sys
-          tag = os.environ["GITHUB_REF_NAME"]
-          candidate = {
-              "commit": os.environ["SOURCE_COMMIT"],
-              "version": tag.removeprefix("v"),
-              "latest": True,
-              "images": json.load(open(sys.argv[1], encoding="utf-8")),
-              "github_release": {"repository": os.environ["GITHUB_REPOSITORY"], "tag": tag},
-          }
-          print(json.dumps(candidate, indent=2))
-          PY
-          (cd dist && sha256sum -- *.whl *.tar.gz publication.json candidate.json > SHA256SUMS)
+          python -I scripts/release_candidate_set.py dist image-digests/images.json start-proofs
       - name: Upload the candidate set
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -59,7 +59,13 @@ class ReleasePublication(unittest.TestCase):
         self.assertNotIn("verify-pypi", jobs)
         self.assertEqual(
             jobs["candidate-set"]["needs"],
-            ["build", "build-x86", "build-sdist", "release-fixed-point"],
+            [
+                "build",
+                "build-x86",
+                "build-sdist",
+                "release-fixed-point",
+                "server-manifest",
+            ],
         )
 
     def test_source_archive_is_validated_before_upload(self):
@@ -171,7 +177,7 @@ class ReleasePublication(unittest.TestCase):
             "manylinux_2_28_aarch64",
             "win_amd64",
             "publication.py preflight",
-            "sha256sum",
+            "scripts/release_candidate_set.py dist",
             "--require-engine-kernel",
             "xtask verify-release-tag",
         ):
