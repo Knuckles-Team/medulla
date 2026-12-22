@@ -6,7 +6,8 @@
 //! verified caller could read, and the row difference it leaves there is judged by the row rule
 //! of a direct node write ([`RowWriter`]) before it is applied to the complete image.
 
-use std::collections::{HashMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -48,6 +49,17 @@ const HELD_KEYS: [&str; 6] = [
     NODE_TENANT_PROPERTY,
 ];
 
+/// The rows of the engine itself a write may touch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineRows {
+    /// None: every row is judged.
+    Nothing,
+    /// The records the method keeps, which name no owner, no marking and no other tenant.
+    Records,
+    /// The row that counts the memory a tenant uses.
+    UsageCounter,
+}
+
 /// The verified writer of node rows, and the rule every row it writes is judged by
 /// (MEDULLA-IDENTITY-R760.4, R760.5, R760.6).
 #[derive(Clone, Copy)]
@@ -69,9 +81,20 @@ impl RowWriter<'_> {
     /// Refuse a node write that forges authority or changes a node the writer cannot see. A
     /// hidden node answers exactly as an absent one.
     pub fn refuse(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
+        self.refuse_as(core, method, EngineRows::Nothing)
+    }
+
+    /// [`refuse`](Self::refuse) for a method that keeps `kept`.
+    pub fn refuse_as(
+        &self,
+        core: &GraphCore,
+        method: &Method,
+        kept: EngineRows,
+    ) -> Result<(), String> {
         if self.privileged() {
             return Ok(());
         }
+        refuse_engine_ids(method, kept)?;
         self.refuse_unprivileged(core, method)
     }
 
@@ -82,10 +105,6 @@ impl RowWriter<'_> {
             return Err(absent(id));
         }
         for (node_id, fields) in written_nodes(method)? {
-            // The engine alone writes its violation log.
-            if crate::violation_rows::is_record(&node_id) {
-                return Err(absent(&node_id));
-            }
             let Some(stored) = core.get_node_properties(&node_id) else {
                 continue;
             };
@@ -119,7 +138,8 @@ impl RowWriter<'_> {
         }
         match method.rows()? {
             RowsOf::Known(rows) => {
-                if let Some(id) = rows.embeddings.iter().find(|id| self.hides(core, id)) {
+                let reader = RowReader::new(self, core);
+                if let Some(id) = rows.embeddings.iter().find(|id| reader.hides(id)) {
                     return Err(absent(id));
                 }
             }
@@ -171,17 +191,16 @@ impl RowWriter<'_> {
                 id
             }
         })?;
+        let reader = RowReader::new(self, core);
         let method = replace_rows(method, |id| {
-            if self.hides(core, &id) {
+            if reader.hides(&id) {
                 missing_id(core, &id)
             } else {
                 id
             }
         });
-        // The messages of a queue may stand without an owner; a row of someone is no message.
-        Ok(replace_message(method, |id| {
-            let owned = |row: Vec<u8>| names_an_owner(&row);
-            if core.get_node_properties(&id).is_some_and(owned) && self.hides(core, &id) {
+        Ok(replace_message(method, |queue, id| {
+            if core.has_node(&id) && !reader.admits_message(queue, &id) {
                 missing_id(core, &id)
             } else {
                 id
@@ -196,8 +215,9 @@ impl RowWriter<'_> {
             return Vec::new();
         }
         let mut hidden = Vec::new();
+        let reader = RowReader::new(self, core);
         for id in core.pending_rows(label) {
-            if self.hides(core, &id) {
+            if reader.hides(&id) {
                 hidden.push(id);
             } else if first {
                 break;
@@ -207,18 +227,20 @@ impl RowWriter<'_> {
     }
 
     /// Refuse the row difference `operations` of a write when it changes or removes a row of
-    /// `stored` the writer cannot read. `engine_records` admits the rows without an owner: they
-    /// are the records the method keeps. This is the second judgement of a staged write; it holds
-    /// for every method, whatever its rows are stated to be.
+    /// `stored` the writer cannot read. `kept` admits the rows of the engine the method keeps.
+    /// This is the second judgement of a staged write; it holds for every method, whatever its
+    /// rows are stated to be.
     pub fn refuse_changed_rows(
         &self,
         stored: &GraphCore,
         operations: &[Method],
-        engine_records: bool,
+        kept: EngineRows,
     ) -> Result<(), String> {
         if self.privileged() {
             return Ok(());
         }
+        refuse_log_changes(stored, operations)?;
+        let reader = RowReader::new(self, stored);
         for operation in operations {
             let (id, written) = match operation {
                 Method::AddNode {
@@ -230,13 +252,30 @@ impl RowWriter<'_> {
                 }
                 _ => continue,
             };
-            // The engine alone writes its violation log and its usage counters.
-            if is_record(id) || id.starts_with(USAGE_COUNTER_PREFIX) {
+            // Judged above, as one change of the log.
+            if is_record(id) {
                 continue;
             }
             let before = stored.get_node_properties(id);
-            // The engine creates its records, and changes the ones that name no owner.
-            if engine_records && !before.as_deref().is_some_and(names_an_owner) {
+            if let Some(tenant) = id.strip_prefix(USAGE_COUNTER_PREFIX) {
+                let counted = moves_memory_of(tenant, operations)
+                    && match (&before, written) {
+                        _ if kept == EngineRows::UsageCounter => written.is_some(),
+                        (Some(before), Some(written)) => {
+                            changed_fields(before, written) == ["bytes"]
+                        }
+                        _ => false,
+                    };
+                if !counted {
+                    return Err(absent(id));
+                }
+                continue;
+            }
+            if kept == EngineRows::Records
+                && before
+                    .as_deref()
+                    .is_none_or(|row| reader.is_of_the_engine(row))
+            {
                 continue;
             }
             if before.is_some_and(|before| !self.changes(stored, id, &before, written)) {
@@ -287,11 +326,6 @@ impl RowWriter<'_> {
         Ok(())
     }
 
-    /// Whether the graph holds a row `id` the writer cannot read.
-    fn hides(&self, core: &GraphCore, id: &str) -> bool {
-        core.has_node(id) && !self.reads(core, id)
-    }
-
     /// The same for an operation of a change envelope, whose commit refuses a missing end of a
     /// new edge itself. `ends` keeps the replaced ids, so the refusal names what the caller sent.
     pub fn with_readable_envelope_ends(
@@ -303,8 +337,9 @@ impl RowWriter<'_> {
         if self.privileged() {
             return Ok(method);
         }
+        let reader = RowReader::new(self, core);
         replace_ends(method, |id| {
-            if core.has_node(&id) && !self.reads(core, &id) {
+            if reader.hides(&id) {
                 let missing = missing_id(core, &id);
                 ends.0.insert(missing.clone(), id);
                 missing
@@ -317,7 +352,8 @@ impl RowWriter<'_> {
     /// The ends of the edges `method` writes that the graph holds and the writer cannot read. A
     /// write that refuses a missing end is refused here with the same answer.
     fn edge_ends(&self, core: &GraphCore, method: &Method) -> Result<Vec<String>, String> {
-        let unseen = |id: &str| core.has_node(id) && !self.reads(core, id);
+        let reader = RowReader::new(self, core);
+        let unseen = |id: &str| reader.hides(id);
         let of = |ends: [&String; 2]| {
             ends.into_iter()
                 .filter(|id| unseen(id))
@@ -380,34 +416,170 @@ impl RowWriter<'_> {
         }
     }
 
-    /// Whether the writer may read the stored row `id`.
-    fn reads(&self, core: &GraphCore, id: &str) -> bool {
-        let stored = core.get_node_properties(id).unwrap_or_default();
-        self.isolation
-            .writer_sees_row(self.agent, id, &stored, WriteShape::Fields(&[]), || {
-                assignment_rows(core)
-            })
-            && self.tenant_admits(core, &stored)
-    }
-
     /// A row stamped with another tenant is hidden unless the caller's tenant tree reaches it.
     fn tenant_admits(&self, core: &GraphCore, stored: &[u8]) -> bool {
-        let stamp = medulla_types::msgpack::decode_property_value(stored)
-            .ok()
-            .and_then(|row| {
-                row.get(NODE_TENANT_PROPERTY)
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            });
-        let Some(stamp) = stamp else {
+        RowReader::new(self, core).tenant_admits(stored)
+    }
+}
+
+/// The read rule of one writer over one graph. What the rule takes from the whole graph, the
+/// stewardships of the writer and the reach of its tenant, is read once and only when a row
+/// asks for it.
+struct RowReader<'a> {
+    writer: &'a RowWriter<'a>,
+    core: &'a GraphCore,
+    stewarded: OnceCell<BTreeSet<String>>,
+    reach: OnceCell<BTreeSet<String>>,
+}
+
+impl<'a> RowReader<'a> {
+    fn new(writer: &'a RowWriter<'a>, core: &'a GraphCore) -> Self {
+        Self {
+            writer,
+            core,
+            stewarded: OnceCell::new(),
+            reach: OnceCell::new(),
+        }
+    }
+
+    /// Whether the graph holds a row `id` the writer cannot read.
+    fn hides(&self, id: &str) -> bool {
+        self.core.has_node(id) && !self.reads(id)
+    }
+
+    /// Whether the writer may read the stored row `id`.
+    fn reads(&self, id: &str) -> bool {
+        let stored = self.core.get_node_properties(id).unwrap_or_default();
+        let ordinary = self.writer.isolation.writer_sees_row(
+            self.writer.agent,
+            id,
+            &stored,
+            WriteShape::Fields(&[]),
+            Vec::<Vec<u8>>::new,
+        );
+        (ordinary || self.stewards(id)) && self.tenant_admits(&stored)
+    }
+
+    fn stewards(&self, id: &str) -> bool {
+        self.stewarded
+            .get_or_init(|| {
+                let rows = assignment_rows(self.core);
+                stewarded_assets(self.writer.agent, rows.iter().map(Vec::as_slice))
+            })
+            .contains(id)
+    }
+
+    fn tenant_admits(&self, stored: &[u8]) -> bool {
+        let row = decode(stored).unwrap_or_default();
+        let Some(stamp) = row.get(NODE_TENANT_PROPERTY).and_then(Value::as_str) else {
             return true;
         };
-        if medulla_types::tenant_identity::same_tenant(&stamp, self.tenant) {
+        let tenant = self.writer.tenant;
+        if medulla_types::tenant_identity::same_tenant(stamp, tenant) {
             return true;
         }
-        let reach = crate::read_scope::tenant_reach(&core.analysis_snapshot(), self.tenant);
-        crate::read_scope::tenant_admits(&stamp, self.tenant, &reach)
+        let reach = self.reach.get_or_init(|| {
+            crate::read_scope::tenant_reach(&self.core.analysis_snapshot(), tenant)
+        });
+        crate::read_scope::tenant_admits(stamp, tenant, reach)
     }
+
+    /// Whether the stored row is a record the engine keeps for the graph: it says neither whose
+    /// it is nor who may read it, and it is of no other tenant.
+    fn is_of_the_engine(&self, stored: &[u8]) -> bool {
+        !names_an_owner(stored)
+            && decode(stored).is_some_and(|row| !row.contains_key(crate::read_scope::MARKINGS_KEY))
+            && self.tenant_admits(stored)
+    }
+
+    /// Whether `id` is a message of `queue` the writer may settle. A queue keeps its messages
+    /// without an owner; a message of somebody is judged by the read rule.
+    fn admits_message(&self, queue: &str, id: &str) -> bool {
+        let stored = self.core.get_node_properties(id).unwrap_or_default();
+        let of_the_queue = decode(&stored).is_some_and(|row| {
+            row.get("type").and_then(Value::as_str)
+                == Some(medulla_graph_core::broker_keys::queue_msg_label(queue).as_str())
+        });
+        of_the_queue && (self.is_of_the_engine(&stored) || self.reads(id))
+    }
+}
+
+/// Refuse a write that names a row only the engine writes: a record of the violation log, or the
+/// usage counter of a tenant. The refusal is that of a missing row, stored or not.
+fn refuse_engine_ids(method: &Method, kept: EngineRows) -> Result<(), String> {
+    let mut named: Vec<String> = written_nodes(method)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    if let RowsOf::Known(rows) = method.rows()? {
+        named.extend(rows.creates);
+    }
+    match method {
+        Method::StartTrajectory { props_msgpack }
+        | Method::CreateSummaryNode { props_msgpack, .. }
+        | Method::Consolidate {
+            semantic_props_msgpack: props_msgpack,
+            ..
+        } => {
+            let id = decode(props_msgpack).and_then(|mut row| row.remove("id"));
+            named.extend(id.as_ref().and_then(Value::as_str).map(str::to_owned));
+        }
+        Method::Batch { operations } => {
+            for operation in operations {
+                refuse_engine_ids(&Method::from(operation), kept)?;
+            }
+        }
+        _ => {}
+    }
+    let engine_row = |id: &&String| {
+        is_record(id) || (kept != EngineRows::UsageCounter && id.starts_with(USAGE_COUNTER_PREFIX))
+    };
+    match named.iter().find(engine_row) {
+        Some(id) => Err(absent(id)),
+        None => Ok(()),
+    }
+}
+
+/// Refuse a change of the violation log that is not the one the engine makes: new records under
+/// the next numbers, and the oldest ones gone beyond the bound of the log.
+fn refuse_log_changes(stored: &GraphCore, operations: &[Method]) -> Result<(), String> {
+    let (mut added, mut dropped) = (BTreeSet::new(), BTreeSet::new());
+    for operation in operations {
+        match operation {
+            Method::AddNode { node_id, .. } if is_record(node_id) => added.insert(node_id.as_str()),
+            Method::RemoveNode { node_id } if is_record(node_id) => {
+                dropped.insert(node_id.as_str())
+            }
+            _ => continue,
+        };
+    }
+    let Some(first) = added.first().or(dropped.first()) else {
+        return Ok(());
+    };
+    let expected = ViolationLog::append(&[stored], vec![Vec::new(); added.len()]);
+    let ids = expected.added.iter().map(|(id, _)| id.as_str());
+    if ids.eq(added.iter().copied())
+        && expected
+            .dropped
+            .iter()
+            .map(String::as_str)
+            .eq(dropped.iter().copied())
+    {
+        Ok(())
+    } else {
+        Err(absent(first))
+    }
+}
+
+/// Whether `operations` write or remove a memory row of `tenant`.
+fn moves_memory_of(tenant: &str, operations: &[Method]) -> bool {
+    operations.iter().any(|operation| match operation {
+        Method::AddNode { node_id, .. } | Method::RemoveNode { node_id } => node_id
+            .strip_prefix("memory:")
+            .and_then(|rest| rest.strip_prefix(tenant))
+            .is_some_and(|rest| rest.starts_with(':')),
+        _ => false,
+    })
 }
 
 /// Refuse a new edge with an unseen end as one whose end is missing. `Ok(false)` leaves an end
@@ -561,17 +733,20 @@ fn replace_rows(mut method: Method, mut row: impl FnMut(String) -> String) -> Me
     method
 }
 
-/// `method` with `row` applied to the message it names by id.
-fn replace_message(
-    #[cfg_attr(not(feature = "broker"), allow(unused_mut))] mut method: Method,
-    row: impl FnOnce(String) -> String,
-) -> Method {
-    #[cfg(feature = "broker")]
-    if let Method::BrokerAck { node_id, .. } | Method::BrokerReject { node_id, .. } = &mut method {
-        *node_id = row(std::mem::take(node_id));
+/// `method` with `row` applied to the message it names by id, and the queue it names it in.
+#[cfg(feature = "broker")]
+fn replace_message(mut method: Method, row: impl FnOnce(&str, String) -> String) -> Method {
+    if let Method::BrokerAck { queue, node_id, .. } | Method::BrokerReject { queue, node_id, .. } =
+        &mut method
+    {
+        *node_id = row(queue, std::mem::take(node_id));
     }
-    #[cfg(not(feature = "broker"))]
-    let _ = row;
+    method
+}
+
+/// No method names a message without the broker.
+#[cfg(not(feature = "broker"))]
+fn replace_message(method: Method, _row: impl FnOnce(&str, String) -> String) -> Method {
     method
 }
 
@@ -1025,7 +1200,7 @@ impl RowJudge<'_> {
         if self.privileged {
             return Ok(());
         }
-        self.writer.refuse_unprivileged(self.image, method)
+        self.writer.refuse(self.image, method)
     }
 
     /// Whether the image holds a row under `id` that the statement did not see.
@@ -1099,7 +1274,7 @@ impl RowJudge<'_> {
                 node_id: id.to_string(),
                 properties_msgpack: blob.to_vec(),
             };
-            self.writer.refuse_unprivileged(&self.empty, &method)?;
+            self.writer.refuse(&self.empty, &method)?;
         }
         match self.image.get_node_properties(id) {
             Some(stored) => self.keep_keys(&stored, blob.to_vec()),
@@ -1452,8 +1627,8 @@ mod tests {
         };
         let refused = Err(absent("private"));
         for change in [put("private"), remove, embed.clone()] {
-            for engine_records in [false, true] {
-                let judged = bob.refuse_changed_rows(&core, &[change.clone()], engine_records);
+            for kept in [EngineRows::Nothing, EngineRows::Records] {
+                let judged = bob.refuse_changed_rows(&core, &[change.clone()], kept);
                 assert_eq!(judged, refused, "{change:?}");
             }
         }
@@ -1469,7 +1644,7 @@ mod tests {
         };
         let taken = shared(json!({"text": "taken"}));
         assert_eq!(
-            bob.refuse_changed_rows(&core, &[taken, put("new")], false),
+            bob.refuse_changed_rows(&core, &[taken, put("new")], EngineRows::Nothing),
             Ok(())
         );
         // To read a row gives no say in who else may: its owner alone removes it or its keys.
@@ -1482,20 +1657,22 @@ mod tests {
             put("shared"),
             removed,
         ] {
-            let judged = bob.refuse_changed_rows(&core, &[access], false);
+            let judged = bob.refuse_changed_rows(&core, &[access], EngineRows::Nothing);
             assert!(judged.unwrap_err().contains("only its owner"));
         }
         let planted = Method::AddNode {
             node_id: "planted".into(),
             properties_msgpack: blob(json!({"_owner_id": "alice"})),
         };
-        assert!(bob.refuse_changed_rows(&core, &[planted], false).is_err());
+        assert!(bob
+            .refuse_changed_rows(&core, &[planted], EngineRows::Nothing)
+            .is_err());
         // A record of the engine names no owner: only the method that keeps it may change it.
         assert!(bob
-            .refuse_changed_rows(&core, &[put("engine")], false)
+            .refuse_changed_rows(&core, &[put("engine")], EngineRows::Nothing)
             .is_err());
         assert_eq!(
-            bob.refuse_changed_rows(&core, &[put("engine")], true),
+            bob.refuse_changed_rows(&core, &[put("engine")], EngineRows::Records),
             Ok(())
         );
     }
@@ -1506,5 +1683,178 @@ mod tests {
         let bob = authority("bob");
         let refused = bob.row_writer().unwrap().refuse(&image(), &Method::Ping);
         assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn nobody_names_a_row_only_the_engine_writes() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        for id in ["memory-quota:t", "__icv_violation__:00000000000000000001"] {
+            let props = || blob(json!({"id": id, "bytes": 0}));
+            let named = [
+                Method::StartTrajectory {
+                    props_msgpack: props(),
+                },
+                Method::CreateSummaryNode {
+                    level: 1,
+                    child_ids: Vec::new(),
+                    props_msgpack: props(),
+                },
+                Method::AddNode {
+                    node_id: id.into(),
+                    properties_msgpack: props(),
+                },
+                Method::CreateNodeIfAbsent {
+                    node_id: id.into(),
+                    properties_msgpack: props(),
+                },
+            ];
+            // The same answer before the row exists and after.
+            for stored in [false, true] {
+                if stored {
+                    core.add_node(id.into(), blob(json!({"bytes": 5})));
+                }
+                for method in &named {
+                    assert_eq!(bob.refuse(&core, method), Err(absent(id)), "{method:?}");
+                }
+            }
+        }
+        let counter = &Method::AddNode {
+            node_id: "memory-quota:t".into(),
+            properties_msgpack: blob(json!({"bytes": 5})),
+        };
+        assert_eq!(
+            bob.refuse_as(&core, counter, EngineRows::UsageCounter),
+            Ok(())
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_usage_counter_changes_only_with_a_memory_row_of_its_tenant() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let put = |id: &str, value: Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(value),
+        };
+        let counter = |bytes: u64| put("memory-quota:t", json!({"bytes": bytes}));
+        let memory = |tenant: &str| put(&format!("memory:{tenant}:1"), json!({"text": "m"}));
+        let judge =
+            |changes: &[Method], kept| bob.refuse_changed_rows(&core, changes, kept).is_ok();
+        // Its first value comes from the write that counts, never from another one.
+        assert!(!judge(&[memory("t"), counter(1)], EngineRows::Nothing));
+        assert!(judge(&[memory("t"), counter(1)], EngineRows::UsageCounter));
+        core.add_node("memory-quota:t".into(), blob(json!({"bytes": 1})));
+        assert!(judge(&[memory("t"), counter(2)], EngineRows::Nothing));
+        let gone = Method::RemoveNode {
+            node_id: "memory-quota:t".into(),
+        };
+        for alone in [
+            vec![counter(0)],
+            vec![memory("other"), counter(0)],
+            vec![
+                memory("t"),
+                put("memory-quota:t", json!({"bytes": 2, "text": "x"})),
+            ],
+            vec![memory("t"), gone],
+        ] {
+            for kept in [EngineRows::Nothing, EngineRows::Records] {
+                assert!(!judge(&alone, kept), "{alone:?}");
+            }
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn the_violation_log_changes_only_as_the_engine_changes_it() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        ViolationLog::append(&[&*core], vec![blob(json!({"message": "one"}))]).apply(&core);
+        let id = |number: u64| format!("{}{number:020}", crate::violation_rows::ID_PREFIX);
+        let put = |number| Method::AddNode {
+            node_id: id(number),
+            properties_msgpack: blob(json!({"message": "x"})),
+        };
+        let gone = Method::RemoveNode { node_id: id(1) };
+        let judge = |changes: &[Method]| {
+            bob.refuse_changed_rows(&core, changes, EngineRows::Records)
+                .is_ok()
+        };
+        assert!(judge(&[put(2), put(3)]));
+        for forged in [
+            vec![put(1)],
+            vec![put(3)],
+            vec![gone.clone()],
+            vec![put(2), gone],
+        ] {
+            assert!(!judge(&forged), "{forged:?}");
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_method_keeps_only_the_records_that_say_nothing_about_who_may_read_them() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        for (id, stored, kept) in [
+            ("plain", json!({"next": 1}), true),
+            ("marked", json!({"next": 1, "_markings": ["pii"]}), false),
+            (
+                "foreign",
+                json!({"next": 1, NODE_TENANT_PROPERTY: "elsewhere"}),
+                false,
+            ),
+        ] {
+            core.add_node(id.into(), blob(stored.clone()));
+            let mut after = stored;
+            after["next"] = json!(2);
+            let change = Method::AddNode {
+                node_id: id.into(),
+                properties_msgpack: blob(after),
+            };
+            let judged = bob.refuse_changed_rows(&core, &[change], EngineRows::Records);
+            assert_eq!(judged.is_ok(), kept, "{id}: {judged:?}");
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[cfg(feature = "broker")]
+    #[test]
+    fn a_reject_reaches_only_a_message_of_its_queue() {
+        let core = image();
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let label = medulla_graph_core::broker_keys::queue_msg_label("jobs");
+        core.add_node(
+            "message".into(),
+            blob(json!({"type": label, "status": "claimed"})),
+        );
+        core.add_node(
+            "other".into(),
+            blob(json!({"type": "Job", "status": "claimed"})),
+        );
+        for (id, queue, reached) in [
+            ("message", "jobs", true),
+            ("message", "elsewhere", false),
+            ("other", "jobs", false),
+        ] {
+            let reject = Method::BrokerReject {
+                queue: queue.into(),
+                node_id: id.into(),
+                requeue: true,
+                now_ms: 1,
+            };
+            let Ok(Method::BrokerReject { node_id, .. }) = bob.with_readable_ends(&core, reject)
+            else {
+                panic!("a reject stays a reject");
+            };
+            assert_eq!(node_id == id, reached, "{queue}/{id}");
+        }
     }
 }
