@@ -171,9 +171,13 @@ in one commit, and the next start goes on with the stores that are left.
 
 Upgrade a large store as its own step, without a startup limit, so that nothing stops it:
 
-1. Take an online backup while the earlier release runs. If it refuses, do not stop that
-   release; its store would not open again.
-2. Stop the earlier release and wait until it has ended by itself. It closes the stores after
+1. Take an online backup while the earlier release runs. If it refuses, that
+   release can not open its store again after a stop. Then only the new release opens it, and
+   the copy of step 4 is a way back only together with the new release.
+2. Let running calls and jobs finish, and stop the clients. A call that the earlier release
+   applied can not be repeated on the new one: the answer is `IDEMPOTENCY_CONFLICT`, and nothing
+   is applied twice.
+3. Stop the earlier release and wait until it has ended by itself. It closes the stores after
    the stop signal, so give the stop enough time, for example a long termination grace period.
    After a clean stop the log ends with `Shutdown complete`, and beside every store file lies a
    file with the ending `.clean`. After a stop that was cut off, the marker of a store is
@@ -182,12 +186,13 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    `store-upgrade inspect` on the stopped original says for each store what the next start does:
    `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
    whole store`, or `not closed cleanly`. A copy never has a valid marker.
-3. Copy the data directory byte for byte to another disk. This copy is the way back.
-4. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
+4. Copy the data directory byte for byte to another disk. This copy is the way back.
+5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
    copy. Go on only with `result: ready`.
-5. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
+6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.
-6. Start the new release. It finds nothing to upgrade.
+7. Start the new release. It finds nothing to upgrade. While a graph is loading, a read of it
+   answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
 
 If you let the first start do the upgrade instead, give the startup limit of the deployment
 enough time for it. The data directory must not be under `/tmp`. Set
