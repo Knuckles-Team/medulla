@@ -123,7 +123,8 @@ async fn resolve_dataset_with(
     let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
     if u64::try_from(all.len()).unwrap_or(u64::MAX) > limit {
         return Err(format!(
-            "{}: the dataset names {} graphs and the limit is {limit}",
+            "{}: the dataset names {} graphs and sparql.dataset_max_graphs allows {limit}; name fewer \
+             graphs in one query",
             medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
             all.len()
         ));

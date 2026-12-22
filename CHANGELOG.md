@@ -21,10 +21,23 @@ and the store has every row. The next request opens it again.
   and the answer carries the detail `EVICTION_UNCONFIRMED`.
 - A request that names a second graph opens it first. While that graph is still being opened, the
   request is refused with `PARTIAL_MATERIALIZATION`; repeat it.
-- A SPARQL query over HTTP opens the graphs it names. `GRAPH ?g` without `FROM NAMED` still reads every
-  graph, up to `sparql.dataset_max_graphs` (default 16); above that it is refused with
-  `SPARQL_DATASET_LIMIT_EXCEEDED`. Name the graphs with `FROM NAMED` or raise the setting (up to 64).
+- A SPARQL query over HTTP opens the graphs it names, not every graph of the store. A query over every
+  graph has a limit; see the upgrade note below.
 - A merge into a branch whose landing policy the caller cannot read is refused.
+
+---
+
+## Upgrade note (3.3.6): a SPARQL query over many graphs
+
+One query reads at most `sparql.dataset_max_graphs` graphs, 64 by default. 3.3.5 had no
+limit, but a query over HTTP left out every graph that was not in memory, without saying so.
+
+- **What counts:** over HTTP, `GRAPH ?g` without `FROM NAMED` counts every graph of the server.
+- **Who is affected:** a query over HTTP with `GRAPH ?g` and no `FROM NAMED`, on a store with more than
+  64 graphs, and an HTTP query that names more than 64 graphs.
+- **What you see:** status 400 with `SPARQL_DATASET_LIMIT_EXCEEDED`, the number of graphs and the limit.
+- **What to do:** name the graphs the query needs with `FROM NAMED`. Split a query that needs more than
+  64 graphs. The setting can lower the limit, not raise it.
 
 ---
 
