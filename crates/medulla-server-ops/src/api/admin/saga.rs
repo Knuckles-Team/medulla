@@ -398,13 +398,17 @@ fn validate_sparql_recovery_outcome(
             .and_then(serde_json::Value::as_u64)
             == Some(0);
     // A plan whose graph moved before its commit settles as `base_stale`
-    // (MEDULLA-FEDERATED-QUERY-R749.1): it wrote nothing and replays as the refusal.
+    // (MEDULLA-FEDERATED-QUERY-R749.1) and replays as the refusal. The refusal names the graphs
+    // that keep a part of the update (MEDULLA-FEDERATED-QUERY-R749.3).
     let base_stale = body.len() == 2
         && body.get("outcome").and_then(serde_json::Value::as_str) == Some("base_stale")
         && body
             .get("message")
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|message| message.starts_with("SPARQL_UPDATE_BASE_STALE"));
+            .is_some_and(|message| {
+                message.starts_with("SPARQL_UPDATE_BASE_STALE")
+                    || message.starts_with("TRANSACTION_PARTIALLY_COMMITTED")
+            });
     (success || compensated || base_stale)
         .then_some(())
         .ok_or_else(|| "SPARQL recovery replay has an invalid typed JSON body".to_string())

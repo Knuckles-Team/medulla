@@ -390,6 +390,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // MEDULLA-FEDERATED-QUERY-R749.3: a refused update left a part in a graph that another
+            // writer has changed since.
+            "TRANSACTION_PARTIALLY_COMMITTED",
             // MEDULLA-FEDERATED-QUERY-R740.5: the delete of a named graph that does not exist.
             "GRAPH_NOT_FOUND",
             // MEDULLA-FEDERATED-QUERY-R749.1: an update of a graph its caller may not write.
