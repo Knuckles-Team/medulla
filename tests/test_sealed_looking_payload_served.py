@@ -36,6 +36,11 @@ SCOPES = ["graph:read", "graph:write", "kg:read", "kg:write", "txn:control"]
 Write = Callable[[MedullaClient, str], Awaitable[Any]]
 
 
+def _second(name: str) -> str:
+    """The second graph of a transaction over `name`."""
+    return f"{name}-second"
+
+
 def _node() -> dict[str, Any]:
     return {"node_id": "new", "properties_msgpack": SEALED_LOOKING}
 
@@ -98,6 +103,17 @@ async def _transaction_node(client: MedullaClient, name: str) -> None:
 
 async def _transaction_edge(client: MedullaClient, name: str) -> None:
     await _transaction(client, name, transactions.send_txn_add_edge, _edge())
+
+
+async def _transaction_second_graph(client: MedullaClient, name: str) -> None:
+    """A good row in the first graph, the refused one in the second."""
+    txn = await client.txn.begin(graph=name)
+    good = {"node_id": "good", "properties_msgpack": msgpack.packb({"v": 1})}
+    for graph_name, row in ((name, good), (_second(name), _node())):
+        await transactions.send_txn_add_node(
+            client, {"txn_id": txn, "graph": graph_name, **row}, name
+        )
+    await client.txn.commit(txn, idempotency_key="w")
 
 
 async def _envelope(
@@ -172,6 +188,7 @@ async def _import_edge(client: MedullaClient, name: str) -> None:
     await _import(client, name, "edges")
 
 
+TWO_GRAPHS = "transaction-second-graph"
 WAYS: dict[str, Write] = {
     "add-node": _add_node,
     "create-node": _create_node,
@@ -181,6 +198,7 @@ WAYS: dict[str, Write] = {
     "bulk-edge": _bulk_edge,
     "transaction-node": _transaction_node,
     "transaction-edge": _transaction_edge,
+    TWO_GRAPHS: _transaction_second_graph,
     "envelope-node": _envelope_node,
     "envelope-edge": _envelope_edge,
     "reconcile-node": _reconcile_node,
@@ -230,9 +248,38 @@ def _names_after_load(socket: str, name: str) -> list[str]:
                 time.sleep(0.2)
 
 
+def _graphs_of(way: str, name: str) -> list[str]:
+    return [name, _second(name)] if way == TWO_GRAPHS else [name]
+
+
+def _prepare(socket: str, way: str, names: list[str]) -> None:
+    """Create the graphs of `way`, with two nodes each that its agent wrote."""
+    for name in names:
+        with _client(socket, "__commons__", request_context()) as commons:
+            commons.tenants.create(name)
+        register_commons_agents(
+            f"agent:{way}", socket_path=socket, auth_secret=SECRET, graph=name
+        )
+        agent = request_context(agent_id=f"agent:{way}", scopes=SCOPES)
+        with _client(socket, name, agent) as client:
+            client.nodes.add("a", {"v": 1})
+            client.nodes.add("b", {"v": 1})
+    if len(names) > 1:
+        # A registration replaces the roles of the agent, so the last names both.
+        with _client(socket, "__commons__", request_context()) as system:
+            system.consensus.register_identity(
+                f"agent:{way}",
+                "Agent",
+                [],
+                [f"graph-access:{name}" for name in names],
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+
+
 @pytest.fixture(scope="module")
-def outcomes(tmp_path_factory) -> dict[str, tuple[str, list[str]]]:
-    """Per way: the answer to the write, and the node ids after a restart."""
+def outcomes(tmp_path_factory) -> dict[str, tuple[str, list[list[str]]]]:
+    """Per way: the answer to the write, and its node ids after a restart."""
     root = tmp_path_factory.mktemp("sealed-looking")
     environment = {"MEDULLA_ENCRYPTION_KEY": ""}
     graphs = {way: f"{way}-{uuid.uuid4().hex[:8]}" for way in WAYS}
@@ -246,19 +293,17 @@ def outcomes(tmp_path_factory) -> dict[str, tuple[str, list[str]]]:
                 signer_key=TEST_SIGNER_KEY,
             )
         for way, name in graphs.items():
-            with _client(socket, "__commons__", request_context()) as commons:
-                commons.tenants.create(name)
-            register_commons_agents(
-                f"agent:{way}", socket_path=socket, auth_secret=SECRET, graph=name
-            )
-            agent = request_context(agent_id=f"agent:{way}", scopes=SCOPES)
-            with _client(socket, name, agent) as client:
-                client.nodes.add("a", {"v": 1})
-                client.nodes.add("b", {"v": 1})
+            _prepare(socket, way, _graphs_of(way, name))
             answers[way] = asyncio.run(_answer(socket, name, way))
     with spawn_one_engine(root, environment) as engine:
         return {
-            way: (answers[way], _names_after_load(engine.socket_path, name))
+            way: (
+                answers[way],
+                [
+                    _names_after_load(engine.socket_path, graph_name)
+                    for graph_name in _graphs_of(way, name)
+                ],
+            )
             for way, name in graphs.items()
         }
 
@@ -267,7 +312,7 @@ def outcomes(tmp_path_factory) -> dict[str, tuple[str, list[str]]]:
 @pytest.mark.parametrize("way", WAYS)
 def test_a_payload_that_looks_sealed_is_refused(outcomes, way: str) -> None:
     answer, names = outcomes[way]
-    assert names == ["a", "b"], (answer, names)
+    assert all(ids == ["a", "b"] for ids in names), (answer, names)
     assert answer != "accepted"
     if not way.startswith("bulk"):
         assert "INVALID_ARGUMENT" in answer, answer
