@@ -101,7 +101,7 @@ impl DowntimeBody for PlanEvolutionBody {
                 .into_iter()
                 .map(|tenant| {
                     let registry = catalog
-                        .registry_of_owner(&tenant, &current.isolation)
+                        .registry_of_plan_owner(&tenant, &current.isolation)
                         .map(|owned| owned.into_registry());
                     (tenant, registry)
                 })
