@@ -79,11 +79,24 @@ impl ReadThroughFactory for BackendReadThroughFactory {
 /// [`BackendReadThroughFactory`] above.
 pub struct BackendGraphMaterializer {
     backend: Arc<dyn PersistenceBackend>,
+    /// The graphs whose load failed and has not been complete since.
+    failed: parking_lot::Mutex<std::collections::BTreeSet<String>>,
 }
 
 impl BackendGraphMaterializer {
     pub fn new(backend: Arc<dyn PersistenceBackend>) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            failed: parking_lot::Mutex::default(),
+        }
+    }
+
+    fn remember_failure(&self, graph_name: &str) {
+        self.failed.lock().insert(graph_name.to_string());
+    }
+
+    fn forget_failure(&self, graph_name: &str) {
+        self.failed.lock().remove(graph_name);
     }
 }
 
@@ -91,8 +104,12 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
     fn materialize(&self, graph_name: &str) -> Option<medulla_core::registry::GraphMaterial> {
         let fname = sanitize(graph_name);
         match self.backend.read_graph_material_blocking(&fname) {
-            Ok(material) => material,
+            Ok(material) => {
+                self.forget_failure(graph_name);
+                material
+            }
             Err(e) => {
+                self.remember_failure(graph_name);
                 tracing::warn!(
                     "lazy-open materialize failed for graph '{}': {}",
                     graph_name,
@@ -101,6 +118,14 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
                 None
             }
         }
+    }
+
+    fn load_failed(&self, graph_name: &str) -> bool {
+        self.failed.lock().contains(graph_name)
+    }
+
+    fn forget_load(&self, graph_name: &str) {
+        self.forget_failure(graph_name);
     }
 
     /// Bounded-page override (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, L38 "paged adjacency") — routes to
@@ -120,8 +145,15 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
             .backend
             .read_graph_material_page_blocking(&fname, cursor, page_size)
         {
-            Ok(page) => page,
+            Ok(page) => {
+                // A page that is not the last one says nothing about the rows after it.
+                if page.as_ref().is_none_or(|page| page.next_cursor.is_none()) {
+                    self.forget_failure(graph_name);
+                }
+                page
+            }
             Err(e) => {
+                self.remember_failure(graph_name);
                 tracing::warn!(
                     "paged lazy-open materialize_page failed for graph '{}': {}",
                     graph_name,
@@ -159,6 +191,78 @@ pub mod tests {
         }
 
         fn shutdown(&self) {}
+    }
+
+    /// A backend whose graph material fails while `fails` is set, and is absent otherwise. A page
+    /// size of 1 answers a first page that is not the last one.
+    struct MaterialBackend {
+        fails: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl PersistenceBackend for MaterialBackend {
+        fn read_graph_material_blocking(
+            &self,
+            _graph_fname: &str,
+        ) -> Result<Option<medulla_core::registry::GraphMaterial>, String> {
+            if self.fails.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err("NODE_UNREADABLE: one row".to_owned());
+            }
+            Ok(None)
+        }
+
+        fn read_graph_material_page_blocking(
+            &self,
+            graph_fname: &str,
+            cursor: Option<medulla_core::registry::MaterializeCursor>,
+            page_size: usize,
+        ) -> Result<Option<medulla_core::registry::MaterialPage>, String> {
+            if page_size == 1 && cursor.is_none() {
+                return Ok(Some(medulla_core::registry::MaterialPage {
+                    next_cursor: Some(medulla_core::registry::MaterializeCursor::default()),
+                    ..Default::default()
+                }));
+            }
+            self.read_graph_material_blocking(graph_fname)
+                .map(|_| Some(medulla_core::registry::MaterialPage::default()))
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.14
+    #[test]
+    fn a_failed_load_is_told_from_an_absent_graph() {
+        use medulla_core::registry::GraphMaterializer;
+
+        let backend = Arc::new(MaterialBackend {
+            fails: std::sync::atomic::AtomicBool::new(true),
+        });
+        let materializer = BackendGraphMaterializer::new(backend.clone());
+        assert!(!materializer.load_failed("kept"));
+        assert!(materializer.materialize_page("kept", None, 10).is_none());
+        assert!(materializer.load_failed("kept"));
+        assert!(!materializer.load_failed("other"));
+
+        backend
+            .fails
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let next = Some(medulla_core::registry::MaterializeCursor::default());
+        assert!(materializer.materialize_page("kept", None, 1).is_some());
+        assert!(
+            materializer.load_failed("kept"),
+            "a first page says nothing about the rows after it"
+        );
+        assert!(materializer.materialize_page("kept", next, 1).is_some());
+        assert!(!materializer.load_failed("kept"));
+
+        backend
+            .fails
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(materializer.materialize("kept").is_none());
+        assert!(materializer.load_failed("kept"));
+        materializer.forget_load("kept");
+        assert!(!materializer.load_failed("kept"));
     }
 
     #[derive(Clone, Default)]

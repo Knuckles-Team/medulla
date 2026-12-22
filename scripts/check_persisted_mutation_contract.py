@@ -801,24 +801,71 @@ def _check_mutation_dispatch_order(sources: Mapping[str, str]) -> None:
     )
 
 
+_INTERNAL_COMMIT_LANE = re.compile(
+    r"\blet\s+(_[a-z]\w*)\s*=\s*(?:"
+    r"lock_graph\(request\.graph\)"
+    r"|lock_graphs\(requests\.iter\(\)\.map\(\|request\|\s*request\.graph\)\)"
+    r")\s*\.await\s*;"
+)
+_INTERNAL_COMMIT_CALLERS = {
+    "commit_internal_graph_methods_with_nonce_mode",
+    "commit_internal_graphs",
+}
+
+
 def _check_internal_graph_commit_lock(mutation_batch: str) -> None:
     """Keep internal graph commits in the same per-graph serialization lane.
 
     The internal commit family is a compiler-declared child of the mutation-batch
     facade. Its callers span jobs, query explanation, transactions, and program
-    promotion, so the lock belongs at this one shared seam. Checking the lock's
-    position relative to version discovery makes a split child fail closed when a
-    future extraction drops the guard or moves it below the first authoritative read.
+    promotion. The first authoritative read of a commit stands in
+    ``open_internal_commit``, which takes no lock itself. Every function that calls it
+    must hold the lane of each graph before the call and to its own end, so a caller
+    without the lock fails closed, also a new one.
     """
 
-    body = _function(mutation_batch, "commit_internal_graph_methods_with_nonce_mode")
-    lock_at = body.find("lock_graph(request.graph).await")
-    read_at = body.find("read_mutation_batch(")
+    opening = _rust_code_mask(_function(mutation_batch, "open_internal_commit"))
     require(
-        lock_at >= 0 and read_at >= 0 and lock_at < read_at,
-        "internal graph commits must acquire lock_graph(request.graph) before the "
-        "first authoritative read",
+        opening.count("read_mutation_batch(") == 1,
+        "open_internal_commit must hold the one first authoritative read of an "
+        "internal graph commit",
     )
+    mask = _rust_code_mask(mutation_batch)
+    callers = set()
+    names = set(re.findall(r"\bfn\s+([a-z_]\w*)", mask)) - {"open_internal_commit"}
+    for name in sorted(names):
+        for body in _function_bodies(mask, name):
+            call_at = body.find("open_internal_commit(")
+            if call_at < 0:
+                continue
+            callers.add(name)
+            lane = _INTERNAL_COMMIT_LANE.search(body, 0, call_at)
+            require(
+                lane is not None and f"drop({lane.group(1)})" not in body,
+                "internal graph commits must acquire lock_graph(request.graph), or "
+                "lock_graphs over all requests, before the first authoritative read: "
+                f"{name}",
+            )
+            require(
+                "read_mutation_batch(" not in body,
+                "the first authoritative read of an internal graph commit belongs in "
+                f"open_internal_commit: {name}",
+            )
+    require(
+        callers >= _INTERNAL_COMMIT_CALLERS,
+        "both internal graph commits must open through open_internal_commit",
+    )
+
+
+def _function_bodies(mask: str, name: str) -> list[str]:
+    """The body of every function called ``name`` in masked Rust code."""
+    bodies = []
+    for match in re.finditer(rf"\bfn\s+{re.escape(name)}\b", mask):
+        opened = re.compile(r"[{;]").search(mask, match.end())
+        if opened is not None and opened.group() == "{":
+            end = _balanced_span_from(mask, opened.start(), "{", "}")
+            bodies.append(mask[opened.start() + 1 : end])
+    return bodies
 
 
 def _check_internal_graph_state_payload(mutation_batch: str) -> None:
@@ -832,7 +879,14 @@ def _check_internal_graph_state_payload(mutation_batch: str) -> None:
 
     body = _rust_code_mask(_function(mutation_batch, "commit_prepared_internal_graph"))
     prepared_at = body.find("let PreparedInternalGraphCommit {")
-    input_at = body.find("} = input;", prepared_at)
+    # The destructure takes the function's own argument, whatever it is called.
+    argument = re.search(
+        r"\bfn\s+commit_prepared_internal_graph\s*\(\s*(\w+)\s*:",
+        _rust_code_mask(mutation_batch),
+    )
+    require(argument is not None, "missing commit_prepared_internal_graph argument")
+    assert argument is not None  # narrowed: require() above already enforces this
+    input_at = body.find(f"}} = {argument.group(1)};", prepared_at)
     commit_at = body.find("commit_mutation_batch_state(", input_at)
     require(
         prepared_at >= 0 and input_at >= 0 and commit_at >= 0,

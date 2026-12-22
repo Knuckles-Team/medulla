@@ -45,6 +45,9 @@ const SHARED_ENGINE_ERRORS: &[&str] = &[
 const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any graph read can meet a partly materialized graph (MEDULLA-OBSERVE-R001.1).
     "PARTIAL_MATERIALIZATION",
+    // Any graph operation can meet a graph whose stored rows could not be loaded
+    // (MEDULLA-DURABLE-KERNEL-R862.14).
+    "GRAPH_UNREADABLE",
     "AUTHENTICATION_REQUIRED",
     "BUSY",
     "CANCELLED",
