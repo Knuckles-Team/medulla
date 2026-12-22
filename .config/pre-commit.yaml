@@ -467,6 +467,13 @@ repos:
     pass_filenames: false
     always_run: true
     stages: [pre-push, manual]
+  - id: release-features
+    name: No code behind a feature is lost from a shipped build
+    entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check release-features -- python3 scripts/check_release_features.py
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [pre-push, manual]
   - id: durable-table-registration-push
     name: Every durable table is in the owner registry, manifest and census
     entry: python3 -m scripts.source_gate_scope --scope push --scanner durable-table-registration
