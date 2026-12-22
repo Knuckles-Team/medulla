@@ -5,13 +5,15 @@ MEDULLA-UNIFIED-DATA-PLANE-R941.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from collections.abc import Iterator
 
 import pytest
 
-from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla import decision_client as dc
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 
 try:
     from conftest import (
@@ -146,3 +148,74 @@ def test_an_administrator_does_not_create_over_an_unreadable_node(
         administrator.close()
 
     assert admin.nodes.properties("hidden") == stored
+
+
+async def _create_over_a_shared_profile(tag: str) -> tuple[str, object, object]:
+    """An Admin-share holder creates the id of a profile hidden from its statements."""
+    owner_id, holder_id = f"service:{tag}-owner", f"service:{tag}-holder"
+    role, graph_role = f"suite:share-{tag}", f"suite:share-graph-{tag}"
+    socket_path = os.environ["GRAPH_SERVICE_SOCKET"]
+    system = await MedullaClient.connect(
+        socket_path=socket_path, verified_context=request_context()
+    )
+    clients = [system]
+    try:
+        await system.rbac.add_role(role)
+        await system.rbac.add_role(graph_role)
+        for action in ("Read", "Write"):
+            await system.rbac.add_grant(graph_role, {"Graph": "__commons__"}, action)
+        for agent_id, roles in ((owner_id, []), (holder_id, [role])):
+            await system.consensus.register_identity(
+                agent_id,
+                "Agent",
+                [],
+                [*roles, graph_role],
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        for agent_id in (owner_id, holder_id):
+            clients.append(
+                await MedullaClient.connect(
+                    socket_path=socket_path,
+                    verified_context=request_context(agent_id=agent_id),
+                )
+            )
+        owner, holder = clients[1], clients[2]
+        profile_id = f"profile-{tag}"
+        profiles = dc.DecisionClient(client=owner)
+        await profiles.assistant_profile(
+            dc.put_profile_op(
+                dc.assistant_profile_wire(
+                    profile_id=profile_id,
+                    name="Helper",
+                    owner_principal=owner_id,
+                    instructions="Answer from the cited documents only.",
+                    tool_allowlist=["web_search"],
+                    preferred_model_profile_refs=["large"],
+                    max_context_tokens=32_000,
+                    shares=[dc.profile_share(role, "Admin")],
+                )
+            )
+        )
+        before = await profiles.assistant_profile(dc.get_profile_op(profile_id))
+        refusal = ""
+        try:
+            await holder.query.cypher_write(
+                f"CREATE (:Note {{id: 'assistant_profile:{profile_id}', x: 'y'}})"
+            )
+        except EngineResponseError as error:
+            refusal = str(error)
+        after = await profiles.assistant_profile(dc.get_profile_op(profile_id))
+        return refusal, before, after
+    finally:
+        for client in clients:
+            await client.close()
+
+
+def test_a_share_holder_does_not_create_over_a_hidden_record() -> None:
+    refusal, before, after = asyncio.run(
+        _create_over_a_shared_profile(uuid.uuid4().hex[:10])
+    )
+
+    assert "does not exist" in refusal
+    assert after == before
