@@ -369,6 +369,25 @@ sets `_owner_id` on it with `CompareAndSetNodeFields`.
 
 ---
 
+## Upgrade note (3.3.6): rows shared with named persons
+
+Rows shared with named persons are readable only by them and their owner. The names stand in
+`_grants`, as a list or as one text with commas.
+
+- Rows with named persons and no stated visibility are readable only by their owner and these
+  persons after the upgrade. Set the visibility explicitly where everyone shall read them
+  (`_visibility: public`).
+- `ShareGrant` with scope `tenant` and names shares with these names only, and its answer says so.
+  Sent again without names it withdraws the last one, and only the owner reads the row. To open the
+  row to the whole tenant, revoke the share first and then grant it without names.
+- A name is an agent id, or `team:<name>` for a team of the registered identities. A role cannot be
+  named.
+- An approved access request of a data product shares its datasets with that person only. A dataset
+  that everybody could read before is then readable only by its owner, its stewards and the persons
+  named (MEDULLA-IDENTITY-R760.15).
+
+---
+
 ## Security note: who may hold the engine secret
 
 Whoever holds the engine secret (`GRAPH_SERVICE_AUTH_SECRET`) acts as any principal unless

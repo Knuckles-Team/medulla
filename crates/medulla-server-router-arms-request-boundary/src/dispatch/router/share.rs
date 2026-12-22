@@ -31,23 +31,21 @@ pub fn state_of(node_id: &str, properties: &Properties) -> ShareState {
             .filter(|value| !value.is_empty())
             .map(str::to_string)
     };
-    let mut grants: Vec<String> = properties
-        .get(GRANTS_KEY)
-        .and_then(serde_json::Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(|value| value.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
+    use medulla_isolation::isolation::share::SCOPE_PRIVATE;
+    let shared_scope = text(SHARED_SCOPE_KEY).unwrap_or_else(|| SCOPE_PRIVATE.to_string());
+    let readers = medulla_graph_core::rls::named_readers(properties.get(GRANTS_KEY));
+    // A revoke leaves a private node with an empty list: it names nobody any more.
+    let named = readers
+        .as_ref()
+        .is_some_and(|names| !names.is_empty() || shared_scope != SCOPE_PRIVATE);
+    let mut grants = readers.unwrap_or_default();
     grants.sort();
     ShareState {
         node_id: node_id.to_string(),
         owner_id: text(OWNER_ID_KEY),
-        shared_scope: text(SHARED_SCOPE_KEY)
-            .unwrap_or_else(|| medulla_isolation::isolation::share::SCOPE_PRIVATE.to_string()),
+        shared_scope,
         grants,
+        named,
     }
 }
 
@@ -58,14 +56,12 @@ pub fn node_absent(node_id: &str) -> String {
 }
 
 /// Whether the actor may see the node: its owner, a `kg:admin` holder, a named
-/// grantee, or anyone when the node is shared with the org or the commons.
+/// grantee, or anyone when the node is shared with the whole tenant.
 pub fn visible_to(state: &ShareState, actor: &ShareActor) -> bool {
-    use medulla_isolation::isolation::share::{SCOPE_COMMONS, SCOPE_ORG};
     actor.admin
         || actor.delegation.is_some()
         || state.owner_id.as_deref() == Some(actor.principal_id.as_str())
-        || state.shared_scope == SCOPE_COMMONS
-        || state.shared_scope == SCOPE_ORG
+        || state.open_to_tenant()
         || state.grants.contains(&actor.principal_id)
 }
 
@@ -150,11 +146,11 @@ pub async fn apply_share_op(
     use medulla_protocol_types_result_contract::result_contract::security as results;
     let granting = matches!(op, RbacAdminOp::ShareGrant(_));
     match share_op_outcome(state, req, verified_context, op).await {
-        Ok(()) if granting => Response::ok(
+        Ok(shared) if granting => Response::ok(
             req.id,
-            ResultPayload::scalar::<results::RbacShareGrant>("share_granted".to_string()),
+            ResultPayload::scalar::<results::RbacShareGrant>(granted_text(&shared).to_string()),
         ),
-        Ok(()) => Response::ok(
+        Ok(_) => Response::ok(
             req.id,
             ResultPayload::scalar::<results::RbacShareRevoke>("share_revoked".to_string()),
         ),
@@ -162,12 +158,22 @@ pub async fn apply_share_op(
     }
 }
 
+/// The answer of a grant: it says who reads the node when that is not a whole scope.
+fn granted_text(shared: &ShareState) -> &'static str {
+    match (shared.named, shared.grants.is_empty()) {
+        (false, _) => "share_granted",
+        (true, false) => "share_granted: only the owner and the named readers read the node",
+        (true, true) => "share_granted: only the owner reads the node, no reader is named",
+    }
+}
+
+/// The share a served op leaves on its node.
 async fn share_op_outcome(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified_context: &VerifiedRequestContext,
     op: RbacAdminOp,
-) -> Result<(), String> {
+) -> Result<ShareState, String> {
     let share = match op {
         RbacAdminOp::ShareGrant(grant) => ShareOp::Grant(grant),
         RbacAdminOp::ShareRevoke(revoke) => ShareOp::Revoke(revoke),
@@ -216,7 +222,7 @@ async fn share_op_outcome(
     match commit_share(state, req, verified_context, &node_id, &properties, &next).await {
         Ok(()) => {
             record_share_event(state, req, verified_context, &event, SharePhase::Ok).await?;
-            Ok(())
+            Ok(next)
         }
         Err(refusal) => {
             // The refusal stands; a failed audit append cannot change it.
@@ -387,14 +393,14 @@ pub async fn commit_share(
 ) -> Result<(), String> {
     let node_id = node_id.to_string();
     let graph = req.graph.as_str();
-    let mut conditions = Properties::new();
-    conditions.insert(
-        SHARED_SCOPE_KEY.to_string(),
-        properties
-            .get(SHARED_SCOPE_KEY)
-            .cloned()
-            .unwrap_or(serde_json::Value::Null),
-    );
+    // Both keys, so that a share decided on an older list never brings a withdrawn name back.
+    let conditions: Properties = [SHARED_SCOPE_KEY, GRANTS_KEY]
+        .into_iter()
+        .map(|key| {
+            let read = properties.get(key).cloned();
+            (key.to_string(), read.unwrap_or(serde_json::Value::Null))
+        })
+        .collect();
     let mut updates = Properties::new();
     updates.insert(
         SHARED_SCOPE_KEY.to_string(),
@@ -402,12 +408,12 @@ pub async fn commit_share(
     );
     updates.insert(
         GRANTS_KEY.to_string(),
-        serde_json::Value::Array(
-            next.grants
-                .iter()
-                .map(|grantee| serde_json::Value::String(grantee.clone()))
-                .collect(),
-        ),
+        // No list says "every member"; an empty list says "nobody".
+        if next.open_to_tenant() {
+            serde_json::Value::Null
+        } else {
+            serde_json::Value::from(next.grants.clone())
+        },
     );
     let committed = write(
         state,
