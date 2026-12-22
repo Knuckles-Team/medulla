@@ -218,22 +218,25 @@ fn validate_seed_part(
     }
     let report = medulla_shacl::validate(shapes, &data)
         .map_err(|error| format!("SEED_SHACL_VIOLATION: {error}"))?;
-    if !report.conforms {
-        let detail = report
-            .results
-            .first()
-            .map(|result| {
-                format!(
-                    "focus {}: {}",
-                    result.focus_node,
-                    result
-                        .message
-                        .as_deref()
-                        .unwrap_or("shape constraint failed")
-                )
-            })
-            .unwrap_or_else(|| "shape constraint failed".to_string());
-        return Err(format!("SEED_SHACL_VIOLATION: {detail}"));
+    // A shape can name a node of the pack's ontology (`sh:targetNode`). The part does not hold
+    // that node, so it can neither satisfy nor break the shape: only the part's own nodes count.
+    let nodes: BTreeSet<String> = triples
+        .iter()
+        .flat_map(|triple| [triple.subject.to_string(), triple.object.to_string()])
+        .collect();
+    if let Some(result) = report
+        .results
+        .iter()
+        .find(|result| nodes.contains(&result.focus_node))
+    {
+        return Err(format!(
+            "SEED_SHACL_VIOLATION: focus {}: {}",
+            result.focus_node,
+            result
+                .message
+                .as_deref()
+                .unwrap_or("shape constraint failed")
+        ));
     }
     let canonical_nquads = canonical_nquads(&triples)?;
     let digest = Digest256::sha256(canonical_nquads.as_bytes());
