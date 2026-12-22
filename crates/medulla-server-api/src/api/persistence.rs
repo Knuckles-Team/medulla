@@ -1014,19 +1014,6 @@ mod raft_group_tests {
     }
 }
 
-/// Adapts a persistence backend to the kernel's durable-presence probe.
-pub struct BackendPresence(pub Arc<dyn PersistenceBackend>);
-
-impl medulla_kernel::kernel::persistence::DurableNodePresence for BackendPresence {
-    fn durable_node_presence(
-        &self,
-        graph_fname: &str,
-        node_ids: &[String],
-    ) -> Result<Vec<bool>, String> {
-        self.0.durable_node_presence(graph_fname, node_ids)
-    }
-}
-
 // ── Materialized views (CONCEPT:MEDULLA-KG.storage.feature) ──────────────────────────────────────
 
 /// A named, incrementally-maintained materialized view of a distributed-compute result

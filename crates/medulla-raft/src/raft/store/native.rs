@@ -475,7 +475,7 @@ impl MedullaStore {
         {
             let miss = {
                 let s = self.ctx.state.read().await;
-                s.registry.get(&req.graph_name).is_none()
+                s.registry.get_in_any_phase(&req.graph_name).is_none()
             };
             if miss {
                 let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
@@ -521,7 +521,11 @@ impl MedullaStore {
                             format!("graph '{}' create failed on replay: {e}", req.graph_name)
                         })?;
                 }
-                let core = match s.registry.get(&req.graph_name).map(|e| e.core.clone()) {
+                let core = match s
+                    .registry
+                    .get_in_any_phase(&req.graph_name)
+                    .map(|e| e.core.clone())
+                {
                     Some(c) => c,
                     None => {
                         return Err(format!("graph '{}' missing after create", req.graph_name));

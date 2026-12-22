@@ -163,18 +163,21 @@ impl RowWriter<'_> {
         if stamps_a_claim(method) {
             return Ok(());
         }
-        let withheld = |id: &str| {
-            core.get_node_properties(id)
-                .is_some_and(|stored| reader.withholds(&stored))
+        let withheld = |id: &str| -> Result<bool, String> {
+            Ok(core
+                .stored(id)?
+                .is_some_and(|stored| reader.withholds(&stored)))
         };
         for (id, _) in written_nodes(method)? {
-            if withheld(&id) {
+            if withheld(&id)? {
                 return Err(absent(&id));
             }
         }
         if let RowsOf::Known(rows) = method.rows()? {
-            if let Some(id) = rows.embeddings.iter().find(|id| withheld(id)) {
-                return Err(absent(id));
+            for id in rows.embeddings {
+                if withheld(id)? {
+                    return Err(absent(id));
+                }
             }
         }
         let keys = |stored: &[u8]| guarded_keys(self.follows_the_source(stored));
@@ -192,7 +195,7 @@ impl RowWriter<'_> {
             return Err(absent(id));
         }
         for (node_id, fields) in written_nodes(method)? {
-            let Some(stored) = core.get_node_properties(&node_id) else {
+            let Some(stored) = core.stored(&node_id)? else {
                 continue;
             };
             let names: Vec<&str> = fields.iter().flatten().map(String::as_str).collect();
@@ -337,7 +340,7 @@ impl RowWriter<'_> {
                 }
                 _ => continue,
             };
-            let before = stored.get_node_properties(id);
+            let before = stored.stored(id)?;
             if before.is_some() {
                 self.refuse_marked(&reader, operation)?;
             }
@@ -542,31 +545,35 @@ impl<'a> RowReader<'a> {
         }
     }
 
-    /// Whether the graph holds a row `id` the writer cannot read.
+    /// Whether the graph holds a row `id` the writer cannot read. A row whose stored content can
+    /// not be read counts as hidden.
     fn hides(&self, id: &str) -> bool {
-        self.core.has_node(id) && !self.reads(id)
+        match self.core.get_node_properties_checked(id) {
+            Ok(Some(stored)) => !self.reads(id, &stored),
+            Ok(None) => self.core.has_node(id) && !self.reads(id, &[]),
+            Err(_) => true,
+        }
     }
 
-    /// Whether the writer may read the content of the stored row `id`. Of a `privileged` writer
+    /// Whether the writer may read the content `stored` of the row `id`. Of a `privileged` writer
     /// only the markings are asked; they are asked first here, since the answer tells no reason.
-    fn reads(&self, id: &str) -> bool {
-        let stored = self.core.get_node_properties(id).unwrap_or_default();
-        if self.withholds(&stored) {
+    fn reads(&self, id: &str, stored: &[u8]) -> bool {
+        if self.withholds(stored) {
             return false;
         }
         if self.privileged {
             return true;
         }
-        let admitted = self.source_verdict(&stored).unwrap_or_else(|| {
+        let admitted = self.source_verdict(stored).unwrap_or_else(|| {
             self.writer.isolation.writer_sees_row(
                 self.writer.agent,
                 id,
-                &stored,
+                stored,
                 WriteShape::Fields(&[]),
                 Vec::<Vec<u8>>::new,
             ) || self.stewards(id)
         });
-        admitted && self.tenant_admits(&stored)
+        admitted && self.tenant_admits(stored)
     }
 
     /// Whether the content of the stored row is withheld from the writer by its markings. The
@@ -644,13 +651,13 @@ impl<'a> RowReader<'a> {
     fn admits_message(&self, queue: &str, id: &str) -> bool {
         let stored = self.core.get_node_properties(id).unwrap_or_default();
         if self.privileged {
-            return self.reads(id);
+            return !self.hides(id);
         }
         let of_the_queue = decode(&stored).is_some_and(|row| {
             row.get("type").and_then(Value::as_str)
                 == Some(medulla_graph_core::broker_keys::queue_msg_label(queue).as_str())
         });
-        of_the_queue && (self.is_of_the_engine(&stored) || self.reads(id))
+        of_the_queue && (self.is_of_the_engine(&stored) || self.reads(id, &stored))
     }
 }
 
@@ -1851,6 +1858,22 @@ mod tests {
             row(&settled, "private"),
             json!({"_owner_id": "alice", "_shared_scope": "private", "text": "new"})
         );
+    }
+
+    /// A served media row holds sealed bytes, which say nothing about whose they are.
+    // spec: MEDULLA-IDENTITY-R760.5
+    #[test]
+    fn a_clear_counts_a_row_it_can_not_decode_as_a_row_of_others() {
+        let bob = authority("bob");
+        let core = Arc::new(GraphCore::new());
+        core.add_node("own".into(), blob(json!({"_owner_id": "bob"})));
+        assert!(open(&bob, None, &core).admit_clear().is_ok());
+        core.add_node(
+            "__eg_internal_served_media_1".into(),
+            vec![0xc1, 0x00, 0xff, 0x7f],
+        );
+        let refusal = open(&bob, None, &core).admit_clear().unwrap_err();
+        assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
     }
 
     // spec: MEDULLA-IDENTITY-R760.5

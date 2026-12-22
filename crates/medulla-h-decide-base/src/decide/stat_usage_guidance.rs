@@ -421,7 +421,7 @@ pub async fn with_usage_guidance_runtime(
         .into_iter()
         .filter(|name| *name != graph)
         .collect();
-    let packs = medulla_server_api::api::reentry::resident_graph_cores(state, pack_names).await;
+    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
     let (facts, graph_revision) = tokio::task::spawn_blocking(move || {
         // The revision is read before the triples: a write between the two

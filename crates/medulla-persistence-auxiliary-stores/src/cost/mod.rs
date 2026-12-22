@@ -1,21 +1,17 @@
 //! Per-tenant memory budget + autoscale signals (CONCEPT:MEDULLA-KG.compute.lane-v, Lane V —
 //! cost/efficiency).
 //!
-//! The engine already bounds memory per *graph* (`MEDULLA_MAX_NODES_PER_GRAPH`
-//! LRU eviction, KG-2.191) and can drop a cold *graph* entirely (hibernation,
-//! KG-2.224). This module adds the *tenant* dimension and a memory-byte budget on top:
+//! The engine already reports a *graph* above `MEDULLA_MAX_NODES_PER_GRAPH` and can take a
+//! cold *graph* out of memory. This module adds the *tenant* dimension and a memory-byte budget on top:
 //!
 //! * **Per-tenant memory budget.** A tenant owns one or more graphs (the tenant is
 //!   derived from the graph name — the prefix before the first `:`, e.g. `agent` for
 //!   `agent:planner`, or the whole name when there is no `:`). The enforcer tracks an
 //!   approximate resident-RAM estimate per graph ([`GraphCore::memory_estimate`]) and
 //!   sums it per tenant. When a tenant exceeds its byte budget, its COLDEST graphs
-//!   (least node activity) are reclaimed — first by durability-gated LRU eviction
-//!   (reusing [`crate::persist::evict_oversized_all`]'s per-graph path), then, if a
-//!   graph is fully reducible, by hibernation ([`GraphCore::hibernate`]) — until the
-//!   tenant is back under budget. Data is never lost: eviction is durability-gated and
-//!   hibernation drops only RAM (the durable redb tier + the read-through seam stay
-//!   intact, so an evicted/hibernated node rehydrates on access).
+//!   (least node activity) leave memory one by one until the tenant is back under
+//!   budget. A graph leaves whole, once the store confirms every row and nobody uses it,
+//!   and the next access loads it again (MEDULLA-DURABLE-KERNEL-R086.2).
 //!
 //! * **Global ceiling + fair caps.** A process-wide memory ceiling caps total resident
 //!   RAM; a fair per-tenant cap (`ceiling / max(active_tenants, 1)`) is the floor under
@@ -66,7 +62,7 @@ pub fn tenant_of(graph_name: &str) -> &str {
 struct CostState {
     /// Graphs the budget enforcer has hibernated (drives the resident/hibernated split).
     hibernated: Mutex<std::collections::HashSet<GraphIdentity>>,
-    /// Total LRU nodes evicted by the budget enforcer (the rate is its delta over time).
+    /// Total nodes of the graphs the budget enforcer took out of memory (the rate is its delta over time).
     evicted_total: std::sync::atomic::AtomicU64,
     /// Total graphs hibernated by the budget enforcer.
     hibernated_total: std::sync::atomic::AtomicU64,

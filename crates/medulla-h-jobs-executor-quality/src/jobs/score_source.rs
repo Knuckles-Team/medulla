@@ -73,6 +73,9 @@ pub async fn program_score_rows(
     let Some(source) = request.score_source else {
         return Ok(None);
     };
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![source.graph.clone()])
+        .await
+        .map_err(|refusal| Response::err(req_id, refusal))?;
     let (core, authority) = {
         let guard = state.read().await;
         let Some(entry) = guard.registry.get(&source.graph) else {
