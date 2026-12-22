@@ -52,7 +52,7 @@ pytestmark = [
     pytest.mark.no_engine,
 ]
 
-SECRET = "write-scope-wire-secret"
+SECRET = "write-scope-wire-secret"  # sanitizer:ignore — test-only value
 GRAPH = "write-scope-wire"
 OWNER, OTHER = "wire-owner", "wire-other"
 LABEL = "http://www.w3.org/2004/02/skos/core#prefLabel"
