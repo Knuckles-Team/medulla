@@ -139,8 +139,11 @@ fn run_analytical(
     // including the published results of other jobs, are visible to it. The version it read
     // is recorded in the result only when no write landed while the snapshot was taken
     // (MEDULLA-FEDERATED-QUERY-R731.1).
-    let (view, read_version) =
-        snapshot_at_a_version(|| core.version(), || rows_of_actor.view(core));
+    // The row filter runs after the version is settled: it reads only the snapshot, and on a
+    // large graph it is slow enough for a write to land during every attempt.
+    let (snapshot, read_version) =
+        snapshot_at_a_version(|| core.version(), || core.analysis_snapshot());
+    let view = rows_of_actor.restrict(snapshot);
     let found = match query {
         AnalyticalQuery::Unified { plan_msgpack } => {
             let plan: medulla_query_types::wire::Plan = rmp_serde::from_slice(&plan_msgpack)
