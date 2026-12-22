@@ -4,9 +4,10 @@
 //! file names of the directory and fails with `RELEASE_WHEEL_SET_INCOMPLETE` naming each missing
 //! platform. The required platforms are Linux x86_64 (`manylinux*_x86_64`), Linux aarch64
 //! (`manylinux*_aarch64`) and Windows (`win_amd64`); the macOS arm64 wheel is required only with
-//! `--require-macos`, which `release.yml` passes; the held set of an older release has none.
+//! `--require-macos`, because the `macos-aarch64` leg of `release.yml` is `optional: true`.
 //! Run without arguments (as `cargo xtask checks` does) it verifies the workflow instead: the
-//! Windows leg is a required leg, and the publish job names this step.
+//! Windows leg is a required leg, the macOS leg's optionality matches this gate's default, and
+//! the publish job names this step.
 
 use regex::Regex;
 use std::path::Path;
