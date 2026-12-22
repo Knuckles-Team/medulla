@@ -254,8 +254,8 @@ fn definition_of(
         .filter(|identity| identity.validate().is_ok())
 }
 
-/// Read one work item row back through the served `GetWorkItem` read, under the committing
-/// caller's identity. A row that cannot be read names no definition.
+/// Read one work item row back as the engine sees it. A row that cannot be read names no
+/// definition.
 #[cfg(feature = "rdf")]
 async fn read_work_item(
     state: &Arc<RwLock<ServerState>>,
@@ -264,27 +264,18 @@ async fn read_work_item(
     graph: &str,
     run: &RunTraceAsset,
 ) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    let response = dispatch_graph_op(
+    medulla_server_graph::dispatch::graph_pipeline::work_item_for_engine(
         state,
-        graph,
-        req.id,
-        req.agent_id.as_deref(),
-        verified_context,
-        Method::GetWorkItem {
-            tenant: run.tenant.clone(),
-            work_item_id: run.work_item_id.clone(),
+        medulla_server_graph::dispatch::graph_pipeline::GraphOpContext {
+            graph_name: graph,
+            req_id: req.id,
+            caller: req.agent_id.as_deref(),
+            verified_context,
         },
+        &run.tenant,
+        &run.work_item_id,
     )
-    .await;
-    match response.result {
-        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
-        >(&bytes)
-        .ok()
-        .flatten(),
-        _ => None,
-    }
+    .await
 }
 
 /// Catalog every run of a committed terminal result. Each run links to the definition its work

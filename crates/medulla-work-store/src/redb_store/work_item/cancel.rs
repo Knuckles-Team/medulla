@@ -7,6 +7,8 @@ pub struct CancelWorkItemInput<'args, 'table, 'crypto> {
     pub tenant: &'args String,
     pub work_item_id: &'args str,
     pub reason_ref: &'args Option<String>,
+    /// Who cancels; `None` only for an entry logged before the engine recorded it.
+    pub canceller: Option<&'args medulla_result_types::epistemic_operations::WorkItemActor>,
     pub now_ms: u64,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub transitions:
@@ -168,6 +170,7 @@ pub fn apply_cancel_work_item_row(
         tenant,
         work_item_id,
         reason_ref,
+        canceller,
         now_ms,
         nodes,
         transitions,
@@ -187,7 +190,11 @@ pub fn apply_cancel_work_item_row(
         .map(Some);
     };
     let pre_props = props.clone();
-    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant {
+    // MEDULLA-IDENTITY-R763.5: an item the caller may not cancel answers as an absent one.
+    let submitter = medulla_work_types_orchestration::work_item_read::submitter_of_row(&props);
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant
+        || canceller.is_some_and(|actor| !actor.may_act_on(submitter.as_ref()))
+    {
         return cancel_transition_result(unchanged_transition(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Missing,
             None,

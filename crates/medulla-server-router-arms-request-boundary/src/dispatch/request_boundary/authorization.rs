@@ -571,9 +571,9 @@ fn submitted_delegation(
     Some((request.context.tenant_id.clone(), delegation_id.to_string()))
 }
 
-/// `(tenant, delegation_id)` of a stored item, read through the served `GetWorkItem` under the
-/// caller's own identity. An item the caller cannot read names no delegation here; the claim
-/// itself then applies its own rules.
+/// `(tenant, delegation_id)` of a stored item. The engine reads it with its content whoever
+/// submitted it, so a caller that sees less of the item still meets this check. An item the
+/// caller cannot reach names no delegation here; the claim itself then applies its own rules.
 async fn item_delegation(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
@@ -581,27 +581,18 @@ async fn item_delegation(
     tenant: &str,
     work_item_id: &str,
 ) -> Option<(String, String)> {
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
+    let view = medulla_server_graph::dispatch::graph_pipeline::work_item_for_engine(
         state,
-        &req.graph,
-        req.id,
-        req.agent_id.as_deref(),
-        verified_context,
-        Method::GetWorkItem {
-            tenant: tenant.to_string(),
-            work_item_id: work_item_id.to_string(),
+        medulla_server_graph::dispatch::graph_pipeline::GraphOpContext {
+            graph_name: &req.graph,
+            req_id: req.id,
+            caller: req.agent_id.as_deref(),
+            verified_context,
         },
+        tenant,
+        work_item_id,
     )
-    .await;
-    let Some(ResultPayload::Raw(bytes)) = response.result else {
-        return None;
-    };
-    let view = rmp_serde::from_slice::<
-        Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
-    >(&bytes)
-    .ok()
-    .flatten()?;
+    .await?;
     let delegation_id = view.metadata.get("delegation_id")?.as_str()?.to_string();
     Some((tenant.to_string(), delegation_id))
 }

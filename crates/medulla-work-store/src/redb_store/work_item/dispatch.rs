@@ -192,6 +192,7 @@ pub fn apply_work_item_rows(
             tenant,
             work_item_id,
             reason_ref,
+            canceller,
             now_ms,
             ..
         } => apply_cancel_work_item_row(CancelWorkItemInput {
@@ -199,6 +200,7 @@ pub fn apply_work_item_rows(
             tenant,
             work_item_id,
             reason_ref,
+            canceller: canceller.as_deref(),
             now_ms: *now_ms,
             nodes: &mut *nodes,
             transitions: &mut *transitions,

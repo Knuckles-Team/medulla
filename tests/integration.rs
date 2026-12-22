@@ -354,6 +354,8 @@ mod viz_dispatch;
 mod web_document_enrich_served;
 #[path = "wire_listeners_one_store.rs"]
 mod wire_listeners_one_store;
+#[path = "work_item_submitter_served.rs"]
+mod work_item_submitter_served;
 #[path = "worker_registry_served.rs"]
 mod worker_registry_served;
 #[path = "write_conflict_two_writers.rs"]

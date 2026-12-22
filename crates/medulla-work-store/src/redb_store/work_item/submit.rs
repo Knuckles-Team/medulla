@@ -158,17 +158,23 @@ pub fn resolve_submit_work_item_dependency_row(
     graph: &str,
     dependency: &str,
     context_tenant: &str,
+    actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<bool, String> {
     if dependency.trim().is_empty() || dependency.len() > 512 {
         return Err("SubmitWorkItem dependency id is outside native bounds".to_string());
     }
-    let value = nodes
-        .get((graph, dependency))?
-        .ok_or_else(|| format!("SubmitWorkItem dependency '{dependency}' was not found"))?;
+    let absent = || format!("SubmitWorkItem dependency '{dependency}' was not found");
+    let value = nodes.get((graph, dependency))?.ok_or_else(absent)?;
     let props: serde_json::Map<String, serde_json::Value> =
         decode_durable(&crypto.unseal(value.value())?)?;
+    // MEDULLA-IDENTITY-R763.5: somebody else's item answers as an absent one, so its state is
+    // not readable through a dependency.
+    let submitter = medulla_work_types_orchestration::work_item_read::submitter_of_row(&props);
+    if actor.is_some_and(|actor| !actor.may_act_on(submitter.as_ref())) {
+        return Err(absent());
+    }
     if property_string(&props, "node_type") != "WorkItem" {
         return Err(format!(
             "SubmitWorkItem dependency '{dependency}' is not a WorkItem"
@@ -186,6 +192,7 @@ pub fn resolve_submit_work_item_dependency_rows(
     graph: &str,
     dependencies: &[String],
     context_tenant: &str,
+    actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<(String, bool)>, String> {
@@ -195,6 +202,7 @@ pub fn resolve_submit_work_item_dependency_rows(
             graph,
             dependency,
             context_tenant,
+            actor,
             nodes,
             crypto,
         )?;
@@ -220,6 +228,7 @@ pub fn validate_and_resolve_submit_work_item_dependencies(
         graph,
         &dependencies,
         request.context.tenant_id.as_str(),
+        request.submitter.as_deref(),
         nodes,
         crypto,
     )?;
@@ -697,11 +706,22 @@ pub fn write_submit_work_item_node_and_edges(
         now_s,
         status,
     )?;
+    if let Some(submitter) = request.submitter.as_deref() {
+        props.insert(
+            medulla_work_types_orchestration::work_item_read::WORK_ITEM_SUBMITTER.into(),
+            serde_json::to_value(submitter.submitter()).map_err(|error| error.to_string())?,
+        );
+    }
     if let Some(owner) = owner {
         props.insert("run_owner_binding".into(), owner);
+        // The admission is read back as the caller sent it, so without the engine's stamp.
+        let admission = medulla_work_types_orchestration::native_control::SubmitWorkItemRequest {
+            submitter: None,
+            ..request.clone()
+        };
         props.insert(
             medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST.into(),
-            serde_json::to_value(request).map_err(|error| error.to_string())?,
+            serde_json::to_value(admission).map_err(|error| error.to_string())?,
         );
     }
     write_work_item_props(nodes, transitions, graph, work_item_id, &mut props, crypto)?;
@@ -801,6 +821,13 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
     let context_tenant = request.context.tenant_id.as_str();
     let owner = super::run_owner::admit_owner(graph, request, admitted_actor)?;
     validate_dispatch_carrier(request)?;
+    if request
+        .submitter
+        .as_deref()
+        .is_some_and(|submitter| submitter.tenant != context_tenant)
+    {
+        return Err("ACCESS_DENIED: WorkItem submitter tenant mismatch".to_string());
+    }
 
     let (max_inflight, dependencies, dependency_rows) =
         validate_and_resolve_submit_work_item_dependencies(graph, request, nodes, crypto)?;
@@ -1044,6 +1071,7 @@ mod tests {
                 worker_ref: "worker-1".into(),
                 now_ms: 2_000,
                 lease_ms: 60_000,
+                expected_submitter: None,
                 max_tenant_in_flight: 64,
             },
         };

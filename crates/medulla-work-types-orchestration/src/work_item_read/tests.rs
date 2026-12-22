@@ -20,6 +20,17 @@ fn row(tenant: &str, kind: &str, status: &str) -> Map<String, Value> {
     .expect("fixture row is an object")
 }
 
+/// A reader of `tenant-a`, with or without a right on all its items.
+fn reader(all_items: bool) -> WorkItemReader {
+    WorkItemReader {
+        submitter: WorkItemSubmitter {
+            principal: "principal:ann".into(),
+            tenant: "tenant-a".into(),
+        },
+        all_items,
+    }
+}
+
 fn list(limit: u32, cursor: Option<String>, kind: Option<&str>) -> WorkItemListRequest {
     WorkItemListRequest {
         tenant: "tenant-a".to_string(),
@@ -27,6 +38,9 @@ fn list(limit: u32, cursor: Option<String>, kind: Option<&str>) -> WorkItemListR
         limit,
         kind: kind.map(str::to_string),
         metadata_match: None,
+        submitter: None,
+        extras: Default::default(),
+        reader: reader(true),
     }
 }
 
@@ -349,4 +363,81 @@ fn receipt_id_is_sha256_with_lowercase_hex() {
     let recorded: ReceiptId = serde_json::from_str("\"receipt-1\"").unwrap();
     assert_eq!(recorded.as_str(), "receipt-1");
     assert!(!recorded.is_digest());
+}
+
+/// The item of `row`, submitted by `principal`; `None` leaves it without a submitter.
+fn submitted(principal: Option<&str>) -> Map<String, Value> {
+    let mut row = row("tenant-a", "au.task", "leased");
+    row.insert("lease_expires_at".into(), json!(20.5));
+    if let Some(principal) = principal {
+        let submitter = json!({"principal": principal, "tenant": "tenant-a"});
+        row.insert(WORK_ITEM_SUBMITTER.into(), submitter);
+    }
+    row
+}
+
+// spec: MEDULLA-IDENTITY-R763.4, MEDULLA-IDENTITY-R763.6
+#[test]
+fn a_reader_sees_its_own_item_the_outline_of_another_and_no_unowned_one() {
+    let view = |principal| {
+        WorkItemView::from_tenant_row("wi-1", &submitted(principal), "tenant-a")
+            .unwrap()
+            .expect("a row of the tenant")
+    };
+    for principal in [Some("principal:ann"), Some("principal:ben"), None] {
+        let whole = view(principal);
+        assert_eq!(whole.lease_expires_at_ms, Some(20_500));
+        assert_eq!(reader(true).sight(whole.clone()), Some(whole));
+    }
+
+    let own = reader(false).sight(view(Some("principal:ann"))).unwrap();
+    assert_eq!(own.input_ref, "au-task:sha256:abc");
+    assert_eq!(own.lease_expires_at_ms, None);
+
+    let other = reader(false).sight(view(Some("principal:ben"))).unwrap();
+    let shown = serde_json::to_value(&other).unwrap();
+    assert_eq!(
+        shown,
+        json!({
+            "work_item_id": "wi-1", "kind": "au.task", "status": "leased", "version": 3,
+            "updated_at_ms": other.updated_at_ms, "input_ref": "", "metadata": {},
+            "effect_phase": "unstarted",
+        })
+    );
+    assert_eq!(reader(false).sight(view(None)), None);
+}
+
+// spec: MEDULLA-IDENTITY-R763.4
+#[test]
+fn a_filter_on_a_hidden_field_finds_nothing_of_another_person() {
+    let rows = vec![
+        ("wi-1".to_string(), submitted(Some("principal:ann"))),
+        ("wi-2".to_string(), submitted(Some("principal:ben"))),
+        ("wi-3".to_string(), submitted(None)),
+    ];
+    let wanted = json!({"au:description": "summarize"});
+    for (all_items, by_metadata, by_kind) in [
+        (
+            true,
+            vec!["wi-1", "wi-2", "wi-3"],
+            vec!["wi-1", "wi-2", "wi-3"],
+        ),
+        (false, vec!["wi-1"], vec!["wi-1", "wi-2"]),
+    ] {
+        let mut request = list(10, None, Some("au.task"));
+        request.reader = reader(all_items);
+        let ids = |request: &WorkItemListRequest| {
+            let found = page(&rows, request);
+            assert_eq!(found.next_cursor, None);
+            let ids = found.items.into_iter().map(|item| item.work_item_id);
+            ids.collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&request), by_kind);
+        request.metadata_match = wanted.as_object().cloned();
+        assert_eq!(ids(&request), by_metadata);
+        request.metadata_match = None;
+        request.submitter = Some("principal:ben".into());
+        let named = if all_items { vec!["wi-2"] } else { vec![] };
+        assert_eq!(ids(&request), named);
+    }
 }
