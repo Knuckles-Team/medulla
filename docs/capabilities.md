@@ -426,7 +426,7 @@ See [governed modality serving](architecture/modality_serving.md).
 | Operation | Status | Evidence |
 |-----------|:------:|----------|
 | RBAC-at-scale: durable roles + role hierarchy + resource/action grants over per-agent RLS + ACL + hash-chained audit | ✅ | `AgentRole` in medulla-types::acl, `security` tier (CONCEPT:MEDULLA-KG.compute.feature); roles/grants + agent identities **persist to redb + reload at boot** (write-through on `RbacAdmin` mutations), so policy survives restart (CONCEPT:MEDULLA-KG.compute.durable-rbac-identity-persistence) |
-| Online backup / restore + PITR (`Method::Backup`/`Restore`, MVCC-snapshot verbatim bundle preserving encryption + audit chain) | ✅ | redb-only; clean "not available" on non-redb (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore) |
+| Online backup / restore (`Method::Backup`/`Restore`, MVCC-snapshot verbatim bundle preserving encryption + audit chain) | ✅ | redb-only; clean "not available" on non-redb (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore) |
 
 ## Lakehouse interop (medulla-lake — LTAP)
 
