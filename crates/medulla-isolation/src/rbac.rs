@@ -59,6 +59,30 @@ pub struct RbacPolicy {
     resource_grants: ResourceGrantLedger,
 }
 
+/// Whether `role` is the tenant role of a tenant whose role `held` contains, in any stored form
+/// (MEDULLA-IDENTITY-R765.3). A Deny reads this, so it refuses every member the tenant role admits.
+fn names_a_held_tenant(held: &HashSet<String>, role: &str) -> bool {
+    fn store_id(name: &str) -> &str {
+        name.strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
+            .unwrap_or(name)
+    }
+    let denied = store_id(role);
+    if !medulla_identity_core_types_store::store::is_tenant_role(denied) {
+        return false;
+    }
+    let tenant = medulla_identity_core_types_store::store::tenant_of_role(denied);
+    held.iter().map(|name| store_id(name)).any(|name| {
+        name == denied
+            || tenant
+                .zip(medulla_identity_core_types_store::store::tenant_of_role(
+                    name,
+                ))
+                .is_some_and(|(denied, held)| {
+                    medulla_types::tenant_identity::same_tenant(denied, held)
+                })
+    })
+}
+
 impl RbacPolicy {
     pub fn new() -> Self {
         RbacPolicy::default()
@@ -181,7 +205,12 @@ impl RbacPolicy {
         // Track the best (most-specific) match; ties broken by deny-over-allow.
         let mut best: Option<(u8, GrantEffect)> = None;
         for g in &self.grants {
-            if g.action != action || !expanded.contains(&g.role) || !g.resource.matches(resource) {
+            if g.action != action || !g.resource.matches(resource) {
+                continue;
+            }
+            let named = expanded.contains(&g.role)
+                || (g.effect == GrantEffect::Deny && names_a_held_tenant(&expanded, &g.role));
+            if !named {
                 continue;
             }
             let spec = g.resource.specificity();
