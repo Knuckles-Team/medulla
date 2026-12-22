@@ -152,9 +152,9 @@ struct TableEntry {
     /// Optimistic publication token. Every mutation of `table` advances this even
     /// when the mutation does not advance the materialization LSN (schema evolution).
     mutation_revision: u64,
-    /// `None` = engine-internal/system table (e.g. drained straight from a tsdb
-    /// series by the materialization sweep) — visible to every authenticated
-    /// caller, matching this tier's behavior before W04. `Some(owner_scope)` = a
+    /// `None` = a table the engine made itself: the materialization sweep drains every time
+    /// series into one, and a series belongs to one person, whose name the sweep does not
+    /// know. Only an administrator reads it. `Some(owner_scope)` = a
     /// table created through the authenticated Iceberg-REST `CreateTable` path,
     /// tagged with its creating carrier's `CarrierAuthority::owner_scope()` (the
     /// SAME per-agent ownership key `GraphReadAuthority`'s row-level security
@@ -271,8 +271,8 @@ pub enum LakeVisibility {
     /// The non-security `serve()` path (no live carrier at all) — unfiltered,
     /// byte-for-byte this tier's behavior before W04.
     Unfiltered,
-    /// A verified, non-admin caller: sees engine-internal tables (`owner_tenant
-    /// == None`) plus only the tables owned by this exact scope.
+    /// A verified, non-admin caller: sees only the tables owned by this exact scope. A table
+    /// without an owner can hold the time series of another person.
     Owner(String),
 }
 
@@ -280,10 +280,7 @@ impl LakeVisibility {
     fn allows(&self, owner_tenant: Option<&str>) -> bool {
         match self {
             LakeVisibility::Unfiltered => true,
-            LakeVisibility::Owner(scope) => match owner_tenant {
-                None => true,
-                Some(t) => t == scope,
-            },
+            LakeVisibility::Owner(scope) => owner_tenant == Some(scope.as_str()),
         }
     }
 }

@@ -97,7 +97,8 @@ or the catalog address is also configured.
   feature only — it is not selected by a Python installation extra (the compiled server binary always carries
   it once built with `full`).
 - **Delta readers** point at the `_delta_log` table path on the object store.
-- **Iceberg readers** point a catalog at the Iceberg-REST endpoint.
+- **Iceberg readers** point a catalog at the Iceberg-REST endpoint. A reader sees the tables it created. The
+  tables the engine makes from time series are read by administrators only (a token with `kg:admin`).
 - **Time-travel** reads pin a snapshot that corresponds to an engine LSN (`Op::AsOf`).
 - **Fixed (A17/A18, `plans/_archive/au-medulla-program/issue-register.md`):** the shared,
   cross-cutting `server::unauthenticated_carrier_denied` stub that used to deny EVERY request on
