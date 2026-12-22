@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 
 use medulla_storage::{
     classify_owner_store_format, offline_upgrades_for, InspectedStoreUpgrade, OfflineStoreUpgrade,
-    OfflineUpgradeInspectionOptions, OwnerLayout, OwnerLayoutUpgradeReport, OwnerStoreFormat,
-    PhysicalStoreIdentity, OFFLINE_UPGRADE_APPLY_COMMAND,
+    OfflineUpgradeInspectionOptions, OwnerLayout, OwnerStoreFormat, PhysicalStoreIdentity,
+    OFFLINE_UPGRADE_APPLY_COMMAND,
 };
 
 mod at_rest;
