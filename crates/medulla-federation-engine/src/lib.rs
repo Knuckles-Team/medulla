@@ -26,6 +26,9 @@ pub mod federation_trino;
 pub mod sql_target;
 
 #[cfg(feature = "federation")]
+pub mod inline_source;
+
+#[cfg(feature = "federation")]
 pub mod sqlite_foreign;
 
 #[cfg(feature = "federation")]

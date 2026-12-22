@@ -623,6 +623,14 @@ async fn try_handle_obda(
     let authority = read_authority
         .and_then(GraphReadAuthority::carrier)
         .expect("SparqlVirtual must carry verified tenant authority");
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: an external source here is an address the caller wrote.
+    #[cfg(feature = "federation")]
+    if let Err(refused) = medulla_server_ops::api::query_txn::inline_source::require(
+        Some(authority),
+        !external_sources.is_empty(),
+    ) {
+        return Some(Response::err(req_id, refused));
+    }
     let (persist_dir, federation_allow) = {
         let current = state.read().await;
         (

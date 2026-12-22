@@ -655,6 +655,18 @@ pub(super) fn submit_job_analytical(
             "INVALID_ARGUMENT: an analytical query is 1 byte to 1 MiB",
         )));
     }
+    // MEDULLA-UNIFIED-DATA-PLANE-R942: before a job exists. A plan that does not decode is
+    // refused by the run, with its own error.
+    #[cfg(feature = "federation")]
+    if let AnalyticalQuery::Unified { plan_msgpack } = &query {
+        if let Ok(plan) = rmp_serde::from_slice::<medulla_query_types::wire::Plan>(plan_msgpack) {
+            medulla_server_ops::api::query_txn::inline_source::admit_plan(
+                Some(authority),
+                &plan.ops,
+            )
+            .map_err(|refused| Box::new(Response::err(req_id, refused)))?;
+        }
+    }
     Ok((
         JobKind::AnalyticalQuery {
             query,

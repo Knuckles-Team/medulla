@@ -168,6 +168,10 @@ A source seeds the RowSet from nothing. Start every pipeline with one.
 | `USAGE QUERIES` / `USAGE ASSETS` | `UsageScan{view}` — the caller's usage over the trailing window, ranked by use | — (served: `tsdb`) |
 | `COMPANY CONTEXT [CATEGORY c]` | `CompanyContextScan{category}` — source-bound references to the organizations, roles, data assets, permissions and latest time-series points the caller's clearance allows; `c` is `organization`, `role`, `data_asset`, `permission` or `time_series` | — (served: `tsdb`) |
 
+A source written out in the statement (`FOREIGN HTTP`) needs the right to register a source,
+`federation:admin`. Without it the statement is refused `INLINE_SOURCE_FORBIDDEN`: ask an
+administrator to register the source, then read it with `FOREIGN 'name'`.
+
 These also seed when they lead a pipeline, and narrow when they follow one: `WHERE`,
 `AS OF`, `VALID AS OF`, `REASON`, `EVIDENCE FOR`, `CONTRADICTS`, `SUPPORTED BY`,
 `EXPLAIN BELIEF`.

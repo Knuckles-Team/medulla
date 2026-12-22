@@ -14,11 +14,14 @@ builds.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import socket
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 import psycopg
 import pytest
@@ -54,6 +57,10 @@ def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
+
+
+# The address the engine under test may read rows from.
+ROWS_PORT = _free_port()
 
 
 def _password_verifier(password: str) -> str:
@@ -100,6 +107,7 @@ def engine(tmp_path_factory):
         MEDULLA_PGWIRE_ADDR=f"127.0.0.1:{pg_port}",
         MEDULLA_WIRE_LOGIN_CACHE_TTL_S=str(CACHE_TTL_S),
         MEDULLA_UQL_TEXT_EMBEDDER="hash",
+        MEDULLA_FEDERATION_ALLOW=f"127.0.0.1:{ROWS_PORT}",
     )
     process = spawn_server(
         [binary, "--socket-path", socket_path],
@@ -271,3 +279,65 @@ def test_an_open_sql_session_follows_a_changed_right(engine, autocommit: bool) -
                     signer_key=TEST_SIGNER_KEY,
                 )
                 assert told() is bool(teams)
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R942")
+def test_a_source_written_into_a_wire_query_needs_the_right(engine) -> None:
+    admin, port, _ = engine
+    connections: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            connections.append(self.path)
+            payload = json.dumps({"data": [{"id": "wire-1"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args: object) -> None:
+            return
+
+    def read(scopes: list[str]) -> list[tuple]:
+        login = f"rows-{uuid.uuid4().hex[:8]}"
+        password = secrets.token_hex(16)
+        _wire_login(
+            admin,
+            "grant",
+            {
+                "login": login,
+                "kind": "Password",
+                "verifier": _password_verifier(password),
+                "principal": TEST_AGENT_ID,
+                "scopes": scopes,
+            },
+        )
+        with psycopg.connect(
+            host="127.0.0.1",
+            port=port,
+            user=login,
+            password=password,
+            dbname="__commons__",
+            connect_timeout=10,
+        ) as connection:
+            url = f"http://127.0.0.1:{ROWS_PORT}/rows"
+            return connection.execute(
+                f"UQL FOREIGN HTTP '{url}' PATH 'data' ID 'id'"
+            ).fetchall()
+
+    server = HTTPServer(("127.0.0.1", ROWS_PORT), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(psycopg.Error) as refused:
+            read(["kg:read", "kg:write"])
+        assert "INLINE_SOURCE_FORBIDDEN" in str(refused.value)
+        assert connections == []
+        rows = read(["kg:read", "kg:write", "federation:admin"])
+        assert [row[0] for row in rows] == ["wire-1"]
+        assert connections
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
