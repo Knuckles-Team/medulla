@@ -202,8 +202,8 @@ Upgrade a large store as its own step, without a startup limit, so that nothing 
    directory. Go on only with `result: ready`.
 6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
    `store-upgrade inspect` again.
-7. Start the new release. It finds nothing to upgrade. While a graph is loading, a read of it
-   answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
+7. Start the new release. It finds nothing to upgrade. While a graph is loading, a request
+   on it, also a delete, answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
    Compare the services that listen with those of the earlier release. A service that can not
    open its store does not stop the server; the log then has an error `... is NOT running`.
 

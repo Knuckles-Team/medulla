@@ -562,7 +562,11 @@ pub async fn lazy_open(
             .await
         {
             Ok(page) => page,
-            Err(_) => return false,
+            Err(error) => {
+                ticket.note_failed_load();
+                tracing::warn!(graph = %graph_name, "the first page fetch failed: {error}");
+                return false;
+            }
         };
     let mut s = state.write().await;
     let tracker = s.ensure_cold_tracker();
@@ -640,6 +644,7 @@ async fn page_in_remaining(
                 ));
             }
             Err(error) => {
+                ticket.note_failed_load();
                 drop_partial_image(&state, &ticket).await;
                 return Err(paging_failed(
                     ticket.name(),

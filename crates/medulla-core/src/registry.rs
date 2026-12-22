@@ -239,6 +239,10 @@ pub trait GraphMaterializer: Send + Sync {
         false
     }
 
+    /// A fetch of `graph_name` ended without an answer of the store, because it panicked:
+    /// [`Self::load_failed`] holds from here on.
+    fn note_failed_load(&self, _graph_name: &str) {}
+
     /// The graph `graph_name` was deleted: a failed load of it says nothing about a later graph
     /// of the same name.
     fn forget_load(&self, _graph_name: &str) {}
@@ -457,6 +461,17 @@ impl LazyOpenTicket {
         self.materializer
             .as_ref()?
             .materialize_page(&self.name, cursor, page_size)
+    }
+
+    /// The fetch of this ticket ended without an answer of the store
+    /// ([`GraphMaterializer::note_failed_load`]). A cancelled load says nothing about the rows.
+    pub fn note_failed_load(&self) {
+        if self.is_cancelled() {
+            return;
+        }
+        if let Some(materializer) = &self.materializer {
+            materializer.note_failed_load(&self.name);
+        }
     }
 
     fn accepts_material(&self, incarnation_id: Option<&str>) -> bool {
@@ -1382,6 +1397,10 @@ impl GraphRegistry {
         if name == "__commons__" {
             return false;
         }
+        self.remove_resident(name)
+    }
+
+    fn remove_resident(&mut self, name: &str) -> bool {
         let Some(entry) = self.graphs.remove(name) else {
             return false;
         };
@@ -1412,8 +1431,13 @@ impl GraphRegistry {
     /// incarnation.  Requiring both the immutable incarnation id and the
     /// shared cancellation/core identities makes that stale publication
     /// fail closed; a caller can retry against a newly captured handle.
+    ///
+    /// `__commons__` leaves memory only when its load failed, so that its next access loads it
+    /// again (MEDULLA-DURABLE-KERNEL-R862.14).
     pub fn evict_resident_if_current(&mut self, handle: &GraphHandle) -> bool {
-        if handle.name == "__commons__" || handle.is_cancelled() {
+        if handle.is_cancelled()
+            || (handle.name == "__commons__" && !self.partial_load_failed(&handle.name))
+        {
             return false;
         }
         let Some(entry) = self.graphs.get(&handle.name) else {
@@ -1425,7 +1449,14 @@ impl GraphRegistry {
         {
             return false;
         }
-        self.evict_resident(&handle.name)
+        self.remove_resident(&handle.name)
+    }
+
+    fn partial_load_failed(&self, name: &str) -> bool {
+        self.materialization
+            .get(name)
+            .and_then(|manifest| manifest.read().ok().map(|value| value.phase))
+            .is_some_and(|phase| phase == MaterializationPhase::Failed)
     }
 
     /// Number of graphs with a resident `GraphCore` (the bounded hot-context
@@ -2285,6 +2316,24 @@ mod tests {
         assert_eq!(
             core.get_node_properties("x"),
             Some(props(serde_json::json!({"payload": "hello"})))
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.14
+    #[test]
+    fn commons_leaves_memory_only_after_a_failed_load() {
+        let mut reg = GraphRegistry::new();
+        let commons = reg.handle("__commons__").unwrap();
+        assert!(!reg.evict_resident_if_current(&commons));
+
+        let manifest = reg.materialization_handle("__commons__").unwrap();
+        manifest.write().unwrap().phase = MaterializationPhase::Failed;
+        assert!(reg.evict_resident_if_current(&commons));
+        assert!(!reg.is_resident("__commons__"));
+        assert!(reg.prepare_lazy_open("__commons__").is_some());
+        assert_eq!(
+            reg.materialization_manifest("__commons__").unwrap().phase,
+            MaterializationPhase::CatalogOnly
         );
     }
 
