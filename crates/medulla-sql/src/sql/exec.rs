@@ -28,7 +28,7 @@ use super::providers::{infer_nodes, EdgesTableProvider, NodesTableProvider, SqlC
 use super::spill::CancellationToken;
 use super::store_catalog::{reads_index_status, reads_view_status, StoreCatalog};
 use super::vector_advice::{reads_vector_advice, record_text_search_usage};
-use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
+use medulla_sql_lang::sql::pg_qualifiers::plannable_catalog_sql;
 use medulla_sql_lang::{
     sql::typed_result::PgColType, sql::typed_result::TypedColumn,
     sql::typed_result::TypedQueryResult,
@@ -910,7 +910,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
     // Same pre-plan SQL-text transforms `run_typed` applies, in the same order —
     // strip the `pg_catalog.` function qualifier, expand stored SQL functions, then
     // desugar the pgvector operators. None of these depend on the epoch.
-    let sql_text = strip_pg_catalog_fn_qualifier(sql);
+    let sql_text = plannable_catalog_sql(sql);
     let sql_text = medulla_sql_lang::sql::funcs::expand_functions(&sql_text, &functions)?;
     let sql_text = medulla_sql_lang::sql::classify::desugar_vector_ops(&sql_text);
     let snap = Arc::new(view.clone());
@@ -1244,7 +1244,7 @@ fn collect_sql_batches_with(
     // CONCEPT:MEDULLA-KG.query.route-create-view-create — strip the `pg_catalog.` qualifier off catalog FUNCTION calls
     // (psql `\d`/ORMs emit `pg_catalog.format_type(...)`) so the bare-name UDFs resolve;
     // schema-qualified TABLE refs (`pg_catalog.pg_class`) are untouched.
-    let sql = strip_pg_catalog_fn_qualifier(sql);
+    let sql = plannable_catalog_sql(sql);
     // CONCEPT:MEDULLA-KG.query.create-drop-function — expand SQL stored-function calls into inline SQL (scalar subquery /
     // parameterized-view subquery) BEFORE the pgvector desugar + planning, so an inlined
     // body is itself desugared and planned. A no-op when there are no functions.

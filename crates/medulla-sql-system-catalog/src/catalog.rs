@@ -47,7 +47,7 @@ use arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
     MemorySchemaProvider, SchemaProvider, TableFunctionArgs, TableFunctionImpl, TableProvider,
 };
-use datafusion::common::{Constraint, Constraints};
+use datafusion::common::{Constraint, Constraints, ScalarValue};
 use datafusion::datasource::MemTable;
 use datafusion::error::Result as DfResult;
 use datafusion::logical_expr::{
@@ -601,9 +601,13 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("collnamespace", DataType::Int32),
                 ("collowner", DataType::Int32),
                 ("collprovider", DataType::Utf8),
+                ("collisdeterministic", DataType::Boolean),
                 ("collencoding", DataType::Int32),
                 ("collcollate", DataType::Utf8),
                 ("collctype", DataType::Utf8),
+                ("colliculocale", DataType::Utf8),
+                ("collicurules", DataType::Utf8),
+                ("collversion", DataType::Utf8),
             ],
         ),
         (
@@ -648,6 +652,8 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("rngmultitypid", DataType::Int32),
                 ("rngcollation", DataType::Int32),
                 ("rngsubopc", DataType::Int32),
+                ("rngcanonical", DataType::Int32),
+                ("rngsubdiff", DataType::Int32),
             ],
         ),
         (
@@ -695,13 +701,22 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
             vec![
                 ("oid", DataType::Int32),
                 ("aggfnoid", DataType::Int32),
+                ("aggkind", DataType::Utf8),
+                ("aggnumdirectargs", DataType::Int32),
                 ("aggtransfn", DataType::Int32),
                 ("aggfinalfn", DataType::Int32),
+                ("aggcombinefn", DataType::Int32),
+                ("aggserialfn", DataType::Int32),
+                ("aggdeserialfn", DataType::Int32),
                 ("aggtranstype", DataType::Int32),
                 ("aggtransspace", DataType::Int32),
                 ("agginitval", DataType::Utf8),
                 ("aggmtransfn", DataType::Int32),
                 ("aggminvtransfn", DataType::Int32),
+                ("aggmfinalfn", DataType::Int32),
+                ("aggfinalextra", DataType::Boolean),
+                ("aggmfinalextra", DataType::Boolean),
+                ("aggsortop", DataType::Int32),
                 ("aggfinalmodify", DataType::Utf8),
                 ("aggmfinalmodify", DataType::Utf8),
                 ("aggmtranstype", DataType::Int32),
@@ -720,7 +735,7 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("amopopr", DataType::Int32),
                 ("amoppurpose", DataType::Utf8),
                 ("amopsortfamily", DataType::Int32),
-                ("amgetfun", DataType::Int32),
+                ("amopmethod", DataType::Int32),
             ],
         ),
         (
@@ -820,7 +835,7 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("srvversion", DataType::Utf8),
                 ("srvacl", DataType::Utf8),
                 (
-                    "srcoptions",
+                    "srvoptions",
                     DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
                 ),
             ],
@@ -843,6 +858,7 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("inhrelid", DataType::Int32),
                 ("inhparent", DataType::Int32),
                 ("inhseqno", DataType::Int32),
+                ("inhdetachpending", DataType::Boolean),
             ],
         ),
         (
@@ -893,6 +909,7 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("oid", DataType::Int32),
                 ("opcname", DataType::Utf8),
                 ("opcnamespace", DataType::Int32),
+                ("opcowner", DataType::Int32),
                 ("opcfamily", DataType::Int32),
                 ("opcintype", DataType::Int32),
                 ("opcdefault", DataType::Boolean),
@@ -934,7 +951,21 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
             vec![
                 ("partrelid", DataType::Int32),
                 ("partstrat", DataType::Utf8),
-                ("partkey", DataType::Utf8),
+                ("partnatts", DataType::Int32),
+                ("partdefid", DataType::Int32),
+                (
+                    "partattrs",
+                    DataType::List(Arc::new(Field::new("item", DataType::Int32, true))),
+                ),
+                (
+                    "partclass",
+                    DataType::List(Arc::new(Field::new("item", DataType::Int32, true))),
+                ),
+                (
+                    "partcollation",
+                    DataType::List(Arc::new(Field::new("item", DataType::Int32, true))),
+                ),
+                ("partexprs", DataType::Utf8),
             ],
         ),
         (
@@ -1051,6 +1082,7 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("stxstattarget", DataType::Int32),
                 ("stxkeys", DataType::Utf8),
                 ("stxkind", DataType::Utf8),
+                ("stxexprs", DataType::Utf8),
                 ("stxndistinct", DataType::Utf8),
                 ("stxdependencies", DataType::Utf8),
             ],
@@ -1063,13 +1095,19 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("subname", DataType::Utf8),
                 ("subowner", DataType::Int32),
                 ("subenabled", DataType::Boolean),
-                ("subconnect", DataType::Boolean),
                 ("subslotname", DataType::Utf8),
                 ("subpublications", DataType::Utf8),
                 ("subbinary", DataType::Boolean),
-                ("subtwophase", DataType::Boolean),
-                ("substream", DataType::Boolean),
-                ("subparallel", DataType::Int32),
+                ("substream", DataType::Utf8),
+                ("subtwophasestate", DataType::Utf8),
+                ("subdisableonerr", DataType::Boolean),
+                ("subpasswordrequired", DataType::Boolean),
+                ("subrunasowner", DataType::Boolean),
+                ("subfailover", DataType::Boolean),
+                ("subconninfo", DataType::Utf8),
+                ("subsynccommit", DataType::Utf8),
+                ("suborigin", DataType::Utf8),
+                ("subskiplsn", DataType::Utf8),
             ],
         ),
         (
@@ -2435,7 +2473,7 @@ impl ScalarUDFImpl for ConstStringUdf {
         &self,
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
-        let rows = call.number_rows.max(1);
+        let rows = call.number_rows;
         let arr: ArrayRef = Arc::new(StringArray::from(vec![self.value.clone(); rows]));
         Ok(ColumnarValue::Array(arr))
     }
@@ -2486,17 +2524,8 @@ impl ScalarUDFImpl for ConstTextUdf {
         &self,
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
-        let args = &call.args;
-        let number_rows = call.number_rows;
-        let n = args
-            .iter()
-            .map(|a| match a {
-                ColumnarValue::Array(arr) => arr.len(),
-                ColumnarValue::Scalar(_) => 1,
-            })
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         let arr: ArrayRef = Arc::new(StringArray::from(vec![self.value.clone(); n]));
         Ok(ColumnarValue::Array(arr))
     }
@@ -2535,17 +2564,8 @@ impl ScalarUDFImpl for PgTableIsVisibleUdf {
         &self,
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
-        let args = &call.args;
-        let number_rows = call.number_rows;
-        let n = args
-            .iter()
-            .map(|a| match a {
-                ColumnarValue::Array(arr) => arr.len(),
-                ColumnarValue::Scalar(_) => 1,
-            })
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         let arr: ArrayRef = Arc::new(BooleanArray::from(vec![true; n]));
         Ok(ColumnarValue::Array(arr))
     }
@@ -2582,15 +2602,10 @@ impl ScalarUDFImpl for FormatTypeUdf {
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
         let args = &call.args;
-        let number_rows = call.number_rows;
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         use arrow::compute::cast;
         let arrays = ColumnarValue::values_to_arrays(args)?;
-        let n = arrays
-            .iter()
-            .map(|a| a.len())
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
         // First arg is the type OID; cast to Int32 so any integer/typed oid input reads.
         let oid_col = arrays.first().and_then(|a| cast(a, &DataType::Int32).ok());
         let out: StringArray = (0..n)
@@ -2665,15 +2680,10 @@ impl ScalarUDFImpl for PgGetConstraintdefUdf {
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
         let args = &call.args;
-        let number_rows = call.number_rows;
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         use arrow::compute::cast;
         let arrays = ColumnarValue::values_to_arrays(args)?;
-        let n = arrays
-            .iter()
-            .map(|a| a.len())
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
         // First arg is the constraint OID; cast to Int32 so any integer input reads.
         let oid_col = arrays.first().and_then(|a| cast(a, &DataType::Int32).ok());
         let out: StringArray = (0..n)
@@ -2817,15 +2827,10 @@ impl ScalarUDFImpl for PgGetIndexdefUdf {
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
         let args = &call.args;
-        let number_rows = call.number_rows;
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         use arrow::compute::cast;
         let arrays = ColumnarValue::values_to_arrays(args)?;
-        let n = arrays
-            .iter()
-            .map(|a| a.len())
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
         let oid_col = arrays.first().and_then(|a| cast(a, &DataType::Int32).ok());
         let out: StringArray = (0..n)
             .map(|i| match &oid_col {
@@ -2889,15 +2894,10 @@ impl ScalarUDFImpl for QuoteIdentUdf {
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
         let args = &call.args;
-        let number_rows = call.number_rows;
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         use arrow::compute::cast;
         let arrays = ColumnarValue::values_to_arrays(args)?;
-        let n = arrays
-            .iter()
-            .map(|a| a.len())
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
         let val_col = arrays.first().and_then(|a| cast(a, &DataType::Utf8).ok());
         let out: StringArray = (0..n)
             .map(|i| match &val_col {
@@ -2953,15 +2953,10 @@ impl ScalarUDFImpl for QuoteLiteralUdf {
         call: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> DfResult<ColumnarValue> {
         let args = &call.args;
-        let number_rows = call.number_rows;
+        // One value per row of the batch, and none for a batch with no rows.
+        let n = call.number_rows;
         use arrow::compute::cast;
         let arrays = ColumnarValue::values_to_arrays(args)?;
-        let n = arrays
-            .iter()
-            .map(|a| a.len())
-            .max()
-            .unwrap_or(number_rows)
-            .max(1);
         let val_col = arrays.first().and_then(|a| cast(a, &DataType::Utf8).ok());
         let out: StringArray = (0..n)
             .map(|i| match &val_col {
@@ -3019,6 +3014,75 @@ fn with_tableoid(
     fields.push(Field::new("tableoid", DataType::Int32, false));
     let mut columns = batch.columns().to_vec();
     columns.push(Arc::new(Int32Array::from(vec![oid; batch.num_rows()])));
+    let widened = Arc::new(Schema::new(fields));
+    RecordBatch::try_new(widened.clone(), columns)
+        .map(|b| (widened, b))
+        .map_err(|e| e.to_string())
+}
+
+/// The columns of a populated catalog relation whose fact the engine does not hold, with the
+/// value a plain owned object carries: no compression, identity, generated value or missing
+/// value on a column, no expression or predicate on an index, no parent on a constraint, the
+/// operating system's locale provider on the database. A dump client of any served version
+/// selects them (MEDULLA-DURABLE-KERNEL-R035.2).
+fn plain_object_columns(name: &str) -> Vec<(&'static str, ScalarValue)> {
+    let text = |value: &str| ScalarValue::Utf8(Some(value.to_string()));
+    let flag = |value: bool| ScalarValue::Boolean(Some(value));
+    let null = ScalarValue::Utf8(None);
+    match name {
+        "pg_attribute" => vec![
+            // The one storage strategy `pg_type.typstorage` reports for every type.
+            ("attstorage", text("p")),
+            ("attcompression", text("")),
+            ("attidentity", text("")),
+            ("attgenerated", text("")),
+            ("attislocal", flag(true)),
+            ("attinhcount", ScalarValue::Int32(Some(0))),
+            ("atthasmissing", flag(false)),
+            ("attmissingval", null.clone()),
+            ("attfdwoptions", null),
+        ],
+        "pg_index" => vec![
+            ("indnullsnotdistinct", flag(false)),
+            ("indisexclusion", flag(false)),
+            ("indimmediate", flag(true)),
+            ("indislive", flag(true)),
+            ("indisreplident", flag(false)),
+            ("indexprs", null.clone()),
+            ("indpred", null),
+        ],
+        "pg_constraint" => vec![
+            ("conparentid", ScalarValue::Int32(Some(0))),
+            ("coninhcount", ScalarValue::Int32(Some(0))),
+            ("connoinherit", flag(false)),
+        ],
+        "pg_database" => vec![
+            ("datminmxid", ScalarValue::Int32(Some(1))),
+            ("datlocprovider", text("c")),
+            ("daticulocale", null.clone()),
+            ("daticurules", null.clone()),
+            ("datcollversion", null),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// Append [`plain_object_columns`] to a populated catalog relation.
+fn with_plain_object_columns(
+    table: (SchemaRef, RecordBatch),
+    name: &str,
+) -> Result<(SchemaRef, RecordBatch), String> {
+    let (schema, batch) = table;
+    let mut fields: Vec<Field> = schema.fields().iter().map(|f| f.as_ref().clone()).collect();
+    let mut columns = batch.columns().to_vec();
+    for (column, value) in plain_object_columns(name) {
+        fields.push(Field::new(column, value.data_type(), value.is_null()));
+        columns.push(
+            value
+                .to_array_of_size(batch.num_rows())
+                .map_err(|e| e.to_string())?,
+        );
+    }
     let widened = Arc::new(Schema::new(fields));
     RecordBatch::try_new(widened.clone(), columns)
         .map(|b| (widened, b))
@@ -3098,6 +3162,8 @@ fn register_pg_catalog_table(
     name: &str,
     table: (SchemaRef, RecordBatch),
 ) -> Result<(), String> {
+    let table =
+        with_plain_object_columns(table, name).map_err(|e| format!("{name} columns: {e}"))?;
     let table = with_tableoid(table, catalog_relation_oid(name))
         .map_err(|e| format!("{name} tableoid: {e}"))?;
     register_syscat_table(provider, name, table)
