@@ -1141,6 +1141,18 @@ async fn spawn_iceberg_listener(
     let iceberg_addr = resolve_listener_addr(iceberg_addr_arg, "127.0.0.1:8181");
     #[cfg(feature = "lake-rest")]
     if let Some(ref iceberg_addr) = iceberg_addr {
+        // MEDULLA-UNIFIED-DATA-PLANE-R039: the tables of the sweep record no owner, so this
+        // listener could show them to nobody. A refusal says so; an empty catalog would not.
+        if medulla_server_lake::lake::materialize_interval_secs() > 0 {
+            tracing::error!(
+                "Iceberg-REST: the listener on {} does not start, because {} is set: the tables \
+                 made from time series record no owner yet, so no token could read them here. \
+                 Unset one of the two settings; support is planned for release 3.3.7",
+                iceberg_addr,
+                medulla_server_lake::lake::LAKE_MATERIALIZE_INTERVAL_ENV
+            );
+            return Ok(());
+        }
         // `lake-rest` implies `lake` implies `blob`, so the CAS is always configured
         // (`Some`) in any build reaching this arm — `blob` is never independently off.
         let (lake_handle, blob_store) = {
@@ -1151,8 +1163,10 @@ async fn spawn_iceberg_listener(
         match blob_store {
             Some(store) => {
                 let listener = tokio::net::TcpListener::bind(iceberg_addr).await?;
-                info!(
-                    "Iceberg-REST: serving the standards catalog surface on http://{}/v1/config",
+                tracing::warn!(
+                    "Iceberg-REST: serving the standards catalog surface on http://{}/v1/config. \
+                     In this version its catalog is empty: clients cannot create tables, and \
+                     tables made from time series are not shown",
                     iceberg_addr
                 );
                 let lake_security_state = state.clone();
@@ -1193,11 +1207,7 @@ async fn spawn_lake_materialize_sweep(_state: &Arc<tokio::sync::RwLock<ServerSta
     // are all synchronous work).
     #[cfg(feature = "lake")]
     {
-        let interval_secs: u64 =
-            std::env::var(medulla_server_lake::lake::LAKE_MATERIALIZE_INTERVAL_ENV)
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
+        let interval_secs = medulla_server_lake::lake::materialize_interval_secs();
         if interval_secs > 0 {
             let sweep_state = state.clone();
             spawn_periodic_sweep(interval_secs, "lake_materialize", move || {
