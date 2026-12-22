@@ -789,7 +789,7 @@ pub fn remove_derived(
             .and_then(|row| {
                 row.map(|row| medulla_types::msgpack::decode_property_value(&row))
                     .transpose()
-                    .map_err(|error| format!("row '{id}' cannot be decoded: {error}"))
+                    .map_err(|_| format!("row '{id}' cannot be decoded"))
             });
         row.unwrap_or_else(|error| {
             unread.borrow_mut().get_or_insert(error);
