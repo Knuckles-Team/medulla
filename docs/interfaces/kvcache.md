@@ -110,6 +110,8 @@ curl -s -H "$auth_header" http://127.0.0.1:9130/kv/stats
 - **Auth**: mandatory verified JWT or runtime-injected bearer
   `MEDULLA_KVCACHE_TOKEN` (`Authorization: Bearer …`). The listener fails
   closed when neither mode is configured.
+- **Who shares it**: everybody with an accepted token reads and writes the same cache. It is for services,
+  not for people: a token here gives no person a cache of their own.
 - **TLS client trust**: plain HTTP is accepted only for explicit loopback URLs.
   Non-loopback endpoints require HTTPS. Configure trust through standard
   `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, or `SSL_CERT_DIR`; the optional

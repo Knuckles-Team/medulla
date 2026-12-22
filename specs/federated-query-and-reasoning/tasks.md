@@ -1399,3 +1399,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: SPARQL_LOAD_SOURCE_NOT_ALLOWED for an update that holds a `LOAD` without `SILENT`.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_sparql_load.py -q`.
+- [x] T651 [US1] MEDULLA-FEDERATED-QUERY-R740.7 A read over HTTP gives a person what that person may read.
+  - Files: `crates/medulla-server-blob/src/sparql_http/reader.rs`, `crates/medulla-server-blob/src/sparql_http.rs`, `crates/medulla-server-blob/src/sparql_http/graph_store.rs`, `tests/identity/test_http_person_reads_served.py`.
+  - Outcome: The test must read as two people of one tenant, a person of another tenant, the holder of the shared token and nobody, and get each time the rows that reader may see.
+  - Refusal triggers: ACCESS_DENIED for no credential, a wrong one, a token of another tenant and a token without a scope to read.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_http_person_reads_served.py -q`.

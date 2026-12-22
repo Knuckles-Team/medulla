@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::{GraphCore, GraphSnapshot, GraphTxn};
 use crate::protocol::Method;
+use medulla_graph_core::index::{ChangeSet, NodeChange};
 use medulla_graph_schema_sources::{
     lift_v2_integrity_policy, GraphSchemaSources, LegacyIntegrityPolicy,
 };
@@ -333,6 +334,23 @@ impl GraphRowDelta {
 
     /// Apply the delta to `core`.
     pub fn apply_to(&self, core: &GraphCore) -> Result<(), String> {
+        self.apply_noting(core, None)
+    }
+
+    /// Apply the delta to the serving graph `core`, whose version it then makes `version`: the
+    /// indexes of `core` are brought to that version row by row, under the lock the rows are
+    /// written under, and are not built again from the whole graph at the next read
+    /// (MEDULLA-DURABLE-KERNEL-R064.4). The caller publishes the version.
+    pub fn publish_to(&self, core: &GraphCore, version: u64) -> Result<(), String> {
+        let mut change = ChangeSet::new();
+        self.apply_noting(core, Some((&mut change, version)))
+    }
+
+    fn apply_noting(
+        &self,
+        core: &GraphCore,
+        mut noting: Option<(&mut ChangeSet, u64)>,
+    ) -> Result<(), String> {
         if let Some((source_len, _, _)) = self.ledger_patch() {
             if core.ledger_len() as u64 != source_len {
                 return Err("graph row delta ledger pre-image does not match".to_string());
@@ -341,10 +359,24 @@ impl GraphRowDelta {
         let mut transaction = core.txn();
         ensure_final_edge_endpoints(&self.operations, &transaction)?;
         let mut semantic = core.semantic_store.write();
+        let content = core.wants_change_content();
         for method in &self.operations {
+            if let Some((change, _)) = noting.as_mut() {
+                note_row_operation(change, &transaction, method, content);
+            }
             apply_row_operation(&mut transaction, &mut semantic, method)?;
         }
         drop(semantic);
+        // A row removed and written again is a removal to an index that comes after the write:
+        // such a delta leaves the indexes behind, and the caller's version retires them.
+        if let Some((change, version)) = noting.filter(|(change, _)| !rewrites_a_row(change)) {
+            core.maintain_indexes_at(
+                change,
+                version,
+                transaction.node_count(),
+                transaction.edge_count(),
+            );
+        }
         drop(transaction);
         if let Some((_, retain, append)) = self.ledger_patch() {
             let retain = usize::try_from(retain)
@@ -589,6 +621,62 @@ fn node_row_ids(operations: &[Method]) -> (BTreeSet<&str>, BTreeSet<&str>) {
         }
     }
     (added, removed)
+}
+
+/// Record in `change` what `method` is about to do to the rows of `transaction`.
+fn note_row_operation(
+    change: &mut ChangeSet,
+    transaction: &GraphTxn<'_>,
+    method: &Method,
+    content: bool,
+) {
+    match method {
+        Method::AddNode {
+            node_id,
+            properties_msgpack,
+        } => {
+            transaction.record_replaced_image(change, node_id);
+            change.added_nodes.push(if content {
+                NodeChange::with_properties(node_id.clone(), properties_msgpack.clone())
+            } else {
+                NodeChange::new(node_id.clone())
+            });
+        }
+        Method::RemoveNode { node_id } => match transaction.get_node_properties(node_id) {
+            Some(properties) => change.record_remove_node_captured(
+                node_id.clone(),
+                properties,
+                transaction.incident_edge_rels(node_id),
+            ),
+            None => change.record_remove_node(node_id.clone()),
+        },
+        Method::AddEdge {
+            source_id,
+            target_id,
+            ..
+        } => change.record_add_edge(source_id.clone(), target_id.clone()),
+        Method::RemoveEdge {
+            source_id,
+            target_id,
+            ..
+        } => change.record_remove_edge_captured(
+            source_id.clone(),
+            target_id.clone(),
+            transaction.edge_rels(source_id, target_id),
+        ),
+        _ => {}
+    }
+}
+
+/// Whether the change removes a node and adds it again.
+fn rewrites_a_row(change: &ChangeSet) -> bool {
+    let removed: std::collections::HashSet<&str> =
+        change.removed_nodes.iter().map(String::as_str).collect();
+    !removed.is_empty()
+        && change
+            .added_nodes
+            .iter()
+            .any(|added| removed.contains(added.id.as_str()))
 }
 
 fn apply_row_operation(

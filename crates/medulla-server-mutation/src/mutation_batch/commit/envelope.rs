@@ -63,7 +63,8 @@ pub fn publish_change_envelope_projection(
         ));
     }
     let staged = Arc::new(GraphCore::new());
-    staged.install_committed_snapshot(core.snapshot(), source_version)?;
+    let (live, complete) = core.snapshot_to_install();
+    staged.install_committed_snapshot(live, source_version)?;
     let copied = started.elapsed();
     let mut vectors = StagedVectors::default();
     for operation in &envelope.mutation.operations {
@@ -75,6 +76,9 @@ pub fn publish_change_envelope_projection(
             "ChangeEnvelope projection raced another write: expected version {source_version}, current {}",
             core.version()
         ));
+    }
+    if !complete {
+        core.note_eviction();
     }
     core.install_committed_snapshot(staged.snapshot(), target_graph_version)?;
     let installed = started.elapsed();

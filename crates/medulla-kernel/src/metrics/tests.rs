@@ -33,6 +33,7 @@ fn test_render_contains_recorded_series() {
         "medulla_tx_stamp_refused_total",
         "medulla_busy_rejections_total",
         "medulla_catalog_emit_failures_total",
+        "medulla_damaged_server_registrations",
         "medulla_checkpoint_duration_seconds_count",
         "medulla_checkpoint_last_success_timestamp_seconds",
         "medulla_write_lock_wait_seconds_bucket",

@@ -93,6 +93,7 @@ pub struct KernelMetrics {
     pub(super) busy_rejections: IntCounter,
     pub(super) dispatch_deadline_exceeded: IntCounter,
     pub(super) asset_usage_dropped: IntCounter,
+    pub(super) damaged_registrations: IntGauge,
     pub(super) catalog_emit_failures: IntCounter,
     pub(super) query_log_unparsed: IntCounter,
     pub(super) read_reserved_admitted: IntCounter,
@@ -109,6 +110,9 @@ pub struct KernelMetrics {
     // `strategy` ∈ {refuse,prefer_newer,field_union}; `winner` ∈
     // {existing,incoming,merged} (bounded, 3 × 3).
     pub(super) write_conflicts: IntCounterVec,
+    // MEDULLA-DURABLE-KERNEL-R064.4: writes that name their rows and were staged on the whole
+    // graph. `reason` is one of seven fixed words.
+    pub(super) whole_image_writes: IntCounterVec,
     pub(super) graph_ops: IntCounterVec,
     pub(super) graph_nodes: IntGaugeVec,
     pub(super) graph_edges: IntGaugeVec,
@@ -320,6 +324,11 @@ impl KernelMetrics {
              served request stalled long enough to strand its admission permits — the \
              failure mode that once left every permit held and shed ALL later traffic",
         ),
+            damaged_registrations: gauge(&registry,
+            "medulla_damaged_server_registrations",
+            "Stored server registrations that cannot be read (MEDULLA-TYPED-PACKS-R041.4); \
+             the list of servers leaves them out, and the log names them",
+        ),
             asset_usage_dropped: counter(&registry,
             "medulla_asset_usage_dropped_total",
             "Asset usage points that could not be recorded after a served query \
@@ -378,6 +387,11 @@ impl KernelMetrics {
             "medulla_write_conflicts_total",
             "Stale change-envelope write conflicts, by merge strategy and winner",
             &["strategy", "winner"],
+        ),
+            whole_image_writes: counter_vec(&registry,
+            "medulla_whole_image_writes_total",
+            "Writes that name their rows and were still staged on a copy of the whole graph, by reason",
+            &["reason"],
         ),
             graph_ops: counter_vec(&registry,
             "medulla_graph_ops_total",
