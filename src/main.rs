@@ -278,7 +278,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|error| {
                 eprintln!("error: could not build the engine runtime: {error}");
             })?;
-        runtime.block_on(async {
+        let stopped = runtime.block_on(async {
             // The driver signature carries no error payload, so this is the LAST
             // place the real cause exists. Report it before it is discarded:
             // without this the operator sees only "engine runtime driver failed"
@@ -289,10 +289,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             run().await.map_err(|error| {
                 eprintln!("error: engine startup failed: {error}");
             })
-        })
+        });
+        runtime.shutdown_timeout(server_startup::RUNTIME_TEARDOWN);
+        stopped
     })?;
     match medulla_server::join_engine_driver(driver)? {
-        Ok(()) => Ok(()),
+        Ok(stopped) => match server_startup::finish_shutdown(stopped) {
+            0 => Ok(()),
+            code => std::process::exit(code),
+        },
         Err(()) => Err(std::io::Error::other("engine runtime driver failed").into()),
     }
 }
@@ -304,7 +309,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// subsequent statement in the (very long) real body unreachable-by-construction
 /// for a `not(feature = "security"))` compile, cascading into unused-variable
 /// noise across the whole function rather than one clean refusal.
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
+async fn run() -> Result<server_startup::StoppedEngine, Box<dyn std::error::Error>> {
     #[cfg(not(feature = "security"))]
     {
         eprintln!("error: server deployment requires a build with the security feature");
@@ -317,7 +322,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(feature = "security")]
-async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
+async fn run_inner() -> Result<server_startup::StoppedEngine, Box<dyn std::error::Error>> {
     let mut args = Args::parse();
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
@@ -454,8 +459,9 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     // Refuse to start if another engine already owns this persist dir; hold the
     // lock for the whole process lifetime so no second engine can clobber our
     // authoritative rows (the engine-level complement to the Python spawn guard). Kept in
-    // `_persist_lock` until run() returns; the kernel releases it on exit/crash.
-    let _persist_lock = server_startup::acquire_persist_lock(args.persist_dir.as_deref());
+    // `persist_lock`, which outlives the runtime; the kernel releases it on exit/crash.
+    let persist_lock = server_startup::acquire_persist_lock(args.persist_dir.as_deref());
+    let persist_dir = args.persist_dir.clone();
     server_startup::prepare_auth_store(
         &args.auth_mode,
         args.persist_dir.as_deref().expect("persist dir required"),
@@ -610,15 +616,19 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // The shutdown watchdog: the flush below is the last thing the process has
-    // to protect; from there a teardown that never ends leaves on its own
-    // instead of being killed by its session (rca8 R7-16).
+    // Graceful shutdown: commit the writer work that is not answered yet and close every store,
+    // however long that takes (MEDULLA-DURABLE-KERNEL-R006.9).
+    server_startup::flush_durable_state(
+        &server_context,
+        persistence_shutdown,
+        persist_dir.as_deref(),
+    );
+    // From here a teardown that never ends leaves on its own (MEDULLA-DURABLE-KERNEL-R006.7).
     server_startup::spawn_shutdown_watchdog();
-
-    // Graceful shutdown: the accept loop has exited, so flush any bounded writer
-    // work that had not yet crossed its acknowledgement barrier.
-    server_startup::flush_durable_state(&server_context, persistence_shutdown);
-    Ok(())
+    Ok(server_startup::StoppedEngine {
+        persist_dir,
+        persist_lock,
+    })
 }
 
 #[cfg(feature = "security")]

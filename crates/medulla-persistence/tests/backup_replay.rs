@@ -165,10 +165,16 @@ async fn restore_drill_has_no_lost_sequences() {
     let source_dir = root.path().join("source");
     let bundle = root.path().join("bundle");
     let archive = archive();
+    let mut since = std::time::Instant::now();
+    let mut stage = |name: &str| {
+        println!("drill stage: {name} {:.1} s", since.elapsed().as_secs_f64());
+        since = std::time::Instant::now();
+    };
 
     let source = RedbBackend::open(source_dir.to_string_lossy().into_owned(), 1024).unwrap();
     bundle_of(&source, &bundle);
     commit_range(&source, 0..100_000).await;
+    stage("write 100,000 records");
     let scope = stored_scope(&source).await;
     let policy = ArchivePolicy {
         segment_bytes: 64 * 1024 * 1024,
@@ -180,19 +186,24 @@ async fn restore_drill_has_no_lost_sequences() {
         .await
         .unwrap();
     assert_eq!(pass.records_archived, 100_000);
+    stage("archive");
     drop(source);
+    stage("close the source");
 
     let restored = root.path().join("restored");
     restore_bundle(&bundle, &restored, 1, None).unwrap();
+    stage("restore the bundle");
     let target = ReplayTarget::Sequence(50_000);
     let report = replay_archive(&restored, 1, &archive, TENANT, &target)
         .await
         .unwrap();
     assert_eq!(report.final_sequence.get(&scope), Some(&50_000));
     assert_eq!(report.records_applied, 50_000);
+    stage("replay 50,000 records and close");
 
     let reopened =
         RedbBackend::open_with_shards(restored.to_string_lossy().into_owned(), 1024, 1).unwrap();
+    stage("open the restored store");
     for index in 0..50_000u64 {
         let record =
             PersistenceBackend::read_mutation_batch(&reopened, GRAPH, &format!("b{index}"))
@@ -204,7 +215,9 @@ async fn restore_drill_has_no_lost_sequences() {
         .await
         .unwrap();
     assert!(after.is_none(), "no sequence past the target is restored");
+    stage("read 50,000 records");
     drop(reopened);
+    stage("close the restored store");
 
     // The same restore again is a no-op.
     let again = replay_archive(&restored, 1, &archive, TENANT, &target)

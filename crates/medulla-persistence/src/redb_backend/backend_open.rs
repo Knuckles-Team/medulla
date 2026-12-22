@@ -289,7 +289,7 @@ impl RedbBackend {
         )
     }
 
-    fn open_with_shards_and_config(
+    pub(super) fn open_with_shards_and_config(
         persist_dir: String,
         capacity: usize,
         requested_k: usize,
@@ -388,5 +388,38 @@ impl RedbBackend {
             node_info,
             cluster_hierarchy,
         })
+    }
+    /// Stop the backend and say whether every file it owns is closed (MEDULLA-DURABLE-KERNEL-R006.9).
+    /// After `Ok` the next open in this process finds no lock and repairs nothing.
+    pub fn close(&self) -> Result<(), String> {
+        PersistenceBackend::shutdown(self);
+        let shards = self
+            .shards
+            .iter()
+            .map(|shard| std::path::PathBuf::from(&shard.db_path));
+        let directory = std::path::Path::new(&self.shards[0].db_path).parent();
+        let side_stores = directory.into_iter().flat_map(|directory| {
+            [
+                "admin-mutations.redb",
+                "node_info.redb",
+                "cluster_hierarchy.redb",
+            ]
+            .map(|name| directory.join(name))
+        });
+        let open: Vec<String> = shards
+            .chain(side_stores)
+            .filter_map(|path| {
+                let reason = match medulla_storage::store_closed_cleanly(&path) {
+                    Ok(true) => return None,
+                    Ok(false) => "the file is marked for repair".to_string(),
+                    Err(reason) => reason,
+                };
+                Some(format!("{}: {reason}", path.display()))
+            })
+            .collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        Err(format!("a store is not closed: {}", open.join("; ")))
     }
 }

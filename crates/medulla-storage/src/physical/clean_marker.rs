@@ -96,6 +96,33 @@ fn sync_parent(path: &Path) -> std::io::Result<()> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+type ClosingScanHook = (PathBuf, Box<dyn Fn() + Send>);
+
+#[cfg(any(test, feature = "test-support"))]
+static CLOSING_SCAN_HOOK: Mutex<Option<ClosingScanHook>> = Mutex::new(None);
+
+/// Run `hook` whenever the closing scan of the store at `database` begins, so a test can make that
+/// scan slow or end the process inside it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn hook_closing_scan(database: &Path, hook: impl Fn() + Send + 'static) {
+    *CLOSING_SCAN_HOOK.lock().expect("closing scan hook") =
+        Some((database.to_path_buf(), Box::new(hook)));
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn at_closing_scan(database: &Path) {
+    if let Some((path, hook)) = CLOSING_SCAN_HOOK
+        .lock()
+        .expect("closing scan hook")
+        .as_ref()
+    {
+        if path == database {
+            hook();
+        }
+    }
+}
+
 /// Per-open marker state. Declared as the LAST field of `PhysicalStore` so its
 /// `Drop` runs after the database handle has been dropped.
 pub struct CleanMarker {
@@ -161,6 +188,8 @@ impl CleanMarker {
 
     /// Re-run the full recovery content scan on the CLOSED file, read-only.
     fn closed_content_is_valid(&self) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        at_closing_scan(&self.database);
         let Ok(store) = medulla_storage_recovery::physical::read_only::open_read_only(
             &self.database,
             self.private_integrity.clone(),

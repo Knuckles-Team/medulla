@@ -4,4 +4,5 @@
 pub mod binding;
 pub mod clean_marker;
 pub mod manifest;
+pub mod open_stores;
 pub mod root;
