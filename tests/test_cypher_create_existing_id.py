@@ -142,7 +142,7 @@ def test_an_administrator_does_not_create_over_an_unreadable_node(
     _register_administrator("create-administrator")
     administrator = _connect(graph, request_context(agent_id="create-administrator"))
     try:
-        with pytest.raises(EngineResponseError, match="NODE_ID_EXISTS"):
+        with pytest.raises(EngineResponseError, match="does not exist"):
             administrator.query.cypher_write("CREATE (:Note {id: 'hidden', x: 'y'})")
     finally:
         administrator.close()
