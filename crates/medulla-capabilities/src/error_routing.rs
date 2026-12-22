@@ -1523,6 +1523,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "SourceIngest",
         &[
+            // MEDULLA-TYPED-PACKS-R041.1: the pack of the connector no longer decodes.
+            "PACK_RECORD_UNDECODABLE",
             // MEDULLA-DECISION-ENGINE-R869.2: the action record refusals.
             "ACTION_APPROVAL_REQUIRED",
             "ACTION_FACT_REVISION_UNKNOWN",
@@ -3733,6 +3735,10 @@ mod tests {
         // code, never an unclassified INTERNAL — the served SPARQL catalog
         // reads included.
         assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
+        assert!(method_allows_error(
+            "SourceIngest",
+            "PACK_RECORD_UNDECODABLE"
+        ));
         assert!(!method_allows_error(
             "CreateGraph",
             "PACK_RECORD_UNDECODABLE"

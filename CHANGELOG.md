@@ -420,6 +420,10 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   updates, Cypher and GraphQL writes, RDF writes, the graph store protocol and change
   envelopes. Clearing a graph that holds rows of others needs the graph's owner or an
   administrator.
+- **Import connector packs again after the upgrade.** A connector pack stored by an earlier
+  version is not visible until it is imported again: queries do not see its ontology, and
+  `SourceIngest` for its connector answers `PACK_RECORD_UNDECODABLE`. The new import replaces
+  the stored pack.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier

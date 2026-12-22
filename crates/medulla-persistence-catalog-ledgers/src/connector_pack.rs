@@ -369,11 +369,13 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
             if row_tenant != tenant_id {
                 break;
             }
-            let head: ConnectorPackHeadRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
-                    value.value(),
-                    "connector pack head",
-                )?;
+            // A head in a retired format is not visible until an import replaces it; one such
+            // pack must not fail the reads of all others (MEDULLA-TYPED-PACKS-R041.2).
+            let Ok(head) = medulla_persistence_records::connector_pack_rows::decode_stored::<
+                ConnectorPackHeadRow,
+            >(value.value(), "connector pack head") else {
+                continue;
+            };
             if head.head.visible_record_id.is_none() {
                 continue;
             }
