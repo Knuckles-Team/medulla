@@ -34,7 +34,7 @@ pub fn apply_cas_node_fields_row(
     if matches {
         props.extend(updates);
         let bytes = rmp_serde::to_vec_named(&props).map_err(|e| e.to_string())?;
-        let blob = crypto.seal(&bytes);
+        let blob = crypto.seal_node(node_id, &bytes)?;
         nodes
             .insert((graph, node_id), blob.as_ref())
             .map_err(|e| e.to_string())?;
