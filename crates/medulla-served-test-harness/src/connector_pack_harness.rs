@@ -516,6 +516,26 @@ impl Served {
         });
     }
 
+    /// Share the row `node_id` of the ingest graph with every member of its tenant, through the
+    /// served share operation. An ingested row has no owner, so without a visibility only a
+    /// `System` identity reads it.
+    pub async fn share_row(&self, node_id: &str) {
+        let grant = serde_json::from_value(json!({
+            "node_id": node_id, "scope": "tenant", "grantees": [],
+        }))
+        .expect("a tenant share");
+        let response = self
+            .call_on(
+                &self.graph,
+                &format!("share-row:{node_id}:{}", next_id()),
+                Method::RbacAdmin {
+                    op: medulla_identity_core_types::acl::RbacAdminOp::ShareGrant(grant),
+                },
+            )
+            .await;
+        assert!(response.error.is_none(), "share {node_id}: {response:?}");
+    }
+
     /// Make the row `node_id` of the ingest graph private to `owner`: no other non-System
     /// identity may read it, whatever the graph and tenant checks allow. The administrator
     /// commits it like any write, because a write-classified call (`StoredQueryCall`) reads

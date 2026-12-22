@@ -338,6 +338,11 @@ mod why_chain {
             .collect()
     }
 
+    fn sorted(mut ids: Vec<String>) -> Vec<String> {
+        ids.sort();
+        ids
+    }
+
     async fn publish_why(served: &Served) {
         let response = served
             .call_on(
@@ -473,8 +478,18 @@ mod why_chain {
         served.register_graph_writer(reader).await;
         let record_b = record_id(&served, "why-b").await;
         assert!(
-            !why(&served, reader, "why-b").await.is_empty(),
-            "the reader reads the record until its row is private"
+            why(&served, reader, "why-b").await.is_empty(),
+            "a recorded row without a visibility is not read by a member"
+        );
+        let chain: std::collections::BTreeSet<String> =
+            ids.into_iter().chain([record_b.clone()]).collect();
+        for row in &chain {
+            served.share_row(row).await;
+        }
+        assert_eq!(
+            sorted(why(&served, reader, "why-b").await),
+            sorted(why(&served, "connector-pack-admin", "why-b").await),
+            "the reader reads the shared chain until the record's row is private"
         );
         served.deny_row(&record_b, "someone-else").await;
         assert!(why(&served, reader, "why-b").await.is_empty());
