@@ -1112,6 +1112,10 @@ fn validate_durable_unit(
             if prior == unit {
                 return Ok(Some(Admission::Replay));
             }
+        } else {
+            return Err(format!(
+                "HarnessRecordMalformed: the stored durable unit '{node_id}' can not be read"
+            ));
         }
     }
     Ok(Some(Admission::New { head: None }))

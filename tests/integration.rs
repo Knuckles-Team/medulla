@@ -328,6 +328,8 @@ mod test_msgpack;
 mod txn_reconcile_ack_lost_retry;
 #[path = "txn_recovery_key_decoupled_d_orc_50.rs"]
 mod txn_recovery_key_decoupled_d_orc_50;
+#[path = "unreadable_rows_served.rs"]
+mod unreadable_rows_served;
 #[path = "uql_dag_served.rs"]
 mod uql_dag_served;
 #[path = "uql_decay_engine_clock.rs"]

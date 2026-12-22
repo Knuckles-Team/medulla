@@ -248,6 +248,18 @@ impl<'a> GraphTxn<'a> {
         true
     }
 
+    /// The number `field` of the counter row `node_id`, `0` when the row is absent. A row that is
+    /// there without a readable number is noted, so the commit refuses and no number is reused.
+    pub(super) fn stored_counter(&self, node_id: &str, field: &str) -> i64 {
+        let held = self
+            .node_row_map(node_id)
+            .and_then(|row| row.get(field).and_then(serde_json::Value::as_i64));
+        if held.is_none() && self.node_properties.contains_key(node_id) {
+            crate::unreadable::note(node_id, "the counter holds no number");
+        }
+        held.unwrap_or(0)
+    }
+
     /// Decode a node's stored property blob into a `col -> value` row map for
     /// predicate evaluation (CONCEPT:MEDULLA-KG.txn.serializable-mutation-gate). The synthetic `id` column is injected
     /// (the blob stores only properties, not the node id) so a predicate may

@@ -80,7 +80,11 @@ fn check_stored(
     let Some(blob) = core.get_node_properties(node_id) else {
         return Ok(Stored::Absent);
     };
-    let props = medulla_types::msgpack::decode_property_object(&blob).unwrap_or_default();
+    let props = medulla_graph_core::unreadable::decoded(
+        node_id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )
+    .unwrap_or_default();
     if let Some(owner) = props.get(TENANT_SCOPE_KEY).and_then(|v| v.as_str()) {
         if owner != tenant_scope {
             return Err(format!(

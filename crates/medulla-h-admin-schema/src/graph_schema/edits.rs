@@ -42,7 +42,7 @@ pub fn put(core: &GraphCore, node_id: String, label: &str, mut value: Value) -> 
 
 fn read(core: &GraphCore, node_id: &str) -> Option<Value> {
     let bytes = core.get_node_properties(node_id)?;
-    rmp_serde::from_slice(&bytes).ok()
+    medulla_graph_core::unreadable::decoded(node_id, rmp_serde::from_slice(&bytes))
 }
 
 fn decode_edit(mut value: Value) -> Option<OntologyEdit> {
@@ -64,11 +64,12 @@ fn read_head(core: &GraphCore) -> (usize, Option<Digest256>) {
     };
     let count = value["count"]
         .as_u64()
-        .and_then(|count| usize::try_from(count).ok())
-        .unwrap_or(0);
+        .and_then(|count| usize::try_from(count).ok());
+    let count = medulla_graph_core::unreadable::required(HEAD_NODE, count).unwrap_or(0);
     let head = value["head"]
         .as_str()
         .and_then(|hex| Digest256::parse(hex).ok());
+    let head = medulla_graph_core::unreadable::required(HEAD_NODE, head);
     (count, head)
 }
 

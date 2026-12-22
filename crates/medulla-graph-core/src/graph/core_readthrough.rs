@@ -31,7 +31,7 @@ impl GraphCore {
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => Some(blob),
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent => None,
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(reason) => {
-                tracing::warn!("read-through unavailable for node '{node_id}': {reason}");
+                crate::unreadable::note(node_id, reason);
                 None
             }
         }
@@ -178,6 +178,28 @@ mod tests {
         // The in-process `Option` form keeps claiming no durability.
         assert_eq!(core.get_node_properties("present"), Some(vec![4, 2]));
         assert_eq!(core.get_node_properties("down"), None);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R086.13
+    #[test]
+    fn a_failed_read_refuses_the_commit_of_its_request() {
+        use std::future::Future;
+        let core = GraphCore::new();
+        core.set_read_through(Arc::new(OutcomeStore));
+        let commit_after = |id: &'static str| {
+            let work = crate::unreadable::scope(async {
+                let _ = core.get_node_properties(id);
+                crate::unreadable::refuse_commit()
+            });
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            match std::pin::pin!(work).poll(&mut context) {
+                std::task::Poll::Ready(answer) => answer,
+                std::task::Poll::Pending => panic!("nothing to wait for"),
+            }
+        };
+        assert!(commit_after("present").is_ok());
+        assert!(commit_after("missing").is_ok());
+        assert!(commit_after("down").is_err());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R064.4

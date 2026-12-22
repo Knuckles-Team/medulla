@@ -31,7 +31,10 @@ fn held(ctx: &GraphOpRouting<'_>, node_id: &str) -> Option<serde_json::Value> {
     if !visible(ctx, node_id) {
         return None;
     }
-    medulla_types::msgpack::decode_property_value(&ctx.core.get_node_properties(node_id)?).ok()
+    medulla_graph_core::unreadable::decoded(
+        node_id,
+        medulla_types::msgpack::decode_property_value(&ctx.core.get_node_properties(node_id)?),
+    )
 }
 
 /// Whether a stored sample belongs to `tenant_scope`: a sample is keyed per tenant, and the

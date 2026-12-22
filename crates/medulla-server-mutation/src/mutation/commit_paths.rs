@@ -260,6 +260,8 @@ where
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),
     };
+    medulla_graph_core::unreadable::refuse_commit()
+        .map_err(|refusal| Response::err(ctx.req_id, refusal))?;
     // X5-enforce, native writes (W4.13, CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): the same
     // registered per-graph integrity policy the RDF write path enforces, extended
     // (opt-in, `MEDULLA_ICV_NATIVE_WRITES`) to this gateway's staged/

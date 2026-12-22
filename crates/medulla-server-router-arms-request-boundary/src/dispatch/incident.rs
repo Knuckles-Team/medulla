@@ -222,9 +222,16 @@ async fn incident_defect_operations(
                     MAX_INCIDENTS_READ,
                 )
                 .into_iter()
-                .filter_map(|(_, blob)| {
-                    let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-                    medulla_source_types::lifecycle::defect_from_node(&node, tenant)
+                .filter_map(|(id, blob)| {
+                    medulla_graph_core::unreadable::own_row(
+                        &id,
+                        &blob,
+                        ("tenant_id", tenant),
+                        |blob| {
+                            let node = medulla_types::msgpack::decode_property_value(blob).ok()?;
+                            medulla_source_types::lifecycle::defect_from_node(&node, tenant)
+                        },
+                    )
                 })
                 .filter(|defect| defect.repo == repo)
                 .collect();

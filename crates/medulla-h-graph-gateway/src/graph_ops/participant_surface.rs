@@ -118,7 +118,10 @@ fn node_properties(
     node_id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     let blob = core.get_node_properties(node_id)?;
-    medulla_types::msgpack::decode_property_object(&blob).ok()
+    medulla_graph_core::unreadable::decoded(
+        node_id,
+        medulla_types::msgpack::decode_property_object(&blob),
+    )
 }
 
 /// The transcript thread nodes of `session_id`, in node-id order, each with the workspace its
@@ -522,7 +525,11 @@ fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Opti
     if !same_tenant(stored_scope, tenant_scope) {
         return None;
     }
-    serde_json::from_str(props.get("json")?.as_str()?).ok()
+    let json = medulla_graph_core::unreadable::required(
+        node_id,
+        props.get("json").and_then(|v| v.as_str()),
+    )?;
+    medulla_graph_core::unreadable::decoded(node_id, serde_json::from_str(json))
 }
 
 /// Every participant of `tenant_scope` the principal acts as, in node-id order: the ones it may
