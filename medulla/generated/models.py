@@ -24087,6 +24087,7 @@ class MethodSolveParams(BaseModel):
 class MethodSourceIngestParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    full: bool = False
     request: SourceIngestionRequest
 
 

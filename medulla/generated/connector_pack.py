@@ -286,6 +286,7 @@ class ConnectorPackStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     connector: str
+    full: bool = False
     tenant_id: str
 
 

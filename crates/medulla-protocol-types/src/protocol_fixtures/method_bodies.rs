@@ -24,6 +24,7 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
         "SourceIngest",
         Method::SourceIngest {
             request: Box::new(medulla_source_types_machine::source_ingestion::fixtures::request()),
+            full: true,
         },
     ));
     #[cfg(feature = "query")]
