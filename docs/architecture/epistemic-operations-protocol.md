@@ -27,8 +27,8 @@ catalog-bounded schema lookup; an undeclared name fails closed.
 | `EvidenceBundle` | Content-free claims, bitemporal evidence references, contradictions, proofs, and policy labels. |
 | `OperationResult` | Shared success, failure, and placement-redirect envelope with stable error codes. |
 
-All twelve schemas use JSON Schema draft 2020-12, require every declared field,
-and reject unknown fields. Catalog version `1` carries the already-cut-over
+All twelve schemas use JSON Schema draft 2020-12, require every declared field
+except those the manifest lists as `optional_fields`, and reject unknown fields. Catalog version `1` carries the already-cut-over
 `RequestContext` schema version `2` and version `1` of the other eleven schemas,
 matching the exact release matrix. Its compatibility policy is `current-only`.
 A contract change updates every consumer atomically; it does not add a second
