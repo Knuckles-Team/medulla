@@ -46,7 +46,7 @@ crossbeam-epoch = { version = "0.9.21" }
 crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
-datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
+datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql", "unicode_expressions"] }
 der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
@@ -194,7 +194,7 @@ crossbeam-epoch = { version = "0.9.21" }
 crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
-datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
+datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql", "unicode_expressions"] }
 der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
