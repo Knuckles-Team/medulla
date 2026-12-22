@@ -3,12 +3,17 @@
 
 use std::sync::atomic::AtomicBool;
 
-use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
+use medulla_agent_types::agent_component::{
+    AgentComponentDraft, AgentComponentFacts, AgentComponentKind, AgentComponentOp,
+    AgentComponentPublishRequest, ComponentDependency,
+};
 use medulla_agent_types::agent_library::{
     AgentLibraryEntry, AgentLibraryEntryDraft, AgentLibraryOp, AgentLibraryPublishRequest,
     AgentLibraryRetireRequest, AgentLibraryWriteResult,
 };
-use medulla_h_admin_content::agent_library_projection::worker::{sweep, CONSUMER};
+use medulla_h_admin_content::agent_library_projection::worker::{
+    sweep, sweep_components, COMPONENT_CONSUMER, CONSUMER,
+};
 use medulla_h_admin_content::agent_library_projection::{cursor_partition, CURSOR_SOURCE};
 use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
 use medulla_mutation_types::mutation_outbox::{
@@ -32,6 +37,8 @@ use super::{context, ok, refused, Served, TENANT};
 
 /// A principal that holds the tenant role and nothing else.
 const MEMBER: &str = "projection-served-member";
+/// A second principal of the same tenant.
+const SECOND_MEMBER: &str = "projection-served-second-member";
 /// A registered principal without any role.
 const STRANGER: &str = "projection-served-stranger";
 const SCOPES: &[&str] = &["*"];
@@ -192,11 +199,16 @@ fn target() -> OutboxTarget {
     }
 }
 
-/// `(delivered, pending, dead-lettered)` of the entry stream.
+/// `(delivered, pending, dead-lettered)` of the entry stream. The first is a running total, which
+/// a rewind does not reset.
 async fn standing(served: &Served, key: &str) -> (u64, u64, u64) {
+    consumer_standing(served, key, CONSUMER).await
+}
+
+async fn consumer_standing(served: &Served, key: &str, consumer: &str) -> (u64, u64, u64) {
     let op = MutationOutboxOp::Status {
         target: target(),
-        consumer: CONSUMER.to_string(),
+        consumer: consumer.to_string(),
     };
     let status: MutationOutboxStatusView = ok("Status", outbox(served, key, op).await);
     let standing = status.standing;
@@ -247,14 +259,15 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
         to: RewindTarget::Start,
     };
     let rewound: OutboxRewindReceipt = ok("Rewind", outbox(&served, "rewind", rewind).await);
-    assert_eq!(rewound.deleted_deliveries, 3);
+    assert!(rewound.completed);
+    assert_eq!(standing(&served, "status:rewound").await, (3, 3, 0));
     while sweep(&served.state, &subscribed).await.unwrap() {}
     assert_eq!(
         triples(&served, &tenant_graph(), agent).await,
         (Vec::new(), settled_version)
     );
     assert_eq!(projected_revision(&served, "cursor:4", agent).await, last);
-    assert_eq!(standing(&served, "status:replayed").await, (3, 0, 0));
+    assert_eq!(standing(&served, "status:replayed").await, (6, 0, 0));
 }
 
 // spec: MEDULLA-ORCH-VOCAB-R003.6.1
@@ -292,6 +305,179 @@ async fn an_originator_without_a_role_ends_as_one_rejected_row() {
         projected_revision(&served, "cursor:member", "member-agent").await,
         CursorPosition::Sequence(projected.entry_revision)
     );
+}
+
+async fn publish_component(served: &Served, component: AgentComponentDraft) {
+    let key = format!("publish:{}", component.component_id);
+    let mut context = context(&key);
+    context.principal = super::persistence_id(MEMBER);
+    context.caller_principal = super::persistence_id(MEMBER);
+    context.expected_revision = Some(0);
+    let op = AgentComponentOp::Publish {
+        request: Box::new(AgentComponentPublishRequest {
+            context,
+            component,
+            evaluation_receipt_digest: None,
+            body: None,
+        }),
+    };
+    let response = served
+        .call_as(MEMBER, SCOPES, &key, Method::AgentComponent { op })
+        .await;
+    assert!(response.error.is_none(), "{key}: {response:?}");
+}
+
+/// The log records of the tenant graph, as `(focus node, message)`.
+async fn warnings(served: &Served, key: &str) -> Vec<(String, String)> {
+    let response = served
+        .call_as_on(
+            &tenant_graph(),
+            MEMBER,
+            SCOPES,
+            key,
+            Method::IcvViolations { limit: 16 },
+        )
+        .await;
+    let page: medulla_query_types::rdf_report::IcvViolationsView = ok("IcvViolations", response);
+    page.violations
+        .into_iter()
+        .map(|record| (record.focus_node, record.message))
+        .collect()
+}
+
+// spec: MEDULLA-ORCH-VOCAB-R005.5
+// spec: MEDULLA-ORCH-VOCAB-R004.4
+// spec: MEDULLA-ORCH-VOCAB-R003.5
+/// Published components of every projected kind settle, and what a shape only warns about is
+/// read back from the violation log.
+#[tokio::test]
+async fn published_components_project_and_their_warnings_are_reported() {
+    use medulla_persistence_records::agent_component::test_component_draft;
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    register(&served, MEMBER, vec![member_role()]).await;
+
+    let mut profile = test_component_draft(TENANT, "projected-profile");
+    profile.kind = AgentComponentKind::ModelProfile;
+    profile.facts = AgentComponentFacts::ModelProfile {
+        provider: "vendor".into(),
+        model_identity: "model-a".into(),
+        context_window_tokens: 200_000,
+        max_output_tokens: 8_192,
+        supports_tools: true,
+        supports_structured_output: true,
+        supports_vision: false,
+        input_capabilities: None,
+        modalities: Default::default(),
+        cost: None,
+        latency_declared: None,
+        latency_observed_ref: None,
+        shell_proficiency: None,
+        stopping_behaviour: None,
+    };
+    let mut rule = test_component_draft(TENANT, "projected-rule");
+    rule.kind = AgentComponentKind::GuardrailRule;
+    rule.facts = AgentComponentFacts::Opaque;
+    rule.attributes = [
+        ("applies_to_class", "urn:task-class:refactor"),
+        ("source_generation", "gen-1"),
+    ]
+    .map(|(name, value)| (name.to_string(), value.to_string()))
+    .into();
+    let mut card = test_component_draft(TENANT, "projected-card");
+    card.kind = AgentComponentKind::A2aAgentCard;
+    card.facts = AgentComponentFacts::Opaque;
+    card.declared_capabilities = vec!["urn:vendor:summarize".to_string()];
+    for component in [profile, rule, card] {
+        publish_component(&served, component).await;
+    }
+
+    let subscribed = AtomicBool::new(false);
+    while sweep_components(&served.state, &subscribed).await.unwrap() {}
+    assert_eq!(
+        consumer_standing(&served, "status:components", COMPONENT_CONSUMER).await,
+        (3, 0, 0)
+    );
+    let graph = tenant_graph();
+    let (window, _) = triples(&served, &graph, "contextWindowTokens").await;
+    assert_eq!(window.len(), 1, "{window:?}");
+    assert!(window[0].contains("200000"), "{window:?}");
+    let reported = warnings(&served, "warnings").await;
+    let about = |id: &str| {
+        reported
+            .iter()
+            .filter(|(node, _)| node.contains(id))
+            .count()
+    };
+    // No capability, no measured shell proficiency, no measured stopping behaviour.
+    assert_eq!(about("projected-profile"), 3, "{reported:?}");
+    assert_eq!(about("projected-rule"), 1, "{reported:?}");
+    assert_eq!(about("projected-card"), 0, "{reported:?}");
+}
+
+/// The stored properties of the node of `agent_id` in the tenant graph.
+async fn node(served: &Served, agent_id: &str) -> serde_json::Map<String, serde_json::Value> {
+    let state = served.state.read().await;
+    let core = &state.registry.get(&tenant_graph()).expect("the graph").core;
+    let iri = medulla_h_admin_content::agent_library_projection::map::agent_iri(TENANT, agent_id);
+    let blob = core
+        .get_node_properties(&format!("<{iri}>"))
+        .expect("the projected node");
+    medulla_types::msgpack::decode_property_object(&blob)
+        .unwrap()
+        .into_iter()
+        .collect()
+}
+
+/// What `principal` reads of the projected node of `agent_id`.
+async fn read_node(served: &Served, principal: &str, key: &str, agent_id: &str) -> Response {
+    let iri = medulla_h_admin_content::agent_library_projection::map::agent_iri(TENANT, agent_id);
+    let method = Method::GetNodeProperties {
+        node_id: format!("<{iri}>"),
+    };
+    served
+        .call_as_on(&tenant_graph(), principal, SCOPES, key, method)
+        .await
+}
+
+// spec: MEDULLA-ORCH-VOCAB-R003.6.1
+// spec: MEDULLA-PLACEMENT-R790.3
+/// The projection writes as the member that published the entry, and it opens the entry to no
+/// one the library itself refuses: a member of the tenant reads both, a principal without a role
+/// in the tenant does not read the projected node. A second member's update commits as that
+/// member and leaves the node with its first owner.
+#[tokio::test]
+async fn a_projection_is_owned_by_its_member_and_read_by_the_tenant_only() {
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    register(&served, MEMBER, vec![member_role()]).await;
+    register(&served, SECOND_MEMBER, vec![member_role()]).await;
+    register(&served, STRANGER, Vec::new()).await;
+    let subscribed = AtomicBool::new(false);
+    let agent = "owned-agent";
+    let mut draft = entry(&served, agent, 50).await;
+    let first = publish(&served, MEMBER, &draft, 0).await;
+    assert!(sweep(&served.state, &subscribed).await.unwrap());
+
+    let owner = serde_json::json!(MEMBER);
+    assert_eq!(node(&served, agent).await.get("_owner_id"), Some(&owner));
+    let peer = read_node(&served, SECOND_MEMBER, "read:peer", agent).await;
+    assert!(peer.error.is_none(), "{peer:?}");
+    let stranger = refused(
+        "a read without a role",
+        read_node(&served, STRANGER, "read:stranger", agent).await,
+    );
+    assert!(stranger.starts_with("ACCESS_DENIED"), "{stranger}");
+
+    draft.version = "1.1.0".to_string();
+    let second = publish(&served, SECOND_MEMBER, &draft, first.entry_revision).await;
+    assert!(sweep(&served.state, &subscribed).await.unwrap());
+    assert_eq!(standing(&served, "status:owned").await, (2, 0, 0));
+    assert_eq!(
+        projected_revision(&served, "cursor:owned", agent).await,
+        CursorPosition::Sequence(second.entry_revision)
+    );
+    assert_eq!(node(&served, agent).await.get("_owner_id"), Some(&owner));
 }
 
 const FEED: &str = "feed";

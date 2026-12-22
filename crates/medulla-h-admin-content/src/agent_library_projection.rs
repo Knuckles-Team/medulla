@@ -376,6 +376,7 @@ pub mod worker {
         "UNAVAILABLE",
         "ENGINE_UNAVAILABLE",
         "DURABLE_READ_UNAVAILABLE",
+        "SERVING_PROJECTION_AHEAD",
         "AUDIT_UNAVAILABLE",
         "INTERNAL",
     ];
@@ -1058,7 +1059,7 @@ mod tests {
         }
     }
 
-    fn entry(revision: u64, lifecycle: AgentLibraryLifecycle) -> AgentLibraryEntry {
+    pub(super) fn entry(revision: u64, lifecycle: AgentLibraryLifecycle) -> AgentLibraryEntry {
         AgentLibraryEntry {
             schema_version: 1,
             agent_id: "agent-a".to_string(),

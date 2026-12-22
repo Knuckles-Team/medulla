@@ -3,6 +3,7 @@
 # The Rust contract represents shell proficiency and stopping behaviour as
 # MeasuredFact values.  Their RDF projection keeps each measured value in a
 # node so the value and the evaluation that produced it cannot be separated.
+# A profile nobody measured yet is reported, never refused; a wrong value is refused.
 
 @prefix :   <https://knuckles-team.github.io/ontology/core#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
@@ -20,17 +21,27 @@
     ] ;
     sh:property [
         sh:path :shellProficiency ;
-        sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:node :ShellProficiencyFactShape ;
         sh:message "shellProficiency is a measured fact with a closed value vocabulary and evaluationRun."
     ] ;
     sh:property [
-        sh:path :stoppingBehaviour ;
+        sh:path :shellProficiency ;
         sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "The model profile has no measured shellProficiency."
+    ] ;
+    sh:property [
+        sh:path :stoppingBehaviour ;
         sh:maxCount 1 ;
         sh:node :StoppingBehaviourFactShape ;
         sh:message "stoppingBehaviour is a measured fact with a closed value vocabulary and evaluationRun."
+    ] ;
+    sh:property [
+        sh:path :stoppingBehaviour ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "The model profile has no measured stoppingBehaviour."
     ] .
 
 :ShellProficiencyFactShape a sh:NodeShape ;

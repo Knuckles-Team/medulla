@@ -429,6 +429,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   evaluated by the source, also when the column has the same name as a node property (`name`,
   `type`). Such a query now filters on the source's column. Registrations without declared
   columns do not change.
+- **The Agent Library reaches the graph.** Published agents, A2A agent cards, guardrail rules and
+  model profiles are now written to the tenant's graph as the member who published them. A row
+  whose publisher holds no role in the tenant is rejected once and does not hold up the others.
+- **A shape that only warns is recorded.** A write that breaks a shape with the severity
+  `sh:Warning` commits, and `IcvViolations` returns the warning. A library member without a
+  declared capability and a model profile without a measured shell proficiency or stopping
+  behaviour are such warnings; they were refused before.
+- **`:contextWindow` is now `:contextWindowTokens`.** The ontology property has the name the
+  model profile shape reads. Change queries that read the old name.
 - **Documentation points at the Medulla names.** Prose, links and deployment
   examples in `README.md`, `docs/`, `specs/README.md` and `docker/` now use the
   current repository, Pages, PyPI and container names: `Knuckles-Team/medulla`,
