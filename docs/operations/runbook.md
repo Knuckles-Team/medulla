@@ -296,7 +296,8 @@ the restore brings its own copy of each store to the current layout and only rea
 Restore into a target directory outside `/tmp`, because the layout upgrade refuses that directory.
 A refused restore prints its reason and leaves no store file. After a restore that was killed, run
 the same command again; until then the server refuses to start on the directory with
-`RESTORE_INCOMPLETE`.
+`RESTORE_INCOMPLETE` and names the command. A restore to a point in time is complete only after the
+replay of the archive, so a kill in the replay has the same result.
 
 A restore carries every table of every graph, the read-audit chains and the observer logs. Before it
 reports success it compares the number and the content of the rows of every table in the new files

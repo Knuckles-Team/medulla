@@ -175,27 +175,43 @@ class _Journey:
         segments = self.store.keys(f"{ROOT}/archive/engine/")
         assert any(key.endswith(".seg") for key in segments), segments
 
-    def restore(self, destination: Path, *target: str) -> subprocess.CompletedProcess:
+    def restore_command(self, destination: Path, *target: str) -> list[str]:
         bundle = self.backup_root / BUNDLE
         shards = json.loads((bundle / "MANIFEST.json").read_text())["shard_count"]
-        destination.mkdir()
+        return [
+            self.binary,
+            "restore",
+            "--bundle",
+            str(bundle),
+            "--persist-dir",
+            str(destination),
+            "--shards",
+            str(shards),
+            *target,
+        ]
+
+    def restore_env(self) -> dict[str, str]:
+        return {**writer_env(), **_archive_env(self.store)}
+
+    def restore(self, destination: Path, *target: str) -> subprocess.CompletedProcess:
+        destination.mkdir(exist_ok=True)
         return subprocess.run(
-            [
-                self.binary,
-                "restore",
-                "--bundle",
-                str(bundle),
-                "--persist-dir",
-                str(destination),
-                "--shards",
-                str(shards),
-                *target,
-            ],
+            self.restore_command(destination, *target),
             capture_output=True,
             text=True,
             timeout=server_timeout(),
-            env={**writer_env(), **_archive_env(self.store)},
+            env=self.restore_env(),
         )
+
+    def restored(self, root: Path, destination: Path) -> _Store:
+        """The store of a restored directory, with the identities of the source."""
+
+        root.mkdir()
+        store = _Store(root)
+        store.persist.rmdir()
+        store.persist = destination
+        store.state = self.source.state
+        return store
 
 
 @pytest.fixture(scope="module")
@@ -217,13 +233,7 @@ def test_restore_to_time(journey: _Journey, tmp_path: Path) -> None:
     records = int(done.stdout.split("replay OK:")[1].split("records=")[1].split()[0])
     assert records >= len(BEFORE_TARGET), done.stdout
 
-    restored_root = tmp_path / "restored"
-    restored_root.mkdir()
-    restored = _Store(restored_root)
-    restored.persist.rmdir()
-    restored.persist = restored_dir
-    restored.state = journey.source.state
-
+    restored = journey.restored(tmp_path / "restored", restored_dir)
     seen: set[str] = set()
 
     async def read() -> None:
