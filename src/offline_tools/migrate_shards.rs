@@ -37,7 +37,9 @@ struct Args {
     shards: usize,
 
     /// Optional destination dir. When set, the new shards are written there (the source
-    /// is left untouched). When omitted, the migration runs IN PLACE: new shards are
+    /// is left untouched; the migration runs on a copy inside the destination dir). Only the
+    /// graph shards are written there, so put them in the place of the old shard files of the
+    /// persist dir, beside its other stores. When omitted, the migration runs IN PLACE: new shards are
     /// swapped in and the old files moved to a recoverable backup dir.
     #[arg(long)]
     dest_dir: Option<String>,
@@ -47,7 +49,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     let args = Args::parse_from(argv);
 
     let report = if let Some(dest) = args.dest_dir.as_deref() {
-        shard_migrate::migrate_shards(Path::new(&args.persist_dir), Path::new(dest), args.shards)
+        shard_migrate::copy_to_shards(Path::new(&args.persist_dir), Path::new(dest), args.shards)
     } else {
         shard_migrate::migrate_in_place(&args.persist_dir, args.shards)
     };
@@ -67,6 +69,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                 r.audit,
                 r.global,
             );
+            println!("migration: {r}");
         }
         Err(e) => {
             eprintln!("migration FAILED: {e}");

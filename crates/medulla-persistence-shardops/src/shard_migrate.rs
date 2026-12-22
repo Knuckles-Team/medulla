@@ -20,9 +20,8 @@
 //! one bound serving scope on it, so "move a graph" is no longer "filter a table scan by
 //! a key prefix". It is two halves, in this order:
 //!
-//! 1. **Owner rows** — the 41 scope-prefixed tables (`nodes`, `edges`, `ledger`,
-//!    `semantic_store`, `audit_chain`, the `resource_*`, `change_*`, `capacity_*`,
-//!    `development_lane_*` and work-item tables). Read through the source graph's own
+//! 1. **Owner rows** — every scope-prefixed table of the registry
+//!    ([`medulla_storage::visit_graph_scoped_tables`]). Read through the source graph's own
 //!    [`ScopedRead`], staged through the destination's exact graft reservation and
 //!    finally committed with the Phase-B ledger transplant. Values are never decoded,
 //!    so encryption-at-rest blobs survive WITHOUT the key and the tamper-evident
@@ -52,15 +51,32 @@
 //! accounted for, and an interrupted swap leaves the snapshot plus the partial files
 //! for a named recovery/resume path. A retry never deletes an unaccounted temp tree.
 //!
+//! "Graph" here means every scope that a file binds, except its control scope. A read-audit
+//! chain and an observer log are such scopes. They have no row in `graph_meta`, so the list of
+//! what to move comes from the bindings ([`medulla_storage::StorageKernel::bound_graph_scopes`]).
+//!
+//! ## What is proven at the end
+//!
+//! The contents of the source files are measured before the first move and those of the
+//! destination files after the last one: rows and digests of every table of every scope
+//! ([`ShardContents`]). A migration that does not reproduce them is refused, with the names of
+//! the tables and scopes. [`medulla_storage::TABLES_NOT_MOVED`] names the tables that are not
+//! carried, with the reasons. The receipts of the control scope stay behind too: they describe
+//! writes to the old file, and the new file has its own.
+//!
 //! ## What stays file-wide
 //!
-//! The 12 file-wide tables belong to the shard file rather than to any one graph and
+//! The file-wide tables belong to the shard file rather than to any one graph and
 //! ride the control member of a control-only admitted write:
 //!
 //! * The Raft log/meta (`raft_log`/`raft_meta`) are per-GROUP (ADR-2 / W1.2: raft group
 //!   `g` owns redb shard `g`), so a `(group_id, …)` row routes to `group_id % new_k` —
 //!   the SAME mapping `RedbBackend::shard_for_group` uses at runtime.
 //! * The graph catalog (`graph_meta`) routes by graph name, like the graph it names.
+//! * An explicit placement in `catalog.redb` wins over the hash, for a graph as for its catalog
+//!   row, exactly as in the running engine ([`TenantCatalog::resolve_shard`]).
+//! * The measurements of cross-modal writes (`series_*`) are found in any shard file, so the
+//!   rows of source file `i` go to destination `i % new_k`.
 //! * The cross-shard 2PC records (`xshard_prepare`/`xshard_decision`) and the matview
 //!   tables keep their `shard0()` home, so they are routed to the NEW shard 0 regardless
 //!   of graph.
@@ -79,7 +95,11 @@
 use crate::shard_layout::{shard_index, RAFT_META};
 #[cfg(feature = "security")]
 use crate::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
-use medulla_storage::{GraphShardOwner, ScopedRead};
+use crate::tenant_catalog::TenantCatalog;
+use medulla_storage::{
+    GraphShardOwner, ScopedRead, ShardContents, MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS,
+    SERIES_CHUNKS, SERIES_META, SERIES_PROJECTION_STATE,
+};
 use medulla_store::redb_layout::discover_indexed_shards;
 use medulla_store::redb_layout::retired_single_shard;
 use medulla_store::redb_layout::shard_filename;
@@ -87,12 +107,6 @@ use medulla_store::redb_layout::validate_shard_count;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
 use medulla_store::redb_store::GRAPH_META;
-#[cfg(feature = "compute-dist")]
-use medulla_store::redb_store::MATVIEWS;
-#[cfg(feature = "matview")]
-use medulla_store::redb_store::MATVIEW_OPERATOR_STATE;
-#[cfg(feature = "matview")]
-use medulla_store::redb_store::PLAN_MATVIEWS;
 use medulla_store::redb_store::RAFT_LOG;
 use medulla_store::redb_store::XSHARD_DECISION;
 use medulla_store::redb_store::XSHARD_DECISION_CERTIFICATE;
@@ -106,6 +120,7 @@ pub mod inplace;
 pub mod payload;
 pub mod readiness;
 pub mod swap;
+pub use inplace::copy_to_shards;
 pub use inplace::migrate_in_place;
 pub use payload::GraphShardPayloadTransfer;
 
@@ -150,12 +165,72 @@ pub struct MigrationReport {
     /// W5.2 cutover runbook can assert the migrated store's group count matches the
     /// cluster's `MEDULLA_RAFT_GROUPS` before seeding the groups.
     pub dest_raft_groups: usize,
+    /// Scopes without a row in the graph catalog and of no kind that this build knows, such as
+    /// a deleted graph. They were moved and compared like a graph.
+    pub uncatalogued_scopes: Vec<String>,
+    /// Rows that no scope of their file owns, by table and name. They were not moved: an online
+    /// move by an earlier release left them behind, and no reader reaches them.
+    pub unbound_rows: Vec<String>,
+    /// How long the comparison of all contents took, in milliseconds.
+    pub compare_ms: u64,
 }
 
-/// One opened source shard file and the graphs its catalog declares.
+impl std::fmt::Display for MigrationReport {
+    /// What an operator reads about the comparison.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "all contents compared in {} ms", self.compare_ms)?;
+        for scope in &self.uncatalogued_scopes {
+            write!(f, "; moved a scope without a catalog row: {scope}")?;
+        }
+        for rows in &self.unbound_rows {
+            write!(
+                f,
+                "; not moved, left behind by an earlier online move: {rows}"
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// The scopes a shard file binds that are not graphs and have no row in the graph catalog.
+const KINDS_WITHOUT_CATALOG_ROW: [&str; 2] = [
+    medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX,
+    medulla_types_contract::contract::OBSERVER_LOG_PREFIX,
+];
+
+/// One opened source shard file and every scope it binds, except its control scope.
 struct SourceShard {
     shard: Shard,
     graphs: Vec<String>,
+}
+
+/// Where the running engine will look for a graph: the explicit placement, else the hash.
+struct Route<'a> {
+    catalog: Option<&'a TenantCatalog>,
+    shards: usize,
+}
+
+impl Route<'_> {
+    fn shard_of(&self, graph: &str) -> usize {
+        match self.catalog {
+            Some(catalog) => catalog.resolve_shard(graph, self.shards),
+            None => shard_index(graph, self.shards),
+        }
+    }
+}
+
+/// The explicit placements of the store under `persist_dir`, if it has any. A damaged
+/// `catalog.redb` is an error: without it nobody knows where the engine will look.
+pub(crate) fn placements_of(persist_dir: &Path) -> Result<Option<TenantCatalog>, String> {
+    if !persist_dir.join("catalog.redb").exists() {
+        return Ok(None);
+    }
+    let dir = persist_dir
+        .to_str()
+        .ok_or_else(|| "the persist directory has no portable name".to_string())?;
+    TenantCatalog::open(dir).map(Some).map_err(|error| {
+        format!("the explicit placements of the graphs in catalog.redb can not be read: {error}")
+    })
 }
 
 /// Discover a migration source under `dir` (CONCEPT:MEDULLA-KG.sharding.atomic-shard-swap).
@@ -186,22 +261,29 @@ pub fn discover_source_shards(dir: &Path) -> Result<Vec<PathBuf>, String> {
 /// OFFLINE only — the engine must be stopped (exclusive per-file lock). `dst_dir` must
 /// not already contain a target shard file (the tool refuses to clobber). Use a fresh
 /// dir, or [`migrate_in_place`] for an atomic in-dir swap. Every migrated graph is
-/// MOVED: see the module doc's note on the graft retiring the source scope.
+/// MOVED: see the module doc's note on the graft retiring the source scope. To keep the
+/// source, use [`copy_to_shards`]. `placements` are the explicit placements of the store.
 pub fn migrate_shards(
     src_dir: &Path,
     dst_dir: &Path,
     new_k: usize,
+    placements: Option<&TenantCatalog>,
 ) -> Result<MigrationReport, String> {
-    migrate_shards_inner(src_dir, dst_dir, new_k, None)
+    migrate_shards_inner(src_dir, dst_dir, new_k, placements, None)
 }
 
 fn migrate_shards_inner(
     src_dir: &Path,
     dst_dir: &Path,
     new_k: usize,
+    placements: Option<&TenantCatalog>,
     fault: Option<MigrationFault>,
 ) -> Result<MigrationReport, String> {
     let new_k = validate_shard_count(new_k)?;
+    let route = Route {
+        catalog: placements,
+        shards: new_k,
+    };
     let src_paths = prepare_destination(src_dir, dst_dir, new_k)?;
 
     // Open every source file once, as a kernel-owned store, and read its catalog:
@@ -209,30 +291,51 @@ fn migrate_shards_inner(
     // each destination pass which graphs it has to pull.
     let sources = open_source_shards(&src_paths)?;
 
+    let catalogued = catalogued_graphs(&sources)?;
     let mut report = MigrationReport {
         source_shards: src_paths.len(),
         dest_shards: new_k,
         // ADR-2 / W1.2: K == N under raft, so the destination group count is the shard count.
         dest_raft_groups: new_k,
-        graphs: source_graph_catalog(&sources)?.len(),
+        graphs: catalogued.len(),
+        uncatalogued_scopes: sources
+            .iter()
+            .flat_map(|source| &source.graphs)
+            .filter(|scope| !catalogued.contains(*scope) && !is_known_kind(scope))
+            .cloned()
+            .collect(),
         ..Default::default()
     };
+    refuse_scope_in_two_shards(&sources)?;
+    let started = std::time::Instant::now();
+    let mut before = ShardContents::default();
+    for source in &sources {
+        before.add(source.shard.kernel())?;
+    }
+    report.unbound_rows = before.unbound_rows();
+    let mut comparing = started.elapsed();
+    let mut after = ShardContents::default();
 
     // One destination shard at a time: pull the graphs that route to THIS dest out of
     // every source, then its file-wide rows. K passes over the source catalogs are fine
     // for a one-time OFFLINE migration.
     let mut moved_graphs = 0usize;
     for dest_idx in 0..new_k {
-        migrate_one_dest_shard(
+        let dest = migrate_one_dest_shard(
             &sources,
             dst_dir,
             dest_idx,
-            new_k,
+            &route,
             &mut report,
             &mut moved_graphs,
             fault,
         )?;
+        let started = std::time::Instant::now();
+        after.add(dest.kernel())?;
+        comparing += started.elapsed();
     }
+    before.require_moved_to(&after)?;
+    report.compare_ms = u64::try_from(comparing.as_millis()).unwrap_or(u64::MAX);
 
     Ok(report)
 }
@@ -259,44 +362,52 @@ fn open_source_shards(src_paths: &[PathBuf]) -> Result<Vec<SourceShard>, String>
     for path in src_paths {
         let shard =
             Shard::open(path).map_err(|e| format!("open source {}: {e}", path.display()))?;
-        let graphs = source_graph_names(&shard)?;
+        let graphs = shard.kernel().bound_graph_scopes()?;
         sources.push(SourceShard { shard, graphs });
     }
     Ok(sources)
 }
 
-/// Every graph one source file hosts, read from the catalog on its control scope —
-/// the scope that exists before any graph is bound, which is exactly what a boot scan
-/// (and this tool) needs.
-fn source_graph_names(shard: &Shard) -> Result<Vec<String>, String> {
-    let read = shard.control_read()?;
-    let catalog = read.open_owner_table(GRAPH_META)?;
-    let mut graphs = Vec::new();
-    for row in catalog.iter().map_err(|e| e.to_string())? {
-        let (name, _) = row.map_err(|e| e.to_string())?;
-        graphs.push(name.value().to_string());
+fn is_known_kind(scope: &str) -> bool {
+    KINDS_WITHOUT_CATALOG_ROW
+        .iter()
+        .any(|prefix| scope.starts_with(&medulla_store::redb_store::sanitize(prefix)))
+}
+
+/// The graphs that the catalogs of the source files list.
+fn catalogued_graphs(sources: &[SourceShard]) -> Result<HashSet<String>, String> {
+    let mut graphs = HashSet::new();
+    for source in sources {
+        let read = source.shard.control_read()?;
+        let catalog = read.open_owner_table(GRAPH_META)?;
+        for row in catalog.iter().map_err(|e| e.to_string())? {
+            let (name, _) = row.map_err(|e| e.to_string())?;
+            if !graphs.insert(name.value().to_string()) {
+                return Err(held_twice(name.value()));
+            }
+        }
     }
     Ok(graphs)
 }
 
-/// Every graph the whole source set holds, refusing a name two source shards both
-/// claim.
+/// Refuse a scope that two source shards both bind.
 ///
-/// One graph is one serving scope with one authority; two files claiming it is a
-/// corrupt source layout, and merging them silently — which a key-prefix filter used
-/// to do — would pick one generation's rows per collision.
-fn source_graph_catalog(sources: &[SourceShard]) -> Result<HashSet<&str>, String> {
-    let mut seen: HashSet<&str> = HashSet::new();
-    for source in sources {
-        for graph in &source.graphs {
-            if !seen.insert(graph.as_str()) {
-                return Err(format!(
-                    "two source shards both hold graph '{graph}'; one graph has exactly one authority"
-                ));
-            }
-        }
+/// One scope has one authority; two files claiming it is a corrupt source layout, and merging
+/// them silently would pick one generation's rows per collision.
+fn refuse_scope_in_two_shards(sources: &[SourceShard]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    match sources
+        .iter()
+        .flat_map(|source| &source.graphs)
+        .find(|graph| !seen.insert(graph.as_str()))
+    {
+        Some(graph) => Err(held_twice(graph)),
+        None => Ok(()),
     }
-    Ok(seen)
+}
+
+fn held_twice(graph: &str) -> String {
+    format!("two source shards both hold graph '{graph}'; one graph has exactly one authority")
 }
 
 /// Refuse every existing current or retired destination shard file under `dst_dir`
@@ -338,17 +449,17 @@ fn migrate_one_dest_shard(
     sources: &[SourceShard],
     dst_dir: &Path,
     dest_idx: usize,
-    new_k: usize,
+    route: &Route<'_>,
     report: &mut MigrationReport,
     moved_graphs: &mut usize,
     fault: Option<MigrationFault>,
-) -> Result<(), String> {
+) -> Result<Shard, String> {
     let dst_path = dst_dir.join(shard_filename(dest_idx));
     let dest =
         Shard::open(&dst_path).map_err(|e| format!("create dest {}: {e}", dst_path.display()))?;
     for (index, source) in sources.iter().enumerate() {
         for graph in &source.graphs {
-            if shard_index(graph, new_k) == dest_idx {
+            if route.shard_of(graph) == dest_idx {
                 move_one_graph(index, &source.shard, &dest, graph, report)?;
                 *moved_graphs = (*moved_graphs).saturating_add(1);
                 if fault
@@ -362,7 +473,8 @@ fn migrate_one_dest_shard(
             }
         }
     }
-    copy_file_wide_rows(sources, &dest, dest_idx, new_k, report)
+    copy_file_wide_rows(sources, &dest, dest_idx, route, report)?;
+    Ok(dest)
 }
 
 /// Move ONE graph out of `source` into `dest`: its owner rows, then its ledger.
@@ -401,13 +513,13 @@ fn copy_file_wide_rows(
     sources: &[SourceShard],
     dest: &Shard,
     dest_idx: usize,
-    new_k: usize,
+    route: &Route<'_>,
     report: &mut MigrationReport,
 ) -> Result<(), String> {
     let members = dest.graph_members::<&str>(&[])?;
     let (group, batches) = dest.admit_maintenance(&members, "shard-migrate/file-wide")?;
     let write = ShardWrite::open(dest, &group, &members, &batches)?;
-    copy_every_sources_file_wide_rows(sources, write.control(), dest_idx, new_k, report)?;
+    copy_every_sources_file_wide_rows(sources, write.control(), dest_idx, route, report)?;
     write.finish()?;
     dest.commit_drain(group, &batches, now_ms())
 }
@@ -417,13 +529,16 @@ fn copy_every_sources_file_wide_rows(
     sources: &[SourceShard],
     control: &impl OwnerPayloadWrite,
     dest_idx: usize,
-    new_k: usize,
+    route: &Route<'_>,
     report: &mut MigrationReport,
 ) -> Result<(), String> {
-    for source in sources {
+    for (index, source) in sources.iter().enumerate() {
         let read = source.shard.control_read()?;
-        copy_catalog_and_raft_rows(&read, control, dest_idx, new_k, report)?;
+        copy_catalog_and_raft_rows(&read, control, dest_idx, route, report)?;
         copy_shard_zero_rows(&read, control, dest_idx, report)?;
+        if index % route.shards == dest_idx {
+            copy_series_rows(&read, control, sources.len(), report)?;
+        }
     }
     #[cfg(feature = "security")]
     copy_encryption_canary(sources, control)?;
@@ -473,11 +588,12 @@ fn copy_catalog_and_raft_rows(
     read: &ScopedRead<'_, GraphShardOwner>,
     control: &impl OwnerPayloadWrite,
     dest_idx: usize,
-    new_k: usize,
+    route: &Route<'_>,
     report: &mut MigrationReport,
 ) -> Result<(), String> {
+    let new_k = route.shards;
     copy_file_wide_table(read, control, GRAPH_META, |graph| {
-        shard_index(graph, new_k) == dest_idx
+        route.shard_of(graph) == dest_idx
     })?;
     report.global += copy_file_wide_table(read, control, RAFT_LOG, |key| {
         (key.0 as usize) % new_k == dest_idx
@@ -506,15 +622,45 @@ fn copy_shard_zero_rows(
     report.global += copy_file_wide_table(read, control, XSHARD_PREPARE, |_| true)?;
     report.global += copy_file_wide_table(read, control, XSHARD_DECISION, |_| true)?;
     report.global += copy_file_wide_table(read, control, XSHARD_DECISION_CERTIFICATE, |_| true)?;
-    #[cfg(feature = "compute-dist")]
+    report.global += copy_file_wide_table(read, control, MATVIEWS, |_| true)?;
+    report.global += copy_file_wide_table(read, control, PLAN_MATVIEWS, |_| true)?;
+    report.global += copy_file_wide_table(read, control, MATVIEW_OPERATOR_STATE, |_| true)?;
+    Ok(())
+}
+
+/// The measurements that cross-modal writes committed together with their graph.
+///
+/// The engine reads them from every shard file, so no file is the right one. Keeping the rows
+/// of one source file together keeps apart the two halves of a series whose graph was moved
+/// online. They meet only when the shard count goes down, and are then refused.
+fn copy_series_rows(
+    read: &ScopedRead<'_, GraphShardOwner>,
+    control: &impl OwnerPayloadWrite,
+    source_shards: usize,
+    report: &mut MigrationReport,
+) -> Result<(), String> {
+    let known = control.open_table(SERIES_META)?;
+    for row in read
+        .open_owner_table(SERIES_META)?
+        .iter()
+        .map_err(|e| e.to_string())?
     {
-        report.global += copy_file_wide_table(read, control, MATVIEWS, |_| true)?;
+        let (series, _) = row.map_err(|e| e.to_string())?;
+        if known
+            .get(series.value())
+            .map_err(|e| e.to_string())?
+            .is_some()
+        {
+            return Err(format!(
+                "two source shards hold measurements of the same series; use at least \
+                 {source_shards} shards"
+            ));
+        }
     }
-    #[cfg(feature = "matview")]
-    {
-        report.global += copy_file_wide_table(read, control, PLAN_MATVIEWS, |_| true)?;
-        report.global += copy_file_wide_table(read, control, MATVIEW_OPERATOR_STATE, |_| true)?;
-    }
+    drop(known);
+    report.global += copy_file_wide_table(read, control, SERIES_CHUNKS, |_| true)?;
+    report.global += copy_file_wide_table(read, control, SERIES_META, |_| true)?;
+    report.global += copy_file_wide_table(read, control, SERIES_PROJECTION_STATE, |_| true)?;
     Ok(())
 }
 

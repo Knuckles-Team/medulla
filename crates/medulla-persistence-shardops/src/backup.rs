@@ -902,7 +902,10 @@ fn restore_graph_shards(
     let staging = persist_dir.join(RESTORE_STAGING_DIR);
     std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
     let staged = stage_bundle_shards(bundle_dir, persist_dir, &staging, manifest)
-        .and_then(|()| shard_migrate::migrate_shards(&staging, persist_dir, target_shards));
+        .and_then(|()| shard_migrate::placements_of(persist_dir))
+        .and_then(|placements| {
+            shard_migrate::migrate_shards(&staging, persist_dir, target_shards, placements.as_ref())
+        });
     let removed = std::fs::remove_dir_all(&staging).map_err(|error| error.to_string());
     let migration = staged?;
     removed?;
@@ -921,7 +924,13 @@ fn restore_graph_shards(
     if restored_counts.len() != target_shards
         || graph_scopes(&restored_counts) != manifest.graph_scopes()
     {
-        return Err("restored graph scopes do not match the backup manifest".to_string());
+        return Err(format!(
+            "the restored store has {} graph scopes in {} shard files; the backup manifest names \
+             {} graph scopes, and {target_shards} shard files were asked for",
+            graph_scopes(&restored_counts),
+            restored_counts.len(),
+            manifest.graph_scopes()
+        ));
     }
     Ok((migration, restored_counts))
 }
@@ -1043,10 +1052,11 @@ fn restore_stores(
     manifest: BackupManifest,
     k: usize,
 ) -> Result<RestoreReport, String> {
+    // The bundled stores come first: `catalog.redb` says where each graph has to lie.
+    let restored_stores = restore_bundled_stores(bundle_dir, persist_dir, &manifest)?;
     let (migration, restored_counts) = restore_graph_shards(bundle_dir, persist_dir, &manifest, k)?;
     let (_restored_admin, restored_admin_counts) =
         restore_admin_store(bundle_dir, persist_dir, &manifest)?;
-    let restored_stores = restore_bundled_stores(bundle_dir, persist_dir, &manifest)?;
     Ok(RestoreReport {
         manifest,
         restored_shards: k,

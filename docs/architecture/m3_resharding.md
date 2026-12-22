@@ -75,13 +75,18 @@ in. Rows are copied **verbatim** (no decode/unseal/re-derive):
   row, value blob unchanged (encryption-at-rest blobs survive without the key).
 - The tamper-evident hash-chained `AUDIT` log (`CONCEPT:MEDULLA-KG.sharding.row-level-security`) is copied verbatim
   `(graph, seq) → blob`, so the chain stays verifiable (re-deriving will break verification).
-- Global, non-per-graph records — Raft log/meta (`RAFT_LOG`/`RAFT_META`), cross-shard 2PC
-  (`XSHARD_PREPARE`/`XSHARD_DECISION`), matviews (`MATVIEWS`, `compute-dist` only) — re-home to
+- The Raft log and meta of a group move to the shard `group % K`. The rows of cross-modal
+  measurements stay together per source file, because the engine reads them from every shard.
+- The other records that belong to no graph — cross-shard 2PC (`XSHARD_PREPARE`,
+  `XSHARD_DECISION`, `XSHARD_DECISION_CERTIFICATE`) and the matview tables — re-home to
   the NEW shard 0 (MEDULLA-KG.backend.sharded-k-way-durable's `shard0()` home), in either case of graph.
 
 **Public API** (`shard_migrate`):
-- `migrate_shards(src_dir, dst_dir, new_k) -> MigrationReport` — out-of-place for
-  `new_k` in `1..=64`; refuses to clobber any destination shard file.
+- `migrate_shards(src_dir, dst_dir, new_k, placements) -> MigrationReport` — moves the graphs out
+  of `src_dir` for `new_k` in `1..=64`; refuses to clobber any destination shard file. Restore calls
+  it on its own staged copy.
+- `copy_to_shards(src_dir, dst_dir, new_k) -> MigrationReport` — the same on a working copy, so the
+  source stays as it is. `--dest-dir` calls it.
 - `migrate_in_place(persist_dir, new_k) -> MigrationReport` — writes to a temp subdir, moves
   the source files aside to a timestamped `.shard-migrate-backup-<ts>` dir (recoverable if
   interrupted), swaps the new files in.
@@ -100,6 +105,14 @@ medulla-server migrate-shards --persist-dir "${GRAPH_SERVICE_PERSIST_DIR:?}" --s
 medulla-server migrate-shards --persist-dir "${GRAPH_SERVICE_PERSIST_DIR:?}" --shards 4 --dest-dir "${TARGET_PERSIST_DIR:?}"
 ```
 (`--persist-dir` also reads `GRAPH_SERVICE_PERSIST_DIR`.) On success prints per-table counts.
+
+**What moves.** Every scope a shard file binds: graphs, read-audit chains and observer logs, each with
+every table of the registry (`visit_graph_scoped_tables`), its receipts and its version. A placement in
+`catalog.redb` wins over the hash. The contents of the old files are compared with those of the new
+ones, row by row through digests; a difference refuses the migration with `MOVE_INCOMPLETE`.
+`TABLES_NOT_MOVED` in `crates/medulla-storage/src/recovery/contents.rs` names the tables that stay
+behind, with the reasons. With `--dest-dir`, put the new shard files in the place of the old ones,
+beside the other stores of the persist directory.
 
 **Round-trip proof.** `retired_k1_layout_migrates_to_canonical_k1` proves the retired
 file is readable only by the offline tool and becomes `graph-0.redb` before startup.
