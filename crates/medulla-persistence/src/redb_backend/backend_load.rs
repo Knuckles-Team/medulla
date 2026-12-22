@@ -227,7 +227,7 @@ impl RedbBackend {
                 staged_segments: None,
                 result_msgpack: result_msgpack.map(ToOwned::to_owned),
                 committed_at_ms,
-                write_count: super::backend_write_ledger::current_write_count(graph_fname),
+                write_count: super::backend_write_ledger::current_write_count(graph_fname)?,
                 audited: true,
                 origin_method: None,
                 pre_bound: true,

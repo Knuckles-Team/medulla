@@ -13,17 +13,23 @@ use medulla_store::redb_store::write_ledger::{self, WriteCount};
 
 /// The count of the write now committing for `graph_fname`: `Some` only inside a counted write
 /// of a served request (the dispatch scoped its principal) and never for a replicated apply.
-pub(crate) fn current_write_count(graph_fname: &str) -> Option<WriteCount> {
+///
+/// It refuses the commit of a request that read vectors which can not be read
+/// (MEDULLA-DURABLE-KERNEL-R895.1).
+pub(crate) fn current_write_count(graph_fname: &str) -> Result<Option<WriteCount>, String> {
     #[cfg(feature = "raft")]
     if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
-        return None;
+        return Ok(None);
     }
-    let principal = medulla_server_api::request_scope::current_writer()?;
-    Some(WriteCount {
+    medulla_semantic_index::unreadable::admit_commit()?;
+    let Some(principal) = medulla_server_api::request_scope::current_writer() else {
+        return Ok(None);
+    };
+    Ok(Some(WriteCount {
         graph: graph_fname.to_string(),
         principal,
         day: write_ledger::day_of(medulla_kernel::kernel::dispatch_support::authoritative_now_ms()),
-    })
+    }))
 }
 
 impl RedbBackend {

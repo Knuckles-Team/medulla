@@ -34,11 +34,15 @@ impl GraphVectors {
         }
     }
 
-    /// The view with the program-text embedder its composition holds.
+    /// The view with the program-text embedder its composition holds. A decision is stored, so
+    /// none is made over a graph whose vectors can not be read (MEDULLA-DURABLE-KERNEL-R895.1).
     pub async fn with_embedder_of(
         mut self,
         state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     ) -> Result<Self, String> {
+        if self.core.semantic_store.read().is_unreadable() {
+            return Err(medulla_semantic_index::unreadable::REFUSAL.to_string());
+        }
         self.embedder = Some(super::program_embedding::embedder_of(state).await?);
         Ok(self)
     }

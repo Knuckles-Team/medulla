@@ -31,17 +31,11 @@ where
     let worker = cancel.clone();
     let job = tokio::task::spawn_blocking(
         medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
-            medulla_semantic_index::unreadable::watched(|| interruptible(&worker, f))
+            interruptible(&worker, f)
         }),
     );
     let joined = tokio::select! {
-        joined = job => joined.map(|(output, unreadable)| {
-            // The note moves from the compute thread to the request that waits for it.
-            if unreadable {
-                medulla_semantic_index::unreadable::note();
-            }
-            output
-        }),
+        joined = job => joined,
         () = cancel.cancelled() => Ok(Err(crate::request_scope::CANCELLED.to_string())),
     };
     match joined {

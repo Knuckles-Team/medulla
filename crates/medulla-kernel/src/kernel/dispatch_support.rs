@@ -60,6 +60,8 @@ pub fn carry_engine_clock<T>(work: impl FnOnce() -> T + Send + 'static) -> impl 
 where
     T: Send + 'static,
 {
+    // The note of a read of unreadable vectors (MEDULLA-DURABLE-KERNEL-R895.1) goes with it.
+    let work = medulla_semantic_index::unreadable::carry(work);
     #[cfg(feature = "raft")]
     let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
     #[cfg(any(test, feature = "test-support"))]

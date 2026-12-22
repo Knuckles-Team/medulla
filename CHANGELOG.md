@@ -442,10 +442,11 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   one million bytes was stored, and the store then refused to open after a hard stop. Reader
   and writer now share one limit: a stored mutation record may hold 64 MiB, a write over it
   refuses with `ENGINE_RESOURCE_EXHAUSTED` before anything is stored, and a store with such a
-  record of an earlier release opens. The vectors of one graph may take 384 MiB, about 80
-  million numbers, instead of 4 million numbers. If stored vectors can not be read, the graph
-  serves its rows, refuses vector reads and writes, and keeps the bytes; `Health` names it and
-  the gauge `medulla_vector_stores_unreadable` counts it.
+  record of an earlier release opens. A graph holds up to 384 MiB of node vectors, about 78,000
+  vectors of 1,024 numbers or 209,000 of 384; a write over it is refused and named. If stored
+  vectors can not be read, the graph serves its rows, refuses vector reads, vector writes and
+  writes that depend on them, and keeps the bytes; `Health` names it and the gauge
+  `medulla_vector_stores_unreadable` counts it.
 - **A backup says what it leaves out.** The answer of `Backup` names in `excluded_stores` each
   store on disk that the bundle does not carry, with the reason: time series, jobs, statecharts
   and blobs among them. For a full copy, stop the engine and copy the data directory.

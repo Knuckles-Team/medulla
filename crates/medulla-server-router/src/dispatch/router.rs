@@ -471,14 +471,18 @@ async fn dispatch_request_method_inner(
         ))
         .await
     };
-    if counts_as_write {
-        return medulla_server_api::request_scope::with_writer(
-            verified_context.principal().to_string(),
-            dispatch,
-        )
-        .await;
-    }
-    let (response, unreadable) = medulla_server_api::request_scope::watched(dispatch).await;
+    let (response, unreadable) = medulla_server_api::request_scope::watched(async {
+        if counts_as_write {
+            medulla_server_api::request_scope::with_writer(
+                verified_context.principal().to_string(),
+                dispatch,
+            )
+            .await
+        } else {
+            dispatch.await
+        }
+    })
+    .await;
     if unreadable {
         return Response::err(
             req.id,
