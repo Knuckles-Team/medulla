@@ -345,5 +345,8 @@ fn receipt_id_is_sha256_with_lowercase_hex() {
     }
     let wire = serde_json::to_string(&ReceiptId::parse(&valid).unwrap()).unwrap();
     assert_eq!(wire, format!("\"{valid}\""));
-    assert!(serde_json::from_str::<ReceiptId>("\"nope\"").is_err());
+    // A receipt of an earlier release is read with the id it was stored with.
+    let recorded: ReceiptId = serde_json::from_str("\"receipt-1\"").unwrap();
+    assert_eq!(recorded.as_str(), "receipt-1");
+    assert!(!recorded.is_digest());
 }
