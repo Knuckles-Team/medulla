@@ -14,6 +14,10 @@ pub fn status_tick_ms(lease_ms: u64) -> u64 {
     (lease_ms / 3).clamp(1, 5_000)
 }
 
+/// The graph holds another operation under the publication key of this job, so its result can
+/// not be published and is not computed again.
+pub const PUBLICATION_CONFLICT: &str = "publication_conflict";
+
 /// The closed set of failure codes a colocated attempt records
 /// (MEDULLA-DURABLE-KERNEL-R082.8). A failure record carries one of these and nothing
 /// else: no payload text, endpoint or identity. `pub` since the crate split: the
@@ -26,6 +30,7 @@ pub const FAILURE_CODES: &[&str] = &[
     "worker_execution_failed",
     "downtime_budget_exhausted",
     "downtime_body_missing",
+    PUBLICATION_CONFLICT,
     // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict, recorded verbatim
     // as the wire tokens. A verdict is a fact about identity, never retried.
     "JOB_AUTHORITY_REVOKED",

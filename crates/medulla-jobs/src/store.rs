@@ -1328,15 +1328,16 @@ impl JobStore {
         Ok(job)
     }
 
-    /// Release a publication lease without changing the durable result. The release is a lapse
-    /// of the lease (`Reclaim`, J14): the job returns to `Submitted` with its typed result kept,
-    /// so another worker can immediately claim it under a higher epoch and replay the idempotent
-    /// claim batch instead of waiting for the failed publisher's lease timeout.
+    /// Give up the lease of a publication the graph did not take. The job waits, one second
+    /// first and at most a minute, and is run again (J07). Its attempts count failed runs, so
+    /// the attempt of this claim is given back: finished work never ends for want of a store.
+    /// `checkpoint` is what the job keeps, with the progress text of the caller.
     pub fn release_publication_lease_fenced(
         &self,
         job_id: &str,
         worker_ref: &str,
         epoch: u64,
+        checkpoint: Checkpoint,
         now_ms: i64,
     ) -> Result<AnalyticsJob> {
         let expected_version = self.live_version()?;
@@ -1349,15 +1350,17 @@ impl JobStore {
                 "publication lease release requires Publishing",
             ));
         }
+        job.retry.attempts_made = job.retry.attempts_made.saturating_sub(1);
         let facts = JobFacts {
-            lease_expires_at_ms: Some(now_ms),
             lease_owner_matches: true,
+            attempts_below_max: job.retry.retries_remaining(),
             ..job.state.facts()
         };
-        let reclaimed = JobState::Submitted {
-            checkpoint: job.state.checkpoint().cloned(),
+        let waiting = JobState::Backoff {
+            not_before_ms: now_ms.saturating_add(publication_wait_ms(job.lease_epoch)),
+            checkpoint: Some(checkpoint),
         };
-        job.transition(JobEvent::Reclaim, &facts, now_ms, reclaimed)?;
+        job.transition(JobEvent::Fail, &facts, now_ms, waiting)?;
         job.updated_at_ms = now_ms;
         let (batch, _next_version) =
             write_job_transition(self, &write, &job, expected_version, None)?;
@@ -2727,6 +2730,12 @@ fn collect_due_ids(
     Ok(ids)
 }
 
+/// How long a job waits after its publication failed: a second, doubled with every claim, at
+/// most a minute.
+fn publication_wait_ms(claims: u64) -> i64 {
+    (1_000_i64 << claims.saturating_sub(1).min(6)).min(60_000)
+}
+
 /// Reconcile one lease-expired job. Split out of `reconcile_scheduler`
 /// (extract-method, cx/wD8) — same terms, same order as before. Returns the
 /// batch and the version now authoritative after this call (see
@@ -3683,6 +3692,57 @@ mod tests {
             }
             other => panic!("expected Succeeded, got {other:?}"),
         }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R082.8
+    /// A job whose result can not be stored waits longer and longer, at most a minute, leaves
+    /// the worker to other jobs meanwhile and is never given up.
+    #[test]
+    fn a_failed_publication_waits_and_never_ends_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let once = SubmitSpec {
+            max_attempts: 1,
+            ..spec("g1", 1)
+        };
+        let job_id = store.submit(once).unwrap().job_id;
+        let claim_at = |now: i64| {
+            store
+                .claim_next("worker", &[], now, 30_000, TenantJobQuota::default())
+                .unwrap()
+        };
+        let mut now = now_ms();
+        let mut waits = Vec::new();
+        for _ in 0..30 {
+            let claim = claim_at(now).expect("the job is claimed");
+            let (worker, epoch) = (claim.lease.worker_ref.as_str(), claim.lease.epoch);
+            store
+                .stage_result_fenced(&job_id, worker, epoch, empty_result(&claim.job), now)
+                .unwrap();
+            let waiting = Checkpoint {
+                label: "waiting".to_string(),
+                ..Checkpoint::default()
+            };
+            let released = store
+                .release_publication_lease_fenced(&job_id, worker, epoch, waiting, now)
+                .unwrap();
+            let JobState::Backoff {
+                not_before_ms,
+                checkpoint: Some(checkpoint),
+            } = released.state
+            else {
+                panic!("expected Backoff, got {:?}", released.state);
+            };
+            assert_eq!(checkpoint.label, "waiting");
+            assert!(claim_at(not_before_ms - 1).is_none());
+            waits.push(not_before_ms - now);
+            now = not_before_ms;
+        }
+        assert_eq!(
+            &waits[..7],
+            [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000]
+        );
+        assert!(waits[7..].iter().all(|wait| *wait == 60_000), "{waits:?}");
     }
 
     #[test]
