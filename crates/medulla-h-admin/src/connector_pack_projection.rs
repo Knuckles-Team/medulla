@@ -115,6 +115,9 @@ pub mod worker {
     type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
+        crate::admin::connector_pack::importer_setting::report(
+            state.read().await.connector_pack_importers.as_deref(),
+        );
         // MEDULLA-TYPED-PACKS-R074.2: stored importer bindings name agent ids before the first
         // sweep reads one. A failed rewrite leaves the earlier rows, which every reader refuses.
         if let Err(error) = importer_migration::run(&state).await {

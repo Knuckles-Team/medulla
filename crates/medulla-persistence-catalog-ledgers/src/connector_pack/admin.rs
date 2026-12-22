@@ -72,7 +72,7 @@ pub(crate) fn validate_importer(importer: &str) -> Result<(), String> {
 }
 
 /// The prefix of a principal persistence id, which is never an importer.
-pub(crate) const PERSISTENCE_ID_PREFIX: &str = "principal:sha256:";
+pub const PERSISTENCE_ID_PREFIX: &str = "principal:sha256:";
 
 /// Importer binding, entry retirement and held-body reads of the ConnectorPack catalog, over the Agent Library store.
 pub trait ConnectorPackAdminExt {

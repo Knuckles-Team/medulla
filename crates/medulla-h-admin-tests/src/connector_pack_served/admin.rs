@@ -78,6 +78,28 @@ async fn an_environment_importer_is_a_bootstrap_default_superseded_by_an_admin_b
     );
 }
 
+/// A bootstrap importer in the hash form refuses the import and names the setting to change,
+/// even when the hash is the caller's own. It is never converted.
+// spec: MEDULLA-TYPED-PACKS-R074.2
+#[tokio::test]
+async fn a_bootstrap_importer_in_the_hash_form_refuses_with_the_setting() {
+    const HASH_CONNECTOR: &str = "pack-admin-hash-bootstrap";
+    let served = Served::new();
+    let hash = persistence_id(ADMIN);
+    served.state.write().await.connector_pack_importers = Some(format!("*={hash}"));
+    let pack = build_pack(HASH_CONNECTOR, &[tool(HASH_CONNECTOR, "a", "Tool a.")]);
+    match ok("Import", import(&served, &pack, None).await) {
+        PackImportResult::Rejected { violations, .. } => {
+            assert_eq!(violations.len(), 1, "{violations:?}");
+            assert_eq!(violations[0].code, PackViolationCode::ImporterMismatch);
+            let text = format!("{:?}", violations[0]);
+            assert!(text.contains("MEDULLA_CONNECTOR_PACK_IMPORTERS"), "{text}");
+            assert!(!text.contains(&hash), "{text}");
+        }
+        other => panic!("expected a rejection, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn only_the_bound_importer_may_import() {
     let served = Served::new();

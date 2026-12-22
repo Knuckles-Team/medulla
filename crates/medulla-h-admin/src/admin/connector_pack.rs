@@ -34,6 +34,8 @@ use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt
 pub(crate) mod admin;
 mod approval;
 mod conformance;
+#[cfg(feature = "redb")]
+pub mod importer_setting;
 pub(crate) mod reconcile;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod release_approval;
@@ -574,10 +576,12 @@ fn authorize_importer(
         return Ok(());
     }
     // Both callers proved the pack administration role, which may read every binding.
-    let bound = configured.map_or_else(
-        || "has no importer".to_string(),
-        |importer| format!("belongs to importer '{importer}'"),
-    );
+    let bound = match configured {
+        None => "has no importer".to_string(),
+        // A stored binding never names a hash, so the setting does.
+        Some(importer) if importer_setting::is_hash(&importer) => importer_setting::refusal(),
+        Some(importer) => format!("belongs to importer '{importer}'"),
+    };
     Err(format!(
         "IMPORTER_MISMATCH: connector '{}' {bound}, and the caller is '{}'; a pack administrator \
          must bind the caller with ConnectorPack.Bind",
