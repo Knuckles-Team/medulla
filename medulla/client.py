@@ -17963,7 +17963,9 @@ class JobsClient:
     async def schedule_resume(self, graph: str, name: str) -> dict[str, Any]:
         """Resume a paused schedule; windows that passed while paused do not fire.
 
-        Idempotent; owner only.
+        Idempotent; owner only. It also confirms a schedule of an earlier release,
+        which reads as paused until then. An administrator may confirm one of
+        somebody else; it then belongs to the administrator and runs as it.
         """
         return (
             await _gen.coordination.send_analytics_job(
