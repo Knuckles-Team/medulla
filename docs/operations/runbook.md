@@ -162,8 +162,11 @@ resumes at the next start. The engine never writes a store that is too old to mi
 first recovers a store that was not closed cleanly, so the same start also migrates it. A
 file that can not be recovered stops startup with `STORE_RECOVERY_FAILED` and its path. The
 engine leaves that file as it is. Each upgrade
-inspects a scratch copy of its store. That copy needs free space of about the store's
-size under the data directory. The data directory must not be under `/tmp`. Set
+inspects a scratch copy of its store. The check asks for the free space of the whole run
+before the first copy: the largest store plus a quarter and 64 MiB for its copy, and a quarter
+plus 1 MiB of every store that waits. The log names each store when its check or upgrade
+starts, repeats a line every 10 seconds, and gives the time at the end. Give the readiness
+check of the deployment that much time at the first start of a new release. The data directory must not be under `/tmp`. Set
 `MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another private local directory.
 
 Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run the upgrade by hand instead. The
@@ -179,9 +182,13 @@ medulla-server store-upgrade apply "${GRAPH_SERVICE_PERSIST_DIR:?}" --confirm
 
 `inspect` runs the same check and changes no store. Run it before the first start of a new
 release, on the stopped data directory or on a copy of it (run `store-upgrade rebind` on a
-copy first). It exits `0` (nothing to do), `10` (upgrade available, no problem),
-`20` (a store this build neither opens nor upgrades), `30` (a store can not be
-read) or `1` (a store has a problem that refuses its upgrade). `apply` upgrades no
+copy first). It ends with one result. `result: ready` has exit status `0`. `result: ready, but
+no way back` has `3`: the upgrade works, but the release that wrote the directory can not open
+it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier.
+`result: refused` has `1` and lists every problem. A store that was not closed cleanly and has no
+upgrade waiting is refused, because the check recovers nothing: start and stop the earlier
+release first. A file that you move aside lets the other stores be upgraded; its data is
+missing until you restore the file. `apply` upgrades no
 store while one has a problem. It is safe to run on every deployment: with
 nothing to upgrade it changes no store and exits `0`. The upgrades and the full
 procedure are printed by

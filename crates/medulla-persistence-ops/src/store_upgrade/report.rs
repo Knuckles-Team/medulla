@@ -13,8 +13,9 @@ use serde::Serialize;
 pub const EXIT_NOTHING_TO_DO: i32 = 0;
 /// The command was refused, or an upgrade failed and the run stopped.
 pub const EXIT_FAILED: i32 = 1;
-/// At least one store has a registered upgrade waiting.
-pub const EXIT_UPGRADE_AVAILABLE: i32 = 10;
+/// The check found no problem, but the release that wrote the data directory
+/// can not open it again.
+pub const EXIT_NO_WAY_BACK: i32 = 3;
 /// At least one store is in a format this build neither opens nor upgrades.
 /// Such a store is never modified.
 pub const EXIT_BLOCKED: i32 = 20;
@@ -22,6 +23,44 @@ pub const EXIT_BLOCKED: i32 = 20;
 /// not known. An unclean shutdown leaves stores like this; the engine's own
 /// start recovers such a store and then opens it or refuses it by name.
 pub const EXIT_UNDETERMINED: i32 = 30;
+
+/// The one answer of `inspect`: may this data directory be upgraded?
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// No store has a problem, and the release that wrote the directory opens it.
+    Ready,
+    /// No store has a problem, but that release can not open the directory again.
+    ReadyNoWayBack,
+    /// A store has a problem; an upgrade changes nothing.
+    Refused,
+}
+
+impl Verdict {
+    pub fn of(problems: &[String], no_way_back: &[String]) -> Self {
+        match (problems.is_empty(), no_way_back.is_empty()) {
+            (false, _) => Self::Refused,
+            (true, false) => Self::ReadyNoWayBack,
+            (true, true) => Self::Ready,
+        }
+    }
+
+    fn exit_code(self) -> i32 {
+        match self {
+            Self::Ready => EXIT_NOTHING_TO_DO,
+            Self::ReadyNoWayBack => EXIT_NO_WAY_BACK,
+            Self::Refused => EXIT_FAILED,
+        }
+    }
+
+    fn line(self) -> &'static str {
+        match self {
+            Self::Ready => "result: ready",
+            Self::ReadyNoWayBack => "result: ready, but no way back",
+            Self::Refused => "result: refused; no store was changed",
+        }
+    }
+}
 
 /// What the command found, or did, for one store file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -150,6 +189,10 @@ pub struct Report {
     /// Stores an `apply` run did not reach because it stopped at a failure.
     pub not_processed: usize,
     pub error: Option<String>,
+    /// The answer of `inspect`; absent in the report of another verb.
+    pub result: Option<Verdict>,
+    /// Why the result is not `ready`: every problem, or every reason there is no way back.
+    pub reasons: Vec<String>,
     pub stores: Vec<StoreReport>,
 }
 
@@ -171,8 +214,28 @@ impl Report {
             pre_upgrade_copy: "none",
             not_processed,
             error: None,
+            result: None,
+            reasons: Vec::new(),
             stores,
         }
+    }
+
+    /// The report of `inspect` with its one answer and the exit status that carries it.
+    pub(super) fn checked(
+        data_dir: &Path,
+        stores: Vec<StoreReport>,
+        problems: Vec<String>,
+        no_way_back: Vec<String>,
+    ) -> Self {
+        let verdict = Verdict::of(&problems, &no_way_back);
+        let mut report = Self::finished("inspect", data_dir, stores, 0);
+        report.exit_code = verdict.exit_code();
+        report.result = Some(verdict);
+        report.reasons = match verdict {
+            Verdict::Refused => problems,
+            _ => no_way_back,
+        };
+        report
     }
 
     /// A run that was refused before it looked at any store.
@@ -180,7 +243,9 @@ impl Report {
         let mut report = Self::finished(verb, data_dir, Vec::new(), 0);
         report.outcome = "failed";
         report.exit_code = EXIT_FAILED;
+        report.reasons = vec![error.clone()];
         report.error = Some(error);
+        report.result = (verb == "inspect").then_some(Verdict::Refused);
         report
     }
 
@@ -202,6 +267,12 @@ impl Report {
         if self.verb == "rebind" && self.outcome == "nothing_to_do" {
             out.push_str("nothing to do\n");
         }
+        if let Some(result) = self.result {
+            out.push_str(&format!("{}\n", result.line()));
+            for reason in &self.reasons {
+                out.push_str(&format!("  {reason}\n"));
+            }
+        }
         out.push_str(&serde_json::to_string(self).expect("a store-upgrade report is plain JSON"));
         out.push('\n');
         out
@@ -216,14 +287,15 @@ fn exit_code(stores: &[StoreReport]) -> i32 {
         EXIT_BLOCKED
     } else if any(StoreStatus::NotInspectable) {
         EXIT_UNDETERMINED
-    } else if any(StoreStatus::UpgradeAvailable) {
-        EXIT_UPGRADE_AVAILABLE
     } else {
         EXIT_NOTHING_TO_DO
     }
 }
 
 fn outcome(exit_code: i32, stores: &[StoreReport]) -> &'static str {
+    let waiting = stores
+        .iter()
+        .any(|store| store.outcome == StoreStatus::UpgradeAvailable);
     let upgraded = stores
         .iter()
         .any(|store| store.outcome == StoreStatus::Upgraded);
@@ -234,7 +306,7 @@ fn outcome(exit_code: i32, stores: &[StoreReport]) -> &'static str {
         EXIT_FAILED => "failed",
         EXIT_BLOCKED => "blocked",
         EXIT_UNDETERMINED => "undetermined",
-        EXIT_UPGRADE_AVAILABLE => "upgrade_available",
+        _ if waiting => "upgrade_available",
         _ if upgraded => "upgraded",
         _ if rebound => "rebound",
         _ => "nothing_to_do",

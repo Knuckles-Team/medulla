@@ -121,13 +121,15 @@ fn assert_refused_unchanged(dir: &Path, options: &ApplyOptions, expected: &[&str
     }
     assert!(migration.stores.is_empty(), "{case}");
     assert!(migration.unchanged_note().starts_with("No store was"));
-    for report in [&applied, &inspected] {
-        let ready = [EXIT_NOTHING_TO_DO, EXIT_UPGRADE_AVAILABLE];
-        assert!(
-            !ready.contains(&report.exit_code),
-            "{case}: {}",
-            report.render()
-        );
+    let rendered = inspected.render();
+    assert_ne!(applied.exit_code, EXIT_NOTHING_TO_DO, "{case}");
+    assert_eq!(inspected.exit_code, EXIT_FAILED, "{case}: {rendered}");
+    assert!(rendered.contains("result: refused"), "{case}: {rendered}");
+    for text in expected
+        .iter()
+        .filter(|text| **text != "STORE_UPGRADE_REFUSED")
+    {
+        assert!(rendered.contains(text), "{case}: {text} not in {rendered}");
     }
     assert_eq!(files(dir), before, "{case}: a file changed");
     assert!(
@@ -143,7 +145,7 @@ fn every_refusal_of_an_upgrade_comes_before_the_first_write() {
         let dir = data_dir();
         old_graph_shard(dir.path());
         old_agent_library(dir.path());
-        assert_eq!(inspect(dir.path()).exit_code, EXIT_UPGRADE_AVAILABLE);
+        assert_eq!(inspect(dir.path()).result, Some(Verdict::Ready));
         let expected = plant(dir.path());
         assert_refused_unchanged(dir.path(), &confirmed(), &expected, case);
     }
@@ -231,4 +233,74 @@ fn a_sql_catalog_that_can_not_be_converted_stops_the_upgrade_of_the_others() {
     let expected = ["SQL catalog entry `u`", "SQL catalog entry `v`"];
     assert_refused_unchanged(dir.path(), &confirmed(), &expected, "unreadable entries");
     assert_eq!(file_digest(&catalog), before);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn the_free_space_is_judged_for_the_whole_run() {
+    let dir = data_dir();
+    old_graph_shard(dir.path());
+    old_agent_library(dir.path());
+    let bytes = |name: &str| std::fs::metadata(dir.path().join(name)).unwrap().len();
+    // Room for the larger scratch copy alone, but not for the growth of both stores.
+    static LARGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let larger = default_budget(&shard(dir.path()))
+        .unwrap()
+        .max(default_budget(&dir.path().join(AGENT_LIBRARY_FILE)).unwrap());
+    LARGER.store(larger, std::sync::atomic::Ordering::Relaxed);
+    let options = ApplyOptions {
+        available_bytes: Some(|_| Ok(LARGER.load(std::sync::atomic::Ordering::Relaxed))),
+        ..confirmed()
+    };
+    let needed = larger
+        + [bytes("graph-0.redb"), bytes(AGENT_LIBRARY_FILE)]
+            .map(|bytes| bytes / 4 + 1024 * 1024)
+            .iter()
+            .sum::<u64>();
+    let expected = [&*format!("needs {needed} bytes of free space")];
+    assert_refused_unchanged(dir.path(), &options, &expected, "a full disk");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn an_unreadable_receipt_of_a_current_store_stops_the_upgrade_of_the_others() {
+    let dir = data_dir();
+    let library = dir.path().join(AGENT_LIBRARY_FILE);
+    drop(
+        StorageKernel::create_owner::<medulla_storage::AgentLibraryOwner>(
+            &library,
+            identity(medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE),
+            None,
+        )
+        .unwrap(),
+    );
+    let batches = medulla_storage_recovery::tables::BATCHES;
+    put(&library, batches, ("scope", "batch-1"), UNREADABLE);
+    old_graph_shard(dir.path());
+    let expected = [AGENT_LIBRARY_FILE, "receipt batch-1 is unreadable"];
+    assert_refused_unchanged(dir.path(), &confirmed(), &expected, "a receipt");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
+#[test]
+fn the_check_ends_with_one_result_and_its_exit_status() {
+    let reason = || vec!["a reason".to_string()];
+    for (problems, no_way_back, line, code) in [
+        (vec![], vec![], "result: ready", 0),
+        (vec![], reason(), "result: ready, but no way back", 3),
+        (reason(), vec![], "result: refused; no store was changed", 1),
+        (
+            reason(),
+            reason(),
+            "result: refused; no store was changed",
+            1,
+        ),
+    ] {
+        let explained = !(problems.is_empty() && no_way_back.is_empty());
+        let report = Report::checked(Path::new("/data"), Vec::new(), problems, no_way_back);
+        let rendered = report.render();
+        assert_eq!(report.exit_code, code, "{rendered}");
+        assert!(rendered.lines().any(|found| found == line), "{rendered}");
+        assert_eq!(rendered.contains("  a reason\n"), explained, "{rendered}");
+    }
 }
