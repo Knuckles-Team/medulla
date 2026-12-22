@@ -43,6 +43,7 @@ async fn gateway_mutation_context<'a>(
         req_id: ctx.req_id,
         caller: ctx.caller,
         principal: None,
+        read_authority: ctx.read_authority.as_ref(),
         attempt_nonce: ctx.attempt_nonce,
         idempotency_key: ctx.idempotency_key,
         tenant_scope: ctx.tenant_scope,

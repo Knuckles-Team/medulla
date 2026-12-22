@@ -1004,7 +1004,7 @@ fn resource_id(term: &Term) -> Option<String> {
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
 /// process. `1`/`true`/`yes`/`on` (case-sensitive, trimmed) enable it; anything
 /// else — including unset — leaves native writes unenforced.
-fn native_write_gate_enabled() -> bool {
+pub fn native_write_gate_enabled() -> bool {
     static GATE: OnceLock<bool> = OnceLock::new();
     *GATE.get_or_init(|| {
         std::env::var("MEDULLA_ICV_NATIVE_WRITES")

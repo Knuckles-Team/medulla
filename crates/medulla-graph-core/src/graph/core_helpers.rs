@@ -18,7 +18,8 @@ use super::*;
 /// edge). Without this framing the bare "node not found" reads as a missing-
 /// data bug and sends readers hunting for a deleted/never-written node,
 /// exactly the confusion this wording is meant to prevent.
-pub(super) fn edge_endpoint_not_found(role: &str, id: &str) -> String {
+/// The answer to an edge write whose `role` end is no node of the graph.
+pub fn edge_endpoint_not_found(role: &str, id: &str) -> String {
     format!(
         "INVALID_ARGUMENT: {role} node '{id}' not found in this graph. Edges cannot span \
          graphs — each graph has its own independent node namespace, so \

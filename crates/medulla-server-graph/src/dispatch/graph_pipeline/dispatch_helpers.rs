@@ -608,6 +608,7 @@ async fn commit_served_modality(
         req_id,
         caller,
         principal: Some(principal.as_str()),
+        read_authority: None,
         attempt_nonce: verified_context.attempt_nonce(),
         idempotency_key: verified_context.idempotency_key(),
         tenant_scope,

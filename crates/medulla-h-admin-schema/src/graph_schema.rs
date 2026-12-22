@@ -235,6 +235,7 @@ where
         req_id,
         caller: Some(verified.agent_id()),
         principal: Some(principal.as_str()),
+        read_authority: None,
         attempt_nonce: verified.attempt_nonce(),
         idempotency_key,
         tenant_scope: authority.tenant_scope(),

@@ -195,10 +195,11 @@ where
     {
         return response;
     }
-    let staged = match commit_mutation_body_stage_and_diff(ctx, persistence, fname, apply).await {
-        Ok(staged) => staged,
-        Err(response) => return response,
-    };
+    let staged =
+        match commit_mutation_body_stage_and_diff(ctx, method, persistence, fname, apply).await {
+            Ok(staged) => staged,
+            Err(response) => return response,
+        };
     commit_mutation_body_commit_staged(
         ctx,
         plan,
@@ -225,6 +226,7 @@ where
 #[allow(clippy::result_large_err)]
 pub(super) async fn commit_mutation_body_stage_and_diff<F>(
     ctx: &MutationCtx<'_>,
+    method: &Method,
     persistence: &Arc<dyn PersistenceBackend>,
     fname: &str,
     apply: F,
@@ -236,7 +238,7 @@ where
         resolve_authoritative_base_snapshot(ctx, persistence, fname).await?;
     let base_snapshot_for_delta = base_snapshot.clone();
     let staged = match GraphCore::from_snapshot(base_snapshot, source_version) {
-        Ok(staged) => staged,
+        Ok(staged) => Arc::new(staged),
         Err(error) => {
             return Err(Response::err(
                 ctx.req_id,
@@ -244,7 +246,9 @@ where
             ));
         }
     };
-    let payload = match apply(&staged) {
+    let rows = super::row_write_guard::statement_rows(ctx, method, staged)
+        .map_err(|error| Response::err(ctx.req_id, error))?;
+    let payload = match apply(rows.core()) {
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),
     };
@@ -256,15 +260,24 @@ where
     // `conditional::commit_conditional_mutation_async_inner` for the sibling `CypherQuery`
     // path). A rejection here discards the staged image before it is ever
     // diffed, snapshotted, or durably committed.
+    // The statement's own rows are checked, so a refusal names nothing it could not read.
     #[cfg(feature = "shacl")]
-    if let Err(rejection) =
-        medulla_server_api::icv_guard::check_native_write(ctx.graph_name, ctx.core, &staged)
-    {
-        return Err(Response::err(
-            ctx.req_id,
-            format!("mutation rejected by integrity policy: {rejection}"),
-        ));
+    if medulla_server_api::icv_guard::native_write_gate_enabled() {
+        let before = rows
+            .before(ctx.core)
+            .map_err(|error| Response::err(ctx.req_id, error))?;
+        if let Err(rejection) =
+            medulla_server_api::icv_guard::check_native_write(ctx.graph_name, &before, rows.core())
+        {
+            return Err(Response::err(
+                ctx.req_id,
+                format!("mutation rejected by integrity policy: {rejection}"),
+            ));
+        }
     }
+    let staged = rows
+        .settle()
+        .map_err(|error| Response::err(ctx.req_id, error))?;
     // MEDULLA-IDENTITY-R760.6, staged residual: the writes that land here without a
     // compilable create method (the native staged writes and any handler-applied node)
     // are stamped before the image is diffed, with the same writer the compile

@@ -100,6 +100,19 @@ pub async fn try_handle_gateway(
         "dispatch_graph_op must capture a GatewayAuthzCtx for every mutation::is_gateway_routed method",
     );
 
+    // MEDULLA-IDENTITY-R760.9: an end of an edge the caller cannot read is a missing one.
+    let method = match mutation::with_readable_ends(
+        isolation,
+        caller,
+        tenant_scope,
+        state.read().await.local_anonymous,
+        core,
+        method,
+    ) {
+        Ok(method) => method,
+        Err(refusal) => return Ok(Response::err(req_id, refusal)),
+    };
+
     #[cfg(feature = "security")]
     let method = medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
         method, caller, isolation,
@@ -209,6 +222,7 @@ pub async fn try_handle_gateway(
         req_id,
         caller,
         principal: principal.as_deref(),
+        read_authority,
         attempt_nonce,
         idempotency_key,
         tenant_scope,

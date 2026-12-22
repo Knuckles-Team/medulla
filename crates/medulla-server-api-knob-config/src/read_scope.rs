@@ -373,6 +373,15 @@ pub struct ScopedView {
     pub unit_ids: Vec<String>,
 }
 
+/// The rows of `view` whose content the caller may not read: the knowledge units and the
+/// principal metadata of others, and the nodes it holds no clearance for.
+pub fn withheld_rows(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
+    let mut withheld = scan_units(view, caller).hidden;
+    withheld.extend(hidden_metadata(view, caller));
+    withheld.extend(redacted_nodes(view, caller));
+    withheld
+}
+
 /// Narrow `view` to the caller's tenant and visible units. Refuses an unscopable
 /// plan (`QUERY_UNSCOPABLE`) before anything runs.
 pub fn scope_view(

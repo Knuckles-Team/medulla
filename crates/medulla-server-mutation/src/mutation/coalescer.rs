@@ -450,6 +450,7 @@ impl OwnedMutationCtx {
             req_id: self.req_id,
             caller: self.caller.as_deref(),
             principal: self.principal.as_deref(),
+            read_authority: None,
             attempt_nonce: self.attempt_nonce,
             idempotency_key: &self.idempotency_key,
             tenant_scope: &self.tenant_scope,

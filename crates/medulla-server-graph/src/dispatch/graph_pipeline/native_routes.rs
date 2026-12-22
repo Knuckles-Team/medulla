@@ -1138,6 +1138,7 @@ async fn remember_thread_of(
         req_id: ctx.req_id,
         caller: ctx.caller,
         principal: Some(principal.as_str()),
+        read_authority: None,
         attempt_nonce: None,
         idempotency_key: ctx.verified_context.idempotency_key(),
         tenant_scope: ctx.tenant_scope,

@@ -4,7 +4,8 @@
 //! RDF. `AddTriples` and `RemoveTriples` are therefore evaluated here, under the graph lock the
 //! commit holds, against a copy of only the nodes and edges they name, and the envelope goes on
 //! with the row difference. The guards are the ones of the direct RDF write: the parse, the
-//! catalog guard, the integrity guard over the net change, and the writer's stamps.
+//! catalog guard, the integrity guard over the net change, the rows the caller may see and
+//! change (MEDULLA-IDENTITY-R760.9), and the writer's stamps.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
@@ -23,6 +24,9 @@ use medulla_server_api::batch_compile::{
 };
 use medulla_server_api::icv_guard::EntailmentFreshness;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::caller_rows::{
+    seen_rows, AccessKeys, CallerRows, StatementCaller,
+};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api_knob_config::mutation_batch::node_stamp::{
     stamp_staged_nodes, NodeWriter, OwnerStamp,
@@ -71,7 +75,9 @@ struct LoweredRows {
 /// share it, so each is lowered against the rows its predecessors leave.
 #[derive(Default)]
 pub struct RdfRowStage {
-    rows: GraphCore,
+    rows: Arc<GraphCore>,
+    /// The rows of the serving graph the caller sees, read once per commit.
+    visible: Option<Arc<GraphCore>>,
     nodes: HashSet<String>,
     edges: HashSet<(String, String)>,
     added: BTreeMap<String, Triple>,
@@ -111,9 +117,14 @@ pub async fn lower_envelope(
     let entailments =
         medulla_server_api::icv_guard::resolve_entailments(write.state, write.core, write.graph)
             .await?;
-    let principal = batch_actor(&envelope.mutation).map(str::to_string);
+    // The rows carry the agent the row rules read; only a store without row security has none.
+    let agent = write
+        .read_authority
+        .and_then(GraphReadAuthority::actor)
+        .or_else(|| batch_actor(&envelope.mutation))
+        .map(str::to_string);
     let writer = NodeWriter {
-        principal: principal.as_deref(),
+        principal: agent.as_deref(),
         tenant: envelope.mutation.identity.tenant().as_str(),
         owner: OwnerStamp::WithTenant,
     };
@@ -168,34 +179,45 @@ impl RdfRowStage {
         entailments: EntailmentFreshness,
         operations: &[medulla_protocol_types::mutation_batch::MutationOperation],
     ) -> Result<LoweredRows, String> {
+        let caller = StatementCaller::of(write.read_authority, write.graph, None)?;
+        let visible = match self.visible.as_ref() {
+            Some(visible) => Arc::clone(visible),
+            None => {
+                let visible = seen_rows(caller, write.core)?;
+                self.visible = Some(Arc::clone(&visible));
+                visible
+            }
+        };
         let operations = operations
             .iter()
-            .map(|operation| parse(write, &operation.method))
+            .map(|operation| parse(write, &visible, &operation.method))
             .collect::<Result<Vec<_>, _>>()?;
         let marker = format!("__named_graph__:{}", write.graph);
         self.load(write.core, &marker, &operations)?;
-        self.check(write, entailments, &operations)?;
+        self.check(write, &visible, entailments, &operations)?;
 
         let before = self.rows.snapshot();
         let held: HashSet<String> = before.nodes.iter().map(|(id, _)| id.clone()).collect();
+        let rows = CallerRows::open(caller, AccessKeys::Held, write.core, Arc::clone(&self.rows))?;
         let adds = operations
             .iter()
             .any(|operation| matches!(operation, RdfOperation::Add(_)));
         if adds && !held.contains(&marker) {
-            medulla_rdf::mapping::register_named_graph(&self.rows, write.graph);
+            medulla_rdf::mapping::register_named_graph(rows.core(), write.graph);
         }
         for operation in operations {
             match operation {
                 // An RDF graph is a set: a triple the graph holds is not written again, and a
                 // second value of a predicate joins the first.
                 RdfOperation::Add(triples) => {
-                    medulla_rdf::update::insert_triples(&self.rows, &triples)?;
+                    medulla_rdf::update::insert_triples(rows.core(), &triples)?;
                 }
                 RdfOperation::Remove(triples) => {
-                    medulla_rdf::update::remove_triples(&self.rows, &triples);
+                    medulla_rdf::update::remove_triples(rows.core(), &triples);
                 }
             }
         }
+        rows.settle()?;
         stamp_staged_nodes(&self.rows, &held, writer)?;
         let mut delta = GraphRowDelta::between(&before, &self.rows.snapshot())?;
         if delta.operations().is_empty() {
@@ -252,6 +274,7 @@ impl RdfRowStage {
     fn check(
         &mut self,
         write: EnvelopeRdfWrite<'_>,
+        visible: &Arc<GraphCore>,
         entailments: EntailmentFreshness,
         operations: &[RdfOperation],
     ) -> Result<(), String> {
@@ -269,7 +292,7 @@ impl RdfRowStage {
         let added: Vec<Triple> = self.added.values().cloned().collect();
         let removed: Vec<Triple> = self.removed.values().cloned().collect();
         medulla_server_api::icv_guard::check_before_write(
-            write.core,
+            visible,
             write.graph,
             &added,
             &removed,
@@ -304,7 +327,11 @@ impl RdfRowStage {
 }
 
 /// Parse one RDF operation and run the catalog guard of an addition.
-fn parse(write: EnvelopeRdfWrite<'_>, method: &Method) -> Result<RdfOperation, String> {
+fn parse(
+    write: EnvelopeRdfWrite<'_>,
+    visible: &GraphCore,
+    method: &Method,
+) -> Result<RdfOperation, String> {
     match method {
         Method::AddTriples {
             turtle,
@@ -313,11 +340,7 @@ fn parse(write: EnvelopeRdfWrite<'_>, method: &Method) -> Result<RdfOperation, S
             trig,
         } => {
             let mut triples = parse_one_of(write.graph, turtle, ntriples, nquads, trig)?;
-            super::catalog_guard::guard_graph_write(
-                &mut triples,
-                write.core,
-                write.read_authority,
-            )?;
+            super::catalog_guard::guard_graph_write(&mut triples, visible, write.read_authority)?;
             Ok(RdfOperation::Add(triples))
         }
         Method::RemoveTriples { turtle, ntriples } => {
