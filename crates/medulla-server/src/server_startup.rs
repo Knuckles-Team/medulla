@@ -1214,7 +1214,7 @@ fn spawn_archiver(state: SharedState) {
         Err(error) => exit_with(format_args!("invalid archive backend: {error}"), 1),
     };
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    let policy = medulla_storage::ArchivePolicy {
+    let policy = medulla_storage_recovery::object::archive::ArchivePolicy {
         segment_bytes: knobs.archive_segment_bytes,
         retain_s: knobs.archive_retain_s,
         interval_s: knobs.archive_interval_s,
@@ -1241,8 +1241,8 @@ fn spawn_archiver(state: SharedState) {
 #[cfg(all(feature = "redb", feature = "object-store"))]
 async fn archive_loop(
     state: SharedState,
-    archive: medulla_storage::object::archive::ObjectArchive,
-    policy: medulla_storage::ArchivePolicy,
+    archive: medulla_storage_recovery::object::archive::ObjectArchive,
+    policy: medulla_storage_recovery::object::archive::ArchivePolicy,
 ) {
     use medulla_persistence::AsRedb;
     loop {
@@ -1268,8 +1268,8 @@ async fn archive_loop(
 /// interval.
 #[cfg(all(feature = "redb", feature = "object-store"))]
 async fn expire_archive(
-    archive: &medulla_storage::object::archive::ObjectArchive,
-    policy: &medulla_storage::ArchivePolicy,
+    archive: &medulla_storage_recovery::object::archive::ObjectArchive,
+    policy: &medulla_storage_recovery::object::archive::ArchivePolicy,
 ) {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

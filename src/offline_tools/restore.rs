@@ -201,7 +201,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     // With the variable unset the restore is exactly the bundle-only one.
     #[cfg(feature = "object-store")]
     let mut archive_replay: Option<(
-        medulla_storage::object::archive::ObjectArchive,
+        medulla_storage_recovery::object::archive::ObjectArchive,
         medulla_storage_recovery::recovery::archive::ReplayTarget,
     )> = None;
     #[cfg(feature = "object-store")]

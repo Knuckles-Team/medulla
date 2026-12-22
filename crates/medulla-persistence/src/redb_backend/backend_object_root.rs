@@ -81,7 +81,7 @@ impl RedbBackend {
         graph_fname: &str,
         nodes: Vec<(String, Vec<u8>)>,
         edges: Vec<(String, String, Vec<u8>)>,
-        tables: Vec<medulla_storage::TableRows>,
+        tables: Vec<medulla_storage_recovery::tables::TableRows>,
         graph_version: u64,
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();

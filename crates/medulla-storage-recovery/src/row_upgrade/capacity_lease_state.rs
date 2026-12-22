@@ -6,8 +6,8 @@
 //! replaces the shard manifest, so no reader ever meets the earlier words.
 
 use super::stored_rows::{check_rows, rewrite_rows, RowConversion};
-use crate::owner::graph_shard::CAPACITY_LEASES;
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use crate::physical::integrity::StoredRowCipher;
+use crate::shard_tables::CAPACITY_LEASES;
 use redb::{ReadTransaction, WriteTransaction};
 use serde_json::Value;
 
@@ -36,7 +36,7 @@ const CONVERSION: RowConversion = RowConversion {
 };
 
 /// Rewrite every lease of `capacity_leases` that carries an earlier state word.
-pub(crate) fn convert(
+pub fn convert(
     write: &WriteTransaction,
     cipher: Option<&dyn StoredRowCipher>,
 ) -> Result<(), String> {
@@ -44,9 +44,6 @@ pub(crate) fn convert(
 }
 
 /// The refusal [`convert`] would give, read from the scratch copy of an inspection.
-pub(crate) fn check(
-    read: &ReadTransaction,
-    cipher: Option<&dyn StoredRowCipher>,
-) -> Result<(), String> {
+pub fn check(read: &ReadTransaction, cipher: Option<&dyn StoredRowCipher>) -> Result<(), String> {
     check_rows(read, &CONVERSION, cipher)
 }

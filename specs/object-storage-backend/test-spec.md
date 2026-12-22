@@ -24,7 +24,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
   JSONL records all four dimensions for a clean run. An injected fixed-cost regression fails the
   release guard. *(MEDULLA-OBJECT-STORAGE-BACKEND-R005)*
 
-- `crates/medulla-storage/tests/object_archive.rs::overlap_refuses_and_adjacent_range_succeeds` and `::altered_segment_refuses_digest_mismatch`. An overlapping range refuses with `ARCHIVE_RANGE_OVERLAP`. A digest mismatch refuses with `ARCHIVE_DIGEST_MISMATCH`. *(MEDULLA-OBJECT-STORAGE-BACKEND-R006)*
+- `crates/medulla-storage-recovery/tests/object_archive.rs::overlap_refuses_and_adjacent_range_succeeds` and `::altered_segment_refuses_digest_mismatch`. An overlapping range refuses with `ARCHIVE_RANGE_OVERLAP`. A digest mismatch refuses with `ARCHIVE_DIGEST_MISMATCH`. *(MEDULLA-OBJECT-STORAGE-BACKEND-R006)*
 - `tests/test_graph_copy_served.py::test_digest_mismatch_leaves_destination_empty`. A corrupted batch refuses and leaves the destination empty; a clean copy reads from the root. *(MEDULLA-OBJECT-STORAGE-BACKEND-R003.2)*
 - `tests/test_object_storage_reads.py::test_cold_open_from_root`. A second engine with an empty local directory on the same root reads all 100 nodes. `::test_corrupt_segment_refuses_open`: a corrupted segment stops the open with `OBJECT_SEGMENT_DIGEST_MISMATCH`. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.1)*
 - `crates/medulla-persistence/src/object_store_backend/tests.rs::client_resolves_secret_refs_from_the_lookup`. Secret references resolve through a lookup of named variables; an unset variable, a plain-http non-loopback endpoint and an outside-database scheme each refuse by name before any request. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.2)*
@@ -78,7 +78,7 @@ Each row's acceptance test binds its ID where the test lands. The lines below re
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R004` — `crates/medulla-persistence/src/object_store_backend/tests.rs::two_nodes_read_identical_state` (L3)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R004.1` — `tests/test_object_storage_shared_root.py::test_multi_node_cold_open_and_rejoin` (planned, L4)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R005` — `tests/test_comparative_cost_gate.py::test_regression_guard_and_claim_eligibility` (planned, L4)
-- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R006` — `crates/medulla-storage/tests/object_archive.rs::overlap_refuses_and_adjacent_range_succeeds` (planned, L2)
+- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R006` — `crates/medulla-storage-recovery/tests/object_archive.rs::overlap_refuses_and_adjacent_range_succeeds` (planned, L2)
 
 ## Failure modes
 

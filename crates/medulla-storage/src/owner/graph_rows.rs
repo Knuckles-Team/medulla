@@ -19,18 +19,9 @@ use redb::{TableDefinition, TableHandle};
 
 use crate::capability::ScopedRead;
 use crate::owner::domain::GraphShardOwner;
-use crate::owner::graph_shard as shard;
 use crate::owner::row_key::{OwnerRowScope, OwnerRowScopeStart};
-
-/// One graph-scoped owner table's rows of one graph, as stored: the encoded key
-/// and the encoded value of each row, in key order. A sealed value stays sealed,
-/// so a root restores into a store that holds the key it was sealed with.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TableRows {
-    /// The registry name of the table (`owner_table_names` of the graph shard).
-    pub table: String,
-    pub rows: Vec<(Vec<u8>, Vec<u8>)>,
-}
+use medulla_storage_recovery::shard_tables as shard;
+use medulla_storage_recovery::tables::TableRows;
 
 /// The `nodes` and `edges` tables: the row pages carry them in their own
 /// unsealed form, so the generic table rows skip them.

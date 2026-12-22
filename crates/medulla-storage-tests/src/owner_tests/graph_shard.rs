@@ -426,7 +426,7 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
         let write = medulla_storage::test_access::open_write_capability(&store, owner).unwrap();
         {
             let mut nodes = write
-                .scoped_owner_table_mut(medulla_storage::owner::graph_shard::NODES)
+                .scoped_owner_table_mut(medulla_storage_recovery::shard_tables::NODES)
                 .unwrap();
             for node in ["n1", "n2"] {
                 nodes.insert((*graph, node), b"row".as_slice()).unwrap();
@@ -438,7 +438,7 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
     for (graph, owner) in &owners {
         let read = medulla_storage::test_access::open_scoped_read(&store, owner).unwrap();
         let table = read
-            .scoped_owner_table(medulla_storage::owner::graph_shard::NODES)
+            .scoped_owner_table(medulla_storage_recovery::shard_tables::NODES)
             .unwrap();
         let seen = scanned_pairs(table.scope_rows().unwrap());
         let expected: Vec<(String, String)> = if *graph == "graph-empty" {

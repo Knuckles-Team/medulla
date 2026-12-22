@@ -47,8 +47,8 @@ pub const ARCHIVE_BACKEND_ENV: &str = "MEDULLA_ARCHIVE_BACKEND";
 /// variable is unset or empty (no archiver runs), `Ok(Some(_))` for a spec that
 /// resolves through [`resolve_object_store_client`], and `Err("<wire_code>:
 /// <detail>")` for a spec that does not parse or resolve.
-pub fn archive_from_env() -> Result<Option<medulla_storage::object::archive::ObjectArchive>, String>
-{
+pub fn archive_from_env(
+) -> Result<Option<medulla_storage_recovery::object::archive::ObjectArchive>, String> {
     archive_from_setting(
         std::env::var(ARCHIVE_BACKEND_ENV).ok().as_deref(),
         &process_env_secret,
@@ -60,7 +60,7 @@ pub fn archive_from_env() -> Result<Option<medulla_storage::object::archive::Obj
 pub fn archive_from_setting(
     setting: Option<&str>,
     lookup: SecretLookup<'_>,
-) -> Result<Option<medulla_storage::object::archive::ObjectArchive>, String> {
+) -> Result<Option<medulla_storage_recovery::object::archive::ObjectArchive>, String> {
     let raw = match setting {
         Some(raw) if !raw.trim().is_empty() => raw,
         _ => return Ok(None),
@@ -70,9 +70,9 @@ pub fn archive_from_setting(
     })?;
     let (store, root) = resolve_object_store_client_with(&spec, lookup)
         .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
-    Ok(Some(medulla_storage::object::archive::ObjectArchive::new(
-        store, root,
-    )))
+    Ok(Some(
+        medulla_storage_recovery::object::archive::ObjectArchive::new(store, root),
+    ))
 }
 
 /// The environment variable naming the served durable backend: unset or
@@ -338,7 +338,7 @@ impl ObjectStoreBackend {
     /// manifest records.
     ///
     /// A segment is either row pages (the version-zero snapshot of a bootstrapped
-    /// graph, or a segment of a graph copy: [`medulla_storage::object::rows`]) or a
+    /// graph, or a segment of a graph copy: [`medulla_storage_recovery::object::rows`]) or a
     /// list of commit entries. The row pages restore the graph's rows and install
     /// the graph version they stand for, which is the head's `graph_version` less
     /// the number of entries after them: every published entry is one commit and
@@ -353,7 +353,7 @@ impl ObjectStoreBackend {
         &self,
         redb: &crate::redb_backend::RedbBackend,
     ) -> Result<usize, String> {
-        use medulla_storage::object::rows::{decode_row_pages, is_row_page_segment};
+        use medulla_storage_recovery::object::rows::{decode_row_pages, is_row_page_segment};
         use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
 
         let read = |refusal: ObjectReadRefusal| format!("{}: {refusal:?}", refusal.wire_code());

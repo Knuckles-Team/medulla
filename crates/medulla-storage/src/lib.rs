@@ -11,9 +11,6 @@
 //! once per kernel. No code outside this crate can name one otherwise, so no
 //! domain crate can obtain a write capability.
 
-#[cfg(feature = "object-archive")]
-pub mod object;
-
 #[cfg(not(any(test, feature = "test-support")))]
 mod capability;
 #[cfg(any(test, feature = "test-support"))]
@@ -66,12 +63,7 @@ pub use owner::domain::{
 };
 pub use owner::grant::{AuthenticatedScopeGrant, ScopeGrantVerifier};
 pub use owner::graph_rows::{
-    export_graph_table_rows, visit_graph_scoped_tables, GraphTableVisitor, TableRows,
-    PAGED_GRAPH_TABLES,
-};
-pub use owner::graph_shard::{
-    MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS, SERIES_CHUNKS, SERIES_META,
-    SERIES_PROJECTION_STATE,
+    export_graph_table_rows, visit_graph_scoped_tables, GraphTableVisitor, PAGED_GRAPH_TABLES,
 };
 pub use owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS;
 pub use owner::handle::OwnedStoreHandle;
@@ -88,7 +80,6 @@ pub use owner::lineage::{
     SEMANTIC_INDEX_BEFORE_PROMOTION, SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES,
     SQL_BEFORE_SOURCE_CHECKPOINTS, SQL_BEFORE_TRIGGER_REACTIONS,
 };
-pub use owner::offline_upgrade::problems::Problems;
 pub use owner::offline_upgrade::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
     offline_upgrades_for, registered_offline_upgrade, InspectedStoreUpgrade, OfflineStoreUpgrade,
@@ -141,9 +132,7 @@ pub use recovery::adopt::{
     ValidatedPlainRecoveryStore, ValidatedRecoveryStore, ValidatedStagedMutationStore,
 };
 #[cfg(feature = "object-archive")]
-pub use recovery::archiver::{
-    archive_store_pass, last_committed_sequences, ArchivePassReport, ArchivePolicy, ArchiveSegment,
-};
+pub use recovery::archiver::{archive_store_pass, last_committed_sequences};
 pub use recovery::authority::{
     rebind_copied_store, rebind_verified_copy, store_closed_cleanly, store_open_skips_the_scan,
     store_root_is_current,
