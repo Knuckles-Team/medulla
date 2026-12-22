@@ -6,9 +6,11 @@
 //! every row they touch is bound to the caller's verified tenant below the graph gate: a read
 //! names its tenant and is refused unless that is the verified tenant, and reads only that
 //! tenant's rows; a submit or cancel naming another tenant is refused before anything is
-//! written. This rule admits exactly those five calls, on exactly that graph, for a caller
-//! holding a tenant role, and leaves the row rules to decide. It never widens any other method,
-//! graph or principal, and a principal that passes the graph grant is unaffected by it.
+//! written. The reads of a run's admission, usage and plan answer only for the verified owner
+//! of the run in its verified tenant (MEDULLA-IDENTITY-R763.7). This rule admits exactly those
+//! eight calls, on exactly that graph, for a caller holding a tenant role, and leaves the row
+//! rules to decide. It never widens any other method, graph or principal, and a principal that
+//! passes the graph grant is unaffected by it.
 
 use medulla_identity_core_types::acl::RbacAction;
 use medulla_isolation::isolation::IsolationLayer;
@@ -19,8 +21,8 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub const CONTROL_GRAPH: &str = "__control__";
 
 /// Whether the graph gate admits `method` on `graph_name` for `caller` because the per-row
-/// tenant rule decides it: one of the five tenant-scoped WorkItem calls, on the control graph,
-/// by a verified caller holding a tenant role.
+/// tenant rule decides it: one of the five tenant-scoped WorkItem calls or of the three reads
+/// of an own run, on the control graph, by a verified caller holding a tenant role.
 pub fn admits_tenant_control_work_item(
     isolation: &IsolationLayer,
     caller: Option<&str>,
@@ -28,7 +30,7 @@ pub fn admits_tenant_control_work_item(
     method: &Method,
 ) -> bool {
     graph_name == CONTROL_GRAPH
-        && is_tenant_scoped_work_item_call(method)
+        && (is_tenant_scoped_work_item_call(method) || is_own_run_read(method))
         && caller
             .filter(|agent| !agent.trim().is_empty())
             .is_some_and(|agent| isolation.holds_tenant_role(agent))
@@ -65,6 +67,17 @@ fn is_tenant_scoped_work_item_call(method: &Method) -> bool {
             | Method::GetWorkItem { .. }
             | Method::ListWorkItems { .. }
             | Method::CancelWorkItem { .. }
+    )
+}
+
+/// The three reads that answer only for the verified owner of a run
+/// (MEDULLA-IDENTITY-R763.7).
+fn is_own_run_read(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::GetRunWorkItem { .. }
+            | Method::GetSessionUsage { .. }
+            | Method::GetCurrentPlan { .. }
     )
 }
 
@@ -117,7 +130,25 @@ mod tests {
         }
     }
 
+    fn own_run_reads() -> [Method; 3] {
+        [
+            Method::GetRunWorkItem {
+                tenant: "acme".into(),
+                run_id: "run".into(),
+            },
+            Method::GetSessionUsage {
+                tenant: "acme".into(),
+                context_id: "context".into(),
+            },
+            Method::GetCurrentPlan {
+                tenant: "acme".into(),
+                run_id: "run".into(),
+            },
+        ]
+    }
+
     // spec: MEDULLA-IDENTITY-R763
+    // spec: MEDULLA-IDENTITY-R763.7
     #[test]
     fn only_a_tenant_role_on_the_control_graph_is_admitted_for_the_tenant_scoped_calls() {
         for role in [
@@ -146,7 +177,7 @@ mod tests {
 
     fn only_the_tenant_scoped_calls_are_admitted_for(role: &str) {
         let tenant = layer_with("tenant-user", &[role]);
-        for method in [get(), list(), cancel()] {
+        for method in [get(), list(), cancel()].into_iter().chain(own_run_reads()) {
             assert!(admits_tenant_control_work_item(
                 &tenant,
                 Some("tenant-user"),

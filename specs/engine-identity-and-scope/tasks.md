@@ -474,3 +474,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED, ARGUMENT_MAP_INVALID_SEMANTICS, ARGUMENT_MAP_NOT_FOUND, BLOB_NOT_FOUND, CHANNEL_NOT_FOUND, CONTINUOUS_QUERY_NOT_FOUND, CURSOR_INVALID, EDGE_INDEX_NOT_FOUND, GRAPH_NOT_FOUND, INVALID_ARGUMENT, MATVIEW_UNKNOWN, MINING_MODEL_NOT_FOUND.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_refusal_codes_served.py -q`.
+- [ ] T3192 [US1] MEDULLA-IDENTITY-R763.7 Admit the three reads of an own run at the graph gate
+  - Files: `crates/medulla-server-auth/src/access/control_work_items.rs`, `tests/control_workitem_tenant_isolation_served.rs`.
+  - Outcome: through the served dispatch, a person with only a tenant role submits a run and reads its admission, usage and plan; a second person of the tenant and a person of another tenant get no record from the same ids, or a refusal; a call that names another tenant is refused; and every other method on the control graph is refused as before
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `cargo nextest run -E 'test(a_person_reads_only_the_own_run)'`.
