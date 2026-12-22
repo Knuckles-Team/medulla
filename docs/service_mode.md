@@ -113,6 +113,9 @@ each accepted mutation is committed before acknowledgement and restart recovery 
 that same store. There is no in-memory-only served profile, alternate snapshot format,
 checkpoint RPC, or write-behind durability mode.
 
+Large query results write work files into the system's temp folder. Such a file can stay behind
+when the engine is stopped during a query. Delete them while no engine runs.
+
 ## Identity-managed tenant access
 
 When an identity-store principal creates a tenant graph, its tenant read/write
