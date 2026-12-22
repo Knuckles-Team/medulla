@@ -231,7 +231,8 @@ impl IsolationLayer {
     /// tenant role of the graph's recorded owning tenant — the role of
     /// [`medulla_identity_core_types_store::store::tenant_role_id`] in either
     /// naming an identity carries it in: the store role id itself, or its RBAC
-    /// projection under the identity crate's RBAC role prefix. A graph whose
+    /// projection under the identity crate's RBAC role prefix. The role and the
+    /// record may each name the tenant by its id or by its verified scope. A graph whose
     /// entry records no owning tenant holds no tenant here: the leg never
     /// falls back to a name.
     #[cfg(feature = "security")]
@@ -240,14 +241,15 @@ impl IsolationLayer {
             return false;
         };
         let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
-        let projected = format!(
-            "{}{role_id}",
-            medulla_identity_core_types::identity::RBAC_ROLE_PREFIX
-        );
-        identity
-            .roles
-            .iter()
-            .any(|role| *role == role_id || *role == projected)
+        identity.roles.iter().any(|role| {
+            let role = role
+                .strip_prefix(medulla_identity_core_types::identity::RBAC_ROLE_PREFIX)
+                .unwrap_or(role);
+            role == role_id
+                || medulla_identity_core_types_store::store::tenant_of_role(role).is_some_and(
+                    |tenant| medulla_types::tenant_identity::same_tenant(tenant, owner),
+                )
+        })
     }
 
     #[cfg(not(feature = "security"))]
@@ -642,6 +644,49 @@ mod tests {
                 roles: roles.iter().map(|role| role.to_string()).collect(),
             })
             .unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.3
+    #[test]
+    fn a_member_is_known_by_the_tenant_id_and_by_the_tenant_scope() {
+        use medulla_types::tenant_identity::tenant_scope_of;
+        let mut layer = IsolationLayer::new();
+        let (id, scope) = ("acme".to_string(), tenant_scope_of("acme"));
+        member(&mut layer, "by-id", &["tenant:acme"]);
+        member(&mut layer, "by-scope", &[&format!("tenant:{scope}")]);
+        member(&mut layer, "projected", &["idm:tenant:acme"]);
+        member(&mut layer, "other", &["tenant:bravo"]);
+        let other_scope = format!("tenant:{}", tenant_scope_of("bravo"));
+        member(&mut layer, "other-scope", &[&other_scope]);
+        member(
+            &mut layer,
+            "no-tenant",
+            &["tenant:", "acme", "tenants:acme"],
+        );
+        for owner in [&id, &scope] {
+            for (agent, admitted) in [
+                ("by-id", true),
+                ("by-scope", true),
+                ("projected", true),
+                ("other", false),
+                ("other-scope", false),
+                ("no-tenant", false),
+            ] {
+                for access in [AccessLevel::Read, AccessLevel::Write] {
+                    assert_eq!(
+                        layer.check_access(
+                            agent,
+                            "tenant__acme",
+                            GraphType::Tenant,
+                            Some(owner),
+                            access
+                        ),
+                        admitted,
+                        "{agent} on a graph of {owner}"
+                    );
+                }
+            }
+        }
     }
 
     // spec: MEDULLA-IDENTITY-R765.3
