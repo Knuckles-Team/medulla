@@ -1820,6 +1820,7 @@ mod schedule_lifecycle_tick_tests {
             JobOp::ScheduleResume {
                 graph: GRAPH.into(),
                 name: "runs".into(),
+                seen: None,
             },
         )
         .await;
