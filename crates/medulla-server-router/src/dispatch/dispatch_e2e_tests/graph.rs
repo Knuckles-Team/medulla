@@ -131,8 +131,17 @@ async fn a_graph_with_unreadable_vectors_serves_rows_and_refuses_a_search() {
             },
         );
         let response = Box::pin(dispatch(&state, request)).await;
-        let expected = refused.then_some(medulla_server_api::request_scope::VECTORS_UNREADABLE);
-        assert_eq!(response.error.as_deref(), expected, "request {id}");
+        // The wire carries the code and its reason in two fields.
+        let expected = refused.then_some(
+            medulla_server_api::request_scope::VECTORS_UNREADABLE
+                .split_once(": ")
+                .expect("a code and its reason"),
+        );
+        let answered = response
+            .error
+            .as_deref()
+            .map(|code| (code, response.error_detail.as_deref().unwrap_or_default()));
+        assert_eq!(answered, expected, "request {id}");
     }
 }
 
