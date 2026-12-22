@@ -268,8 +268,14 @@ fn prove_row<'r, D: OwnerDomain>(
     position: &OutboxPosition,
     proven: &'r ProvenRows,
 ) -> Result<Cow<'r, MutationOutboxRecord>, String> {
-    index::proven_record_in_write(write, scope, topic, identity, position, proven)
-        .map_err(|error| format!("CORRUPT_OUTBOX_INDEX: {error}"))
+    index::proven_record_in_write(write, scope, topic, identity, position, proven).map_err(
+        |error| {
+            format!(
+                "CORRUPT_OUTBOX_INDEX: batch '{}' ordinal {}: {error}",
+                position.batch_id, position.ordinal
+            )
+        },
+    )
 }
 
 /// Reclaim expired leases in the bounded page, then decide how much of the

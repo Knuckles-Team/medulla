@@ -22,6 +22,35 @@ impl GraphCore {
         floor: f64,
         prune: bool,
     ) -> medulla_types::types::DecayStats {
+        self.sweep(now, default_half_life, floor, prune, &|| {})
+    }
+
+    /// [`Self::decay_sweep`] of a graph in use whose store does not get the change. The graph
+    /// counts as incomplete from before the first change. A reload that ends in between takes
+    /// that note back, so each removal and the end note again.
+    pub fn decay_sweep_in_memory(
+        &self,
+        now: u64,
+        default_half_life: f64,
+        floor: f64,
+        prune: bool,
+    ) -> medulla_types::types::DecayStats {
+        self.note_eviction();
+        let stats = self.sweep(now, default_half_life, floor, prune, &|| {
+            self.note_eviction();
+        });
+        self.note_eviction();
+        stats
+    }
+
+    fn sweep(
+        &self,
+        now: u64,
+        default_half_life: f64,
+        floor: f64,
+        prune: bool,
+        before_removal: &dyn Fn(),
+    ) -> medulla_types::types::DecayStats {
         let mut stats = medulla_types::types::DecayStats::default();
         let node_prune: Vec<String>;
         let edge_prune: Vec<(String, String)>;
@@ -38,10 +67,12 @@ impl GraphCore {
 
         // ── Prune below floor (each removal takes its own write txn) ──
         for (s, t) in &edge_prune {
+            before_removal();
             self.remove_edge(s.clone(), t.clone());
             stats.edges_pruned += 1;
         }
         for nid in &node_prune {
+            before_removal();
             self.remove_node(nid.clone());
             stats.nodes_pruned += 1;
         }
