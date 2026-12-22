@@ -56,11 +56,12 @@ impl RowSum {
         hasher.update(key);
         hasher.update(value);
         self.rows = self.rows.saturating_add(1);
-        for (part, word) in self.sum.iter_mut().zip(hasher.finalize().chunks_exact(8)) {
-            let word = word
-                .iter()
-                .fold(0_u64, |all, byte| (all << 8) | u64::from(*byte));
-            *part = part.wrapping_add(word);
+        for (part, word) in self
+            .sum
+            .iter_mut()
+            .zip(hasher.finalize().as_chunks::<8>().0)
+        {
+            *part = part.wrapping_add(u64::from_be_bytes(*word));
         }
     }
 }
