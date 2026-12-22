@@ -7,17 +7,31 @@ words. Whoever reads the current document in full reads its pieces
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import http.server
+import json
+import threading
 import uuid
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from conftest import register_commons_agents
+from test_native_no_auth_uds_served import uds_server
 
 from medulla.client import EngineResponseError, MedullaClient
 
 from .test_fact_grounding_served import _batch as _facts_batch
 from .test_fact_grounding_served import _fact
-from .test_source_governance_served import HOLDER, _connect, _governed, _record
+from .test_no_auth_readers_served import bring_in_the_pack
+from .test_source_governance_served import (
+    HOLDER,
+    SOURCE_RECORD_ID,
+    _connect,
+    _governed,
+    _record,
+)
 from .test_source_stream_versions_served import (
     STREAM,
     _close,
@@ -27,8 +41,10 @@ from .test_source_stream_versions_served import (
 )
 
 
-def _text(connector: str, text: str, **governance: Any) -> dict[str, Any]:
-    record = _record(connector, "r", {"classification": "internal", **governance})
+def _text(
+    connector: str, text: str, *, name: str = "r", **governance: Any
+) -> dict[str, Any]:
+    record = _record(connector, name, {"classification": "internal", **governance})
     record["payload"]["text"] = text
     return record
 
@@ -167,3 +183,104 @@ async def test_no_facts_are_kept_of_a_marked_document() -> None:
     finally:
         await holder.close()
         await _close(client, graph)
+
+
+@contextlib.contextmanager
+def _slow_embedder(
+    asked: threading.Event, answer: threading.Event
+) -> Iterator[dict[str, str]]:
+    """An embedding service that answers when told to; yields the engine settings."""
+
+    class Service(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            sent = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            asked.set()
+            answer.wait(20)
+            data = [
+                {"index": i, "embedding": [1.0, 0.0]} for i in range(len(sent["input"]))
+            ]
+            body = json.dumps({"data": data}).encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: Any) -> None:
+            pass
+
+    service = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    thread = threading.Thread(target=service.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield {
+            "MEDULLA_EMBEDDING_URL": f"http://127.0.0.1:{service.server_port}",
+            "MEDULLA_EMBEDDING_DIMS": "2",
+        }
+    finally:
+        answer.set()
+        service.shutdown()
+        service.server_close()
+        thread.join()
+
+
+@pytest.mark.no_engine
+@pytest.mark.spec("MEDULLA-IDENTITY-R944")
+@pytest.mark.asyncio
+async def test_a_marking_that_comes_while_the_text_is_embedded_wins(tmp_path) -> None:
+    connector = _connector()
+    text = "Ada wrote Note G in the lighthouse."
+    asked, answer = threading.Event(), threading.Event()
+    with (
+        _slow_embedder(asked, answer) as settings,
+        uds_server(tmp_path, extra_env=settings) as path,
+    ):
+        client = await MedullaClient.connect(auth_mode="none", socket_path=path)
+        other = await MedullaClient.connect(auth_mode="none", socket_path=path)
+        try:
+            await bring_in_the_pack(client, connector)
+
+            async def put(page: int, name: str, **governance: Any) -> str:
+                record = _text(connector, text, name=name, **governance)
+                before = None if page == 2 else page - 1
+                batch = _governed(connector, page, before, [record])
+                await _submit(client, batch, f"page-{page}")
+                (document_id,) = {
+                    node_id
+                    for node_id, _ in await client.nodes.list_by_label("Document", 0)
+                    if name
+                    == (await client.nodes.properties(node_id) or {}).get(
+                        SOURCE_RECORD_ID
+                    )
+                }
+                return document_id
+
+            async def enrich(document_id: str) -> Any:
+                request = {"document_id": document_id, "max_chunk_bytes": 600}
+                return await other._send("EnrichDocument", {"request": request})
+
+            async def near() -> set[str]:
+                found = await client.graph.semantic_search([1.0, 0.0], 10)
+                return {node_id for node_id, _ in found}
+
+            # A marking that comes after the enrichment takes the vector away too.
+            answer.set()
+            chunks = set((await enrich(await put(2, "first")))["chunk_ids"])
+            assert chunks and chunks <= await near()
+            await put(3, "first", access_markings=["pii"])
+            assert not chunks & await near()
+
+            # A marking that comes during the enrichment refuses it.
+            asked.clear()
+            answer.clear()
+            enriching = asyncio.create_task(enrich(await put(4, "second")))
+            assert await asyncio.to_thread(asked.wait, 20)
+            await put(5, "second", access_markings=["pii"])
+            answer.set()
+            with pytest.raises(EngineResponseError, match="ENRICHMENT_UNAVAILABLE"):
+                await enriching
+            assert await near() == set()
+            for label in ("DocumentChunk", "DocumentSection", "DocumentEnrichment"):
+                assert await client.nodes.list_by_label(label, 0) == [], label
+        finally:
+            await other.close()
+            await client.close()

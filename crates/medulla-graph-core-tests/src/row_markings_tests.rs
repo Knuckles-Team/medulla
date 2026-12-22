@@ -51,7 +51,7 @@ fn a_piece_follows_the_current_version_of_its_document() {
         ("fact", false),
         ("absent", false),
     ] {
-        assert_eq!(is_marked(&core, id), marked, "{id}");
+        assert_eq!(is_marked(&core, id), Ok(marked), "{id}");
     }
     let shown = |held: &[&str]| {
         let held: BTreeSet<String> = held.iter().map(|name| name.to_string()).collect();
@@ -81,4 +81,26 @@ fn a_piece_without_its_document_at_hand_is_withheld() {
     let mut owned = row;
     owned["_owner_id"] = json!("usr:a");
     assert_eq!(withheld_by_markings(&blob(owned), &held), None);
+}
+
+// spec: MEDULLA-IDENTITY-R944
+#[test]
+fn a_document_that_cannot_be_read_is_not_taken_as_unmarked() {
+    use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThrough};
+    #[derive(Debug)]
+    struct Down;
+    impl ReadThrough for Down {
+        fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome {
+            match node_id {
+                "absent" => NodeReadOutcome::Absent,
+                _ => NodeReadOutcome::Unavailable("writer gone".to_owned()),
+            }
+        }
+    }
+    let core = GraphCore::new();
+    core.set_read_through(std::sync::Arc::new(Down));
+    core.add_node("piece".into(), blob(piece(json!("document"), json!("v1"))));
+    assert_eq!(is_marked(&core, "absent"), Ok(false));
+    assert!(is_marked(&core, "document").is_err());
+    assert!(is_marked(&core, "piece").is_err());
 }
