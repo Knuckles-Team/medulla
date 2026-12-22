@@ -337,6 +337,8 @@ boot failure, not a degraded or partially-open service.
   empty. Otherwise the server does not start, and the message names the setting.
 - The realm's JWKS reachable (network-wise, from every `medulla` node) at
   `.../realms/<realm>/protocol/openid-connect/certs` — `MEDULLA_OIDC_JWKS_URL`.
+  The engine fetches the keys again when a token names an unknown key, at most once in 10 seconds.
+  Right after the realm changes its key, a request can be refused for this time; repeat it.
 - Token claims carrying subject (`sub`), a tenant claim (`tenant_id`/`tenant`/`org_id`/`tid`/
   `org` — any one), and roles/scopes the caller's `eg2.` envelope self-asserts (via
   `realm_access.roles`, `resource_access.<client>.roles`, and `scope`/`scp`) — every caller
