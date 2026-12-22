@@ -474,6 +474,9 @@ visibility. A stored schedule is changed and removed by its owner only, by any m
 owner, agent and tenant it runs for are its writer's. The owner is the agent that made the
 schedule: a second agent that acts for the same person cannot change it, so use the first agent
 or make the schedule anew.
+A schedule made by an agent that acts for somebody else fires nothing, for no kind of task: the
+window is recorded as refused with `SCHEDULE_NO_ORIGINATOR`. Make the schedule with the agent it
+shall run as.
 
 A row that names no owner stays as it was: only the system identity reads and changes it, unless
 its own tags make it public. No stored row is changed by the upgrade. A broker message is
