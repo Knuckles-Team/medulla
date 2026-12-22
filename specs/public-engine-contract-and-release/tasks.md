@@ -1357,3 +1357,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Refusal triggers: CRATE_OVER_MEMORY_BUDGET.
   - Release: 3.3.7, before the crate renames.
   - Accept: `pytest tests/test_crate_memory_budget.py::test_no_crate_needs_more_memory_than_its_budget -q`.
+- [ ] T299 [US1] MEDULLA-CONTRACT-R108 Derive the declaration of WRITE_CONFLICT for all durable writes, KvCas included, and check each write method.
+  - Files: `crates/medulla-capabilities/src/error_routing.rs`, `crates/medulla-capabilities/tests/guardrail_contract.rs`, `tests/test_write_conflict_code.py`.
+  - Outcome: No durable write must answer INTERNAL because another write committed first.
+  - Refusal triggers: WRITE_CONFLICT.
+  - Accept: `pytest tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal -q`.
