@@ -11,12 +11,11 @@ scoped crate test.
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
+from _suite_executables import crate_unit_test
 
 pytestmark = (
     pytest.mark.no_engine
@@ -40,31 +39,9 @@ PROJECT_TEST = (
 @pytest.mark.spec("MEDULLA-SDLC-R009")
 def test_spec_document_projects_sections_with_spans() -> None:
     assert "pub fn project(" in PROJECTION_RS.read_text(encoding="utf-8")
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "-p",
-            "medulla-h-ingest",
-            "--lib",
-            "--",
-            "--exact",
-            PROJECT_TEST,
-            "--nocapture",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
-        capture_output=True,
-        text=True,
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"engine projection test failed:\n{proc.stdout}\n{proc.stderr}"
-        )
+    out = crate_unit_test("medulla-h-ingest", PROJECT_TEST)
     sections = re.findall(
-        r"^SECTION\t(\S+)\t(\d)\t(\d+)\t(\d+)$", proc.stdout, flags=re.MULTILINE
+        r"^SECTION\t(\S+)\t(\d)\t(\d+)\t(\d+)$", out, flags=re.MULTILINE
     )
 
     # spec: MEDULLA-SDLC-R009

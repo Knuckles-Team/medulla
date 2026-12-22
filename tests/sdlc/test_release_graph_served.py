@@ -13,12 +13,12 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import subprocess
 import uuid
 from pathlib import Path
 
 import msgpack
 import pytest
+from _suite_executables import crate_unit_test
 from conftest import request_context
 
 from medulla.client import MedullaClient
@@ -43,33 +43,6 @@ REFUSAL_TEST = (
 )
 
 
-def _run_engine_test(name: str) -> str:
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "-p",
-            "medulla-h-ingest",
-            "--lib",
-            "--",
-            "--exact",
-            name,
-            "--nocapture",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
-        capture_output=True,
-        text=True,
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"engine bundle test {name} failed:\n{proc.stdout}\n{proc.stderr}"
-        )
-    return proc.stdout
-
-
 @pytest.mark.no_engine
 @pytest.mark.spec("MEDULLA-SDLC-R018.1")
 def test_bundle_plan_becomes_records_with_in_bundle_edges() -> None:
@@ -77,7 +50,7 @@ def test_bundle_plan_becomes_records_with_in_bundle_edges() -> None:
     assert "pub fn project_bundles" in source
     assert "BUNDLE_ROW_UNRESOLVED" in source
 
-    out = _run_engine_test(GRAPH_TEST)
+    out = crate_unit_test("medulla-h-ingest", GRAPH_TEST)
     bundle = re.search(r"^BUNDLE\t(\S+)\t(\S+)\t(\S+)$", out, flags=re.MULTILINE)
     assert bundle is not None
     scenario, train_order, closure = bundle.groups()
@@ -97,7 +70,7 @@ def test_bundle_plan_becomes_records_with_in_bundle_edges() -> None:
 @pytest.mark.no_engine
 def test_bundle_plan_with_unknown_row_refuses() -> None:
     # spec: MEDULLA-SDLC-R018.1
-    _run_engine_test(REFUSAL_TEST)
+    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)
 
 
 async def _open_tasks(graph_name: str):

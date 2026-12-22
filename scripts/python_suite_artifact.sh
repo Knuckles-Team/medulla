@@ -5,7 +5,12 @@ mode="${1:?pack or unpack}"
 kind="${2:?kernels or server}"
 case "$kind" in
   kernels) files=(medulla/numeric*.so medulla/engine*.so) ;;
-  server) files=(target-isolated/debug/medulla-server) ;;
+  server)
+    files=(target-isolated/debug/medulla-server)
+    for name in medulla-h-ingest medulla-core-lifecycle emit_wire_vectors; do
+      files+=("target-isolated/debug/suite-executables/$name")
+    done
+    ;;
   *) echo "Unknown artifact kind: $kind" >&2; exit 1 ;;
 esac
 bundle="${RUNNER_TEMP:?}/python-$kind"
@@ -24,9 +29,11 @@ case "$mode" in
     test "$(cat "$bundle/source.sha")" = "$revision"
     tar -xf "$bundle/payload.tar"
     if [ "$kind" = server ]; then
-      test -s "${files[0]}"
-      chmod +x "${files[0]}"
-      test -x "${files[0]}"
+      for file in "${files[@]}"; do
+        test -s "$file"
+        chmod +x "$file"
+        test -x "$file"
+      done
     else
       # Expand after extraction: both extensions must be present and nonempty.
       for module in numeric engine; do

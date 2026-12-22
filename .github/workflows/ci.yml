@@ -958,6 +958,11 @@ jobs:
         # and OTLP log-client served tests drive the `lake` and `obs` features, which
         # only that umbrella enables.
         run: cargo build --locked --features full,object-store,graph-copy,dataframe --bin medulla-server
+      # The unit-test executables and the wire-vector emitter the suite runs. Compiled
+      # here because the suite job has no compiled workspace: ten of its tests used to
+      # build these crates one after another inside pytest.
+      - name: Build the executables the Python suite runs beside the engine
+        run: python3 scripts/suite_executables.py
       - name: Package exact-revision server binary
         run: bash scripts/python_suite_artifact.sh pack server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1018,8 +1023,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends strace
           strace --help | grep -F -- '--kill-on-exit'
 
-      - name: Install pytest, its plugins, PyYAML, and maturin (metadata only — see below)
-        run: python -m pip install --disable-pip-version-check pytest pytest-xdist pytest-timeout pytest-asyncio pyyaml 'maturin>=1,<2'
+      # psycopg and the PostgreSQL 16 wheel (the `test` extra) run the served tests that read
+      # an external PostgreSQL source; without them every such test errors in its fixture.
+      - name: Install pytest, its plugins, PyYAML, the PostgreSQL fixture, and maturin (metadata only — see below)
+        run: python -m pip install --disable-pip-version-check pytest pytest-xdist pytest-timeout pytest-asyncio pyyaml 'psycopg[binary]>=3.2' 'pixeltable-pgserver>=0.7.2' 'maturin>=1,<2'
 
       - *medulla-gates-toolchain
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1054,6 +1061,7 @@ jobs:
           rm -rf "$BT"
           echo "pytest-xdist workers: $W (nproc $(nproc)); basetemp $BT"
           MEDULLA_TEST_BINARY="$PWD/target-isolated/debug/medulla-server" \
+            MEDULLA_SUITE_EXECUTABLES="$PWD/target-isolated/debug/suite-executables" \
             PYTHONPATH="$MEDULLA_DIST_INFO_DIR${PYTHONPATH:+:$PYTHONPATH}" \
             python3 -m pytest tests/ -p no:cacheprovider -n "$W" --timeout=900 --basetemp="$BT" -q -rfEs
           rc=$?
