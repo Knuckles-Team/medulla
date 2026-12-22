@@ -976,6 +976,9 @@ closed_error_codes! {
         SourceQuotaExceeded => "SOURCE_QUOTA_EXCEEDED",
         SourceQuotaInvalid => "SOURCE_QUOTA_INVALID",
         SourceUnavailable => "SOURCE_UNAVAILABLE",
+        /// MEDULLA-FEDERATED-QUERY-R043.1: a SQL source gave no connection with a checked
+        /// certificate, or its address names a mode that can fall back to plain text.
+        SourceTlsRequired => "SOURCE_TLS_REQUIRED",
         /// MEDULLA-FEDERATED-QUERY-R032.100: no visible observation of the `RISK HISTORY`
         /// dataset in the window; the same code answers a dataset the caller cannot see.
         HistoryDatasetUnavailable => "HISTORY_DATASET_UNAVAILABLE",

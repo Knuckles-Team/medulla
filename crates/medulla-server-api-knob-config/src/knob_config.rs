@@ -1271,6 +1271,10 @@ pub use allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
 /// live under (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3); the default is the empty list.
 pub use allowed_files::FOREIGN_METASTORE_ALLOWED_ROOTS;
 
+/// The list-valued key naming the directories the certificate authority file of a SQL source
+/// may live under (MEDULLA-FEDERATED-QUERY-R043.1); the default is the empty list.
+pub use allowed_files::FOREIGN_SQL_ALLOWED_ROOTS;
+
 /// The string-valued server config key naming the graph an ingest is written to when no
 /// connector, repository or tenant routing record names one (MEDULLA-INGEST-WORKER-R605.2).
 pub const DEFAULT_INGEST_GRAPH_KEY: &str = "ingest.default_graph";

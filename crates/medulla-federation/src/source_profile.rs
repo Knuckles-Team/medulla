@@ -36,7 +36,7 @@ fn is_mysql(dsn: &str) -> bool {
 /// (bounded, so a long driver text never reaches a caller whole). The driver's errors name
 /// the failed step, never the connection string.
 fn unavailable<E: std::fmt::Display>(cause: E) -> String {
-    const CAUSE_CHARS: usize = 200;
+    const CAUSE_CHARS: usize = 400;
     let cause: String = cause.to_string().chars().take(CAUSE_CHARS).collect();
     format!("PROFILE_UNSUPPORTED: the source cannot be read: {cause}")
 }

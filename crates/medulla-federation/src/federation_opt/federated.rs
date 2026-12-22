@@ -2,6 +2,7 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
+use medulla_catalog_source_types::source_refusals::with_source;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec_incremental::exec::PlanCtx;
@@ -99,10 +100,15 @@ impl ForeignExecutor for FederatedExec<'_> {
             self.session,
             self.outbound_allow(),
         )
+        .map_err(|error| match source {
+            ForeignSourceSpec::Named { name } => with_source(name, error),
+            _ => error,
+        })
     }
 
     fn foreign_named(&self, op: &Op, name: &str, _ctx: &PlanCtx) -> Result<RowSet, String> {
         super::run::foreign_named(op, name, self.registry, self.session)
+            .map_err(|error| with_source(name, error))
     }
 
     fn narrow_budget(&self, budget: FederationBudget) -> bool {

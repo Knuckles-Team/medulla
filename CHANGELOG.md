@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Upgrade note (3.3.6): sources that need a setting
+
+The engine starts as before, but it can refuse a source that worked until now. The refusal names
+the source and the setting, and `Health` counts such sources as `refused_sources`.
+
+- **SQL sources (PostgreSQL, MySQL, MariaDB): the certificate of the server is checked.** Until
+  now the engine did not check it and went on in plain text when the server had no TLS. A server
+  without a valid certificate for its name is now refused with `SOURCE_TLS_REQUIRED`. Name the
+  authority in the address of the source: `sslrootcert=` for PostgreSQL, `ssl-ca=` for MySQL and
+  MariaDB, with a file in a folder of `foreign.sql.allowed_roots`. To go on without the check, write
+  `sslmode=require` (`ssl-mode=REQUIRED`), or `sslmode=disable` (`ssl-mode=DISABLED`) for a server
+  without TLS. `sslmode=prefer` and `sslmode=allow` are refused. See
+  [Certificates of SQL servers](docs/interfaces/connecting.md#sql-certificates).
+
+---
+
 ## Changed (3.3.6): a Cypher `CREATE` no longer replaces a stored node
 
 A `CREATE` that names the `id` of a node the graph holds replaced that node, with its

@@ -14,6 +14,7 @@
 //! source returns are not RLS-filtered. A lightweight, non-blocking insert — no
 //! off-reactor work needed.
 
+use medulla_catalog_source_types::source_refusals::{refusal_of_read, with_source};
 use medulla_catalog_types::foreign_read::{
     ForeignReadAbortRequest, ForeignReadChunkRequest, ForeignReadCompleteRequest,
     ForeignReadOpenRequest, ForeignReadSubmission, ForeignReadSubmissionEvidence,
@@ -1018,6 +1019,7 @@ async fn query_columns(
             .foreign_sources()
             .registry_for(&owner, &state.isolation)
     };
+    let source = name.clone();
     let result = tokio::task::spawn_blocking(move || {
         use medulla_federation_engine::federation_opt::{
             session::FederationSession, ColumnPredicate, Comparison,
@@ -1062,7 +1064,7 @@ async fn query_columns(
                 rows,
             ),
         ),
-        Ok(Err(error)) => Response::err(req_id, column_query_error(&error)),
+        Ok(Err(error)) => Response::err(req_id, with_source(&source, column_query_error(&error))),
         Err(_) => Response::err(req_id, "INTERNAL: foreign column worker failed"),
     }
 }
@@ -1110,6 +1112,9 @@ fn column_query_error(error: &str) -> String {
     // closed; the source's own text never reaches the wire.
     if error == medulla_federation_engine::warehouse_foreign::ICEBERG_SOURCE_UNSUPPORTED {
         return error.into();
+    }
+    if let Some(refusal) = refusal_of_read(error) {
+        return refusal.into();
     }
     for (code, message) in WAREHOUSE_REFUSALS {
         if error.starts_with(code) {
@@ -1194,6 +1199,9 @@ mod tests {
             assert!(mapped.starts_with(&format!("{code}: ")), "{mapped}");
             assert!(!mapped.contains("backend detail"));
         }
+        let tls = column_query_error("SOURCE_TLS_REQUIRED: backend detail");
+        assert!(tls.starts_with("SOURCE_TLS_REQUIRED: ") && tls.contains("sslmode"));
+        assert!(!tls.contains("backend detail"));
         let unexpected = column_query_error("UNDECLARED_CODE: secret backend detail");
         assert!(unexpected.starts_with("ENGINE_UNAVAILABLE:"));
         assert!(!unexpected.contains("secret backend detail"));

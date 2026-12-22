@@ -16,11 +16,15 @@ pub const FOREIGN_DUCKDB_ALLOWED_ROOTS: &str = "foreign.duckdb.allowed_roots";
 /// The folders the data files of a Hive metastore table may lie under.
 pub const FOREIGN_METASTORE_ALLOWED_ROOTS: &str = "foreign.metastore.allowed_roots";
 
+/// The folders the certificate authority file of a SQL source may lie under.
+pub const FOREIGN_SQL_ALLOWED_ROOTS: &str = "foreign.sql.allowed_roots";
+
 /// Every setting that holds a list of folders.
-pub const ROOT_LIST_KEYS: [&str; 3] = [
+pub const ROOT_LIST_KEYS: [&str; 4] = [
     FOREIGN_SQLITE_ALLOWED_ROOTS,
     FOREIGN_DUCKDB_ALLOWED_ROOTS,
     FOREIGN_METASTORE_ALLOWED_ROOTS,
+    FOREIGN_SQL_ALLOWED_ROOTS,
 ];
 
 static INSTALLED: [OnceLock<Vec<PathBuf>>; ROOT_LIST_KEYS.len()] =
