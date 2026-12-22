@@ -62,8 +62,9 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 ## Security note: who may hold the engine secret
 
 Whoever holds the engine secret (`GRAPH_SERVICE_AUTH_SECRET`) acts as any principal unless
-`MEDULLA_REQUIRE_OIDC` is on; give it to arbora only. `MEDULLA_REQUIRE_OIDC=false` is for
-local use, and the engine now says so in its log at the start.
+an OIDC verifier is configured; give it to arbora only. `MEDULLA_REQUIRE_OIDC` (on by default)
+refuses to start without a verifier; to turn it off is for local use, and the engine now says
+so in its log at the start.
 
 ---
 
