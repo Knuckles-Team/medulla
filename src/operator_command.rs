@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use medulla_persistence_ops::{
     store_upgrade,
-    store_upgrade::{ApplyOptions, RebindOptions},
+    store_upgrade::{ApplyOptions, CatalogRebuildOptions, RebindOptions},
 };
 
 #[derive(clap::Subcommand, Debug)]
@@ -140,6 +140,33 @@ pub(super) enum StoreUpgradeVerb {
         #[arg(long)]
         confirm: bool,
     },
+    /// Write a missing or unusable `catalog.redb` again from the graph shard files
+    /// (MEDULLA-DURABLE-KERNEL-R007.2). The engine must be stopped. Without `--confirm`
+    /// it changes nothing and shows the placements it would write. The shard files are
+    /// only read, and the old catalog file is moved aside. Exit status: 0 done, planned
+    /// or nothing to do, 1 refused.
+    CatalogRebuild {
+        /// The engine's persistence directory.
+        #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
+        data_dir: PathBuf,
+        /// The shard whose copy is used, for a graph that lies on more than one shard.
+        #[arg(long, value_name = "GRAPH=SHARD", value_parser = graph_on)]
+        graph_on: Vec<(String, u32)>,
+        /// Write the catalog.
+        #[arg(long)]
+        confirm: bool,
+    },
+}
+
+/// Parse `GRAPH=SHARD`; a graph name may itself hold an equals sign.
+fn graph_on(value: &str) -> Result<(String, u32), String> {
+    let (graph, shard) = value
+        .rsplit_once('=')
+        .ok_or_else(|| "expected GRAPH=SHARD".to_string())?;
+    let shard = shard
+        .parse()
+        .map_err(|_| format!("{shard} is not a shard number"))?;
+    Ok((graph.to_string(), shard))
 }
 
 /// Run an offline operator command instead of the service, when the command
@@ -223,6 +250,14 @@ impl OperatorCommand {
                     copied_from,
                     confirm,
                 },
+            ),
+            StoreUpgradeVerb::CatalogRebuild {
+                data_dir,
+                graph_on,
+                confirm,
+            } => store_upgrade::catalog_rebuild(
+                &data_dir,
+                &CatalogRebuildOptions { graph_on, confirm },
             ),
         };
         finish(&report)
@@ -320,6 +355,21 @@ mod tests {
             Some(OperatorCommand::StoreUpgrade {
                 verb: StoreUpgradeVerb::Rebind { confirm: true, .. }
             })
+        ));
+        let rebuild = Cli::try_parse_from([
+            "server",
+            "store-upgrade",
+            "catalog-rebuild",
+            "/data",
+            "--graph-on",
+            "a=b=2",
+        ])
+        .unwrap();
+        assert!(matches!(
+            rebuild.command,
+            Some(OperatorCommand::StoreUpgrade {
+                verb: StoreUpgradeVerb::CatalogRebuild { confirm: false, graph_on, .. }
+            }) if graph_on == [("a=b".to_string(), 2)]
         ));
         #[cfg(feature = "security")]
         {

@@ -1407,3 +1407,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.
+- [ ] T3182 [US1] MEDULLA-DURABLE-KERNEL-R007.2 Refuse a start without a usable tenant catalog and add the rebuild command.
+  - Files: `crates/medulla-persistence/src/redb_backend/backend_open.rs`, new: `crates/medulla-persistence-shardops/src/catalog_rebuild.rs`, new: `crates/medulla-persistence-ops/src/store_upgrade/catalog_rebuild.rs`, `src/operator_command.rs`.
+  - Outcome: The tests must cover a damaged, a missing and an empty catalog, a graph on two shards and a running engine.
+  - Refusal triggers: TENANT_CATALOG_UNUSABLE, TENANT_CATALOG_IN_USE, TENANT_CATALOG_NOT_ACCESSIBLE, TENANT_CATALOG_AMBIGUOUS.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-persistence-ops catalog_rebuild_tests`.
