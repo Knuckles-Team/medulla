@@ -258,9 +258,11 @@ property blob is wrong). Listed as its own P0 in the gaps report (Wave 5).
 Wire the catalog into the live open path and expose assign/reassign over the protocol.
 
 > **Current implementation.** `RedbBackend::open` calls
-> `maybe_attach_catalog_from_env`: it attaches `TenantCatalog::open(dir)` when
+> `catalog_for_start`: it attaches `TenantCatalog::open(dir)` when
 > `MEDULLA_TENANT_CATALOG=1` OR a durable `catalog.redb` already exists (a populated
-> catalog from a prior run is honored); otherwise NO catalog — pure MEDULLA-026. Empty/absent = byte-
+> catalog from a prior run is honored). A catalog that can not be opened, or that is missing or
+> empty although a graph was moved, refuses the start; `store-upgrade catalog-rebuild` writes it
+> again from the shard files. Otherwise NO catalog — pure MEDULLA-026. Empty/absent = byte-
 > for-byte FNV-1a, verified by `catalog_auto_attach_gate_and_empty_is_fnv1a`. `RedbBackend::catalog()`
 > exposes the catalog for the admin/API to populate/persist (`assign`/`reassign`/`remove` are durable).
 > The current protocol surface includes `Reshard`, `Catalog*`, `RebalancePlan`,

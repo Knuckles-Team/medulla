@@ -30,6 +30,7 @@ use medulla_storage::{
 };
 
 mod auto_migrate;
+mod catalog_rebuild;
 mod check;
 mod discover;
 #[cfg(feature = "graph-copy")]
@@ -46,6 +47,8 @@ pub use auto_migrate::{
     auto_migrate_enabled, migrate_on_open, AutoMigration, AutoMigrationError, Refused,
     AUTO_MIGRATE_ENV, AUTO_MIGRATE_STAGING_ENV,
 };
+
+pub use catalog_rebuild::{catalog_rebuild, CatalogRebuildOptions};
 
 pub use owner_record::{record_tenant_graph_owners, OwnerRecords};
 
@@ -443,6 +446,8 @@ fn admit(
 
 #[cfg(test)]
 mod auto_migrate_tests;
+#[cfg(test)]
+mod catalog_rebuild_tests;
 #[cfg(test)]
 mod check_tests;
 #[cfg(test)]

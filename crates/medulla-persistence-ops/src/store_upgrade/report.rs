@@ -70,6 +70,9 @@ pub enum StoreStatus {
     UpgradeAvailable,
     Upgraded,
     Rebound,
+    /// `catalog-rebuild` without `--confirm`: what it would write.
+    RebuildPlanned,
+    Rebuilt,
     NoUpgrade,
     UnknownFormat,
     NotInspectable,
@@ -361,6 +364,11 @@ fn outcome(exit_code: i32, stores: &[StoreReport]) -> &'static str {
     let rebound = stores
         .iter()
         .any(|store| store.outcome == StoreStatus::Rebound);
+    let catalog = stores.iter().find_map(|store| match store.outcome {
+        StoreStatus::RebuildPlanned => Some("rebuild_planned"),
+        StoreStatus::Rebuilt => Some("rebuilt"),
+        _ => None,
+    });
     match exit_code {
         EXIT_FAILED => "failed",
         EXIT_BLOCKED => "blocked",
@@ -368,6 +376,7 @@ fn outcome(exit_code: i32, stores: &[StoreReport]) -> &'static str {
         _ if waiting => "upgrade_available",
         _ if upgraded => "upgraded",
         _ if rebound => "rebound",
+        _ if catalog.is_some() => catalog.unwrap_or_default(),
         _ => "nothing_to_do",
     }
 }

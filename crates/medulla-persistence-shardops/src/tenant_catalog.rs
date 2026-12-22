@@ -194,6 +194,36 @@ impl TenantCatalog {
         Ok(())
     }
 
+    /// Write every placement of a rebuilt catalog in one durable commit, each on this node.
+    pub(crate) fn assign_all(&self, placements: &[(String, u32)]) -> Result<(), String> {
+        let mut entries = self.entries.write().unwrap();
+        if entries.len().saturating_add(placements.len()) > MAX_CATALOG_ENTRIES {
+            return Err("tenant catalog exceeds resource limits".to_string());
+        }
+        let mut rows = Vec::with_capacity(placements.len());
+        for (graph, shard) in placements {
+            validate_catalog_key(graph)?;
+            let row = rmp_serde::to_vec_named(&ShardAssignment::local(*shard))
+                .map_err(|e| e.to_string())?;
+            rows.push((graph, row));
+        }
+        if let Some(durable) = &self.durable {
+            durable.maintain("tenant_catalog_rebuild", |owner| {
+                let mut table = owner.open_table(CATALOG)?;
+                for (graph, row) in &rows {
+                    table
+                        .insert(graph.as_str(), row.as_slice())
+                        .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            })?;
+        }
+        for (graph, shard) in placements {
+            entries.insert(graph.clone(), ShardAssignment::local(*shard));
+        }
+        Ok(())
+    }
+
     /// Reassign `graph_fname` to a different `shard` (CONCEPT:MEDULLA-KG.sharding.empty-catalog-routing — the resharding
     /// primitive). Preserves the existing `node` placement. Convenience over `assign`.
     pub fn reassign(&self, graph_fname: &str, new_shard: u32) -> Result<(), String> {

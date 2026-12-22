@@ -109,7 +109,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_CONNECTION_IO_TIMEOUT_SECS` / `…_TLS_HANDSHAKE_TIMEOUT_SECS` | Native connection `I/O` and TLS-handshake deadlines. The connection deadline closes a silent client only while none of its requests is in flight. |
 | `MEDULLA_GRAPHQL_MAX_CONNECTIONS` | GraphQL SSE process-wide cap across handshakes and sessions; `1..=10000`, default `128`, outside the range fails startup. |
 | `MEDULLA_GRAPHQL_MAX_SESSION_SECS` | Maximum GraphQL SSE session lifetime before a newly signed eg2 request is required; `1..=3600` seconds, default `300`, outside the range fails startup. |
-| `MEDULLA_TENANT_CATALOG` | Multi-tenant catalog path. |
+| `MEDULLA_TENANT_CATALOG` | `1` creates the tenant catalog `catalog.redb`, which online moves of graphs need. An existing file is used without this setting. |
 | `GRAPH_SERVICE_DECAY_HALF_LIFE` / `…_DECAY_FLOOR` / `…_DECAY_INTERVAL` | Ebbinghaus fact-decay (agent memory). |
 
 ## 4. Backup, restore & PITR (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
@@ -251,6 +251,31 @@ nothing to upgrade it changes no store and exits `0`. The upgrades and the full
 procedure are printed by
 `cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the
 layout lineage registry in `crates/medulla-storage/src/owner/lineage.rs`.
+
+**The tenant catalog.** `catalog.redb` names the shard of every graph that was moved. The
+engine does not start when this file is damaged, or when it is missing although a graph was
+moved. The error is `TENANT_CATALOG_UNUSABLE`. Do these steps:
+
+1. Stop the engine and copy the whole data directory.
+2. Run the command from the error message. It changes nothing and lists what it would write:
+
+    ```bash
+    medulla-server store-upgrade catalog-rebuild "${GRAPH_SERVICE_PERSIST_DIR:?}"
+    ```
+
+3. An interrupted move can leave a graph on two shards. The command then names both copies
+   with their node counts. Choose one with `--graph-on <graph>=<shard>`.
+4. Run the command again with `--confirm`, then start the engine.
+
+The command only reads the graph shard files. It keeps the old catalog as
+`catalog.redb.unusable-<n>`. A placement for a graph that does not exist yet, and a placement
+on another cluster node, are not in the new catalog. `TENANT_CATALOG_IN_USE` and
+`TENANT_CATALOG_NOT_ACCESSIBLE` do not mean that the file is damaged: stop the other process,
+or correct the access rights.
+
+`CatalogAssign`, `CatalogReassign` and `CatalogRemove` set the route of a graph only and move no
+data. For a graph that holds data, use `Reshard`, which moves it. If a route was set wrongly,
+assign the former shard again and restart the engine.
 
 A graph whose name begins with `tenant__` but does not end in `__default` or
 `____commons__`, such as `tenant__local`, records no owning tenant. The upgrade names it.
