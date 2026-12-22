@@ -566,6 +566,8 @@ pub struct GraphCore {
     /// instead of a second whole `GraphCore`. See `crate::rls_view_cache`.
     #[cfg(feature = "security")]
     rls_view_cache: crate::rls_view_cache::FilteredViewCache,
+    /// On a copy made for one reader: `GraphView::kept_until_ms` of the view it was made from.
+    pub kept_until_ms: Option<u64>,
     /// perf/row-visibility-index: cached `node_id -> RowVisibility` for every
     /// currently-live node, mirroring `label_index`'s exact shape and idiom
     /// (`RwLock<Option<HashMap<..>>>`, built lazily via [`Self::live_visibility_index`]

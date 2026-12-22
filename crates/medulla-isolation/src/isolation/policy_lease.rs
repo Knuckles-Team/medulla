@@ -490,6 +490,10 @@ impl PolicyDecisionLease {
         view: &mut medulla_graph_core::graph::GraphView,
     ) -> Result<(), LeaseStaleError> {
         let authority = self.reload_and_verify_fresh(store)?;
+        view.reader = format!(
+            "lease\0{}\0{}\0{}\0{:?}",
+            self.effective_actor, self.tenant, self.row_policy_identity_digest, self.held_markings
+        );
         if matches!(self.decision_basis, PolicyDecisionBasis::System) {
             // Mirrors `can_see_row`'s own unconditional System bypass
             // (contract §2.2) — not a new privilege, see that section. No one is exempt from
@@ -524,6 +528,10 @@ impl PolicyDecisionLease {
         view.edge_properties
             .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
         medulla_graph_core::row_markings::withhold_marked_rows(view, &self.held_markings);
+        view.kept_until_ms = [view.kept_until_ms, groups.ends_at_ms.get()]
+            .into_iter()
+            .flatten()
+            .min();
         Ok(())
     }
 }

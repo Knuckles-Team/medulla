@@ -20,6 +20,7 @@ import pytest
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
+    TEST_TENANT,
     register_commons_agents,
     request_context,
 )
@@ -33,10 +34,14 @@ STALE_AFTER_MS = 3_600_000
 SECOND_NS = 1_000_000_000
 
 
-def _connect(agent: str = TEST_AGENT_ID, *scopes: str) -> SyncMedullaClient:
+def _connect(
+    agent: str = TEST_AGENT_ID, *scopes: str, principal: str | None = None
+) -> SyncMedullaClient:
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(agent_id=agent, scopes=["*", *scopes]),
+        verified_context=request_context(
+            agent_id=agent, principal=principal, scopes=["*", *scopes]
+        ),
     )
 
 
@@ -190,11 +195,91 @@ def test_a_record_that_closes_by_time_is_not_told_from_a_kept_answer() -> None:
             source_classification="confidential",
             acl_synced_at_ms=closes_at - STALE_AFTER_MS,
         )
+        # An open row made from the record: a bundle names the record as its proof.
+        kept.system.nodes.add(
+            f"made-{kept.word}",
+            {"type": "document", "name": f"beacon{kept.word}", "_shared_scope": "org"},
+        )
+        kept.system.edges.add(
+            f"made-{kept.word}",
+            f"row-{kept.word}",
+            {"relationship": "DERIVED_FROM"},
+        )
         session = kept.reader()
         assert kept.told(session) == set(WAYS)
+        proof = [_bundle(session, kept.word) for _ in range(2)]
+        assert all(f"row-{kept.word}" in told for told in proof)
         assert time.time() * 1000 < closes_at, "the reads took longer than the record"
         time.sleep(max(0.0, closes_at / 1000 - time.time()) + 0.05)
         assert kept.told(session) == set()
+        bundle = _bundle(session, kept.word)
+        assert f"made-{kept.word}" in bundle
+        assert f"row-{kept.word}" not in bundle
+        kept.system.nodes.remove(f"made-{kept.word}")
+
+
+def _bundle(client: SyncMedullaClient, word: str) -> str:
+    budget = {
+        "window_tokens": 400,
+        "reserved_output_tokens": 0,
+        "caller_ceiling_tokens": None,
+        "money_ceiling_micro": None,
+        "price_micro_per_token": None,
+        "latency_ceiling_ms": None,
+        "tokens_per_second": None,
+    }
+    request = {
+        "query_text": f"beacon{word}",
+        "query_embedding": [],
+        "budget": budget,
+        "tokenizer_id": "bytes-estimate",
+        "tokenizer_version": "1",
+        "mode": "lexical",
+        "top_n": 16,
+    }
+    return _text(client._send("ContextCompile", {"request": request}, None))
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R943")
+def test_no_way_gives_the_answer_kept_for_another_principal() -> None:
+    """One agent carries two people, and a private unit belongs to one of them.
+
+    A deployed engine admits one tenant, so the tenant alone cannot differ between two
+    requests; the key is compared for it in `carrier.rs`.
+    """
+    word = f"w{uuid.uuid4().hex}"
+    unit = f"unit-{word}"
+    system = _connect()
+    owner, other = (_connect(principal=f"usr:{who}-{word}") for who in ("a", "b"))
+    ways: dict[str, Callable[[SyncMedullaClient], Any]] = {
+        "uql": lambda c: c.query.uql(f"MATCH (:KnowledgeUnit) WHERE word = '{word}'"),
+        "unified": lambda c: c.query.unified([{"Scan": {"label": "KnowledgeUnit"}}]),
+        "cypher": lambda c: c.query.cypher_read(
+            f"MATCH (n) WHERE n.word = '{word}' RETURN n.id AS id"
+        ),
+        "sql": lambda c: c.query.sql(f"SELECT id FROM nodes WHERE word = '{word}'"),
+        "sparql": lambda c: c.rdf.sparql(f"SELECT ?s WHERE {{ ?s ?p '{word}' }}"),
+    }
+    try:
+        system.nodes.add(
+            unit,
+            {
+                "node_type": "KnowledgeUnit",
+                "owner": f"usr:a-{word}",
+                "owner_tenant": TEST_TENANT,
+                "version": 1,
+                "share_scope": "private",
+                "word": word,
+            },
+        )
+        for way, read in ways.items():
+            for _ in range(2):
+                assert unit in _text(read(owner)), way
+                assert unit not in _text(read(other)), way
+    finally:
+        system.nodes.remove(unit)
+        for client in (system, owner, other):
+            client.close()
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R943")

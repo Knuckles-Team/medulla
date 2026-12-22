@@ -862,16 +862,10 @@ impl GraphReadAuthority {
         // `medulla_kernel::metrics::KernelMetrics::projection_cache_miss` for why this is the decisive
         // measurement for the RLS-cache-thrash hypothesis.
         let build_started = std::time::Instant::now();
-        let (projected, until_ms) = self.build_projection(core);
+        let projected = self.build_projection(core);
         medulla_kernel::metrics::process()
             .projection_cache_miss(build_started.elapsed().as_secs_f64());
-        core.put_cached_projection(
-            actor,
-            current_version,
-            generation,
-            until_ms,
-            projected.clone(),
-        );
+        core.put_cached_projection(actor, current_version, generation, projected.clone());
         projected
     }
 
@@ -1003,10 +997,11 @@ impl GraphReadAuthority {
     /// clear, and the resulting `GraphCore` is byte-for-byte identical in every
     /// OTHER respect (node_map/graph/node_properties/edge_properties/bloom).
     #[cfg(feature = "security")]
-    fn build_projection(&self, core: &Arc<GraphCore>) -> (Arc<GraphCore>, Option<u64>) {
+    fn build_projection(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
         let mut view = core.analysis_snapshot();
         self.filter_view(&mut view);
-        let projected = GraphCore::new();
+        let mut projected = GraphCore::new();
+        projected.kept_until_ms = view.kept_until_ms;
 
         // Stable ordering makes serialized projections and adversarial tests
         // deterministic even though the source maps are concurrent hash maps.
@@ -1094,7 +1089,7 @@ impl GraphReadAuthority {
             }
         }
 
-        (Arc::new(projected), view.kept_until_ms)
+        Arc::new(projected)
     }
 }
 
@@ -1112,5 +1107,42 @@ mod memory_snapshot_owner_tests {
         assert_ne!(scope, memory_snapshot_owner_scope("tenant-b", "doc-1"));
         assert_ne!(scope, memory_snapshot_owner_scope("tenant-a", "doc-2"));
         assert!(scope.starts_with("memory-snapshot-owner:"));
+    }
+}
+
+#[cfg(all(test, feature = "security"))]
+mod reader_key_tests {
+    use super::*;
+
+    /// Two requests that differ in one part of the reader never meet under one key.
+    // spec: MEDULLA-IDENTITY-R943
+    #[test]
+    fn the_tenant_the_markings_and_the_principal_are_each_in_the_key() {
+        let isolation = IsolationLayer::new();
+        let key = |context: VerifiedRequestContext| {
+            let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
+            (authority.view_cache_key(), authority.answer_cache_key())
+        };
+        let scoped = VerifiedRequestContext::verified_for_test_with_scopes;
+        let plain = key(scoped("a", "tenant-a", &["marking:one"]));
+        assert_eq!(plain, key(scoped("a", "tenant-a", &["marking:one"])));
+        for other in [
+            scoped("a", "tenant-b", &["marking:one"]),
+            scoped("a", "tenant-a", &["marking:two"]),
+            scoped("a", "tenant-a", &[]),
+            scoped("b", "tenant-a", &["marking:one"]),
+        ] {
+            let other = key(other);
+            assert_ne!(plain.0, other.0);
+            assert_ne!(plain.1, other.1);
+        }
+        // The narrowing by principal comes after the kept view.
+        let own = key(VerifiedRequestContext::verified_for_test_as_principal(
+            "a",
+            "tenant-a",
+            &["marking:one"],
+        ));
+        assert_eq!(plain.0, own.0);
+        assert_ne!(plain.1, own.1);
     }
 }

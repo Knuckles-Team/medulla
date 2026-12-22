@@ -367,6 +367,41 @@ pub fn overlay_own_writes(
     narrow(view);
     hidden.retain(|id| view.node_map.contains_key(id));
     remove_nodes(view, &hidden);
+    // Nothing made from rows that may be rolled back is kept on the graph.
+    #[cfg(feature = "result-cache")]
+    {
+        view.projection_scope = None;
+    }
+}
+
+/// `view` without the knowledge units and the principal metadata of other principals, for a read
+/// that has no plan to scope (MEDULLA-IDENTITY-R023.2, R023.8).
+pub fn without_rows_of_others(
+    view: Arc<GraphView>,
+    authority: Option<&GraphReadAuthority>,
+) -> Arc<GraphView> {
+    if authority.is_none() {
+        return view;
+    }
+    let caller = ReadCaller::from_authority(authority, "");
+    let mut hidden = scan_units(&view, &caller).hidden;
+    hidden.extend(hidden_metadata(&view, &caller));
+    if hidden.is_empty() {
+        return view;
+    }
+    let mut narrowed = (*view).clone();
+    remove_nodes(&mut narrowed, &hidden);
+    narrowed.reader = principal_reader(&narrowed.reader, &caller);
+    Arc::new(narrowed)
+}
+
+/// The reader of a copy narrowed to one principal: one agent carries several, and each has a copy
+/// of its own.
+fn principal_reader(reader: &str, caller: &ReadCaller) -> String {
+    format!(
+        "{reader}\0principal\0{}\0{}",
+        caller.principal.tenant, caller.principal.id
+    )
 }
 
 /// The outcome of narrowing a view to what the caller may read.
@@ -431,11 +466,7 @@ pub fn scope_view(
         .edge_properties
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
     crate::row_sight::withhold_marked_rows(&mut narrowed, &caller.held_markings);
-    // One agent carries several principals, and each has a copy of its own.
-    narrowed.reader = format!(
-        "{}\0principal\0{}\0{}",
-        narrowed.reader, caller.principal.tenant, caller.principal.id
-    );
+    narrowed.reader = principal_reader(&narrowed.reader, caller);
     Ok(ScopedView {
         view: Arc::new(narrowed),
         hidden_count: hidden_units,
@@ -565,6 +596,8 @@ mod tests {
         assert!(view.has_node("mine") && view.has_node("staged"));
         assert!(!view.has_node("hidden"));
         assert!(view.edge_properties.is_empty());
+        #[cfg(feature = "result-cache")]
+        assert!(view.projection_scope.is_none());
     }
 
     /// Verifies MEDULLA-IDENTITY-R610.4: Refusal: unscopable read query

@@ -1464,7 +1464,7 @@ impl CypherProcedure for GraphCatalogProject {
         let cfg = Config::of(args);
         let weight_prop = cfg.string("relationshipWeightProperty");
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
-            "named graph projections require the engine's result-cache feature".to_string()
+            "named graph projections are not available to this read: it is part of an open transaction, or the engine has no result cache".to_string()
         })?;
         let g = project(view, weight_prop.as_deref());
         let (node_count, edge_count) = (g.node_count(), g.edge_count());
@@ -1518,7 +1518,7 @@ impl CypherProcedure for GraphCatalogDrop {
             .find_map(|a| a.as_str())
             .ok_or_else(|| "gds.graph.drop requires a graph name string argument".to_string())?;
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
-            "named graph projections require the engine's result-cache feature".to_string()
+            "named graph projections are not available to this read: it is part of an open transaction, or the engine has no result cache".to_string()
         })?;
         let existed = scope.catalog.drop_projection(&view.owned_name(name));
         Ok(vec![vec![
@@ -1554,7 +1554,7 @@ impl CypherProcedure for GraphCatalogExists {
             .find_map(|a| a.as_str())
             .ok_or_else(|| "gds.graph.exists requires a graph name string argument".to_string())?;
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
-            "named graph projections require the engine's result-cache feature".to_string()
+            "named graph projections are not available to this read: it is part of an open transaction, or the engine has no result cache".to_string()
         })?;
         let exists = scope.catalog.exists(&view.owned_name(name));
         Ok(vec![vec![
@@ -1591,7 +1591,7 @@ impl CypherProcedure for GraphCatalogList {
     }
     fn call(&self, _args: &[Value], view: &GraphView) -> Result<Vec<ProcRow>, String> {
         let scope = view.projection_scope.as_ref().ok_or_else(|| {
-            "named graph projections require the engine's result-cache feature".to_string()
+            "named graph projections are not available to this read: it is part of an open transaction, or the engine has no result cache".to_string()
         })?;
         let own = view.owned_name_prefix();
         Ok(scope

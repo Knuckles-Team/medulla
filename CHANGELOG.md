@@ -28,7 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   An edge at a marked row is sent with its properties: keep confidential values out of edges.
 - **An edge at a marked row** is added, changed and removed only by a request that holds the
   marking, `System` and administrators included. A service that links to such rows (provenance,
-  runs) needs the scope `marking:<name>` for each marking by name.
+  runs) needs the scope `marking:<name>` for each marking by name. A refused link answers as a
+  link to a missing node does (`INVALID_ARGUMENT`) and does not name the marking; an atomic
+  batch with one refused link is refused as a whole.
 - **When a connector gets another service identity**, the new one can neither open nor unmark the
   records the first one brought in. Import them again as `System`.
 - Decisions, learned artefacts and exported bundles contain no marked rows (MEDULLA-IDENTITY-R944).
@@ -44,7 +46,9 @@ that repeats the same rights costs no caller anything (MEDULLA-IDENTITY-R943).
 - An answer that holds a confidential or restricted record is kept only until the record closes
   by the age of its source synchronization.
 - A named graph projection (`gds.graph.project`) belongs to the reader that made it. Another
-  caller makes its own, also under the same name.
+  caller makes its own, also under the same name. A read inside an open transaction makes none.
+- A SPARQL read leaves out the private knowledge units and the principal metadata of others, as
+  UQL, SQL and Cypher do (MEDULLA-IDENTITY-R023.3).
 - A repeated `TSSCAN` shows the points appended since, and a repeated SPARQL query with `NOW`,
   `RAND`, `UUID`, `STRUUID` or `BNODE` is evaluated each time.
 
