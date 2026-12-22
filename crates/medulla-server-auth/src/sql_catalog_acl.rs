@@ -1179,7 +1179,7 @@ pub struct SemanticTextSnapshot {
     pub visible_null_count: usize,
     /// Already-authorized rows skipped because they contain no text content.
     /// RLS-hidden rows are nonexistent to this count.
-    pub(crate) skipped_count: usize,
+    pub skipped_count: usize,
 }
 
 /// Manual, REDACTED `Debug` — deliberately not `#[derive(Debug)]`. A derived
@@ -1873,8 +1873,8 @@ impl AuthorizedTable {
     /// caller did not supply it, overwriting whatever value the caller DID supply
     /// otherwise. A caller can never insert a row visible to a different
     /// principal than themselves.
-    #[cfg(test)]
-    pub(crate) fn insert(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn insert(
         &self,
         col_order: &[String],
         rows: &[Vec<Value>],
@@ -1895,8 +1895,8 @@ impl AuthorizedTable {
     /// caller's `set` names the RLS column — that assignment is forcibly
     /// overwritten back to the verified actor, so an UPDATE can never move a row
     /// into another principal's visibility.
-    #[cfg(test)]
-    pub(crate) fn update(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn update(
         &self,
         mut set: serde_json::Map<String, Value>,
         predicate: Option<RowPredicate>,
@@ -1914,8 +1914,8 @@ impl AuthorizedTable {
     }
 
     /// `DELETE FROM … WHERE …`, RLS-constrained like the test-only update helper.
-    #[cfg(test)]
-    pub(crate) fn delete(&self, predicate: Option<RowPredicate>) -> Result<usize, String> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn delete(&self, predicate: Option<RowPredicate>) -> Result<usize, String> {
         self.with_current_authority(|| {
             let where_predicate = self.combined_predicate(predicate.as_ref());
             self.store.delete_where(&self.table, &where_predicate)
