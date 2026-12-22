@@ -474,15 +474,21 @@ impl TenantManager {
         let state = self.multi.app_state();
         let core = {
             let s = state.read().await;
-            s.registry.get(graph_name).map(|e| e.core.clone())
+            s.registry
+                .get_in_any_phase(graph_name)
+                .map(|e| e.core.clone())
         };
         let core = core.ok_or_else(|| format!("graph '{graph_name}' not found"))?;
-        let freed = medulla_persistence_auxiliary_stores::cold_offload::offload_graph_core(
+        if !medulla_persistence_auxiliary_stores::cold_offload::every_row_is_stored(
             &core,
             &self.backend,
             graph_name,
-        )
-        .ok_or_else(|| format!("graph '{graph_name}' is not fully present in durable authority"))?;
+        ) {
+            return Err(format!(
+                "graph '{graph_name}' is not fully present in durable authority"
+            ));
+        }
+        let freed = core.hibernate();
         tracing::info!(freed, "graph hibernated after durable-presence gate");
         Ok(freed)
     }
@@ -510,7 +516,9 @@ impl TenantManager {
             if !s.registry.exists(graph_name) {
                 let _ = s.registry.create_graph(&dump.name, dump.graph_type, None);
             }
-            s.registry.get(graph_name).map(|e| e.core.clone())
+            s.registry
+                .get_in_any_phase(graph_name)
+                .map(|e| e.core.clone())
         };
         let core = core.ok_or_else(|| format!("graph '{graph_name}' not found after recreate"))?;
         rehydrate_core_from_dump(&core, &dump)?;

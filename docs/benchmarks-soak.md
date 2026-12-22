@@ -145,8 +145,8 @@ and fully recovers after the burst — the intended backpressure contract.
 | Hot node read | 0.25 ms |
 | Data loss | **none** |
 
-Eviction is durability-gated and read-through-safe: an evicted node is served from
-redb on a RAM miss, never lost.
+These numbers were measured when the cap still removed single nodes. Since 3.3.6 a graph leaves
+memory whole or stays, and a graph above the cap stays while it is used.
 
 ## SLO scorecard (this run)
 

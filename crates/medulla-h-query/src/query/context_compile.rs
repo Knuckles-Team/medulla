@@ -516,7 +516,6 @@ fn run_compile(
         bundle,
         #[cfg(feature = "result-cache")]
         cacheable,
-        #[cfg(feature = "result-cache")]
     })
 }
 

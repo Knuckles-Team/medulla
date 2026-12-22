@@ -615,7 +615,7 @@ async fn union_visible_pack_views(
     if pack_names.is_empty() {
         return Ok(view);
     }
-    let packs = medulla_server_api::api::reentry::resident_graph_cores(state, pack_names).await;
+    let packs = medulla_server_api::api::reentry::open_graphs(state, pack_names).await?;
     #[cfg(feature = "security")]
     let isolation = { state.read().await.isolation.clone() };
     let mut pack_views: Vec<medulla_graph_core::graph::GraphView> = Vec::with_capacity(packs.len());

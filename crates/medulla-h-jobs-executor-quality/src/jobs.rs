@@ -231,6 +231,24 @@ async fn resolve_core_ref(
     medulla_protocol_types_result_contract::support_04::GraphType,
     Arc<GraphCore>,
 )> {
+    {
+        let s = state.read().await;
+        if let Some(found) = resolve_opaque_graph_ref(&s.registry, graph_ref) {
+            return Some(found);
+        }
+    }
+    // No graph in memory has this digest: look among the graphs that are not, and open it.
+    let name = {
+        let s = state.read().await;
+        s.registry
+            .list()
+            .into_iter()
+            .map(|(name, _)| name)
+            .find(|name| native_opaque_ref("graph", name) == graph_ref)?
+    };
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![name])
+        .await
+        .ok()?;
     let s = state.read().await;
     resolve_opaque_graph_ref(&s.registry, graph_ref)
 }
@@ -301,7 +319,7 @@ fn resolve_opaque_graph_ref(
     let mut found = None;
     for entry in entries {
         let opaque = native_opaque_ref("graph", &entry.name);
-        if opaque == graph_ref {
+        if opaque == graph_ref && registry.get(&entry.name).is_some() {
             found = Some((entry.name.clone(), entry.graph_type, entry.core.clone()));
         }
         fresh.insert(opaque, entry.name.clone());

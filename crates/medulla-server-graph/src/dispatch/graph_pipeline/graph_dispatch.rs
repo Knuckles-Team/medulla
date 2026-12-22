@@ -63,7 +63,7 @@ async fn capture_graph_dispatch<'a>(
     #[cfg(not(feature = "redb"))]
     let s = timed_read(state).await;
     #[cfg(feature = "redb")]
-    if s.registry.get(graph_name).is_none() {
+    if !s.registry.is_resident(graph_name) {
         drop(s);
         lazy_open_graph(state, graph_name).await;
         s = timed_read(state).await;
@@ -142,6 +142,37 @@ fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) ->
     .map(|code| Response::err(capture.req_id, code.as_str()))
 }
 
+/// `EvictLRU`: take a graph with more than `max_nodes` nodes out of memory
+/// (MEDULLA-DURABLE-KERNEL-R086.2). It leaves whole or stays, commits no batch and moves no
+/// version. The answer is the number of nodes that left; `EVICTION_UNCONFIRMED` stands beside a
+/// 0 for a graph that had to stay. The request gives up its own hold on the graph first.
+#[cfg(feature = "redb")]
+async fn evict_graph(capture: GraphDispatchCapture<'_>, max_nodes: usize) -> Response {
+    let (state, graph_name, req_id) = (capture.state, capture.graph_name, capture.req_id);
+    drop(capture);
+    let _lane =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+    let handle = state.read().await.registry.handle(graph_name);
+    let Some(handle) = handle.filter(|handle| handle.core.node_count() > max_nodes) else {
+        return Response::ok(req_id, ResultPayload::Json(serde_json::json!(0)));
+    };
+    let left =
+        medulla_persistence_auxiliary_stores::cold_offload::take_out_of_memory(state, &handle)
+            .await;
+    let mut response = Response::ok(
+        req_id,
+        ResultPayload::Json(serde_json::json!(left.unwrap_or(0))),
+    );
+    if left.is_none() {
+        response.error_detail = Some(
+            medulla_types_contract::contract::ServerErrorCode::EvictionUnconfirmed
+                .as_str()
+                .to_string(),
+        );
+    }
+    response
+}
+
 pub async fn dispatch_graph_op_inner(
     state: &Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'_>,
@@ -157,6 +188,10 @@ pub async fn dispatch_graph_op_inner(
         Ok(capture) => capture,
         Err(response) => return *response,
     };
+    #[cfg(feature = "redb")]
+    if let Method::EvictLRU { max_nodes } = method {
+        return evict_graph(capture, max_nodes).await;
+    }
     #[cfg(feature = "raft")]
     if let Some(error) = capture.placement_authority.missing_error() {
         return Response::err(capture.req_id, error);

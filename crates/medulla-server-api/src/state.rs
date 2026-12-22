@@ -849,15 +849,6 @@ impl medulla_kernel::kernel::persistence::ResidentProjectionHost for ServerState
             .map(|entry| (entry.name.clone(), entry.core.clone()))
             .collect()
     }
-
-    fn durable_presence(
-        &self,
-    ) -> Option<Arc<dyn medulla_kernel::kernel::persistence::DurableNodePresence>> {
-        self.persistence.clone().map(|backend| {
-            Arc::new(crate::api::persistence::BackendPresence(backend))
-                as Arc<dyn medulla_kernel::kernel::persistence::DurableNodePresence>
-        })
-    }
 }
 
 /// Acquire the process-wide `ServerState` write lock, recording the wait (D-EIMG-2).

@@ -177,6 +177,7 @@ async fn gather_shards(
     graphs: &[String],
     read_authority: &GraphReadAuthority,
 ) -> Result<Partitioning, String> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, graphs.to_vec()).await?;
     let s = state.read().await;
     // Resolve + ACL-check every shard while holding only the registry lock. Actual
     // snapshots and RLS filtering happen after it is released.
