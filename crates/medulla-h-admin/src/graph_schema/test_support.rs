@@ -124,7 +124,7 @@ pub(super) fn assert_shape_targets(triples: &[Triple], expected: &[&str]) {
 pub(super) fn conforms(data: &str) -> bool {
     let composed = validate_and_compose(&GraphSchemaSources::default()).unwrap();
     let data = medulla_shacl::graph_from_turtle(data).unwrap();
-    medulla_shacl::validate(&composed.shapes, &data)
+    medulla_shacl::validate(composed.shapes(), &data)
         .unwrap()
         .conforms
 }

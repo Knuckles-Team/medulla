@@ -42,6 +42,7 @@ mod expression;
 mod path;
 mod pattern;
 pub mod reach;
+pub mod reads;
 mod terms;
 
 /// One SELECT solution: variable name (no `?`/`$` sigil) → bound term.
