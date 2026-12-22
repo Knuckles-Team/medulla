@@ -965,7 +965,7 @@ impl GraphRegistry {
             .as_ref()
             .and_then(|value| value.source_snapshot_version);
         if let Some(material) = material {
-            load_material(&core, material);
+            load_material(ticket.name(), &core, material);
         }
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — this is the FULL/eager
         // (non-paged) load: every durable node (if any) was just replayed through
@@ -1146,7 +1146,7 @@ impl GraphRegistry {
             source_snapshot_version = page.source_snapshot_version;
             loaded_nodes = page.nodes.len() as u64;
             loaded_edges = page.edges.len() as u64;
-            apply_material_page(&core, &page);
+            apply_material_page(ticket.name(), &core, &page);
         }
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — a `None` cursor means this
         // first page was ALSO the last (nothing left to page in), so the bloom
@@ -1306,7 +1306,7 @@ impl GraphRegistry {
         let final_page = page.next_cursor.is_none();
         let step = final_page
             .then(|| medulla_observe::startup().step("graph_materialization", ticket.name()));
-        apply_material_page(&handle.core, &page);
+        apply_material_page(ticket.name(), &handle.core, &page);
         let next_cursor = page.next_cursor.clone();
         advance_partial_manifest(manifest_ref, &page, next_cursor.clone());
         if next_cursor.is_none() {
@@ -1512,6 +1512,7 @@ impl GraphRegistry {
 }
 
 mod material;
+pub use material::load_vectors;
 mod reserved;
 use material::{
     advance_partial_manifest, apply_material_page, finish_materialization, load_material,

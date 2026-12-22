@@ -398,9 +398,33 @@ pub fn read_semantic_store(
         .map_err(|error| error.to_string())?
         .map(|value| {
             let bytes = crypto.unseal(value.value())?;
-            decode_durable(&bytes)
+            decode_vectors(&bytes)
         })
         .transpose()
+}
+
+/// Decode the stored vectors of one graph, or say that they can not be read.
+pub fn decode_vectors(
+    bytes: &[u8],
+) -> Result<medulla_semantic_index::semantic::SemanticStore, String> {
+    decode_durable(bytes).map_err(|_| medulla_semantic_index::unreadable::REFUSAL.to_string())
+}
+
+/// Encode the vectors of one graph; the refusal of a store over the limit says how much fits.
+pub fn encode_vectors(
+    store: &medulla_semantic_index::semantic::SemanticStore,
+) -> Result<Vec<u8>, String> {
+    if store.is_unreadable() {
+        return Err(medulla_semantic_index::unreadable::REFUSAL.to_string());
+    }
+    encode_durable(store).map_err(|_| {
+        format!(
+            "ENGINE_RESOURCE_EXHAUSTED: the vectors of one graph may take {} MiB, about {} \
+             numbers; nothing was written; put further vectors into another graph",
+            super::MAX_DURABLE_MSGPACK_BYTES >> 20,
+            super::MAX_DURABLE_MSGPACK_BYTES / 5
+        )
+    })
 }
 
 pub fn write_semantic_store(
@@ -409,7 +433,7 @@ pub fn write_semantic_store(
     store: &medulla_semantic_index::semantic::SemanticStore,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let bytes = rmp_serde::to_vec_named(store).map_err(|error| error.to_string())?;
+    let bytes = encode_vectors(store)?;
     let sealed = crypto.seal(&bytes);
     semantic
         .insert(graph, sealed.as_ref())

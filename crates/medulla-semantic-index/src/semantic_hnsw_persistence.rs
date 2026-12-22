@@ -5,6 +5,9 @@ use super::*;
 impl Serialize for SemanticStore {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
+        if self.is_unreadable() {
+            return Err(serde::ser::Error::custom(crate::unreadable::REFUSAL));
+        }
         // A store without a declared build identity keeps the stable two-field layout
         // every earlier image carries (the legacy v2 golden pins it); the identity field
         // is written only once a build declares one (MEDULLA-FEDERATED-QUERY-R040.5.6).

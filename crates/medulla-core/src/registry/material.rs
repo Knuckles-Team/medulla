@@ -97,10 +97,40 @@ pub(super) fn finish_materialization(
     }
 }
 
+/// Read the stored vector store of `graph`. When the bytes can not be read, the graph still
+/// opens with a store that refuses every use, the health report names the graph, and the bytes
+/// stay as they are (MEDULLA-DURABLE-KERNEL-R895.1).
+pub fn load_vectors(graph: &str, bytes: &[u8]) -> medulla_semantic_index::semantic::SemanticStore {
+    let limits = medulla_types::msgpack::MsgpackLimits::stored_row(bytes.len());
+    if let Ok(store) = medulla_types::msgpack::decode_bounded(bytes, limits) {
+        return store;
+    }
+    tracing::error!(
+        graph,
+        bytes = bytes.len(),
+        "the stored vectors of this graph can not be read; vector reads and writes refuse"
+    );
+    medulla_semantic_index::unreadable::count_one();
+    let name = format!("vectors:{graph}");
+    let report = medulla_types_contract::readiness_report::Warmup {
+        name: name.clone(),
+        state_text: "failed".to_string(),
+        since_unix_ms: 0,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(medulla_semantic_index::unreadable::REFUSAL.to_string()),
+    };
+    medulla_observe::warmups().register(&name, Arc::new(move || report.clone()));
+    medulla_semantic_index::semantic::SemanticStore::unreadable()
+}
+
 /// Replay a FULL durable material into a fresh core: its schema authority, every node and
 /// edge, and the encoded semantic store if one was captured. The eager counterpart of
 /// [`apply_material_page`].
-pub(super) fn load_material(core: &Arc<GraphCore>, material: GraphMaterial) {
+pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphMaterial) {
     if let Some(sources) = material.schema_sources {
         core.install_schema_sources(sources);
     }
@@ -111,11 +141,7 @@ pub(super) fn load_material(core: &Arc<GraphCore>, material: GraphMaterial) {
         let _ = core.add_edge(src, tgt, props);
     }
     if !material.semantic.is_empty() {
-        if let Ok(store) = rmp_serde::from_slice::<medulla_semantic_index::semantic::SemanticStore>(
-            &material.semantic,
-        ) {
-            *core.semantic_store.write() = store;
-        }
+        *core.semantic_store.write() = load_vectors(graph, &material.semantic);
     }
 }
 
@@ -124,7 +150,7 @@ pub(super) fn load_material(core: &Arc<GraphCore>, material: GraphMaterial) {
 /// (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5) — shared by
 /// [`GraphRegistry::open_lazy_paged`] and [`GraphRegistry::page_in`] so a paged
 /// open is byte-identical, one page at a time, to the eager/full-material one.
-pub(super) fn apply_material_page(core: &Arc<GraphCore>, page: &MaterialPage) {
+pub(super) fn apply_material_page(graph: &str, core: &Arc<GraphCore>, page: &MaterialPage) {
     if let Some(sources) = &page.schema_sources {
         core.install_schema_sources(Arc::clone(sources));
     }
@@ -135,10 +161,29 @@ pub(super) fn apply_material_page(core: &Arc<GraphCore>, page: &MaterialPage) {
         let _ = core.add_edge(src.clone(), tgt.clone(), props.clone());
     }
     if !page.semantic.is_empty() {
-        if let Ok(store) =
-            rmp_serde::from_slice::<medulla_semantic_index::semantic::SemanticStore>(&page.semantic)
-        {
-            *core.semantic_store.write() = store;
-        }
+        *core.semantic_store.write() = load_vectors(graph, &page.semantic);
+    }
+}
+
+#[cfg(test)]
+mod load_vectors_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R895.1
+    #[test]
+    fn a_graph_with_unreadable_vectors_opens_and_the_health_report_names_it() {
+        let core = Arc::new(GraphCore::new());
+        let material = GraphMaterial {
+            nodes: vec![("kept".to_string(), Vec::new())],
+            semantic: b"not a vector store".to_vec(),
+            ..GraphMaterial::default()
+        };
+        load_material("damaged", &core, material);
+        assert!(core.has_node("kept"));
+        assert!(core.semantic_store.read().is_unreadable());
+        let report = medulla_observe::warmups().snapshot();
+        let named = report.iter().find(|row| row.name == "vectors:damaged");
+        assert_eq!(named.map(|row| row.state_text.as_str()), Some("failed"));
+        assert!(medulla_semantic_index::unreadable::count() > 0);
     }
 }

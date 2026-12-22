@@ -31,6 +31,9 @@ pub enum GenerationImageKind {
 impl Serialize for SemanticStore {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
+        if self.is_unreadable() {
+            return Err(serde::ser::Error::custom(crate::unreadable::REFUSAL));
+        }
         let mut state = serializer.serialize_struct("SemanticStore", 4)?;
         state.serialize_field("dim", &self.arena.dim)?;
         state.serialize_field("ids", &self.arena.ids)?;

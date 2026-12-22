@@ -949,7 +949,10 @@ impl GraphReadAuthority {
         {
             let source = core.semantic_store.read();
             let mut target = projected.semantic_store.write();
-            for node_id in &node_ids {
+            if source.is_unreadable() {
+                *target = source.clone();
+            }
+            for node_id in node_ids.iter().filter(|_| !source.is_unreadable()) {
                 if let Some(embedding) = source.get_embedding(node_id) {
                     // `target` starts empty and every embedding copied here comes
                     // from the SAME already-valid, uniform-dimension `source`, so

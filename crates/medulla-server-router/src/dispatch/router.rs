@@ -478,5 +478,12 @@ async fn dispatch_request_method_inner(
         )
         .await;
     }
-    dispatch.await
+    let (response, unreadable) = medulla_server_api::request_scope::watched(dispatch).await;
+    if unreadable {
+        return Response::err(
+            req.id,
+            medulla_server_api::request_scope::VECTORS_UNREADABLE,
+        );
+    }
+    response
 }

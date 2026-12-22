@@ -163,6 +163,8 @@ impl KernelMetrics {
         self.effective_memory_limit_bytes
             .set(effective_memory_limit_bytes);
         self.process_rss_bytes.set(process_rss_bytes);
+        self.vector_stores_unreadable
+            .set(i64::try_from(medulla_semantic_index::unreadable::count()).unwrap_or(i64::MAX));
         self.coalescer_queue_depth.set(coalescer_queue_depth);
         self.coalescer_queue_bytes.set(coalescer_queue_bytes);
         self.coalescer_operations_total

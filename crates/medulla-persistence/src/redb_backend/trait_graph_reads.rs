@@ -59,7 +59,7 @@ macro_rules! persistence_graph_reads {
             let semantic_store = if dump.semantic.is_empty() {
                 medulla_semantic_index::semantic::SemanticStore::default()
             } else {
-                decode_durable_semantic(&dump.semantic)?
+                medulla_core::registry::load_vectors(&dump.name, &dump.semantic)
             };
             Ok((
                 medulla_graph_core::graph::GraphSnapshot {

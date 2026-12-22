@@ -34,6 +34,9 @@ pub struct GenerationStamp(
     /// The graph version through which committed embeddings are published
     /// (MEDULLA-FEDERATED-QUERY-R089.2, stale-index mode). Not part of the content stamp.
     std::sync::atomic::AtomicU64,
+    /// The stored content could not be read (MEDULLA-DURABLE-KERNEL-R895.1). Such a stamp is
+    /// new at every look, so no result that was computed without the vectors is reused.
+    bool,
 );
 
 static NEXT_EMBEDDING_GENERATION: std::sync::atomic::AtomicU64 =
@@ -45,11 +48,22 @@ impl GenerationStamp {
         Self(
             std::sync::atomic::AtomicU64::new(next_embedding_generation()),
             std::sync::atomic::AtomicU64::new(0),
+            false,
         )
+    }
+
+    /// The stamp of a store whose stored content could not be read.
+    fn unreadable() -> Self {
+        let mut stamp = Self::fresh();
+        stamp.2 = true;
+        stamp
     }
 
     /// The current stamp.
     pub fn get(&self) -> u64 {
+        if self.2 {
+            return next_embedding_generation();
+        }
         self.0.load(std::sync::atomic::Ordering::Acquire)
     }
 
@@ -59,6 +73,7 @@ impl GenerationStamp {
         Self(
             std::sync::atomic::AtomicU64::new(self.get()),
             std::sync::atomic::AtomicU64::new(self.embedded_through()),
+            self.2,
         )
     }
 
@@ -88,6 +103,31 @@ fn next_embedding_generation() -> u64 {
 }
 
 impl SemanticStore {
+    /// The store of a graph whose stored vectors can not be read
+    /// (MEDULLA-DURABLE-KERNEL-R895.1): it holds nothing, takes nothing and has no image.
+    pub fn unreadable() -> Self {
+        let mut store = Self::new();
+        store.mark_unreadable();
+        store
+    }
+
+    /// Turn this store into [`Self::unreadable`].
+    pub fn mark_unreadable(&mut self) {
+        self.generation = GenerationStamp::unreadable();
+    }
+
+    /// Whether this is [`Self::unreadable`].
+    pub fn is_unreadable(&self) -> bool {
+        self.generation.2
+    }
+
+    /// Leave the note of a read that this store can not answer.
+    fn note_read(&self) {
+        if self.is_unreadable() {
+            crate::unreadable::note();
+        }
+    }
+
     /// Equal stamps mean the same vectors, declared space and active index generation.
     pub fn generation(&self) -> u64 {
         self.generation.get()
@@ -126,6 +166,9 @@ impl SemanticStore {
         &self,
         space: &medulla_index_types::embedding::EmbeddingSpaceRef,
     ) -> Result<bool, String> {
+        if self.is_unreadable() {
+            return Err(crate::unreadable::REFUSAL.to_string());
+        }
         if validate_space_declaration(self.space.as_ref(), space)? {
             return Ok(true);
         }
@@ -170,6 +213,7 @@ impl SemanticStore {
         candidates: impl IntoIterator<Item = &'c str>,
         n_results: usize,
     ) -> Vec<(String, f32)> {
+        self.note_read();
         let width_ok = self.dim() == 0 || self.dim() == query.len();
         let query_norm = l2(query);
         if !width_ok || !query_norm.is_normal() {
@@ -281,6 +325,9 @@ pub enum EmbeddingDimensionError {
     /// row — the same "one malformed write, broad blast radius" failure class as
     /// BUG-007's corpus erasure. `index` is the first offending component's position.
     NonFinite { index: usize },
+    /// The stored vectors of the graph can not be read (MEDULLA-DURABLE-KERNEL-R895.1), so
+    /// none is written beside them.
+    Unreadable,
 }
 
 impl std::fmt::Display for EmbeddingDimensionError {
@@ -299,6 +346,7 @@ impl std::fmt::Display for EmbeddingDimensionError {
                 f,
                 "embedding component at index {index} is NaN or infinite (must be finite)"
             ),
+            Self::Unreadable => f.write_str(crate::unreadable::REFUSAL),
         }
     }
 }

@@ -21,6 +21,15 @@ use std::sync::Arc;
 pub const CANCELLED: &str =
     "CANCELLED: the request was abandoned (client disconnected or deadline expired)";
 
+/// What a read answers when it needed vectors that can not be read
+/// (MEDULLA-DURABLE-KERNEL-R895.1).
+pub const VECTORS_UNREADABLE: &str = medulla_semantic_index::unreadable::REFUSAL;
+
+/// Run `request` and say whether it read vectors that can not be read.
+pub async fn watched<F: Future>(request: F) -> (F::Output, bool) {
+    medulla_semantic_index::unreadable::Watched::new(request).await
+}
+
 /// One request's cancellation flag, awaitable and cheap to clone.
 #[derive(Clone)]
 pub struct RequestCancel(Arc<tokio::sync::watch::Sender<bool>>);
