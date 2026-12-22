@@ -74,8 +74,8 @@ pub fn publish(
             .as_ref()
             .and_then(|old| old.snapshot.task_plan.clone());
     }
-    // A plan call's `arguments` is a `serde_json::Value` that keeps its writer's key order under
-    // `preserve_order`; the canonical form sorts every depth so the receipt digest follows
+    // A plan call's `arguments` is a `serde_json::Value`; the canonical form sorts every
+    // depth, whatever order its writer used, so the receipt digest follows
     // the content.
     let digest = hex::encode(Sha256::digest(canonical_json_bytes(
         &serde_json::to_value(&resolved).map_err(|e| e.to_string())?,

@@ -55,7 +55,7 @@ pub fn scope_digest(scope: Option<&KnowledgeScope>) -> String {
     if let Some(floor) = scope.and_then(|s| s.time_floor) {
         record.insert("time_floor".into(), floor.into());
     }
-    // `serde_json::Map` keeps insertion order under `preserve_order`; the canonical form sorts.
+    // The canonical form sorts the keys whatever map the build of `serde_json` uses.
     let text = medulla_types_contract::contract::canonical_json(&serde_json::Value::Object(record));
     medulla_types::retrieval::sha256_hex(text.as_bytes())
 }

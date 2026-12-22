@@ -510,11 +510,23 @@ pub async fn apply_served_modality(
     ctx: ServedModalityCtx<'_>,
     op: medulla_types_contract::modality::ServedModalityOp,
 ) -> Response {
-    if op.mutates() && ctx.persistence.is_none() {
-        return Response::err(
-            ctx.req_id,
-            "served modality operations require authoritative redb persistence",
-        );
+    if op.mutates() {
+        let Some(persistence) = ctx.persistence.as_ref() else {
+            return Response::err(
+                ctx.req_id,
+                "served modality operations require authoritative redb persistence",
+            );
+        };
+        // The record is sealed with a key of its own. A store without a data key would accept
+        // the row and refuse to load its graph after a restart, so the write is refused here,
+        // before the replicated and the local path part.
+        if !persistence.reopens_sealed_values() {
+            return Response::err(
+                ctx.req_id,
+                "MODALITY_DATA_KEY_REQUIRED: this server stores its rows without a data key; \
+                 media records need MEDULLA_ENCRYPTION_KEY from the first start of the store",
+            );
+        }
     }
     let authority = match ctx.modality_authority.as_ref() {
         Some(authority) => authority.clone(),

@@ -1,8 +1,9 @@
 //! The one canonical JSON form every digest over a `serde_json::Value` uses.
 //!
-//! The workspace unifies `serde_json` with `preserve_order` (workspace-hack), so a
-//! `serde_json::Map` and a `json!{}` object keep INSERTION order and plain serialization digests
-//! the order the value was built or arrived in. A digest that promises sorted keys, or that an
+//! A build of `serde_json` with `preserve_order` keeps a `serde_json::Map` and a `json!{}`
+//! object in INSERTION order, and plain serialization then digests the order the value was built
+//! or arrived in. No shipped or test build has that feature, but one dependency that asks for it
+//! would turn it on for all. A digest that promises sorted keys, or that an
 //! independent client must reproduce, goes through this function instead: object keys sorted by
 //! code point at every depth, compact separators `,` and `:`, non-ASCII kept as UTF-8. The
 //! bytes equal Python `json.dumps(value, sort_keys=True, separators=(",", ":"),

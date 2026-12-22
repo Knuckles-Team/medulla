@@ -19,8 +19,8 @@ pub(super) fn serve_execution(
     let query_bytes = rmp_serde::to_vec_named(&request.query)
         .map_err(|_| "KnowledgeStream query encoding failed")?;
     // The snapshot and evidence-set references are keyed over this encoding, minted on one page and
-    // re-derived on the next from a fresh execution. A result's `serde_json::Value` cells keep
-    // the key order they were decoded in (`preserve_order`), so the encoding sorts them: the
+    // re-derived on the next from a fresh execution. The encoding sorts a result's
+    // `serde_json::Value` cells itself, whatever the build of `serde_json` does: the
     // reference then depends on the content, not on how the cells were built.
     let snapshot_bytes = match &execution.source_result {
         ResultPayload::NodeList(items) => rmp_serde::to_vec_named(

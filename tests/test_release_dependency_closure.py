@@ -12,7 +12,9 @@ small synthetic locks; they need no cargo.
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -154,3 +156,83 @@ def test_every_release_compile_follows_the_reduction(action: str) -> None:
     first = spec["runs"]["steps"][0]
     assert first["run"] == "python scripts/release_dependency_closure.py"
     assert first["shell"] == "bash"
+
+
+# What a build with the generated set has and the release build does not, for the
+# server executable on x86_64 Linux. A name is allowed only with the reason why it
+# changes nothing a caller, a client or a stored row can see.
+ONLY_API = "adds functions or types to the library, changes none"
+SERVER_DIFFERENCES = {
+    "hyper-rustls": "outbound HTTP/2; a release speaks HTTP/1.1 to remote services",
+    "hyper-util": "outbound HTTP/2; a release speaks HTTP/1.1 to remote services",
+    "reqwest": "outbound HTTP/2 as above; `form` and `json` build requests",
+    "libc": ONLY_API,
+    "object": ONLY_API,
+    "phf_shared": ONLY_API,
+    "rand": ONLY_API,
+    "rustix": ONLY_API,
+    "semver": ONLY_API,
+    "serde_json": "`alloc` is implied by `std`",
+    "tokio": "adds functions; `parking_lot` is the type of its inner locks",
+    "whoami": "the wasm back ends, not compiled on this platform",
+    "x509-cert": ONLY_API,
+}
+SERVER = ("--features", "full,ast-extended,source-duckdb,dataframe")
+
+
+def _linked_features(tree: Path, *artifact: str) -> dict[str, dict[str, set[str]]]:
+    """``{crate: {version: features}}`` of every crate linked into one artifact."""
+    out = subprocess.run(
+        [
+            *("cargo", "tree", "--locked", "-e", "normal,no-proc-macro"),
+            *("--prefix", "none", "--format", "{p}|{f}"),
+            *("--target", "x86_64-unknown-linux-gnu", *artifact),
+        ],
+        cwd=tree,
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    found: dict[str, dict[str, set[str]]] = {}
+    for line in out.stdout.splitlines():
+        package, _, enabled = line.partition("|")
+        fields = package.split()
+        if len(fields) < 2:
+            continue
+        features = found.setdefault(fields[0], {}).setdefault(fields[1], set())
+        features.update(filter(None, enabled.removesuffix(" (*)").split(",")))
+    return found
+
+
+def _linked_tree(dest: Path) -> Path:
+    """The source tree as links, with its own manifest and lock for the reduction."""
+    skipped = shutil.ignore_patterns(".git", "target*", "node_modules", ".venv")
+    shutil.copytree(ROOT, dest, ignore=skipped, copy_function=os.symlink, symlinks=True)
+    for path in (HACK_MANIFEST, Path("Cargo.lock")):
+        (dest / path).unlink()
+        shutil.copyfile(ROOT / path, dest / path)
+    return dest
+
+
+# spec: MEDULLA-CONTRACT-R069.5
+@pytest.mark.spec("MEDULLA-CONTRACT-R069.5")
+def test_the_tested_server_has_the_features_of_the_released_one(tmp_path: Path) -> None:
+    if not shutil.which("cargo"):
+        pytest.skip("cargo is unavailable here; this test runs on a build host")
+    tested = _linked_features(ROOT, *SERVER)
+    tree = _linked_tree(tmp_path / "release")
+    assert closure.reduce_tree(tree) is True
+    released = _linked_features(tree, *SERVER)
+
+    assert len(released) > 500, "the server closure must not be empty"
+    assert "preserve_order" not in set().union(
+        *tested["serde_json"].values(), *released["serde_json"].values()
+    )
+    assert not released.keys() - tested.keys()
+    differing = {
+        name
+        for name, versions in released.items()
+        for version, features in versions.items()
+        if tested[name].get(version) != features
+    }
+    assert differing == SERVER_DIFFERENCES.keys()

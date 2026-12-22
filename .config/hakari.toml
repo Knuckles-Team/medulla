@@ -41,8 +41,12 @@ third-party = [
 # generated crate made it compile arrow, datafusion and the rest of the unified set before it could
 # classify a diff, so it stays out of the unification and depends on nothing generated.
 workspace-members = ["medulla-xtask"]
+# The build script of tree-sitter asks for `serde_json/preserve_order`. Unifying that feature turned it
+# on for every crate, and then a JSON object kept the key order of the caller in development and test
+# builds while release builds, which leave the generated set out (R069.5), sort it.
 third-party = [
     { name = "libduckdb-sys" },
     { name = "ort", version = "=2.0.0-rc.12" },
     { name = "ort-sys", version = "=2.0.0-rc.12" },
+    { name = "tree-sitter" },
 ]

@@ -521,15 +521,18 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
          `MEDULLA_STORE_AUTO_MIGRATE=false` to turn that off: the engine then refuses \
          to start on such a store and names the command below.\n\n\
          1. Stop the engine. Both verbs refuse while an engine holds the data directory.\n\
-         2. Inspect: `{inspect}`. This reads every store's manifest and changes nothing. \
-         Exit status `0` means nothing to do, `10` an upgrade is available, `20` a store is \
-         in a format this build neither opens nor upgrades, `30` a store can not be read, \
-         and `1` the command was refused.\n\
-         3. Apply: `{apply}`. Each upgrade is one atomic commit that creates the missing \
+         2. Inspect: `{inspect}`. This checks every store as the upgrade does before \
+         its first write, lists every problem and changes no store. \
+         It ends with one result: `ready` (exit status `0`), `ready, but no way back` (`3`: the \
+         release that wrote the directory can not open it again, with the reason), or \
+         `refused` (`1`, with every problem).\n\
+         3. Apply: `{apply}`. Every store is checked first, and none is changed while one has \
+         a problem. Each upgrade is one atomic commit that creates the missing \
          empty tables and replaces the owner manifest. Existing rows are not rewritten, and \
          a failed or interrupted upgrade leaves the file in its previous layout. No separate \
          copy of the store is kept, so take a filesystem snapshot first if one is wanted. \
-         The run stops at the first failure with exit status `1`. A store it does not \
+         The run stops at the first failure with exit status `1`; `20` means that a store is in a \
+         format this build neither opens nor upgrades, and `30` that a store can not be read. A store it does not \
          upgrade is never written; a second run reports nothing to do. Before an upgrade is \
          admitted the store is checked on a private scratch copy, which needs free space of \
          about the store's size under `<data-dir>/.store-upgrade-staging` (`--staging-dir` \
@@ -537,11 +540,10 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
          0700 directory; `--max-store-bytes` sets the per-store budget).\n\
          4. Start the engine.\n\n\
          A store that was not closed cleanly, as after a killed engine, cannot be read \
-         without recovering it, which `inspect` never does: it reports the store as not \
-         inspectable (`30`). `apply` recovers a private copy of such a store, upgrades the \
-         store if a registered upgrade admits it, and otherwise leaves it untouched and \
-         reports `30`. The engine recovers that store at its next start, before it looks for \
-         upgrades, so the same start also upgrades it.\n\n\
+         without recovering it. `inspect` recovers a private copy of such a store: it reports \
+         an available upgrade when a registered upgrade admits the copy, and otherwise the \
+         result `refused`. `apply` and the engine's start recover the store \
+         itself first, as every ordinary open does, and then check it.\n\n\
          The last output line of both verbs is one JSON object with the outcome, the exit \
          status and one entry per store.\n\n\
          | Store | Predecessor generation | Store file |\n|---|---|---|\n",
@@ -560,5 +562,6 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
 }
 
 pub mod capacity_lease_state;
+pub mod problems;
 pub mod reservation_tombstone;
 mod stored_rows;

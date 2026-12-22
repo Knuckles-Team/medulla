@@ -47,6 +47,11 @@ pub(super) fn identity(name: &str) -> PhysicalStoreIdentity {
     PhysicalStoreIdentity::new(name).unwrap()
 }
 
+/// The check with the default staging directory and budget.
+pub(super) fn inspect(dir: &Path) -> Report {
+    super::inspect(dir, &ApplyOptions::default())
+}
+
 pub(super) fn file_digest(path: &Path) -> Vec<u8> {
     Sha256::digest(std::fs::read(path).unwrap()).to_vec()
 }
@@ -211,17 +216,14 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
 
     let report = inspect(dir.path());
 
-    assert_eq!(
-        report.exit_code,
-        EXIT_UPGRADE_AVAILABLE,
-        "{}",
-        report.render()
-    );
+    assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
     assert_eq!(
         statuses(&report),
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
     assert_eq!(report.stores[0].layout, Some("agent_library"));
+    // The fixture writes the file without the engine, so it has no marker.
+    assert_eq!(report.stores[0].closed, Some(Closed::WithoutMarker));
     assert!(report.stores[0]
         .detail
         .contains(OFFLINE_UPGRADE_APPLY_COMMAND));
@@ -230,7 +232,7 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
         .contains("  agent_library.redb [agent_library] upgrade_available: "));
     assert_eq!(summary(&report)["stores"][0]["status"], "upgrade_available");
     assert_eq!(summary(&report)["outcome"], "upgrade_available");
-    assert_eq!(summary(&report)["exit_code"], EXIT_UPGRADE_AVAILABLE);
+    assert_eq!(summary(&report)["exit_code"], EXIT_NOTHING_TO_DO);
     assert_eq!(file_digest(&library), before);
 }
 
@@ -371,7 +373,7 @@ fn both_verbs_refuse_while_an_engine_holds_the_data_directory() {
     assert_eq!(file_digest(&library), before);
 
     drop(engine);
-    assert_eq!(inspect(dir.path()).exit_code, EXIT_UPGRADE_AVAILABLE);
+    assert_eq!(inspect(dir.path()).exit_code, EXIT_NOTHING_TO_DO);
 }
 
 #[test]
@@ -415,8 +417,9 @@ fn a_format_with_no_upgrade_is_reported_and_never_modified() {
     assert_eq!(before, (file_digest(&unknown), file_digest(&retired)));
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R070.1
 #[test]
-fn apply_stops_at_the_first_failure_and_touches_no_later_store() {
+fn apply_changes_no_store_while_one_has_a_problem() {
     let dir = data_dir();
     let shard = old_graph_shard(dir.path());
     put(&shard, STRAY, "planted", b"x");
@@ -426,19 +429,22 @@ fn apply_stops_at_the_first_failure_and_touches_no_later_store() {
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_FAILED, "{}", report.render());
-    assert_eq!(statuses(&report), [("graph-0.redb", StoreStatus::Failed)]);
-    assert_eq!(report.not_processed, 1);
-    assert_eq!(summary(&report)["not_processed"], 1);
+    let expected = [
+        ("graph-0.redb", StoreStatus::Failed),
+        (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable),
+    ];
+    assert_eq!(statuses(&report), expected);
+    assert!(report
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("no store was upgraded"));
     assert_eq!(before, (file_digest(&shard), file_digest(&library)));
     // Both files are still exactly the predecessor generation they were.
     assert_eq!(get(&shard, NODES, ("graph-a", "node-a")), b"kept node");
-    assert_eq!(
-        statuses(&inspect(dir.path())),
-        [
-            ("graph-0.redb", StoreStatus::UpgradeAvailable),
-            (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)
-        ]
-    );
+    let inspected = inspect(dir.path());
+    assert_eq!(statuses(&inspected), expected);
+    assert_eq!(inspected.exit_code, EXIT_FAILED);
 }
 
 // spec: MEDULLA-TYPED-PACKS-R011
@@ -518,6 +524,30 @@ pub(super) fn leave_unclean(path: &Path) {
     std::fs::write(path, never_closed).unwrap();
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R070
+#[test]
+fn the_check_says_what_the_next_start_does_with_each_store() {
+    let dir = data_dir();
+    let library = dir.path().join(AGENT_LIBRARY_FILE);
+    let created = StorageKernel::create_owner::<AgentLibraryOwner>(
+        &library,
+        identity(AGENT_LIBRARY_PHYSICAL_STORE),
+        None,
+    );
+    // The drop closes the store and writes its marker.
+    drop(created.unwrap());
+    let report = inspect(dir.path());
+    assert_eq!(report.stores[0].closed, Some(Closed::Cleanly));
+    assert!(report.render().contains("; closed cleanly"));
+
+    std::fs::remove_file(dir.path().join(format!("{AGENT_LIBRARY_FILE}.clean"))).unwrap();
+    let report = inspect(dir.path());
+    assert_eq!(report.stores[0].closed, Some(Closed::WithoutMarker));
+    assert!(report
+        .render()
+        .contains("; complete, but the next start reads the whole store"));
+}
+
 #[test]
 fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     let dir = data_dir();
@@ -525,19 +555,20 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     leave_unclean(&library);
     let before = file_digest(&library);
 
-    // Read-only, the manifest of such a file cannot be read at all.
+    // The manifest of such a file cannot be read read-only; the check recovers a private copy.
     let inspected = inspect(dir.path());
+    assert_eq!(inspected.stores[0].closed, Some(Closed::NotCleanly));
+    assert!(inspected.render().contains("; not closed cleanly"));
     assert_eq!(
         statuses(&inspected),
-        [(AGENT_LIBRARY_FILE, StoreStatus::NotInspectable)]
+        [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
     assert_eq!(
         inspected.exit_code,
-        EXIT_UNDETERMINED,
+        EXIT_NOTHING_TO_DO,
         "{}",
         inspected.render()
     );
-    assert_eq!(inspected.outcome, "undetermined");
     assert_eq!(file_digest(&library), before);
 
     let report = apply(dir.path(), &confirmed());

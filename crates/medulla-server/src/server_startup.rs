@@ -471,7 +471,7 @@ fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock
     };
     if let Some(refusal) = migration.startup_refusal() {
         step.refused("STORE_MIGRATION_REFUSED");
-        exit_with(refusal, 1);
+        exit_with(format!("{refusal}\n{}", migration.unchanged_note()), 1);
     }
     step.ok();
 }

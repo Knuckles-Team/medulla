@@ -451,6 +451,34 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   (`tenant__<slug>__default`, `tenant__<slug>____commons__`) records its owning tenant. A graph
   whose name begins with `tenant__` in another form, such as the `tenant__local` of an install
   without sign-in, keeps its record and its stored grants, and the upgrade names it in the log.
+  An administrator gives a role access to such a graph with
+  `client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")`.
+- **An upgrade that can not finish does not begin.** Before the first store is upgraded, the engine
+  checks all of them for everything that can refuse an upgrade. If one has a problem, the start
+  stops, names every problem and changes nothing, and the earlier release still opens the data
+  directory. `medulla-server store-upgrade inspect <data-dir>` runs the same check on a stopped
+  data directory; `store-upgrade apply` follows the same rule.
+- **Let calls and jobs finish before the upgrade.** A graph write that an earlier version applied
+  can not be repeated with the same idempotency key on this version. The answer is
+  `IDEMPOTENCY_CONFLICT`, says that the recorded call was applied, and nothing is applied twice.
+  A job that an earlier version accepted and did not finish ends as `Failed` with the reason
+  `JOB_AUTHORITY_REVOKED`: it carries no record of who may run it. Nobody took a right away.
+  Submit it again. The engine logs the number of such jobs when it opens the job store.
+- **The upgrade covers the stores in subdirectories.** The first start and `store-upgrade apply`
+  upgrade the index of the S3 service (`s3-index/kv.redb`) like every other store, and the
+  commands check, name and rebind the stores of the observability service (`obs/`) too. A store
+  file that this version does not know refuses `inspect`, `apply` and `rebind` with
+  `STORE_FILE_UNKNOWN` and its name. If the observability or the S3 service can not open its
+  stores, the server logs an error that names the service and the command to run.
+- **Media records need an encryption key.** Set `MEDULLA_ENCRYPTION_KEY` before the first start of a
+  server that stores media records. Without it, the server refuses to write one with
+  `MODALITY_DATA_KEY_REQUIRED`. A store that already holds data refuses a new key. The records
+  also depend on `GRAPH_SERVICE_AUTH_SECRET`: after a change of it they are no longer shown.
+- **Work items survive the upgrade; use them with the client of this version.** A waiting item can
+  be claimed and a leased one keeps its lease. The answer of `work_items.get` has the new field
+  `effect_receipt`, and the answer of `work_items.claim` names the identity that the item was
+  submitted with. The Python client of 3.3.5 and earlier refuses answers with unknown fields, so
+  update a program that claims or reads work items together with the server.
 - **Capacity leases of an earlier version stay valid.** The upgrade stores an `active` lease as
   `granted` and a `reclaimed` lease as `expired`. The holder can renew and release it as before.
 - **What the engine stores, it can read again.** A write whose answer or request held more than

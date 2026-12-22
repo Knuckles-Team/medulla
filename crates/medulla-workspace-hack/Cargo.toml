@@ -127,7 +127,7 @@ rustls-webpki = { version = "0.103.16", default-features = false, features = ["a
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip"] }
 sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
 sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }
@@ -277,7 +277,7 @@ rustls-webpki = { version = "0.103.16", default-features = false, features = ["a
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip"] }
 sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
 sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }

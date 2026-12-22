@@ -31,14 +31,17 @@
 
 use std::path::Path;
 
+use super::report::StoreReport;
+
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_storage::owner::offline_upgrade::problems::Problems;
 use medulla_storage_recovery::physical::read_only::open_read_only;
 use medulla_store::redb_store::shard::{Shard, ShardWrite};
 use medulla_store::redb_store::store_read::{
     decode_meta_record, encode_meta_record, GraphMetaRecord,
 };
 use medulla_store::redb_store::store_types::GRAPH_META;
-use redb::{ReadableDatabase, ReadableTable};
+use redb::{ReadTransaction, ReadableDatabase, ReadableTable};
 
 /// The canonical name prefix of a tenant graph. The one string this step
 /// reads a graph name for; MEDULLA-IDENTITY-R765.2's census exempts it here
@@ -68,8 +71,10 @@ fn canonical_tenant_slug(name: &str) -> Option<String> {
 /// What one run of the step did to one graph shard store.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct OwnerRecords {
-    /// The rows written with their owning tenant.
+    /// The rows written with their owning tenant, or, in a plan, the rows that wait for it.
     pub recorded: usize,
+    /// The graphs that wait for their owning tenant, in a plan.
+    pub waiting: Vec<String>,
     /// The graphs whose name begins with the tenant prefix but proves no owning tenant.
     pub without_owner: Vec<String>,
 }
@@ -78,21 +83,41 @@ pub struct OwnerRecords {
 const NAMED_GRAPHS: usize = 20;
 
 impl OwnerRecords {
+    /// `report` with the note of the graphs that keep no owning tenant.
+    pub(super) fn annotate(&self, mut report: StoreReport) -> StoreReport {
+        if !self.waiting.is_empty() {
+            report.detail = format!(
+                "{}; the upgrade records the owning tenant of {}",
+                report.detail,
+                named(&self.waiting)
+            );
+        }
+        if let Some(note) = self.without_owner_note() {
+            report.detail = format!("{}; {note}", report.detail);
+        }
+        report
+    }
+
     /// The report line of the graphs that keep no owning tenant; `None` when there is none.
     pub fn without_owner_note(&self) -> Option<String> {
         if self.without_owner.is_empty() {
             return None;
         }
-        let shown = self.without_owner.len().min(NAMED_GRAPHS);
-        let more = match self.without_owner.len() - shown {
-            0 => String::new(),
-            hidden => format!(" and {hidden} more"),
-        };
         Some(format!(
-            "no owning tenant is recorded for {}{more}: the name does not prove one; the stored \
+            "no owning tenant is recorded for {}: the name does not prove one; the stored \
              grants still decide who reads the graph, and an administrator can grant access to it",
-            self.without_owner[..shown].join(", ")
+            named(&self.without_owner)
         ))
+    }
+}
+
+/// The names of `graphs`, the ones past the limit as a count.
+fn named(graphs: &[String]) -> String {
+    let shown = graphs.len().min(NAMED_GRAPHS);
+    let names = graphs[..shown].join(", ");
+    match graphs.len() - shown {
+        0 => names,
+        hidden => format!("{names} and {hidden} more"),
     }
 }
 
@@ -111,8 +136,27 @@ pub fn record_tenant_graph_owners(path: &Path) -> Result<OwnerRecords, String> {
     };
     Ok(OwnerRecords {
         recorded,
+        waiting: Vec::new(),
         without_owner,
     })
+}
+
+/// What [`record_tenant_graph_owners`] would do to the store at `path`; nothing is written.
+pub(super) fn planned_tenant_graph_owners(path: &Path) -> Result<OwnerRecords, String> {
+    let (rewrites, without_owner) = plan_owner_rewrites(path)?;
+    Ok(OwnerRecords {
+        recorded: rewrites.len(),
+        waiting: rewrites
+            .into_iter()
+            .map(|(_, record, _)| record.name)
+            .collect(),
+        without_owner,
+    })
+}
+
+/// Every graph record of a shard can be read; the error names the ones that can not.
+pub(super) fn check_graph_records(read: &ReadTransaction) -> Result<(), String> {
+    plan_in(read).map(drop)
 }
 
 /// The rows that need an owner record, each with the slug to record.
@@ -123,12 +167,25 @@ type OwnerRewrites = Vec<(String, GraphMetaRecord, String)>;
 fn plan_owner_rewrites(path: &Path) -> Result<(OwnerRewrites, Vec<String>), String> {
     let store = open_read_only(path, None)?;
     let read = store.database().begin_read().map_err(|e| e.to_string())?;
+    plan_in(&read)
+}
+
+fn plan_in(read: &ReadTransaction) -> Result<(OwnerRewrites, Vec<String>), String> {
     let catalog = read.open_table(GRAPH_META).map_err(|e| e.to_string())?;
     let (mut rewrites, mut without_owner) = (Vec::new(), Vec::new());
+    let mut problems = Problems::default();
     for row in catalog.iter().map_err(|e| e.to_string())? {
         let (key, value) = row.map_err(|e| e.to_string())?;
         let graph = key.value().to_string();
-        let record = decode_meta_record(&graph, value.value())?;
+        let record = match decode_meta_record(&graph, value.value()) {
+            Ok(record) => record,
+            Err(error) => {
+                problems.add(format!(
+                    "the record of graph {graph} is unreadable: {error}"
+                ));
+                continue;
+            }
+        };
         if record.owner.is_some() {
             // The entry already records its owning tenant: skipped, which
             // is what makes a second run a no-op.
@@ -140,6 +197,7 @@ fn plan_owner_rewrites(path: &Path) -> Result<(OwnerRewrites, Vec<String>), Stri
             None => {}
         }
     }
+    problems.into_result()?;
     Ok((rewrites, without_owner))
 }
 

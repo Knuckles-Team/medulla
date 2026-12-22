@@ -394,7 +394,7 @@ impl OpCostRecorder {
 
 /// Digest of an executed plan (MEDULLA-FEDERATED-QUERY-R732.1): `eg/plan-record/v1` over
 /// the canonical JSON of the ops (keys sorted at every depth: a `JsonPath` literal is a
-/// `serde_json::Value`, which keeps insertion order under `preserve_order`).
+/// `serde_json::Value`, whose order must not depend on the build).
 pub fn plan_digest(ops: &[Op]) -> Result<String, String> {
     let value = serde_json::to_value(ops).map_err(|error| format!("plan digest: {error}"))?;
     let bytes = medulla_types_contract::contract::canonical_json_bytes(&value);
