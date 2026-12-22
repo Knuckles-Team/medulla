@@ -34,7 +34,7 @@ use std::path::Path;
 use super::report::StoreReport;
 
 use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_storage::owner::offline_upgrade::problems::Problems;
+use medulla_storage::Problems;
 use medulla_storage_recovery::physical::read_only::open_read_only;
 use medulla_store::redb_store::shard::{Shard, ShardWrite};
 use medulla_store::redb_store::store_read::{

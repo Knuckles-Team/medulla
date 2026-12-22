@@ -84,6 +84,7 @@ pub use owner::lineage::{
     SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES, SQL_BEFORE_SOURCE_CHECKPOINTS,
     SQL_BEFORE_TRIGGER_REACTIONS,
 };
+pub use owner::offline_upgrade::problems::Problems;
 pub use owner::offline_upgrade::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
     offline_upgrades_for, registered_offline_upgrade, InspectedStoreUpgrade, OfflineStoreUpgrade,
@@ -149,6 +150,7 @@ pub use recovery::evidence::{
     strict_recovery_evidence, strict_recovery_evidence_read_only, StrictRecoveryEvidence,
     StrictTableEvidence,
 };
+pub use recovery::receipts::receipts_no_earlier_release_reads;
 pub use recovery::semantic_merge::{
     merge_semantic_owner_files, prove_semantic_owner_partition_read_only,
     prove_semantic_owner_union_read_only, SemanticOwnerMergeEvidence,
