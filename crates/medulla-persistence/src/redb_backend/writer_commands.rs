@@ -146,6 +146,10 @@ macro_rules! writer_command_arms {
             // CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — flush pending first (consistency), then land the migrated
             // rows verbatim in ONE durable commit (the move's commit-before-ack point).
             flush(pending);
+            // A graph that comes back to this shard brings a longer audit chain than the one that this
+            // writer remembers. The next line continues the chain that arrives.
+            pending.audit_tail.remove(&graph);
+            pending.provenance_anchor_cache.remove(&graph);
             let _ = reply.send(medulla_persistence_shardops::online_reshard::import_graph_raw(
                 shard, &graph, &rows,
             ));

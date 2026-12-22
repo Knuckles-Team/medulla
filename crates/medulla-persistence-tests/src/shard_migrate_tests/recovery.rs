@@ -567,20 +567,40 @@ async fn a_killed_restore_is_run_again() {
     restore_bundle(&bundle, &restored, 2, None).expect("the first restore");
     refuse_interrupted_restore(&restored).expect("a complete restore leaves no marker");
 
-    // The state of a kill after the first shard: the marker, a shard, and the staged copies.
-    let created = ["graph-0.redb", "graph-1.redb", "admin-mutations.redb"];
+    // The state of a kill after the first shard: the marker, which names every file of the run,
+    // the bundled stores, a shard, and the staged copies.
+    let created: Vec<String> = std::fs::read_dir(&restored)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".redb"))
+        .collect();
+    let cut_off = ["graph-1.redb", "admin-mutations.redb"];
+    for name in ["graph-0.redb", "node_info.redb"].iter().chain(&cut_off) {
+        assert!(
+            created.iter().any(|file| file == name),
+            "{name}: {created:?}"
+        );
+    }
     std::fs::write(
         restored.join(RESTORE_MARKER),
-        serde_json::to_vec(&created).unwrap(),
+        serde_json::to_vec(&serde_json::json!({
+            "files": created,
+            "command": "medulla-server restore --bundle b --persist-dir d --shards 2",
+        }))
+        .unwrap(),
     )
     .unwrap();
-    for name in &created[1..] {
+    for name in cut_off {
         std::fs::remove_file(restored.join(name)).unwrap();
     }
     std::fs::create_dir(restored.join(".restore-staging")).unwrap();
     std::fs::write(restored.join(".restore-staging/graph-0.redb"), b"half").unwrap();
     let refusal = refuse_interrupted_restore(&restored).unwrap_err();
     assert!(refusal.starts_with("RESTORE_INCOMPLETE"), "{refusal}");
+    assert!(
+        refusal.contains("medulla-server restore --bundle b --persist-dir d --shards 2"),
+        "{refusal}"
+    );
 
     let report = restore_bundle(&bundle, &restored, 1, None).expect("the restore runs again");
     assert_eq!(report.migration.graphs, 2);
@@ -591,6 +611,51 @@ async fn a_killed_restore_is_run_again() {
     let refusal = restore_bundle(&bundle, &restored, 1, None).unwrap_err();
     assert!(refusal.contains("graph-0.redb"), "{refusal}");
     assert!(restored.join("admin-mutations.redb").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The marker stays until the step after the restored stores has ended. That step opens the stores,
+/// no second restore enters meanwhile, and a refusal of it leaves no store file.
+// spec: MEDULLA-DURABLE-KERNEL-R862.13
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_is_complete_only_after_its_last_step() {
+    use medulla_persistence_shardops::backup::{restore_bundle, restore_bundle_then};
+    use medulla_persistence_shardops::restore_run::refuse_interrupted_restore;
+    #[cfg(feature = "security")]
+    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let root = local_test_dir("r862-13-step");
+    let bundle = seeded_bundle(&root, &["alpha"]).await;
+    let restored = root.join("restored");
+    let open_and_close = || {
+        let backend =
+            RedbBackend::open_with_shards(restored.to_string_lossy().to_string(), 64, 2).unwrap();
+        backend.close().unwrap();
+        let refusal = refuse_interrupted_restore(&restored).unwrap_err();
+        assert!(refusal.contains("the command"), "{refusal}");
+        let second = restore_bundle(&bundle, &restored, 2, None).unwrap_err();
+        assert!(second.contains("another restore"), "{second}");
+    };
+
+    let refused = restore_bundle_then(&bundle, &restored, 2, None, Some("the command"), |_| {
+        open_and_close();
+        Err::<(), _>("the last step failed".to_string())
+    })
+    .unwrap_err();
+    assert_eq!(refused, "the last step failed");
+    let left: Vec<_> = std::fs::read_dir(&restored)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+
+    let (report, step) =
+        restore_bundle_then(&bundle, &restored, 2, None, Some("the command"), |_| {
+            open_and_close();
+            Ok("done")
+        })
+        .unwrap();
+    assert_eq!((report.migration.graphs, step), (1, "done"));
+    refuse_interrupted_restore(&restored).expect("the restore is complete");
     let _ = std::fs::remove_dir_all(&root);
 }
 

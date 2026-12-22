@@ -211,6 +211,65 @@ fn a_graft_moves_every_ledger_row_verbatim_and_retires_the_source() {
     assert!(source.kernel.read_scope(&source_owner).is_err());
 }
 
+/// A scope that was moved once can be moved again, and also back to a file that
+/// held it before. Each file of the chain ends with the whole ledger.
+// spec: MEDULLA-DURABLE-KERNEL-R862.4
+#[test]
+fn a_moved_scope_moves_again_and_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let identity = native_identity("tenant-a", "incarnation:graft:chain");
+    let (first, first_owner) = populated_source(&dir.path().join("0.redb"), &identity);
+    let mut files = vec![(first, first_owner)];
+    for name in ["1.redb", "2.redb"] {
+        files.push(empty_destination(
+            &dir.path().join(name),
+            identity.clone(),
+            "tenant-a",
+        ));
+    }
+    let own_receipts = |file: &(Fixture, OwnedStoreHandle<LedgerOnlyOwner>)| {
+        let read = file.0.kernel.read_scope(&file.1).unwrap();
+        let mut records = read_batches(&read).unwrap();
+        let all = records.len();
+        records.retain(|record| !record.batch.batch_id.starts_with("kernel.graft/"));
+        (encoded(&records), all)
+    };
+    let (expected, _) = own_receipts(&files[0]);
+    for (step, (from, to)) in [(0, 1), (1, 2), (2, 1), (1, 2), (2, 0)]
+        .into_iter()
+        .enumerate()
+    {
+        files[to].1 = bind_scope(&files[to].0, "tenant-a", identity.clone());
+        let (source, destination) = (&files[from], &files[to]);
+        assert_eq!(
+            source.0.mutations.graft_source_marker(&source.1).unwrap(),
+            None,
+            "step {step}: a scope at rest is in no graft"
+        );
+        let target = GraftDestination::new(
+            &destination.0.mutations,
+            &destination.0.kernel,
+            &destination.1,
+        );
+        source.0.mutations.graft_begin(&source.1, &target).unwrap();
+        destination
+            .0
+            .mutations
+            .graft_scope(
+                GraftSource::new(&source.0.mutations, &source.0.kernel, &source.1),
+                &target,
+            )
+            .unwrap_or_else(|error| panic!("step {step}: {error}"));
+        let (receipts, all) = own_receipts(destination);
+        assert_eq!(receipts, expected, "step {step}");
+        assert_eq!(
+            all,
+            expected.len() + 1,
+            "step {step}: one marker, not one per move"
+        );
+    }
+}
+
 #[test]
 fn a_source_write_after_the_graft_marker_is_refused() {
     let dir = tempfile::tempdir().unwrap();

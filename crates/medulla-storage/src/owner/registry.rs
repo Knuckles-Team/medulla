@@ -621,7 +621,18 @@ where
         .map(|table| table.name().to_string())
         .collect::<std::collections::BTreeSet<_>>();
     if actual != expected {
-        return Err("mutation store table census differs from its closed manifest".to_string());
+        let names = |left: &std::collections::BTreeSet<String>, right| {
+            left.difference(right)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        return Err(format!(
+            "mutation store table census differs from its closed manifest: unknown tables [{}], \
+             missing tables [{}]",
+            names(&actual, &expected),
+            names(&expected, &actual)
+        ));
     }
     if multimap.into_iter().next().is_some() {
         return Err("mutation store contains an undeclared multimap table".to_string());

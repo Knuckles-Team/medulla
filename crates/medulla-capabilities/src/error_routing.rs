@@ -3161,6 +3161,10 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     ) {
         codes.insert("SERIES_CHUNK_UNREADABLE");
     }
+    // MEDULLA-DURABLE-KERNEL-R862.6: an online move never replaces another copy of the graph.
+    if matches!(id, "Reshard" | "RebalanceExecute") {
+        codes.insert("GRAPH_COPY_ON_DESTINATION");
+    }
     // MEDULLA-IDENTITY-R610.4 / R610.5: every served graph read is scoped to the
     // verified tenant and audited.
     if matches!(
@@ -3786,6 +3790,18 @@ mod tests {
             assert!(method_allows_error("Sparql", code));
             assert!(!method_allows_error("SourceIngest", code));
         }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R862.6
+    #[test]
+    fn a_copy_on_the_destination_is_declared_for_every_online_move() {
+        for method in ["Reshard", "RebalanceExecute"] {
+            assert!(method_allows_error(method, "GRAPH_COPY_ON_DESTINATION"));
+        }
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "GRAPH_COPY_ON_DESTINATION"
+        ));
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R081.103.5

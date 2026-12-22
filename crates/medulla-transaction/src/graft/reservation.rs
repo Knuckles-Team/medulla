@@ -101,7 +101,7 @@ pub(super) fn cleanup_losing_reservation_in<S: OwnerDomain, D: OwnerDomain>(
         Ok(Some(_)) | Err(_) => return primary,
         Ok(None) => {}
     }
-    let marker = match super::source_marker_in(source_write, identity) {
+    let marker = match super::source_marker_in(source_write, identity, source_digest) {
         Ok(Some(marker)) => marker,
         Ok(None) | Err(_) => return primary,
     };

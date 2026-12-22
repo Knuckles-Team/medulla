@@ -69,6 +69,10 @@ pub use owner::graph_rows::{
     export_graph_table_rows, visit_graph_scoped_tables, GraphTableVisitor, TableRows,
     PAGED_GRAPH_TABLES,
 };
+pub use owner::graph_shard::{
+    MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS, SERIES_CHUNKS, SERIES_META,
+    SERIES_PROJECTION_STATE,
+};
 pub use owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS;
 pub use owner::handle::OwnedStoreHandle;
 pub use owner::identity::PhysicalStoreIdentity;
@@ -147,6 +151,7 @@ pub use recovery::authority::{
 pub use recovery::backup::{
     backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,
 };
+pub use recovery::contents::{ShardContents, TABLES_NOT_MOVED};
 pub use recovery::evidence::{
     backup_strict_recovery_store, prove_scope_bindings_reanchored_read_only,
     strict_recovery_evidence, strict_recovery_evidence_read_only, StrictRecoveryEvidence,

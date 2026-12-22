@@ -174,9 +174,14 @@ pub async fn replay_archive(
         RedbBackend::open_with_shards(persist_dir.to_string_lossy().into_owned(), 1024, shards)?;
     let replayed = replay_into(&backend, archive, tenant, target).await;
     let closed = backend.close();
-    let report = replayed?;
-    closed?;
-    Ok(report)
+    match (replayed, closed) {
+        (Ok(report), Ok(())) => Ok(report),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(replay), Err(close)) => {
+            tracing::error!("the store of a refused replay did not close: {close}");
+            Err(replay)
+        }
+    }
 }
 
 /// Apply the archived records of every scope to the open `backend`.

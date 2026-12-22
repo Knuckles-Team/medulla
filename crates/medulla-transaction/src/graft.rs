@@ -472,12 +472,15 @@ pub(crate) fn graft_begin<S: OwnerDomain, D: OwnerDomain>(
     // A repeat after phase A2 (or after a destination copy committed) must not
     // try to reserve a target that is already carrying this graft's durable
     // marker.  Read the marker before phase A1 and require its source proof to
-    // match the authority this caller supplied.
-    if let Some(existing) = read_intent_optional(kernel, source, &identity, &target)? {
-        if existing.source != source_digest || existing.destination != target {
-            return Err("graft marker belongs to a different authority".to_string());
+    // match the authority this caller supplied. A marker for another target is
+    // refused by the source's fence below.
+    if let Some(existing) = graft_source_marker(kernel, source)? {
+        if existing.destination == target {
+            if existing.source != source_digest {
+                return Err("graft marker belongs to a different authority".to_string());
+            }
+            return Ok(existing);
         }
-        return Ok(existing);
     }
     if let Err(error) = reserve_destination(destination, &identity, &source_digest, &target) {
         return Err(with_losing_reservation_cleanup(
@@ -745,6 +748,7 @@ fn mark_source<S: OwnerDomain>(
     target: &str,
 ) -> Result<Marked, String> {
     write.verify_scope(identity)?;
+    remove_markers_of_finished_grafts(write, identity, source_digest)?;
     let version = crate::ledger::bound_scope_version(write, identity)?;
     let restore = current_fence(write, identity)?;
     let batch = marker_batch(source, version, source_digest, target, restore.0, restore.1)?;
@@ -911,8 +915,8 @@ fn read_intent_optional<S: OwnerDomain>(
     found
 }
 
-/// Read the unique non-reservation graft marker already committed on a source
-/// scope.  This is deliberately a kernel operation rather than a consumer
+/// Read the marker of the graft that this source scope is in, if any. The
+/// markers of finished grafts, which came with the scope, are not it. This is deliberately a kernel operation rather than a consumer
 /// scan: every candidate is authenticated against its receipt, maintenance
 /// class and exact idempotency claim before it is returned.  A storage mover
 /// uses this proof before binding a destination, so a marker for a different
@@ -923,8 +927,9 @@ pub(crate) fn graft_source_marker<S: OwnerDomain>(
     owner: &OwnedStoreHandle<S>,
 ) -> Result<Option<GraftIntent>, String> {
     let identity = owner.identity().clone();
+    let own = hex::encode(kernel.owner_authority_digest()?);
     let write = kernel.open_write(owner)?;
-    let found = source_marker_in(&write, &identity);
+    let found = source_marker_in(&write, &identity, &own);
     write.abort()?;
     found
 }
@@ -970,17 +975,22 @@ pub(crate) fn graft_reservation_matches<D: OwnerDomain>(
     }
 }
 
-fn source_marker_in<D: OwnerDomain>(
+/// Every graft marker a scope carries, authenticated, without the reservations.
+///
+/// A graft copies the ledger verbatim, its own marker included, so a scope
+/// brings the marker of each graft that ever moved it.
+fn markers_in<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
     identity: &MutationScopeIdentity,
-) -> Result<Option<GraftIntent>, String> {
+) -> Result<Vec<GraftIntent>, String> {
     let scope = ledger_scope_key(identity);
     let destinations = {
         let table = write.scoped_table(BATCHES)?;
         let mut destinations = Vec::new();
+        // `0` follows `/`, so the range ends with the reserved namespace.
         for row in table.range_inclusive(
             (scope.as_str(), "kernel.graft/"),
-            (scope.as_str(), MAX_BATCH_ID_SENTINEL),
+            (scope.as_str(), "kernel.graft0"),
         )? {
             let (key, _) = row.map_err(|error| error.to_string())?;
             let batch_id = key.value().1;
@@ -994,17 +1004,64 @@ fn source_marker_in<D: OwnerDomain>(
         }
         destinations
     };
+    destinations
+        .iter()
+        .map(|destination| {
+            marker_in(write, identity, destination)?
+                .ok_or_else(|| "graft marker key has no durable receipt".to_string())
+        })
+        .collect()
+}
 
+/// The marker of the graft that `source_digest`'s scope is in now, if any.
+///
+/// Phase A is the last write a source admits, so the marker in force stands at
+/// the scope's current version. A finished graft put the fence back at its
+/// destination and names another file as its source, so its marker is history:
+/// the scope may be moved again. A marker of this file without the maximum
+/// fence is damage and is still returned, so that nothing treats it as absent.
+fn source_marker_in<D: OwnerDomain>(
+    write: &AdmittedMutation<'_, D>,
+    identity: &MutationScopeIdentity,
+    source_digest: &str,
+) -> Result<Option<GraftIntent>, String> {
+    let version = crate::ledger::bound_scope_version(write, identity)?;
+    let fenced = current_fence(write, identity)? == (GRAFT_FENCE, GRAFT_FENCE);
     let mut found = None;
-    for destination in destinations {
-        let Some(intent) = marker_in(write, identity, &destination)? else {
-            return Err("graft marker key has no durable receipt".to_string());
-        };
-        if found.replace(intent).is_some() {
+    for intent in markers_in(write, identity)? {
+        let in_force = intent.version == version && (fenced || intent.source == source_digest);
+        if in_force && found.replace(intent).is_some() {
             return Err("graft source carries multiple durable markers".to_string());
         }
     }
     Ok(found)
+}
+
+/// Remove the markers of the grafts that brought this scope here.
+///
+/// Their work is done and their sources are retired. Left in place they would
+/// grow by one with each move, and a move back to an earlier file would find
+/// its own old marker and take itself for finished.
+fn remove_markers_of_finished_grafts<S: OwnerDomain>(
+    write: &AdmittedMutation<'_, S>,
+    identity: &MutationScopeIdentity,
+    source_digest: &str,
+) -> Result<(), String> {
+    if current_fence(write, identity)? == (GRAFT_FENCE, GRAFT_FENCE)
+        || source_marker_in(write, identity, source_digest)?.is_some()
+    {
+        return Ok(());
+    }
+    let scope = ledger_scope_key(identity);
+    for intent in markers_in(write, identity)? {
+        // The batch id is also the idempotency key of the marker.
+        let batch_id = GraftIntent::batch_id(&intent.destination);
+        let key = (scope.as_str(), batch_id.as_str());
+        write.scoped_table(BATCHES)?.remove(key)?;
+        write.scoped_table(MAINTENANCE)?.remove(key)?;
+        write.scoped_table(CLASSES)?.remove(key)?;
+    }
+    Ok(())
 }
 
 /// The marker receipt for this destination, read inside `write`.

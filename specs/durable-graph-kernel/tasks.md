@@ -279,6 +279,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T228 [US3] MEDULLA-DURABLE-KERNEL-R862.1 Restore stages each bundle shard, adopts it with `adopt_staged_mutation_store`, and moves graphs out of the staged copy
 - [ ] T229 [US3] MEDULLA-DURABLE-KERNEL-R862.2 Wiring: `store-upgrade rebind --copied-from --confirm` re-binds a copied data directory through `rebind_copied_store`
 - [ ] T230 [US3] MEDULLA-DURABLE-KERNEL-R862.3 Hot-path proof: a copied bundle restores and serves
+- [x] T3185 [US3] MEDULLA-DURABLE-KERNEL-R862.4 A move between shard files carries every table of every scope and proves it
+- [x] T3187 [US3] MEDULLA-DURABLE-KERNEL-R862.6 An online move never replaces another copy of the graph
+- [x] T3184 [US3] MEDULLA-DURABLE-KERNEL-R862.13 A restore whose replay was cut off never serves
+  - Files: `crates/medulla-persistence-shardops/src/restore_run.rs`, `crates/medulla-persistence-shardops/src/backup.rs`, `src/offline_tools/restore.rs`, `tests/test_restore_leftovers.py`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
 - [ ] T232 [US2] MEDULLA-DURABLE-KERNEL-R028.4.3 Reserve ordered conversation turns with native run admission
 - [ ] T233 [US2] MEDULLA-DURABLE-KERNEL-R028.4.4 Prove full-result replay, exact `IDEMPOTENCY_CONFLICT` and previous-patch replay of run admission through the ledger replay

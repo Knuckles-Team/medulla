@@ -229,7 +229,6 @@ where
 }
 
 /// Rows of one FILE-WIDE owner table, read back through the file's control scope.
-#[cfg(feature = "matview")]
 fn control_row_count<K, V>(path: &std::path::Path, def: TableDefinition<'static, K, V>) -> usize
 where
     K: redb::Key + 'static,
@@ -401,6 +400,7 @@ pub(crate) async fn seed_at_k_under(
     backend.shutdown();
 }
 
+mod contents;
 mod layout;
 mod payload;
 mod recovery;
