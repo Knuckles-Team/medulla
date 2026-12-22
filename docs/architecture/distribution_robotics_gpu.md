@@ -57,8 +57,8 @@ flowchart LR
   high-water backpressure shed (`Backpressure`), complementing the MEDULLA-320 QoS scheduler's
   priority reordering with absolute ceilings.
 
-Enabled by `MEDULLA_REPLICATE=1` (primary log) + `MEDULLA_REPLICA_PRIMARY=<url>`
-(follower). Off by default — a non-replicated primary pays nothing.
+The server program does not run this replica tier: it refuses to start with `MEDULLA_REPLICATE` or
+`MEDULLA_REPLICA_PRIMARY`, because this version has no replication.
 
 ---
 

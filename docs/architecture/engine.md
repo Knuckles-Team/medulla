@@ -4,8 +4,7 @@ Super Intelligence (SI) is the Arbora project term for model-backed agents.
 
 This is the deep architectural reference for Medulla. It is the one durable engine that unifies
 graph, vector, SQL, RDF/SPARQL, OWL-2, time-series, content-addressed BLOB, full-text and reasoning.
-One cross-modal planner sits behind all of them. It is distributed and replicated from a Raspberry Pi
-to an HA cluster.
+One cross-modal planner sits behind all of them. It runs as one server, on a Raspberry Pi or larger.
 
 For the entry-level map see [the overview](../overview.md); for build composition see
 [One build, opt-in layers](tiers.md); for the protocol see [Service Mode](../service_mode.md).
@@ -359,7 +358,11 @@ a minimal server build links no ureq/rustls/sqlx. Federation is in the one main 
 
 ## Distribution: multi-Raft, cross-shard 2PC, resharding, hibernation
 
-The `cluster` feature runs the engine as a multi-node HA cluster. A `MultiRaft` manager holds N openraft
+> **This version runs as one server.** With any `MEDULLA_RAFT_*` setting the server stops at
+> the start and names the setting. This section describes the
+> design of the `cluster` feature.
+
+The `cluster` feature is designed to run the engine as a multi-node HA cluster. A `MultiRaft` manager holds N openraft
 groups keyed by `GroupId`, sharing **one** TCP listener per node (frames tagged + demuxed by group id)
 and **one** shared authoritative shard (the Raft log shares M2's group-commit writer, so a log append + its
 graph mutation coalesce into one fsync). A `GroupRouter` maps `graph_name -> GroupId`; a group is the

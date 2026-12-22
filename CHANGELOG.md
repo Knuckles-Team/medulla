@@ -471,6 +471,12 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
 - **A data directory that was not closed cleanly is upgraded too.** The engine first recovers
   each store and then migrates it, in the same start. A store file that can not be recovered
   stops the start with `STORE_RECOVERY_FAILED` and its path, and the engine does not change it.
+- **This version runs as one server.** The server now refuses to start with any `MEDULLA_RAFT_*`
+  setting, `MEDULLA_REPLICA_PRIMARY` or `MEDULLA_REPLICATE`, because this build has no
+  replication, and it names the setting. Version 3.3.5 had no replicated deployment either: the
+  published server ignored these settings and ran as one server, and a build with the `cluster`
+  feature accepted no value of the required `MEDULLA_ADVERTISED_CLIENT_ADDR`. Remove these
+  settings before the upgrade.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier

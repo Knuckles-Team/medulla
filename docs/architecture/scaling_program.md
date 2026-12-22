@@ -198,6 +198,9 @@ The opt-in `cluster` layer (cargo `raft` feature, cluster-only — the main `def
 split-storage API + native graceful leader transfer). Off ⇒ the write path is
 byte-for-byte the single-node path.
 
+> **This version runs as one server.** With any `MEDULLA_RAFT_*` setting the server stops at
+> the start and names the setting.
+
 - **Durable redb Raft log** (`CONCEPT:MEDULLA-KG.storage.one-fsync-covers-raft`) — the Raft log + vote + applied state
   live in the SAME authoritative shard as the graph data, so a log append and its mutation
   coalesce into **one** `WriteTransaction` / one fsync; a restarted node recovers its
@@ -322,7 +325,7 @@ feature flags in [`AGENTS.md`](https://github.com/Knuckles-Team/medulla/blob/mai
   the 64-shard layout ceiling. Set `max_in_flight`
   ≈ 4096, reserved read lane ≈ 512. This is where the K-way writer + parallel cross-shard
   fan-out actually saturate the cores.
-- **HA cluster:** build `--features cluster`, set the `RAFT_*` env, and remember the
+- **HA cluster (not startable in this version):** build `--features cluster`, set the `RAFT_*` env, and remember the
   durable shard count is **K=N groups per node** under active Raft — scale write
   throughput by adding groups (multi-Raft), with each group owning its shard.
 

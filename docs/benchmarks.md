@@ -103,9 +103,8 @@ tier — see [the master-of-all engine](architecture/engine.md).)
   and lets shallow Raft appends enter the existing bounded group-commit window;
   its deterministic regression folds two independently awaited append commands
   into one physical commit while reopening proves both entries durable.
-- **HA with `cluster`.** `openraft` replicates the authoritative store across
-  nodes with automatic leader failover, so a crashed node's graphs stay available on a
-  replica.
+- **No replica.** This version runs as one server, so a stopped host's graphs are unavailable
+  until it starts again.
 - **What the 100M projection assumes.** The extrapolation above is
   arithmetic, not a load test: it assumes (1) ~52 kB marginal RSS per agent —
   measured on *bounded 40-node subgraphs*, so larger working sets scale the

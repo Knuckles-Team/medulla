@@ -11,8 +11,7 @@ recipes, connection configuration, the configuration surface, and the database a
 > MCP serving surface on top of the same mandatory full engine; `meristem[agent-runtime]`
 > also adds model orchestration. Neither extra selects or owns a different engine
 > build. Run the standalone server (below) when the operator wants **one knowledge graph shared by
-> multiple agents**, durable separately from any agent process, or replicated for high
-> availability.
+> multiple agents**, durable separately from any agent process.
 
 ---
 
@@ -31,7 +30,7 @@ from source (they are NOT published wheels):
 | Build | `--features` | Adds on top of the main build | Use when |
 |-------|--------------|-------------------------------|----------|
 | **main** (default wheel) | *(none)* / `full,ast-extended` | — the full single-node DB: query/DataFusion + cypher + graphql + redb + ann + tsdb + blob + kv + text + sparql/rdf/owl/owl-plan + streaming + wasm-udf + security + federation + the whole wire family (**pgwire**/mysql/mssql/sqlite/bolt/redis/amqp/mqtt/stomp) + obs + result-cache + cold-tier + cost | Any single-node deployment, Pi 4+ to workstation |
-| **cluster** | `cluster,ast-extended` | **Raft replication** + `compute-dist` (distributed Pregel + cross-shard 2PC) + `nonblocking` commit | HA / multi-node |
+| **cluster** | `cluster,ast-extended` | **Raft replication** + `compute-dist` (distributed Pregel + cross-shard 2PC) + `nonblocking` commit | Development of the replication; the server does not start a cluster in this version |
 | **full-extras** | `full-extras,ast-extended` | real **CUDA** backends + **ROS2** bridge/DDS | GPU / robotics hosts |
 
 The main build includes `redb`, so the **persist dir is the authoritative source of
@@ -64,7 +63,7 @@ as the exact feature set (so the `[tool.maturin]` default is not unioned on top)
 # THE published wheel — the one main build
 maturin build --release
 
-# HA layer wheel (built from source, not published to PyPI)
+# cluster layer wheel (built from source, not published to PyPI)
 maturin build --release --no-default-features --features cluster,ast-extended
 
 # GPU/robotics layer wheel (built from source, not published to PyPI)
@@ -144,7 +143,11 @@ docker run -d --name medulla \
 
 ## High availability (Raft, `cluster` feature)
 
-The `cluster` feature replicates the authoritative redb store across nodes via in-engine openraft.
+> **This version runs as one server.** With any `MEDULLA_RAFT_*` setting the server stops at
+> the start and names the setting. The settings below describe the design and
+> cannot be used yet.
+
+The `cluster` feature is designed to replicate the authoritative redb store across nodes via in-engine openraft.
 This is a `DESIGNED`/staged example, not evidence of a live cutover or 1M
 certification; use the [cluster runbook](architecture/cluster_deployment.md)
 for backup, artifact, and verification gates.
@@ -267,7 +270,7 @@ asyncio.run(main())
 | — | `MEDULLA_SQLITE_MAX_BYTES` / `MEDULLA_SQLITE_MAX_ROWS` | 256 MiB / 1,000,000 | SQLite transfer resource ceilings |
 | `--persist-dir` | `GRAPH_SERVICE_PERSIST_DIR` | image data volume | Mandatory durable redb store and replay ledger |
 | `--metrics-addr` | `GRAPH_SERVICE_METRICS_ADDR` | `127.0.0.1:9101` (image) | Prometheus `/metrics` listener |
-| — | `MEDULLA_RAFT_NODE_ID` | — | Raft node id (`cluster`) |
+| — | `MEDULLA_RAFT_NODE_ID` | — | Raft node id (`cluster`); this version refuses to start with it or with any other `MEDULLA_RAFT_*` setting |
 | — | `MEDULLA_RAFT_PEERS` | — | `id@host:port` peer list (`cluster`) |
 | — | `MEDULLA_RAFT_AUTH_SECRET_FILE` | — (**required outside one-member loopback**) | Runtime file reference for the shared Raft transport key; inline `…_RAFT_AUTH_SECRET` is the less-private alternative |
 
@@ -400,7 +403,7 @@ flowchart LR
         GOS[arbora front-end] -->|UDS / TCP| S1
     end
 
-    subgraph HA["Cluster (Raft HA)"]
+    subgraph HA["Cluster (Raft HA), designed; not startable in this version"]
         A2[agents] --> N1[(medulla-node-1)]
         N1 <-->|raft :9200| N2[(medulla-node-2)]
         N2 <-->|raft :9200| N3[(medulla-node-3)]
@@ -437,7 +440,7 @@ flowchart LR
 
 - The configured **persist dir** is the authoritative store — back it up
   by snapshotting the volume. A committed write survives `kill -9`.
-- With the `cluster` feature, openraft replicates the authoritative store across nodes.
+- There is one copy of the store: this version runs as one server.
 
 ### Online backup / restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
 
