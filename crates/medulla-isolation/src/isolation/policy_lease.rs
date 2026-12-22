@@ -156,6 +156,11 @@ fn can_see_node_for_identities(
     id: &str,
     groups: &super::access_policy::SourceGroupMemo,
 ) -> bool {
+    if let Some(seen) = groups.sees_piece(view, id, |document| {
+        can_see_node_for_identities(identities, agent_id, view, document, groups)
+    }) {
+        return seen;
+    }
     let mut vis = match view.visibility_index.get(id) {
         Some(vis) => vis.clone(),
         None => view

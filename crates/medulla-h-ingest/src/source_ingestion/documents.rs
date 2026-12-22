@@ -21,6 +21,7 @@ use medulla_document::structured::{
     fragments_of_markdown, readdress, split_structured, ChunkKind, ChunkRefusal, StructuredChunk,
     StructuredChunking,
 };
+use medulla_graph_core::row_markings::{PIECE_OF_KEY, PIECE_VERSION_KEY, TEXT_VERSION_KEY};
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::ingest_rules::check_atom_provenance;
 use medulla_ingestion_types::knowledge_atom::{
@@ -701,6 +702,8 @@ pub(super) fn atom_methods(output: &DocumentOutput) -> Result<(Vec<Method>, Vec<
                 "provenance_key": atom.provenance_key,
                 medulla_types::tenant_identity::NODE_TENANT_PROPERTY: atom.tenant,
                 "chunk": atom.chunk,
+                (PIECE_OF_KEY): output.record_node_id,
+                (PIECE_VERSION_KEY): output.document.document_id,
             }))?,
         });
         methods.push(Method::AddEdge {
@@ -970,6 +973,8 @@ pub(super) fn admit_derived_fragments(
                     "provenance_key": atom.provenance_key,
                     medulla_types::tenant_identity::NODE_TENANT_PROPERTY: atom.tenant,
                     "chunk": atom.chunk,
+                    (PIECE_OF_KEY): document_id,
+                    (PIECE_VERSION_KEY): held.text(TEXT_VERSION_KEY),
                     "derived": { "derivation": item.derivation, "model_id": item.model.model_id },
                     "derivation": item.derivation,
                     "model_id": item.model.model_id,

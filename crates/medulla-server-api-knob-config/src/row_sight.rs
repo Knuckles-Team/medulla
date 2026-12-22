@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
 pub use medulla_graph_core::row_markings::{
-    relation_only, withheld_by_markings, withhold_marked_rows, Withheld,
+    missing_markings, piece_of, relation_only, withheld_by_markings, withhold_marked_rows, Piece,
+    Withheld,
 };
 
 use crate::carrier::GraphReadAuthority;
@@ -26,6 +27,14 @@ pub enum RowSight {
     Hidden,
 }
 
+/// Whether `core` holds the version of the document the piece was cut from.
+fn is_piece_of_a_row(core: &GraphCore, piece: &Piece) -> bool {
+    piece
+        .document_id()
+        .and_then(|document| core.get_node_properties(document))
+        .is_some_and(|row| piece.is_current(&row))
+}
+
 impl GraphReadAuthority {
     /// The markings the request holds: one per `marking:<name>` scope of its verified token. A
     /// wildcard scope holds none, and neither the System role nor an administrator is exempt.
@@ -35,12 +44,15 @@ impl GraphReadAuthority {
             .unwrap_or_default()
     }
 
-    /// Whether `core` holds a row whose markings the request lacks.
+    /// Whether `core` holds a row whose markings the request lacks, or a text piece that is no part
+    /// of a current document.
     pub fn lacks_a_marking_of(&self, core: &GraphCore) -> bool {
         let held = self.held_markings();
         core.node_ids().iter().any(|id| {
-            core.get_node_properties(id)
-                .is_some_and(|blob| withheld_by_markings(&blob, &held).is_some())
+            core.get_node_properties(id).is_some_and(|blob| {
+                missing_markings(&blob, &held).is_some()
+                    || piece_of(&blob).is_some_and(|piece| !is_piece_of_a_row(core, &piece))
+            })
         })
     }
 
@@ -48,10 +60,22 @@ impl GraphReadAuthority {
     /// rows that hold rights (tenant links, source groups, stewardships) are read from it only
     /// when this row asks for them.
     pub fn row_sight(&self, core: &GraphCore, id: &str, blob: &[u8]) -> RowSight {
+        if let Some(piece) = piece_of(blob) {
+            let open = piece.document_id().is_some_and(|document| {
+                core.get_node_properties(document).is_some_and(|row| {
+                    piece.is_current(&row) && self.row_sight(core, document, &row) == RowSight::Full
+                })
+            });
+            return if open {
+                RowSight::Full
+            } else {
+                RowSight::Hidden
+            };
+        }
         if !self.row_admitted(core, id, blob) {
             return RowSight::Hidden;
         }
-        withheld_by_markings(blob, &self.held_markings()).map_or(RowSight::Full, RowSight::IdOnly)
+        missing_markings(blob, &self.held_markings()).map_or(RowSight::Full, RowSight::IdOnly)
     }
 
     /// The content of the row `id` as the request reads it: the row, the notice that its content
