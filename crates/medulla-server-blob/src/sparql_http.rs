@@ -524,31 +524,15 @@ impl ServiceClient {
     }
 }
 
-/// Refuse an update whose `LOAD` names a private or otherwise forbidden address, through the
-/// shared outbound guard `federation_ssrf` and with that guard's own refusal
-/// (MEDULLA-FEDERATED-QUERY-R707.4). An update with no `LOAD` passes. The text that does not
-/// parse passes too: the planner refuses it with its own typed error.
-#[cfg(feature = "sparql-service")]
-pub fn check_load_sources(query: &str, allow: &[String]) -> Result<(), String> {
-    use medulla_federation_engine::federation_ssrf::{
-        validate_outbound_http_target, OutboundAllowPolicy,
-    };
+/// Refuse an update that holds a `LOAD`, whatever address it names; no name is looked up
+/// (MEDULLA-FEDERATED-QUERY-R707.7). `LOAD SILENT` changes nothing and passes. The text that does
+/// not parse passes too: the planner refuses it with its own typed error.
+pub fn check_load_sources(query: &str) -> Result<(), String> {
     let Ok(update) = medulla_rdf::update::parse_update(query) else {
         return Ok(());
     };
-    for source in medulla_rdf::update::load_sources(&update) {
-        // The guard's own text rides as the refusal's detail under the LOAD's own code, so
-        // the wire carries the federation refusal instead of an unclassified INTERNAL.
-        validate_outbound_http_target(&source, allow, OutboundAllowPolicy::PublicHttps)
-            .map_err(|error| format!("SPARQL_LOAD_SOURCE_NOT_ALLOWED: {error}"))?;
-    }
-    Ok(())
-}
-
-/// Without the outbound guard no `LOAD` can run: the engine write path refuses it.
-#[cfg(not(feature = "sparql-service"))]
-pub fn check_load_sources(_query: &str, _allow: &[String]) -> Result<(), String> {
-    Ok(())
+    medulla_rdf::update::refuse_load(&update)
+        .map_err(|error| format!("SPARQL_LOAD_SOURCE_NOT_ALLOWED: {error}"))
 }
 
 #[cfg(feature = "sparql-service")]

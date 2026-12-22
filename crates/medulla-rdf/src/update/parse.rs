@@ -35,22 +35,26 @@ pub fn insert_data_triples(update_str: &str) -> Result<Vec<Triple>, String> {
     Ok(out)
 }
 
-/// The source IRI of every `LOAD` operation of `update`, in statement order
-/// (MEDULLA-FEDERATED-QUERY-R707.4).
-pub fn load_sources(update: &Update) -> Vec<String> {
-    update
+/// Why every `LOAD` without `SILENT` is refused.
+pub(super) const LOAD_REFUSAL: &str = "LOAD: remote-URL load is not supported from the engine \
+     write path (use AddTriples / source_sync); add SILENT to ignore";
+
+/// Refuse an update that holds a `LOAD` without `SILENT`. The decision needs no address, so no
+/// name is looked up and no connection is opened (MEDULLA-FEDERATED-QUERY-R707.7).
+pub fn refuse_load(update: &Update) -> Result<(), String> {
+    let loads = update
         .operations
         .iter()
-        .filter_map(|operation| match operation {
-            GraphUpdateOperation::Load { source, .. } => Some(source.as_str().to_string()),
-            _ => None,
-        })
-        .collect()
+        .any(|operation| matches!(operation, GraphUpdateOperation::Load { silent: false, .. }));
+    if loads {
+        return Err(LOAD_REFUSAL.to_string());
+    }
+    Ok(())
 }
 
 /// The constant named-graph IRIs an UPDATE references (so a caller — e.g. the `/sparql`
 /// endpoint — can pre-create them in its registry before executing). Covers ground data,
-/// CREATE/CLEAR/DROP targets, the LOAD destination, and constant insert/delete pattern
+/// CREATE/CLEAR/DROP targets, and constant insert/delete pattern
 /// graph names — the practical "write to a new named graph" cases.
 pub fn referenced_named_graphs(update: &Update) -> Vec<String> {
     let mut out = HashSet::new();
@@ -95,9 +99,8 @@ fn collect_op_named_graphs(op: &GraphUpdateOperation, out: &mut HashSet<String>)
         GraphUpdateOperation::Clear { graph, .. } | GraphUpdateOperation::Drop { graph, .. } => {
             push_graph_target(graph, out);
         }
-        GraphUpdateOperation::Load { destination, .. } => {
-            push_named_graph_names(std::iter::once(destination), out);
-        }
+        // A `LOAD` is refused, and `LOAD SILENT` changes nothing: neither needs its graph.
+        GraphUpdateOperation::Load { .. } => {}
     }
 }
 

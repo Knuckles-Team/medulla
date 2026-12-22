@@ -591,12 +591,11 @@ async fn build_sparql_update_plan(
     Box<Response>,
 > {
     let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
-    // A `LOAD` from a private address refuses through the shared outbound guard, with its own
-    // code, before anything is planned (MEDULLA-FEDERATED-QUERY-R707.4).
-    let allow = coord.state.read().await.federation_allow.clone();
-    medulla_server_blob::sparql_http::check_load_sources(query, &allow)
-        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
     let missing = check_sparql_update_graph_access(coord, &graphs).await?;
+    // A `LOAD` is refused with its own code before anything is planned, and before any name is
+    // looked up (MEDULLA-FEDERATED-QUERY-R707.7).
+    medulla_server_blob::sparql_http::check_load_sources(query)
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
     if !missing.is_empty() && !coord.verified_context.allows_method("graph:admin", true) {
         return Err(Box::new(Response::err(
             coord.req_id,
