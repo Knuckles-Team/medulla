@@ -71,6 +71,8 @@ mod ann_durable;
 mod ann_source;
 mod authority;
 mod column_blocks;
+#[cfg(any(test, feature = "test-support"))]
+mod commit_hook;
 mod deferred_fk;
 #[cfg(any(test, feature = "dev-scope-grant"))]
 pub mod dev_scope_grant;
@@ -340,6 +342,9 @@ pub struct TableStore {
     /// The commit sequence and the ring of recent write sets, shared by every
     /// clone of this store (R002.2).
     occ: Arc<occ::OccLog>,
+    /// Test seam: runs inside a commit, see [`commit_hook::CommitHook`].
+    #[cfg(any(test, feature = "test-support"))]
+    commit_hook: Arc<commit_hook::CommitHook>,
     /// The rows recent commits wrote, by source epoch (R008.2), shared by every clone.
     row_log: Arc<row_log::RowLog>,
     /// The Arrow blocks full reads built (R008.2), shared by every clone.
@@ -456,6 +461,7 @@ impl TableStore {
             .map_err(|error| format!("SQL table-store tenant scope is invalid: {error}"))?;
         let authority =
             SqlAuthority::open(path.as_ref(), &tenant_scope, verifier, principal, proof)?;
+        let opened_at = authority.source_snapshot(&authority.read()?)?.epoch;
         let store = Self {
             authority: Arc::new(authority),
             source_authority: Arc::new(RwLock::new(())),
@@ -463,7 +469,9 @@ impl TableStore {
             scope: Arc::from(tenant_scope),
             ann: Arc::default(),
             sequence_blocks: Arc::default(),
-            occ: Arc::default(),
+            occ: Arc::new(occ::OccLog::opened_at(opened_at)),
+            #[cfg(any(test, feature = "test-support"))]
+            commit_hook: Arc::default(),
             row_log: Arc::default(),
             column_blocks: Arc::default(),
             row_sink: Arc::default(),
@@ -2299,6 +2307,8 @@ impl TableStore {
             Some(result) => result,
             None => rmp_serde::to_vec_named(&affected).map_err(|e| e.to_string())?,
         };
+        #[cfg(any(test, feature = "test-support"))]
+        self.commit_hook.run(SqlMutationCrashpoint::BeforeCommit);
         let committed = finish_and_commit_sql_mutation(
             mutation,
             batch,
@@ -2306,6 +2316,9 @@ impl TableStore {
             committed_at_ms,
             crashpoint,
         );
+        #[cfg(any(test, feature = "test-support"))]
+        self.commit_hook
+            .run(SqlMutationCrashpoint::AfterCommitBeforeAck);
         if let Some(seq) = recorded {
             // A snapshot may name this commit only once its rows are readable. A failure
             // before the commit point leaves no commit behind; one after it (the injected

@@ -91,15 +91,23 @@ pub struct OccLog {
     state: Mutex<OccState>,
 }
 
-impl Default for OccLog {
-    fn default() -> Self {
-        Self::with_history(parse_history_commits(
-            std::env::var(OCC_HISTORY_ENV).ok().as_deref(),
-        ))
-    }
-}
-
 impl OccLog {
+    /// The log of a store opened at the durable source `epoch`. Every owner write advances the
+    /// epoch, so it is at or above every sequence an earlier open of the file recorded; a
+    /// snapshot from before this open is refused as expired, because its commits are not known.
+    pub fn opened_at(epoch: u64) -> Self {
+        let raw = std::env::var(OCC_HISTORY_ENV).ok();
+        Self {
+            history: parse_history_commits(raw.as_deref()),
+            state: Mutex::new(OccState {
+                commit_seq: epoch,
+                published: epoch,
+                evicted_through: epoch,
+                ring: VecDeque::new(),
+            }),
+        }
+    }
+
     /// A log that keeps the write sets of `history` commits, clamped into the bounds.
     pub fn with_history(history: usize) -> Self {
         Self {

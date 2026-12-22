@@ -11,4 +11,5 @@
 
 mod column_blocks_tests;
 mod embedding_binding_tests;
+mod snapshot_pin_tests;
 mod store_tests;
