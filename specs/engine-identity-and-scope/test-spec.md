@@ -408,6 +408,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 
 ## Row test entries
 
+- `MEDULLA-IDENTITY-R760.4`: `tests/identity/test_owner_and_visibility_keys_served.py::test_a_named_person_changes_a_row_and_not_who_reads_it` (fields, batch, replacement and a Cypher SET over a row that names its reader; the five keys stay), `::test_a_row_stays_with_the_person_who_made_it` and `::test_a_row_without_an_owner_does_not_become_its_writers` (a second person writes the row whole or merges into it and names itself), `::test_a_replacement_drops_no_access_key` and `::test_a_person_keeps_control_of_the_schedule_it_made` (nobody else changes the schedule node by a generic write).
 - `MEDULLA-IDENTITY-R760.6`: `crates/medulla-server-served-observability-tests/src/split_tests/tenant_separation_tests.rs::a_tenant_writer_owns_what_it_creates` (a verified writer's created node carries its tenant and owner) and `::a_forged_owner_or_tenant_on_create_is_refused` (a create naming another stamp refuses ACCESS_DENIED).
 - `MEDULLA-IDENTITY-R760.9`: `tests/identity/test_write_statement_scope_served.py` (L3: every pattern form, change form and clear form on the served engine) and `crates/medulla-server-api-knob-config/src/caller_rows.rs::tests` (L2: the seen rows, the settled rows and the kept keys).
 - `MEDULLA-IDENTITY-R760.10`: `tests/identity/test_media_rows_served.py` (L3: every way to write a row or an edge, as System and as a member) and `crates/medulla-server-api-knob-config/src/media_rows.rs::tests` (L1: the named rows and the row difference).

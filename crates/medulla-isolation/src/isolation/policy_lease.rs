@@ -124,6 +124,9 @@ fn can_see_row_for_identities(
     agent_id: &str,
     vis: &RowVisibility,
 ) -> bool {
+    if super::maintenance::is_maintenance(agent_id) {
+        return vis.schema || vis.owner.as_deref() == Some(super::maintenance::MAINTENANCE_AGENT);
+    }
     let is_system = identities
         .get(agent_id)
         .is_some_and(|identity| identity.role == AgentRole::System);
