@@ -23,7 +23,6 @@ impl IsolationLayer {
         }
         let previous = self.rbac.clone();
         let previous_agents = self.agents.clone();
-        let previous_bootstrap = self.identity_bootstrap;
         let named: Vec<_> = self
             .rbac
             .grants()
@@ -41,7 +40,8 @@ impl IsolationLayer {
             return Ok(0);
         }
         self.project_identity_store();
-        self.identity_bootstrap = crate::rbac_persist::IdentityBootstrapState::Consumed;
+        // The first-setup state stays as it is: a removal gives nobody anything, and deleting
+        // a graph must not close the setup of an engine that has not had one.
         let target = format!("graph:{graph} access removed");
         let written = self.audited(actor, IdentityEvent::RbacPolicyChanged, &target, |layer| {
             layer.persist_state()
@@ -49,7 +49,6 @@ impl IsolationLayer {
         if let Err(error) = written {
             self.rbac = previous;
             self.agents = previous_agents;
-            self.identity_bootstrap = previous_bootstrap;
             return Err(error);
         }
         Ok(changed)
