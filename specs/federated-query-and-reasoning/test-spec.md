@@ -1195,6 +1195,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R740.7`: Planned: `tests/identity/test_http_person_reads_served.py::test_a_graph_without_a_right_answers_as_one_that_does_not_exist` (L4).
 - `MEDULLA-FEDERATED-QUERY-R740.7`: Planned: `tests/identity/test_http_person_reads_served.py::test_the_shared_token_reads_what_everybody_may_and_the_log_says_so` (L4).
 - `MEDULLA-FEDERATED-QUERY-R740.7`: Planned: `tests/identity/test_http_person_reads_served.py::test_without_a_credential_every_read_is_refused` (L4).
+- `MEDULLA-FEDERATED-QUERY-R740.7`: Planned: `tests/identity/test_http_person_reads_served.py::test_a_graph_under_import_answers_like_the_protocol` (L4).
 - `MEDULLA-FEDERATED-QUERY-R741`: `tests/retrieval/test_guided_discover_served.py::test_seeded_walk_respects_hop_filter_and_rls` (planned, L4): proves discover accepts caller seeds and per-hop restrictions (rollup). The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741.1`: `crates/medulla-graph-core/tests/hop_filter.rs::each_axis_filters_one_hop` (L2): proves model and behavior: seeds and hop filter.
 - `MEDULLA-FEDERATED-QUERY-R741.2`: `crates/medulla-h-graph-ops/src/graph_ops/discover_seed_tests.rs::each_refusal_names_its_code_and_hides_the_cause` (L2): proves refusal: seed and filter errors.

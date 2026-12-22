@@ -110,7 +110,7 @@ Every listener is opt-in (feature **and** address must be set). Full connect exa
 | `MEDULLA_GRAPHQL_MAX_CONNECTIONS` | GraphQL SSE process-wide cap across handshakes and sessions; `1..=10000`, default `128`, outside the range fails startup. |
 | `MEDULLA_GRAPHQL_MAX_SESSION_SECS` | Maximum GraphQL SSE session lifetime before a newly signed eg2 request is required; `1..=3600` seconds, default `300`, outside the range fails startup. |
 | `MEDULLA_TENANT_CATALOG` | `1` creates the tenant catalog `catalog.redb`, which online moves of graphs need. An existing file is used without this setting. |
-| `GRAPH_SERVICE_DECAY_HALF_LIFE` / `…_DECAY_FLOOR` / `…_DECAY_INTERVAL` | Ebbinghaus fact-decay (agent memory). |
+| `GRAPH_SERVICE_DECAY_HALF_LIFE` / `…_DECAY_FLOOR` / `…_DECAY_INTERVAL` | Ebbinghaus fact-decay (agent memory). The periodic sweep changes memory and not the store, so leave the interval at `0`, its default. |
 
 ## 4. Backup and restore (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore)
 
