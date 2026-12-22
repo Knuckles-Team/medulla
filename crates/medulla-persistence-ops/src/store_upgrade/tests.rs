@@ -405,7 +405,8 @@ fn a_format_with_no_upgrade_is_reported_and_never_modified() {
     ];
 
     let inspected = inspect(dir.path());
-    assert_eq!(inspected.exit_code, EXIT_BLOCKED, "{}", inspected.render());
+    assert_eq!(inspected.exit_code, EXIT_FAILED, "{}", inspected.render());
+    assert_eq!(inspected.result, Some(Verdict::Refused));
     assert_eq!(statuses(&inspected), expected);
     assert!(inspected.stores[1].detail.contains("move blob.redb aside"));
     assert_eq!(refuse_upgradable_stores(dir.path()), Ok(()));
@@ -563,12 +564,14 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
         statuses(&inspected),
         [(AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)]
     );
+    // Its receipts can not be compared with the limits of the earlier release.
     assert_eq!(
         inspected.exit_code,
-        EXIT_NOTHING_TO_DO,
+        EXIT_NO_WAY_BACK,
         "{}",
         inspected.render()
     );
+    assert!(inspected.reasons[0].contains("its receipts are not checked"));
     assert_eq!(file_digest(&library), before);
 
     let report = apply(dir.path(), &confirmed());

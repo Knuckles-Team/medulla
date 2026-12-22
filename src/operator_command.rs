@@ -225,12 +225,17 @@ impl OperatorCommand {
                 },
             ),
         };
-        print!("{}", report.render());
-        if let Some(error) = &report.error {
-            eprintln!("error: store-upgrade {} refused: {error}", report.verb);
-        }
-        report.exit_code
+        finish(&report)
     }
+}
+
+/// Print the report of a store command; the result is the exit status of the process.
+fn finish(report: &store_upgrade::Report) -> i32 {
+    print!("{}", report.render());
+    if let Some(error) = &report.error {
+        eprintln!("error: store-upgrade {} refused: {error}", report.verb);
+    }
+    report.exit_code
 }
 
 /// The settings of this environment with which the server refuses to start
@@ -351,6 +356,70 @@ mod tests {
             },
         };
         assert_eq!(command.run(), store_upgrade::EXIT_FAILED);
+    }
+
+    /// A directory with an Agent Library that waits for its upgrade. An inspection refuses to
+    /// stage below the system temporary directory.
+    fn waiting_store() -> tempfile::TempDir {
+        let parent = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        std::fs::create_dir_all(&parent).unwrap();
+        let dir = tempfile::tempdir_in(parent).unwrap();
+        medulla_storage::create_predecessor_owner_file(
+            &dir.path().join("agent_library.redb"),
+            medulla_storage::PhysicalStoreIdentity::new(
+                medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE,
+            )
+            .unwrap(),
+            &medulla_storage::AGENT_LIBRARY_BEFORE_MCP_CATALOG,
+        )
+        .unwrap();
+        dir
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070
+    #[test]
+    fn apply_exits_zero_only_when_every_store_is_upgraded() {
+        let apply = |dir: &std::path::Path| {
+            let dir = dir.to_str().unwrap();
+            Cli::try_parse_from(["server", "store-upgrade", "apply", dir, "--confirm"])
+                .unwrap()
+                .command
+                .unwrap()
+                .run()
+        };
+        let dir = waiting_store();
+        let library = dir.path().join("agent_library.redb");
+        let waiting = std::fs::read(&library).unwrap();
+
+        let full_disk = ApplyOptions {
+            confirm: true,
+            available_bytes: Some(|_| Ok(0)),
+            ..ApplyOptions::default()
+        };
+        let report = store_upgrade::apply(dir.path(), &full_disk);
+        assert!(report.render().contains("bytes of free space"));
+        assert_eq!(finish(&report), store_upgrade::EXIT_FAILED);
+
+        let damaged = dir.path().join("kv.redb");
+        std::fs::write(&damaged, b"these bytes are no store").unwrap();
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_UNDETERMINED);
+        std::fs::remove_file(damaged).unwrap();
+
+        let blob = dir
+            .path()
+            .join(medulla_storage::BLOB_BEFORE_HOLDERS.file_name);
+        medulla_storage::create_predecessor_owner_file(
+            &blob,
+            medulla_storage::PhysicalStoreIdentity::new("test:blob").unwrap(),
+            &medulla_storage::BLOB_BEFORE_HOLDERS,
+        )
+        .unwrap();
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_BLOCKED);
+        std::fs::remove_file(blob).unwrap();
+        assert_eq!(std::fs::read(&library).unwrap(), waiting);
+
+        assert_eq!(apply(dir.path()), store_upgrade::EXIT_NOTHING_TO_DO);
+        assert_ne!(std::fs::read(&library).unwrap(), waiting);
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R070
