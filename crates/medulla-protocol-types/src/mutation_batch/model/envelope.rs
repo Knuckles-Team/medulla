@@ -449,9 +449,11 @@ pub(crate) fn canonical_payload_digest_matches_record(
     outbox: &[MutationOutboxIntent],
     authoritative_state: Option<&MutationStateDescriptor>,
 ) -> Result<bool, String> {
+    // The direct form is tried first: it serializes once, while a canonical form builds a value
+    // tree of many times the size of a large payload.
     for form in [
-        OperationByteForm::Canonical,
         OperationByteForm::DirectMsgpack,
+        OperationByteForm::Canonical,
         OperationByteForm::CanonicalWithNodeTxFrom,
     ] {
         if canonical_payload_digest_in_form(
