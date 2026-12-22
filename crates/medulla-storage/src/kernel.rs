@@ -9,7 +9,7 @@ use crate::owner::grant::{AuthenticatedScopeGrant, ScopeGrantVerifier};
 use crate::owner::handle::OwnedStoreHandle;
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
-use crate::owner::row_key::{is_control_scope, permit_reserved_name};
+use crate::owner::row_key::{is_control_scope, permit_reserved_name, reserved_control_graph};
 use crate::owner::{
     open_declared_owner_tables, validate_declared_owner_tables, validate_manifest_read,
     write_new_manifest,
@@ -423,6 +423,19 @@ impl StorageKernel {
             .get(key.as_str())
             .map_err(|error| error.to_string())?
             .is_some())
+    }
+
+    /// The names of every scope that this graph shard file binds, except its control scope.
+    ///
+    /// Not only graphs: a tenant's read-audit chain and its observer log are scopes of their own
+    /// and have no row in the graph catalog.
+    pub fn bound_graph_scopes(&self) -> Result<Vec<String>, String> {
+        self.store.validate_physical_root()?;
+        let names = crate::recovery::contents::scope_names(&self.store.begin_read()?)?;
+        Ok(names
+            .into_values()
+            .filter(|name| Some(name.as_str()) != reserved_control_graph(self.layout()))
+            .collect())
     }
 
     /// Capture one complete owner-scoped physical snapshot.
