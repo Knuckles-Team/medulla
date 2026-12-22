@@ -8,6 +8,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Upgrade note (3.3.6): sources that need a setting
 
+## Not in 3.3.6: a cluster
+
+A cluster is not part of 3.3.6. No released server can start or join one.
+
+---
+
+## Fixed in 3.3.6: a restore and a change of the shard count carry every table
+
+Before 3.3.6, `medulla-server restore`, `medulla-server migrate-shards` and an online move of a
+graph did not carry the rows of these tables of a graph: current plans, run checkpoints, effect
+receipts, admitted requests, work item transitions, the four repository enrichment tables, write
+days, the creator of the graph and observer events. A restore and `migrate-shards` also left out
+the read-audit chains, the observer logs and the measurements of cross-modal writes, and did not
+follow an explicit placement in `catalog.redb`. A store that had been restored or migrated once
+could not be restored from its next backup.
+
+- **Backup bundles are complete.** The backup copies whole files. A bundle of an earlier 3.x
+  version restores with 3.3.6 in full, so a store that was restored with an earlier version can be
+  restored again from the same bundle.
+- **`migrate-shards` in place** kept the untouched source in
+  `.shard-migrate-backup-<time>/source`. It is complete. While it exists, nothing is lost.
+- **`migrate-shards --dest-dir`** moved the graphs out of the source directory, although its help
+  said that the source stays as it is. If you used it with an earlier version and have removed the
+  source, the rows of those tables may be lost, unless a backup from before the migration exists.
+  With 3.3.6 it works on a copy and leaves the source byte for byte as it was.
+- **An online move** of a graph left those rows in the old shard file or removed them. A backup
+  from before the move holds them. An online move onto a shard that already holds rows of the graph
+  is now refused with `GRAPH_COPY_ON_DESTINATION`, whichever table they are in.
+- **The audit chain** of a graph that was moved online to another shard and back again, without a
+  restart in between, could be damaged by the next audit line. It now continues where it was.
+
+A restore and a migration now compare the number and the content of the rows of every table before
+they report success, and refuse with `MOVE_INCOMPLETE` and the name of the table otherwise.
+
+---
+
+## Known limitation (3.3.6): a multi-graph write that stops partway is refused on retry
+
 The engine starts as before, but it can refuse a source that worked until now. The refusal names
 the source and the setting, and `Health` counts registered sources whose connection is refused
 under `warmups` as `foreign_sources`.

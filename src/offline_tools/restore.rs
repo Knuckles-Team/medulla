@@ -106,6 +106,39 @@ struct Args {
     to_time: Option<String>,
 }
 
+impl Args {
+    /// The command line that runs this restore again. It is stored in the marker and shown in a
+    /// refusal, so it must hold no secret: `--archive` accepts only a local directory.
+    fn command(&self) -> String {
+        let mut words = vec![
+            "medulla-server restore --bundle".to_string(),
+            quoted(&self.bundle),
+            "--persist-dir".to_string(),
+            quoted(&self.persist_dir),
+            format!("--shards {}", self.shards),
+        ];
+        if let Some(archive) = &self.archive {
+            words.push(format!("--archive {}", quoted(archive)));
+        }
+        if let Some(sequence) = self.to_seq {
+            words.push(format!("--to-seq {sequence}"));
+        }
+        if let Some(time) = &self.to_time {
+            words.push(format!("--to-time {}", quoted(time)));
+        }
+        words.join(" ")
+    }
+}
+
+/// `word` as one word of a shell command.
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./:=+,@%".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
 /// The accepted `--archive` backend specs (R007.1): a `directory://` URL whose
 /// path is the bundle directory (several leading slashes trimmed to one). Any
 /// other form refuses: restore never guesses at a backend spec it cannot bind.
@@ -204,13 +237,38 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
         }
     };
 
-    match backup::restore_bundle(
+    let command = args.command();
+    #[cfg(feature = "object-store")]
+    let command = match archive_replay {
+        Some(_) => format!("(set MEDULLA_ARCHIVE_BACKEND as before) {command}"),
+        None => command,
+    };
+    // The replay is part of the restore: the server does not start on the directory before it ends
+    // (MEDULLA-DURABLE-KERNEL-R862.13).
+    let replay = |_: &backup::RestoreReport| -> Result<Option<(u64, u64)>, String> {
+        #[cfg(feature = "object-store")]
+        if let Some((archive, target)) = &archive_replay {
+            println!("restore: the bundle is in place, replaying the archive");
+            let report = archive_runtime().block_on(backup_replay::replay_archive(
+                Path::new(&args.persist_dir),
+                args.shards,
+                archive,
+                ARCHIVE_TENANT,
+                target,
+            ))?;
+            return Ok(Some((report.segments_replayed, report.records_applied)));
+        }
+        Ok(None)
+    };
+    match backup::restore_bundle_then(
         Path::new(&args.bundle),
         Path::new(&args.persist_dir),
         args.shards,
         target,
+        Some(&command),
+        replay,
     ) {
-        Ok(r) => {
+        Ok((r, replayed)) => {
             let m = &r.manifest;
             let mig = &r.migration;
             println!(
@@ -231,21 +289,9 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                 r.admin_mutations.encrypted_private_payloads,
                 m.xshard_decisions,
             );
-            #[cfg(feature = "object-store")]
-            if let Some((archive, target)) = archive_replay {
-                match archive_runtime().block_on(backup_replay::replay_archive(
-                    Path::new(&args.persist_dir),
-                    args.shards,
-                    &archive,
-                    ARCHIVE_TENANT,
-                    &target,
-                )) {
-                    Ok(report) => println!(
-                        "replay OK: segments={} records={}",
-                        report.segments_replayed, report.records_applied
-                    ),
-                    Err(e) => refuse_text(&e),
-                }
+            println!("restore: {mig}");
+            if let Some((segments, records)) = replayed {
+                println!("replay OK: segments={segments} records={records}");
             }
         }
         Err(e) => {

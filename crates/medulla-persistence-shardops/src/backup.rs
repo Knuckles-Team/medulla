@@ -902,7 +902,10 @@ fn restore_graph_shards(
     let staging = persist_dir.join(RESTORE_STAGING_DIR);
     std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
     let staged = stage_bundle_shards(bundle_dir, persist_dir, &staging, manifest)
-        .and_then(|()| shard_migrate::migrate_shards(&staging, persist_dir, target_shards));
+        .and_then(|()| shard_migrate::placements_of(persist_dir))
+        .and_then(|placements| {
+            shard_migrate::migrate_shards(&staging, persist_dir, target_shards, placements.as_ref())
+        });
     let removed = std::fs::remove_dir_all(&staging).map_err(|error| error.to_string());
     let migration = staged?;
     removed?;
@@ -921,7 +924,13 @@ fn restore_graph_shards(
     if restored_counts.len() != target_shards
         || graph_scopes(&restored_counts) != manifest.graph_scopes()
     {
-        return Err("restored graph scopes do not match the backup manifest".to_string());
+        return Err(format!(
+            "the restored store has {} graph scopes in {} shard files; the backup manifest names \
+             {} graph scopes, and {target_shards} shard files were asked for",
+            graph_scopes(&restored_counts),
+            restored_counts.len(),
+            manifest.graph_scopes()
+        ));
     }
     Ok((migration, restored_counts))
 }
@@ -999,6 +1008,25 @@ pub fn restore_bundle(
     target_shards: usize,
     target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
 ) -> Result<RestoreReport, String> {
+    let (report, ()) =
+        restore_bundle_then(bundle_dir, persist_dir, target_shards, target, None, |_| {
+            Ok(())
+        })?;
+    Ok(report)
+}
+
+/// [`restore_bundle`], and `then` on the restored stores before the restore counts as complete
+/// (MEDULLA-DURABLE-KERNEL-R862.13). `then` finds every store closed and leaves every store closed.
+/// If it fails, the restore is refused and leaves no store file; if the process is killed in it, the
+/// engine does not start on the directory and names `command`, which runs the restore again.
+pub fn restore_bundle_then<T>(
+    bundle_dir: &Path,
+    persist_dir: &Path,
+    target_shards: usize,
+    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    command: Option<&str>,
+    then: impl FnOnce(&RestoreReport) -> Result<T, String>,
+) -> Result<(RestoreReport, T), String> {
     let manifest = read_manifest(bundle_dir)?;
     // The point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1) is checked
     // BEFORE any destination effect: a refused target is typed —
@@ -1026,9 +1054,15 @@ pub fn restore_bundle(
         .chain([ADMIN_MUTATIONS_FILE.to_string()])
         .chain(manifest.bundled_stores.keys().cloned())
         .collect();
-    let run = RestoreRun::begin(persist_dir, files)?;
-    match restore_stores(bundle_dir, persist_dir, manifest, target_shards) {
-        Ok(report) => run.finish().map(|()| report),
+    let mut run = RestoreRun::begin(persist_dir, files, command)?;
+    let restored =
+        restore_stores(bundle_dir, persist_dir, manifest, target_shards).and_then(|report| {
+            run.release_directory();
+            let done = then(&report)?;
+            Ok((report, done))
+        });
+    match restored {
+        Ok(restored) => run.finish().map(|()| restored),
         Err(error) => {
             run.undo();
             Err(error)
@@ -1043,10 +1077,11 @@ fn restore_stores(
     manifest: BackupManifest,
     k: usize,
 ) -> Result<RestoreReport, String> {
+    // The bundled stores come first: `catalog.redb` says where each graph has to lie.
+    let restored_stores = restore_bundled_stores(bundle_dir, persist_dir, &manifest)?;
     let (migration, restored_counts) = restore_graph_shards(bundle_dir, persist_dir, &manifest, k)?;
     let (_restored_admin, restored_admin_counts) =
         restore_admin_store(bundle_dir, persist_dir, &manifest)?;
-    let restored_stores = restore_bundled_stores(bundle_dir, persist_dir, &manifest)?;
     Ok(RestoreReport {
         manifest,
         restored_shards: k,

@@ -117,10 +117,10 @@ pub const XSHARD_DECISION_CERTIFICATE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("xshard_decision_certificate");
 
 // -- materialized views (store-private: keyed by view name) ----------------
-pub(crate) const MATVIEWS: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("matviews");
-pub(crate) const PLAN_MATVIEWS: TableDefinition<'static, &str, &[u8]> =
+pub const MATVIEWS: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("matviews");
+pub const PLAN_MATVIEWS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("plan_matviews");
-pub(crate) const MATVIEW_OPERATOR_STATE: TableDefinition<'static, &str, &[u8]> =
+pub const MATVIEW_OPERATOR_STATE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("matview_operator_state");
 
 // -- capacity leases ------------------------------------------------------
@@ -235,11 +235,10 @@ pub(crate) const STORAGE_SCRUB_CURSOR: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("storage_scrub_cursor");
 
 // -- cross-modal series rows (also declared by `OwnerLayout::TimeSeries`) --
-pub(crate) const SERIES_CHUNKS: TableDefinition<'static, (&str, u64), &[u8]> =
+pub const SERIES_CHUNKS: TableDefinition<'static, (&str, u64), &[u8]> =
     TableDefinition::new("series_chunks");
-pub(crate) const SERIES_META: TableDefinition<'static, &str, &[u8]> =
-    TableDefinition::new("series_meta");
-pub(crate) const SERIES_PROJECTION_STATE: TableDefinition<'static, &str, &[u8]> =
+pub const SERIES_META: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("series_meta");
+pub const SERIES_PROJECTION_STATE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("series_projection_state");
 
 /// Visit every declared graph-shard table exactly once, in census order.

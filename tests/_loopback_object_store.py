@@ -14,7 +14,7 @@ import json
 import os
 import subprocess
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -65,6 +65,21 @@ class HeadHold:
         self._released.set()
 
 
+class ReadHold:
+    """The next read whose key `when` accepts, parked without an answer.
+
+    `reached` is set once the read is parked. The hold lasts until `release()`.
+    """
+
+    def __init__(self, when: Callable[[str], bool]) -> None:
+        self.when = when
+        self.reached = threading.Event()
+        self._released = threading.Event()
+
+    def release(self) -> None:
+        self._released.set()
+
+
 def _etag(body: bytes) -> str:
     return '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
 
@@ -79,6 +94,7 @@ class LoopbackObjectStore:
         self._etags: dict[str, str] = {}
         self._lock = threading.Lock()
         self._head_hold: HeadHold | None = None
+        self._read_hold: ReadHold | None = None
         self.engines: list[subprocess.Popen] = []
         store = self
 
@@ -158,6 +174,17 @@ class LoopbackObjectStore:
                         query.get("delimiter", [""])[0],
                         head,
                     )
+                with store._lock:
+                    read_hold = store._read_hold
+                    if read_hold is not None and read_hold.when(key):
+                        store._read_hold = None
+                    else:
+                        read_hold = None
+                if read_hold is not None:
+                    read_hold.reached.set()
+                    read_hold._released.wait(timeout=120)
+                    self.close_connection = True
+                    return
                 with store._lock:
                     body = store._objects.get(key)
                     etag = store._etags.get(key, "")
@@ -262,6 +289,14 @@ class LoopbackObjectStore:
         hold = HeadHold()
         with self._lock:
             self._head_hold = hold
+        return hold
+
+    def hold_read(self, when: Callable[[str], bool]) -> ReadHold:
+        """Park the next read of a key that `when` accepts."""
+
+        hold = ReadHold(when)
+        with self._lock:
+            self._read_hold = hold
         return hold
 
     def kill_engine(self) -> None:

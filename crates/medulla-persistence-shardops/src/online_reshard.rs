@@ -377,13 +377,6 @@ impl RawGraphRows {
         self.has_core_authority() || self.has_subsystem_authority()
     }
 
-    /// Whether a graph binding carries only its kernel baseline and no owner
-    /// payload.  A graft reservation may be created only for this state; a
-    /// pre-existing catalog or owner row would otherwise be silently replaced.
-    pub(crate) fn empty_owner_payload(&self) -> bool {
-        self.meta.is_none() && !self.has_any_authority()
-    }
-
     /// Validate the raw row set and derive its identity from `graph_meta`.
     ///
     /// A raw image may be completely empty during a route-only reshard, but it may
@@ -1826,6 +1819,46 @@ pub fn delta_flip_purge(
     Ok(report)
 }
 
+/// Refuse a destination that already holds rows of the graph and no reservation of a move that was
+/// cut off. A move would replace them, and they may be the only copy of a write.
+#[cfg(feature = "server")]
+fn refuse_copy_on_destination(dest_shard: &Shard, graph: &str) -> Result<(), String> {
+    let handle = dest_shard.graph(graph)?;
+    let read = dest_shard.read(&handle)?;
+    let mut found: Vec<String> = medulla_storage::export_graph_table_rows(&read)?
+        .into_iter()
+        .map(|table| table.table)
+        .collect();
+    if read
+        .scoped_owner_table(NODES)?
+        .scope_rows()?
+        .next()
+        .is_some()
+    {
+        found.push("nodes".to_string());
+    }
+    if read
+        .scoped_owner_table(EDGES)?
+        .scope_rows()?
+        .next()
+        .is_some()
+    {
+        found.push("edges".to_string());
+    }
+    if read_graph_meta(dest_shard, graph)?.is_some() {
+        found.push("graph_meta".to_string());
+    }
+    if found.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "GRAPH_COPY_ON_DESTINATION: the destination shard already holds rows of graph '{graph}' \
+         that this move did not write, in {}. Nothing was moved. Choose another shard, or restore a \
+         backup if the graph must lie there",
+        found.join(", ")
+    ))
+}
+
 /// Reserve a graph's destination before an online move copies owner rows.
 /// The source must already be bound; the destination reservation is the
 /// only authority allowed to admit the staged owner payload that follows.
@@ -1850,10 +1883,7 @@ pub fn reserve_graft_destination(
     }
     let destination_handle = dest_shard.graph(graph_fname)?;
     if !dest_shard.graft_destination_reserved(graph_fname)? {
-        let existing = export_graph_raw(dest_shard, graph_fname)?;
-        if !existing.empty_owner_payload() {
-            return Err("graft destination scope already carries owner payload".to_string());
-        }
+        refuse_copy_on_destination(dest_shard, graph_fname)?;
     }
     let destination = GraftDestination::new(
         dest_shard.mutations(),

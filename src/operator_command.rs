@@ -104,6 +104,10 @@ pub(super) enum StoreUpgradeVerb {
     /// `GRAPH_COPY_DIGEST_MISMATCH` (the destination is left empty) and
     /// `GRAPH_COPY_DESTINATION_NOT_EMPTY` (nothing is written). Exit status: 0 done,
     /// 1 refused.
+    ///
+    /// The copy is not a full backup. It holds the rows of one graph, and not its record of
+    /// finished requests, its read-audit chain, the observer log, the cross-shard decisions or
+    /// the other stores.
     GraphCopy {
         /// The engine's persistence directory.
         #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]

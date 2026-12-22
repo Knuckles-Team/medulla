@@ -24,7 +24,7 @@ async fn roundtrip_k1_to_k4_preserves_all_graphs() {
     assert!(src.join("graph-0.redb").exists(), "K=1 shard written");
 
     // ── migrate K=1 -> K=4 ──
-    let report = migrate_shards(&src, &dst, 4).expect("migrate");
+    let report = migrate_shards(&src, &dst, 4, None).expect("migrate");
     assert_eq!(report.source_shards, 1);
     // ── reopen at K=4 and verify each graph routes + reads back intact, the node
     // 'a' carrying its graph tag so no cross-graph mixing ──
@@ -111,7 +111,7 @@ fn refuses_existing_destination() {
     // a canonical source shard, and a pre-existing destination graph-0.redb
     empty_shard(&src.join("graph-0.redb"));
     empty_shard(&dst.join("graph-0.redb"));
-    let err = migrate_shards(&src, &dst, 4).unwrap_err();
+    let err = migrate_shards(&src, &dst, 4, None).unwrap_err();
     assert!(err.contains("already exists"), "got: {err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -135,7 +135,7 @@ async fn multi_source_migration_preserves_graphs() {
     assert!(src.join("graph-0.redb").exists(), "K=2 shard 0 written");
     assert!(src.join("graph-1.redb").exists(), "K=2 shard 1 written");
 
-    let report = migrate_shards(&src, &dst, 3).expect("migrate K=2 -> K=3");
+    let report = migrate_shards(&src, &dst, 3, None).expect("migrate K=2 -> K=3");
     assert_eq!(report.source_shards, 2);
     assert_eq!(report.dest_raft_groups, 3);
     assert_migrated_graphs_read_back(&report, &dst, 3, &graphs);
