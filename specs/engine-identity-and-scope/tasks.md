@@ -443,3 +443,15 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: DELEGATION_INVALID, ACCESS_DENIED.
   - Release: 3.3.7.
   - Accept: `pytest tests/identity/test_scheduled_run_delegation_served.py::test_a_scheduled_run_acts_as_its_person_until_the_right_is_lost -q`.
+- [ ] T182 [US1] MEDULLA-IDENTITY-R741.1 Add the reset of a second factor.
+  - Files: `crates/medulla-identity-core-types/src/identity/ops.rs`, `crates/medulla-identity-core-types-store/src/store/mfa.rs`, `crates/medulla-identity-core-types-store/src/tests/mfa_totp.rs`.
+  - Outcome: The test must hold one refusal for each code and a new enrolment.
+  - Refusal triggers: IDENTITY_NOT_AUTHORIZED, IDENTITY_NOT_FOUND.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-identity-core-types-store an_administrator_resets_a_lost_second_factor`.
+- [ ] T183 [US1] MEDULLA-IDENTITY-R741.2 Replace an authenticator after a recovery sign-in.
+  - Files: `crates/medulla-identity-core-types/src/identity/ops.rs`, `crates/medulla-identity-core-types-store/src/store/mfa.rs`, `crates/medulla-identity-core-types-store/src/tests/mfa_totp.rs`.
+  - Outcome: The test must cover a session without a recovery code and an enrolment that is broken off.
+  - Refusal triggers: IDENTITY_COLLISION, MFA_CODE_INVALID, MFA_LOCKED.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-identity-core-types-store a_recovery_code_session_replaces_the_authenticator_in_one_step`.
