@@ -282,6 +282,44 @@ fn vocabulary(shapes: &Graph) -> (Vec<NamedNode>, Vec<Term>) {
     )
 }
 
+/// The `(class, property)` pairs of `shapes` whose nodes must have a value: taking the only value
+/// away breaks the shape.
+fn required_values(shapes: &Graph) -> Vec<(NamedNode, NamedNode)> {
+    let sh = |local: &str| NamedNode::new(format!("http://www.w3.org/ns/shacl#{local}")).unwrap();
+    let objects = |subject: &Term, predicate: &NamedNode| -> Vec<Term> {
+        shapes
+            .iter()
+            .map(|triple| triple.into_owned())
+            .filter(|triple| {
+                Term::from(triple.subject.clone()) == *subject && triple.predicate == *predicate
+            })
+            .map(|triple| triple.object)
+            .collect()
+    };
+    let target = sh("targetClass");
+    let mut pairs = Vec::new();
+    for triple in shapes.iter().map(|triple| triple.into_owned()) {
+        let Term::NamedNode(class) = &triple.object else {
+            continue;
+        };
+        if triple.predicate != target {
+            continue;
+        }
+        for property in objects(&triple.subject.clone().into(), &sh("property")) {
+            let required = objects(&property, &sh("minCount"))
+                .iter()
+                .any(|count| matches!(count, Term::Literal(count) if count.value() != "0"));
+            for path in objects(&property, &sh("path")) {
+                if let (true, Term::NamedNode(path)) = (required, path) {
+                    pairs.push((class.clone(), path));
+                }
+            }
+        }
+    }
+    pairs.sort_by_cached_key(|(class, path)| (class.to_string(), path.to_string()));
+    pairs
+}
+
 /// `shapes` without the root shapes `failing` (`<iri>`).
 fn without(shapes: &Graph, failing: &std::collections::BTreeSet<String>) -> Graph {
     let mut rest = shapes.clone();
@@ -311,6 +349,8 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
     let policy = CompiledPolicy::compile(shapes.clone());
     assert!(policy.root_count() > 100, "{}", policy.root_count());
     let (names, literals) = vocabulary(&shapes);
+    let required = required_values(&shapes);
+    assert!(required.len() > 20, "{} required values", required.len());
     let rdf_type = NamedNode::new("http://www.w3.org/1999/02/22-rdf-syntax-ns#type").unwrap();
     let mut rests: HashMap<BTreeSet<String>, (Graph, CompiledPolicy)> = HashMap::new();
     let (mut violated, mut violated_by_removal) = (BTreeSet::new(), BTreeSet::new());
@@ -319,9 +359,11 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
         let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut pick = |bound: usize| random.below(bound as u64) as usize;
         let mut base = Graph::new();
+        let mut needed: Vec<Triple> = Vec::new();
         for step in 0..16 {
-            // Every fourth write only removes.
-            let additions: Vec<Triple> = (0..if step % 4 == 3 { 0 } else { 12 })
+            // Every fourth write only removes, among others the values the write before it gave
+            // to nodes that need them.
+            let mut additions: Vec<Triple> = (0..if step % 4 == 3 { 0 } else { 12 })
                 .map(|_| {
                     let node =
                         NamedNode::new_unchecked(format!("https://example.org/s#n{}", pick(5)));
@@ -336,10 +378,25 @@ fn a_scoped_check_of_the_shipped_shapes_introduces_what_the_full_check_introduce
                     }
                 })
                 .collect();
+            if step % 4 == 2 {
+                for n in 0..3 {
+                    let node = NamedNode::new_unchecked(format!("https://example.org/s#r{n}"));
+                    let (class, path) = required[pick(required.len())].clone();
+                    let value = literals[pick(literals.len())].clone();
+                    additions.push(Triple::new(node.clone(), rdf_type.clone(), class));
+                    needed.push(Triple::new(node, path, value));
+                }
+                additions.extend(needed.iter().cloned());
+            }
             let mut held: Vec<Triple> = base.iter().map(|triple| triple.into_owned()).collect();
             held.sort_by_cached_key(ToString::to_string);
             let removals: Vec<Triple> = (0..if held.is_empty() { 0 } else { 4 })
                 .map(|_| held[pick(held.len())].clone())
+                .chain(if step % 4 == 3 {
+                    std::mem::take(&mut needed)
+                } else {
+                    Vec::new()
+                })
                 .filter(|triple| !additions.contains(triple))
                 .collect();
             let scope = policy.scope(additions.iter().chain(&removals), |class| {
