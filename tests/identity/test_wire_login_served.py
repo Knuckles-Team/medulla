@@ -277,7 +277,9 @@ def test_an_open_sql_session_follows_a_changed_right(engine, autocommit: bool) -
         )
 
         def told() -> bool:
-            query = f"SELECT id FROM nodes WHERE word = '{word}'"
+            # By id: SQL knows no column that no row of the reader has.
+            ids = f"'row-{word}', 'unit-{word}'"
+            query = f"SELECT id FROM nodes WHERE id IN ({ids})"
             rows = [session.execute(query).fetchall() for _ in range(2)]
             assert rows[0] == rows[1]
             return rows[0] == [(f"row-{word}",)]
@@ -348,9 +350,11 @@ def test_a_source_written_into_a_wire_query_needs_the_right(engine) -> None:
             read(["kg:read", "kg:write"])
         assert "INLINE_SOURCE_FORBIDDEN" in str(refused.value)
         assert connections == []
-        rows = read(["kg:read", "kg:write", "federation:admin"])
-        assert [row[0] for row in rows] == ["wire-1"]
-        assert connections
+        # No login over the wire is given the right, so none reads such a source.
+        with pytest.raises(EngineResponseError) as administrative:
+            read(["kg:read", "kg:write", "federation:admin"])
+        assert administrative.value.code == "IDENTITY_CLASS_VIOLATION"
+        assert connections == []
     finally:
         server.shutdown()
         server.server_close()
