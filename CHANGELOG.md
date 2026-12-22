@@ -26,6 +26,18 @@ is planned for 3.3.7 (MEDULLA-DURABLE-KERNEL-R068.2).
 
 ---
 
+## Upgrade step (3.3.6): `MEDULLA_CONNECTOR_PACK_IMPORTERS` names agent ids
+
+Write each entry as `<connector>=<agent id>` (`*` for any connector). The earlier form
+`<connector>=principal:sha256:<hash>` is not converted. The engine starts with it, names each
+such entry in the log, lists `connector_pack_importers` as `failed` in the readiness report,
+and refuses the imports that rely on it with `IMPORTER_MISMATCH`. Bindings already stored are
+rewritten once at the first start; one that matches no known user or agent refuses
+`CONNECTOR_PACK_IMPORTER_UNRESOLVED` until it is bound again. Change the setting together with
+the version: 3.3.5 reads only the earlier form (MEDULLA-TYPED-PACKS-R074.2).
+
+---
+
 ## Known issue: the 3.3.3 Windows wheel installs but its server cannot start
 
 The `win_amd64` wheel of 3.3.3 installs, imports, and its packaged `medulla-server.exe`
