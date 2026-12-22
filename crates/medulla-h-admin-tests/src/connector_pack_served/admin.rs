@@ -90,9 +90,11 @@ async fn a_bootstrap_importer_in_the_hash_form_refuses_with_the_setting() {
     let pack = build_pack(HASH_CONNECTOR, &[tool(HASH_CONNECTOR, "a", "Tool a.")]);
     match ok("Import", import(&served, &pack, None).await) {
         PackImportResult::Rejected { violations, .. } => {
-            assert_eq!(violations.len(), 1, "{violations:?}");
-            assert_eq!(violations[0].code, PackViolationCode::ImporterMismatch);
-            let text = format!("{:?}", violations[0]);
+            let [violation] = violations.as_slice() else {
+                panic!("expected one violation, got {violations:?}");
+            };
+            assert_eq!(violation.code, PackViolationCode::ImporterMismatch);
+            let text = format!("{violation:?}");
             assert!(text.contains("MEDULLA_CONNECTOR_PACK_IMPORTERS"), "{text}");
             assert!(!text.contains(&hash), "{text}");
         }
