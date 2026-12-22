@@ -85,6 +85,60 @@ fn fresh_in_place_dir(tag: &str) -> (std::path::PathBuf, String) {
     (dir, dir_s)
 }
 
+/// An empty directory under this package's build output. The upgrade of a store refuses the
+/// system temporary directory for its scratch copy.
+pub(crate) fn local_test_dir(tag: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("medulla-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    root
+}
+
+/// Give the named files of `bundle` the layout of an earlier version, and its manifest the digests
+/// of the changed files.
+pub(crate) fn give_earlier_layouts(
+    bundle: &Path,
+    files: &[(&str, &medulla_storage::LayoutPredecessor)],
+) {
+    let path = bundle.join("MANIFEST.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    for (name, predecessor) in files {
+        let file = bundle.join(name);
+        medulla_storage::reduce_to_predecessor(&file, predecessor).unwrap();
+        let digest = medulla_persistence_shardops::backup::file_sha256(&file).unwrap();
+        manifest["file_digests"][*name] = digest.into();
+    }
+    std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+}
+
+/// A copy of `bundle` beside it, on new files.
+pub(crate) fn copy_of(bundle: &Path) -> PathBuf {
+    let copied = bundle.with_extension("copy");
+    std::fs::create_dir(&copied).unwrap();
+    for entry in std::fs::read_dir(bundle).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), copied.join(entry.file_name())).unwrap();
+    }
+    copied
+}
+
+/// The digest of every file in `dir`, by name.
+pub(crate) fn digests_of(dir: &Path) -> Vec<(String, String)> {
+    let mut digests: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            let digest = medulla_persistence_shardops::backup::file_sha256(&path).unwrap();
+            (path.file_name().unwrap().to_string_lossy().into(), digest)
+        })
+        .collect();
+    digests.sort();
+    digests
+}
+
 /// The node `a` every seeded graph carries is tagged with its own graph name,
 /// which proves a read-back graph was not mixed with another.
 pub(crate) fn assert_node_a_carries_graph_tag(

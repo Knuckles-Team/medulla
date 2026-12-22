@@ -244,9 +244,9 @@ fn the_free_space_is_judged_for_the_whole_run() {
     let bytes = |name: &str| std::fs::metadata(dir.path().join(name)).unwrap().len();
     // Room for the larger scratch copy alone, but not for the growth of both stores.
     static LARGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let larger = default_budget(&shard(dir.path()))
+    let larger = scratch_budget(&shard(dir.path()))
         .unwrap()
-        .max(default_budget(&dir.path().join(AGENT_LIBRARY_FILE)).unwrap());
+        .max(scratch_budget(&dir.path().join(AGENT_LIBRARY_FILE)).unwrap());
     LARGER.store(larger, std::sync::atomic::Ordering::Relaxed);
     let options = ApplyOptions {
         available_bytes: Some(|_| Ok(LARGER.load(std::sync::atomic::Ordering::Relaxed))),

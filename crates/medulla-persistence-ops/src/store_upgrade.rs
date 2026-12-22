@@ -22,13 +22,13 @@
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use medulla_persistence_shardops::store_copy_upgrade::{row_cipher, scratch_budget};
 use medulla_storage::{
     classify_owner_store_format, offline_upgrades_for, InspectedStoreUpgrade, OfflineStoreUpgrade,
     OfflineUpgradeInspectionOptions, OwnerLayout, OwnerStoreFormat, PhysicalStoreIdentity,
     OFFLINE_UPGRADE_APPLY_COMMAND,
 };
 
-mod at_rest;
 mod auto_migrate;
 mod check;
 mod discover;
@@ -80,8 +80,9 @@ pub fn layouts_listing() -> Vec<String> {
 const DEFAULT_STAGING_DIRECTORY: &str = ".store-upgrade-staging";
 /// The staging root itself, inside the private default directory.
 const STAGING_SCRATCH_DIRECTORY: &str = "scratch";
-/// Room an inspection's scratch copy may use beyond the store's own size.
-const STAGING_HEADROOM_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Answers how many bytes are free at a path.
+pub type FreeBytes = fn(&Path) -> Result<u64, String>;
 
 /// What `apply` was asked to do.
 #[derive(Debug, Clone, Default)]
@@ -98,7 +99,7 @@ pub struct ApplyOptions {
     /// Where progress lines go; the engine's log without one.
     pub progress: Option<fn(&str)>,
     /// The free bytes at a path; the file system answers without one.
-    pub available_bytes: Option<fn(&Path) -> Result<u64, String>>,
+    pub available_bytes: Option<FreeBytes>,
     /// Settings with which the server refuses to start, as `inspect` reports them.
     pub refused_settings: Vec<String>,
 }
@@ -273,7 +274,7 @@ struct Staging {
     explicit_root: Option<PathBuf>,
     max_store_bytes: Option<u64>,
     progress: fn(&str),
-    available_bytes: fn(&Path) -> Result<u64, String>,
+    available_bytes: FreeBytes,
 }
 
 impl Staging {
@@ -292,7 +293,7 @@ impl Staging {
     fn budget(&self, store: &Path) -> Result<u64, String> {
         match self.max_store_bytes {
             Some(budget) => Ok(budget),
-            None => default_budget(store),
+            None => scratch_budget(store),
         }
     }
 
@@ -315,7 +316,7 @@ impl Staging {
         };
         // The same at-rest key source the engine uses, so an encrypted shard converts offline
         // like a plain one (MEDULLA-PLACEMENT-R781.4).
-        Ok(match at_rest::row_cipher()? {
+        Ok(match row_cipher()? {
             Some(cipher) => options.with_row_cipher(cipher),
             None => options,
         })
@@ -353,16 +354,6 @@ fn default_staging_root(_data_dir: &Path) -> Result<PathBuf, String> {
         "{}: offline store inspection is unsupported on this platform",
         medulla_types_contract::contract::ServerErrorCode::StoreUpgradeStagingUnavailable.as_str()
     ))
-}
-
-fn default_budget(store: &Path) -> Result<u64, String> {
-    let size = std::fs::metadata(store)
-        .map_err(|error| format!("stat store for its staging budget: {error}"))?
-        .len();
-    Ok(size
-        .saturating_add(size / 4)
-        .saturating_add(STAGING_HEADROOM_BYTES)
-        .min(medulla_direct_state::direct_state::HARD_MAX_DIRECT_STATE_BYTES))
 }
 
 /// Run the one admitted upgrade of `store`. A refused commit leaves the file in its layout.

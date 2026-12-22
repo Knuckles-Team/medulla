@@ -169,6 +169,13 @@ pub fn create_predecessor_owner_file(
         predecessor.layout,
         crate::StoreOpenOptions::default(),
     )?);
+    reduce_to_predecessor(path, predecessor)
+}
+
+/// Fixture builder: reduce the closed current file at `path` to the table set and the manifest of
+/// `predecessor`. Its rows stay, except those of the tables the predecessor does not have.
+#[doc(hidden)]
+pub fn reduce_to_predecessor(path: &Path, predecessor: &LayoutPredecessor) -> Result<(), String> {
     let database = redb::Database::open(path).map_err(|error| error.to_string())?;
     let write = database.begin_write().map_err(|error| error.to_string())?;
     let mut manifest = {

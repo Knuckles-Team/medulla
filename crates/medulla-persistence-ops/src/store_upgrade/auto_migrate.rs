@@ -444,8 +444,8 @@ pub(super) fn check_stores<'a>(
                 Err(refusal) => *finding = refusal,
             }
         }
-        if let Finding::Refused(_, error) = finding {
-            migration.refuse(store, error.clone());
+        if let Finding::Refused(refusal) = finding {
+            migration.refuse(store, refusal.1.clone());
         }
     }
     ControlFlow::Continue(checked)

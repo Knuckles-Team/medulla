@@ -21,7 +21,7 @@ pub(super) fn told<T>(
     say(&format!("store migration: {doing} {name} ({mib} MiB)"));
     let started = Instant::now();
     let done = std::thread::scope(|scope| {
-        let (finished, wait) = mpsc::channel::<()>();
+        let (finished, wait) = mpsc::sync_channel::<()>(1);
         scope.spawn(move || {
             while wait.recv_timeout(SILENCE) == Err(mpsc::RecvTimeoutError::Timeout) {
                 let seconds = started.elapsed().as_secs();

@@ -114,7 +114,9 @@ use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
 use redb::ReadableTable;
 use sha2::{Digest, Sha256};
 
+use crate::restore_run::{RestoreRun, RESTORE_STAGING_DIR};
 use crate::shard_migrate;
+use crate::store_copy_upgrade::upgrade_verified_copy;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::XSHARD_DECISION;
 use medulla_store::redb_store::XSHARD_DECISION_CERTIFICATE;
@@ -302,12 +304,14 @@ pub struct BackupManifest {
     /// Per-shard recovery census, in shard order. [`read_manifest`] re-derives this
     /// from the bundle files themselves and refuses a manifest that disagrees, so the
     /// declaration is checkable rather than merely recorded.
+    #[serde(deserialize_with = "read_shard_counts")]
     pub shard_counts: Vec<RecoveryStoreCounts>,
     /// Retained in-doubt participant records needed by recovery.
     pub xshard_prepares: u64,
     /// Retained coordinator decisions needed to resolve prepared participants.
     pub xshard_decisions: u64,
     /// Integrity totals for the separate admin coordinator ledger.
+    #[serde(deserialize_with = "read_counts")]
     pub admin_mutations: RecoveryStoreCounts,
     /// Stable, non-secret encryption key identity required to open this bundle.
     /// `None` means the source store used plaintext values; no key material is ever
@@ -330,6 +334,36 @@ pub struct BackupManifest {
     /// Exact SHA-256 for every portable graph shard and coordinator store.
     /// Keys are bundle-local generic file names, never host paths.
     pub file_digests: BTreeMap<String, String>,
+}
+
+/// A count that format 5 manifests of version 3.3.5 and earlier carry. It counts batches in a
+/// state no version ever recorded, so it is always 0 and says nothing about the bundle.
+const RETIRED_COUNT: &str = "aborted";
+
+/// The counts of one store file as a manifest declares them (MEDULLA-DURABLE-KERNEL-R862.1).
+/// [`RETIRED_COUNT`] is dropped; every other unknown field is refused.
+fn declared_counts(
+    mut fields: serde_json::Map<String, serde_json::Value>,
+) -> Result<RecoveryStoreCounts, String> {
+    if fields.remove(RETIRED_COUNT).is_some_and(|count| count != 0) {
+        return Err(format!("the retired count `{RETIRED_COUNT}` is not 0"));
+    }
+    serde_json::from_value(fields.into()).map_err(|error| error.to_string())
+}
+
+fn read_counts<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<RecoveryStoreCounts, D::Error> {
+    let fields = serde::Deserialize::deserialize(deserializer)?;
+    declared_counts(fields).map_err(serde::de::Error::custom)
+}
+
+fn read_shard_counts<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<RecoveryStoreCounts>, D::Error> {
+    let shards: Vec<_> = serde::Deserialize::deserialize(deserializer)?;
+    let counts: Result<_, _> = shards.into_iter().map(declared_counts).collect();
+    counts.map_err(serde::de::Error::custom)
 }
 
 impl BackupManifest {
@@ -592,7 +626,7 @@ fn read_manifest_file(dir: &Path) -> Result<BackupManifest, String> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err("backup manifest exceeds the size limit".to_string());
     }
-    serde_json::from_slice(&bytes).map_err(|_| "parse bundle manifest failed".to_string())
+    serde_json::from_slice(&bytes).map_err(|error| format!("parse bundle manifest failed: {error}"))
 }
 
 fn validate_manifest_header(manifest: &BackupManifest) -> Result<(), String> {
@@ -814,16 +848,13 @@ fn validate_restore_key(manifest: &BackupManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// Directory under the persist dir that holds the staged copies of the bundle's
-/// graph shards while they are adopted and moved out.
-const RESTORE_STAGING_DIR: &str = ".restore-staging";
-
 /// Copy each bundle graph shard into `staging`, hash the staged copy against the
-/// manifest, then adopt it through the one relocation entry point
+/// manifest, bring it to the layout of this build, then adopt it through the one relocation entry point
 /// (`inspect_staged_mutation_store` then `adopt_staged_mutation_store`). The
 /// bundle directory is only read.
 fn stage_bundle_shards(
     bundle_dir: &Path,
+    persist_dir: &Path,
     staging: &Path,
     manifest: &BackupManifest,
 ) -> Result<(), String> {
@@ -838,6 +869,13 @@ fn stage_bundle_shards(
         if manifest.file_digests.get(&name) != Some(&file_sha256(&staged)?) {
             return Err(archive_digest_mismatch(&name));
         }
+        upgrade_verified_copy(
+            &staged,
+            medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE,
+            medulla_storage::OwnerLayout::GraphShard,
+            None,
+            persist_dir,
+        )?;
         let validated = medulla_storage::inspect_staged_mutation_store(
             &staged,
             medulla_storage::PhysicalStoreIdentity::new(
@@ -861,13 +899,9 @@ fn restore_graph_shards(
     // their new files, and moved out by MEDULLA-030's migration. The move graft
     // retires each scope in the staged copy only, so no bundle byte changes. The
     // staging directory this call created is removed on success and on every error.
-    std::fs::create_dir_all(persist_dir).map_err(|error| error.to_string())?;
     let staging = persist_dir.join(RESTORE_STAGING_DIR);
-    if staging.exists() {
-        return Err("restore target already contains a restore staging directory".to_string());
-    }
     std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
-    let staged = stage_bundle_shards(bundle_dir, &staging, manifest)
+    let staged = stage_bundle_shards(bundle_dir, persist_dir, &staging, manifest)
         .and_then(|()| shard_migrate::migrate_shards(&staging, persist_dir, target_shards));
     let removed = std::fs::remove_dir_all(&staging).map_err(|error| error.to_string());
     let migration = staged?;
@@ -899,9 +933,6 @@ fn restore_admin_store(
 ) -> Result<(medulla_storage::StorageKernel, RecoveryStoreCounts), String> {
     let admin_source = bundle_dir.join(ADMIN_MUTATIONS_FILE);
     let admin_target = persist_dir.join(ADMIN_MUTATIONS_FILE);
-    if admin_target.exists() {
-        return Err("restore target already contains an admin mutation store".to_string());
-    }
     std::fs::copy(&admin_source, &admin_target).map_err(|error| error.to_string())?;
     // SEC-FINDING-V1-INCARNATION-BREAKS-RESTORE-20260903: the `std::fs::copy` above
     // always allocates a NEW inode, so the copy's incarnation can never match the one
@@ -913,6 +944,7 @@ fn restore_admin_store(
         &admin_target,
         ADMIN_MUTATIONS_FILE,
         crate::admin_integrity::admin_mutations_private_integrity(),
+        persist_dir,
     )?
     .ok_or_else(|| "admin mutation store is not a declared bundled owner".to_string())?;
     let admin_mutations = medulla_storage::validate_recovery_store(&restored_admin)?;
@@ -933,9 +965,6 @@ fn restore_bundled_stores(
     let mut restored_stores = Vec::new();
     for name in manifest.bundled_stores.keys() {
         let target = persist_dir.join(name);
-        if target.exists() {
-            return Err("restore target already contains a bundled durable store".to_string());
-        }
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
@@ -945,7 +974,7 @@ fn restore_bundled_stores(
         // fails closed (what BUG-PE-054's reopen assertion caught). Adoption belongs
         // here, at the restore boundary. The expected authority is DECLARED by
         // `durable_stores::bundled_store_authority` — the kernel no longer infers it.
-        adopt_bundled_store(&target, name, None)
+        adopt_bundled_store(&target, name, None, persist_dir)
             .map_err(|error| format!("restore adopt {name}: {error}"))?;
         restored_stores.push(name.clone());
     }
@@ -962,7 +991,8 @@ fn restore_bundled_stores(
 ///
 /// `persist_dir` must not already hold target shard files (the migration refuses to
 /// clobber) — restore into a FRESH dir. OFFLINE with respect to the TARGET: nothing may
-/// be serving out of `persist_dir` while it is rebuilt.
+/// be serving out of `persist_dir` while it is rebuilt. A refused restore leaves no store file; one
+/// that was killed can be run again ([`crate::restore_run`]).
 pub fn restore_bundle(
     bundle_dir: &Path,
     persist_dir: &Path,
@@ -991,7 +1021,28 @@ pub fn restore_bundle(
     if !(1..=64).contains(&target_shards) {
         return Err("restore target shard count is outside bounds".to_string());
     }
-    let k = target_shards;
+    let files = (0..target_shards)
+        .map(medulla_store::redb_layout::shard_filename)
+        .chain([ADMIN_MUTATIONS_FILE.to_string()])
+        .chain(manifest.bundled_stores.keys().cloned())
+        .collect();
+    let run = RestoreRun::begin(persist_dir, files)?;
+    match restore_stores(bundle_dir, persist_dir, manifest, target_shards) {
+        Ok(report) => run.finish().map(|()| report),
+        Err(error) => {
+            run.undo();
+            Err(error)
+        }
+    }
+}
+
+/// Create every store file of a started run. All of them are closed when this returns.
+fn restore_stores(
+    bundle_dir: &Path,
+    persist_dir: &Path,
+    manifest: BackupManifest,
+    k: usize,
+) -> Result<RestoreReport, String> {
     let (migration, restored_counts) = restore_graph_shards(bundle_dir, persist_dir, &manifest, k)?;
     let (_restored_admin, restored_admin_counts) =
         restore_admin_store(bundle_dir, persist_dir, &manifest)?;
@@ -1018,11 +1069,19 @@ fn adopt_bundled_store(
     private_integrity: Option<
         std::sync::Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
     >,
+    persist_dir: &Path,
 ) -> Result<Option<medulla_storage::StorageKernel>, String> {
     let Some((physical_name, layout)) = super::durable_stores::bundled_store_authority(file_name)
     else {
         return Ok(None);
     };
+    upgrade_verified_copy(
+        path,
+        physical_name,
+        layout,
+        private_integrity.clone(),
+        persist_dir,
+    )?;
     let staged = medulla_storage::inspect_staged_mutation_store(
         path,
         medulla_storage::PhysicalStoreIdentity::new(physical_name)?,

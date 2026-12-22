@@ -302,7 +302,7 @@ fn source_graph_catalog(sources: &[SourceShard]) -> Result<HashSet<&str>, String
 /// Refuse every existing current or retired destination shard file under `dst_dir`
 /// (CONCEPT:MEDULLA-KG.sharding.atomic-shard-swap). Prevents an out-of-place K decrease
 /// from leaving stale high-numbered files behind.
-fn refuse_existing_destination_shards(dst_dir: &Path) -> Result<(), String> {
+pub(crate) fn refuse_existing_destination_shards(dst_dir: &Path) -> Result<(), String> {
     let entries = std::fs::read_dir(dst_dir)
         .map_err(|error| format!("read migration destination directory failed: {error}"))?;
     for entry in entries {

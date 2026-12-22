@@ -58,14 +58,14 @@ fn archive_runtime() -> tokio::runtime::Runtime {
 }
 
 /// Exit on a refusal already serialized as JSON text; a plain failure keeps the
-/// opaque-reference stderr form.
+/// form on stderr.
 #[cfg(feature = "object-store")]
 fn refuse_text(error: &str) -> ! {
     if error.starts_with("{\"code\":") {
         println!("restore REFUSED: {error}");
         std::process::exit(2);
     }
-    eprintln!("restore FAILED: error_ref={}", opaque_ref(error));
+    eprintln!("restore FAILED: {error}");
     std::process::exit(1);
 }
 
@@ -251,25 +251,13 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
         Err(e) => {
             // Fail-closed contract: a typed replay refusal (serialized JSON
             // with a `code` field) is reported as-is on stdout; every other
-            // failure keeps the legacy opaque-reference stderr form.
+            // failure is printed as plain text on stderr.
             if e.starts_with("{\"code\":") {
                 println!("restore REFUSED: {e}");
                 std::process::exit(2);
             }
-            eprintln!("restore FAILED: error_ref={}", opaque_ref(&e));
+            eprintln!("restore FAILED: {e}");
             std::process::exit(1);
         }
     }
-}
-
-fn opaque_ref(value: &str) -> String {
-    use sha2::{Digest, Sha256};
-    use std::fmt::Write as _;
-
-    let digest = Sha256::digest(value.as_bytes());
-    let mut encoded = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(encoded, "{byte:02x}");
-    }
-    format!("sha256:{encoded}")
 }
