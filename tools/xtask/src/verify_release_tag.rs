@@ -4,6 +4,10 @@
 //! `GITHUB_EVENT_NAME`, `GITHUB_REPOSITORY`, `GITHUB_REF` and `GITHUB_SHA`, asks the canonical
 //! remote for the tag and its peeled commit, and requires both the checkout and the remote tag to
 //! name the event's source commit.
+//!
+//! It also checks the reusable workflows that `release.yml` takes from this repository at a fixed
+//! commit: that commit is on the canonical `main` and its file equals this checkout's. `--pins`
+//! runs this part alone, before the tag exists.
 
 use regex::Regex;
 use std::collections::BTreeMap;
@@ -15,7 +19,12 @@ pub const SUMMARY: &str = "the canonical remote release tag still names this run
 
 const REMOTE: &str = "https://github.com/Knuckles-Team/medulla.git";
 
-pub fn run(_root: &Path, _args: &[String]) -> Result<(), String> {
+pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
+    let release = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .map_err(|e| format!("release.yml: {e}"))?;
+    if args.iter().any(|a| a == "--pins") {
+        return verify_pins(&release);
+    }
     let env = |name: &str| std::env::var(name).unwrap_or_default();
     if env("GITHUB_EVENT_NAME") != "push" || env("GITHUB_REPOSITORY") != "Knuckles-Team/medulla" {
         return Err("publication requires canonical tag push".into());
@@ -29,6 +38,33 @@ pub fn run(_root: &Path, _args: &[String]) -> Result<(), String> {
     let lines = git(&["ls-remote", "--exit-code", REMOTE, &reference, &peeled])?;
     verify(&lines, &reference, &source)?;
     println!("Canonical release tag still names {source}");
+    verify_pins(&release)
+}
+
+/// The `(file, commit)` of every workflow `release.yml` takes from this repository.
+fn pins(release: &str) -> Vec<(String, String)> {
+    let used = r"(?m)^\s*uses: Knuckles-Team/medulla/(\.github/workflows/[\w.-]+)@(\S+)\s*$";
+    Regex::new(used)
+        .expect("regex")
+        .captures_iter(release)
+        .map(|c| (c[1].to_owned(), c[2].to_owned()))
+        .collect()
+}
+
+fn verify_pins(release: &str) -> Result<(), String> {
+    let mut fetch = vec!["fetch", "--quiet", "--no-tags"];
+    if git(&["rev-parse", "--is-shallow-repository"])?.trim() == "true" {
+        fetch.push("--unshallow");
+    }
+    fetch.extend([REMOTE, "main"]);
+    git(&fetch)?;
+    for (file, commit) in pins(release) {
+        git(&["merge-base", "--is-ancestor", &commit, "FETCH_HEAD"])
+            .map_err(|_| format!("{file} is pinned to {commit}, which is not on main"))?;
+        git(&["diff", "--quiet", &commit, "HEAD", "--", &file])
+            .map_err(|_| format!("{file} differs from its pinned commit {commit}"))?;
+        println!("{file} equals its pinned commit {commit}, which is on main");
+    }
     Ok(())
 }
 
@@ -76,6 +112,18 @@ pub fn verify(lines: &str, reference: &str, source: &str) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_workflow_taken_from_this_repository_is_a_pin() {
+        let sha = "a".repeat(40);
+        let release = format!(
+            "    uses: Knuckles-Team/medulla/.github/workflows/x86.yml@{sha}\n    uses: actions/checkout@v7\n"
+        );
+        let found = pins(&release);
+        assert_eq!(found, [(".github/workflows/x86.yml".to_owned(), sha)]);
+        let real = include_str!("../../../.github/workflows/release.yml");
+        assert!(!pins(real).is_empty());
+    }
 
     #[test]
     fn annotated_and_lightweight_tag() {

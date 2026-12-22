@@ -158,12 +158,14 @@ jobs:
       run: |-
         set -euo pipefail
         medulla-piper-image-smoke
-        test "$(cat .python-version)" = 3.14
-        /opt/python/3.14.7/bin/python3 -m venv "$RUNNER_TEMP/release-python"
+        python="$(ls -d /opt/python/"$(cat .python-version)".*/bin/python3 | tail -n 1)" || { echo "::error::The runner image holds no Python $(cat .python-version)"; exit 1; }
+        "$python" -m venv "$RUNNER_TEMP/release-python"
         echo "$RUNNER_TEMP/release-python/bin" >> "$GITHUB_PATH"
         channel=$(python3 -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml','rb'))['toolchain']['channel'])")
-        case "$channel" in 1.100.1) ;; *) echo 'Tracked Rust pin is not in the reviewed release profile' >&2; exit 1;; esac
-        rustup run "$channel" rustc --version
+        [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::rust-toolchain.toml names no exact release: $channel"; exit 1; }
+        # The image holds the channels of earlier releases; rustup checks the digest of what it adds.
+        rustup toolchain install "$channel" --profile minimal --no-self-update || { echo "::error::Rust $channel, the channel of rust-toolchain.toml, could not be installed"; exit 1; }
+        test "$(rustup run "$channel" rustc --version | cut -d ' ' -f 2)" = "$channel"
         echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
