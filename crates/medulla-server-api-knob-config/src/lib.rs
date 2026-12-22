@@ -288,3 +288,25 @@ fn lowercase_sha256_is_valid(value: &str) -> bool {
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;
+
+#[cfg(test)]
+mod record_writes_tests {
+    use super::RaftMutationContext;
+
+    // spec: MEDULLA-IDENTITY-R760.8
+    #[test]
+    fn an_old_log_entry_applies_and_a_new_proposal_without_the_statement_is_refused() {
+        let named = RaftMutationContext::internal("test", "graph", "operation", 1, 1);
+        assert!(!named.record_writes().admitted());
+        // An entry of an older leader has no such field.
+        let mut entry = serde_json::to_value(&named).unwrap();
+        entry.as_object_mut().unwrap().remove("admits_records");
+        let old: RaftMutationContext = serde_json::from_value(entry).unwrap();
+        assert!(old.record_writes().admitted());
+        // The same context proposed now, by an older node through this leader for example,
+        // enters the log as refused, so it is never taken for an old entry.
+        assert_eq!(old.proposed_now().admits_records, Some(false));
+        let admitted = named.with_admitted_records(true).proposed_now();
+        assert!(admitted.record_writes().admitted());
+    }
+}
