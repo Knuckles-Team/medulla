@@ -843,13 +843,16 @@ pub fn clear(tenant: &str, shape_digest: &str) {
 
 /// Resolve a recorded fragment's source under `registry`, the replaying tenant's own. `None`
 /// when the source no longer resolves there, or its name now holds another registration than
-/// the one the shape was recorded on (MEDULLA-FEDERATED-QUERY-R091.3).
+/// the one the shape was recorded on (MEDULLA-FEDERATED-QUERY-R091.3). A source written out in
+/// full is never replayed: a replay runs in the background, with no caller whose right to write
+/// one could be checked (MEDULLA-UNIFIED-DATA-PLANE-R942).
 pub fn resolve_replay<'a>(
     input: &'a ReplayInput,
     shape_digest: &str,
     registry: &'a ForeignSourceRegistry,
 ) -> Option<Box<dyn RemoteFetch + 'a>> {
     let (source, registry, allow) = (&input.source, Some(registry), registry.allow());
+    source.registered_name()?;
     let remote = if input.filter.is_empty() {
         super::remote::resolve(source, registry, allow)
     } else {

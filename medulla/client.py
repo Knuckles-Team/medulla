@@ -14743,6 +14743,11 @@ class QueryClient:
         pure SOURCE that REPLACES the input (like ``Scan``). Federation is included in
         the mandatory main build.
 
+        A plan may write the source out in full, as above, only for a caller that holds
+        ``federation:admin``. Every other caller names a registered source
+        (``{"Named": {"name": ...}}``); a written one is refused
+        ``INLINE_SOURCE_FORBIDDEN``.
+
         ``acceleration`` is the optional per-source acceleration policy
         (MEDULLA-UNIFIED-DATA-PLANE-R038.2.2): ``{"source_supports_copy": bool,
         "hot_subset_predicate": str, "freshness_watermark": str | None}``. A copy
@@ -16108,6 +16113,8 @@ class RdfClient:
         real ``SELECT … WHERE …`` against the external database (the whole table is
         never
         scanned). The live SQL path needs a server built with ``federation-sql``.
+        A request with ``external_sources`` needs ``federation:admin`` and is refused
+        ``INLINE_SOURCE_FORBIDDEN`` without it.
         """
         sent = await _gen.reasoning.send_sparql_virtual(
             self._client,

@@ -1024,6 +1024,8 @@ closed_error_codes! {
         SourceSchemaTypeMismatch => "SOURCE_SCHEMA_TYPE_MISMATCH",
         SourceWithdrawalUnknown => "SOURCE_WITHDRAWAL_UNKNOWN",
         SqlOwnerRepairPending => "SQL_OWNER_REPAIR_PENDING",
+        /// MEDULLA-UNIFIED-DATA-PLANE-R942: a source written inside a query by a caller who may not register one.
+        InlineSourceForbidden => "INLINE_SOURCE_FORBIDDEN",
         SqliteFileDenied => "SQLITE_FILE_DENIED",
         DuckdbFileDenied => "DUCKDB_FILE_DENIED",
         CapabilityUnsupported => "CAPABILITY_UNSUPPORTED",

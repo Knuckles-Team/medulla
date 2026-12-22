@@ -252,6 +252,14 @@ pub struct OwnedForeignRegistry {
 }
 
 impl OwnedForeignRegistry {
+    /// Let this query carry sources written out in full, on behalf of `grant`'s administrator.
+    pub fn grant_inline_sources(
+        &mut self,
+        grant: medulla_federation_engine::inline_source::InlineSourceGrant,
+    ) {
+        self.registry.grant_inline_sources(grant);
+    }
+
     /// Install the verified owner of this query's fragments with the EH-400 freshness proof of
     /// its named sources. A source `sources` leaves out is read live and never kept.
     #[cfg(feature = "result-cache")]

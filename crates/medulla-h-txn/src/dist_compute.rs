@@ -251,14 +251,24 @@ pub async fn try_handle(
         // forces recompute, Drop removes. A committed write bumps the graph version (and
         // the CDC hub marks the view stale), so a stale result is never served.
         #[cfg(feature = "matview")]
-        Method::PlanMatViewDefine { name, graph, plan } => Ok(define_plan_matview(
-            state,
-            req_id,
-            caller,
-            &original_method,
-            PlanMatView { name, graph, plan },
-        )
-        .await),
+        Method::PlanMatViewDefine { name, graph, plan } => {
+            // MEDULLA-UNIFIED-DATA-PLANE-R942: before the view is run or stored.
+            #[cfg(feature = "federation")]
+            if let Err(refused) = medulla_server_ops::api::query_txn::inline_source::admit_plan(
+                read_authority.and_then(GraphReadAuthority::carrier),
+                &plan.ops,
+            ) {
+                return Ok(Response::err(req_id, refused));
+            }
+            Ok(define_plan_matview(
+                state,
+                req_id,
+                caller,
+                &original_method,
+                PlanMatView { name, graph, plan },
+            )
+            .await)
+        }
         #[cfg(feature = "matview")]
         Method::PlanMatViewGet { name } => Ok(get_plan_matview(state, req_id, &name).await),
         #[cfg(feature = "matview")]

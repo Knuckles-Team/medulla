@@ -265,7 +265,13 @@ fn run(
             Op::Limit { k },
         ],
     };
-    let federated = medulla_federation::federation_opt::FederatedExec::with_session(&session);
+    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
+        "test-administrator",
+        &["federation:admin"],
+    )
+    .expect("an administrator");
+    let federated = medulla_federation::federation_opt::FederatedExec::with_session(&session)
+        .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fixture.view, &fixture.semantic).with_foreign_executor(&federated);
     let rows = execute(&Plan::new(ops), &ctx).map(|rows| rows.ids());
     (rows, session.trace())

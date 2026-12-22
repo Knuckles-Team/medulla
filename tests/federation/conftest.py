@@ -34,13 +34,15 @@ GATEWAY_PORT = _free_port()
 DEAD_PORT = _free_port()
 # The recorded Hive metastore the metastore-source tests stand up (hms_recorded.py).
 HMS_PORT = _free_port()
+# The address the written-source tests name (test_inline_source_rights_served.py).
+INLINE_PORT = _free_port()
 # The served engine reaches connector tools through the fleet gateway; the tests stand a
 # loopback gateway on this port. The web cache TTL is two seconds so a test crosses it.
 # The environment belongs to the engine these modules start (`engine_env`, see
 # `dedicated_engine`), never to this process's os.environ.
 ENGINE_ENV = {
     "MEDULLA_FEDERATION_ALLOW": ",".join(
-        f"127.0.0.1:{port}" for port in (GATEWAY_PORT, DEAD_PORT, HMS_PORT)
+        f"127.0.0.1:{port}" for port in (GATEWAY_PORT, DEAD_PORT, HMS_PORT, INLINE_PORT)
     ),
     "MEDULLA_CONNECTOR_GATEWAY_URL": f"http://127.0.0.1:{GATEWAY_PORT}/gateway",
     "MEDULLA_FEDERATION_WEB_CACHE_TTL_S": "2",
