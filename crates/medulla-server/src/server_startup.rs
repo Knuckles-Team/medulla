@@ -966,6 +966,10 @@ pub fn compose_server_state(
     state.max_in_flight = Arc::new(tokio::sync::Semaphore::new(limits.max_in_flight));
     state.read_admission = Arc::new(tokio::sync::Semaphore::new(limits.read_reserved));
     state.per_graph_inflight_limit = limits.per_graph_inflight_limit;
+    state.opening_places = Arc::new(medulla_server_api::opening_wait::OpeningPlaces::quarter_of(
+        limits.max_in_flight,
+        limits.per_graph_inflight_limit,
+    ));
     state.txn_ttl_secs = txn_ttl_secs;
     state.txn_max_per_graph = txn_max_per_graph;
     state.txn_max_per_agent = txn_max_per_agent;

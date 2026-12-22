@@ -70,6 +70,17 @@ mod node_count_by_source_tests;
     feature = "security",
     feature = "sparql-http"
 ))]
+mod opening_wait_served_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "query",
+    feature = "shacl",
+    feature = "security",
+    feature = "sparql-http"
+))]
 mod whole_graph_eviction_served_tests;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
