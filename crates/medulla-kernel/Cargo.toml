@@ -80,7 +80,9 @@ redb = ["dep:medulla-storage"]
 # only — no security stack. The `security` and `raft` features also carry it; a build that
 # enables neither but opens a redb backend still needs the types.
 at-rest = ["dep:chacha20poly1305"]
-security = ["redb", "dep:chacha20poly1305", "medulla-types/security", "medulla-protocol-types/security", "medulla-protocol-types-result-contract/security", "medulla-core/security", "medulla-graph-core/security"]
+# `security` compiles `audit`, whose lines name the finance record methods, so it needs `finance`
+# of the protocol types too; without it a crate that builds the kernel alone fails.
+security = ["redb", "dep:chacha20poly1305", "medulla-types/security", "medulla-protocol-types/security", "medulla-protocol-types/finance", "medulla-protocol-types-result-contract/security", "medulla-core/security", "medulla-graph-core/security"]
 raft = ["server", "redb", "dep:chacha20poly1305"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-types/broker", "medulla-protocol-types/broker"]
 query = ["medulla-tables/sql", "medulla-table-store/sql", "redb", "medulla-types/query", "medulla-query-types/query", "medulla-protocol-types/query"]
