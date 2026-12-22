@@ -451,6 +451,10 @@ mod tests {
             .due_connector_pack_retries("tenant-a", u64::MAX)
             .unwrap()
             .is_empty());
+        // It declares no class, so a refused import answers with its own reason.
+        assert!(!store
+            .connector_declares_class("tenant-a", &connector, "Bookmark")
+            .unwrap());
     }
 
     // spec: MEDULLA-TYPED-PACKS-R023.1

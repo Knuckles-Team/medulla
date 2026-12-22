@@ -487,9 +487,11 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
         let (_, declaration) = match current_connector_declaration(self, tenant_id, connector) {
             Ok(current) => current,
+            // A head in a retired format is no active pack, so it declares nothing.
             Err(refusal)
                 if refusal.starts_with("UNKNOWN_MAPPING_REFERENCE")
-                    || refusal.starts_with("CONNECTOR_SCHEMA_MAPPING_UNAVAILABLE") =>
+                    || refusal.starts_with("CONNECTOR_SCHEMA_MAPPING_UNAVAILABLE")
+                    || undecodable::is_undecodable(&refusal) =>
             {
                 return Ok(false)
             }
