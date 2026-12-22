@@ -410,16 +410,19 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   forwards `SpawnDelegation.oidc_token` onto the envelope in `on`-mode delegation.
 
 ### Changed
-- **RDF rows written by an agent are readable in their graph.** A row that an agent creates
-  with an RDF write now carries that agent as its owner, like a row created with `nodes.add`.
-  The writer and the other readers of the same graph in the same tenant can read it. Rows
-  stored by an earlier version stay as they were. To keep a row private, create the node with
-  `_shared_scope: private` before you add its triples, or write to a graph that only you may
-  read.
-- **A write statement sees and changes only what its caller may.** This holds for SPARQL
-  updates, Cypher and GraphQL writes, RDF writes, the graph store protocol and change
-  envelopes. Clearing a graph that holds rows of others needs the graph's owner or an
-  administrator.
+- **A node that an agent creates with Cypher, GraphQL, SPARQL, triples, SQL `INSERT INTO nodes`, a
+  change envelope or a transaction belongs to that agent, like one created with `nodes.add`.** In
+  3.3.5 such a node had no owner, so without a visibility of its own no agent could read it, not
+  even its author. Now its author can read it, and unless the node is private so can every agent
+  of the tenant that may read the graph. Stored nodes do not change. To keep a node private,
+  create it with `_shared_scope: private`; SPARQL and triples cannot name that key, so create the
+  node first, or write to a graph that only you may read. Nodes that the engine writes for an
+  ingest, and nodes of a `System` identity, get no owner, as in 3.3.5.
+- **A write statement or transaction sees and changes only what its caller may.** This holds for
+  SPARQL updates, Cypher and GraphQL writes, RDF writes, the graph store protocol, change
+  envelopes and transactions. Clearing a graph that holds rows of others needs the graph's owner
+  or an administrator. In a replicated deployment a refused transaction names the row as not
+  existing.
 - **Assembly decision records of an earlier version must be made again.** The digest that seals
   an assembly decision record no longer covers the clock value `created_at_ms`, so the same
   decision seals to the same digest whenever it runs. Such a record sealed by 3.3.5 or earlier

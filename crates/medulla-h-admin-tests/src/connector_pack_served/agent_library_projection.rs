@@ -36,14 +36,14 @@ use medulla_protocol_types_result_contract::support_04::{GraphType, Response};
 use super::{context, ok, refused, Served, TENANT};
 
 /// A principal that holds the tenant role and nothing else.
-const MEMBER: &str = "projection-served-member";
+pub(super) const MEMBER: &str = "projection-served-member";
 /// A second principal of the same tenant.
-const SECOND_MEMBER: &str = "projection-served-second-member";
+pub(super) const SECOND_MEMBER: &str = "projection-served-second-member";
 /// A registered principal without any role.
 const STRANGER: &str = "projection-served-stranger";
-const SCOPES: &[&str] = &["*"];
+pub(super) const SCOPES: &[&str] = &["*"];
 
-async fn register(served: &Served, agent_id: &str, roles: Vec<String>) {
+pub(super) async fn register(served: &Served, agent_id: &str, roles: Vec<String>) {
     let identity = AgentIdentity {
         agent_id: agent_id.to_string(),
         role: AgentRole::Agent,
@@ -54,14 +54,14 @@ async fn register(served: &Served, agent_id: &str, roles: Vec<String>) {
     state.isolation.try_register_agent(identity).unwrap();
 }
 
-fn member_role() -> String {
+pub(super) fn member_role() -> String {
     format!(
         "tenant:{}",
         medulla_types::tenant_identity::tenant_scope_of(TENANT)
     )
 }
 
-fn tenant_graph() -> String {
+pub(super) fn tenant_graph() -> String {
     format!("tenant__{TENANT}")
 }
 
@@ -488,7 +488,7 @@ const ALICE_NEW: &str =
 
 /// Revision `revision` of one RDF object, as an ordinary caller drafts it.
 fn rdf_draft(revision: u64, remove: &str, add: &str) -> ChangeEnvelopeDraft {
-    use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
+    use medulla_mutation_types::mutation_scope::DurabilityDomain;
     let mut methods = Vec::new();
     if !remove.is_empty() {
         methods.push(Method::RemoveTriples {
@@ -502,6 +502,16 @@ fn rdf_draft(revision: u64, remove: &str, add: &str) -> ChangeEnvelopeDraft {
         nquads: String::new(),
         trig: String::new(),
     });
+    draft_of(revision, DurabilityDomain::RdfDataset, methods)
+}
+
+/// Revision `revision` of the feed with these operations, as an ordinary caller drafts it.
+fn draft_of(
+    revision: u64,
+    domain: medulla_mutation_types::mutation_scope::DurabilityDomain,
+    methods: Vec<Method>,
+) -> ChangeEnvelopeDraft {
+    use medulla_mutation_types::mutation_scope::MutationSurface;
     let previous = revision.checked_sub(1).filter(|previous| *previous > 0);
     let version_digest = |revision: u64| format!("{revision:064x}");
     let envelope_id = format!("{FEED}:{revision}");
@@ -519,7 +529,7 @@ fn rdf_draft(revision: u64, remove: &str, add: &str) -> ChangeEnvelopeDraft {
                 .map(|(ordinal, method)| MutationOperation {
                     ordinal: ordinal as u32,
                     surface: MutationSurface::Graph,
-                    domain: DurabilityDomain::RdfDataset,
+                    domain,
                     method,
                 })
                 .collect(),
@@ -569,6 +579,95 @@ async fn apply(served: &Served, key: &str, draft: ChangeEnvelopeDraft) -> Respon
     served
         .call_as_on(&tenant_graph(), MEMBER, SCOPES, key, method)
         .await
+}
+
+// spec: MEDULLA-IDENTITY-R760.6
+/// The node an ordinary agent creates through a drafted envelope is that agent's own: it reads
+/// and replaces its private node, and another member of the tenant does not see it.
+#[tokio::test]
+async fn a_node_of_a_callers_envelope_belongs_to_the_caller() {
+    own_node_of_an_envelope(None).await;
+}
+
+// spec: MEDULLA-IDENTITY-R760.6
+/// The same holds for the service identity that imports the pack of a connector.
+#[tokio::test]
+async fn a_node_of_a_connectors_envelope_belongs_to_its_service_identity() {
+    own_node_of_an_envelope(Some("demo-connector")).await;
+}
+
+async fn own_node_of_an_envelope(connector: Option<&str>) {
+    use medulla_mutation_types::mutation_scope::DurabilityDomain;
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    register(&served, MEMBER, vec![member_role()]).await;
+    if let Some(connector) = connector {
+        super::bind(&served, connector, MEMBER).await;
+    }
+    register(&served, SECOND_MEMBER, vec![member_role()]).await;
+    let create = Method::CreateGraph {
+        graph_name: tenant_graph(),
+        graph_type: GraphType::Tenant,
+    };
+    let created = served.call("create", create).await;
+    assert!(created.error.is_none(), "{created:?}");
+
+    for revision in [1, 2] {
+        let row = serde_json::json!({
+            "type": "Note", "_shared_scope": "private", "revision": revision,
+        });
+        let add = Method::AddNode {
+            node_id: "note:1".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+        };
+        let draft = draft_of(revision, DurabilityDomain::GraphRows, vec![add]);
+        let applied = apply(&served, &format!("apply:rows:{revision}"), draft).await;
+        assert!(applied.error.is_none(), "{applied:?}");
+        for (reader, sees) in [(MEMBER, true), (SECOND_MEMBER, false)] {
+            let method = Method::GetNodeProperties {
+                node_id: "note:1".to_string(),
+            };
+            let key = format!("read:{reader}:{revision}");
+            let read = served
+                .call_as_on(&tenant_graph(), reader, SCOPES, &key, method)
+                .await;
+            let shown = match &read.result {
+                Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(
+                    row,
+                )) => row.windows(4).any(|part| part == b"Note"),
+                _ => false,
+            };
+            assert_eq!(shown, sees, "{reader}: {read:?}");
+        }
+    }
+    let core = {
+        let state = served.state.read().await;
+        let entry = state.registry.get(&tenant_graph()).expect("the graph");
+        entry.core.clone()
+    };
+    let stored = core.get_node_properties("note:1").expect("the node");
+    let stored = medulla_types::msgpack::decode_property_value(&stored).unwrap();
+    assert_eq!(stored["_owner_id"], MEMBER);
+    assert_eq!(stored["revision"], 2);
+
+    // The agent still owns the row that its draft replaced: it may change and remove it.
+    let row = serde_json::json!({
+        "type": "Note", "_owner_id": MEMBER, "_shared_scope": "private", "revision": 3,
+    });
+    let change = Method::AddNode {
+        node_id: "note:1".to_string(),
+        properties_msgpack: rmp_serde::to_vec_named(&row).unwrap(),
+    };
+    let remove = Method::RemoveNode {
+        node_id: "note:1".to_string(),
+    };
+    for (key, method) in [("change:own", change), ("remove:own", remove)] {
+        let written = served
+            .call_as_on(&tenant_graph(), MEMBER, SCOPES, key, method)
+            .await;
+        assert!(written.error.is_none(), "{key}: {written:?}");
+    }
+    assert!(!core.has_node("note:1"));
 }
 
 // spec: MEDULLA-ORCH-VOCAB-R003.6.1

@@ -4850,51 +4850,6 @@ impl WireSession {
         .await
     }
 
-    /// A node a login writes carries that login as its owner, as a gateway write does
-    /// (`stamp_owner_id_if_absent`): an untagged row is denied to every non-admin reader,
-    /// the writer included. A caller that already tagged the row, and a `System` caller,
-    /// are left as sent.
-    #[cfg(feature = "security")]
-    async fn stamp_node_owner(
-        &self,
-        methods: Vec<medulla_protocol_types::protocol::Method>,
-    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
-        use medulla_protocol_types::protocol::Method;
-        let actor = self.verified_actor()?;
-        if self.state.read().await.isolation.is_system(&actor) {
-            return Ok(methods);
-        }
-        Ok(methods
-            .into_iter()
-            .map(|method| match method {
-                Method::AddNode {
-                    node_id,
-                    properties_msgpack,
-                } => {
-                    let properties_msgpack =
-                        medulla_isolation::isolation::stamp_owner_id_if_absent(
-                            &properties_msgpack,
-                            &actor,
-                        )
-                        .unwrap_or(properties_msgpack);
-                    Method::AddNode {
-                        node_id,
-                        properties_msgpack,
-                    }
-                }
-                other => other,
-            })
-            .collect())
-    }
-
-    #[cfg(not(feature = "security"))]
-    async fn stamp_node_owner(
-        &self,
-        methods: Vec<medulla_protocol_types::protocol::Method>,
-    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
-        Ok(methods)
-    }
-
     /// Commit graph methods through the universal cross-modal MutationBatch kernel.
     /// The kernel stages against authority, commits graph rows/result/outbox in one
     /// redb transaction, and only then publishes the serving projection.
@@ -4941,7 +4896,6 @@ impl WireSession {
         }
         let core = self.graph_core(graph).await?;
         let authority = self.carrier_authority()?;
-        let methods = self.stamp_node_owner(methods).await?;
         let request_id = u64::from_be_bytes(
             operation_id.as_bytes()[..8]
                 .try_into()

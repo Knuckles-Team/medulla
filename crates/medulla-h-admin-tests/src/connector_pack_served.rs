@@ -68,6 +68,8 @@ mod storage_acceptance;
 mod surface_tests;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod sync_harness;
+#[cfg(all(feature = "jobs", feature = "security", feature = "shacl"))]
+mod transaction_rows;
 mod undecodable;
 mod withdrawal;
 
@@ -129,15 +131,27 @@ impl Served {
     /// encryption environment still while the backend is open.
     pub(crate) async fn with_graph_persistence(&self) -> medulla_kernel::crypto::TestEnvReadGuard {
         let guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let crypto = medulla_kernel::crypto::AtRestConfig::from_env().expect("the ambient keys");
+        self.open_graph_persistence(&crypto).await;
+        guard
+    }
+
+    /// [`Self::with_graph_persistence`] with a key, which a keyed transaction needs to commit.
+    pub(crate) async fn with_sealed_graph_persistence(&self) {
+        self.open_graph_persistence(&medulla_kernel::crypto::test_at_rest_config())
+            .await;
+    }
+
+    async fn open_graph_persistence(&self, crypto: &medulla_kernel::crypto::AtRestConfig) {
         let root = self.dir.path().join("graphs");
         std::fs::create_dir_all(&root).unwrap();
-        let backend = medulla_persistence::redb_backend::RedbBackend::open(
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
             root.to_string_lossy().into_owned(),
             64,
+            crypto,
         )
         .expect("open the served graph backend");
         self.state.write().await.persistence = Some(Arc::new(backend));
-        guard
     }
 
     /// Send `method` signed as `principal` with `scopes`, under `key`.

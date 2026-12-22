@@ -37,7 +37,7 @@ pub async fn lock_txn_coordinator(parent_id: &str) -> OwnedMutexGuard<()> {
 /// Who owns the nodes an internal commit creates (MEDULLA-IDENTITY-R760.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RowOwner<'a> {
-    /// The principal the commit is attributed to.
+    /// Nobody: the engine wrote the nodes for the principal the commit is attributed to.
     #[default]
     Principal,
     /// The verified agent whose write-set this is.
@@ -439,21 +439,21 @@ async fn commit_fresh_internal_graph(
             ));
         }
     }
-    let owner = match row_owner {
-        RowOwner::Principal => Some(principal),
-        RowOwner::Agent(agent) => Some(agent),
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    let writer = match row_owner {
+        RowOwner::Principal => Some((principal, OwnerStamp::Never)),
+        RowOwner::Agent(agent) => Some((agent, OwnerStamp::WithTenant)),
         RowOwner::Stamped => None,
     };
-    let staged_writer = owner
+    let staged_writer = writer
         .filter(|_| tenant != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT)
-        .map(
-            |owner| medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
-                principal: Some(owner),
+        .map(|(writer, owner)| {
+            medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+                principal: Some(writer),
                 tenant,
-                owner:
-                    medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
-            },
-        );
+                owner,
+            }
+        });
     let (row_delta, descriptor, methods, state_msgpack) = stage_internal_graph(
         base_snapshot,
         source_version,

@@ -2216,6 +2216,14 @@ const LOGIN_SALT: [u8; 16] = [9u8; 16];
 
 /// A state whose `__commons__` graph holds one private node per principal.
 fn login_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
+    login_state_over(principals, None)
+}
+
+/// [`login_state`] over `persistence`.
+fn login_state_over(
+    principals: &[&str],
+    persistence: Option<test_support::SharedPersistence>,
+) -> Arc<RwLock<ServerState>> {
     let registry = GraphRegistry::new();
     let core = registry.get("__commons__").unwrap().core.clone();
     for principal in principals {
@@ -2234,7 +2242,7 @@ fn login_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
         test_support::wire_isolation(principals),
         registry,
         Some(sql_test_persist_dir()),
-        None,
+        persistence,
     )
 }
 
@@ -2362,6 +2370,74 @@ async fn wire_rls_equals_native_rls() {
             "{principal} does not see every principal's private row"
         );
     }
+}
+
+/// What a client sees of one transaction: the rows each statement and `COMMIT` changed, or
+/// the first error.
+async fn sql_transaction(
+    client: &tokio_postgres::Client,
+    statement: &str,
+) -> Result<Vec<u64>, String> {
+    client.simple_query("BEGIN").await.expect("BEGIN");
+    let mut changed = Vec::new();
+    for text in [statement, "COMMIT"] {
+        match client.simple_query(text).await {
+            Ok(messages) => changed.extend(messages.iter().filter_map(|message| match message {
+                tokio_postgres::SimpleQueryMessage::CommandComplete(rows) => Some(*rows),
+                _ => None,
+            })),
+            Err(error) => {
+                let _ = client.simple_query("ROLLBACK").await;
+                return Err(error_chain(&error));
+            }
+        }
+    }
+    Ok(changed)
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+/// A SQL transaction answers for a row its login cannot read as for a missing one, changes no
+/// such row, and owns the row it creates.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sql_transaction_changes_only_what_its_login_may() {
+    let principals = ["rls-a", "rls-b"];
+    let state = login_state_over(&principals, default_persistence());
+    let addr = spawn_listener_mode(state.clone(), pgwire::PgWireAuthMode::Scram).await;
+    register_password_login(&state, "bi-rls-a", "rls-a", common::TEST_TENANT).await;
+    let client = connect_scram(&addr, "bi-rls-a", LOGIN_PASSWORD, "__commons__")
+        .await
+        .expect("wire login");
+    let core = {
+        let state = state.read().await;
+        state.registry.get("__commons__").unwrap().core.clone()
+    };
+    const THEIRS: &str = "note-rls-b";
+    let before = core.get_node_properties(THEIRS).expect("the other row");
+
+    for statement in [
+        "UPDATE nodes SET type = 'Taken' WHERE id = '{id}'",
+        "DELETE FROM nodes WHERE id = '{id}'",
+    ] {
+        let theirs = sql_transaction(&client, &statement.replace("{id}", THEIRS)).await;
+        let missing = sql_transaction(&client, &statement.replace("{id}", "note-none")).await;
+        assert_eq!(
+            theirs.map_err(|error| error.replace(THEIRS, "note-none")),
+            missing,
+            "{statement}"
+        );
+        assert_eq!(core.get_node_properties(THEIRS), Some(before.clone()));
+    }
+
+    let insert = "INSERT INTO nodes (id, type) VALUES ('{id}', 'Note')";
+    let taken = sql_transaction(&client, &insert.replace("{id}", THEIRS)).await;
+    assert!(taken.is_err(), "{taken:?}");
+    assert_eq!(core.get_node_properties(THEIRS), Some(before));
+
+    let own = sql_transaction(&client, &insert.replace("{id}", "note-own")).await;
+    assert!(own.is_ok(), "{own:?}");
+    let own = core.get_node_properties("note-own").expect("the own row");
+    let own = medulla_types::msgpack::decode_property_value(&own).unwrap();
+    assert_eq!(own["_owner_id"], "rls-a");
 }
 
 // spec: MEDULLA-ENGINE-PARITY-R007.2

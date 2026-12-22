@@ -136,10 +136,18 @@ pub async fn lower_envelope(
         .and_then(GraphReadAuthority::actor)
         .or_else(|| batch_actor(&envelope.mutation))
         .map(str::to_string);
+    let system = match agent.as_deref() {
+        Some(agent) => write.state.read().await.isolation.is_system(agent),
+        None => false,
+    };
     let writer = NodeWriter {
         principal: agent.as_deref(),
         tenant: envelope.mutation.identity.tenant().as_str(),
-        owner: OwnerStamp::WithTenant,
+        owner: if system {
+            OwnerStamp::Never
+        } else {
+            OwnerStamp::WithTenant
+        },
     };
     let rows = stage.lower(write, &writer, entailments, &envelope.mutation.operations)?;
     replace_with_rows(

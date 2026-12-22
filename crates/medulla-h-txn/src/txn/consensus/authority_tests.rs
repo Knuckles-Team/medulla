@@ -232,6 +232,7 @@ fn participant_plan(parent_id: &str, txn: &GraphTxnState) -> (u64, Vec<u8>) {
         placement_epoch: 0,
         fencing_token: None,
         recovery_plan: txn.encode_recovery_plan().unwrap(),
+        row_owner: None,
     };
     (participant_id, rmp_serde::to_vec_named(&plan).unwrap())
 }
@@ -539,4 +540,90 @@ async fn check_delegated_recovery(state: &Arc<RwLock<ServerState>>, backend: &Ar
         .unwrap();
     assert!(matches!(replay.result, Some(ResultPayload::Bool(true))));
     assert_eq!(core.version(), version);
+}
+
+// spec: MEDULLA-IDENTITY-R760.9
+/// A clustered plan is judged with the rows of the leader before a participant prepares it, and
+/// each participant names the agent as the owner of the nodes it creates.
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn a_clustered_plan_is_judged_and_its_rows_get_their_owner() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let mut server = medulla_server::seams_install::new_state_for_test(
+        "clustered-plan-test",
+        ServerState::test_isolation("engine-admin"),
+    );
+    server
+        .isolation
+        .try_register_agent(AgentIdentity {
+            agent_id: "member".into(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        })
+        .unwrap();
+    server
+        .registry
+        .create_graph(
+            "clustered",
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            None,
+        )
+        .unwrap();
+    let core = server.registry.get("clustered").unwrap().core.clone();
+    let row = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+    let foreign = row(serde_json::json!({"_owner_id": "other", "_shared_scope": "private"}));
+    core.add_node("theirs".into(), foreign.clone());
+    let plan = |method: Method| {
+        let mut txn = GraphTxnState::new(
+            &core,
+            NewTxnArgs {
+                graph: "clustered".into(),
+                tenant_scope: medulla_types::tenant_identity::tenant_scope_of("tenant-a"),
+                begin_version: core.version(),
+                isolation: medulla_server_api::txn::IsolationLevel::Snapshot,
+                predicate: None,
+                agent: "member".into(),
+                now_ms: 1,
+            },
+        );
+        txn.stage(&core, method, 1);
+        txn
+    };
+    let judge =
+        |txn: &GraphTxnState| super::super::receipts::judge_clustered_plan(&server, "member", txn);
+    let add = |id: &str, value: serde_json::Value| Method::AddNode {
+        node_id: id.into(),
+        properties_msgpack: row(value),
+    };
+    for refused in [
+        Method::RemoveNode {
+            node_id: "theirs".into(),
+        },
+        add("theirs", serde_json::json!({})),
+        add("forged", serde_json::json!({"_owner_id": "other"})),
+    ] {
+        assert!(judge(&plan(refused.clone())).is_err(), "{refused:?}");
+    }
+
+    let mut own = plan(add("own", serde_json::json!({"type": "Note"})));
+    judge(&own).unwrap();
+    assert_eq!(
+        super::super::receipts::row_owner(&server, "member").as_deref(),
+        Some("member")
+    );
+    assert_eq!(
+        super::super::receipts::row_owner(&server, "engine-admin"),
+        None
+    );
+    own_participant_rows(&core, "member", &mut own);
+    let [Method::AddNode {
+        properties_msgpack, ..
+    }] = own.write_set.as_slice()
+    else {
+        panic!("{:?}", own.write_set);
+    };
+    let stamped = medulla_types::msgpack::decode_property_value(properties_msgpack).unwrap();
+    assert_eq!(stamped["_owner_id"], "member");
+    assert_eq!(core.get_node_properties("theirs"), Some(foreign));
 }

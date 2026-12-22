@@ -714,7 +714,228 @@ pub(super) async fn authorize_txn_plan(
             AccessLevel::Write,
         )?;
     }
-    refuse_governance_txn(&s, caller, txn)
+    refuse_txn_rows(&s, caller, txn)
+}
+
+/// Bind the rows of a staged transaction to its verified caller, before the plan is sealed.
+///
+/// A row the caller cannot read is replaced by an id the graph does not hold, so the commit does
+/// and answers exactly what it does for a missing row (MEDULLA-IDENTITY-R760.9). A node the plan
+/// creates is owned by the caller, by the rule of a gateway write (MEDULLA-IDENTITY-R760.6): the
+/// row rules compare the owner with the agent id, never with the hashed principal the batch is
+/// attributed to. A `System` writer sees every row and owns none. A replicated apply holds a plan
+/// the leader has bound.
+pub(super) async fn bind_txn_rows(
+    state: &Arc<RwLock<ServerState>>,
+    caller: Option<&str>,
+    txn: &mut GraphTxnState,
+) -> Result<(), String> {
+    let Some(agent) = caller.filter(|_| !consensus_apply_is_authorized()) else {
+        return Ok(());
+    };
+    let s = state.read().await;
+    // A later change of a row the caller cannot read is no conflict of its own.
+    for id in bind_plan(&s, agent, txn)? {
+        txn.read_set.remove(&id);
+    }
+    Ok(())
+}
+
+/// Bind the rows of `txn` to `agent`; the ids of the rows it names and cannot read.
+fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<Vec<String>, String> {
+    let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+        isolation: &s.isolation,
+        agent,
+        tenant: &txn.tenant_scope,
+    };
+    let writer = match writes_as_system(s, agent) {
+        true => TxnWriter::System(writer),
+        false => TxnWriter::Agent(writer),
+    };
+    let mut replaced = Vec::new();
+    if let Some(entry) = s.registry.get(&txn.graph) {
+        let core = entry.core.as_ref();
+        for methods in [
+            &mut txn.write_set,
+            &mut txn.axioms,
+            &mut txn.constructs,
+            &mut txn.plan_writeback,
+        ] {
+            bind_methods(&writer, core, methods, &mut replaced)?;
+        }
+        let vectors = txn.vectors.iter_mut().map(|(id, _)| id);
+        let blobs = txn.blob_refs.iter_mut().map(|(id, _)| id);
+        for id in vectors.chain(blobs) {
+            *id = readable_id(&writer, core, std::mem::take(id), &mut replaced)?;
+        }
+    }
+    for (graph, methods) in &mut txn.extra_writes {
+        if let Some(entry) = s.registry.get(graph) {
+            bind_methods(&writer, entry.core.as_ref(), methods, &mut replaced)?;
+        }
+    }
+    Ok(replaced)
+}
+
+/// Judge a clustered plan on the request leader, before a participant prepares it. The parent
+/// binds the plan as it was staged, so a row the caller cannot read refuses it here.
+#[cfg(feature = "raft")]
+pub(super) fn judge_clustered_plan(
+    s: &ServerState,
+    agent: &str,
+    txn: &GraphTxnState,
+) -> Result<(), String> {
+    let mut bound = txn.clone();
+    if let Some(id) = bind_plan(s, agent, &mut bound)?.first() {
+        return Err(format!("INVALID_ARGUMENT: node '{id}' does not exist"));
+    }
+    refuse_txn_rows(s, Some(agent), &bound)
+}
+
+/// The agent that owns the nodes `agent` creates: none for a `System` writer.
+#[cfg(feature = "raft")]
+pub(super) fn row_owner(s: &ServerState, agent: &str) -> Option<String> {
+    (!writes_as_system(s, agent)).then(|| agent.to_string())
+}
+
+/// Whether `agent` is the engine itself or the owner of an anonymous local store.
+fn writes_as_system(s: &ServerState, agent: &str) -> bool {
+    medulla_server_mutation::mutation::writer_is_system(
+        &s.isolation,
+        Some(agent),
+        s.local_anonymous,
+    )
+}
+
+/// The verified writer of a staged plan.
+enum TxnWriter<'a> {
+    System(medulla_server_api_knob_config::caller_rows::RowWriter<'a>),
+    Agent(medulla_server_api_knob_config::caller_rows::RowWriter<'a>),
+}
+
+fn bind_methods(
+    writer: &TxnWriter<'_>,
+    core: &medulla_graph_core::graph::GraphCore,
+    methods: &mut [Method],
+    replaced: &mut Vec<String>,
+) -> Result<(), String> {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp;
+    let (rows, owner) = match writer {
+        TxnWriter::System(rows) => (rows, node_stamp::OwnerStamp::Never),
+        TxnWriter::Agent(rows) => (rows, node_stamp::OwnerStamp::Always),
+    };
+    let owner = node_stamp::NodeWriter {
+        principal: Some(rows.agent),
+        tenant: rows.tenant,
+        owner,
+    };
+    for method in methods {
+        match method {
+            Method::AddEdge {
+                source_id,
+                target_id,
+                ..
+            }
+            | Method::RemoveEdge {
+                source_id,
+                target_id,
+                ..
+            } => {
+                for id in [source_id, target_id] {
+                    *id = readable_id(writer, core, std::mem::take(id), replaced)?;
+                }
+            }
+            Method::RemoveNode { node_id } | Method::CompareAndSetNodeFields { node_id, .. } => {
+                *node_id = readable_id(writer, core, std::mem::take(node_id), replaced)?;
+            }
+            _ => {}
+        }
+        stamp_created(core, &owner, rows.agent, method);
+    }
+    Ok(())
+}
+
+/// Stamp the nodes `method` creates; a node another agent owns keeps its owner.
+pub(super) fn stamp_created(
+    core: &medulla_graph_core::graph::GraphCore,
+    owner: &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>,
+    agent: &str,
+    method: &mut Method,
+) {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp;
+    let staged = std::mem::replace(method, Method::Ping);
+    *method = node_stamp::stamp_one_create_aware(staged, owner, &|node_id: &str| {
+        core.get_node_properties(node_id)
+            .is_some_and(|stored| !node_stamp::row_owned_by(&stored, agent))
+    });
+}
+
+/// `id`, or an id the graph does not hold when the writer cannot read the row under `id`.
+fn readable_id(
+    writer: &TxnWriter<'_>,
+    core: &medulla_graph_core::graph::GraphCore,
+    id: String,
+    replaced: &mut Vec<String>,
+) -> Result<String, String> {
+    let TxnWriter::Agent(writer) = writer else {
+        return Ok(id);
+    };
+    // The rule for the ends of an edge is the read rule; a self-edge asks it for one row.
+    let probe = Method::RemoveEdge {
+        source_id: id.clone(),
+        target_id: id.clone(),
+        relationship: None,
+    };
+    match writer.with_readable_ends(core, probe)? {
+        Method::RemoveEdge { source_id, .. } if source_id != id => {
+            replaced.push(id);
+            Ok(source_id)
+        }
+        _ => Ok(id),
+    }
+}
+
+/// `error` with every replaced id as the caller sent it: a replacement only appends NULs.
+pub(super) fn as_sent(error: String) -> String {
+    error.replace('\0', "")
+}
+
+/// Refuse a transaction that writes a governance record, or a row its caller may not write by the
+/// rule of a write outside a transaction (MEDULLA-IDENTITY-R760.4, R760.5).
+pub(super) fn refuse_txn_rows(
+    s: &ServerState,
+    caller: Option<&str>,
+    txn: &GraphTxnState,
+) -> Result<(), String> {
+    refuse_governance_txn(s, caller, txn)?;
+    let Some(agent) = caller.filter(|agent| !writes_as_system(s, agent)) else {
+        return Ok(());
+    };
+    let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+        isolation: &s.isolation,
+        agent,
+        tenant: &txn.tenant_scope,
+    };
+    let own = [
+        &txn.write_set,
+        &txn.axioms,
+        &txn.constructs,
+        &txn.plan_writeback,
+    ];
+    let extra = txn.extra_writes.iter();
+    for (graph, methods) in own
+        .into_iter()
+        .map(|methods| (&txn.graph, methods))
+        .chain(extra)
+    {
+        let Some(entry) = s.registry.get(graph) else {
+            continue;
+        };
+        for method in methods {
+            writer.refuse(entry.core.as_ref(), method)?;
+        }
+    }
+    Ok(())
 }
 
 /// Judge every write a transaction staged (the default graph's write set, its lowered axioms,

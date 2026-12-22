@@ -134,6 +134,19 @@ pub(super) fn refuse_staged_governance_writes(
     )
 }
 
+/// Who owns the nodes a statement creates: its caller, unless that is a System writer
+/// (MEDULLA-IDENTITY-R760.6).
+pub(super) fn staged_owner(
+    ctx: &MutationCtx<'_>,
+) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    if writer_is_system(ctx.isolation, ctx.caller, ctx.anonymous) {
+        OwnerStamp::Never
+    } else {
+        OwnerStamp::WithTenant
+    }
+}
+
 /// Whether the writer is the process itself: a registered System identity, or the one owner
 /// of an explicit anonymous local store (the server-set origin, never a caller-supplied key).
 /// A write with no verified caller is neither, so it is judged as any other writer is.
