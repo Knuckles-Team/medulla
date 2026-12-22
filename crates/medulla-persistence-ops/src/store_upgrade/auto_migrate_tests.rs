@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 
 use super::auto_migrate::{migrate_with, parse_switch, read_journal_states, Step};
 use super::tests::{
-    confirmed as options, data_dir, file_digest as digest, get, identity, leave_unclean,
+    confirmed as options, data_dir, file_digest as digest, get, identity, inspect, leave_unclean,
     old_agent_library, old_graph_shard, statuses,
 };
 use super::*;
@@ -241,6 +241,9 @@ fn a_run_stopped_after_any_step_is_finished_by_the_next_open() {
         seen,
         [
             Step::Recovered,
+            Step::CheckedOne,
+            Step::CheckedOne,
+            Step::Checked,
             Step::Planned,
             Step::Upgraded,
             Step::Journaled,
@@ -350,7 +353,6 @@ fn a_too_new_shard_is_refused_by_name_and_stops_startup_untouched() {
 #[test]
 fn a_too_old_lazy_store_is_refused_by_name_and_left_to_its_own_open() {
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
     let blob = dir.path().join(BLOB_BEFORE_HOLDERS.file_name);
     create_predecessor_owner_file(&blob, identity("test:blob"), &BLOB_BEFORE_HOLDERS).unwrap();
     let before = digest(&blob);
@@ -367,7 +369,21 @@ fn a_too_old_lazy_store_is_refused_by_name_and_left_to_its_own_open() {
         .to_string()
         .contains("move blob.redb aside"));
     assert_eq!(digest(&blob), before);
-    // The supported stores beside it are still migrated.
+
+    // Beside stores that wait for an upgrade it stops the start, and none of them is changed.
+    let (shard, library) = previous_patch_store(dir.path());
+    let waiting = (digest(&shard), digest(&library));
+    let migration = migrate_on_open(dir.path(), &held).unwrap();
+    assert_eq!(
+        migration.startup_refusal().unwrap().code(),
+        "STORE_FORMAT_TOO_OLD"
+    );
+    assert!(migration.stores.is_empty());
+    assert_eq!(waiting, (digest(&shard), digest(&library)));
+
+    // With the file moved aside, the next start upgrades them.
+    std::fs::remove_file(&blob).unwrap();
+    let migration = migrate_on_open(dir.path(), &held).unwrap();
     assert_eq!(migration.stores.len(), 2);
     assert_rows_kept(&shard, &library);
 }

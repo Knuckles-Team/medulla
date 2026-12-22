@@ -5,7 +5,9 @@
 //! The machine shape keeps one state, with the lease, the cancel request and the backoff time as
 //! part of it, in table `analytics_job_records`. A value shape is invisible to the owner layout
 //! digest, so the cutover renames the table: this upgrade converts every record in the same
-//! commit that replaces the manifest, and a record it cannot map refuses the whole upgrade.
+//! commit that replaces the manifest, and a record it cannot map refuses the whole upgrade. The
+//! inspection runs the same conversion over its scratch copy (`check_job_rows`), so that refusal
+//! comes before anything is written.
 //!
 //! Caller chain: engine open, or the operator `apply` command → `migrate_on_open` →
 //! `upgrade_jobs` → `convert_job_rows` → `convert_job_record`.
@@ -14,10 +16,11 @@ use super::agent_library_upgrade::{
     inspect_layout_upgrade, JobsSource, UpgradeTarget, ValidatedOwnerLayoutUpgrade,
 };
 use super::identity::PhysicalStoreIdentity;
+use super::offline_upgrade::problems::Problems;
 use super::registry::{ANALYTICS_JOBS_BEFORE_JOB_MACHINE, ANALYTICS_JOB_RECORDS};
 use super::sql_checkpoint_upgrade::SqlSourceCheckpointInspectionOptions;
 use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
-use redb::{ReadableTable, WriteTransaction};
+use redb::{ReadTransaction, ReadableTable, WriteTransaction};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -50,22 +53,15 @@ fn unmappable(job_id: &str) -> String {
 /// `JOBS_RECORD_UNMAPPABLE: <job id>` and the caller's transaction is not committed, so the file
 /// stays in its previous layout.
 pub fn convert_job_rows(write: &WriteTransaction) -> Result<(), String> {
-    let converted: Vec<(String, Vec<u8>)> = {
+    let mut converted = Vec::new();
+    {
         let old = write
             .open_table(ANALYTICS_JOBS_BEFORE_JOB_MACHINE)
             .map_err(|error| error.to_string())?;
-        let mut converted = Vec::new();
-        for row in old.iter().map_err(|error| error.to_string())? {
-            let (key, value) = row.map_err(|error| error.to_string())?;
-            let job_id = key.value().to_string();
-            let decoded =
-                rmp_serde::from_slice::<Value>(value.value()).map_err(|_| unmappable(&job_id))?;
-            let record = convert_job_record(&decoded)?;
-            let bytes = rmp_serde::to_vec_named(&record).map_err(|_| unmappable(&job_id))?;
-            converted.push((job_id, bytes));
-        }
-        converted
-    };
+        each_converted(&old, |job_id, bytes| {
+            converted.push((job_id.to_string(), bytes));
+        })?;
+    }
     {
         let mut records = write
             .open_table(ANALYTICS_JOB_RECORDS)
@@ -80,6 +76,35 @@ pub fn convert_job_rows(write: &WriteTransaction) -> Result<(), String> {
         .delete_table(ANALYTICS_JOBS_BEFORE_JOB_MACHINE)
         .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+/// The refusal [`convert_job_rows`] would give, read from the scratch copy of an inspection.
+pub fn check_job_rows(read: &ReadTransaction) -> Result<(), String> {
+    let old = read
+        .open_table(ANALYTICS_JOBS_BEFORE_JOB_MACHINE)
+        .map_err(|error| error.to_string())?;
+    each_converted(&old, |_, _| {})
+}
+
+/// Convert every record of the retired table; the error names every record that maps to nothing.
+fn each_converted(
+    old: &impl ReadableTable<&'static str, &'static [u8]>,
+    mut converted: impl FnMut(&str, Vec<u8>),
+) -> Result<(), String> {
+    let mut problems = Problems::default();
+    for row in old.iter().map_err(|error| error.to_string())? {
+        let (key, value) = row.map_err(|error| error.to_string())?;
+        let job_id = key.value();
+        let record = rmp_serde::from_slice::<Value>(value.value())
+            .map_err(|_| unmappable(job_id))
+            .and_then(|old| convert_job_record(&old))
+            .and_then(|new| rmp_serde::to_vec_named(&new).map_err(|_| unmappable(job_id)));
+        match record {
+            Ok(bytes) => converted(job_id, bytes),
+            Err(problem) => problems.add(problem),
+        }
+    }
+    problems.into_result()
 }
 
 /// Convert one stored record of the old shape to the machine shape.

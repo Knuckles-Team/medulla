@@ -926,10 +926,11 @@ async fn spawn_obs_listener(
                     .await;
                 });
             }
-            Err(e) => tracing::error!(
-                "--obs-addr {}: failed to open ingest state: {}",
-                obs_addr,
-                e
+            Err(error) => tracing::error!(
+                %error,
+                "the observability service on {obs_addr} is NOT running: its stores in obs/ of \
+                 the data directory did not open. Stop the engine and run \
+                 `medulla-server store-upgrade inspect <data-dir>`"
             ),
         }
     }
@@ -1604,7 +1605,12 @@ async fn spawn_s3_listener(
             if let Err(e) =
                 medulla_wire_msg::s3::serve_with_blob_store(&addr, s3_state, selected_blob).await
             {
-                tracing::error!("s3-api server error: {}", e);
+                tracing::error!(
+                    error = %e,
+                    "the S3 service on {addr} is NOT running. If a store in s3-index/ or \
+                     s3-blob/ of the data directory did not open, stop the engine and run \
+                     `medulla-server store-upgrade inspect <data-dir>`"
+                );
             }
         });
     }

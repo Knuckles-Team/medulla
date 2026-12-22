@@ -44,7 +44,7 @@ one main build now. Only `raft`/`compute-dist` (the `cluster` layer) and `gpu-cu
 | `GRAPH_SERVICE_TLS_CERT` / `GRAPH_SERVICE_TLS_KEY` | PEM server identity for native TCP TLS. Both are required together. | (none) |
 | `GRAPH_SERVICE_TLS_CLIENT_CA` | Optional client CA bundle; setting it requires mTLS. | (none) |
 | `GRAPH_SERVICE_AUTH_SECRET` | Non-empty HMAC secret for `eg2.` plus protocol-specific credential derivation. **Required.** | (none) |
-| `MEDULLA_ENCRYPTION_KEY` | Encryption-at-rest key material for redb value blobs (feature `security`). Keep it in the deployment secret/KMS boundary; it is never persisted or logged. | (none) |
+| `MEDULLA_ENCRYPTION_KEY` | Encryption-at-rest key material for redb value blobs (feature `security`). Keep it in the deployment secret/KMS boundary; it is never persisted or logged. Required before the first start if the server stores [media records](../architecture/modality_serving.md#live-graph-service). | (none) |
 | `MEDULLA_ENCRYPTION_KEY_ID` | Stable, non-secret KMS object identifier pinned into each encrypted shard and backup manifest. Existing single-secret deployments default to `legacy`; changing it is an explicit offline rotation boundary. | `legacy` |
 | `MEDULLA_ENCRYPTION_KEY_VERSION` | Stable, non-secret key version pinned beside the encryption canary. Existing single-secret deployments default to `1`; changing it is an explicit offline rotation boundary. | `1` |
 | `MEDULLA_ENCRYPTION_REQUIRED` | Missing-key posture: `off` / `warn` / `on`. Unset/unrecognized ⇒ `warn`; `on` refuses startup before writer/listener admission. | `warn` |
@@ -148,7 +148,11 @@ medulla-server migrate-shards --persist-dir "${GRAPH_SERVICE_PERSIST_DIR:?}" --s
 
 The engine migrates a store that an earlier build wrote, when a registered upgrade
 applies to it. The migration runs when the engine opens the data directory. The engine
-takes its exclusive lock first. Then it writes a journal under
+takes its exclusive lock first. It then checks every store, on a private scratch copy, for
+everything that can refuse an upgrade. If one store has a problem, the start stops with
+`STORE_UPGRADE_REFUSED` or the code of the problem, names every problem of every store, and
+upgrades no store. The release that wrote the directory still opens it. Without a problem the
+engine writes a journal under
 `<data-dir>/.store-upgrade-staging`. It runs each upgrade as one atomic commit. The
 engine logs every step as `store migration: ...`. It counts every step in
 `medulla_store_migration_steps_total{step,outcome}`. An interrupted migration
@@ -158,8 +162,51 @@ resumes at the next start. The engine never writes a store that is too old to mi
 first recovers a store that was not closed cleanly, so the same start also migrates it. A
 file that can not be recovered stops startup with `STORE_RECOVERY_FAILED` and its path. The
 engine leaves that file as it is. Each upgrade
-inspects a scratch copy of its store. That copy needs free space of about the store's
-size under the data directory. The data directory must not be under `/tmp`. Set
+inspects a scratch copy of its store. The check asks for the free space of the whole run
+before the first copy: the largest store plus a quarter and 64 MiB for its copy, and a quarter
+plus 1 MiB of every store that waits. The log names each store when its check or upgrade
+starts, repeats a line every 10 seconds, and gives the time at the end. The server
+listens only after the upgrade. A start that is killed before is safe: every store is upgraded
+in one commit, and the next start goes on with the stores that are left.
+
+Upgrade a large store as its own step, without a startup limit, so that nothing stops it:
+
+1. Take an online backup while the earlier release runs. If it refuses, that
+   release can not open its store again after a stop. Then only the new release opens it, and
+   the copy of step 4 is a way back only together with the new release.
+2. Let running calls and jobs finish, and stop the clients. A call that the earlier release
+   applied can not be repeated on the new one: the answer is `IDEMPOTENCY_CONFLICT`, and nothing
+   is applied twice.
+   A job that is not finished ends as `Failed` with the reason `JOB_AUTHORITY_REVOKED` on the
+   new release and must be submitted again. The reason means here that the job carries no record
+   of who may run it, not that somebody lost a right. The log gives the number of such jobs.
+3. Stop the earlier release and wait until it has ended by itself. It closes the stores after
+   the stop signal, so give the stop enough time, for example a long termination grace period.
+   After a clean stop the log ends with `Shutdown complete`, and beside every store file lies a
+   file with the ending `.clean`. After a stop that was cut off, the marker of a store is
+   missing; the next start then reads the whole store once, which takes minutes for a large
+   one. Start and stop the earlier release again before you go on.
+   `store-upgrade inspect` on the stopped original says for each store what the next start does:
+   `closed cleanly, a start without an upgrade is short`, `complete, but the next start reads the
+   whole store`, or `not closed cleanly`. A copy never has a valid marker.
+4. Copy the data directory byte for byte to another disk. This copy is the way back. A store file
+   knows the file that it was written to, so the earlier release does not open the copy itself,
+   nor a file that replaced the original. To go back, stop the new release, delete the `.clean`
+   files, and write the copy into the files that are there:
+   `cp -a <copy>/. <data-dir>`. `cp` keeps an existing file and writes its content; `mv`, `tar` and
+   `rsync` without `--inplace` put a new file in its place.
+5. Run `store-upgrade rebind` and then `store-upgrade inspect` of the new release on a further
+   copy, with `--copied-from` naming the original directory. Both name every store file, also those in subdirectories; compare the names with the
+   directory. Go on only with `result: ready`.
+6. Run `store-upgrade apply --confirm` of the new release on the original data directory, and
+   `store-upgrade inspect` again.
+7. Start the new release. It finds nothing to upgrade. While a graph is loading, a read of it
+   answers `PARTIAL_MATERIALIZATION` with `retryable: true`; repeat it.
+   Compare the services that listen with those of the earlier release. A service that can not
+   open its store does not stop the server; the log then has an error `... is NOT running`.
+
+If you let the first start do the upgrade instead, give the startup limit of the deployment
+enough time for it. The data directory must not be under `/tmp`. Set
 `MEDULLA_STORE_UPGRADE_STAGING_DIR` to name another private local directory.
 
 Set `MEDULLA_STORE_AUTO_MIGRATE=false` to run the upgrade by hand instead. The
@@ -173,13 +220,33 @@ medulla-server store-upgrade inspect "${GRAPH_SERVICE_PERSIST_DIR:?}"
 medulla-server store-upgrade apply "${GRAPH_SERVICE_PERSIST_DIR:?}" --confirm
 ```
 
-`inspect` writes nothing and exits `0` (nothing to do), `10` (upgrade available),
-`20` (a store this build neither opens nor upgrades) or `30` (a store can not be
-read, as after an unclean shutdown). `apply` is safe to run on every deployment: with
+`inspect` runs the same check and changes no store. Run it before the first start of a new
+release, on the stopped data directory or on a copy of it (run `store-upgrade rebind` on a
+copy first). It ends with one result. `result: ready` has exit status `0`. `result: ready, but
+no way back` has `3`: the upgrade works, but the release that wrote the directory can not open
+it again, also not from a copy, because a stored answer is over the limits of 3.3.5 and earlier.
+`result: refused` has `1` and lists every problem. It also refuses a set
+`MEDULLA_RAFT_NODE_ID`, because this version runs as one server; run the command with the
+environment of the server, or that answer is not valid. A store that was not closed cleanly and has no
+upgrade waiting is refused, because the check recovers nothing: start and stop the earlier
+release first. A file that you move aside lets the other stores be upgraded; its data is
+missing until you restore the file. `apply` upgrades no
+store while one has a problem. It is safe to run on every deployment: with
 nothing to upgrade it changes no store and exits `0`. The upgrades and the full
 procedure are printed by
 `cargo run -p medulla-storage --example gen_owner_store_formats`, rendered from the
 layout lineage registry in `crates/medulla-storage/src/owner/lineage.rs`.
+
+A graph whose name begins with `tenant__` but does not end in `__default` or
+`____commons__`, such as `tenant__local`, records no owning tenant. The upgrade names it.
+Its stored grants still decide who reads it. An administrator gives a role access to it with
+one call of the Python client:
+
+```python
+client.rbac.add_grant("<role>", {"Graph": "tenant__local"}, "Read")
+```
+
+Use `"Write"` for write access. A row in the graph keeps its own owner and visibility.
 
 Restore validates all aggregate counts against the copied stores. Coordinator
 receipt/idempotency/child links must remain internally bound, and private prepared

@@ -42,6 +42,8 @@ pub enum EffectRefusal {
     RevisionConflict { current: u64 },
     /// The receipt names a different job, request or principal.
     ReceiptMismatch,
+    /// The id of a new receipt is no digest.
+    ReceiptIdInvalid,
     /// A different receipt is already stored for this job.
     ReceiptConflict,
 }
@@ -143,6 +145,9 @@ pub fn apply_record_effect_receipt(
             Err(EffectRefusal::ReceiptConflict)
         };
     }
+    if !receipt.receipt_ref.is_digest() {
+        return Err(EffectRefusal::ReceiptIdInvalid);
+    }
     check_revision(props, expected_revision)?;
     props.insert(
         WORK_ITEM_EFFECT_PHASE.into(),
@@ -166,6 +171,10 @@ impl EffectRefusal {
             ),
             Self::ReceiptMismatch => format!(
                 "{}: receipt does not match the work item",
+                ServerErrorCode::EffectReceiptMismatch
+            ),
+            Self::ReceiptIdInvalid => format!(
+                "{}: a receipt id is sha256: plus 64 lowercase hex characters",
                 ServerErrorCode::EffectReceiptMismatch
             ),
             Self::ReceiptConflict => format!(
@@ -524,6 +533,35 @@ mod tests {
         let mut plain = claimed();
         assert!(claim_reclaim_expired_lease(&mut plain, "job", "running", 200.0).expect("ok"));
         assert_eq!(property_string(&plain, "status"), "dead_letter");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R820.1
+    #[test]
+    fn a_receipt_with_a_text_id_is_replayed_but_never_written() {
+        let mut props = claimed();
+        apply_mark_effect_started(&mut props, &fence(4), 50.0).expect("marks");
+        let before = props.clone();
+        // The bytes an earlier release stored.
+        let stored = rmp_serde::to_vec_named(&serde_json::json!({
+            "job_id": "job", "request_ref": "sha256:r", "principal_ref": "p",
+            "outcome": "applied", "receipt_ref": "provider message 17", "committed_at": 7
+        }))
+        .unwrap();
+        let old: EffectReceipt = decode_durable(&stored).expect("an old receipt is read");
+        let mut write = |stored: Option<&EffectReceipt>| {
+            apply_record_effect_receipt(
+                &mut props,
+                "job",
+                ("sha256:r", "p"),
+                old.clone(),
+                stored,
+                5,
+                60.0,
+            )
+        };
+        assert_eq!(write(Some(&old)), Ok(ReceiptWrite::Replay(old.clone())));
+        assert_eq!(write(None), Err(EffectRefusal::ReceiptIdInvalid));
+        assert_eq!(props, before, "neither writes anything");
     }
 
     #[test]

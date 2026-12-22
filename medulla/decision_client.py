@@ -641,11 +641,9 @@ def process_plan_request(
 
 
 def _json_value(value: Any) -> Any:
-    """A ``serde_json::Value`` as the engine encodes it: object keys in the
-    order the caller sent them (the workspace builds ``serde_json`` with
-    ``preserve_order``, so a map keeps its insertion order, not a sorted one)."""
+    """A ``serde_json::Value`` as the engine encodes it: object keys sorted."""
     if isinstance(value, Mapping):
-        return {key: _json_value(item) for key, item in value.items()}
+        return {key: _json_value(value[key]) for key in sorted(value)}
     if isinstance(value, list):
         return [_json_value(item) for item in value]
     return value

@@ -163,7 +163,9 @@ fn inspect_preview_read(
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let result = inspect_predecessor(&read, incarnation, physical, integrity);
     drop(read);
-    result
+    let (manifest, evidence) = result?;
+    rehearse_checkpoint_layout(database, &manifest)?;
+    Ok((manifest, evidence))
 }
 
 struct SqlPreviewScratch {

@@ -1123,6 +1123,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     ("MemoryExport", &["ACCESS_DENIED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R798.
+    ("ServedModality", &["MODALITY_DATA_KEY_REQUIRED"]),
     // MEDULLA-DURABLE-KERNEL-R085.5.
     (
         "ReadMemorySnapshot",

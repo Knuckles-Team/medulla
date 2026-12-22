@@ -54,6 +54,34 @@ fn the_canonical_body_is_the_named_messagepack_encoding() {
     }
 }
 
+/// A client and the server each write the signed body again. A JSON object is held with its
+/// keys sorted, so the body, and with it the signature, does not depend on the order in which
+/// the caller wrote the keys, at any depth.
+#[test]
+fn the_signed_body_holds_json_objects_sorted() {
+    let body = |text: &str| {
+        let value: serde_json::Value = serde_json::from_str(text).expect("the object parses");
+        Method::StoredQueryCall {
+            name: "q".to_string(),
+            version: None,
+            args: [("p".to_string(), value)].into_iter().collect(),
+        }
+        .canonical_body_bytes()
+    };
+    let written = body(r#"{"operation":"y","decided_by":{"b":1,"a":[{"d":2,"c":3}]}}"#);
+    assert_eq!(
+        written,
+        body(r#"{"decided_by":{"a":[{"c":3,"d":2}],"b":1},"operation":"y"}"#)
+    );
+    let first = |key: &str| {
+        written
+            .windows(key.len())
+            .position(|window| window == key.as_bytes())
+            .expect("the key is in the body")
+    };
+    assert!(first("decided_by") < first("operation"));
+}
+
 /// The tag name is the `"method"` field serde writes, for a unit, a struct and a
 /// boxed-request variant alike.
 #[test]

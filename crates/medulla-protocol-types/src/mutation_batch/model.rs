@@ -1,4 +1,5 @@
 mod batch;
+mod canonical_msgpack;
 mod envelope;
 mod mutation_batch_machine;
 mod node_transaction_time;

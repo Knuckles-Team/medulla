@@ -66,8 +66,7 @@ impl FragmentCacheScope {
         if now_ms() > source.valid_through_ms {
             return None;
         }
-        // Struct-field order and the caller's key order are preserved. A different
-        // key order may change remote row order, so it is a distinct request.
+        // The key covers the request as it is sent to the remote source.
         let request = rmp_serde::to_vec_named(request).ok()?;
         let mut digest = Sha256::new();
         for part in [

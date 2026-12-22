@@ -1068,10 +1068,11 @@ Fresh native exports and final-head parity remain required before merge.
 
 **Migration at open.** The entry point is `main.rs`, which calls `server_startup::acquire_persist_lock`.
 That function takes the exclusive lock and then calls `migrate_stores_on_open` (`crates/medulla-server/src/server_startup.rs:155`).
-`store_upgrade::migrate_on_open` reuses `discover`, `classify_owner_store_format`, `Staging` and `apply_store` of R070.
+`store_upgrade::migrate_on_open` reuses `discover`, `check_stores`, `Staging` and `apply_upgrade` of R070.
+The check of a store returns the admitted upgrade, so the run applies exactly what it checked.
 It adds no second upgrade path. `open_persistence` keeps the R070 refusal; it fires only with the switch off.
 The journal is evidence and a resume signal. The store manifests stay the authority on format.
-A store left by an unclean shutdown is not inspected at open. Its ordinary open recovers it first.
+A store left by an unclean shutdown is recovered at open first, as its ordinary open does, and then checked.
 
 **Copied-store restore.** `StoreIncarnation::derive` binds a store root to its files' device and inode.
 That binding stops a copied file from replacing a live store unnoticed. R862 keeps it for the ordinary open.

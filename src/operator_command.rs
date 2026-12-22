@@ -60,17 +60,25 @@ pub(super) enum IdentityModeVerb {
 
 #[derive(clap::Subcommand, Debug)]
 pub(super) enum StoreUpgradeVerb {
-    /// List every store, its format, and whether a registered upgrade applies.
-    /// Read-only. Exit status: 0 nothing to do, 10 upgrade available, 20 a
-    /// store is in a format this build neither opens nor upgrades, 30 a store
-    /// could not be read, 1 refused.
+    /// Check every store as the upgrade does before its first write, and list
+    /// all problems. Changes no store. The engine must be stopped; a copied data
+    /// directory needs `rebind` first. The last line but one is
+    /// the result. Exit status: 0 ready, 3 ready but the release that wrote the
+    /// directory can not open it again, 1 refused.
     Inspect {
         /// The engine's persistence directory.
         #[arg(env = "GRAPH_SERVICE_PERSIST_DIR", value_name = "DATA_DIR")]
         data_dir: PathBuf,
+        /// Private local directory for the scratch copy; see `apply`.
+        #[arg(long, value_name = "DIRECTORY")]
+        staging_dir: Option<PathBuf>,
+        /// Disk budget of one store's scratch copy; see `apply`.
+        #[arg(long, value_name = "BYTES")]
+        max_store_bytes: Option<u64>,
     },
     /// Run every applicable registered upgrade in place. The engine must be
-    /// stopped. Exit status: 0 done or nothing to do, 20 a store remains that
+    /// stopped. Every store is checked first; while one has a problem, no store
+    /// is changed. Exit status: 0 done or nothing to do, 20 a store remains that
     /// this build neither opens nor upgrades, 30 a store could not be read and
     /// no upgrade admitted it, 1 refused or an upgrade failed.
     Apply {
@@ -157,7 +165,22 @@ impl OperatorCommand {
             return store_upgrade::EXIT_NOTHING_TO_DO;
         }
         let report = match verb {
-            StoreUpgradeVerb::Inspect { data_dir } => store_upgrade::inspect(&data_dir),
+            StoreUpgradeVerb::Inspect {
+                data_dir,
+                staging_dir,
+                max_store_bytes,
+            } => store_upgrade::inspect(
+                &data_dir,
+                &ApplyOptions {
+                    staging_dir,
+                    max_store_bytes,
+                    progress: Some(|line| eprintln!("{line}")),
+                    refused_settings: refused_settings(
+                        std::env::var("MEDULLA_RAFT_NODE_ID").ok().as_deref(),
+                    ),
+                    ..ApplyOptions::default()
+                },
+            ),
             StoreUpgradeVerb::Apply {
                 data_dir,
                 confirm,
@@ -169,6 +192,8 @@ impl OperatorCommand {
                     confirm,
                     staging_dir,
                     max_store_bytes,
+                    progress: Some(|line| eprintln!("{line}")),
+                    ..ApplyOptions::default()
                 },
             ),
             #[cfg(feature = "graph-copy")]
@@ -206,6 +231,20 @@ impl OperatorCommand {
         }
         report.exit_code
     }
+}
+
+/// The settings of this environment with which the server refuses to start
+/// (MEDULLA-DURABLE-KERNEL-R070): this version runs as one server.
+fn refused_settings(raft_node_id: Option<&str>) -> Vec<String> {
+    raft_node_id
+        .filter(|value| !value.trim().is_empty())
+        .map(|_| {
+            "MEDULLA_RAFT_NODE_ID is set: this version runs as one server and cannot join a \
+             replicated deployment; remove the MEDULLA_RAFT_* settings"
+                .to_string()
+        })
+        .into_iter()
+        .collect()
 }
 
 /// Run `identity-mode set`: read the password from stdin, convert, print the report.
@@ -312,6 +351,21 @@ mod tests {
             },
         };
         assert_eq!(command.run(), store_upgrade::EXIT_FAILED);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R070
+    #[test]
+    fn a_replicated_deployment_is_a_problem_of_the_check() {
+        assert!(refused_settings(None).is_empty());
+        assert!(refused_settings(Some(" ")).is_empty());
+        let data_dir = tempfile::tempdir().unwrap();
+        let options = ApplyOptions {
+            refused_settings: refused_settings(Some("1")),
+            ..ApplyOptions::default()
+        };
+        let report = store_upgrade::inspect(data_dir.path(), &options);
+        assert_eq!(report.exit_code, store_upgrade::EXIT_FAILED);
+        assert!(report.render().contains("MEDULLA_RAFT_NODE_ID is set"));
     }
 
     // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.3

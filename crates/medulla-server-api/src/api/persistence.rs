@@ -95,6 +95,13 @@ pub trait PersistenceBackend: Send + Sync {
         false
     }
 
+    /// Whether a value that was sealed before it reached this backend can be read again after
+    /// a restart. A store without a data key holds its rows in plain text and refuses to read
+    /// a sealed one. The default is fail-closed for test and memory backends.
+    fn reopens_sealed_values(&self) -> bool {
+        false
+    }
+
     /// Whether this backend owns the native capacity-cell/lease authority.
     /// Test and memory backends remain fail-closed until they implement the
     /// same atomic lease tables.

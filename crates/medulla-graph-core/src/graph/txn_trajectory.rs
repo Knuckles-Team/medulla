@@ -42,8 +42,8 @@ impl<'a> GraphTxn<'a> {
         props: &serde_json::Map<String, serde_json::Value>,
     ) -> String {
         // SHA-256 over the sequence and the canonical JSON of the props: `DefaultHasher` is not
-        // stable across Rust versions (the id is persisted), and a props map keeps insertion
-        // order under `preserve_order`, so the canonical form sorts it.
+        // stable across Rust versions (the id is persisted), and the canonical form sorts
+        // the props map whatever the build of `serde_json` does.
         let canonical = medulla_types_contract::contract::canonical_json(
             &serde_json::Value::Object(props.clone()),
         );

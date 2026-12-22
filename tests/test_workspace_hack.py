@@ -309,7 +309,9 @@ def test_the_method_codec_builds_for_wasm32() -> None:
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
+def _features(
+    *cargo_tree_args: str, edges: str = "normal,build"
+) -> dict[str, frozenset[str]]:
     """Enabled features of every third-party dependency in one `cargo tree` closure.
 
     Keyed `name vX`. Dev-dependency edges are left out (the workspace-hack crate
@@ -325,7 +327,7 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
     is what the build activates, so that is what the proof compares.
     """
     out = _tool(
-        "cargo", "tree", "--locked", "-e", "normal,build", "--prefix", "none",
+        "cargo", "tree", "--locked", "-e", edges, "--prefix", "none",
         "--format", "{p}|{f}", *cargo_tree_args,
         cwd=ROOT,
     ).stdout  # fmt: skip
@@ -347,9 +349,16 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
 @pytest.mark.spec("MEDULLA-CONTRACT-R069.3")
 def test_single_crate_build_uses_the_workspace_feature_set() -> None:
     _need_hakari()
-    low = _features("-p", "medulla-types")
-    high = _features("-p", "medulla-h-graph")
-    workspace = _features("--workspace")
+    closures = [("-p", "medulla-types"), ("-p", "medulla-h-graph"), ("--workspace",)]
+    low, high, workspace = (_features(*closure) for closure in closures)
+    # The build script of tree-sitter has its own `serde_json` with `preserve_order`,
+    # which is never unified (`.config/hakari.toml`), so this one crate is compared on
+    # the normal edges, the ones that end up in a shipped binary.
+    normal = [_features(*closure, edges="normal") for closure in closures]
+    for found, linked in zip((low, high, workspace), normal, strict=True):
+        name = next(key for key in linked if key.startswith("serde_json "))
+        assert "preserve_order" not in linked[name]
+        found[name] = linked[name]
     shared = sorted(
         dep for dep in low.keys() & high.keys() if dep not in {f"{HACK} v0.1.0"}
     )

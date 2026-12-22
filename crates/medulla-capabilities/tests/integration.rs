@@ -1,6 +1,9 @@
 //! The one integration-test binary of this package: every former test target is a module,
 //! so rustc and the linker run once instead of once per file (MEDULLA-CONTRACT-R074).
 
+#[cfg(all(feature = "contract-schema", feature = "canonical-ledger"))]
+#[path = "canonical_form.rs"]
+mod canonical_form;
 #[path = "consistency.rs"]
 mod consistency;
 #[path = "contract_registry.rs"]

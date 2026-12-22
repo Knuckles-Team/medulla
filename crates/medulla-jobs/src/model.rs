@@ -502,9 +502,8 @@ pub fn compute_result_ref(snapshot: &InputSnapshotHandle, algo: &AlgoVersion) ->
 pub fn digest_params(params: &serde_json::Value) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"eg-jobs.params_digest.v1\0");
-    // The workspace builds `serde_json` with `preserve_order`, so `to_string` would keep the
-    // order the caller wrote its keys in and two equal parameter sets would digest apart.
-    // The canonical form sorts keys at every depth.
+    // The canonical form sorts keys at every depth, so two equal parameter sets digest
+    // alike whatever order the caller wrote and whatever map the build of `serde_json` uses.
     hasher.update(medulla_types_contract::contract::canonical_json(params).as_bytes());
     let digest = hasher.finalize();
     hex::encode(&digest[..16])

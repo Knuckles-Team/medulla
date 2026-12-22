@@ -205,21 +205,26 @@ impl EffectPhase {
 /// The identity of one effect receipt: `sha256:` plus 64 lowercase hex characters of the
 /// SHA-256 of the canonical receipt (MEDULLA-DURABLE-KERNEL-R820.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[serde(from = "String", into = "String")]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct ReceiptId(String);
 
 impl ReceiptId {
     /// The id of `text`, refused unless it has the `sha256:` form.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let valid = text.strip_prefix("sha256:").is_some_and(|hex| {
-            hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        });
-        if valid {
-            Ok(Self(text.to_string()))
+        let id = Self(text.to_string());
+        if id.is_digest() {
+            Ok(id)
         } else {
             Err("a receipt id is sha256: plus 64 lowercase hex characters".to_string())
         }
+    }
+
+    /// Whether the id has the `sha256:` form every new receipt needs.
+    pub fn is_digest(&self) -> bool {
+        self.0.strip_prefix("sha256:").is_some_and(|hex| {
+            hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
     }
 
     /// The id as text.
@@ -228,11 +233,11 @@ impl ReceiptId {
     }
 }
 
-impl TryFrom<String> for ReceiptId {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        Self::parse(&text)
+/// A recorded id is taken as it is: earlier releases stored the text the worker gave. A new
+/// receipt needs [`ReceiptId::is_digest`], which the write checks.
+impl From<String> for ReceiptId {
+    fn from(text: String) -> Self {
+        Self(text)
     }
 }
 

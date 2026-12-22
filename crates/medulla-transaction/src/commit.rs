@@ -168,7 +168,8 @@ fn begin_operation_with_identity<D: OwnerDomain>(
         )),
         ReplayResolution::Conflict { recorded, proposed } => Err(format!(
             "IDEMPOTENCY_CONFLICT: key '{}' was already used by a different operation \
-             (recorded {recorded}, proposed {proposed})",
+             (recorded {recorded}, proposed {proposed}); the recorded one was applied and this \
+             one was not. A call that an earlier version applied reads as different too",
             operation.idempotency_key.as_str()
         )),
         ReplayResolution::ReplayedResult(recorded) => replay_recorded(write, batch, &recorded),
