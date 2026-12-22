@@ -93,6 +93,11 @@ macro_rules! __eg_method_chunk_7 {
         /// TriG document, under the same rule as `nquads`.
         #[serde(default)]
         trig: String,
+        /// Replace: in the same commit, remove the held values of every `(subject, predicate)`
+        /// pair the body names, then add the body's values (MEDULLA-FEDERATED-QUERY-R752.5).
+        /// Without it an addition never removes a value. Left out of the wire form when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replace_named: bool,
     },
 
     /// Serialize the request's graph back OUT to RDF as N-Triples (CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql).

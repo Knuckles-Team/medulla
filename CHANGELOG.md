@@ -22,6 +22,16 @@ the source and the setting, and `Health` counts such sources as `refused_sources
 
 ---
 
+## Changed (3.3.6): `AddTriples` adds a value and no longer replaces one
+
+Before 3.3.6 a second value of a predicate replaced the first without a word. Now the
+node holds both. A client that replaces a value must say so: `add_triples(...,
+replace_named=True)` removes, in the same commit, the held values of each
+`(subject, predicate)` pair the body names, and then adds the values of the body. Put all
+values of a pair into one body. A client of an earlier release that loaded a value to
+replace one now collects old versions, digests and owners; upgrade it together with the
+server. A server older than 3.3.6 refuses the flag.
+
 ## Changed (3.3.6): a Cypher `CREATE` no longer replaces a stored node
 
 A `CREATE` that names the `id` of a node the graph holds replaced that node, with its

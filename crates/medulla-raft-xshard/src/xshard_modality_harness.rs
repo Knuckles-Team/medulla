@@ -166,6 +166,7 @@ fn fenced_modality_txn(
             ntriples: String::new(),
             nquads: String::new(),
             trig: String::new(),
+            replace_named: false,
         }],
         placement_epoch: 0,
         fencing_token: None,

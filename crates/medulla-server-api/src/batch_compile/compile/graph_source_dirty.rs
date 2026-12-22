@@ -324,6 +324,7 @@ mod tests {
                 ntriples: String::new(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             }])
         };
         let bookmark = load(

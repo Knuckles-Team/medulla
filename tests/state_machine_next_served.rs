@@ -62,6 +62,7 @@ async fn served() -> test_support::SharedState {
             ntriples: String::new(),
             nquads: String::new(),
             trig: String::new(),
+            replace_named: false,
         },
     )
     .await;

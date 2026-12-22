@@ -13,6 +13,13 @@ use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowIdentity, WorkflowRegistrationEntry,
 };
 
+/// The predicates of emitted triples whose subject is another record's node: a glossary term
+/// or an upstream asset that links to the emitted one.
+pub const LINKS_FROM_OTHERS: [&str; 2] = [
+    "https://knuckles-team.github.io/ontology/core#definesAsset",
+    "https://knuckles-team.github.io/ontology/catalog#lineageTo",
+];
+
 /// Catalog vocabulary namespace.
 pub const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
 /// Core vocabulary namespace.

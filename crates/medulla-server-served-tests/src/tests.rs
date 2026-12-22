@@ -5457,6 +5457,7 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
                 ntriples: String::new(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             },
         ),
     )
@@ -5524,6 +5525,7 @@ ex:carol a ex:Person ; ex:name "Carol" ; ex:age "40"^^xsd:integer ; ex:knows ex:
                     ntriples: String::new(),
                     nquads: String::new(),
                     trig: String::new(),
+                    replace_named: false,
                 },
             ),
         )
@@ -5603,6 +5605,7 @@ ex:myHeart a ex:HumanHeart .
                     ntriples: String::new(),
                     nquads: String::new(),
                     trig: String::new(),
+                    replace_named: false,
                 },
             ),
         )
@@ -5794,6 +5797,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
                     ntriples: String::new(),
                     nquads: String::new(),
                     trig: String::new(),
+                    replace_named: false,
                 },
             ),
         )
@@ -6054,6 +6058,7 @@ ex:p1 a ex:Paper .
                         ntriples: String::new(),
                         nquads: String::new(),
                         trig: String::new(),
+                        replace_named: false,
                     },
                 ),
             )

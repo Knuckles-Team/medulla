@@ -90,6 +90,7 @@ async fn inline_and_live_data_selection() {
         ntriples: String::new(),
         nquads: String::new(),
         trig: String::new(),
+        replace_named: false,
     };
     assert_ok(&dispatch_on_heap(&state, request(1, "__commons__", None, live_seed)).await);
 

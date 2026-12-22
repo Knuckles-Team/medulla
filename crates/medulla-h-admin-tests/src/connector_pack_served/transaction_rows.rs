@@ -307,6 +307,7 @@ async fn every_way_to_create_a_node_stores_the_agent_id_of_its_writer() {
                 ntriples: "<urn:way:triples> <urn:way:text> \"one\" .\n".into(),
                 nquads: String::new(),
                 trig: String::new(),
+                replace_named: false,
             },
         ),
     ];

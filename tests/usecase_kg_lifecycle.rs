@@ -126,6 +126,7 @@ async fn inline_typed_validation_never_writes_to_the_request_graph() {
             ntriples: String::new(),
             nquads: String::new(),
             trig: String::new(),
+            replace_named: false,
         },
     )
     .await;

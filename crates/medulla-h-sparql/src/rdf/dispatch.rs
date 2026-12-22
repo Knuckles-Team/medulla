@@ -142,6 +142,7 @@ async fn try_handle_rdf(
             ntriples,
             nquads,
             trig,
+            replace_named,
         } => {
             #[cfg(feature = "shacl")]
             let entailments =
@@ -162,6 +163,7 @@ async fn try_handle_rdf(
                         ntriples,
                         nquads,
                         trig,
+                        replace_named: *replace_named,
                     },
                     #[cfg(feature = "shacl")]
                     entailments,

@@ -292,6 +292,7 @@ pub fn preflight_rdf_body_bound(method: &Method) -> Result<(), String> {
             ntriples,
             nquads,
             trig,
+            ..
         } => check_inline_body(
             "AddTriples",
             turtle.len() + ntriples.len() + nquads.len() + trig.len(),

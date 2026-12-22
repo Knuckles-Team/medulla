@@ -501,6 +501,7 @@ fn rdf_draft(revision: u64, remove: &str, add: &str) -> ChangeEnvelopeDraft {
         ntriples: add.to_string(),
         nquads: String::new(),
         trig: String::new(),
+        replace_named: false,
     });
     draft_of(revision, DurabilityDomain::RdfDataset, methods)
 }

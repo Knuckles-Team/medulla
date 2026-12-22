@@ -35,7 +35,7 @@ pub use parse::{
     clears_graph, insert_data_triples, load_sources, parse_update, referenced_named_graphs,
 };
 pub use store::{GraphStore, MapStore};
-pub use triples::{insert_triples, remove_triples};
+pub use triples::{insert_triples, remove_replaced, remove_triples, replaced_triples};
 
 #[cfg(test)]
 mod tests {

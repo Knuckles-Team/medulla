@@ -222,6 +222,7 @@ pub fn draft_for_step(
             ntriples: add.clone(),
             nquads: String::new(),
             trig: String::new(),
+            replace_named: false,
         });
     }
     let operations = methods
